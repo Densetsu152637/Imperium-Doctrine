@@ -1,3 +1,3 @@
 @AGENTS.md
 
-Under Claude Code, root loads the [Claude Code section](guides/host-adapters.md#claude-code) of the host adapter when dispatching, selecting a model or effort, using worktrees, reading plan telemetry, or working in an added directory; a leaf loads it only when its brief names a host control. Claude Code has no celebration control; skip it.
+Under Claude Code, root loads only the matching sub-section of the [Claude Code adapter](guides/host-adapters.md#claude-code): [dispatching or agent controls](guides/host-adapters.md#dispatch-and-agents), [selecting a model or effort](guides/host-adapters.md#model-and-effort), [using worktrees](guides/host-adapters.md#worktrees), [reading plan telemetry or usage](guides/host-adapters.md#telemetry-and-usage), [working in an added directory](guides/host-adapters.md#additional-folders). A leaf loads a sub-section only when its brief names that host control. Claude Code has no celebration control; skip it.

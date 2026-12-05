@@ -1,6 +1,8 @@
 # Git-worktrees and integration
 
-Load for parallel write streams, worktree creation/use, integration, or task-created worktree reconciliation and cleanup. Apply [local Git preflight](git-usage.md#scope-and-preflight) before edits or Git mutations.
+Role: shared. Load when: parallel write streams, worktree creation or use, integration, or worktree cleanup.
+
+Apply [local Git preflight](git-usage.md#scope-and-preflight) before edits or Git mutations.
 
 ## Parallel work and worktrees
 

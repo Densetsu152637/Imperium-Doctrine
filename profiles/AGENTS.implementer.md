@@ -1,5 +1,7 @@
 # Subagent Profile: Implementer
 
+Role: leaf. Load when: your brief assigns the implementer profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Apply [coding standards](../guides/coding-standards.md) to code changes and the relevant artifact guide to other deliverables.
 
 - When your change runs a build that writes compiler or bundler output, first load [build output](../guides/build-output.md).

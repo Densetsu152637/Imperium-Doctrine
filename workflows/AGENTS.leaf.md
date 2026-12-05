@@ -1,6 +1,8 @@
 # Agent Instructions: Leaf
 
-Entrance for every dispatched agent. With [AGENTS.md](../AGENTS.md), your brief, your profile and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the [leaf index](#leaf-index).
+Role: leaf. Load when: you are a dispatched agent; this is the entrance for every dispatched agent.
+
+With [AGENTS.md](../AGENTS.md), your brief, your profile and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the [leaf index](#leaf-index).
 
 ## Execution authority
 
@@ -28,26 +30,33 @@ Entrance for every dispatched agent. With [AGENTS.md](../AGENTS.md), your brief,
 
 ## Leaf index
 
-Open an owner only when the brief names it or your own work triggers it, and read only the named or relevant sections. Skip any section marked root only. Never open root files (`AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`), the profile catalogue, personalities, coordination or learning-maintenance guides, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data.
+Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, a personality file, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data. Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, and the coordination, usage-accounting and learning-maintenance guides.
 
-Domain workflows:
-
-- External evidence and comparisons of external options: [Research](AGENTS.research.md) core; [paper documentation](AGENTS.research-paper.md) only under its manuscript scope.
-- Incorrect behavior or incidents: [Debugging](AGENTS.debugging.md).
-- Datasets, statistical claims, numerical analysis: [Data analysis](AGENTS.data-analysis.md).
-- Architecture, interface migrations, design decisions: [Architecture](AGENTS.architecture.md).
-- Threats and vulnerabilities: [Security](AGENTS.security.md).
-- Interactive journeys: [Browser verification](AGENTS.browser.md).
-- Actual media: [Vision](AGENTS.vision.md), [Audio](AGENTS.audio.md), [Video](AGENTS.video.md).
-
-Guides:
-
-- Code changes: [coding standards](../guides/coding-standards.md); structure and design patterns: [pattern guides](../guides/patterns/README.md).
-- Edits and commits: [Git usage](../guides/git-usage.md). In an assigned worktree: its [worker boundary](../guides/git-worktrees.md#worker-boundary) and [handoff gate](../guides/git-worktrees.md#handoff-gate-and-recovery) only.
-- Builds that write compiler or bundler output: [build output](../guides/build-output.md).
-- Pushing: only when assigned, or under [starting-on-main authorization](../guides/git-publication.md#starting-on-main-authorization).
-- GitHub Actions: [authoring](../guides/github-actions.md); [act rehearsal](../guides/github-actions-local.md) when assigned.
-- Application containers or Compose services: [container usage](../guides/container-usage.md).
-- Configuration or secrets: [environment configuration](../guides/environment-configuration.md).
-- Host tool names: the running host's section of [host adapters](../guides/host-adapters.md), only when the brief names a host control.
-- Lessons: only those root supplies.
+| Trigger | Load | Skip unless |
+| ------- | ---- | ----------- |
+| External evidence; comparing external options | [Research](AGENTS.research.md) core | |
+| Research for a paper or manuscript | [paper documentation](AGENTS.research-paper.md) | The manuscript scope applies |
+| Incorrect behavior or incidents | [Debugging](AGENTS.debugging.md) | |
+| Datasets, statistical claims, numerical analysis | [Data analysis](AGENTS.data-analysis.md) | |
+| Architecture, interface migrations, design decisions | [Architecture](AGENTS.architecture.md) | |
+| Threats and vulnerabilities | [Security](AGENTS.security.md), from [scope and threat model](AGENTS.security.md#scope-and-threat-model) | The ceiling section is root only |
+| Interactive journeys | [Browser verification](AGENTS.browser.md) | |
+| Actual images, audio or video | [Vision](AGENTS.vision.md), [Audio](AGENTS.audio.md), [Video](AGENTS.video.md) | Its capability-ceiling section is root only |
+| Changing code | [coding standards: apply these rules](../guides/coding-standards.md#apply-these-rules) | |
+| Implementation or refactor deliverables | [documentation alignment](../guides/coding-standards.md#documentation-alignment) | |
+| Writing tests or finishing code work | [validation and completion](../guides/coding-standards.md#validation-and-completion) | |
+| Structure and design of non-trivial code | [pattern guides](../guides/patterns/README.md); [language defaults](../guides/coding-conventions.md#language-defaults) | The coding-standards loading rule names it |
+| Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) | |
+| Builds, tests or lints the project's CI covers | [CI-first checks](../guides/validation.md#ci-first-checks); with parallel workers [parallel CI](../guides/validation.md#parallel-ci) | |
+| Extensive hardware tests | [shared hardware tests](../guides/validation.md#shared-hardware-tests) | Shared hardware is involved |
+| Edits and commits | [Git usage](../guides/git-usage.md): [preflight](../guides/git-usage.md#scope-and-preflight), [branches and commits](../guides/git-usage.md#branches-and-commits), [commit before ending work](../guides/git-usage.md#commit-before-ending-work) | |
+| Working in an assigned worktree | [worker boundary](../guides/git-worktrees.md#worker-boundary), [handoff gate](../guides/git-worktrees.md#handoff-gate-and-recovery) | Only those two sections |
+| Builds writing compiler or bundler output | [build output](../guides/build-output.md) | |
+| Pushing | [starting-on-main authorization](../guides/git-publication.md#starting-on-main-authorization) | Assigned, or that authorization applies |
+| GitHub Actions workflows | [GitHub Actions](../guides/github-actions.md) | |
+| Local Actions rehearsal | [act rehearsal](../guides/github-actions-local.md) | Assigned |
+| Application containers or Compose services | [container usage](../guides/container-usage.md) | |
+| Configuration or secrets | [environment configuration](../guides/environment-configuration.md) | |
+| Stalls, missing inputs or limits | [stalls and recovery](../guides/subagent-recovery.md#stalls-and-recovery) | |
+| Host tool names | The running host's section of [host adapters](../guides/host-adapters.md) | The brief names a host control |
+| Lessons | Only those root supplies | |

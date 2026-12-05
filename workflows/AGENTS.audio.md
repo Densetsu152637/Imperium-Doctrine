@@ -1,5 +1,7 @@
 # Agent Instructions: Audio Workflow
 
+Role: shared. Load when: the task inspects or listens to actual audio.
+
 ## Specialized capability ceiling
 
 Root only; leaves skip.

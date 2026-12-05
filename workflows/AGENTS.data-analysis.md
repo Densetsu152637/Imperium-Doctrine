@@ -1,5 +1,7 @@
 # Agent Instructions: Data Analysis Workflow
 
+Role: shared. Load when: the task involves datasets, statistical claims or numerical analysis.
+
 ## Scope and inputs
 
 Use this workflow for quantitative analysis, dataset transformations, statistical interpretation, or numerical conclusions, including plans to assess a statistical claim when its dataset is missing. It owns analytical methods; use relevant spreadsheet, database, plotting, or other artifact skills for implementation and presentation.

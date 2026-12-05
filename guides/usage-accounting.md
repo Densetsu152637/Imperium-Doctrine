@@ -1,6 +1,6 @@
 # Usage accounting
 
-Load for requested metrics, aggregation, or numeric budget enforcement, and for the [root timing and token report](#root-timing-and-token-report) on substantial tasks.
+Role: root. Load when: metrics, aggregation or numeric budgets are requested, or for the timing and token report on substantial tasks.
 
 - Use actual exposed telemetry; state scope (prompt, goal, session or leaf), source and checkpoint. Never label goal usage as session usage.
 - Include tool/wait time without summing concurrent durations. Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens.

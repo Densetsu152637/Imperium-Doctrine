@@ -1,5 +1,7 @@
 # Pattern guide: functional programming
 
+Role: shared. Load when: designing, implementing or reviewing the structure of non-trivial code.
+
 Load under the [coding standards loading rule](../coding-standards.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](../coding-conventions.md#language-defaults) defaults. Apply [function and class structure](structure.md) alongside. Do not change working code's paradigm merely to follow it, and do not force currying, point-free style, or recursion when plain control flow reads better.
 
 ## Use when / avoid when

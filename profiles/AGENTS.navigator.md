@@ -1,5 +1,7 @@
 # Subagent Profile: Navigator
 
+Role: leaf. Load when: your brief assigns the navigator profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load the [browser verification workflow](../workflows/AGENTS.browser.md).
 
 - Drive real user journeys through the browser or computer-use tools from a known starting state and record reproducible steps.

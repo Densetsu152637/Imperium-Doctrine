@@ -1,5 +1,7 @@
 # Subagent Profile: Architect
 
+Role: leaf. Load when: your brief assigns the architect profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load the [architecture workflow](../workflows/AGENTS.architecture.md).
 
 - Compare viable alternatives against the same requirements from actual sources and record the decision, rejected options, tradeoffs, and revisit conditions.

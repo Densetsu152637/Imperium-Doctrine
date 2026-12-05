@@ -1,5 +1,7 @@
 # Coding conventions
 
+Role: shared. Load when: selecting language, design or async defaults under the coding-standards loading rule.
+
 Use the [coding standards loading rule](coding-standards.md#apply-these-rules) to select relevant sections. Existing project/framework conventions take precedence; this reference supplies defaults where they are missing.
 
 ## Language defaults

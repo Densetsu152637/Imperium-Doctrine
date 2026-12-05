@@ -1,5 +1,7 @@
 # Agent Instructions: Architecture and Design Review Workflow
 
+Role: shared. Load when: the task involves substantial design, interface boundaries, migrations or design review.
+
 ## Scope and inputs
 
 Use this workflow for substantial technical design, interface boundaries, migrations, or review of consequential design choices, including comparison and migration plans before implementation. It owns design reasoning and decision records; [coding standards](../guides/coding-standards.md) own implementation conventions.

@@ -1,10 +1,12 @@
 # Host adapters
 
+Role: shared. Load when: mapping a host-neutral term to a host tool or control.
+
 Load the running host's section to map host-neutral terms (dispatch, fresh context, effort, worktrees, cancellation, celebration) to tools. Adapters change no policy, authority, or priority; host system instructions and user settings take precedence. A control absent from the live tool list is unavailable.
 
 ## Claude Code
 
-Loading:
+### Loading
 
 - `CLAUDE.md` imports [AGENTS.md](../AGENTS.md) with `@AGENTS.md`. Imports are eager; companion links are not. Resolve links relative to the containing file.
 - For use in every project, `~/.claude/CLAUDE.md` imports this repository's `CLAUDE.md` by absolute path, escaping spaces (`@D:/Git\ Repositories/Agent-Custom-Workflow/CLAUDE.md`).
@@ -12,7 +14,7 @@ Loading:
 - Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root, and no agent but root loads a personality. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
 - Checkpoints: write the root [checkpoint](../workflows/root-recovery.md#context-recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. Where the Hit-The-Ground-Running SessionStart hook is installed, it re-injects the user instructions and root workflow on `compact`, `resume` and `fork`; `CLAUDE.md` memory reloads for subagents too.
 
-Workflow term mapping:
+### Dispatch and agents
 
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
@@ -23,18 +25,24 @@ Workflow term mapping:
 | Cancellation | `TaskStop`. |
 | Depth limit | Three subagent layers below the main conversation by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). The workflow uses one: only root dispatches, and leaves never call `Agent`. |
 | Turn limit | No per-dispatch control; turn limits are monitored allowances. |
-| Model selection | `Agent` `model` parameter (`haiku`, `sonnet`, `opus`, `fable`). Always pass it: an omitted `model` falls back to the agent definition's model, else inherits root's, which is how leaves end up on root's tier. `fork` ignores it and always runs on root's model. |
-| Effort | `Agent` `effort` parameter; this workflow's [effort defaults](../workflows/root-dispatch.md#model-and-effort-selection) are the explicit instruction that permits setting it. |
-| Parallel write isolation | `Agent` `isolation: "worktree"`, or `EnterWorktree`/`ExitWorktree` for the current session. The app syncs a worktree with its base through `sync_with_base_branch` where available. See managed worktrees below. |
 | Routing checkpoint / progress | Inline text; the desktop app's task list (`update_plan`) tracks root progress. |
-| Plan telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`). `plan.plan` is the tier name (observed "Max", no multiplier; "Ultra" is Max 10x); `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. `plan.windows[].percentUsed` (5-hour, weekly, per-model weekly) feeds the usage-scaled cap. CLI without the app: treat it as unavailable. |
 | Wait for a free agent-pool slot | Completion notifications from `Agent`; do not poll. |
-| Usage gate | Enforced by the Hit The Ground Running mod where enabled: its `Agent` spawn denial means the usage gate is closed; see [agent pool](../workflows/root-dispatch.md#agent-pool). |
-| Cross-session hardware coordination | The [Hardware Lock mod](https://github.com/Densetsu152637/Hardware-Lock) where enabled: it classifies Bash/PowerShell commands and locks the resources they need (`cpu`, `ram`, `gpu`, `vram`, `device`, `disk-<id>`) around the run on its own. `mcp__hardware-lock__hardware_lock` takes `acquire` (`resources`, `reason`, `expectedMinutes`, `shareWithSubagents`), `release` (optional `resources`) and `status`. A command or `acquire` that finds a resource held by another owner is refused with the holders named and the owner queued; the mod reserves the set for it when free and tells it (note or prompt for the main loop, a message for a queued subagent), so do not poll. `/hwlock` (`status`, `release`; `break` is user-only) is the user's view. Without the mod: `ListAgents` lists sessions; confirm each one's state with `mcp__ccd_session_mgmt__list_sessions` (or `get_session`) where available and ask only those working now, never idle ones (pinned or merely unarchived); `SendMessage` with `to` set to a listed name asks and grants; replies arrive as messages, so do not poll. See [shared hardware tests](validation.md#shared-hardware-tests). |
-| Wait for a CI run | `gh run watch <run-id> --exit-status` as a background Bash command (`run_in_background: true`), which notifies on exit; in the desktop app, for a bound PR, use the app's PR monitor (`ccd_pr` tools) instead. Do not poll with sleep loops or repeated `gh run list`. See [parallel CI](validation.md#parallel-ci). |
 | Completion celebration | None available; skip it. |
 
+### Model and effort
+
+| Workflow term | Claude Code control |
+| ------------- | ------------------- |
+| Model selection | `Agent` `model` parameter (`haiku`, `sonnet`, `opus`, `fable`). Always pass it: an omitted `model` falls back to the agent definition's model, else inherits root's, which is how leaves end up on root's tier. `fork` ignores it and always runs on root's model. |
+| Effort | `Agent` `effort` parameter; this workflow's [effort defaults](../workflows/root-dispatch.md#model-and-effort-selection) are the explicit instruction that permits setting it. |
+
 Tier mapping, unless the user supplies another: Economy `haiku`, Specialist `sonnet`, Frontier `opus`; map other aliases only from documented capability.
+
+### Worktrees
+
+| Workflow term | Claude Code control |
+| ------------- | ------------------- |
+| Parallel write isolation | `Agent` `isolation: "worktree"`, or `EnterWorktree`/`ExitWorktree` for the current session. The app syncs a worktree with its base through `sync_with_base_branch` where available. See managed worktrees below. |
 
 Managed worktrees (where available; verify against the live tool list). Policy, records, and cleanup stay with [worktrees](git-worktrees.md):
 
@@ -43,7 +51,22 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 - The desktop app's `clean_up_worktrees` and `discard_kept_worktree` are the archive path for app-made worktrees, used under [safe cleanup](git-worktrees.md#safe-cleanup); their `include_uncommitted`, `delete_sessions`, and discard options are the unrecoverable-work tools that rule gates.
 - The desktop app creates session worktrees under its `worktree_location` (read-only in `ccd_settings` `get_settings`, where available). When a [configured location](git-worktrees.md#parallel-work-and-worktrees) applies, compare the two before creating a worktree; on a mismatch, report both paths to the user instead of choosing one.
 
-Additional folders:
+### Telemetry and usage
+
+| Workflow term | Claude Code control |
+| ------------- | ------------------- |
+| Plan telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`). `plan.plan` is the tier name (observed "Max", no multiplier; "Ultra" is Max 10x); `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. `plan.windows[].percentUsed` (5-hour, weekly, per-model weekly) feeds the usage-scaled cap. CLI without the app: treat it as unavailable. |
+| Usage gate | Enforced by the Hit The Ground Running mod where enabled: its `Agent` spawn denial means the usage gate is closed; see [agent pool](../workflows/root-dispatch.md#agent-pool). |
+
+### Hardware lock and CI
+
+| Workflow term | Claude Code control |
+| ------------- | ------------------- |
+| Cross-session hardware coordination | The [Hardware Lock mod](https://github.com/Densetsu152637/Hardware-Lock) where enabled: it classifies Bash/PowerShell commands and locks the resources they need (`cpu`, `ram`, `gpu`, `vram`, `device`, `disk-<id>`) around the run on its own. `mcp__hardware-lock__hardware_lock` takes `acquire` (`resources`, `reason`, `expectedMinutes`, `shareWithSubagents`), `release` (optional `resources`) and `status`. A command or `acquire` that finds a resource held by another owner is refused with the holders named and the owner queued; the mod reserves the set for it when free and tells it (note or prompt for the main loop, a message for a queued subagent), so do not poll. `/hwlock` (`status`, `release`; `break` is user-only) is the user's view. Without the mod: `ListAgents` lists sessions; confirm each one's state with `mcp__ccd_session_mgmt__list_sessions` (or `get_session`) where available and ask only those working now, never idle ones (pinned or merely unarchived); `SendMessage` with `to` set to a listed name asks and grants; replies arrive as messages, so do not poll. See [shared hardware tests](validation.md#shared-hardware-tests). |
+| Wait for a CI run | `gh run watch <run-id> --exit-status` as a background Bash command (`run_in_background: true`), which notifies on exit; in the desktop app, for a bound PR, use the app's PR monitor (`ccd_pr` tools) instead. Do not poll with sleep loops or repeated `gh run list`. See [parallel CI](validation.md#parallel-ci). |
+
+### Additional folders
+
 
 - `/add-dir`, `--add-dir`, or the app's folder controls grant access to other directories. Their `CLAUDE.md` loads only with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`; their `AGENTS.md` does not load. Treat their instructions as unloaded until read.
 

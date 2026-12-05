@@ -1,6 +1,8 @@
 # Research paper documentation
 
-Load for research undertaken to write or maintain a research paper/manuscript, or refactoring a research implementation with a maintained paper. Ordinary lookups, software comparisons, and papers used only as sources do not trigger these persistent artifacts.
+Role: shared. Load when: research is undertaken to write or maintain a research paper or manuscript.
+
+Also load when refactoring a research implementation that has a maintained paper. Ordinary lookups, software comparisons, and papers used only as sources do not trigger these persistent artifacts.
 
 ## Retain and reuse research results
 

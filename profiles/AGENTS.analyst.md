@@ -1,5 +1,7 @@
 # Subagent Profile: Analyst
 
+Role: leaf. Load when: your brief assigns the analyst profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load the [data analysis workflow](../workflows/AGENTS.data-analysis.md).
 
 - Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths.

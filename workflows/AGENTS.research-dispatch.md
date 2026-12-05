@@ -1,6 +1,8 @@
 # Research dispatch policy
 
-Root only: load before selecting a research assignment's ceiling, model, or effort. Workers need only the methods core.
+Role: root. Load when: selecting a research assignment's ceiling, model or effort.
+
+Workers need only the methods core.
 
 ## Specialized capability ceiling
 

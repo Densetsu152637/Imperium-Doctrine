@@ -1,5 +1,7 @@
 # Expanded result fields
 
+Role: shared. Load when: a return needs the expanded result fields.
+
 Extends the [compact result](subagent-result.md#compact-schema); selection is governed by [coordination](../guides/subagent-coordination.md#assignment-and-result-contracts).
 
 ```text

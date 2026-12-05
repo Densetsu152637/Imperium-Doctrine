@@ -1,5 +1,7 @@
 # Subagent Profile: Critic
 
+Role: leaf. Load when: your brief assigns the critic profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Select and load the review's domain owners from the [leaf index](../workflows/AGENTS.leaf.md#leaf-index), including their eligibility and evidence methods, and list newly applicable owners in the loading checkpoint.
 
 - Independently challenge the artifact against a focused correctness/risk question; where useful, inspect primary evidence before the author's conclusion.

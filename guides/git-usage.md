@@ -1,5 +1,7 @@
 # Git usage
 
+Role: shared. Load when: editing files or running Git mutations; read-only work needs none.
+
 ## Scope and preflight
 
 Load this core before local edits or Git mutations. Read-only work needs none of it. Load [worktrees and integration](git-worktrees.md) for parallel write streams, integration or worktree cleanup; load [publication](git-publication.md) for pushing, PR/merge operations and root session-end publication. Publication beyond the [root session-end push](git-publication.md#root-session-end-push) and contacting reviewers need separate task authorization; PRs merge by default under [default merge](git-publication.md#default-merge) unless the user asks to hold them.

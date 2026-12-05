@@ -1,5 +1,7 @@
 # Function and class structure
 
+Role: shared. Load when: designing, implementing or reviewing the structure of non-trivial code.
+
 Language-agnostic rules for reuse and structure. Load under the [coding standards loading rule](../coding-standards.md#apply-these-rules) when implementing, designing, or reviewing non-trivial code. Existing project conventions take precedence. Pair with the paradigm guide that fits the code: [object-oriented](object-oriented.md), [data-oriented](data-oriented.md), [functional](functional.md).
 
 ## Function reuse
