@@ -1,6 +1,6 @@
 # Agent Custom Workflow
 
-A host-neutral workflow for coding agents. It defines how a root agent plans, delegates and integrates as the only coordinator, and how leaf subagents execute narrow or wide goals, using assignment profiles, domain workflows (research, debugging, security, browser verification and others), shared guides, and selectable root personalities. [`AGENTS.md`](AGENTS.md) is the small entry point every agent loads: it owns shared priority and loading rules and routes root to the [root workflow](workflows/AGENTS.root.md) (full owner index) and each leaf to the narrow [leaf entrance](workflows/AGENTS.leaf.md), so subagents load only what their goal needs. Host-specific tool mappings live in [`guides/host-adapters.md`](guides/host-adapters.md).
+A host-neutral workflow for coding agents. It defines how a root agent plans, delegates and integrates as the only coordinator, and how leaf subagents execute narrow or wide goals, using assignment profiles, domain workflows (research, debugging, security, browser verification and others), shared guides, and selectable root personalities. [`AGENTS.md`](AGENTS.md) is the small entry point every agent loads: it owns shared priority and loading rules and routes root to the [root workflow](workflows/AGENTS.root.md) and each leaf to the narrow [leaf entrance](workflows/AGENTS.leaf.md); both carry trigger-to-section indexes ([root owner index](workflows/AGENTS.root.md#owner-index), [leaf index](workflows/AGENTS.leaf.md#leaf-index)), so agents load only the sections their task triggers. Host-specific tool mappings live in [`guides/host-adapters.md`](guides/host-adapters.md).
 
 ## Setup
 
@@ -58,7 +58,7 @@ Machine-specific paths, such as where worktrees go, live in the gitignored [`loc
 
 ## Choosing a personality
 
-The top-level root loads at most one conversational personality at intake. To select one, add an optional line to the same personal instruction file, naming a file from the [personality catalogue](personalities/README.md):
+The top-level root loads at most one conversational personality at intake. To select one, add an optional line to the same personal instruction file, naming a file from the [personality catalogue](personalities/catalogue.md):
 
 ```markdown
 Personality: luxion.md
@@ -68,10 +68,10 @@ With no valid selection (line missing or naming an unknown file) root uses no pe
 
 ## Repository layout
 
-- [`workflows/`](workflows): role workflows (root, root dispatch, leaf) and domain workflows such as research, debugging, security, architecture, and browser verification.
+- [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections.
 - [`profiles/`](profiles/README.md): assignment profiles (explorer, implementer, tester, documenter, and others) that describe a leaf's execution focus.
-- [`guides/`](guides/README.md): shared guidance for coordination, validation, coding standards, Git and worktrees, publication, environment configuration, and host adapters.
-- [`personalities/`](personalities/README.md): selectable root conversation personalities and the selection rules.
+- [`guides/`](guides/README.md): shared guidance, reached through the two indexes above.
+- [`personalities/`](personalities/README.md): selectable root conversation personalities: selection rules, [voice strength](personalities/voice.md) and the [catalogue](personalities/catalogue.md).
 - [`local-paths/`](local-paths/README.md): gitignored per-user machine paths the workflow resolves, such as the worktree location or plan tier.
 - [`templates/`](templates): subagent brief and result templates, plus the failure-entry and dependency-graph plan templates.
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.

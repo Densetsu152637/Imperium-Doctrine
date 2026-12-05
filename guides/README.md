@@ -1,20 +1,10 @@
 # Shared guidance
 
-- [Root implementation planning](../workflows/root-planning.md#implementation-planning): dependency-graph plan documents in the project for substantial initially vague prompts, consolidated with existing docs, resumed by later agents, and executed in the same turn.
-- [Root review](../workflows/root-review.md#gates): independent critic gates on plans and implementations, triage and revision loop, a post-convergence improvement pass, and feeding recurring findings into the failure catalog.
-- [Host adapters](host-adapters.md): Claude Code and Codex tool mappings for dispatch, context, effort, worktrees, and celebration.
-- [Subagent coordination](subagent-coordination.md): compact/expanded contracts, manifests and retained context; [recovery](subagent-recovery.md) for stalls, limits and ownership transfer.
-- [Coding standards](coding-standards.md): core implementation, documentation alignment, and completion requirements.
-- [Coding conventions](coding-conventions.md): conditional language/design/async defaults under the coding standards loading rule.
-- [Pattern guides](patterns/README.md): function reuse and function/class structure, plus object-oriented, data-oriented and functional patterns, each linking its relevant languages and external references.
-- [Usage accounting](usage-accounting.md): requested/substantial-task metrics, aggregation, and numeric budgets.
-- [Git usage](git-usage.md): local preflight, branches and commits; [worktrees](git-worktrees.md): isolation, integration and cleanup; [publication](git-publication.md): starting-main authority, root pushes, PRs and merges.
-- [GitHub Actions](github-actions.md): workflow authoring, actionlint/pre-commit and hosted controls; [act rehearsal](github-actions-local.md) when supported local execution applies.
-- [Build output](build-output.md): where compiler and bundler output goes before a build.
-- [Container usage](container-usage.md): Compose-first discovery and service lifecycle.
-- [Environment configuration](environment-configuration.md): environment files, variables, and secrets.
-- [Validation](validation.md): shared check evidence; Compose readiness and sequence are in [container usage](container-usage.md).
-- [Subagent profiles](../profiles/README.md): portable generic and domain (researcher, debugger, analyst, architect, auditor, navigator, inspector) assignments.
-- [Failure catalog](../learning/README.md): evidence-backed reusable corrections and their applicability.
+Role: shared. Load when: a human wants the guide overview; agents use the owner indexes instead.
 
-Human-facing summary; agents use the [root owner index](../workflows/AGENTS.root.md#owner-index) or the [leaf index](../workflows/AGENTS.leaf.md#leaf-index) and load applicable sections under [shared discovery](../AGENTS.md#context-and-discovery). Resolve placeholders and commands against the consuming project's files.
+This folder holds the shared guides: coordination and recovery, coding standards and conventions, pattern guides, validation, usage accounting, Git (usage, worktrees, publication), GitHub Actions, build output, containers, environment configuration, and host adapters. Which guide section applies to which trigger lives only in the two indexes:
+
+- Root: [owner index](../workflows/AGENTS.root.md#owner-index).
+- Leaf: [leaf index](../workflows/AGENTS.leaf.md#leaf-index).
+
+Human-facing summary; agents load applicable sections under [shared discovery](../AGENTS.md#context-and-discovery). Resolve placeholders and commands against the consuming project's files.
