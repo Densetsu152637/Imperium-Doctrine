@@ -1,5 +1,7 @@
 # Subagent assignment brief
 
+Role: root. Load when: writing a brief for a subagent.
+
 Assignment fields under the [coordination contract](../guides/subagent-coordination.md#assignment-and-result-contracts). Combine fields in prose; omit inapplicable fields, not required constraints. The recipient need not read the template.
 
 ## Compact schema

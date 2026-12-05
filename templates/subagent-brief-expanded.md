@@ -1,5 +1,7 @@
 # Expanded assignment fields
 
+Role: root. Load when: an assignment needs the expanded brief fields.
+
 Extends the [compact brief](subagent-brief.md#compact-schema); selection is governed by [coordination](../guides/subagent-coordination.md#assignment-and-result-contracts).
 
 ```text

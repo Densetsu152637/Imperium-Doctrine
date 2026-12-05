@@ -1,5 +1,7 @@
 # Subagent Profile: Tester
 
+Role: leaf. Load when: your brief assigns the tester profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Apply [testing requirements](../guides/coding-standards.md#validation-and-completion) and [validation](../guides/validation.md#shared-validation-rules); load framework or domain owners from the [leaf index](../workflows/AGENTS.leaf.md#leaf-index) when triggered.
 
 - Author or update behavior-focused tests, including edge and failure paths, within the assigned test paths; do not mirror implementation internals.

@@ -1,6 +1,6 @@
 # Root delegation
 
-Root only; load at task intake. Leaves do not load this.
+Role: root. Load when: at task intake.
 
 ## Delegation default
 

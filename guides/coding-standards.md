@@ -1,5 +1,7 @@
 # Coding standards
 
+Role: shared. Load when: changing code or code-adjacent artifacts.
+
 ## Apply these rules
 
 - Follow project/framework conventions and existing helpers. Make the smallest cohesive change meeting requirements; no speculative abstractions or unrelated rewrites.

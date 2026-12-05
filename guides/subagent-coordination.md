@@ -1,6 +1,8 @@
 # Subagent coordination
 
-Root only: owns brief and manifest construction and worker reuse. Leaves do not load this; their loading, checkpoint and return duties live in the [leaf entrance](../workflows/AGENTS.leaf.md). [Root dispatch](../workflows/root-dispatch.md) owns dispatch; load [stalls and recovery](subagent-recovery.md) only for its triggers.
+Role: root. Load when: constructing a brief or manifest, or reusing a worker.
+
+Owns brief and manifest construction and worker reuse. A leaf's loading, checkpoint and return duties live in the [leaf entrance](../workflows/AGENTS.leaf.md). [Root dispatch](../workflows/root-dispatch.md) owns dispatch; load [stalls and recovery](subagent-recovery.md) only for its triggers.
 
 ## Assignment and result contracts
 

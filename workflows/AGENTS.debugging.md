@@ -1,5 +1,7 @@
 # Agent Instructions: Debugging and Incident Investigation Workflow
 
+Role: shared. Load when: the task concerns incorrect behavior, regressions or incidents.
+
 ## Scope and inputs
 
 Use this workflow for incorrect behavior, regressions, exceptions, intermittent failures, or incidents, including diagnosis plans for application, test, build, and container failures. It owns causal investigation; tool-specific guides supply command and environment procedures. [Coding standards](../guides/coding-standards.md) own implementation and the [validation guide](../guides/validation.md) owns shared evidence requirements.

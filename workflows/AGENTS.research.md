@@ -1,5 +1,7 @@
 # Agent Instructions: Research Workflow
 
+Role: shared. Load when: the task needs external evidence or a comparison of external options.
+
 ## Scope and documentation
 
 Load this core for external evidence, comparisons of external options and research plans; internal design-option comparisons go to [architecture](AGENTS.architecture.md). Root, when selecting research ceiling, model, or effort, also loads [research dispatch](AGENTS.research-dispatch.md); workers do not. Load [paper documentation](AGENTS.research-paper.md) only under the manuscript scope below. Assigned workers use the [researcher profile](../profiles/AGENTS.researcher.md).

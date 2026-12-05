@@ -1,5 +1,7 @@
 # Agent Instructions: Security Review Workflow
 
+Role: shared. Load when: the task covers threats, vulnerabilities or security review.
+
 ## Specialized capability ceiling
 
 Root only; leaves skip.

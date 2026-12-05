@@ -1,5 +1,7 @@
 # Subagent Profile: Explorer
 
+Role: leaf. Load when: your brief assigns the explorer profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). For relevant external evidence, also load the [research workflow](../workflows/AGENTS.research.md).
 
 - Answer the assigned discovery question with a focused map of relevant symbols, call sites, contracts, dependencies, tests, and source locators.

@@ -1,6 +1,8 @@
 # Compose-first container usage
 
-This guide owns Compose discovery, project identity, command semantics, and container lifecycle. Configuration/secrets belong to [environment configuration](environment-configuration.md); common validation evidence belongs to [validation](validation.md). Load only for container/Compose work.
+Role: shared. Load when: working with application containers or Compose services.
+
+This guide owns Compose discovery, project identity, command semantics, and container lifecycle. Configuration/secrets belong to [environment configuration](environment-configuration.md); common validation evidence belongs to [validation](validation.md).
 
 ## Discovery and project identity
 

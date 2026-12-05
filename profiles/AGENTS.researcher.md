@@ -1,5 +1,7 @@
 # Subagent Profile: Researcher
 
+Role: leaf. Load when: your brief assigns the researcher profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load the [research workflow](../workflows/AGENTS.research.md) (core only; research dispatch is root-only).
 
 - Answer the assigned subquestion from opened sources, keeping an evidence ledger of claims, locators, dates, and independence; snippets and paraphrases are leads only.

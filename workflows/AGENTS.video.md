@@ -1,5 +1,7 @@
 # Agent Instructions: Video Digestion Workflow
 
+Role: shared. Load when: the task digests moving-image or video content.
+
 ## Scope and modality dispatch
 
 Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](AGENTS.vision.md) and [audio](AGENTS.audio.md) own their methods and scoped ceilings.

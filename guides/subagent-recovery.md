@@ -1,6 +1,6 @@
 # Subagent stalls and recovery
 
-Load when inputs, authority or progress are insufficient, at failed milestones or limits, and before replacement, reassignment or ownership transfer.
+Role: shared. Load when: inputs, authority or progress are insufficient, at failed milestones or limits, or before replacement or ownership transfer.
 
 ## Stalls and recovery
 

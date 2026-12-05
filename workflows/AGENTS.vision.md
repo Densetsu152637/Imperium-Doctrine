@@ -1,5 +1,7 @@
 # Agent Instructions: Vision Workflow
 
+Role: shared. Load when: the task inspects actual images or visual output.
+
 ## Specialized capability ceiling
 
 Root only; leaves skip.

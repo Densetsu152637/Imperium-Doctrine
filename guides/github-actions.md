@@ -1,5 +1,7 @@
 # GitHub Actions
 
+Role: shared. Load when: authoring or iterating on GitHub Actions workflow files.
+
 This guide owns workflow authoring and local iteration. [Git publication](git-publication.md#pull-requests-and-merge-rules) owns merge gates; [validation](validation.md#shared-validation-rules) owns check evidence; [environment configuration](environment-configuration.md#secret-handling) owns secret handling.
 
 ## Author workflow files

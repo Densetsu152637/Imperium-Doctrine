@@ -1,5 +1,7 @@
 # Environment configuration and secrets
 
+Role: shared. Load when: changing configuration, environment files or secrets.
+
 This guide owns environment wiring, sensitive configuration output, and secret handling. Load [Compose discovery and project identity](container-usage.md#discovery-and-project-identity) before inspecting or changing container configuration.
 
 ## Environment wiring

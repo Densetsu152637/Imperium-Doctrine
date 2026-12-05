@@ -1,5 +1,7 @@
 # Agent Instructions: Browser and Interactive Verification Workflow
 
+Role: shared. Load when: the task verifies a website or interactive application through user journeys.
+
 ## Scope and inputs
 
 Use this workflow to verify websites or interactive applications through actual user journeys. It owns behavioral inspection; [vision](AGENTS.vision.md) owns visual inspection and [audio](AGENTS.audio.md) owns listening checks. Load relevant browser/computer-use skills and use supported host controls.

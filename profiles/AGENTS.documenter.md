@@ -1,5 +1,7 @@
 # Subagent Profile: Documenter
 
+Role: leaf. Load when: your brief assigns the documenter profile (root loads it when executing that work directly).
+
 Execute under [leaf authority](../workflows/AGENTS.leaf.md). Apply [documentation alignment](../guides/coding-standards.md#documentation-alignment) and the relevant artifact guide.
 
 - Write or update project documentation (default `docs/`, or the project's established location) from the final implementation, not from plans or the author's summary; cover behavior, interfaces, configuration, architecture, and usage that changed.

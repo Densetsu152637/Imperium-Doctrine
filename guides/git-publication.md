@@ -1,6 +1,8 @@
 # Git publication
 
-Load before publication, PR creation/update/merge, or root session-end publication. Establish starting-branch evidence during local preflight; switching branches later grants no starting-main authority.
+Role: shared. Load when: pushing, creating, updating or merging a PR, or at root session-end publication.
+
+Establish starting-branch evidence during local preflight; switching branches later grants no starting-main authority.
 
 ## Starting-on-main authorization
 
