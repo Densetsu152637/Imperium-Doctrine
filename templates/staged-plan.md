@@ -20,10 +20,12 @@ Single authoritative store for status and edges; node bodies below do not repeat
 
 | ID | Status | Depends on | Owner | Paths |
 | -- | ------ | ---------- | ----- | ----- |
-| N1 | pending \| in progress \| done \| blocked (reason) | none | leaf / root | owned paths |
+| N1 | pending | none | leaf / root | owned paths |
 | N2 | pending | none | | |
 | N3 | pending | N1, N2 | | |
 | N4 | pending | N3 | | |
+
+Status: `pending | in progress | done | blocked` (blocked with reason).
 
 ## Dependency graph
 
