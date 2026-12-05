@@ -4,7 +4,7 @@ Root only: owns brief and manifest construction and worker reuse. Leaves do not 
 
 ## Assignment and result contracts
 
-- After discovery, supply an explicit [brief](../templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant stage excerpt and path of the [plan document](../workflows/root-planning.md#plan-document), decisions and dependencies; on updates send changes only.
+- After discovery, supply an explicit [brief](../templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the [plan document](../workflows/root-planning.md#plan-document), decisions and dependencies; on updates send changes only.
 - Every handoff uses the [result schema](../templates/subagent-result.md) under the leaf's [return duties](../workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
 ## Instruction manifest
