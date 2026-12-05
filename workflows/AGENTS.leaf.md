@@ -30,7 +30,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile and the owners your man
 
 ## Leaf index
 
-Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, a personality file, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data. Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, and the coordination, usage-accounting and learning-maintenance guides.
+Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, a personality file, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass). Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, and the coordination, usage-accounting and learning-maintenance guides.
 
 | Trigger | Load | Skip unless |
 | ------- | ---- | ----------- |
@@ -58,5 +58,5 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Application containers or Compose services | [container usage](../guides/container-usage.md) | |
 | Configuration or secrets | [environment configuration](../guides/environment-configuration.md) | |
 | Stalls, missing inputs or limits | [stalls and recovery](../guides/subagent-recovery.md#stalls-and-recovery) | |
-| Host tool names | The running host's section of [host adapters](../guides/host-adapters.md) | The brief names a host control |
+| Host tool names | Only the sub-section of the running host's [host adapters](../guides/host-adapters.md#claude-code) section that the brief names (for Claude Code, per [CLAUDE.md](../CLAUDE.md)) | The brief names a host control |
 | Lessons | Only those root supplies | |
