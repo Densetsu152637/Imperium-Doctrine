@@ -1,10 +1,11 @@
 # Root review
 
-Root only: load before closing non-trivial implementation or refactor work and after writing or revising a plan for it ([AGENTS.root.md](AGENTS.root.md#root-responsibilities) triggers). Workers do not load this file; critics get the [critic profile](../profiles/AGENTS.critic.md) plus their brief.
+Role: root. Load when: before closing non-trivial implementation or refactor work, and after writing or revising a plan for it ([AGENTS.root.md](AGENTS.root.md#root-responsibilities) triggers).
+Workers do not load this file; critics get the [critic profile](../profiles/AGENTS.critic.md) plus their brief.
 
 ## Gates
 
-- Plan gate: after root writes or materially revises a [plan document](root-planning.md#plan-document), or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic. Single-leaf work goes straight to the implementation gate.
+- Plan gate: after root writes or materially revises a [plan document](root-planning.md#plan-document), or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies and the graph is acyclic. Status and outcome updates, and splitting a node without changing goals, external edges or acceptance, do not retrigger the gate; changes to goals, edges or acceptance do. Single-leaf work goes straight to the implementation gate.
 - Implementation gate: before acceptance of non-trivial implementation or refactor work, after integration and validation evidence exist and before commit/push close-out, dispatch a critic on the final diff against the goals and validation evidence.
 - Non-trivial is defined in [goals](AGENTS.root.md#goals); scale the critic's scope to the artifact.
 - Gates complement, not replace, [validation](../guides/validation.md#shared-validation-rules) and domain-mandated critique. Skip them for trivial direct answers and work with no plan or implementation artifact.
