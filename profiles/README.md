@@ -2,16 +2,16 @@
 
 Role: root. Load when: choosing the profile for an assignment.
 
-Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Leaves load just their own profile file. Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
+Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf loads just its own profile file. Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
 
 | Assignment | Profile | Expected result |
 | ---------- | ------- | --------------- |
-| Locate and explain relevant code/evidence | [Explorer](AGENTS.explorer.md) | Focused path/dependency map |
-| Implement an agreed change | [Implementer](AGENTS.implementer.md) | Cohesive change and focused checks |
-| Write or update docs from the final implementation | [Documenter](AGENTS.documenter.md) | Doc paths or "no documentation impact" reason, plus defects found |
-| Author tests and regression reproductions | [Tester](AGENTS.tester.md) | Behavior tests, run results, coverage gaps |
-| Execute acceptance checks | [Validator](AGENTS.validator.md) | Criterion-specific verdicts |
-| Challenge correctness and consequential assumptions | [Critic](AGENTS.critic.md) | Substantiated findings and resolving checks |
+| Locate and explain relevant code/evidence | [Explorer](../agents/explorer.md) | Focused path/dependency map |
+| Implement an agreed change | [Implementer](../agents/implementer.md) | Cohesive change and focused checks |
+| Write or update docs from the final implementation | [Documenter](../agents/documenter.md) | Doc paths or "no documentation impact" reason, plus defects found |
+| Author tests and regression reproductions | [Tester](../agents/tester.md) | Behavior tests, run results, coverage gaps |
+| Execute acceptance checks | [Validator](../agents/validator.md) | Criterion-specific verdicts |
+| Challenge correctness and consequential assumptions | [Critic](../agents/critic.md) | Substantiated findings and resolving checks |
 
 Combine the generic profiles with the [applicable domain workflows](../workflows/AGENTS.leaf.md#leaf-index); root supplies owners in the instruction manifest. A domain workflow creates no new role and grants no permission to change the artifact.
 
@@ -21,12 +21,12 @@ Each domain profile pre-binds one workflow (or modality set) to a recurring assi
 
 | Assignment | Profile | Workflow | Expected result |
 | ---------- | ------- | -------- | --------------- |
-| Gather and assess external evidence for a subquestion | [Researcher](AGENTS.researcher.md) | skill `doctrine:research` | Cited evidence ledger with confidence |
-| Reproduce and establish a failure's cause | [Debugger](AGENTS.debugger.md) | skill `doctrine:debugging` | Reproduction, evidenced cause, proposed repair |
-| Analyse data and statistical claims | [Analyst](AGENTS.analyst.md) | skill `doctrine:data-analysis` | Reproducible answer with uncertainty |
-| Design options and decide on an architecture | [Architect](AGENTS.architect.md) | skill `doctrine:architecture` | Decision record and migration plan |
-| Review threats and vulnerabilities | [Auditor](AGENTS.auditor.md) | skill `doctrine:security-assessment` | Substantiated findings and coverage |
-| Drive real user journeys | [Navigator](AGENTS.navigator.md) | skill `doctrine:browser-verification` | Per-journey verdicts with evidence |
-| Inspect actual visual, audio, or video media | [Inspector](AGENTS.inspector.md) | skill `doctrine:media-analysis` | Per-artifact verdicts with coverage |
+| Gather and assess external evidence for a subquestion | [Researcher](../agents/researcher.md) | skill `doctrine:research` | Cited evidence ledger with confidence |
+| Reproduce and establish a failure's cause | [Debugger](../agents/debugger.md) | skill `doctrine:debugging` | Reproduction, evidenced cause, proposed repair |
+| Analyse data and statistical claims | [Analyst](../agents/analyst.md) | skill `doctrine:data-analysis` | Reproducible answer with uncertainty |
+| Design options and decide on an architecture | [Architect](../agents/architect.md) | skill `doctrine:architecture` | Decision record and migration plan |
+| Review threats and vulnerabilities | [Auditor](../agents/auditor.md) | skill `doctrine:security-assessment` | Substantiated findings and coverage |
+| Drive real user journeys | [Navigator](../agents/navigator.md) | skill `doctrine:browser-verification` | Per-journey verdicts with evidence |
+| Inspect actual visual, audio, or video media | [Inspector](../agents/inspector.md) | skill `doctrine:media-analysis` | Per-artifact verdicts with coverage |
 
 Add a profile only for a recurring distinct responsibility.

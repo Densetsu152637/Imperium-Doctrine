@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Structured result gate for workflow leaves (first prompt starts "Role: leaf;").
+// Structured result gate for workflow leaves (agent_type "doctrine:<profile>", or first prompt starts "Role: leaf;").
 // Primary: PreToolUse(SubagentHandback) validates the report once per agent and denies a bad one a single time.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
 // Both paths also enforce the prose cap: text outside the result block may hold at most PROSE_CAP_CHARS characters.

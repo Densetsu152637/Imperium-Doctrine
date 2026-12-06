@@ -141,6 +141,40 @@ describe('result-gate suite', () => {
     });
   });
 
+  describe('result-gate: plugin agent types', () => {
+    const PLAIN = 'Implement the change described below.';
+
+    test('a doctrine:<profile> agent is gated without the tag line (handback)', () => {
+      const a = { ...agent({ prompt: PLAIN }), agent_type: 'doctrine:implementer' };
+      const r = handback(a, 'no block');
+      assert.equal(decisionOf(r), 'deny');
+      assert.match(reasonOf(r), /^DOCTRINE-DENY:result-gate: /);
+      assert.equal(handback(a, reportWith(validResult())).stdout, '');
+    });
+
+    test('a doctrine:<profile> agent is gated without the tag line (stop fallback)', () => {
+      const a = { ...agent({ prompt: PLAIN }), agent_type: 'doctrine:critic' };
+      assert.equal(stop(a, 'finished').json.decision, 'block');
+    });
+
+    test('a doctrine agent is recognised even when its transcript is unavailable', () => {
+      const a = { session_id: 'nope', agent_id: 'ghost', agent_type: 'doctrine:explorer', transcript_path: path.join(tmp, 'missing.jsonl') };
+      assert.equal(decisionOf(handback(a, 'no block')), 'deny');
+    });
+
+    test("other plugins' agents and look-alike types are not gated without the tag line", () => {
+      for (const type of ['other:implementer', 'doctrine', 'doctrine:', 'Doctrine:critic', 'doctrine:a:b', 'general-purpose', 42, null]) {
+        const a = { ...agent({ prompt: PLAIN }), agent_type: type };
+        assert.equal(handback(a, 'no block').stdout, '', `agent_type ${JSON.stringify(type)}`);
+      }
+    });
+
+    test('the tag line still marks a leaf of another agent type', () => {
+      const a = { ...agent(), agent_type: 'other:worker' };
+      assert.equal(decisionOf(handback(a, 'no block')), 'deny');
+    });
+  });
+
   describe('result-gate: SubagentStop (fallback)', () => {
     test('valid final message passes', () => {
       assert.equal(stop(agent(), reportWith(validResult())).stdout, '');

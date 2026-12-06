@@ -19,7 +19,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
-| Dispatch a child | `Agent` with `subagent_type: "general-purpose"`; the brief and manifest carry role, profile, and owners; the brief begins with the `Role: leaf; Profile: <name>` tag line so [the agents panel](https://github.com/Densetsu152637/The-Crew) can identify it. `general-purpose` is only the host carrier; the tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel. |
+| Dispatch a child | `Agent` with `subagent_type: "doctrine:<profile>"` (for example `"doctrine:implementer"`), the plugin agent whose system prompt is the profile and which preloads the profile's domain skill; the brief and manifest carry role and owners, and the brief still begins with the `Role: leaf; Profile: <name>` tag line so [the agents panel](https://github.com/Densetsu152637/The-Crew) can identify it. Fallback when the agent type is unavailable (plugin disabled or older): `subagent_type: "general-purpose"` with the same tag line; `general-purpose` is only the host carrier, and the leaf reads its profile file. The tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel. |
 | Fresh context | Any non-`fork` `subagent_type`. `fork` inherits the parent transcript; use it only when inheritance is justified under dispatch (skill `doctrine:dispatch`). |
 | Reuse a worker | `SendMessage` to the agent ID returned at dispatch. |
 | Start ready assignments in parallel | Several `Agent` calls in one message; they notify on completion. Do not poll. |
