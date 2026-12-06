@@ -1,6 +1,6 @@
 ---
 name: git-usage
-description: "Use before edits or Git mutations: preflight, branches and commits, commit before ending work."
+description: "Use when editing files or running Git mutations: preflight, branches and commits, commit before ending work."
 ---
 
 # Git usage
