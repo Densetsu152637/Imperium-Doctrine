@@ -40,8 +40,8 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | N7b | done | N2, N3, N4, N5, N6 | leaf | skills `review-gates`, `implementation-planning`, `recovery`; stubs `workflows/root-review.md`, `workflows/root-planning.md`, `templates/staged-plan.md`, `workflows/root-recovery.md`, `guides/subagent-recovery.md` |
 | N7c | done | N2, N3, N4, N5, N6 | leaf | skills `research`, `debugging`, `security-assessment`, `browser-verification`, `media-analysis`, `architecture`, `data-analysis`; stubs of the matching `workflows/AGENTS.*.md` |
 | N7d | done | N2, N3, N4, N5, N6 | leaf | skills `ci-and-hardware`, `github-actions`, `containers`; stubs `guides/validation.md` (three sections), `guides/github-actions*.md`, `guides/container-usage.md` |
-| N7z | in progress | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
-| N10 | pending | N3, N7z | leaf | `evals/` |
+| N7z | done | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
+| N10 | in progress | N3, N7z | leaf | `evals/` |
 | N8 | pending | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
 | N9 | pending | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
 
