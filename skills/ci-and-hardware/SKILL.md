@@ -1,6 +1,6 @@
 ---
 name: ci-and-hardware
-description: Running a project's CI checks locally before pushing, parallel CI with several writers, and heavy tests on shared hardware with the hardware lock.
+description: "Use when building, testing or linting: CI-first checks, build output, parallel CI, shared hardware and its lock."
 ---
 
 # CI and shared hardware
@@ -14,6 +14,12 @@ Local builds and test suites (for example `cargo build`, `cargo test`, `cargo cl
 - Fall back to local runs only when CI is unavailable for the check: no CI configured, CI does not cover it, no remote or push path exists, hosted runs cannot start (outage, quota, billing, disabled Actions), or the user asks for a local run. Record the reason. Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel.
 - Fast, low-load checks that do not build the project (formatters, single-file linters, `actionlint`) may still run locally before committing.
 - Waiting on CI is not a pass: the check stays unverified until the hosted run for that revision completes.
+
+## Build output
+
+Applies when running a build that writes compiler or bundler output.
+
+- Keep build output (any compiler or bundler output, such as a Rust `target/`) inside the worktree being built, or the main checkout when there is no worktree, in a directory its `.gitignore` covers (for example Cargo's default `target/`); check with `git check-ignore` and, if it is not ignored yet, add the rule to `.gitignore` in the task's change. Never redirect it outside that checkout (no `--target-dir` or `CARGO_TARGET_DIR` pointing elsewhere, never the system temporary directory). Each worktree keeps its own build directory, so concurrent builds never share one and retiring the worktree removes it.
 
 ## Parallel CI
 

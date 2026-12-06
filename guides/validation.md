@@ -8,7 +8,7 @@ This guide owns common validation evidence. Discover applicable methods through 
 
 - Run builds, tests and lints that the project's CI covers under skill `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers).
 - Wait for the project's documented readiness condition before dependent checks. If healthchecks do not represent required readiness, use the documented application probe or relevant logs.
-- Discover required commands and expected outcomes from READMEs/configuration and the assignment brief. Use [coding standards](coding-standards.md#validation-and-completion) to decide code-test coverage.
+- Discover required commands and expected outcomes from READMEs/configuration and the assignment brief. Use [coding standards](../skills/coding/SKILL.md#validation-and-completion) to decide code-test coverage.
 - Check the actual artifact/revision. Capture command/procedure, exit status, tested revision, and decisive evidence/log locator. Direct work may report concisely; delegated work uses the selected [result schema](../templates/subagent-result.md). Non-code review must identify the artifact checked.
 - Distinguish passed, failed, and unrun checks. Inaccessible inputs, unavailable checks, stale evidence, or insufficient coverage are unverified, not passed. Do not weaken a check to obtain success; route scope changes through root.
 - Validate the integrated result; isolated passing branches cannot establish their combination passes. Rerun affected checks after relevant changes; earlier approval does not approve later revisions.

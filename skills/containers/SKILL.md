@@ -5,7 +5,7 @@ description: "Application containers and Compose services: discovery, lifecycle,
 
 # Compose-first container usage
 
-This guide owns Compose discovery, project identity, command semantics, and container lifecycle. Configuration/secrets belong to [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md); common validation evidence belongs to [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md).
+This guide owns Compose discovery, project identity, command semantics, and container lifecycle. Configuration/secrets belong to [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md); common validation evidence belongs to [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md).
 
 ## Discovery and project identity
 
@@ -13,7 +13,7 @@ This guide owns Compose discovery, project identity, command semantics, and cont
 - Resolve actual services with `docker compose ... config --services`; never present guessed names as executable defaults.
 - Use the modern `docker compose` CLI. Keep the same ordered `-f` files, `--env-file`, profiles, project name, and project directory throughout related operations; do not silently switch project identity or configuration.
 - `...`, `SERVICE`, and `COMMAND` here are placeholders; replace them with resolved options, names, and commands.
-- Handle configuration output under [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#configuration-output).
+- Handle configuration output under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output).
 
 ## Lifecycle commands
 
@@ -49,7 +49,7 @@ References: [Compose CLI](https://docs.docker.com/reference/cli/docker/compose/)
 3. Start/update only required services and dependencies, incorporating changed build inputs.
 4. Confirm [readiness](#readiness).
 5. Choose existing-service or one-off execution under [check execution](#check-execution), applying its isolation rules before parallel checks.
-6. Capture outcomes under [shared validation rules](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules); on failure, use status/log diagnostics and [configuration-output handling](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#configuration-output).
+6. Capture outcomes under [shared validation rules](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules); on failure, use status/log diagnostics and [configuration-output handling](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output).
 7. Clean up only authorized task-created resources under [cleanup](#cleanup).
 
 Readiness reference: [Docker startup order](https://docs.docker.com/compose/how-tos/startup-order/).

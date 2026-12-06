@@ -2,7 +2,7 @@
 
 Role: shared. Load when: a human wants the guide overview; agents use the owner indexes instead.
 
-This folder holds the shared guides: coordination and recovery, coding standards and conventions, pattern guides, validation, usage accounting, Git (usage, worktrees, publication), GitHub Actions, build output, containers, environment configuration, and host adapters. Which guide section applies to which trigger lives only in the two indexes:
+This folder holds the shared guides that stay files, validation and host adapters, plus stubs at the old paths of guides that moved into skills: coding standards, conventions and pattern guides (`doctrine:coding`), Git usage (`doctrine:git-usage`), environment configuration (`doctrine:environment-configuration`), build output (`doctrine:ci-and-hardware`), containers, worktrees, publication, GitHub Actions, coordination, recovery and usage accounting. Which guide section applies to which trigger lives only in the two indexes:
 
 - Root: owner index.
 - Leaf: [leaf index](../workflows/AGENTS.leaf.md#leaf-index).

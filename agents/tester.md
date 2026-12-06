@@ -6,7 +6,7 @@ description: "Doctrine leaf: writes behavior tests and regression reproductions 
 
 Role: leaf. Load when: you run as agent `doctrine:tester`; root reads this file when it executes the tester work directly.
 
-Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Apply [testing requirements](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#validation-and-completion) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules); load framework or domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index) when triggered.
+Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Apply [testing requirements](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#validation-and-completion) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules); load framework or domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index) when triggered.
 
 - Author or update behavior-focused tests, including edge and failure paths, within the assigned test paths; do not mirror implementation internals.
 - For a defect or missing behavior, write a reproduction that fails against it for the stated reason; confirm the failure before and the pass after the fix where both states are available.

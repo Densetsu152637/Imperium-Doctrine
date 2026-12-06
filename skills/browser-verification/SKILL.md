@@ -23,7 +23,7 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 2. Check the result at the level the criterion requires: rendered state, navigation, state after reload/reopening, and server/API effects when accessible. A click, successful request, or screenshot alone does not establish the outcome.
 3. Cover relevant empty, loading, error, retry, cancellation, invalid-input, and permission states, plus stale responses and repeated actions for asynchronous behavior.
 4. When accessibility is in scope, exercise keyboard operation, focus movement, and labels. Report actual device/browser/viewport coverage rather than generalizing from one.
-5. Use network, console, accessibility-tree, and application evidence to resolve ambiguity when supported. Redact sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#configuration-output); inaccessible internals remain unverified.
+5. Use network, console, accessibility-tree, and application evidence to resolve ambiguity when supported. Redact sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output); inaccessible internals remain unverified.
 
 ## Findings and recheck
 

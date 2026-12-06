@@ -14,7 +14,7 @@ Use this workflow for quantitative analysis, dataset transformations, statistica
 Load [research](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.research.md) when external source assessment or qualifying research interpretation is also required; its exception applies only to assignments meeting its eligibility. Assigned analysts use the [analyst profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.analyst.md).
 
 - Define the question, intended decision, population, observation unit, metrics, and denominators before selecting methods; distinguish exploratory analysis from a prespecified test.
-- Preserve source data; write transformations and outputs only to assigned paths/resources. Handle sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#secret-handling).
+- Preserve source data; write transformations and outputs only to assigned paths/resources. Handle sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling).
 - Record material data-quality issues (missingness, duplicates, coverage, selection bias, inconsistent units) before drawing conclusions.
 
 ## Analysis
