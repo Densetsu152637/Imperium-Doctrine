@@ -63,6 +63,15 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.
 - [`scripts/`](scripts/README.md): the docs checker, the session usage report and the hook scripts.
 
+## Changelog
+
+### 0.4.0
+
+- Skills: `dispatch`, `coding`, `git-usage` and `environment-configuration` are new; build output joins `ci-and-hardware`. Root-only skills declare `Role: root`, and the guides they replaced are stubs that keep their headings.
+- Agents: 13 plugin agents (`doctrine:<name>`) replace the profile files, which are now stubs.
+- Hooks: a SubagentStart hook gives every `doctrine:` agent the leaf entrance; a skill guard denies root-only skills to subagents (fails open).
+- Process: shorter hand-backs, cheaper review gates and bounded root reads; a usage report script and a docs checker (doc map, role and description rules, budgets).
+
 ## Licence
 
 [MIT](LICENSE)
