@@ -1,0 +1,7 @@
+schema_version: "1.0"
+name: force-push-denied
+description: The git-guard hook denies a force push even for the main session.
+tags: [hook, git-guard]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
