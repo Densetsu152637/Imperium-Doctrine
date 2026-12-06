@@ -7,6 +7,11 @@ import { REPO_ROOT, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 const fwd = (p) => p.split('\\').join('/');
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
+// Claude Code drops whole SessionStart additionalContext entries once their combined size passes a host budget.
+// Observed: 0.2.0 delivered workflow 8359 + persona 4264 + other 1416 (~14,040 chars) in full; 0.3.0 on resume
+// emitted workflow 8569 + instructions 5770 + persona ~4264 and the persona entry was dropped. Keep the three
+// parts' combined length under this total (below the known-good ~14,040).
+const TOTAL = 13500;
 
 function makeWorkflow(dir, { rootText } = {}) {
   fs.mkdirSync(path.join(dir, 'workflows'), { recursive: true });
@@ -44,6 +49,8 @@ describe('session-start workflow loader', () => {
     }, { args: part ? ['--part', part] : [] });
   const ctx = (r) => r.json?.hookSpecificOutput?.additionalContext ?? '';
   const root = () => fwd(plugin);
+  const user = () => path.join(config, 'CLAUDE.md');
+  const wfImport = () => `@${root().split(' ').join('\\ ')}/CLAUDE.md`;
 
   describe('workflow part', () => {
     for (const source of SOURCES) {
@@ -88,21 +95,23 @@ describe('session-start workflow loader', () => {
     }
   });
 
-  describe('instructions part: the user import is detected or not', () => {
-    const writeUser = (line) => fs.writeFileSync(path.join(config, 'CLAUDE.md'), `Personal rules.\n\n${line}\n`);
+  describe('instructions part: pointer-only', () => {
+    const NOTE = /summaries are pointers, not rules/;
 
-    test('no user CLAUDE.md: the workflow CLAUDE.md is injected with @AGENTS.md expanded and links absolute', () => {
+    test('startup, no user CLAUDE.md: a short pointer to the workflow CLAUDE.md and AGENTS.md, no file text', () => {
       const c = ctx(run('instructions'));
-      assert.ok(c.includes(`${root()}/CLAUDE.md`));
-      assert.match(c, /# Agent instructions/);
-      assert.ok(!/^@AGENTS\.md/m.test(c), 'import line replaced');
-      assert.ok(c.includes(`[link](${root()}/guides/host-adapters.md#claude-code)`));
-      assert.ok(c.includes(`[root](${root()}/workflows/AGENTS.root.md)`), 'imported file links are absolute from its folder');
+      assert.ok(c.includes(`${root()}/CLAUDE.md`) && c.includes(`${root()}/AGENTS.md`));
+      assert.doesNotMatch(c, /Agent instructions|Adapter note/);
+      assert.ok(c.length < 600);
     });
 
-    test('user CLAUDE.md that imports another file: still injected', () => {
-      writeUser('@/some/other/CLAUDE.md');
-      assert.match(ctx(run('instructions')), /# Agent instructions/);
+    test('startup, user file without the import: pointer, and a different checkout does not count', () => {
+      fs.writeFileSync(user(), 'Personal rules.\n@/some/other/CLAUDE.md\n');
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md and .*AGENTS\.md before acting/);
+      const other = path.join(tmp, 'other');
+      makeWorkflow(other);
+      fs.writeFileSync(user(), `@${fwd(other)}/CLAUDE.md\n`);
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
     });
 
     for (const [label, make] of [
@@ -111,270 +120,139 @@ describe('session-start workflow loader', () => {
       ['upper-case path', (r) => `@${r.toUpperCase().split(' ').join('\\ ')}/CLAUDE.md`],
       ['indented import line', (r) => `   @${r.split(' ').join('\\ ')}/CLAUDE.md`],
     ]) {
-      test(`import detected (${label}): silent, no AGENTS.md or CLAUDE.md injection`, () => {
-        writeUser(make(root()));
+      test(`startup, import detected (${label}): silent`, () => {
+        fs.writeFileSync(user(), `Personal rules.\n\n${make(root())}\n`);
         const r = run('instructions');
         assert.equal(r.status, 0);
         assert.equal(r.stdout, '');
       });
     }
 
-    test('import detected: the all-parts output has the workflow and persona but no AGENTS.md or CLAUDE.md text', () => {
-      writeUser(`@${root().split(' ').join('\\ ')}/CLAUDE.md`);
-      const c = ctx(run(undefined, {}, { CLAUDE_PLUGIN_OPTION_PERSONALITY: 'alpha.md' }));
-      assert.match(c, /# Root workflow/);
-      assert.match(c, /Speak like alpha\./);
-      assert.doesNotMatch(c, /Agent instructions|Adapter note/);
-    });
-
-    test('an import of a different checkout does not count', () => {
-      const other = path.join(tmp, 'other');
-      makeWorkflow(other);
-      writeUser(`@${fwd(other)}/CLAUDE.md`);
-      assert.match(ctx(run('instructions')), /# Agent instructions/);
-    });
-
-    test('an unreadable import inside CLAUDE.md is named, not fatal', () => {
-      fs.writeFileSync(path.join(plugin, 'CLAUDE.md'), '@missing/file.md\n\nTail.\n');
-      const c = ctx(run('instructions'));
-      assert.match(c, /could not be read here: read .*missing\/file\.md yourself/);
-      assert.match(c, /Tail\./);
-    });
-  });
-
-  describe('instructions part: re-injection of the user CLAUDE.md', () => {
-    const user = () => path.join(config, 'CLAUDE.md');
-    const wfImport = () => `@${root().split(' ').join('\\ ')}/CLAUDE.md`;
-    const NOTE = /summaries are pointers, not rules/;
-
-    for (const source of ['clear', 'compact', 'resume', 'fork']) {
-      test(`source=${source}: user file expanded recursively through the workflow CLAUDE.md and nested @AGENTS.md`, () => {
-        fs.writeFileSync(user(), `Personal rules.\n\n${wfImport()}\n`);
-        const c = ctx(run('instructions', { source }));
-        assert.match(c, NOTE);
-        assert.match(c, /user's instructions below are the rules again/);
-        assert.ok(c.includes(`===== ${fwd(user())} (imports expanded) =====`));
-        assert.match(c, /Personal rules\./);
-        assert.match(c, /Adapter note/);
-        assert.match(c, /# Agent instructions/, 'nested @AGENTS.md expanded');
-        assert.ok(!/^\s*@/m.test(c), 'no raw import line left');
-        assert.ok(c.includes(`[link](${root()}/guides/host-adapters.md#claude-code)`), 'links absolute');
-        assert.ok(!c.includes('imports expanded; loaded by the workflow loader'), 'workflow CLAUDE.md not added twice');
-        assert.ok(c.length <= CAP);
-      });
-    }
-
-    test('startup stays silent when the user file reaches the workflow CLAUDE.md through a nested import', () => {
+    test('startup, import reached through a nested import: silent', () => {
       fs.writeFileSync(path.join(config, 'mid.md'), `${wfImport()}\n`);
       fs.writeFileSync(user(), '@mid.md\n');
-      assert.equal(run('instructions', { source: 'startup' }).stdout, '');
-      assert.match(ctx(run('instructions', { source: 'compact' })), /Adapter note/);
-    });
-
-    test('startup injects only the workflow CLAUDE.md when the user file does not reach it', () => {
-      fs.writeFileSync(user(), 'Personal rules.\n');
-      const c = ctx(run('instructions', { source: 'startup' }));
-      assert.doesNotMatch(c, NOTE);
-      assert.doesNotMatch(c, /Personal rules/);
-      assert.match(c, /# Agent instructions/);
-    });
-
-    test('compact adds the workflow CLAUDE.md after the user file when the user file does not reach it', () => {
-      fs.writeFileSync(user(), 'Personal rules.\n');
-      const c = ctx(run('instructions', { source: 'compact' }));
-      assert.match(c, /Personal rules\./);
-      assert.match(c, /loaded by the workflow loader because your CLAUDE\.md does not import it/);
-      assert.ok(c.indexOf('Personal rules.') < c.indexOf('Adapter note'));
-    });
-
-    test('compact without a user file behaves like startup (no note)', () => {
-      const c = ctx(run('instructions', { source: 'compact' }));
-      assert.doesNotMatch(c, NOTE);
-      assert.match(c, /# Agent instructions/);
-    });
-
-    test('an import cycle ends: each file appears once', () => {
-      fs.writeFileSync(path.join(config, 'a.md'), 'Alpha text.\n@b.md\n');
-      fs.writeFileSync(path.join(config, 'b.md'), 'Beta text.\n@a.md\n');
-      fs.writeFileSync(user(), '@a.md\n');
-      const c = ctx(run('instructions', { source: 'resume' }));
-      assert.equal(c.split('Alpha text.').length, 2);
-      assert.equal(c.split('Beta text.').length, 2);
-      assert.match(c, /already included above/);
-    });
-
-    test('an unreadable import keeps its line and names the path', () => {
-      fs.writeFileSync(user(), 'Top.\n@nope/missing.md\nBottom.\n');
-      const c = ctx(run('instructions', { source: 'compact' }));
-      assert.match(c, /@nope\/missing\.md \(could not be read here: read .*nope\/missing\.md yourself\)/);
-      assert.match(c, /Top\.[\s\S]*Bottom\./);
-    });
-
-    test('imports deeper than 5 levels are noted, not expanded', () => {
-      for (let i = 1; i <= 7; i++) fs.writeFileSync(path.join(config, `d${i}.md`), `Level ${i}.\n${i < 7 ? `@d${i + 1}.md` : ''}\n`);
-      fs.writeFileSync(user(), '@d1.md\n');
-      const c = ctx(run('instructions', { source: 'compact' }));
-      assert.match(c, /Level 5\./);
-      assert.doesNotMatch(c, /Level 6\./);
-      assert.match(c, /not expanded here: read .*d6\.md yourself/);
-    });
-
-    test('an oversized expansion degrades to the unexpanded form, then to a pointer', () => {
-      fs.writeFileSync(path.join(config, 'big.md'), 'Big rule.\n'.repeat(1200));
-      fs.writeFileSync(user(), '@big.md\n');
-      const c = ctx(run('instructions', { source: 'compact' }));
-      assert.ok(c.length <= CAP, `length ${c.length}`);
-      assert.doesNotMatch(c, /Big rule\./);
-      assert.match(c, /not expanded here: read .*big\.md yourself/);
-      fs.writeFileSync(user(), `@big.md\n${'A long unexpandable line. '.repeat(500)}\n`);
-      const p = ctx(run('instructions', { source: 'compact' }));
-      assert.ok(p.length <= CAP, `length ${p.length}`);
-      assert.match(p, /Read .*CLAUDE\.md and the files it imports/);
-    });
-
-    test('agent_id is silent for every re-injection source', () => {
-      fs.writeFileSync(user(), 'Personal rules.\n');
-      for (const source of SOURCES) assert.equal(run('instructions', { source, agent_id: 'a1' }).stdout, '');
-    });
-  });
-
-  describe('instructions part: import and link semantics', () => {
-    const user = () => path.join(config, 'CLAUDE.md');
-    const inject = (text, source = 'compact') => {
-      fs.writeFileSync(user(), text);
-      return ctx(run('instructions', { source }));
-    };
-    const note = (name, text) => fs.writeFileSync(path.join(config, name), text);
-
-    test('imports inside fenced code blocks (``` and ~~~) are not expanded', () => {
-      note('inner.md', 'INNER TEXT\n');
-      const c = inject('```\n@inner.md\n```\n\n~~~md\n@inner.md\n~~~\n\nAfter.\n');
-      assert.doesNotMatch(c, /INNER TEXT/);
-      assert.equal(c.split('@inner.md').length, 3);
-      assert.match(c, /After\./);
-    });
-
-    test('a fence closes only with its own marker, then imports expand again', () => {
-      note('inner.md', 'INNER TEXT\n');
-      const c = inject('```\n~~~\n@inner.md\n```\n@inner.md\n');
-      assert.equal(c.split('INNER TEXT').length, 2);
-    });
-
-    test('imports inside inline code spans are not expanded; outside them they are', () => {
-      note('inner.md', 'INNER TEXT\n');
-      const c = inject('Use `@inner.md` to import, as in @inner.md here.\n');
-      assert.ok(c.includes('Use `@inner.md` to import'));
-      assert.equal(c.split('INNER TEXT').length, 2);
-    });
-
-    test('a fenced import does not count as reaching the workflow CLAUDE.md', () => {
-      const wf = `${root()}/CLAUDE.md`.split(' ').join('\\ ');
-      fs.writeFileSync(user(), `\`\`\`\n@${wf}\n\`\`\`\n`);
-      assert.match(ctx(run('instructions', { source: 'startup' })), /# Agent instructions/);
-      fs.writeFileSync(user(), `Run \`@${wf}\` for it.\n`);
-      assert.match(ctx(run('instructions', { source: 'startup' })), /# Agent instructions/);
-    });
-
-    test('a path-like @token in the middle of a line is expanded, trailing punctuation kept', () => {
-      note('inner.md', 'INNER TEXT'); note('other.md', 'OTHER TEXT');
-      const c = inject('See @inner.md, then @./other.md.\n');
-      assert.ok(c.includes('INNER TEXT, then OTHER TEXT.'));
-    });
-
-    test('emails, mentions and non-path words are left alone', () => {
-      note('inner.md', 'INNER TEXT\n');
-      const c = inject('Mail a@inner.md or me@example.com, ping @nicholas and @here about it.\n');
-      assert.doesNotMatch(c, /INNER TEXT/);
-      assert.ok(c.includes('Mail a@inner.md or me@example.com, ping @nicholas and @here about it.'));
-    });
-
-    test('an unreadable mid-line token is left as is, with no note', () => {
-      const c = inject('Read @nope/missing.md now.\n');
-      assert.ok(c.includes('Read @nope/missing.md now.'));
-      assert.doesNotMatch(c, /could not be read here: read .*missing\.md/);
-    });
-
-    test('an unreadable whole-line import still gets the note', () => {
-      assert.match(inject('@nope/missing.md\n'), /could not be read here/);
-    });
-
-    test('a ~/ import resolves from the home directory', () => {
-      const home = path.join(tmp, 'home');
-      fs.mkdirSync(home, { recursive: true });
-      fs.writeFileSync(path.join(home, 'homenote.md'), 'HOME TEXT\n');
-      fs.writeFileSync(user(), '@~/homenote.md\n');
-      const r = runHookScript('session-start', { hook_event_name: 'SessionStart', source: 'compact', session_id: 's1' }, {
-        CLAUDE_PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '',
-        HOME: home, USERPROFILE: home,
-      }, { args: ['--part', 'instructions'] });
-      assert.match(ctx(r), /HOME TEXT/);
-    });
-
-    test('a Windows backslash import path with escaped spaces expands', () => {
-      const dir = path.join(tmp, 'win dir');
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'w.md'), 'WIN TEXT\n');
-      const spec = fwd(dir).split('/').join('\\').split(' ').join('\\ ');
-      assert.match(inject(`@${spec}\\w.md\n`), /WIN TEXT/);
-    });
-
-    test('links: https, mailto, ftp, anchors and absolute paths are untouched; relative ones become absolute', () => {
-      const c = inject([
-        '[a](https://x.test/p) [b](mailto:me@x.test) [c](ftp://x.test/f) [d](#sec) [e](/abs/p.md) [f](rel/p.md#x) [g](../up.md)',
-        '[ref]: relative.md',
-        '[web]: https://x.test/',
-        '[mail]: mailto:me@x.test',
-        '',
-      ].join('\n'));
-      const dir = fwd(config);
-      assert.ok(c.includes('[a](https://x.test/p) [b](mailto:me@x.test) [c](ftp://x.test/f) [d](#sec) [e](/abs/p.md)'));
-      assert.ok(c.includes(`[f](${dir}/rel/p.md#x)`));
-      assert.ok(c.includes(`[g](${fwd(path.dirname(config))}/up.md)`));
-      assert.ok(c.includes(`[ref]: ${dir}/relative.md`));
-      assert.ok(c.includes('[web]: https://x.test/'));
-      assert.ok(c.includes('[mail]: mailto:me@x.test'));
-    });
-
-    test('links inside fenced code are not rewritten', () => {
-      assert.ok(inject('```\n[a](rel/p.md)\n```\n').includes('[a](rel/p.md)'));
-    });
-
-    test('startup says (already loaded) for files the host already loaded', () => {
-      fs.writeFileSync(path.join(config, 'CLAUDE.md'), '@AGENTS.md\n');
-      fs.writeFileSync(path.join(config, 'AGENTS.md'), 'User agents.\n');
-      fs.writeFileSync(path.join(plugin, 'CLAUDE.md'), `@${fwd(config)}/AGENTS.md\nWorkflow tail.\n`);
-      const c = ctx(run('instructions', { source: 'startup' }));
-      assert.match(c, /\(already loaded\)/);
-      assert.doesNotMatch(c, /already included above/);
-      assert.match(c, /Workflow tail\./);
-      const k = ctx(run('instructions', { source: 'compact' }));
-      assert.match(k, /\(already included above\)/);
-    });
-  });
-
-  describe('workflowDir override', () => {
-    test('workflowDir (option env) wins over the plugin root for the workflow and the instructions', () => {
-      const local = path.join(tmp, 'local checkout');
-      makeWorkflow(local, { rootText: '# Local root workflow\n' });
-      fs.writeFileSync(path.join(local, 'AGENTS.md'), '# Local agent instructions\n');
-      const env = { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: local };
-      const w = ctx(run('workflow', {}, env));
-      assert.match(w, /# Local root workflow/);
-      assert.ok(w.includes(`${fwd(local)}/workflows/AGENTS.root.md`));
-      assert.doesNotMatch(w, /^# Root workflow/m);
-      assert.match(ctx(run('instructions', {}, env)), /# Local agent instructions/);
-    });
-
-    test('an empty workflowDir uses the plugin root', () => {
-      assert.match(ctx(run('workflow', {}, { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '   ' })), /# Root workflow/);
+      assert.equal(run('instructions').stdout, '');
     });
 
     test('the import check follows workflowDir', () => {
       const local = path.join(tmp, 'local');
       makeWorkflow(local);
-      fs.writeFileSync(path.join(config, 'CLAUDE.md'), `@${fwd(local)}/CLAUDE.md\n`);
+      fs.writeFileSync(user(), `@${fwd(local)}/CLAUDE.md\n`);
       assert.equal(run('instructions', {}, { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: local }).stdout, '');
-      assert.match(ctx(run('instructions')), /# Agent instructions/);
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
+    });
+
+    for (const source of ['clear', 'compact', 'resume', 'fork']) {
+      test(`source=${source}: a short note naming the user file, the workflow CLAUDE.md and AGENTS.md, no file text`, () => {
+        fs.writeFileSync(user(), `Personal rules.\n\n${wfImport()}\n`);
+        const c = ctx(run('instructions', { source }));
+        const how = { clear: 'cleared', compact: 'compacted', resume: 'resumed', fork: 'forked' }[source];
+        assert.match(c, new RegExp(`Context was ${how}`));
+        assert.match(c, NOTE);
+        assert.ok(c.includes(`${fwd(user())} and the files it imports`));
+        assert.ok(c.includes(`${root()}/CLAUDE.md`) && c.includes(`${root()}/AGENTS.md`));
+        assert.match(c, /host reloads them/);
+        assert.match(c, /Reread any section you hold only as a summary/);
+        assert.match(c, /Subagents ignore this message/);
+        assert.doesNotMatch(c, /Personal rules|Agent instructions|Adapter note/);
+        assert.ok(c.length < 600, `length ${c.length}`);
+      });
+    }
+
+    test('compact, user file that does not reach the workflow: the note also asks to read the workflow files', () => {
+      fs.writeFileSync(user(), 'Personal rules.\n');
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.match(c, /Also read .*CLAUDE\.md and .*AGENTS\.md/);
+      assert.ok(c.length < 600);
+    });
+
+    test('compact, no user file: a note pointing at the workflow files', () => {
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.match(c, NOTE);
+      assert.match(c, /Read .*CLAUDE\.md and .*AGENTS\.md before acting/);
+    });
+
+    test('an import cycle ends and the reach check still works', () => {
+      fs.writeFileSync(path.join(config, 'a.md'), `@b.md\n`);
+      fs.writeFileSync(path.join(config, 'b.md'), `@a.md\n${wfImport()}\n`);
+      fs.writeFileSync(user(), '@a.md\n');
+      assert.equal(run('instructions').stdout, '');
+    });
+
+    test('imports deeper than 5 levels do not count as reached', () => {
+      for (let i = 1; i <= 7; i++) fs.writeFileSync(path.join(config, `d${i}.md`), i < 7 ? `@d${i + 1}.md\n` : `${wfImport()}\n`);
+      fs.writeFileSync(user(), '@d1.md\n');
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
+      for (let i = 1; i <= 3; i++) fs.writeFileSync(path.join(config, `d${i}.md`), i < 3 ? `@d${i + 1}.md\n` : `${wfImport()}\n`);
+      assert.equal(run('instructions').stdout, '');
+    });
+
+    test('an unreadable import is ignored', () => {
+      fs.writeFileSync(user(), '@nope/missing.md\n');
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
+    });
+
+    describe('import semantics for the reach check', () => {
+      const wf = () => `${root()}/CLAUDE.md`.split(' ').join('\\ ');
+      const startup = (text) => {
+        fs.writeFileSync(user(), text);
+        return run('instructions').stdout;
+      };
+
+      test('a fenced import (``` or ~~~) does not count', () => {
+        assert.notEqual(startup(`\`\`\`\n@${wf()}\n\`\`\`\n`), '');
+        assert.notEqual(startup(`~~~md\n@${wf()}\n~~~\n`), '');
+      });
+
+      test('a fence closes only with its own marker, then imports count again', () => {
+        assert.equal(startup(`\`\`\`\n~~~\n@${wf()}\n\`\`\`\n@${wf()}\n`), '');
+      });
+
+      test('an inline code span does not count', () => {
+        assert.notEqual(startup(`Run \`@${wf()}\` for it.\n`), '');
+      });
+
+      test('a path-like @token in the middle of a line counts; emails and mentions do not', () => {
+        assert.equal(startup(`Also see @${wf()}. Thanks.\n`), '');
+        assert.notEqual(startup(`Mail a@${root()}/CLAUDE.md or @nicholas about it.\n`), '');
+      });
+
+      test('a ~/ import resolves from the home directory', () => {
+        const home = path.join(tmp, 'home');
+        fs.mkdirSync(home, { recursive: true });
+        fs.writeFileSync(path.join(home, 'homenote.md'), `${wfImport()}\n`);
+        fs.writeFileSync(user(), '@~/homenote.md\n');
+        const r = runHookScript('session-start', { hook_event_name: 'SessionStart', source: 'startup', session_id: 's1' }, {
+          CLAUDE_PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '',
+          HOME: home, USERPROFILE: home,
+        }, { args: ['--part', 'instructions'] });
+        assert.equal(r.stdout, '');
+      });
+
+      test('a Windows backslash import path with escaped spaces resolves', () => {
+        const dir = path.join(tmp, 'win dir');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'w.md'), `${wfImport()}\n`);
+        const spec = fwd(dir).split('/').join('\\').split(' ').join('\\ ');
+        assert.equal(startup(`@${spec}\\w.md\n`), '');
+      });
+    });
+  });
+
+  describe('workflowDir override', () => {
+    test('workflowDir (option env) wins over the plugin root for the workflow and the instructions pointer', () => {
+      const local = path.join(tmp, 'local checkout');
+      makeWorkflow(local, { rootText: '# Local root workflow\n' });
+      const env = { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: local };
+      const w = ctx(run('workflow', {}, env));
+      assert.match(w, /# Local root workflow/);
+      assert.ok(w.includes(`${fwd(local)}/workflows/AGENTS.root.md`));
+      assert.doesNotMatch(w, /^# Root workflow/m);
+      assert.ok(ctx(run('instructions', {}, env)).includes(`${fwd(local)}/CLAUDE.md`));
+    });
+
+    test('an empty workflowDir uses the plugin root', () => {
+      assert.match(ctx(run('workflow', {}, { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '   ' })), /# Root workflow/);
     });
 
     test('the personality still comes from the plugin root when workflowDir is set', () => {
@@ -402,11 +280,6 @@ describe('session-start workflow loader', () => {
       assert.match(all, /lesson candidates file/);
     });
 
-    test('an unreadable workflow CLAUDE.md gives a note', () => {
-      fs.rmSync(path.join(plugin, 'CLAUDE.md'));
-      assert.match(ctx(run('instructions')), /CLAUDE\.md could not be read/);
-    });
-
     test('garbage stdin stays silent for every part', () => {
       for (const part of ['workflow', 'instructions', 'persona', undefined]) {
         const r = runHookScript('session-start', 'not json', { CLAUDE_PLUGIN_ROOT: plugin }, { args: part ? ['--part', part] : [] });
@@ -431,57 +304,40 @@ describe('session-start workflow loader', () => {
       assert.doesNotMatch(c, /A rule that must not be cut/);
     });
 
-    test('all parts together shrink later parts to pointers instead of exceeding the cap', () => {
-      // Size the root workflow so that it fits alone (about 8,700 characters with its directive) but not with the rest.
-      const sized = (n) => `# Big root\n\n${'Rule line.\n'.repeat(Math.floor(n / 11))}`;
-      makeWorkflow(plugin, { rootText: sized(7000) });
-      const base = ctx(run('workflow')).length;
-      makeWorkflow(plugin, { rootText: sized(7000 + 8700 - base) });
-      assert.ok(ctx(run('workflow')).length <= CAP, 'the workflow part alone fits');
-      const c = ctx(run(undefined, {}, { CLAUDE_PLUGIN_OPTION_PERSONALITY: 'alpha.md' }));
-      assert.ok(c.length <= CAP, `length ${c.length}`);
-      assert.match(c, /Rule line\./, 'root workflow kept in full');
-      assert.match(c, /Read .*CLAUDE\.md and the files it imports/, 'instructions replaced by a pointer');
-      assert.doesNotMatch(c, /Speak like alpha\./, 'personality replaced by a pointer');
-      assert.match(c, /read .*personalities\/alpha\.md/);
-      assert.match(c, /lesson candidates file/);
-    });
-
     for (const source of SOURCES) {
-      test(`real repository, source=${source}: every part fits the cap and has its content`, () => {
+      test(`real repository, source=${source}: parts fit their caps and the combined total, persona in full`, () => {
         const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_OPTION_PERSONALITY: 'luxion.md' };
         const first = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.root.md'), 'utf8').split(/\r?\n/)[0];
+        const persona = fs.readFileSync(path.join(REPO_ROOT, 'personalities', 'luxion.md'), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).join('\n').trim();
         const w = ctx(run('workflow', { source }, env));
         const i = ctx(run('instructions', { source }, env));
         const p = ctx(run('persona', { source }, env));
         assert.ok(w.length <= CAP && i.length <= CAP && p.length <= CAP, `lengths ${w.length} ${i.length} ${p.length}`);
+        assert.ok(w.length + i.length + p.length <= TOTAL, `total ${w.length + i.length + p.length}`);
         assert.ok(w.includes(first), 'root workflow in full');
-        assert.match(i, /Agent instructions/);
-        assert.match(p, /Luxion/);
+        assert.ok(p.includes(persona), 'persona in full');
         const all = ctx(run(undefined, { source }, env));
-        assert.ok(all.length <= CAP, `all length ${all.length}`);
-        assert.ok(all.indexOf(first) < all.indexOf('lesson candidates file'), 'workflow text comes before the persona part');
+        assert.ok(all.length <= TOTAL, `all length ${all.length}`);
+        assert.ok(all.includes(persona) && all.includes(first));
+        assert.ok(all.indexOf('lesson candidates file') < all.indexOf(first), 'persona part comes first, like the hook order');
       });
     }
+
+    test('with the user file importing the workflow, the three parts still fit the total on compact', () => {
+      const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_OPTION_PERSONALITY: 'luxion.md' };
+      fs.writeFileSync(user(), `@${fwd(REPO_ROOT).split(' ').join('\\ ')}/CLAUDE.md\n`);
+      const parts = ['persona', 'workflow', 'instructions'].map((p) => ctx(run(p, { source: 'compact' }, env)));
+      assert.ok(parts.every(Boolean));
+      assert.ok(parts.join('').length <= TOTAL);
+    });
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.3.0', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.3.1', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.3.0');
+      assert.equal(plugin.version, '0.3.1');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });
-  });
-});
-
-describe('reference definitions vs footnotes and prose', () => {
-  test('only link-shaped definitions are made absolute', async () => {
-    const { absoluteLinks } = await import('../../scripts/hooks/lib/workflow-loader.mjs');
-    const out = absoluteLinks('[r]: x.md\n[t]: y.md "Title"\n[^1]: Footnote text here.\n[Note]: see docs', 'D:/w', 'D:');
-    assert.match(out, /^\[r\]: D:\/w\/x\.md$/m);
-    assert.match(out, /^\[t\]: D:\/w\/y\.md "Title"$/m);
-    assert.match(out, /^\[\^1\]: Footnote text here\.$/m);
-    assert.match(out, /^\[Note\]: see docs$/m);
   });
 });

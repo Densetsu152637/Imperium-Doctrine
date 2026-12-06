@@ -1,7 +1,6 @@
-// Workflow loader for the SessionStart hook: the root workflow, a "read before acting" directive and the
-// instructions part: on clear/compact/resume/fork the user's ~/.claude/CLAUDE.md with imports expanded
-// recursively (depth 5, each file once), plus the workflow's CLAUDE.md unless the user's file reaches it; on
-// startup (the host loads CLAUDE.md itself) only the workflow's CLAUDE.md when the user's file does not reach it.
+// Workflow loader for the SessionStart hook: the root workflow with a "read before acting" directive, and a
+// pointer-only instructions part (no CLAUDE.md text is injected; the host loads and reloads it). Import
+// resolution is kept only for the check whether the user's ~/.claude/CLAUDE.md reaches the workflow's CLAUDE.md.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,29 +35,6 @@ export function importPath(spec, dir) {
   return path.resolve(dir, p);
 }
 
-const IMPORT_LINE = /^\s*@(\S.*)$/;
-
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-
-function absTarget(t, dir, parent) {
-  if (!t || t.startsWith('#') || t.startsWith('/') || t.startsWith('<') || SCHEME.test(t)) return t;
-  if (t.startsWith('../')) return `${parent}/${t.slice(3)}`;
-  return `${dir}/${t}`;
-}
-
-/**
- * Make a file's relative Markdown links absolute so they resolve from any project: inline `](target`
- * and reference definitions `[ref]: target`. Targets with a URL scheme (https:, mailto:, ftp:, a drive
- * letter), anchors and absolute paths are left alone.
- */
-export function absoluteLinks(text, dir, parent) {
-  return text
-    .replace(/\]\(([^)\s]*)/g, (m, t) => `](${absTarget(t, dir, parent)}`)
-    // Footnotes ([^1]: ...) and prose like `[Note]: see docs` are not definitions: the target must be a
-    // single token followed only by an optional title.
-    .replace(/^(\s{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*)(\S+)(?=[ \t]*(?:$|["'(]))/gm, (m, pre, t) => `${pre}${absTarget(t, dir, parent)}`);
-}
-
 export const MAX_DEPTH = 5;
 
 const FENCE = /^\s*(`{3,}|~{3,})/;
@@ -72,73 +48,61 @@ function inlinePath(tok) {
   return t && PATHLIKE.test(t) ? t : null;
 }
 
-/**
- * A CLAUDE.md-style file with its `@` imports replaced by the files they name, recursively (depth
- * MAX_DEPTH, each file once per `seen` set), relative links made absolute from each file's own folder.
- * Like the host, imports inside fenced code blocks and inline code spans are left alone. A line that is
- * only an import is replaced (an unreadable one keeps its line plus a note; with expand false imports get a
- * "not expanded" note); a path-like `@token` in the middle of a line is replaced by the file's text, and
- * left as written when it cannot be expanded. Returns { text }, or null when the top file cannot be read.
- */
-export function expandFile(file, { expand = true, seen = new Set(), depth = 0, already = 'already included above' } = {}) {
-  let raw;
-  try {
-    raw = readText(file);
-  } catch {
-    return null;
-  }
-  seen.add(norm(file));
-  const dir = path.dirname(file);
-  const parent = fwd(path.dirname(dir));
-  const sub = (tok) => {
-    const target = importPath(tok, dir);
-    if (!expand || depth >= MAX_DEPTH || seen.has(norm(target))) return { target, kind: seen.has(norm(target)) ? 'seen' : 'skip' };
-    const r = expandFile(target, { expand, seen, depth: depth + 1, already });
-    return r ? { target, kind: 'ok', text: r.text } : { target, kind: 'fail' };
-  };
-  const out = [];
+/** The `@` import paths a CLAUDE.md-style text names. Like the host, imports inside fenced code blocks and inline code spans do not count. */
+export function importSpecs(text) {
+  const specs = [];
   let fence = null;
-  for (const line of raw.split('\n')) {
+  for (const line of text.split('\n')) {
     const f = FENCE.exec(line);
     if (fence) {
       if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
-      out.push(line);
       continue;
     }
     if (f) {
       fence = f[1];
-      out.push(line);
       continue;
     }
     const whole = /^\s*@(\S.*)$/.exec(line);
     if (whole && !line.includes('`')) {
-      const r = sub(whole[1]);
-      const shown = absoluteLinks(line, fwd(dir), parent);
-      if (r.kind === 'ok') out.push(r.text);
-      else if (r.kind === 'seen') out.push(`${shown} (${already})`);
-      else if (r.kind === 'fail') out.push(`${shown} (could not be read here: read ${fwd(r.target)} yourself)`);
-      else out.push(`${shown} (not expanded here: read ${fwd(r.target)} yourself)`);
+      specs.push(whole[1]);
       continue;
     }
     const parts = line.split(/(`+[^`]*`+)/);
     for (let i = 0; i < parts.length; i += 2) {
-      parts[i] = absoluteLinks(parts[i], fwd(dir), parent).replace(INLINE_IMPORT, (m, pre, tok) => {
-        const pth = inlinePath(tok);
-        if (!pth || !expand) return m;
-        const r = sub(pth);
-        return r.kind === 'ok' ? `${pre}${r.text}${tok.slice(pth.length)}` : m;
-      });
+      for (const m of parts[i].matchAll(INLINE_IMPORT)) {
+        const p = inlinePath(m[2]);
+        if (p) specs.push(p);
+      }
     }
-    out.push(parts.join(''));
   }
-  return { text: out.join('\n') };
+  return specs;
+}
+
+/**
+ * The files a CLAUDE.md-style file reaches through `@` imports (itself included), depth MAX_DEPTH, each file
+ * once. Returns a Set of normalised paths, or null when the top file cannot be read. Nothing is injected from them.
+ */
+export function reachedFiles(file, seen = new Set(), depth = 0) {
+  let raw;
+  try {
+    raw = readText(file);
+  } catch {
+    return depth === 0 ? null : seen;
+  }
+  seen.add(norm(file));
+  if (depth >= MAX_DEPTH) return seen;
+  const dir = path.dirname(file);
+  for (const spec of importSpecs(raw)) {
+    const target = importPath(spec, dir);
+    if (!seen.has(norm(target))) reachedFiles(target, seen, depth + 1);
+  }
+  return seen;
 }
 
 /** True when the user's CLAUDE.md reaches the workflow's CLAUDE.md through `@` imports (any depth up to 5). */
 export function userImportsWorkflow(root, env = process.env) {
-  const seen = new Set();
-  if (!expandFile(path.join(userClaudeDir(env), 'CLAUDE.md'), { seen })) return false;
-  return seen.has(norm(path.join(root, 'CLAUDE.md')));
+  const seen = reachedFiles(path.join(userClaudeDir(env), 'CLAUDE.md'));
+  return !!seen && seen.has(norm(path.join(root, 'CLAUDE.md')));
 }
 
 const HOW = { compact: 'compacted', resume: 'resumed', fork: 'forked' };
@@ -180,11 +144,11 @@ export function buildWorkflowPart(source, env = process.env) {
 }
 
 /**
- * The instructions part. startup: the host already loads the user's CLAUDE.md, so only the workflow's CLAUDE.md
- * (when the user's file does not reach it). clear/compact/resume/fork: the user's ~/.claude/CLAUDE.md with imports
- * expanded recursively, plus the workflow's CLAUDE.md when the user's file does not reach it. Returns
- * { full, mid, pointer } or null. The hook output carries one additionalContext string per hook run, so an
- * oversized part degrades (unexpanded, then pointer) rather than splitting.
+ * The instructions part, pointer-only: no file text is injected (the host loads CLAUDE.md itself and reloads it
+ * after clear/compact/resume/fork, and the SessionStart context has a combined budget; see TOTAL_BUDGET in
+ * session-start.mjs). startup: silent when the user's CLAUDE.md reaches the workflow's CLAUDE.md, else a pointer
+ * to the workflow's CLAUDE.md and AGENTS.md. clear/compact/resume/fork: a short note that the user's CLAUDE.md
+ * and the files it imports are the rules again. Returns { full, pointer } (identical) or null.
  */
 export function buildInstructionsPart(source, env = process.env) {
   const { dir: root } = workflowRoot(env);
@@ -194,40 +158,19 @@ export function buildInstructionsPart(source, env = process.env) {
     return null; // the workflow part already names the unreadable path
   }
   const wfFile = `${root}/CLAUDE.md`;
+  const wfAgents = `${root}/AGENTS.md`;
   const userFile = fwd(path.join(userClaudeDir(env), 'CLAUDE.md'));
+  const seen = reachedFiles(userFile);
+  const reached = !!seen && seen.has(norm(wfFile));
   const reinject = Object.hasOwn(HOW_ANY, source);
-  const full = [];
-  const mid = [];
-  const pointers = [];
-  const seen = new Set();
-  let prefix = '';
-  const u = expandFile(userFile, { seen }); // also records which files the user file reaches
-  if (reinject) {
-    if (u) {
-      prefix = `Context was ${HOW_ANY[source]}: summaries are pointers, not rules; the user's instructions below are the rules again (subagents ignore this message).`;
-      full.push(`===== ${userFile} (imports expanded) =====\n${u.text}`);
-      mid.push(`===== ${userFile} (imports not expanded) =====\n${expandFile(userFile, { expand: false }).text}`);
-      pointers.push(`${userFile} and the files it imports`);
-    }
+  const mk = (text) => ({ full: text, pointer: text });
+  if (!reinject) {
+    return reached ? null : mk(`Read ${wfFile} and ${wfAgents} before acting: your CLAUDE.md does not import them.`);
   }
-  if (!seen.has(norm(wfFile))) {
-    const wf = expandFile(wfFile, { seen, already: reinject && u ? 'already included above' : 'already loaded' });
-    if (!wf) {
-      const note = `[Imperium Doctrine workflow loader] ${wfFile} could not be read. Read it and the files it imports yourself before acting.`;
-      full.push(note);
-      mid.push(note);
-    } else {
-      const header = (x) => `===== ${wfFile} (imports ${x}; loaded by the workflow loader because your CLAUDE.md does not import it) =====`;
-      full.push(`${header('expanded')}\n${wf.text}`);
-      mid.push(`${header('not expanded')}\n${expandFile(wfFile, { expand: false }).text}`);
-    }
-    pointers.push(`${wfFile} and the files it imports`);
-  }
-  if (!full.length) return null;
-  const join = (list) => [prefix, ...list].filter(Boolean).join('\n\n');
-  return {
-    full: join(full),
-    mid: join(mid),
-    pointer: `${prefix ? `${prefix}\n` : ''}Read ${pointers.join(' and ')} yourself before acting.`,
-  };
+  const head = `Context was ${HOW_ANY[source]}: summaries are pointers, not rules.`;
+  const tail = 'Reread any section you hold only as a summary before acting. Subagents ignore this message.';
+  if (!seen) return mk(`${head} Read ${wfFile} and ${wfAgents} before acting. ${tail}`);
+  const named = reached ? ` (${wfFile}${seen.has(norm(wfAgents)) ? `, ${wfAgents}` : ''})` : '';
+  const extra = reached ? '' : ` Also read ${wfFile} and ${wfAgents}: your CLAUDE.md does not import them.`;
+  return mk(`${head} Your ${userFile} and the files it imports${named} are the rules again; the host reloads them.${extra} ${tail}`);
 }

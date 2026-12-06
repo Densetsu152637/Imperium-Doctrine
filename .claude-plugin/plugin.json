@@ -1,7 +1,7 @@
 {
   "name": "doctrine",
   "displayName": "Imperium Doctrine",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Imperium Doctrine agent workflow for Claude Code: enforcement hooks (git guards, leaf-only push and spawn denial, structured result gate, lesson capture), session-start workflow loading and root-only personality injection.",
   "author": {
     "name": "Nicholas Bisset"

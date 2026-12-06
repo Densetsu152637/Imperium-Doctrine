@@ -3,11 +3,12 @@
 // each stays under the host's 10,000-character limit for injected context:
 //   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
 //                        workflowDir option
-//   --part instructions  startup: the workflow's CLAUDE.md (imports expanded recursively) unless the user's
-//                        ~/.claude/CLAUDE.md reaches it; clear/compact/resume/fork: the user's CLAUDE.md with
-//                        imports expanded recursively, plus the workflow's CLAUDE.md if it does not reach it
+//   --part instructions  pointer-only, no CLAUDE.md text: startup: silent when the user's ~/.claude/CLAUDE.md reaches
+//                        the workflow's CLAUDE.md, else a pointer to it and AGENTS.md; clear/compact/resume/fork:
+//                        a short note that the user's CLAUDE.md and its imports are the rules again
 //   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
-//   (no --part = all three joined; later parts fall back to shorter forms if the total would not fit.)
+//   Hook order is persona, workflow, instructions (the host drops whole entries past a combined budget, so the
+//   least critical part comes last). No --part = all three joined, fitted to TOTAL_BUDGET.
 // Fails open.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,8 +18,13 @@ import {
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
 export const MAX_CHARS = 9500;
+// Claude Code drops whole SessionStart additionalContext entries once their combined size passes a host budget.
+// Observed: 0.2.0 delivered workflow 8359 + persona 4264 + other 1416 (~14,040 chars) in full; 0.3.0 on resume
+// emitted workflow 8569 + instructions 5770 + persona ~4264 and the persona entry was dropped. The three parts
+// therefore stay under this total, below the known-good ~14,040, which is why the instructions part is pointer-only.
+export const TOTAL_BUDGET = 13500;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
-const PARTS = ['workflow', 'instructions', 'persona'];
+const PARTS = ['persona', 'workflow', 'instructions'];
 
 /** Returns { file, name } for a valid selection, { invalid: name } for a bad one, or null when nothing is selected. */
 export function selectPersonality(env = process.env) {
@@ -84,12 +90,12 @@ function personaPointer(env) {
 function collect(parts, source, env) {
   const out = {};
   let unreadable = false;
+  if (parts.includes('persona')) out.persona = { full: buildContext(env), pointer: personaPointer(env) };
   if (parts.includes('workflow')) {
     out.workflow = buildWorkflowPart(source, env);
     unreadable = !!out.workflow?.unreadable;
   }
   if (parts.includes('instructions') && !unreadable) out.instructions = buildInstructionsPart(source, env);
-  if (parts.includes('persona')) out.persona = { full: buildContext(env), pointer: personaPointer(env) };
   return out;
 }
 
@@ -116,7 +122,7 @@ export function handle(input, env = process.env, opts = {}) {
   if (ev && ev !== 'SessionStart') return null;
   const parts = PARTS.includes(opts.part) ? [opts.part] : PARTS;
   const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
-  const text = fit(collect(parts, source, env));
+  const text = fit(collect(parts, source, env), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }

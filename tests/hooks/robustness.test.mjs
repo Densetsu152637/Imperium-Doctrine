@@ -68,13 +68,13 @@ describe('plugin wiring', () => {
     assert.deepEqual(pick('PostToolUse'), [['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
     assert.deepEqual(pick('SessionStart'), [['startup|resume|clear|compact|fork', 'session-start.mjs']]);
-    assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.args.slice(1).join(' ')), ['--part workflow', '--part instructions', '--part persona']);
+    assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.args.slice(1).join(' ')), ['--part persona', '--part workflow', '--part instructions']);
   });
   test('manifests carry the decided names', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.3.0');
+    assert.equal(plugin.version, '0.3.1');
     assert.equal(plugin.license, 'MIT');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
