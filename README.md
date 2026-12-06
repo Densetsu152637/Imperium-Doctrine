@@ -65,6 +65,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.1
+
+- SessionStart parts name the install root once, so they stay under the size cap at a long install path; the size tests widen the install path to 120 characters.
+
 ### 0.4.0
 
 - Skills: `dispatch`, `coding`, `git-usage` and `environment-configuration` are new; build output joins `ci-and-hardware`. Root-only skills declare `Role: root`, and the guides they replaced are stubs that keep their headings.
