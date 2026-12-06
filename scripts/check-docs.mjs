@@ -2,18 +2,23 @@
 // Docs checker for Imperium Doctrine. No dependencies. See --help.
 //
 // Per-file rules (scoped by --paths): links and anchors, Role lines, byte budgets, SKILL.md frontmatter.
-// Repository rules (whole tree, skipped when --paths is given; each is vacuous when its inputs are absent):
+// Repository rules (whole tree, skipped when --paths is given). In a plugin checkout (.claude-plugin/plugin.json)
+// the doc-map, the rules baseline and the SessionStart script must exist; elsewhere a rule without its input is
+// vacuous.
 //   mapping       scripts/doc-map.json names every file under guides/, workflows/ and profiles/; `done` entries are
 //                 validated; --release also fails on `planned` entries
 //   descriptions  skill descriptions: a `Role: root` skill starts "Root only." and no other does; a new or edited
 //                 description is at most 250 characters and a shared one starts "Use when"
-//   roles         the leaf index and agent bodies name no `Role: root` skill outside a "Never" row and link no
-//                 `Role: root` file; a skill with a `planned` doc-map entry is skipped until that entry is done
+//   roles         the leaf entrance (which must have its Leaf index section) and agent bodies name no `Role: root`
+//                 skill outside a "Never" row and link no `Role: root` file; a skill with a `planned` doc-map entry
+//                 on its SKILL.md is skipped by these checks and by the "Root only." pairing until it is done
 //   agents        agents/*.md: name equals the file stem, kebab-case; one-line description of at most 200
 //                 characters starting "Doctrine leaf:"; keys name, description, skills; body `Role: leaf.`
 //   budgets       root and leaf startup Doctrine text, skill and agent description totals
-//   rules         every normative sentence in tests/rules-baseline.json appears in a file reachable from
-//                 CLAUDE.md and AGENTS.md through links, `@` imports, skill names or agent names
+//   rules         each normative sentence in tests/rules-baseline.json occurs, as a whole normalised sentence, as
+//                 many times as the baseline lists it in the rule files reachable from CLAUDE.md and AGENTS.md
+//                 (links, `@` imports, skill and agent names); rule files are the entrances, skill and agent
+//                 bodies and any file with a Role line
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -89,8 +94,6 @@ export const CONFIG = {
   // Rules reachability.
   rulesBaseline: 'tests/rules-baseline.json',
   ruleEntrances: ['CLAUDE.md', 'AGENTS.md'],
-  ruleSourceFiles: ['AGENTS.md', 'CLAUDE.md'],
-  ruleSourceDirs: ['guides', 'workflows', 'profiles', 'skills', 'templates', 'agents'],
   normative: /\b(never|must|only|always|do not)\b/i,
 };
 
@@ -300,16 +303,25 @@ export function normalizeRule(s) {
     .trim();
 }
 
-/** Normative sentences of a file: sentences of its units containing never, must, only, always or do not. */
+/** Normative sentences of a file, every occurrence in order: sentences of its units containing never, must, only,
+ *  always or do not. */
 export function normativeSentences(text) {
   const out = [];
   for (const u of ruleUnits(text)) {
     for (const s of u.split(/(?<=[.!?])\s+(?=[A-Z(["'])/)) {
       const t = s.trim();
-      if (t && CONFIG.normative.test(t) && !out.includes(t)) out.push(t);
+      if (t && CONFIG.normative.test(t)) out.push(t);
     }
   }
   return out;
+}
+
+/** Files that hold rules: reachable entrances, skill bodies, agent bodies and any reachable file with a Role line. */
+function ruleFiles(reach, read) {
+  return [...reach].filter((f) => f.endsWith('.md') && (CONFIG.ruleEntrances.includes(f)
+    || /^skills\/[^/]+\/SKILL\.md$/.test(f)
+    || new RegExp(`^${CONFIG.agentsDir}/[^/]+\\.md$`).test(f)
+    || roleOf(read(f)) !== null)).sort();
 }
 
 /** Target of a mapping entry: `doctrine:<name>[/<supporting file>][#<section heading>]`. */
@@ -435,6 +447,13 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
   // Tracked files, plus files not yet added (a new doc-map or baseline is checked before its commit).
   const has = (f) => fileSet.has(f) || (existsSync(join(root, f)) && statSync(join(root, f)).isFile());
 
+  // A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently.
+  if (has('.claude-plugin/plugin.json')) {
+    for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.sessionStartHook]) {
+      if (!has(f)) add('error', f, 1, 'missing: a plugin checkout needs this file for the docs checker\'s repository rules');
+    }
+  }
+
   // ---- Skills and roles ----
   const skills = new Map();
   for (const f of files) {
@@ -516,7 +535,8 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
     }
   }
 
-  // Skills with a planned doc-map entry on their SKILL.md are mid-migration: the role and description rules skip them.
+  // Skills with a planned doc-map entry on their SKILL.md are mid-migration: the Role cross-checks and the
+  // "Root only." pairing skip them; the description length and "Use when" rules still apply.
   const pending = new Set(entries.filter((e) => e?.status === 'planned' && /^skills\/[^/]+\/SKILL\.md$/.test(e.path ?? '')).map((e) => e.path.split('/')[1]));
   const rootSkill = (n) => { const s = skills.get(n); return !!s && s.role === 'root' && !pending.has(n); };
 
@@ -524,9 +544,10 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
   let descTotal = 0;
   for (const s of skills.values()) {
     descTotal += s.description.length;
-    if (pending.has(s.name) || !s.description) continue;
+    if (!s.description) continue;
     const isRoot = s.role === 'root';
-    if (isRoot !== s.description.startsWith('Root only.')) {
+    // A pending skill's Role line may still change, so only the Role pairing waits for its entry.
+    if (!pending.has(s.name) && isRoot !== s.description.startsWith('Root only.')) {
       add('error', s.file, 1, isRoot ? 'a `Role: root` skill\'s description must start "Root only."' : 'only a `Role: root` skill\'s description may start "Root only."');
     }
     if (CONFIG.legacyDescriptions[s.name] === descriptionHash(s.description)) continue;
@@ -555,8 +576,10 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
     });
   }
   if (has(CONFIG.leafEntrance)) {
-    const sec = section(read(CONFIG.leafEntrance), CONFIG.leafIndexHeading);
-    if (sec) scanRoleRefs(CONFIG.leafEntrance, sec.lines, sec.start);
+    // The whole entrance: its return steps name skills too, not only the index rows.
+    const text = read(CONFIG.leafEntrance);
+    if (!section(text, CONFIG.leafIndexHeading)) add('error', CONFIG.leafEntrance, 1, `"## ${CONFIG.leafIndexHeading}" section missing`);
+    scanRoleRefs(CONFIG.leafEntrance, text.split('\n'), 0);
   }
 
   // ---- 9. Agents ----
@@ -626,10 +649,33 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
     let baseline = null;
     try { baseline = JSON.parse(read(CONFIG.rulesBaseline)); } catch (e) { add('error', CONFIG.rulesBaseline, 1, `invalid JSON: ${e.message}`); }
     if (baseline && Array.isArray(baseline.rules)) {
-      const reach = reachable(root, files, has, read, skills);
-      const corpus = [...reach].filter((f) => f.endsWith('.md')).map((f) => ruleUnits(read(f)).join('\n')).join('\n\u0000\n');
+      // Whole normalised sentences, counted: a sentence the baseline lists n times must occur n times in the
+      // reachable rule files, so deleting one copy of a repeated rule fails and a short rule cannot match inside
+      // a longer sentence.
+      const have = new Map();
+      const haveIn = new Map();
+      for (const f of ruleFiles(reachable(root, files, has, read, skills), read)) {
+        for (const t of normativeSentences(read(f))) {
+          have.set(t, (have.get(t) ?? 0) + 1);
+          haveIn.set(`${f}\u0000${t}`, (haveIn.get(`${f}\u0000${t}`) ?? 0) + 1);
+        }
+      }
+      const groups = new Map();
       for (const r of baseline.rules) {
-        if (!corpus.includes(normalizeRule(r.text))) add('error', r.file, 1, `rule not reachable from ${CONFIG.ruleEntrances.join(' or ')} (edit ${CONFIG.rulesBaseline} in the same commit if intended): "${r.text.length > 140 ? `${r.text.slice(0, 137)}...` : r.text}"`);
+        const t = normalizeRule(r?.text ?? '');
+        if (!t) continue;
+        if (!groups.has(t)) groups.set(t, []);
+        groups.get(t).push(String(r.file ?? CONFIG.rulesBaseline));
+      }
+      for (const [t, srcs] of groups) {
+        const found = have.get(t) ?? 0;
+        if (found >= srcs.length) continue;
+        // Attribute the loss to a baseline file that now holds fewer copies than it did.
+        const want = new Map();
+        for (const s of srcs) want.set(s, (want.get(s) ?? 0) + 1);
+        const file = [...want].find(([s, n]) => (haveIn.get(`${s}\u0000${t}`) ?? 0) < n)?.[0] ?? srcs[0];
+        const shown = t.length > 140 ? `${t.slice(0, 137)}...` : t;
+        add('error', file, 1, `rule reachable from ${CONFIG.ruleEntrances.join(' or ')} ${found} of ${srcs.length} time(s) (edit ${CONFIG.rulesBaseline} in the same commit if intended): "${shown}"`);
       }
     } else if (baseline) add('error', CONFIG.rulesBaseline, 1, '`rules` must be an array');
   }
@@ -690,13 +736,10 @@ export function buildRulesBaseline(root) {
     const m = /^skills\/([^/]+)\/SKILL\.md$/.exec(f);
     if (m) skills.set(parseFrontmatter(read(f))?.name || m[1], { file: f });
   }
-  // Only files an agent can reach hold rules; a human-only overview does not.
-  const reach = reachable(root, all, has, read, skills);
-  const files = all.filter((f) => f.endsWith('.md') && reach.has(f)
-    && (CONFIG.ruleSourceFiles.includes(f) || CONFIG.ruleSourceDirs.some((d) => f.startsWith(`${d}/`))))
-    .sort();
+  // Only files an agent can reach hold rules; a human-only overview does not. A sentence that occurs n times is
+  // listed n times, each with the file it occurs in.
   const rules = [];
-  for (const f of files) {
+  for (const f of ruleFiles(reachable(root, all, has, read, skills), read)) {
     for (const text of normativeSentences(read(f))) rules.push({ file: f, text });
   }
   let source = null;

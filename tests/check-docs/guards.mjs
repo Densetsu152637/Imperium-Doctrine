@@ -115,10 +115,16 @@ test('descriptions: new or edited ones are at most 250 characters and start "Use
   assert.match(run({ 'skills/containers/SKILL.md': skill('containers', `${legacy} Edited.`) }).out, /must start "Use when"/);
 });
 
-test('descriptions: a skill with a planned doc-map entry is skipped', () => {
+test('descriptions: a planned doc-map entry skips only the "Root only." pairing', () => {
+  const planned = (n) => map([entry(`skills/${n}/SKILL.md`, 'split', `doctrine:${n}/stalls.md`, 'planned')]);
   const files = { 'skills/r/SKILL.md': skill('r', 'Checkpoints.', 'Role: root. Load when: x.\n') };
-  assert.equal(run(files).code, 1);
-  assert.equal(run({ ...files, ...map([entry('skills/r/SKILL.md', 'split', 'doctrine:r/stalls.md', 'planned')]) }).code, 0);
+  assert.match(run(files).out, /must start "Root only\."/);
+  assert.equal(run({ ...files, ...planned('r') }).code, 0);
+  // Length and "Use when" still apply to a pending skill.
+  const long = run({ 'skills/s/SKILL.md': skill('s', `Use when ${'s'.repeat(250)}`), ...planned('s') });
+  assert.match(long.out, /new or edited descriptions: max 250/);
+  const prefix = run({ 'skills/s/SKILL.md': skill('s', 'Handles s.'), ...planned('s') });
+  assert.match(prefix.out, /must start "Use when"/);
 });
 
 // ---- Role cross-checks ------------------------------------------------
@@ -176,7 +182,7 @@ test('agents: body must say Role: leaf. and name no root-only skill', () => {
 
 test('budgets: leaf startup text', () => {
   const fill = (n) => `# T\n\n${'x'.repeat(n)}\n`;
-  const files = { 'workflows/AGENTS.leaf.md': doc('leaf'), 'CLAUDE.md': fill(9000), 'AGENTS.md': fill(9000) };
+  const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(9000), 'AGENTS.md': fill(9000) };
   assert.equal(run(files).code, 0);
   assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(600)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 18500\)/);
 });
@@ -223,9 +229,68 @@ test('rules: a baseline sentence must appear in a file reachable from the entran
   const ok = run({ ...files, ...rules([['guides/v.md', 'Never report failure as success.'], ['skills/s/SKILL.md', 'Always commit.']]) });
   assert.equal(ok.code, 0, ok.out);
   const lost = run({ ...files, ...rules([['guides/old.md', 'You must keep this rule.']]) });
-  assert.match(lost.out, /guides\/old\.md:1: rule not reachable from CLAUDE\.md or AGENTS\.md/);
+  assert.match(lost.out, /guides\/old\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md 0 of 1 time\(s\)/);
   const orphan = run({ ...files, ...rules([['guides/orphan.md', 'Only orphans say this.']]) });
-  assert.match(orphan.out, /rule not reachable/);
+  assert.match(orphan.out, /0 of 1 time\(s\)/);
+});
+
+test('rules: a repeated rule must keep every copy', () => {
+  const copy = doc('shared', '\nRoot only; leaves skip.\n');
+  const files = {
+    'AGENTS.md': '# A\n\n[a](guides/a.md) [b](guides/b.md) [c](guides/c.md)\n',
+    'guides/a.md': copy, 'guides/b.md': copy, 'guides/c.md': copy,
+    ...rules([['guides/a.md', 'Root only; leaves skip.'], ['guides/b.md', 'Root only; leaves skip.'], ['guides/c.md', 'Root only; leaves skip.']]),
+  };
+  assert.equal(run(files).code, 0, run(files).out);
+  const deleted = run({ ...files, 'guides/b.md': doc('shared', '\nSomething else.\n') });
+  assert.equal(deleted.code, 1);
+  assert.match(deleted.out, /guides\/b\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md 2 of 3 time\(s\).*Root only; leaves skip\./);
+});
+
+test('rules: a short rule does not match inside a longer sentence', () => {
+  const base = { 'AGENTS.md': '# A\n\nDo not poll the queue while a job runs.\n', ...rules([['AGENTS.md', 'Do not poll.']]) };
+  assert.match(run(base).out, /0 of 1 time\(s\).*"Do not poll\."/);
+  assert.equal(run({ ...base, 'AGENTS.md': '# A\n\nWait for the event. Do not poll.\n' }).code, 0);
+});
+
+test('rules: the baseline covers reachable Role files outside the doc directories', () => {
+  const files = {
+    'AGENTS.md': '# A\n\nSee [lessons](learning/README.md) and [notes](notes.md).\n',
+    'learning/README.md': doc('root', '\nNever edit a lesson in place.\n'),
+    'notes.md': '# Notes\n\nNever mind this human note.\n',
+  };
+  run(files, ['--write-rules-baseline'], (root, res) => {
+    assert.equal(res.code, 0, res.out);
+    const b = JSON.parse(readFileSync(join(root, 'tests/rules-baseline.json'), 'utf8'));
+    assert.deepEqual(b.rules.map((r) => r.file), ['learning/README.md'], 'a reachable file without a Role line holds no rules');
+  });
+});
+
+// ---- inputs that must exist -------------------------------------------
+
+test('inputs: a plugin checkout needs the doc-map, the rules baseline and the SessionStart script', () => {
+  const inputs = {
+    '.claude-plugin/plugin.json': '{"name":"p"}',
+    'scripts/doc-map.json': '{"entries":[]}',
+    'tests/rules-baseline.json': '{"rules":[]}',
+    'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
+  };
+  assert.equal(run(inputs).code, 0, run(inputs).out);
+  for (const f of ['scripts/doc-map.json', 'tests/rules-baseline.json', 'scripts/hooks/session-start.mjs']) {
+    const rest = { ...inputs };
+    delete rest[f];
+    const r = run(rest);
+    assert.equal(r.code, 1, f);
+    assert.match(r.out, new RegExp(`${f.replace(/[./]/g, '\\$&')}:1: missing: a plugin checkout needs this file`));
+  }
+});
+
+test('inputs: the leaf entrance must have its Leaf index section, and its whole text is role-checked', () => {
+  const missing = run({ 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Other\n') });
+  assert.match(missing.out, /"## Leaf index" section missing/);
+  const base = { 'skills/r/SKILL.md': rootSkill('r') };
+  const step = run({ ...base, 'workflows/AGENTS.leaf.md': leafIndex('| X | Y | |', '\n## Return\n\n1. Apply skill `doctrine:r` when stalled.\n') });
+  assert.match(step.out, /workflows\/AGENTS\.leaf\.md:13: names root-only skill `doctrine:r` outside a "Never" row/);
 });
 
 test('rules: --write-rules-baseline records the normative sentences of reachable files', () => {

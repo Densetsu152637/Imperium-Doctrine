@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "8998ce5",
+  "source": "f7d58c0",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -563,6 +563,74 @@
       "text": "Once acceptance passes, do not repeat checks for reassurance; never omit required CI/review gates to save tokens."
     },
     {
+      "file": "learning/README.md",
+      "text": "Entry fields are defined only in the entry template."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "At dispatch, scan the catalog index for matching task/environment symptoms, load only relevant entries, verify applicability, and pass IDs/paths in the assignment brief."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "The file is user-local and never committed."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Do not promote transient errors or unsupported opinion."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Mark a correction verified only after the recorded procedure passes against an identified revision/environment under validation rules."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Promote a lesson into policy only when evidence supports broad applicability and policy editing is authorized."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "It governs root's user-facing conversational tone only and does not style deliverables; keep code, documentation, and PR text professional unless the user asks otherwise."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Host output styles and brevity constraints shape reply form but never waive a selected personality."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Subagents (every dispatched agent is a leaf, including before reading its brief) never load, receive, or adopt a personality, for token efficiency."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Briefs and manifests never include personality files."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "The plugin's SessionStart hook injects the chosen file plus voice strength into the main session only, so root does not read them itself and subagents never receive them."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Open the catalogue only when the user asks to list or change personalities."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Load when: a personality has been selected at intake (root only, before the first user-facing reply)."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "A selected personality must be unmistakable in every user-facing reply, short ones included, not only the first reply or long answers."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Do not let it fade as the session grows or during long tool work."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Voice never displaces content."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
+    },
+    {
       "file": "profiles/AGENTS.analyst.md",
       "text": "Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths."
     },
@@ -905,22 +973,6 @@
     {
       "file": "skills/github-actions/SKILL.md",
       "text": "Verify path-filter cases (source, docs-only, lockfile, workflow edits), fork permissions, cache misses/hits, timeouts, and cancellation on GitHub where local execution cannot establish behavior."
-    },
-    {
-      "file": "skills/github-actions/local-rehearsal.md",
-      "text": "For act-only rehearsal, this owner covers tool-managed runner containers; no application Compose procedures apply."
-    },
-    {
-      "file": "skills/github-actions/local-rehearsal.md",
-      "text": "Load container usage only when managing application container or Compose services relevant to the rehearsal."
-    },
-    {
-      "file": "skills/github-actions/local-rehearsal.md",
-      "text": "Select a runner image with the required tools; act's default images differ from hosted runners, and Linux images do not reproduce native Windows/macOS jobs. act's opt-in host execution runs directly on the machine and still does not recreate GitHub's hosted image."
-    },
-    {
-      "file": "skills/github-actions/local-rehearsal.md",
-      "text": "Provide only needed local secrets using act's secure prompt, such as act pull_request -s MY_SECRET; use ignored secret files only under secret handling."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",

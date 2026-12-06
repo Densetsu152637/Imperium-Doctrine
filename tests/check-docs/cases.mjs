@@ -24,6 +24,13 @@ function run(files, extra = []) {
 const role = (extra = '') => `# T\n\nRole: shared. Load when: testing.${extra}\n`;
 const skill = (fm, body = '# S\n') => `---\n${fm}\n---\n${body}`;
 
+/** Exit 1 with every error line matching re, so the case passes only for the rule it tests. */
+function failsOnly(r, re, label) {
+  const errors = r.out.split('\n').filter((l) => /^\S.*:\d+: /.test(l) && !/:\d+: warning: /.test(l));
+  assert.equal(r.code, 1, `${label ?? re}\n${r.out}`);
+  assert.ok(errors.length > 0 && errors.every((l) => re.test(l)), `${label ?? re}: unexpected errors\n${r.out}`);
+}
+
 test('clean tree exits 0', () => {
   const r = run({ 'README.md': '# R\n\nSee [g](guides/a.md#sec).\n', 'guides/a.md': role('\n\n## Sec\n') });
   assert.equal(r.code, 0, r.out);
@@ -74,25 +81,25 @@ test('byte budgets', () => {
 
 test('SKILL.md line limit', () => {
   const body = '# S\n' + 'line\n'.repeat(500);
-  const r = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: d', body) });
-  assert.equal(r.code, 1);
-  assert.match(r.out, /lines \(max 500\)/);
+  const r = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.', body) });
+  failsOnly(r, /lines \(max 500\)/);
 });
 
 test('SKILL.md frontmatter rules', () => {
-  assert.equal(run({ 'skills/a/SKILL.md': '# no frontmatter\n' }).code, 1);
-  assert.equal(run({ 'skills/a/SKILL.md': skill('name: b\ndescription: d') }).code, 1, 'name must equal folder');
-  assert.equal(run({ 'skills/My_Skill/SKILL.md': skill('name: My_Skill\ndescription: d') }).code, 1, 'kebab-case');
-  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription:') }).code, 1, 'empty description');
-  assert.equal(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: ${'d'.repeat(1537)}`) }).code, 1, 'too long');
+  failsOnly(run({ 'skills/a/SKILL.md': '# no frontmatter\n' }), /missing YAML frontmatter/);
+  failsOnly(run({ 'skills/a/SKILL.md': skill('name: b\ndescription: Use when d.') }), /does not equal folder "a"/, 'name must equal folder');
+  failsOnly(run({ 'skills/My_Skill/SKILL.md': skill('name: My_Skill\ndescription: Use when d.') }), /is not kebab-case/, 'kebab-case');
+  failsOnly(run({ 'skills/a/SKILL.md': skill('name: a\ndescription:') }), /description` missing or empty/, 'empty description');
+  // Scoped: the repository rules would also report the 250-character limit for new descriptions.
+  failsOnly(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: Use when ${'d'.repeat(1530)}`) }, ['--paths', 'skills']), /chars \(max 1536\)/, 'too long');
   // Scoped: the repository rules cap new descriptions at 250 characters.
   const warn = run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: ${'d'.repeat(500)}`) }, ['--paths', 'skills']);
   assert.equal(warn.code, 0);
   assert.match(warn.out, /warning/);
   for (const k of ['context: fork', 'disable-model-invocation: true', 'allowed-tools: Bash']) {
-    assert.equal(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: d\n${k}`) }).code, 1, k);
+    failsOnly(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: Use when d.\n${k}`) }), new RegExp(`key \`${k.split(':')[0]}\` is not allowed`), k);
   }
-  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when x: y') }).code, 1, 'unquoted colon');
+  failsOnly(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when x: y') }), /contains ': ' or ' #'; quote the value/, 'unquoted colon');
   assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: "Use when x: y"') }).code, 0, 'quoted colon');
   assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.'), 'skills/a/extra.md': '# Extra\n' }).code, 0, 'supporting files need no Role line');
   const folded = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: >\n  Use when folded\n  more') });
@@ -100,16 +107,23 @@ test('SKILL.md frontmatter rules', () => {
 });
 
 test('plugin manifests', () => {
-  assert.equal(run({ '.claude-plugin/plugin.json': '{not json' }).code, 1);
-  assert.equal(run({ '.claude-plugin/plugin.json': '{"version":"1"}' }).code, 1);
-  assert.equal(run({ '.claude-plugin/marketplace.json': '{"name":"m"}', '.claude-plugin/plugin.json': '{"name":"p"}' }).code, 0);
+  // A plugin checkout also needs the repository rules' inputs (tested in guards.mjs); these fixtures carry them.
+  const inputs = {
+    'scripts/doc-map.json': '{"entries":[]}',
+    'tests/rules-baseline.json': '{"rules":[]}',
+    'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
+  };
+  failsOnly(run({ ...inputs, '.claude-plugin/plugin.json': '{not json' }), /invalid JSON/);
+  failsOnly(run({ ...inputs, '.claude-plugin/plugin.json': '{"version":"1"}' }), /manifest has no `name`/);
+  const ok = run({ ...inputs, '.claude-plugin/marketplace.json': '{"name":"m"}', '.claude-plugin/plugin.json': '{"name":"p"}' });
+  assert.equal(ok.code, 0, ok.out);
 });
 
 test('${CLAUDE_PLUGIN_ROOT} links resolve from the repo root', () => {
   const files = { 'guides/a.md': role(), 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.','# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/a.md)\n') };
   assert.equal(run(files).code, 0);
-  files['skills/a/SKILL.md'] = skill('name: a\ndescription: d', '# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/zz.md)\n');
-  assert.equal(run(files).code, 1);
+  files['skills/a/SKILL.md'] = skill('name: a\ndescription: Use when d.', '# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/zz.md)\n');
+  failsOnly(run(files), /link target not found: \$\{CLAUDE_PLUGIN_ROOT\}\/guides\/zz\.md/);
 });
 
 test('tests/ fixtures are excluded from the scan; --paths scopes checks', () => {
