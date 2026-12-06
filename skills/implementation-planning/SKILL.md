@@ -34,7 +34,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 - Node table directly under the header: `| ID | Status | Depends on | Owner | Paths |`, one row per node. It is the single authoritative store for status (`pending` | `in progress` | `done` | `blocked` with reason) and edges; node IDs are stable short IDs (`N1` or a slug), never renumbered or reused.
 - Node bodies (`## Node <ID>: <name>`) hold what a fresh agent with no conversation history needs: objective, edge notes (what each dependency consumes: interface, artifact or decision), acceptance checks (boolean goals with a verifying command), outcome (commit SHA or evidence), and handoff notes (decisions, gotchas, open questions). They never repeat status or edges.
 - A `## Dependency graph` section holds a Mermaid `graph TD` (or plain edge list) derived from the node table, plus the ready set and critical path as a non-authoritative snapshot; update it with the table and recompute the snapshot from the table at pickup, never trusting it.
-- Root (or the assigned plan owner) is the single writer. Workers report outcomes; root updates the node table and outcome at each node transition and commits the plan document with the task's commits under [git usage](${CLAUDE_PLUGIN_ROOT}/guides/git-usage.md#branches-and-commits).
+- Root (or the assigned plan owner) is the single writer. Workers report outcomes; root updates the node table and outcome at each node transition and commits the plan document with the task's commits under [git usage](${CLAUDE_PLUGIN_ROOT}/skills/git-usage/SKILL.md#branches-and-commits).
 
 ## Consolidation
 
@@ -51,4 +51,4 @@ At intake for implementation work in a project, check the plan location for a pl
 
 ## Completion
 
-When every node is `done`, fold durable decisions and behavior into the project's lasting docs under [documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment), then delete the plan document (git history keeps it) unless the project's convention keeps completed plans.
+When every node is `done`, fold durable decisions and behavior into the project's lasting docs under [documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment), then delete the plan document (git history keeps it) unless the project's convention keeps completed plans.

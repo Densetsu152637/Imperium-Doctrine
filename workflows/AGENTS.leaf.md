@@ -26,7 +26,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 1. Carry out the profile's work. Keep resumable state in the assigned record before a long pause.
 2. When inputs, authority or progress are insufficient, apply [stalls and recovery](../skills/recovery/stalls.md) and report to root.
 3. When you change files or run checks, validate under [shared validation rules](../guides/validation.md#shared-validation-rules). Read-only work names the artifact and revision checked and keeps unverified separate from passed.
-4. For owned repository changes, apply [commit before ending work](../guides/git-usage.md#commit-before-ending-work) and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version). Read-only work needs no commit.
+4. For owned repository changes, apply commit before ending work (skill `doctrine:git-usage`) and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version). Read-only work needs no commit.
 5. Return once with status `ready for review` (or `blocked`; only root records `accepted`), inline or in the assigned record. The block is the report: verdict per assigned goal with check, exit status and decisive evidence locator; commits and artifact paths; next action and owner; loading checkpoint, later reads, gaps, limitations; outstanding processes. Before it, at most 150 words of prose for a human (revision, writes stopped, anything the block cannot hold); put longer evidence in a file outside the deliverables (the assigned record, else the host's scratch location) and name it in the block's optional `details` field. End every report with one fenced `json` block, as the last block, matching the [result schema](../templates/subagent-result.md#compact-schema) (`doctrine-result/1`); put reusable lessons (at most 5) in its `lessons` array. A plugin hook re-prompts at most twice when the block is missing or invalid or the prose exceeds 1,200 characters (once at handback, once at stop if no handback was recorded). Open the template for the fields, and for expanded returns or a worktree handoff. Then stop writing until root resumes you.
 
 ## Leaf index
@@ -43,21 +43,21 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Threats and vulnerabilities | skill `doctrine:security-assessment`, from Scope and threat model | The ceiling section is root only |
 | Interactive journeys | skill `doctrine:browser-verification` | |
 | Actual images, audio or video | skill `doctrine:media-analysis` | Its capability-ceiling section is root only |
-| Changing code | [coding standards: apply these rules](../guides/coding-standards.md#apply-these-rules) | |
-| Implementation or refactor deliverables | [documentation alignment](../guides/coding-standards.md#documentation-alignment) | |
-| Writing tests or finishing code work | [validation and completion](../guides/coding-standards.md#validation-and-completion) | |
-| Structure and design of non-trivial code | [pattern guides](../guides/patterns/README.md); [language defaults](../guides/coding-conventions.md#language-defaults) | The coding-standards loading rule names it |
+| Changing code | skill `doctrine:coding` (Apply these rules) | |
+| Implementation or refactor deliverables | skill `doctrine:coding` (Documentation alignment) | |
+| Writing tests or finishing code work | skill `doctrine:coding` (Validation and completion) | |
+| Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | The skill's loading rule names it |
 | Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) | |
 | Builds, tests or lints the project's CI covers | skill `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) | |
 | Extensive hardware tests | skill `doctrine:ci-and-hardware` (Shared hardware tests) | Shared hardware is involved |
-| Edits and commits | [Git usage](../guides/git-usage.md): [preflight](../guides/git-usage.md#scope-and-preflight), [branches and commits](../guides/git-usage.md#branches-and-commits), [commit before ending work](../guides/git-usage.md#commit-before-ending-work) | |
+| Edits and commits | skill `doctrine:git-usage` (Scope and preflight; Branches and commits; Commit before ending work) | |
 | Working in an assigned worktree | skill `doctrine:worktrees` (Worker boundary, Handoff gate and recovery) | Only those two sections |
-| Builds writing compiler or bundler output | [build output](../guides/build-output.md) | |
+| Builds writing compiler or bundler output | skill `doctrine:ci-and-hardware` (Build output) | |
 | Pushing | Never: leaves do not push; report the commit SHA to root, which publishes (`doctrine:git-publication`) | |
 | GitHub Actions workflows | skill `doctrine:github-actions` | |
 | Local Actions rehearsal | skill `doctrine:github-actions` (local rehearsal) | Assigned |
 | Application containers or Compose services | skill `doctrine:containers` | |
-| Configuration or secrets | [environment configuration](../guides/environment-configuration.md) | |
+| Configuration or secrets | skill `doctrine:environment-configuration` | |
 | Stalls, missing inputs or limits | [stalls and recovery](../skills/recovery/stalls.md) | |
 | Host tool names | Only the sub-section of the running host's [host adapters](../guides/host-adapters.md#claude-code) section that the brief names (for Claude Code, per [CLAUDE.md](../CLAUDE.md)) | The brief names a host control |
 | Lessons | Only those root supplies | |

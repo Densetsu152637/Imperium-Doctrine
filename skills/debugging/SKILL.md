@@ -9,12 +9,12 @@ Role: shared. Load when: the task concerns incorrect behavior, regressions or in
 
 ## Scope and inputs
 
-Use this workflow for incorrect behavior, regressions, exceptions, intermittent failures, or incidents, including diagnosis plans for application, test, build, and container failures. It owns causal investigation; tool-specific guides supply command and environment procedures. [Coding standards](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md) own implementation and the [validation guide](${CLAUDE_PLUGIN_ROOT}/guides/validation.md) owns shared evidence requirements.
+Use this workflow for incorrect behavior, regressions, exceptions, intermittent failures, or incidents, including diagnosis plans for application, test, build, and container failures. It owns causal investigation; tool-specific guides supply command and environment procedures. [Coding standards](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md) own implementation and the [validation guide](${CLAUDE_PLUGIN_ROOT}/guides/validation.md) owns shared evidence requirements.
 
 Assigned investigators use the [debugger profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.debugger.md).
 
 - Establish expected and observed behavior, impact, affected versions/environments, reproduction inputs, and the first known failing and last known working states. Separate supplied reports from reproduced observations.
-- Record the runtime/configuration and source revision; handle sensitive evidence under [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#configuration-output).
+- Record the runtime/configuration and source revision; handle sensitive evidence under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output).
 - For an active incident, distinguish immediate containment from root-cause repair; record temporary mitigation, its limits, and the follow-up owner. Scope live-system actions through root; investigation does not grant production mutation authority.
 
 ## Investigation

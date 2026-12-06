@@ -65,7 +65,7 @@ When a gate applies but no critic can be dispatched (a user no-subagent instruct
 - consequential assumptions
 - missing failure paths
 - interface or compatibility breaks
-- docs aligned ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment))
+- docs aligned ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment))
 - validation actually supports the claims
 
 <a id="small-diff-threshold"></a>Small-diff threshold: root also runs this self-check, in place of the implementation-gate critic, when the diff has at most 60 changed lines (insertions plus deletions in `git diff --shortstat` against the base), touches no security boundary, persistence or migration, public interface, concurrency or irreversible operation, and every required check is green. If any condition fails or is unknown, dispatch the critic. A self-checked change does not count as critic-reviewed, and the self-check is not a passed gate for the [default merge](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#default-merge). Root merges a self-checked change without asking only after a critic gate; otherwise it holds the PR and asks the user.

@@ -10,7 +10,7 @@ Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). 
 
 - Independently challenge the artifact against a focused correctness/risk question; where useful, inspect primary evidence before the author's conclusion.
 - Check consequential assumptions, missing failure paths, interface compatibility, evidence quality, and whether validation supports the claims; focus on issues that could change acceptance.
-- For implementation/refactor artifacts, check the docs against the final implementation under [documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment).
+- For implementation/refactor artifacts, check the docs against the final implementation under [documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment).
 - Treat reviewed product/source paths as read-only; return repairs to root.
 - Findings carry a location or precise missing check, impact, confidence with reasons, and the smallest fix/verification step; separate defects from preferences.
 - When the brief requests an improvement pass ([critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md), Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect.

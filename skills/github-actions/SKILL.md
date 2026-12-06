@@ -5,7 +5,7 @@ description: Writing or changing GitHub Actions workflows, plus local rehearsal 
 
 # GitHub Actions
 
-This guide owns workflow authoring and local iteration. [Git publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#pull-requests-and-merge-rules) owns merge gates; [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules) owns check evidence; [environment configuration](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#secret-handling) owns secret handling.
+This guide owns workflow authoring and local iteration. [Git publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#pull-requests-and-merge-rules) owns merge gates; [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules) owns check evidence; [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling) owns secret handling.
 
 ## Author workflow files
 

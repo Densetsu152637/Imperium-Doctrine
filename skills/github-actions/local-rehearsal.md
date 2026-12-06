@@ -32,6 +32,6 @@ Use a sanitized `event.json` containing the PR fields your expressions read, for
 
 Select a runner image with the required tools; act's default images differ from hosted runners, and Linux images do not reproduce native Windows/macOS jobs. act's opt-in [host execution](https://nektosact.com/usage/runners.html) runs directly on the machine and still does not recreate GitHub's hosted image.
 
-Provide only needed local secrets using act's secure prompt, such as `act pull_request -s MY_SECRET`; use ignored secret files only under [secret handling](${CLAUDE_PLUGIN_ROOT}/guides/environment-configuration.md#secret-handling). GitHub's automatic token and environment secrets are not supplied locally. See [act usage](https://nektosact.com/usage/index.html).
+Provide only needed local secrets using act's secure prompt, such as `act pull_request -s MY_SECRET`; use ignored secret files only under [secret handling](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling). GitHub's automatic token and environment secrets are not supplied locally. See [act usage](https://nektosact.com/usage/index.html).
 
 act ignores concurrency, job permissions, and job timeouts, among other [unsupported features](https://nektosact.com/not_supported.html); event context, token permissions, caches, and hosted services can also differ. A local success does not verify those controls.

@@ -9,7 +9,7 @@ Role: shared. Load when: the task involves substantial design, interface boundar
 
 ## Scope and inputs
 
-Use this workflow for substantial technical design, interface boundaries, migrations, or review of consequential design choices, including comparison and migration plans before implementation. It owns design reasoning and decision records; [coding standards](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md) own implementation conventions.
+Use this workflow for substantial technical design, interface boundaries, migrations, or review of consequential design choices, including comparison and migration plans before implementation. It owns design reasoning and decision records; [coding standards](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md) own implementation conventions.
 
 Assigned designers use the [architect profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.architect.md).
 
