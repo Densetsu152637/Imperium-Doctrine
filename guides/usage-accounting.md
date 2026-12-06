@@ -1,6 +1,6 @@
 # Usage accounting
 
-Role: root. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, or when a usage reading shows the weekly window at 95% or more (end-of-week cleanup).
+Role: root. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, or when a usage reading shows a binding weekly window at 95% or more (end-of-week cleanup).
 
 - Use actual exposed telemetry; state scope (prompt, goal, session or leaf), source and checkpoint. Never label goal usage as session usage.
 - Include tool/wait time without summing concurrent durations. Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens.
@@ -12,11 +12,11 @@ For substantial tasks or an explicit accounting request, report readily availabl
 
 ## End-of-week cleanup
 
-Root reads usage telemetry ([Claude Code](host-adapters.md#telemetry-and-usage)) when it sets the [agent pool](../workflows/root-dispatch.md#agent-pool) cap and at each checkpoint update. When a reading shows the weekly window at 95% or more but below 100%, do this once per weekly period (record the window's `resetsAt` in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):
+Root reads usage telemetry ([Claude Code](host-adapters.md#telemetry-and-usage)) when it sets the [agent pool](../workflows/root-dispatch.md#agent-pool) cap and at each checkpoint update. When a reading shows a binding weekly window at 95% or more but below 100%, do this once per weekly period. A binding weekly window is the all-models weekly window, or the per-model weekly window of root's own model; a per-model window of a model only leaves use just removes that model from dispatch (choose another tier under [model and effort selection](../workflows/root-dispatch.md#model-and-effort-selection)) (record the window's `resetsAt` in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):
 
 1. Tell the user once: weekly usage is at N%, resetting at <time>, so the session is pruning itself before the limit stops it.
-2. Finish or checkpoint the current step instead of starting new work. Spawn no new leaves; let running leaves finish and accept or record their results.
-3. Commit finished work and push it under `doctrine:git-publication`; reconcile worktrees under `doctrine:worktrees` (Safe cleanup).
+2. Finish or checkpoint the current step instead of starting new work. Spawn no new leaves except the review-gate critic (`doctrine:review-gates`) for work about to be published; let running leaves finish and accept or record their results.
+3. Commit finished work. Push only work whose review gates have passed, under `doctrine:git-publication`; keep the rest committed locally and list it as unreviewed in the handoff. Then reconcile worktrees under `doctrine:worktrees` (Safe cleanup).
 4. Stop the processes root and its leaves started ([process cleanup](../AGENTS.md#process-cleanup)); close out finished tasks and remove scratch files that are not handoff evidence.
 5. Update the checkpoint as a handoff: state, open items and the exact next step, so the work resumes after the weekly reset.
 6. Then stop, unless the user asks to continue; their instruction overrides this section.
