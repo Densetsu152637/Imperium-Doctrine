@@ -8,6 +8,10 @@ Role: shared. Load when: a critic's brief resubmits a revised artifact for a del
 - Where root rebutted a finding, maintain it with evidence or withdraw it; root reports a maintained acceptance-changing finding to the user with both positions.
 - Preferences are not acceptance-changing findings; hold them for the improvement pass.
 
+## Combined rounds
+
+- When root's resubmission asks for findings and improvements together, do the delta round first, then return at most 3 improvements as in an [improvement round](#improvement-rounds). Root keeps the improvements only if the round converges.
+
 ## Improvement rounds
 
 - The critic returns at most 3 ranked in-scope improvements to the already-sound artifact (e.g. robustness, failure handling, simplicity, testability, risky assumptions, maintainability), each with expected benefit, cost, added risk, and smallest change and check. It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3.

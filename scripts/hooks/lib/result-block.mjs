@@ -6,7 +6,13 @@ import {
 } from './hook-io.mjs';
 import { validate } from './json-schema.mjs';
 
-/** Find the fenced ```json blocks in text. Returns [{ text, line }] in document order. */
+/** Prose cap: characters of the report outside the result block (about 150 words). */
+export const PROSE_CAP_CHARS = 1200;
+
+/**
+ * Find the fenced ```json blocks in text. Returns [{ text, line, open, close }] in document order;
+ * `open` and `close` are the 0-based indices of the two fence lines.
+ */
 export function fencedJsonBlocks(text) {
   const lines = String(text ?? '').split(/\r?\n/);
   const blocks = [];
@@ -15,11 +21,11 @@ export function fencedJsonBlocks(text) {
     const line = lines[i];
     if (!open) {
       const m = /^\s*(`{3,})\s*json\s*$/i.exec(line);
-      if (m) open = { fence: m[1].length, start: i + 1, body: [] };
+      if (m) open = { fence: m[1].length, start: i + 1, openIdx: i, body: [] };
     } else {
       const m = /^\s*(`{3,})\s*$/.exec(line);
       if (m && m[1].length >= open.fence) {
-        blocks.push({ text: open.body.join('\n'), line: open.start });
+        blocks.push({ text: open.body.join('\n'), line: open.start, open: open.openIdx, close: i });
         open = null;
       } else {
         open.body.push(line);
@@ -41,7 +47,7 @@ export function schemaId(schema) {
 
 /**
  * Locate the result block: the last fenced json block whose object has "schema" equal to the id.
- * Returns { found: true, value, line } | { found: false, malformed: string|null }.
+ * Returns { found: true, value, line, open, close } | { found: false, malformed: string|null }.
  */
 export function extractResult(text, id = RESULT_SCHEMA_ID) {
   const blocks = fencedJsonBlocks(text);
@@ -55,12 +61,22 @@ export function extractResult(text, id = RESULT_SCHEMA_ID) {
       if (malformed === null && b.text.includes(id)) malformed = `the fenced json block at line ${b.line} that mentions "${id}" is not valid JSON (${String(e.message).slice(0, 100)})`;
       continue;
     }
-    if (v && typeof v === 'object' && !Array.isArray(v) && v.schema === id) return { found: true, value: v, line: b.line };
+    if (v && typeof v === 'object' && !Array.isArray(v) && v.schema === id) return { found: true, value: v, line: b.line, open: b.open, close: b.close };
   }
   return { found: false, malformed };
 }
 
-/** Validate message text. Returns { ok, errors, value?, schemaLoaded }. */
+/** Characters of the text outside lines open..close (the result block with its fences), trimmed. */
+export function proseLength(text, open, close) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  return lines.filter((_, i) => i < open || i > close).join('\n').trim().length;
+}
+
+function proseError(n) {
+  return `the prose outside the result block is ${n} characters (cap ${PROSE_CAP_CHARS}, about 150 words); shorten it and move longer evidence to a file named in the block's optional "details" field`;
+}
+
+/** Validate message text. Returns { ok, blockValid?, errors, value?, schemaLoaded }. */
 export function validateResultText(text, env = process.env) {
   const schema = loadSchema(env);
   const id = schemaId(schema);
@@ -72,16 +88,18 @@ export function validateResultText(text, env = process.env) {
       errors: [r.malformed || `no fenced json block with "schema": "${id}" found (the block must be the last fenced json block of the message)`],
     };
   }
-  if (!schema) return { ok: true, value: r.value, errors: [], schemaLoaded: false };
+  const prose = proseLength(text, r.open, r.close);
+  const proseErrors = prose > PROSE_CAP_CHARS ? [proseError(prose)] : [];
+  if (!schema) return { ok: !proseErrors.length, blockValid: true, value: r.value, errors: proseErrors, schemaLoaded: false };
   const v = validate(schema, r.value);
-  return { ok: v.valid, value: r.value, errors: v.errors.slice(0, 12), schemaLoaded: true };
+  return { ok: v.valid && !proseErrors.length, blockValid: v.valid, value: r.value, errors: [...v.errors.slice(0, 12), ...proseErrors], schemaLoaded: true };
 }
 
 export function gateReason(errors, id = RESULT_SCHEMA_ID) {
   return (
-    `Your final report must end with a fenced json result block ("schema": "${id}") that matches the result template. ` +
+    `Your final report must end with a fenced json result block ("schema": "${id}") that matches the result template, after at most ${PROSE_CAP_CHARS} characters of prose. ` +
     `Problems: ${errors.join('; ')}. ` +
-    `Resend your report with a valid block as the last fenced json block (fields: schema, task_id, status, verdicts, commits, paths, next_action, lessons).`
+    `Resend your report with a valid block as the last fenced json block (fields: schema, task_id, status, verdicts, commits, paths, next_action, lessons; optional details).`
   );
 }
 

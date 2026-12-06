@@ -6,6 +6,7 @@ import {
   SCHEMA_FIXTURE, decisionOf, makeTmp, mainTranscriptPath, readJsonl, reasonOf, reportWith, rmTmp, runHookScript, validResult,
   writeSubagentTranscript,
 } from './helpers.mjs';
+import { PROSE_CAP_CHARS } from '../../scripts/hooks/lib/result-block.mjs';
 
 describe('result-gate suite', () => {
   let tmp;
@@ -208,6 +209,67 @@ describe('result-gate suite', () => {
         assert.equal(r.status, 0);
         assert.ok(r.stdout === '' || r.json?.decision === 'block');
       }
+    });
+  });
+
+  describe('result-gate: prose cap', () => {
+    const atCap = 'p'.repeat(PROSE_CAP_CHARS);
+    const overCap = 'p'.repeat(PROSE_CAP_CHARS + 1);
+    const lessonsFile = () => path.join(env.CLAUDE_PLUGIN_DATA, 'lesson-candidates.jsonl');
+
+    test('prose at the cap passes; the block and its fences do not count', () => {
+      const big = validResult({ gaps: ['g'.repeat(5000)] });
+      assert.equal(handback(agent(), reportWith(big, atCap)).stdout, '');
+    });
+
+    test('prose over the cap is denied once with its length, then allowed and logged', () => {
+      const a = agent();
+      const first = handback(a, reportWith(validResult(), overCap));
+      assert.equal(decisionOf(first), 'deny');
+      assert.match(reasonOf(first), new RegExp(`prose outside the result block is ${PROSE_CAP_CHARS + 1} characters \\(cap ${PROSE_CAP_CHARS}`));
+      assert.match(reasonOf(first), /"details"/);
+      assert.equal(handback(a, reportWith(validResult(), overCap)).stdout, '');
+      assert.equal(readJsonl(missPath()).length, 1);
+    });
+
+    test('a shortened second attempt with a details file passes and records no miss', () => {
+      const a = agent();
+      assert.equal(decisionOf(handback(a, reportWith(validResult(), overCap))), 'deny');
+      assert.equal(handback(a, reportWith(validResult({ details: 'C:/scratch/N3-details.md' }), 'Short.')).stdout, '');
+      assert.equal(readJsonl(missPath()).length, 0);
+    });
+
+    test('prose after the block counts too', () => {
+      const msg = `${reportWith(validResult(), 'Short.')}\n${overCap}`;
+      assert.equal(decisionOf(handback(agent(), msg)), 'deny');
+    });
+
+    test('schema errors and the prose cap are reported together', () => {
+      const r = handback(agent(), reportWith(validResult({ status: 'done' }), overCap));
+      assert.match(reasonOf(r), /status/);
+      assert.match(reasonOf(r), /prose outside the result block/);
+    });
+
+    test('the optional details field must be a non-empty string', () => {
+      assert.equal(decisionOf(handback(agent(), reportWith(validResult({ details: '' })))), 'deny');
+      assert.equal(decisionOf(handback(agent(), reportWith(validResult({ details: 3 })))), 'deny');
+    });
+
+    test('missing schema file still applies the cap', () => {
+      const e = { ...env, DOCTRINE_RESULT_SCHEMA: path.join(tmp, 'absent.schema.json') };
+      const input = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message: reportWith({ schema: 'doctrine-result/1' }, overCap) }, ...agent() };
+      assert.equal(decisionOf(runHookScript('result-gate', input, e)), 'deny');
+    });
+
+    test('fallback: over-cap prose is blocked once, and a valid block still yields its lessons once', () => {
+      const a = agent();
+      const lessons = [{ trigger: 'long reports', lesson: 'put evidence in the details file' }];
+      const first = stop(a, reportWith(validResult({ lessons }), overCap));
+      assert.equal(first.json.decision, 'block');
+      assert.match(first.json.reason, /prose outside the result block/);
+      assert.equal(readJsonl(lessonsFile()).length, 1);
+      assert.equal(stop(a, reportWith(validResult({ lessons }), overCap)).stdout, '');
+      assert.equal(readJsonl(lessonsFile()).length, 1);
     });
   });
 

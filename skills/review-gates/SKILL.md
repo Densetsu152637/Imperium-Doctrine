@@ -13,6 +13,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 
 - Plan gate: after root writes or materially revises a [plan document](${CLAUDE_PLUGIN_ROOT}/workflows/root-planning.md#plan-document), or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies and the graph is acyclic. Status and outcome updates, and splitting a node without changing goals, external edges or acceptance, do not retrigger the gate; changes to goals, edges or acceptance do. Single-leaf work goes straight to the implementation gate.
 - Implementation gate: before acceptance of non-trivial implementation or refactor work, after integration and validation evidence exist and before commit/push close-out, dispatch a critic on the final diff against the goals and validation evidence.
+- Small diffs: the implementation gate uses root's [self-check](#self-check) instead of a critic when the [small-diff threshold](#small-diff-threshold) holds. Plan gates always keep a critic.
 - Non-trivial is defined in [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals); scale the critic's scope to the artifact.
 - Gates complement, not replace, [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules) and domain-mandated critique. Skip them for trivial direct answers and work with no plan or implementation artifact.
 
@@ -21,6 +22,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 - A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact.
 - The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators. Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
+- Task ID: `<node>/gate-<plan|impl>-r<N>` for round N, per the [task-ID convention](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids).
 - Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
 
 ## Agent pool
@@ -29,17 +31,26 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 
 ## Triage
 
-- Root records each finding as accepted (fix it or assign the fix) or rejected with an evidence-backed reason; preferences may be declined without evidence. Implementation-gate fixes and adopted improvements go to the same implementer by reuse (it counts toward the agent pool); plan-gate revisions stay with the plan's [single writer](${CLAUDE_PLUGIN_ROOT}/workflows/root-planning.md#plan-document). Use a fresh implementer only if the original is unavailable or the work needs a different profile.
+- Root records each finding as accepted (fix it or assign the fix) or rejected with an evidence-backed reason; preferences may be declined without evidence. Plan-gate revisions stay with the plan's [single writer](${CLAUDE_PLUGIN_ROOT}/workflows/root-planning.md#plan-document). Implementation-gate fixes and adopted improvements are routed by cost under [fix routing](#fix-routing).
 - After revisions, resubmit the revised artifact to the same critic by reuse, for a delta review. Repeat while rounds keep producing accepted acceptance-changing findings.
+- Combined round: when root expects a delta round to converge (for example, the open findings had small, mechanical fixes), it asks in that round for acceptance-changing findings and at most 3 improvements together ([critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#combined-rounds)). The improvements count as the improvement pass's first round only if the round converges; otherwise root discards them and triage continues.
 - Stop when: (a) a round returns no open finding that could change acceptance (converged); (b) a round yields no newly accepted finding, or findings repeat or oscillate (no progress); or (c) a budget or allowance, a closed usage gate or a user limit is reached.
 - There is no fixed round limit; preferences never extend the triage loop and go to the [improvement pass](#improvement-pass) instead. Every third round (triage and improvement rounds counted together), tell the user the rounds so far, findings and improvements accepted, and what remains open.
 - If the reused critic appears anchored on its earlier findings, a new artifact revision may earn one fresh-context critic.
 - On (b) or (c) with open acceptance-changing findings, or a rejected acceptance-changing finding the critic maintains after root's rebuttal, report them to the user as blockers or open risks with both positions; never drop them silently or vote them away.
 - The final report lists gate outcomes briefly: rounds, accepted/rejected counts, open items.
 
+### Fix routing
+
+Route each implementation-gate fix assignment by cost; its task ID is `<node>/fix-r<N>` ([task IDs](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids)):
+
+- Root makes a mechanical fix of up to about 10 changed lines itself, then re-validates.
+- Otherwise reuse the authoring implementer while it is warm: idle under 5 minutes (the prompt-cache lifetime) and its context under about 120k tokens, as the host or usage report shows. Treat an unknown idle time or context size as cold. Reuse counts toward the agent pool.
+- Otherwise dispatch a fresh implementer whose brief carries each accepted finding with its file:line excerpt, the decision root took on it, and the original goals and acceptance checks. Also use a fresh implementer when the author is unavailable or the work needs a different profile.
+
 ## Improvement pass
 
-- Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits. Reuse the same critic. Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks.
+- Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits. Reuse the same critic. Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks. Also skip it for implementation diffs under 150 changed lines unless the user asks.
 - What the critic returns in each improvement round (at most 3 ranked in-scope improvements, with out-of-scope suggestions listed separately) is in [critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#improvement-rounds), a shared file the critic profile links.
 - Root adopts in-scope suggestions whose benefit outweighs cost and declines the rest with a reason. Out-of-scope suggestions are never adopted; collect them for the user.
 - Apply adopted improvements: plan gate, into the plan document or the plan as stated to the user; implementation gate, implemented (by root or by assignment, per the [delegation default](${CLAUDE_PLUGIN_ROOT}/workflows/root-delegation.md#delegation-default)) and re-validated. Then resubmit. Each round the critic first checks the revision for acceptance-changing defects (any found return to [Triage](#triage), and the pass resumes once triage converges again), then proposes the next improvements.
@@ -56,6 +67,8 @@ When a gate applies but no critic can be dispatched (a user no-subagent instruct
 - interface or compatibility breaks
 - docs aligned ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment))
 - validation actually supports the claims
+
+<a id="small-diff-threshold"></a>Small-diff threshold: root also runs this self-check, in place of the implementation-gate critic, when the diff has at most 60 changed lines (insertions plus deletions in `git diff --shortstat` against the base), touches no security boundary, persistence or migration, public interface, concurrency or irreversible operation, and every required check is green. If any condition fails or is unknown, dispatch the critic. A self-checked change does not count as critic-reviewed: where a standing user authorization covers only critic-reviewed changes (for example merging green pull requests without asking), run a critic gate before acting on it, or ask the user.
 
 ## Learning
 

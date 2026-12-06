@@ -20,7 +20,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask) | root asks; leaves are denied by `leaf-push` |
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
-| `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf's final report must end with a valid `doctrine-result/1` fenced json block | workflow leaves only |
+| `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf's final report must end with a valid `doctrine-result/1` fenced json block, after at most 1,200 characters of prose | workflow leaves only |
 | `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` to the candidates file | subagents |
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the root workflow, a pointer-only instructions note and a skills index in four hook outputs, see [Session start loader](#session-start-loader) | main session |
 
@@ -32,6 +32,7 @@ Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and bac
 
 - Workflow leaves are the subagents whose first prompt starts with `Role: leaf;` (read from `agent_transcript_path`, else `<transcript dir>/<session_id>/subagents/agent-<agent_id>.jsonl`). Other subagents are not gated.
 - The result schema is read from `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json`. Set `DOCTRINE_RESULT_SCHEMA` to use another file. If the schema is missing, only the presence of a `doctrine-result/1` block is checked.
+- Prose cap: the text outside the result block (before or after it, fences excluded, trimmed) may hold at most 1,200 characters (`PROSE_CAP_CHARS` in `scripts/hooks/lib/result-block.mjs`, about 150 words); longer reports fail the gate like an invalid block, with the length in the error list. The cap applies even when the schema file is missing. On the fallback path a valid block's lessons are captured even when only the cap failed.
 - Primary path: `SubagentHandback` is denied once per agent with the error list, then allowed. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses are logged to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`. Per-agent counters live in `${CLAUDE_PLUGIN_DATA}/state/`.
 - Lessons go to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one line per lesson: `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}`, deduplicated by `agent_id` + `task_id`.
 
