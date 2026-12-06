@@ -1,10 +1,10 @@
 # Plan: Claude-native modernization
 
-Revision: 2026-12-06, rev 2 after plan-gate round 1 (base a1c588c) (last updated)
+Revision: 2026-12-06, rev 3: plan gate converged after 2 rounds, plus 3 adopted improvements (base a1c588c) (last updated)
 
 Goals (each verified at N8 on the integrated tree, live checks at N9):
 - G1 Enforcement hooks: the repo ships a Claude Code plugin (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, Node scripts, no dependencies). Its `PreToolUse` hooks deny force-push, `--no-verify`, and, inside workflow subagents only, `git push` and `Agent` spawns. Bash-pattern guards are best-effort and documented as such. Verify: `node --test tests/hooks` passes N1's fixture coverage matrix, with deny cases denying, allow cases passing, and root calls never denied by the leaf-only rules.
-- G2 Delegation: `workflows/root-delegation.md` states when root works directly (small or cohesive single-writer work) and when to delegate (independent parallel nodes, breadth research, clean-context review, protecting root context). The critic gates stay. Verify: `grep -rniE "delegate all|delegates substantive|even when small" workflows guides templates` returns nothing.
+- G2 Delegation: `workflows/root-delegation.md` states when root works directly (small or cohesive single-writer work) and when to delegate (independent parallel nodes, breadth research, clean-context review, protecting root context). The critic gates stay. Verify: `grep -rniE "delegate all|delegates substantive|delegate resolution|even when small" workflows guides templates` returns nothing, and N2's outcome lists every rewritten rule location.
 - G3 Dynamic agent pool: `workflows/root-dispatch.md#agent-pool` has no plan-name table. The cap scales with live usage headroom from the telemetry N1(h) identifies, holds back headroom so running leaves can finish, and an explicit user cap still wins. A worked table of headroom against cap is included. Verify: `grep -nE "Max Nx|Ultra" workflows/root-dispatch.md` returns nothing; the worked table's rows match the stated formula.
 - G4 Skills: the procedures chosen in N1(e) are plugin skills (`skills/<name>/SKILL.md`, valid frontmatter, under 500 lines). The root and leaf indexes point to them. Verify: the N6 checker passes, including its SKILL.md rules.
 - G5 Claude only: Codex support is removed. Verify: `grep -rli codex --exclude-dir=.git --exclude-dir=personalities .` lists only this plan.
@@ -148,7 +148,7 @@ Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
   - Consumes N1 (d) and (e), and the plugin manifest from N3.
   - Consumes the result-duty text from N4 and the post-Codex, post-delegation text from N2 and N5.
   - Consumes the checker from N6.
-- Acceptance checks: G4 holds for each group, and the N6 checker exits 0 after each sub-node.
+- Acceptance checks: G4 holds for each group. Each sub-node runs the N6 checker scoped to its own paths and outbound links; links into sibling groups are checked once, in full, at N7z.
 - Outcome:
 - Handoff notes:
 
@@ -178,7 +178,7 @@ Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
   - Run the implementation-gate critic and triage its findings.
   - Push `main`.
   - Ask the user to install the plugin from its marketplace.
-  - After install, move the `Personality:` line from `~/.claude/CLAUDE.md` to the user-local selection file.
+  - After install, move the `Personality:` line from `~/.claude/CLAUDE.md` to the user-local selection file. Keep a copy of the original line until the G9 live check passes; if it fails, restore the line.
   - Live-check G1, G7 and G9: a leaf's push and spawn are denied; a leaf without a result block is re-prompted; the main session has the personality and the leaf does not.
 - Edge notes: consumes the integrated revision from N8.
 - Acceptance checks: G10 holds and the critic has converged.
