@@ -106,7 +106,7 @@ describe('json-schema validator', () => {
   const errs = (over) => validate(schema, validResult(over)).errors.join('|');
   test('accepts a valid result and optional extras', () => {
     assert.deepEqual(validate(schema, validResult()), { valid: true, errors: [] });
-    assert.ok(validate(schema, validResult({ loading: 'manifest loaded', gaps: 'none', processes: ['pid 1 stopped'], extra: 1 })).valid);
+    assert.ok(validate(schema, validResult({ loading: 'manifest loaded', gaps: ['none'], processes: ['pid 1 stopped'], extra: 1 })).valid);
     assert.ok(validate(schema, validResult({ verdicts: [{ goal: 'g', pass: null, evidence: 'e' }] })).valid);
   });
   test('rejects each class of violation', () => {
