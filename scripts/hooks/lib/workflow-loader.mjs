@@ -116,12 +116,12 @@ const HOW_ANY = { ...HOW, clear: 'cleared' };
 export function directive(source, root) {
   const resumed = Object.hasOwn(HOW, source);
   const lines = [
-    `[Imperium Doctrine workflow loader, source=${source || 'startup'}] You are the top-level root; subagents ignore this message. The root workflow (${root}/workflows/AGENTS.root.md) is loaded below; its relative links resolve from ${root}/workflows/ (not from the project).`,
+    `[Imperium Doctrine workflow loader, source=${source || 'startup'}] You are the top-level root; subagents ignore this message. The root workflow ${root}/workflows/AGENTS.root.md follows; its relative links and the paths here resolve from its folder, not the project.`,
   ];
   if (resumed) {
-    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow the recovery skill \`doctrine:recovery\` (Context recovery) before substantive execution, dispatch or publication.`);
+    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow \`doctrine:recovery\` (Context recovery) before substantive execution, dispatch or publication.`);
   }
-  lines.push(`${resumed ? 'Before substantive work, re-read' : 'Before acting on the request, read'} the intake owners named in its owner index for this request (at least ${root}/workflows/root-delegation.md#delegation-default), then load further owners by trigger.`);
+  lines.push(`${resumed ? 'Before substantive work, re-read' : 'Before acting on the request, read'} the intake owners named in its owner index for this request (at least root-delegation.md#delegation-default), then load further owners by trigger.`);
   return lines.join('\n');
 }
 
@@ -140,10 +140,11 @@ export function buildWorkflowPart(source, env = process.env) {
     return { full: note, pointer: note, unreadable: true };
   }
   const head = directive(source, root);
-  // Links stay relative: making them absolute would add about 2,000 characters and push the file over the cap.
+  // Links stay relative: making them absolute would add about 2,000 characters and push the file over the cap. The
+  // directive names the install path once; a longer install path grows every use, so the header stays relative.
   const body = text;
   return {
-    full: `${head}\n\n===== ${file} =====\n${body}`,
+    full: `${head}\n\n===== AGENTS.root.md =====\n${body}`,
     pointer: `${head}\nThe root workflow is too large to inject here: read ${file} in full before acting.`,
   };
 }
@@ -163,18 +164,20 @@ export function buildInstructionsPart(source, env = process.env) {
   }
   const wfFile = `${root}/CLAUDE.md`;
   const wfAgents = `${root}/AGENTS.md`;
+  // The install path appears once per note: it can be long, and every use counts against the combined budget.
+  const both = `CLAUDE.md and AGENTS.md in ${root}/`;
   const userFile = fwd(path.join(userClaudeDir(env), 'CLAUDE.md'));
   const seen = reachedFiles(userFile);
   const reached = !!seen && seen.has(norm(wfFile));
   const reinject = Object.hasOwn(HOW_ANY, source);
   const mk = (text) => ({ full: text, pointer: text });
   if (!reinject) {
-    return reached ? null : mk(`Read ${wfFile} and ${wfAgents} before acting: your CLAUDE.md does not import them.`);
+    return reached ? null : mk(`Read ${both} before acting: your CLAUDE.md does not import them.`);
   }
   const head = `Context was ${HOW_ANY[source]}: summaries are pointers, not rules.`;
   const tail = 'Reread any section you hold only as a summary before acting. Subagents ignore this message.';
-  if (!seen) return mk(`${head} Read ${wfFile} and ${wfAgents} before acting. ${tail}`);
-  const named = reached ? ` (${wfFile}${seen.has(norm(wfAgents)) ? `, ${wfAgents}` : ''})` : '';
-  const extra = reached ? '' : ` Also read ${wfFile} and ${wfAgents}: your CLAUDE.md does not import them.`;
+  if (!seen) return mk(`${head} Read ${both} before acting. ${tail}`);
+  const named = reached ? ` (${seen.has(norm(wfAgents)) ? both : `CLAUDE.md in ${root}/`})` : '';
+  const extra = reached ? '' : ` Also read ${both}, which it does not import.`;
   return mk(`${head} Your ${userFile} and the files it imports${named} are the rules again; the host reloads them.${extra} ${tail}`);
 }
