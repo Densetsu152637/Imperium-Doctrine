@@ -21,6 +21,8 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
 | `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf's final report must end with a valid `doctrine-result/1` fenced json block, after at most 1,200 characters of prose | workflow leaves only |
+| `skill-guard.mjs` | PreToolUse `Skill` | `root-only-skill`: a doctrine skill whose `SKILL.md` role-gate line says `Role: root` (today `implementation-planning`, `review-gates`, `recovery`, `git-publication`, `dispatch`), see [Skill guard](#skill-guard) | subagents only, critic included |
+| `subagent-start.mjs` | SubagentStart `^doctrine:` | none: injects the leaf entrance, see [Leaf start](#leaf-start) | Doctrine plugin agents |
 | `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` to the candidates file | subagents |
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the root workflow, a pointer-only instructions note and a skills index in four hook outputs, see [Session start loader](#session-start-loader) | main session |
 
@@ -48,11 +50,19 @@ Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and bac
 - **Workflow root:** the plugin option `workflowDir` (env `CLAUDE_PLUGIN_OPTION_WORKFLOWDIR`, same convention as `CLAUDE_PLUGIN_OPTION_PERSONALITY`) names a local checkout to load instead of the installed plugin, so edits apply without a plugin update. The personality files still come from the plugin root. If the root workflow cannot be read, the workflow part emits one line naming the path and the persona part still runs.
 - **Ownership:** this plugin owns all session-start loading, including the pointer to the user's `CLAUDE.md` after `clear`, `compact`, `resume` and `fork`; no other plugin should inject the workflow or `CLAUDE.md`.
 
+## Leaf start
+
+`subagent-start.mjs` runs on SubagentStart for agent types matching `^doctrine:` (the plugin agents, `doctrine:<profile>`; the script checks the same pattern again). It returns `hookSpecificOutput.additionalContext` (with `hookEventName` `SubagentStart`): a one-line header naming the agent and the entrance path, then `workflows/AGENTS.leaf.md` in full, read from the plugin root or the `workflowDir` option like the root workflow. The agent's own body is its profile, so a plugin-agent leaf starts with entrance and profile in context and needs no bootstrap reads. The part stays under 9,500 characters (`MAX_CHARS`); an oversized entrance becomes a pointer to the file, an unreadable one an instruction to read it. Other subagents (`general-purpose` and the like) get nothing and keep reading the entrance themselves. The host injects the context again only when the subagent's context no longer holds the earlier copy (after auto-compaction).
+
+## Skill guard
+
+`skill-guard.mjs` enforces DG6 for the Skill tool: a doctrine skill whose `SKILL.md` role-gate line (the first `Role:` line after the frontmatter) says `Role: root` is root-only, whole, for every subagent, the critic included. It reads the skill name from `tool_input.skill` (the field the host sends; `command` and `name` are read as fallbacks), matches `doctrine:<name>` and a bare `<name>` against the plugin's `skills/*/SKILL.md` (by directory and frontmatter name), and never matches another plugin's `<plugin>:<name>`. Root (no `agent_id`) is never affected. Shared text leaves and critics need lives in `Role: shared` files (`skills/recovery/stalls.md`, `skills/review-gates/critic-rounds.md`), which they read as files. It fails open, never closed: on a missing skill name or an unreadable or empty skills index it allows the call and appends `{ts, hook, session_id, agent_id, reason}` to `${CLAUDE_PLUGIN_DATA}/hook-errors.jsonl`. Not guarded: typing `/skillname` (the host bypasses PreToolUse for it, root only in practice) and `Read` of root-role files (allowed as review data).
+
 ## Personality selection
 
 `session-start.mjs` reads the plugin option `personality` (env `CLAUDE_PLUGIN_OPTION_PERSONALITY`), else the first line of `${CLAUDE_PLUGIN_DATA}/personality.txt`. A selection is valid only if it matches `^[a-z0-9_]+\.md$`, is not `voice.md` or `catalogue.md`, and exists in `personalities/`. Without a valid selection only the candidates-path note is injected.
 
 ## Debugging and tests
 
-- `DOCTRINE_HOOK_TRACE=1` appends one line per hook decision to `${CLAUDE_PLUGIN_DATA}/hook-trace.jsonl`.
-- `node --test tests/hooks` runs the fixtures (matrix of deny, ask and allow cases, the gate, lesson capture, session start, fail-open on garbage input). `tests/hooks/fixtures/subagent-result.schema.json` is a test copy of the result schema.
+- `DOCTRINE_HOOK_TRACE=1` appends one line per hook decision to `${CLAUDE_PLUGIN_DATA}/hook-trace.jsonl`; the skill guard logs its fail-open cases to `hook-errors.jsonl` there regardless.
+- `node --test tests/hooks` runs the fixtures (matrix of deny, ask and allow cases, the gate, lesson capture, session start, leaf start, the skill guard, fail-open on garbage input). `tests/hooks/fixtures/subagent-result.schema.json` is a test copy of the result schema.
