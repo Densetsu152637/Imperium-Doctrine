@@ -238,6 +238,120 @@ describe('session-start workflow loader', () => {
     });
   });
 
+  describe('instructions part: import and link semantics', () => {
+    const user = () => path.join(config, 'CLAUDE.md');
+    const inject = (text, source = 'compact') => {
+      fs.writeFileSync(user(), text);
+      return ctx(run('instructions', { source }));
+    };
+    const note = (name, text) => fs.writeFileSync(path.join(config, name), text);
+
+    test('imports inside fenced code blocks (``` and ~~~) are not expanded', () => {
+      note('inner.md', 'INNER TEXT\n');
+      const c = inject('```\n@inner.md\n```\n\n~~~md\n@inner.md\n~~~\n\nAfter.\n');
+      assert.doesNotMatch(c, /INNER TEXT/);
+      assert.equal(c.split('@inner.md').length, 3);
+      assert.match(c, /After\./);
+    });
+
+    test('a fence closes only with its own marker, then imports expand again', () => {
+      note('inner.md', 'INNER TEXT\n');
+      const c = inject('```\n~~~\n@inner.md\n```\n@inner.md\n');
+      assert.equal(c.split('INNER TEXT').length, 2);
+    });
+
+    test('imports inside inline code spans are not expanded; outside them they are', () => {
+      note('inner.md', 'INNER TEXT\n');
+      const c = inject('Use `@inner.md` to import, as in @inner.md here.\n');
+      assert.ok(c.includes('Use `@inner.md` to import'));
+      assert.equal(c.split('INNER TEXT').length, 2);
+    });
+
+    test('a fenced import does not count as reaching the workflow CLAUDE.md', () => {
+      const wf = `${root()}/CLAUDE.md`.split(' ').join('\\ ');
+      fs.writeFileSync(user(), `\`\`\`\n@${wf}\n\`\`\`\n`);
+      assert.match(ctx(run('instructions', { source: 'startup' })), /# Agent instructions/);
+      fs.writeFileSync(user(), `Run \`@${wf}\` for it.\n`);
+      assert.match(ctx(run('instructions', { source: 'startup' })), /# Agent instructions/);
+    });
+
+    test('a path-like @token in the middle of a line is expanded, trailing punctuation kept', () => {
+      note('inner.md', 'INNER TEXT'); note('other.md', 'OTHER TEXT');
+      const c = inject('See @inner.md, then @./other.md.\n');
+      assert.ok(c.includes('INNER TEXT, then OTHER TEXT.'));
+    });
+
+    test('emails, mentions and non-path words are left alone', () => {
+      note('inner.md', 'INNER TEXT\n');
+      const c = inject('Mail a@inner.md or me@example.com, ping @nicholas and @here about it.\n');
+      assert.doesNotMatch(c, /INNER TEXT/);
+      assert.ok(c.includes('Mail a@inner.md or me@example.com, ping @nicholas and @here about it.'));
+    });
+
+    test('an unreadable mid-line token is left as is, with no note', () => {
+      const c = inject('Read @nope/missing.md now.\n');
+      assert.ok(c.includes('Read @nope/missing.md now.'));
+      assert.doesNotMatch(c, /could not be read here: read .*missing\.md/);
+    });
+
+    test('an unreadable whole-line import still gets the note', () => {
+      assert.match(inject('@nope/missing.md\n'), /could not be read here/);
+    });
+
+    test('a ~/ import resolves from the home directory', () => {
+      const home = path.join(tmp, 'home');
+      fs.mkdirSync(home, { recursive: true });
+      fs.writeFileSync(path.join(home, 'homenote.md'), 'HOME TEXT\n');
+      fs.writeFileSync(user(), '@~/homenote.md\n');
+      const r = runHookScript('session-start', { hook_event_name: 'SessionStart', source: 'compact', session_id: 's1' }, {
+        CLAUDE_PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '',
+        HOME: home, USERPROFILE: home,
+      }, { args: ['--part', 'instructions'] });
+      assert.match(ctx(r), /HOME TEXT/);
+    });
+
+    test('a Windows backslash import path with escaped spaces expands', () => {
+      const dir = path.join(tmp, 'win dir');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'w.md'), 'WIN TEXT\n');
+      const spec = fwd(dir).split('/').join('\\').split(' ').join('\\ ');
+      assert.match(inject(`@${spec}\\w.md\n`), /WIN TEXT/);
+    });
+
+    test('links: https, mailto, ftp, anchors and absolute paths are untouched; relative ones become absolute', () => {
+      const c = inject([
+        '[a](https://x.test/p) [b](mailto:me@x.test) [c](ftp://x.test/f) [d](#sec) [e](/abs/p.md) [f](rel/p.md#x) [g](../up.md)',
+        '[ref]: relative.md',
+        '[web]: https://x.test/',
+        '[mail]: mailto:me@x.test',
+        '',
+      ].join('\n'));
+      const dir = fwd(config);
+      assert.ok(c.includes('[a](https://x.test/p) [b](mailto:me@x.test) [c](ftp://x.test/f) [d](#sec) [e](/abs/p.md)'));
+      assert.ok(c.includes(`[f](${dir}/rel/p.md#x)`));
+      assert.ok(c.includes(`[g](${fwd(path.dirname(config))}/up.md)`));
+      assert.ok(c.includes(`[ref]: ${dir}/relative.md`));
+      assert.ok(c.includes('[web]: https://x.test/'));
+      assert.ok(c.includes('[mail]: mailto:me@x.test'));
+    });
+
+    test('links inside fenced code are not rewritten', () => {
+      assert.ok(inject('```\n[a](rel/p.md)\n```\n').includes('[a](rel/p.md)'));
+    });
+
+    test('startup says (already loaded) for files the host already loaded', () => {
+      fs.writeFileSync(path.join(config, 'CLAUDE.md'), '@AGENTS.md\n');
+      fs.writeFileSync(path.join(config, 'AGENTS.md'), 'User agents.\n');
+      fs.writeFileSync(path.join(plugin, 'CLAUDE.md'), `@${fwd(config)}/AGENTS.md\nWorkflow tail.\n`);
+      const c = ctx(run('instructions', { source: 'startup' }));
+      assert.match(c, /\(already loaded\)/);
+      assert.doesNotMatch(c, /already included above/);
+      assert.match(c, /Workflow tail\./);
+      const k = ctx(run('instructions', { source: 'compact' }));
+      assert.match(k, /\(already included above\)/);
+    });
+  });
+
   describe('workflowDir override', () => {
     test('workflowDir (option env) wins over the plugin root for the workflow and the instructions', () => {
       const local = path.join(tmp, 'local checkout');

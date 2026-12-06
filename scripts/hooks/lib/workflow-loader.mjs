@@ -38,22 +38,47 @@ export function importPath(spec, dir) {
 
 const IMPORT_LINE = /^\s*@(\S.*)$/;
 
-/** Make a workflow file's relative Markdown links absolute so they resolve from any project. */
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+function absTarget(t, dir, parent) {
+  if (!t || t.startsWith('#') || t.startsWith('/') || t.startsWith('<') || SCHEME.test(t)) return t;
+  if (t.startsWith('../')) return `${parent}/${t.slice(3)}`;
+  return `${dir}/${t}`;
+}
+
+/**
+ * Make a file's relative Markdown links absolute so they resolve from any project: inline `](target`
+ * and reference definitions `[ref]: target`. Targets with a URL scheme (https:, mailto:, ftp:, a drive
+ * letter), anchors and absolute paths are left alone.
+ */
 export function absoluteLinks(text, dir, parent) {
   return text
-    .replace(/\]\(\.\.\//g, `](${parent}/`)
-    .replace(/\]\((?!https?:|[A-Za-z]:|\/|#)/g, `](${dir}/`);
+    .replace(/\]\(([^)\s]*)/g, (m, t) => `](${absTarget(t, dir, parent)}`)
+    .replace(/^(\s{0,3}\[[^\]\n]+\]:[ \t]*)(\S+)/gm, (m, pre, t) => `${pre}${absTarget(t, dir, parent)}`);
 }
 
 export const MAX_DEPTH = 5;
 
+const FENCE = /^\s*(`{3,}|~{3,})/;
+// An `@` token that starts a line or follows whitespace; `\ ` is an escaped space. Emails (a@b.c) never match.
+const INLINE_IMPORT = /(^|\s)@((?:\\ |[^\s`])+)/g;
+const PATHLIKE = /[\\/]|\.[A-Za-z0-9]{1,8}$|^[A-Za-z]:/;
+
+/** The path a mid-line `@` token names, or null when it does not look like a file path. */
+function inlinePath(tok) {
+  const t = tok.replace(/[.,;:!?)\]'"]+$/, '');
+  return t && PATHLIKE.test(t) ? t : null;
+}
+
 /**
- * A CLAUDE.md-style file with its `@` import lines replaced by the files they name, recursively (depth
+ * A CLAUDE.md-style file with its `@` imports replaced by the files they name, recursively (depth
  * MAX_DEPTH, each file once per `seen` set), relative links made absolute from each file's own folder.
- * An unreadable import keeps its line plus a note; with expand false the top file's imports are only noted.
- * Returns { text }, or null when the top file cannot be read.
+ * Like the host, imports inside fenced code blocks and inline code spans are left alone. A line that is
+ * only an import is replaced (an unreadable one keeps its line plus a note; with expand false imports get a
+ * "not expanded" note); a path-like `@token` in the middle of a line is replaced by the file's text, and
+ * left as written when it cannot be expanded. Returns { text }, or null when the top file cannot be read.
  */
-export function expandFile(file, { expand = true, seen = new Set(), depth = 0 } = {}) {
+export function expandFile(file, { expand = true, seen = new Set(), depth = 0, already = 'already included above' } = {}) {
   let raw;
   try {
     raw = readText(file);
@@ -62,22 +87,47 @@ export function expandFile(file, { expand = true, seen = new Set(), depth = 0 } 
   }
   seen.add(norm(file));
   const dir = path.dirname(file);
+  const parent = fwd(path.dirname(dir));
+  const sub = (tok) => {
+    const target = importPath(tok, dir);
+    if (!expand || depth >= MAX_DEPTH || seen.has(norm(target))) return { target, kind: seen.has(norm(target)) ? 'seen' : 'skip' };
+    const r = expandFile(target, { expand, seen, depth: depth + 1, already });
+    return r ? { target, kind: 'ok', text: r.text } : { target, kind: 'fail' };
+  };
   const out = [];
-  for (const line of absoluteLinks(raw, fwd(dir), fwd(path.dirname(dir))).split('\n')) {
-    const m = IMPORT_LINE.exec(line);
-    if (!m) {
+  let fence = null;
+  for (const line of raw.split('\n')) {
+    const f = FENCE.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
       out.push(line);
       continue;
     }
-    const target = importPath(m[1], dir);
-    if (!expand || depth >= MAX_DEPTH) {
-      out.push(`${line} (not expanded here: read ${fwd(target)} yourself)`);
-    } else if (seen.has(norm(target))) {
-      out.push(`${line} (already included above)`);
-    } else {
-      const sub = expandFile(target, { expand, seen, depth: depth + 1 });
-      out.push(sub ? sub.text : `${line} (could not be read here: read ${fwd(target)} yourself)`);
+    if (f) {
+      fence = f[1];
+      out.push(line);
+      continue;
     }
+    const whole = /^\s*@(\S.*)$/.exec(line);
+    if (whole && !line.includes('`')) {
+      const r = sub(whole[1]);
+      const shown = absoluteLinks(line, fwd(dir), parent);
+      if (r.kind === 'ok') out.push(r.text);
+      else if (r.kind === 'seen') out.push(`${shown} (${already})`);
+      else if (r.kind === 'fail') out.push(`${shown} (could not be read here: read ${fwd(r.target)} yourself)`);
+      else out.push(`${shown} (not expanded here: read ${fwd(r.target)} yourself)`);
+      continue;
+    }
+    const parts = line.split(/(`+[^`]*`+)/);
+    for (let i = 0; i < parts.length; i += 2) {
+      parts[i] = absoluteLinks(parts[i], fwd(dir), parent).replace(INLINE_IMPORT, (m, pre, tok) => {
+        const pth = inlinePath(tok);
+        if (!pth || !expand) return m;
+        const r = sub(pth);
+        return r.kind === 'ok' ? `${pre}${r.text}${tok.slice(pth.length)}` : m;
+      });
+    }
+    out.push(parts.join(''));
   }
   return { text: out.join('\n') };
 }
@@ -159,7 +209,7 @@ export function buildInstructionsPart(source, env = process.env) {
     }
   }
   if (!seen.has(norm(wfFile))) {
-    const wf = expandFile(wfFile, { seen });
+    const wf = expandFile(wfFile, { seen, already: reinject && u ? 'already included above' : 'already loaded' });
     if (!wf) {
       const note = `[Imperium Doctrine workflow loader] ${wfFile} could not be read. Read it and the files it imports yourself before acting.`;
       full.push(note);
