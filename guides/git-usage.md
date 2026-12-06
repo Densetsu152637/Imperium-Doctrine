@@ -4,7 +4,7 @@ Role: shared. Load when: editing files or running Git mutations; read-only work 
 
 ## Scope and preflight
 
-Load this core before local edits or Git mutations. Read-only work needs none of it. Load [worktrees and integration](git-worktrees.md) for parallel write streams, integration or worktree cleanup; load [publication](git-publication.md) for pushing, PR/merge operations and root session-end publication. Publication beyond the [root session-end push](git-publication.md#root-session-end-push) and contacting reviewers need separate task authorization; PRs merge by default under [default merge](git-publication.md#default-merge) unless the user asks to hold them.
+Load this core before local edits or Git mutations. Read-only work needs none of it. Use skill `doctrine:worktrees` for parallel write streams, integration or worktree cleanup; use skill `doctrine:git-publication` for pushing, PR/merge operations and root session-end publication (root only). Publication beyond the root session-end push and contacting reviewers need separate task authorization; PRs merge by default under the git-publication skill unless the user asks to hold them.
 
 Before edits or Git mutations:
 
@@ -36,7 +36,7 @@ Before edits or Git mutations:
 
 Every agent, root and leaves alike, must commit its intended task-owned repository changes (including docs and tests) before normal completion, termination, handoff, replacement, or cancellation when it controls that transition. Read-only work needs no commit; no empty commits. Explicit user no-commit instructions and higher-priority restrictions take precedence. Non-Git work follows [scope and preflight](#scope-and-preflight).
 
-Authorization to work in an assigned checkout includes scoped local commits on its assigned branch and root's [session-end push](git-publication.md#root-session-end-push). Non-root agents need explicit push authorization or the [starting-on-main authorization](git-publication.md#starting-on-main-authorization); PR merges follow [default merge](git-publication.md#default-merge), and committing on unrelated branches remains separately authorized.
+Authorization to work in an assigned checkout includes scoped local commits on its assigned branch and root's session-end push (`doctrine:git-publication`). Leaves never push: they commit locally and report the SHA to root; PR merges follow the git-publication skill, and committing on unrelated branches remains separately authorized.
 
 1. Review the owned changes and run checks under [validation](validation.md#shared-validation-rules). Stage only owned paths or hunks. If existing staging cannot be safely separated, stop the commit and report the ownership blocker.
 2. Inspect the staged diff, run `git diff --cached --check`, and make a focused commit under [branches and commits](#branches-and-commits). Before a controlled interruption of incomplete work, make a recoverable checkpoint commit where possible, labelled incomplete with validation limitations; it does not establish acceptance.

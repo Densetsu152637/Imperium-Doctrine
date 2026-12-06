@@ -21,12 +21,12 @@ Each domain profile pre-binds one workflow (or modality set) to a recurring assi
 
 | Assignment | Profile | Workflow | Expected result |
 | ---------- | ------- | -------- | --------------- |
-| Gather and assess external evidence for a subquestion | [Researcher](AGENTS.researcher.md) | [Research](../workflows/AGENTS.research.md) | Cited evidence ledger with confidence |
-| Reproduce and establish a failure's cause | [Debugger](AGENTS.debugger.md) | [Debugging](../workflows/AGENTS.debugging.md) | Reproduction, evidenced cause, proposed repair |
-| Analyse data and statistical claims | [Analyst](AGENTS.analyst.md) | [Data analysis](../workflows/AGENTS.data-analysis.md) | Reproducible answer with uncertainty |
-| Design options and decide on an architecture | [Architect](AGENTS.architect.md) | [Architecture](../workflows/AGENTS.architecture.md) | Decision record and migration plan |
-| Review threats and vulnerabilities | [Auditor](AGENTS.auditor.md) | [Security](../workflows/AGENTS.security.md) | Substantiated findings and coverage |
-| Drive real user journeys | [Navigator](AGENTS.navigator.md) | [Browser](../workflows/AGENTS.browser.md) | Per-journey verdicts with evidence |
-| Inspect actual visual, audio, or video media | [Inspector](AGENTS.inspector.md) | [Vision](../workflows/AGENTS.vision.md), [Audio](../workflows/AGENTS.audio.md), [Video](../workflows/AGENTS.video.md) | Per-artifact verdicts with coverage |
+| Gather and assess external evidence for a subquestion | [Researcher](AGENTS.researcher.md) | skill `doctrine:research` | Cited evidence ledger with confidence |
+| Reproduce and establish a failure's cause | [Debugger](AGENTS.debugger.md) | skill `doctrine:debugging` | Reproduction, evidenced cause, proposed repair |
+| Analyse data and statistical claims | [Analyst](AGENTS.analyst.md) | skill `doctrine:data-analysis` | Reproducible answer with uncertainty |
+| Design options and decide on an architecture | [Architect](AGENTS.architect.md) | skill `doctrine:architecture` | Decision record and migration plan |
+| Review threats and vulnerabilities | [Auditor](AGENTS.auditor.md) | skill `doctrine:security-assessment` | Substantiated findings and coverage |
+| Drive real user journeys | [Navigator](AGENTS.navigator.md) | skill `doctrine:browser-verification` | Per-journey verdicts with evidence |
+| Inspect actual visual, audio, or video media | [Inspector](AGENTS.inspector.md) | skill `doctrine:media-analysis` | Per-artifact verdicts with coverage |
 
 Add a profile only for a recurring distinct responsibility.

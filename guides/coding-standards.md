@@ -16,7 +16,7 @@ Role: shared. Load when: changing code or code-adjacent artifacts.
 - Default home is the project's `docs/` folder unless the project already has an established documentation location or convention, which wins. For a non-trivial implementation/refactor in a project with no docs, create a focused `docs/` page rather than skipping; README and inline comments complement but do not replace it.
 - Write or update docs from the final code as a verification pass: any mismatch, gap, unhandled case, or unclear behavior surfaced while writing is an implementation defect to fix or report, not something to paper over in prose.
 - Commit doc changes with the implementation they describe (same commit or same task series) so doc-bearing commits are routine.
-- Compare affected documents with the final implementation during acceptance and report unresolved gaps. For research implementations with a maintained research paper, also load [scoped paper-update rules](../workflows/AGENTS.research-paper.md#update-the-paper-after-a-refactor); ordinary software work needs no paper artifacts.
+- Compare affected documents with the final implementation during acceptance and report unresolved gaps. For research implementations with a maintained research paper, also load the scoped paper-update rules in skill `doctrine:research`; ordinary software work needs no paper artifacts.
 
 ## Validation and completion
 

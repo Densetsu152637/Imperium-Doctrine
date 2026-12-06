@@ -2,11 +2,11 @@
 
 Role: root. Load when: constructing a brief or manifest, or reusing a worker.
 
-Owns brief and manifest construction and worker reuse. A leaf's loading, checkpoint and return duties live in the [leaf entrance](../workflows/AGENTS.leaf.md). [Root dispatch](../workflows/root-dispatch.md) owns dispatch; load [stalls and recovery](subagent-recovery.md) only for its triggers.
+Owns brief and manifest construction and worker reuse. A leaf's loading, checkpoint and return duties live in the [leaf entrance](../workflows/AGENTS.leaf.md). [Root dispatch](../workflows/root-dispatch.md) owns dispatch; use skill `doctrine:recovery` (Stalls and recovery) only for its triggers.
 
 ## Assignment and result contracts
 
-- After discovery, supply an explicit [brief](../templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the [plan document](../workflows/root-planning.md#plan-document), decisions and dependencies; on updates send changes only.
+- After discovery, supply an explicit [brief](../templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (`doctrine:implementation-planning`), decisions and dependencies; on updates send changes only.
 - Every handoff uses the [result schema](../templates/subagent-result.md) under the leaf's [return duties](../workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
 ## Instruction manifest
@@ -19,5 +19,5 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 
 - Reuse a leaf for related follow-ups with compact deltas (including any new [known facts](../workflows/root-dispatch.md#context-handoff) root has learned since the last message), so it keeps its loaded owners; use fresh context for unrelated work.
 - When context or failed approaches impede work, replace or reset the worker through supported controls, preserving the result and artifacts.
-- Before compaction, handoff or a long pause, keep resumable state in the record or a compact checkpoint, separate from [durable lessons](../learning/README.md). Root recovery: [root context recovery](../workflows/root-recovery.md#context-recovery).
+- Before compaction, handoff or a long pause, keep resumable state in the record or a compact checkpoint, separate from [durable lessons](../learning/README.md). Root recovery: skill `doctrine:recovery` (Context recovery).
 - Keep decisive excerpts and artifact paths, not full logs; integrate results by changed decisions, not echoed reports.

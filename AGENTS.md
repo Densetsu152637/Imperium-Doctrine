@@ -17,7 +17,7 @@ Each companion owns its topic and inherits this file; link rather than duplicate
 - Decide applicability from your role's index labels before opening owner bodies, then load only triggered owners and the named sections; an anchored reference requires only its section. Never sample untriggered owners or search their bodies to confirm non-applicability; for genuinely ambiguous applicability, read only the narrow excerpt needed.
 - Apply domain triggers to the reasoning requested, including plans and reviews. Read-only scope or missing data limits actions and conclusions, not triggered reads; loading an owner grants no execution authority.
 - Complete authoritative text already in context counts as loaded; reuse it while unchanged. Reread changed sections, and sources held only as a summary after compaction or handoff.
-- After compaction or resume, summaries are pointers, not rules. Root follows [root recovery](workflows/root-recovery.md#context-recovery); a leaf rereads its leaf entrance, profile and manifest owners before further work, and if its goal, acceptance checks or owned writes are no longer stated in full, stops the affected work and asks root.
+- After compaction or resume, summaries are pointers, not rules. Root follows skill `doctrine:recovery` (Context recovery); a leaf rereads its leaf entrance, profile and manifest owners before further work, and if its goal, acceptance checks or owned writes are no longer stated in full, stops the affected work and asks root.
 - Count only text actually returned as loaded; truncated output is not a complete read. Recover missing text one file or smaller range at a time, and report covered ranges and gaps.
 - Apply skills/plugins to the actual requested workflow, not keyword overlap.
 

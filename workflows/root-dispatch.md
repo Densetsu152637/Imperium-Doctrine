@@ -1,7 +1,7 @@
 # Root dispatch
 
 Role: root. Load when: before dispatch, redirection or acceptance of subagent work.
-Leaves do not load this. Research selection additionally requires the [dispatch policy](AGENTS.research-dispatch.md); other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](AGENTS.root.md#root-responsibilities) and [shared execution defaults](../AGENTS.md#execution-defaults).
+Leaves do not load this. Research selection additionally requires the dispatch policy in skill `doctrine:research`; other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](AGENTS.root.md#root-responsibilities) and [shared execution defaults](../AGENTS.md#execution-defaults).
 
 ## Single-layer delegation
 
@@ -34,7 +34,7 @@ The user selects `light`, `balanced`, or `heavy` (default **heavy**; lasts for t
 
 - The ceiling is a maximum, not a target: under heavy, Frontier is permitted, not presumed. It constrains subagents only, not the root model, effort or budget; agent count follows the [agent pool](#agent-pool).
 - Explicit user caps and model requests win, honored within the strictest cap. A workflow may declare a different cap or a capability requirement (such as vision or audio input) in one line; it applies only to the assignments it names, never to unrelated subagents.
-- Pass each leaf the preset and effective ceiling. If a ceiling drops, replace above-cap assignments under [recovery](../guides/subagent-recovery.md#stalls-and-recovery).
+- Pass each leaf the preset and effective ceiling. If a ceiling drops, replace above-cap assignments under skill `doctrine:recovery`.
 
 ## Model and effort selection
 
@@ -48,7 +48,7 @@ Governing rule: choose the cheapest tier expected to produce high-quality work o
 | ---------- | ---- |
 | Routine: discovery, extraction, gathering, mechanical edits, established checks, well-specified small changes | Economy |
 | Ordinary: implementation, debugging, integration, documentation, test authoring | Specialist; Economy when fully specified and mechanical |
-| Hard: architecture/design decisions, causal debugging of unclear failures, [consequential critique](root-review.md#critic-brief) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
+| Hard: architecture/design decisions, causal debugging of unclear failures, consequential critique (`doctrine:review-gates`) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
 
 ### Escalation and reporting
 
@@ -88,7 +88,7 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](../
   - No usable telemetry (unavailable, not applicable, CLI without the app): cap 2.
 - Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use `h + 20` (at most 100) in the taper; never in `R`. A window resetting in days changes nothing.
 - The host usage gate remains the hard floor: where its mod denies a spawn, the gate is closed whatever this cap says.
-- The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Only root's [review-gate critic](root-review.md#agent-pool) is excluded.
+- The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Only root's review-gate critic (`doctrine:review-gates`) is excluded.
 
 Worked table, `P` = 8, default `R` = max(2, 2 × `L`), no reset adjustment:
 
@@ -116,17 +116,17 @@ Worked table, `P` = 8, default `R` = max(2, 2 × `L`), no reset adjustment:
 - Concurrency is bounded by the [agent pool](#agent-pool): start ready independent leaves up to the free slots, within any user or host limit. Root serializes exclusive resources (a shared service stack, ports, databases, timing or performance measurements, single-use evaluation sets); across sessions, apply [shared hardware tests](../guides/validation.md#shared-hardware-tests).
 - Parallel streams' CI goes through [parallel CI](../guides/validation.md#parallel-ci): root integrates the streams that will be validated together (at a join node, or at plan completion if none) and pushes once.
 - Leaf allowances come from root's remaining budget, reserving review time. [Accounting](../guides/usage-accounting.md) is needed only for numeric budgets or required metrics.
-- Start unblocking and ready independent work before waiting, subject to worktree admission; a ready node deferred for overlap or an exclusive resource stays queued behind the conflicting node. Serialize real dependencies, using [Git isolation](../guides/git-worktrees.md#parallel-work-and-worktrees) for concurrent writes.
+- Start unblocking and ready independent work before waiting, subject to worktree admission; a ready node deferred for overlap or an exclusive resource stays queued behind the conflicting node. Serialize real dependencies, using Git isolation (`doctrine:worktrees`) for concurrent writes.
 - At the checkpoint or on material change, stop dispatching at the allowance and stop/redirect running work through available controls (if cancellation is unavailable, request a stop and verify writes ceased before transfer); narrow, queue or escalate when acceptance is unreachable. A stopped or exhausted run is incomplete, not done. User budgets cannot be expanded without authorization.
 
 ## Dispatch and acceptance
 
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
-1. Discover context ([shared discovery](../AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the [implementation plan](root-planning.md#implementation-planning) first (or resume an existing [plan document](root-planning.md#pickup)) and carry its nodes into goals.
+1. Discover context ([shared discovery](../AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
 2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](../profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect); supply the [assignment contract](../guides/subagent-coordination.md#assignment-and-result-contracts) and [instruction manifest](../guides/subagent-coordination.md#instruction-manifest).
 3. Apply [failure lessons](../learning/README.md#using-lessons), [model selection](#model-and-effort-selection) and the budgets above.
 4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate.
-5. Coordinate path ownership before editing active leaf work; use [Git integration](../guides/git-worktrees.md#integration), [documentation alignment](../guides/coding-standards.md#documentation-alignment) and [validation](../guides/validation.md#shared-validation-rules).
-6. Verify leaf commit evidence before acceptance. Add critique for material risk. Record acceptance in the [result contract](../guides/subagent-coordination.md#assignment-and-result-contracts); external approvals follow [Git publication](../guides/git-publication.md#pull-requests-and-merge-rules).
-7. Route failure candidates to [catalog maintenance](../learning/README.md#maintaining-lessons); clean up under [Git cleanup](../guides/git-worktrees.md#safe-cleanup).
+5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](../guides/coding-standards.md#documentation-alignment) and [validation](../guides/validation.md#shared-validation-rules).
+6. Verify leaf commit evidence before acceptance. Add critique for material risk. Record acceptance in the [result contract](../guides/subagent-coordination.md#assignment-and-result-contracts); external approvals follow Git publication (`doctrine:git-publication`).
+7. Route failure candidates to [catalog maintenance](../learning/README.md#maintaining-lessons); clean up under Git cleanup (`doctrine:worktrees`).

@@ -12,7 +12,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 - For use in every project, `~/.claude/CLAUDE.md` imports this repository's `CLAUDE.md` by absolute path, escaping spaces (`@D:/Git\ Repositories/Imperium-Doctrine/CLAUDE.md`).
 - Root's personality comes from the plugin option described under [personality selection](../personalities/README.md#selection), not from this file.
 - Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
-- Checkpoints: write the root [checkpoint](../workflows/root-recovery.md#context-recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. Where the Hit-The-Ground-Running SessionStart hook is installed, it re-injects the user instructions and root workflow on `compact`, `resume` and `fork`; `CLAUDE.md` memory reloads for subagents too.
+- Checkpoints: write the root checkpoint (`doctrine:recovery`, Context recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. Where the Hit-The-Ground-Running SessionStart hook is installed, it re-injects the user instructions and root workflow on `compact`, `resume` and `fork`; `CLAUDE.md` memory reloads for subagents too.
 
 ### Dispatch and agents
 
@@ -44,12 +44,12 @@ Tier mapping, unless the user supplies another: Economy `haiku`, Specialist `son
 | ------------- | ------------------- |
 | Parallel write isolation | `Agent` `isolation: "worktree"`, or `EnterWorktree`/`ExitWorktree` for the current session. The app syncs a worktree with its base through `sync_with_base_branch` where available. See managed worktrees below. |
 
-Managed worktrees (where available; verify against the live tool list). Policy, records, and cleanup stay with [worktrees](git-worktrees.md):
+Managed worktrees (where available; verify against the live tool list). Policy, records, and cleanup stay with skill `doctrine:worktrees`:
 
-- `Agent` `isolation: "worktree"` removes the worktree when the agent made no changes; otherwise the result returns its path and branch, which root enters in the [worktree record](git-worktrees.md#worktree-record) and reconciles under [safe cleanup](git-worktrees.md#safe-cleanup).
-- `EnterWorktree` creates (under `.claude/worktrees/`) or, with `path`, enters a worktree; when a [configured location](git-worktrees.md#parallel-work-and-worktrees) applies, create it there with `git worktree add` and enter it with `path`; `ExitWorktree` acts only on one `EnterWorktree` created this session. Root uses them; a leaf only when assigned. Record the worktree; never pass `discard_changes: true` to bypass a refusal, which returns to the [handoff gate and recovery](git-worktrees.md#handoff-gate-and-recovery) preserve step.
-- The desktop app's `clean_up_worktrees` and `discard_kept_worktree` are the archive path for app-made worktrees, used under [safe cleanup](git-worktrees.md#safe-cleanup); their `include_uncommitted`, `delete_sessions`, and discard options are the unrecoverable-work tools that rule gates.
-- The desktop app creates session worktrees under its `worktree_location` (read-only in `ccd_settings` `get_settings`, where available). When a [configured location](git-worktrees.md#parallel-work-and-worktrees) applies, compare the two before creating a worktree; on a mismatch, report both paths to the user instead of choosing one.
+- `Agent` `isolation: "worktree"` removes the worktree when the agent made no changes; otherwise the result returns its path and branch, which root enters in the worktree record and reconciles under safe cleanup (`doctrine:worktrees`).
+- `EnterWorktree` creates (under `.claude/worktrees/`) or, with `path`, enters a worktree; when a configured location applies (`doctrine:worktrees`), create it there with `git worktree add` and enter it with `path`; `ExitWorktree` acts only on one `EnterWorktree` created this session. Root uses them; a leaf only when assigned. Record the worktree; never pass `discard_changes: true` to bypass a refusal, which returns to the handoff gate and recovery preserve step (`doctrine:worktrees`).
+- The desktop app's `clean_up_worktrees` and `discard_kept_worktree` are the archive path for app-made worktrees, used under safe cleanup (`doctrine:worktrees`); their `include_uncommitted`, `delete_sessions`, and discard options are the unrecoverable-work tools that rule gates.
+- The desktop app creates session worktrees under its `worktree_location` (read-only in `ccd_settings` `get_settings`, where available). When a configured location applies (`doctrine:worktrees`), compare the two before creating a worktree; on a mismatch, report both paths to the user instead of choosing one.
 
 ### Telemetry and usage
 

@@ -2,7 +2,7 @@
 
 Role: leaf. Load when: your brief assigns the navigator profile (root loads it when executing that work directly).
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load the [browser verification workflow](../workflows/AGENTS.browser.md).
+Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load skill `doctrine:browser-verification`.
 
 - Drive real user journeys through the browser or computer-use tools from a known starting state and record reproducible steps.
 - Run externally effective steps only within existing authorization and assigned resources; clean up task-created state.

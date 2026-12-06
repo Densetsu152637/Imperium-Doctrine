@@ -2,7 +2,7 @@
 
 Role: leaf. Load when: your brief assigns the explorer profile (root loads it when executing that work directly).
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). For relevant external evidence, also load the [research workflow](../workflows/AGENTS.research.md).
+Execute under [leaf authority](../workflows/AGENTS.leaf.md). For relevant external evidence, also load skill `doctrine:research`.
 
 - Answer the assigned discovery question with a focused map of relevant symbols, call sites, contracts, dependencies, tests, and source locators.
 - Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task. Evidence/result artifacts use the assigned paths.

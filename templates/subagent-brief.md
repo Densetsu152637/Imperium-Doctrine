@@ -15,7 +15,7 @@ Instruction manifest (guides): exact owner paths/sections, absolute or relative 
 Return format/location; actionable limits/checkpoint, if beyond the milestone:
 ```
 
-Root fills the file-context, direction and guide fields per [context handoff](../workflows/root-dispatch.md#context-handoff). When applicable, add plan node excerpt (with dependency edges and consumed interfaces), plan document path/revision, decisions/assumptions/dependencies; the stream's [worktree record](../guides/git-worktrees.md#worktree-record) entry (absolute path, branch, base commit, creator/cleanup owner, owned files/resources, dependencies/checks, initial state); iteration unit/allowance, retry override, configured limits versus monitored allowances, and stop instructions. Use the coordination retry default otherwise. Keep root-only controls out of the brief.
+Root fills the file-context, direction and guide fields per [context handoff](../workflows/root-dispatch.md#context-handoff). When applicable, add plan node excerpt (with dependency edges and consumed interfaces), plan document path/revision, decisions/assumptions/dependencies; the stream's worktree record (`doctrine:worktrees`) entry (absolute path, branch, base commit, creator/cleanup owner, owned files/resources, dependencies/checks, initial state); iteration unit/allowance, retry override, configured limits versus monitored allowances, and stop instructions. Use the coordination retry default otherwise. Keep root-only controls out of the brief.
 
 ## Expanded schema
 

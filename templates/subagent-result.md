@@ -10,7 +10,7 @@ Lifecycle values: `in progress | ready for review | accepted | blocked | cancell
 
 A result is short prose for a human (about 200 words of metadata, deliverables linked rather than copied) followed by one fenced `json` block as the last block of the report. The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a plugin hook validates it and re-prompts once when it is missing or invalid.
 
-The prose states the changes and tested revision. For an owned worktree, include the [handoff gate](../guides/git-worktrees.md#handoff-gate-and-recovery) evidence and, if retained, its path, cleanup owner and condition.
+The prose states the changes and tested revision. For an owned worktree, include the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
 
 Fields (all required unless marked optional):
 
