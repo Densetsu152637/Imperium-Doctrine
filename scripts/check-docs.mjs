@@ -10,6 +10,8 @@ export const CONFIG = {
   entryFiles: ['AGENTS.md', 'CLAUDE.md', 'workflows/AGENTS.root.md', 'workflows/AGENTS.leaf.md'],
   entryBudgetBytes: 10000,
   otherBudgetBytes: 16000,
+  // Plan documents are transient (deleted at completion), so they have no byte budget.
+  budgetExemptDirs: ['docs/plans'],
   skillMaxLines: 500,
   descriptionMax: 1536,
   descriptionWarn: 400,
@@ -162,7 +164,7 @@ export function check({ root, paths = [] }) {
     // 3. budgets
     if (isSkill) {
       if (lineCount > CONFIG.skillMaxLines) add('error', f, 1, `SKILL.md has ${lineCount} lines (max ${CONFIG.skillMaxLines})`);
-    } else {
+    } else if (!CONFIG.budgetExemptDirs.some((d) => f.startsWith(`${d}/`))) {
       const max = CONFIG.entryFiles.includes(f) ? CONFIG.entryBudgetBytes : CONFIG.otherBudgetBytes;
       if (bytes > max) add('error', f, 1, `file is ${bytes} bytes (budget ${max})`);
     }
