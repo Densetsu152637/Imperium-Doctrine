@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "4f8b474",
+  "source": "5574cc9",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1580,7 +1580,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Never open a file whose role-gate line (the Role: line after its H1) says root, or local-paths/README.md, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass)."
+      "text": "Never open a file whose role-gate line (the Role: line after its H1) says root, or local-paths/README.md, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links."
     },
     {
       "file": "workflows/AGENTS.leaf.md",

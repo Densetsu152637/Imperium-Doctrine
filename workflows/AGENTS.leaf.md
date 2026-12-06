@@ -30,7 +30,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile and the owners your man
 
 ## Leaf index
 
-Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass). Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, the coordination, usage-accounting and learning-maintenance guides, and every file of a `Role: root` skill except its `Role: shared` files (such as `skills/recovery/stalls.md` and `skills/review-gates/critic-rounds.md`).
+Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links. Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, the coordination, usage-accounting and learning-maintenance guides, and every file of a `Role: root` skill except its `Role: shared` files (such as `skills/recovery/stalls.md` and `skills/review-gates/critic-rounds.md`).
 
 | Trigger | Load | Skip unless |
 | ------- | ---- | ----------- |

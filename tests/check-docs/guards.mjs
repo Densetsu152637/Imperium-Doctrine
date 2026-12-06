@@ -147,6 +147,19 @@ test('roles: the leaf index links no root-role file', () => {
   assert.match(run({ ...files, 'workflows/AGENTS.leaf.md': leafIndex('| X | [r](../guides/root.md) | |') }).out, /links root-only file guides\/root\.md/);
 });
 
+test('roles: a shared file links no root-role file outside a "Never" row, but may name a root skill', () => {
+  const base = { 'guides/root.md': doc('root'), 'skills/r/SKILL.md': rootSkill('r') };
+  const ok = run({ ...base, 'guides/other.md': doc('shared', '\nRoot uses skill `doctrine:r`.\n\n| X | Never: root reads [r](root.md) |\n') });
+  assert.equal(ok.code, 0, ok.out);
+  const bad = run({ ...base, 'guides/other.md': doc('shared', '\nSee [root text](root.md).\n') });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /guides\/other\.md:5: links root-only file guides\/root\.md/);
+  const supporting = run({ ...base, 'skills/s/SKILL.md': skill('s', 'Use when s.'), 'skills/s/part.md': doc('shared', '\nSee [root](${CLAUDE_PLUGIN_ROOT}/guides/root.md).\n') });
+  assert.match(supporting.out, /skills\/s\/part\.md:5: links root-only file guides\/root\.md/);
+  const rootFile = run({ ...base, 'guides/other.md': doc('root', '\nSee [root text](root.md).\n') });
+  assert.equal(rootFile.code, 0, rootFile.out);
+});
+
 // ---- agents -----------------------------------------------------------
 
 const agent = (fm, bodyText = 'Role: leaf. Load when: dispatched as this agent.\n\nDo the work.\n') => `---\n${fm}\n---\n# Agent\n\n${bodyText}`;

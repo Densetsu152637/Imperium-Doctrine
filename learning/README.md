@@ -2,7 +2,7 @@
 
 Role: root. Load when: looking up or maintaining failure lessons.
 
-This guide owns selection and maintenance of reusable failure lessons. Task-local state remains in [coordination records](../guides/subagent-coordination.md#context-lifecycle). Entry fields are defined only in the [entry template](../templates/failure-entry.md).
+This guide owns selection and maintenance of reusable failure lessons. Task-local state remains in [coordination records](../skills/dispatch/coordination.md#context-lifecycle). Entry fields are defined only in the [entry template](../templates/failure-entry.md).
 
 ## Using lessons
 

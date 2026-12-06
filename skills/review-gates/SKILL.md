@@ -21,11 +21,11 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 - A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact.
 - The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators. Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
-- Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#model-and-effort-selection).
+- Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
 
 ## Agent pool
 
-The gate critic does not count toward the session subagent cap ([agent pool](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#agent-pool)), including its reuse rounds and any fresh-context replacement. The exclusion covers no other critic. At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped. User no-subagent instructions and host limits still apply; if the spawn is denied because the usage gate is closed, use the [self-check](#self-check) and say so.
+The gate critic does not count toward the session subagent cap ([agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md)), including its reuse rounds and any fresh-context replacement. The exclusion covers no other critic. At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped. User no-subagent instructions and host limits still apply; if the spawn is denied because the usage gate is closed, use the [self-check](#self-check) and say so.
 
 ## Triage
 

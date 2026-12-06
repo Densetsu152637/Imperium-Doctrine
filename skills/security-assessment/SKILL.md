@@ -11,7 +11,7 @@ Role: shared. Load when: the task covers threats, vulnerabilities or security re
 
 Root only; leaves skip.
 
-Generic [ceiling](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#capability-ceilings) and [selection](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#model-and-effort-selection) rules apply except: bounded difficult threat modeling or adversarial analysis of consequential vulnerabilities (authorization bypass, privilege escalation, interacting trust-boundary failures) may use up to Specialist under `light` and Frontier under `balanced`/`heavy`. Routine checklist review, scanner triage, dependency inventory, and code repair keep the general ceiling, so split mixed assignments.
+Generic ceiling and selection rules apply except: bounded difficult threat modeling or adversarial analysis of consequential vulnerabilities (authorization bypass, privilege escalation, interacting trust-boundary failures) may use up to Specialist under `light` and Frontier under `balanced`/`heavy`. Routine checklist review, scanner triage, dependency inventory, and code repair keep the general ceiling, so split mixed assignments.
 
 ## Scope and threat model
 
