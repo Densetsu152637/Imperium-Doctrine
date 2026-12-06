@@ -1,0 +1,24 @@
+name: Docs
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check docs
+        run: node scripts/check-docs.mjs
+      - name: Test docs checker
+        run: node --test tests/check-docs
+      - name: Test hooks
+        if: hashFiles('tests/hooks/**') != ''
+        run: node --test tests/hooks
