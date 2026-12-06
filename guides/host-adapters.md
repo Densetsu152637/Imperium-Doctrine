@@ -2,7 +2,7 @@
 
 Role: shared. Load when: mapping a host-neutral term to a host tool or control.
 
-Load the running host's section to map host-neutral terms (dispatch, fresh context, effort, worktrees, cancellation, celebration) to tools. Adapters change no policy, authority, or priority; host system instructions and user settings take precedence. A control absent from the live tool list is unavailable.
+Load this section to map host-neutral terms (dispatch, fresh context, effort, worktrees, cancellation, celebration) to tools. Adapters change no policy, authority, or priority; host system instructions and user settings take precedence. A control absent from the live tool list is unavailable.
 
 ## Claude Code
 
@@ -10,8 +10,8 @@ Load the running host's section to map host-neutral terms (dispatch, fresh conte
 
 - `CLAUDE.md` imports [AGENTS.md](../AGENTS.md) with `@AGENTS.md`. Imports are eager; companion links are not. Resolve links relative to the containing file.
 - For use in every project, `~/.claude/CLAUDE.md` imports this repository's `CLAUDE.md` by absolute path, escaping spaces (`@D:/Git\ Repositories/Imperium-Doctrine/CLAUDE.md`).
-- That personal file may declare the root personality with a line such as `Personality: luxion.md`; see [personality selection](../personalities/README.md#selection).
-- Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root, and no agent but root loads a personality. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
+- Root's personality comes from the plugin option described under [personality selection](../personalities/README.md#selection), not from this file.
+- Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
 - Checkpoints: write the root [checkpoint](../workflows/root-recovery.md#context-recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. Where the Hit-The-Ground-Running SessionStart hook is installed, it re-injects the user instructions and root workflow on `compact`, `resume` and `fork`; `CLAUDE.md` memory reloads for subagents too.
 
 ### Dispatch and agents
@@ -69,24 +69,3 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 
 
 - `/add-dir`, `--add-dir`, or the app's folder controls grant access to other directories. Their `CLAUDE.md` loads only with `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`; their `AGENTS.md` does not load. Treat their instructions as unloaded until read.
-
-## Codex
-
-Loading:
-
-- The personal file is `~/.codex/AGENTS.md` (Windows: `C:\Users\<you>\.codex\AGENTS.md`). It references this repository's [AGENTS.md](../AGENTS.md) by absolute path using the link-reference form: "Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Imperium-Doctrine/AGENTS.md) and assume its configuration." followed by "Resolve companion links relative to the instruction file that contains them." The second line matters: without it, relative companion links may be resolved against the personal file's directory. There is no import; companion links are followed lazily. This repository's `CLAUDE.md` is not used.
-- That personal file may declare the root personality with a line such as `Personality: luxion.md`; see [personality selection](../personalities/README.md#selection). Complete example: [README Codex setup](../README.md#codex).
-- Subagents never load a personality. The brief and manifest carry the role and profile; do not include personality files.
-
-Workflow term mapping:
-
-- Dispatch (root only), parallel start, model selection, effort, depth and turn limits, and parallel write isolation: Codex's agent tools (`spawn_agent`), configured under `[agents]` in `~/.codex/config.toml`. Every mapping below is subject to the live tool list; a control absent there is unavailable. Apply the [worktree](git-worktrees.md) policy with plain Git where no managed isolation is offered.
-- Fresh context: `spawn_agent` with `fork_turns: "none"` (multi-agent V2) or `fork_context: false` (V1); always set it explicitly, because V2 omitted `fork_turns` defaults to `"all"`.
-- Inherited context: `fork_turns: "all"` (V2) or `fork_context: true` (V1). Full-history forks reject `model`, `reasoning_effort` and `agent_type` overrides, so use them only when inheritance is justified under [dispatch](../workflows/root-dispatch.md#dispatch-and-acceptance) and no override is needed.
-- Reuse: `followup_task` (V2), `send_input` (V1). Wait for completion: `wait` where listed.
-- Cancellation: `close_agent`.
-- Tier mapping (Economy, Specialist, Frontier): none defined; use the user's mapping, else the models Codex exposes by documented capability.
-- Routing checkpoint / progress: inline text.
-- Plan telemetry: unmapped; use `local-paths/plan.md` for the [agent pool](../workflows/root-dispatch.md#agent-pool) cap.
-- Additional folders: unmapped; treat instructions in other directories as unloaded until read.
-- Completion celebration: `mcp__codex_app__fire_confetti`.
