@@ -1,6 +1,6 @@
 ---
 name: review-gates
-description: Root only. Review gates before closing non-trivial work or after writing a plan: critic brief, triage, improvement pass, self-check, learning (triage lesson candidates).
+description: "Root only. Review gates before closing non-trivial work or after writing a plan: critic brief, triage, improvement pass, self-check, learning (triage lesson candidates)."
 ---
 
 # Root review

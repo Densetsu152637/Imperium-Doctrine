@@ -15,7 +15,8 @@ export const CONFIG = {
   skillMaxLines: 500,
   descriptionMax: 1536,
   descriptionWarn: 400,
-  roleDirs: ['workflows', 'guides', 'templates', 'profiles', 'skills'],
+  // Skill folders are exempt: SKILL.md uses frontmatter and supporting files load through it.
+  roleDirs: ['workflows', 'guides', 'templates', 'profiles'],
   roleLine: /^Role: (root|leaf|shared)\. Load when: .+/,
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
@@ -190,6 +191,12 @@ export function check({ root, paths = [] }) {
         else if (fm.description.length > CONFIG.descriptionMax) add('error', f, 1, `description is ${fm.description.length} chars (max ${CONFIG.descriptionMax})`);
         else if (fm.description.length > CONFIG.descriptionWarn) add('warning', f, 1, `description is ${fm.description.length} chars (above ${CONFIG.descriptionWarn})`);
         for (const k of CONFIG.forbiddenSkillKeys) if (k in fm) add('error', f, 1, `frontmatter key \`${k}\` is not allowed`);
+        // Plain YAML scalars may not contain ': ' or ' #'; such values must be quoted.
+        const raw = text.split(/\r?\n/);
+        for (let i = 1; i < raw.length && raw[i] !== '---'; i++) {
+          const m = /^([A-Za-z0-9_-]+):\s+(.*)$/.exec(raw[i]);
+          if (m && !/^["'>|]/.test(m[2]) && /: | #/.test(m[2])) add('error', f, i + 1, `frontmatter \`${m[1]}\` contains ': ' or ' #'; quote the value`);
+        }
       }
     }
 

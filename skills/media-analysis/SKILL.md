@@ -1,6 +1,6 @@
 ---
 name: media-analysis
-description: Use when a task inspects actual images, rendered pages or screens, audio recordings, or video and moving-image content: visual QA, listening checks, transcripts and digests, temporal coverage and synchronization. Ceiling sections are root only.
+description: "Use when a task inspects actual images, rendered pages or screens, audio recordings, or video and moving-image content: visual QA, listening checks, transcripts and digests, temporal coverage and synchronization. Ceiling sections are root only."
 ---
 
 # Media Analysis

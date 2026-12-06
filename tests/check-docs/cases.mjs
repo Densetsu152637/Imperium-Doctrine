@@ -91,6 +91,9 @@ test('SKILL.md frontmatter rules', () => {
   for (const k of ['context: fork', 'disable-model-invocation: true', 'allowed-tools: Bash']) {
     assert.equal(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: d\n${k}`) }).code, 1, k);
   }
+  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when x: y') }).code, 1, 'unquoted colon');
+  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: "Use when x: y"') }).code, 0, 'quoted colon');
+  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: d'), 'skills/a/extra.md': '# Extra\n' }).code, 0, 'supporting files need no Role line');
   const folded = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: >\n  folded text\n  more') });
   assert.equal(folded.code, 0, folded.out);
 });

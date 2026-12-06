@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: Use for substantial technical design, interface boundaries, migrations, design comparison or review of consequential design choices: requirements, alternatives, contracts, rollout, decision records and handoff to implementation.
+description: "Use for substantial technical design, interface boundaries, migrations, design comparison or review of consequential design choices: requirements, alternatives, contracts, rollout, decision records and handoff to implementation."
 ---
 
 # Agent Instructions: Architecture and Design Review Workflow

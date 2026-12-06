@@ -1,6 +1,6 @@
 ---
 name: recovery
-description: Root checkpoints and recovery after compaction, plus stalled or failed leaves: missing inputs, limits, replacement and ownership transfer.
+description: "Root checkpoints and recovery after compaction, plus stalled or failed leaves: missing inputs, limits, replacement and ownership transfer."
 ---
 
 # Root context recovery

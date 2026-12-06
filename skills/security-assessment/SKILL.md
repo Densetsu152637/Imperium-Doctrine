@@ -1,6 +1,6 @@
 ---
 name: security-assessment
-description: Use when the task covers threats, vulnerabilities or security review: threat modeling, tracing untrusted input and authority decisions, triaging scanner findings, substantiating findings, and verifying repairs. Capability-ceiling section is root only.
+description: "Use when the task covers threats, vulnerabilities or security review: threat modeling, tracing untrusted input and authority decisions, triaging scanner findings, substantiating findings, and verifying repairs. Capability-ceiling section is root only."
 ---
 
 # Agent Instructions: Security Review Workflow
