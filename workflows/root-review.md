@@ -36,13 +36,13 @@ The gate critic does not count toward the session subagent cap ([agent pool](roo
 - Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits. Reuse the same critic. Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks.
 - The critic returns at most 3 ranked in-scope improvements to the already-sound artifact (e.g. robustness, failure handling, simplicity, testability, risky assumptions, maintainability), each with expected benefit, cost, added risk, and smallest change and check. It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3.
 - Root adopts in-scope suggestions whose benefit outweighs cost and declines the rest with a reason. Out-of-scope suggestions are never adopted; collect them for the user.
-- Apply adopted improvements: plan gate, into the plan document or the plan as stated to the user; implementation gate, implemented (by assignment where delegation applies) and re-validated. Then resubmit. Each round the critic first checks the revision for acceptance-changing defects (any found return to [Triage](#triage), and the pass resumes once triage converges again), then proposes the next improvements.
+- Apply adopted improvements: plan gate, into the plan document or the plan as stated to the user; implementation gate, implemented (by root or by assignment, per the [delegation default](root-delegation.md#delegation-default)) and re-validated. Then resubmit. Each round the critic first checks the revision for acceptance-changing defects (any found return to [Triage](#triage), and the pass resumes once triage converges again), then proposes the next improvements.
 - No fixed round limit beyond (iv). Stop when: (i) no more improvement: the critic returns no in-scope suggestion, none is worth adopting, or suggestions repeat declined ones or reverse adopted ones; (ii) scope convergence: only out-of-scope suggestions remain; (iii) a budget or allowance, a closed usage gate or a user limit is reached; or (iv) after one round, unless that round adopted a material improvement (behaviour, failure handling or interfaces) or the user asked for more. On (iii), validate or revert any applied but unvalidated improvement before close-out, and report it.
 - Improvements never block acceptance. The final report lists adopted improvements, declined ones with reasons, and out-of-scope ones deferred to the user.
 
 ## Self-check
 
-When a gate applies but no critic can be dispatched ([delegation exceptions](root-delegation.md#delegation-default), closed usage gate, host limits) or a dispatched critic fails to return, root runs a short self-check and discloses that the review was not independent:
+When a gate applies but no critic can be dispatched (a user no-subagent instruction, closed usage gate, host limits) or a dispatched critic fails to return, root runs a short self-check and discloses that the review was not independent:
 
 - each goal met, with evidence
 - consequential assumptions

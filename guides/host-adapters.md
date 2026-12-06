@@ -55,7 +55,7 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
-| Plan telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`). `plan.plan` is the tier name (observed "Max", no multiplier; "Ultra" is Max 10x); `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. `plan.windows[].percentUsed` (5-hour, weekly, per-model weekly) feeds the usage-scaled cap. CLI without the app: treat it as unavailable. |
+| Usage telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`) returns `plan.windows[]` with `label`, `percentUsed`, `resetsAt` and `resetsIn`; a window missing from the list counts as 0% used. `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. The CLI statusline JSON carries `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`) but reaches the model only if a statusline script writes it to a file. The Hit The Ground Running mod pushes usage notes to root. Not available: absolute budgets, burn rate (derive it from two readings) and per-leaf cost. Without any of these, the [agent pool](../workflows/root-dispatch.md#agent-pool) uses its no-telemetry cap. |
 | Usage gate | Enforced by the Hit The Ground Running mod where enabled: its `Agent` spawn denial means the usage gate is closed; see [agent pool](../workflows/root-dispatch.md#agent-pool). |
 
 ### Hardware lock and CI
