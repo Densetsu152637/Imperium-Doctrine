@@ -50,8 +50,9 @@ test('the cutoff selects subagents by first record and counts them whole', () =>
 });
 
 test('null and non-object lines and non-numeric usage count as unknown shapes', () => {
-  const r = json(join(here, 'fixtures', 'odd.jsonl'));
+  const r = json(join(here, 'fixtures', 'odd.jsonl'), '--before', '2026-01-02T00:00:00Z');
   assert.equal(r.unknownShapes.notRecord, 3);
+  assert.equal(r.unknownShapes.missingTimestamp, 1, 'an untimed assistant record is counted and skipped under a cutoff');
   assert.equal(r.unknownShapes.badUsageField, 1);
   assert.equal(r.root.turns, 1);
   assert.equal(r.root.input, 0);
@@ -76,6 +77,10 @@ test('text report and argument errors', () => {
   assert.match(ok.stdout, /agent-a1\.jsonl implementer N1\/gate-impl-r1/);
   assert.match(ok.stdout, /Unknown shapes: 1 /);
   assert.equal(run(session, '--before', 'yesterday').status, 2);
+  const local = run(session, '--before', '2026-01-01T00:30:00');
+  assert.equal(local.status, 2, 'offset-less time is refused');
+  assert.match(local.stderr, /Z or an offset[\s\S]*usage:/);
+  assert.equal(run(session, '--before', '2026-01-01T01:30:00+01:00', '--json').status, 0);
   assert.equal(run(join(here, 'missing.jsonl')).status, 2);
   assert.equal(run().status, 2);
   for (const args of [[session, '--before'], [session, '--before', '--json'], [session, '--subagents']]) {

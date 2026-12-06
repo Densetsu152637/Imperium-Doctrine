@@ -16,7 +16,7 @@ const HELP = `usage: node scripts/usage-report.mjs <session.jsonl> [options]
 Reports turns, context, cache read/write, output and weighted units for a root session
 transcript and every subagents/agent-*.jsonl beside it, deduplicated by message id.
 
-  --before <ISO>      frozen cutoff: root main-chain records at or after it are ignored; a
+  --before <ISO>      frozen cutoff (with Z or an offset): root main-chain records at or after it are ignored; a
                       subagent transcript counts, whole, only if its first record is before it
                       (records it wrote after the cutoff count too)
   --subagents <dir>   subagent folder (default <session>/subagents next to the transcript)
@@ -51,7 +51,9 @@ export function attachmentSize(a) {
 }
 
 const units = (u) => u.input * WEIGHTS.input + u.cacheRead * WEIGHTS.cacheRead + u.cacheWrite * WEIGHTS.cacheWrite + u.output * WEIGHTS.output;
-const before = (r, cutoff) => !cutoff || typeof r.timestamp !== 'string' || r.timestamp < cutoff;
+// Transcript content records; host bookkeeping records carry no timestamp and are not checked.
+const TIMED = new Set(['assistant', 'user', 'attachment', 'system']);
+const before = (r, cutoff) => !cutoff || r.timestamp < cutoff;
 /** A usage count; anything but a finite non-negative number counts as an unknown shape. */
 function count(x, stats) {
   if (x == null) return 0;
@@ -73,6 +75,11 @@ export function analyse(records, { cutoff, mainChain = false, stats }) {
   for (const r of records) {
     if (mainChain && r.isSidechain) continue;
     if (typeof r.timestamp === 'string' && !a.firstTimestamp) a.firstTimestamp = r.timestamp;
+    if (cutoff && typeof r.timestamp !== 'string') {
+      // A content record of unknown time cannot be placed against the cutoff: count it, skip it.
+      if (TIMED.has(r.type)) stats.unknown.missingTimestamp++;
+      continue;
+    }
     if (!before(r, cutoff)) continue;
     if (r.type === 'system' && r.subtype === 'compact_boundary') a.compactions++;
     if (r.type === 'attachment' && !seenAssistant) {
@@ -153,7 +160,7 @@ export function gateOf(taskId) {
 
 // ---- Report ---------------------------------------------------------------
 export function report(sessionPath, { cutoff = null, subagentsDir = null } = {}) {
-  const stats = { unknown: { unparsable: 0, notRecord: 0, badUsageField: 0, assistantWithoutUsage: 0, assistantWithoutId: 0 } };
+  const stats = { unknown: { unparsable: 0, notRecord: 0, badUsageField: 0, missingTimestamp: 0, assistantWithoutUsage: 0, assistantWithoutId: 0 } };
   const root = analyse(readRecords(sessionPath, stats), { cutoff, mainChain: true, stats });
   const dir = subagentsDir || join(dirname(sessionPath), basename(sessionPath, '.jsonl'), 'subagents');
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^agent-.*\.jsonl$/.test(f)).sort() : [];
@@ -229,7 +236,7 @@ export function formatText(r, { listAgents = false } = {}) {
     o.push('', 'Agents (file, profile, task, turns, first/final context, units, hand-back chars):');
     for (const a of r.agents) o.push(`  ${a.file} ${a.profile ?? '-'} ${a.taskId ?? '-'} ${a.turns} ${n(a.firstContext)}/${n(a.finalContext)} ${M(a.units)} ${a.handback ?? '-'}`);
   }
-  o.push('', `Unknown shapes: ${r.unknownShapes.total} (unparsable ${r.unknownShapes.unparsable}, not a record ${r.unknownShapes.notRecord}, bad usage field ${r.unknownShapes.badUsageField}, assistant without usage ${r.unknownShapes.assistantWithoutUsage}, without id ${r.unknownShapes.assistantWithoutId})`);
+  o.push('', `Unknown shapes: ${r.unknownShapes.total} (unparsable ${r.unknownShapes.unparsable}, not a record ${r.unknownShapes.notRecord}, bad usage field ${r.unknownShapes.badUsageField}, missing timestamp ${r.unknownShapes.missingTimestamp}, assistant without usage ${r.unknownShapes.assistantWithoutUsage}, without id ${r.unknownShapes.assistantWithoutId})`);
   return o.join('\n');
 }
 
@@ -250,7 +257,11 @@ function main(argv) {
     else { console.error(`unknown argument: ${a}\n\n${HELP}`); return 2; }
   }
   if (!session) { console.error(HELP); return 2; }
-  if (opts.cutoff && Number.isNaN(Date.parse(opts.cutoff))) { console.error(`--before: not an ISO timestamp: ${opts.cutoff}`); return 2; }
+  // An offset-less ISO time would be read as local time, so the zone must be explicit.
+  if (opts.cutoff && (Number.isNaN(Date.parse(opts.cutoff)) || !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(opts.cutoff))) {
+    console.error(`--before: needs an ISO timestamp with Z or an offset: ${opts.cutoff}\n\n${HELP}`);
+    return 2;
+  }
   if (opts.cutoff) opts.cutoff = new Date(opts.cutoff).toISOString();
   if (!existsSync(session)) { console.error(`transcript not found: ${session}`); return 2; }
   const r = report(session, opts);
