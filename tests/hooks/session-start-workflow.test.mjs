@@ -5,6 +5,14 @@ import assert from 'node:assert/strict';
 import { REPO_ROOT, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 
 const fwd = (p) => p.split('\\').join('/');
+// Imports resolve with the running host's path rules, as the host itself resolves them: a backslash
+// separates path segments only on Windows, and paths match case-insensitively only on case-insensitive
+// filesystems (Windows, default macOS).
+const WINDOWS = process.platform === 'win32';
+const CASE_INSENSITIVE = WINDOWS || process.platform === 'darwin';
+const NOT_WINDOWS = 'backslash path separators are Windows-only';
+const CASE_SENSITIVE = 'case-sensitive filesystem';
+const onlyWhen = (ok, why) => (ok ? {} : { skip: why });
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
 // Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
@@ -115,13 +123,13 @@ describe('session-start workflow loader', () => {
       assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
     });
 
-    for (const [label, make] of [
+    for (const [label, make, opts] of [
       ['forward slashes with escaped spaces', (r) => `@${r.split(' ').join('\\ ')}/CLAUDE.md`],
-      ['backslashes with escaped spaces', (r) => `@${r.split('/').join('\\').split(' ').join('\\ ')}\\CLAUDE.md`],
-      ['upper-case path', (r) => `@${r.toUpperCase().split(' ').join('\\ ')}/CLAUDE.md`],
+      ['backslashes with escaped spaces', (r) => `@${r.split('/').join('\\').split(' ').join('\\ ')}\\CLAUDE.md`, onlyWhen(WINDOWS, NOT_WINDOWS)],
+      ['upper-case path', (r) => `@${r.toUpperCase().split(' ').join('\\ ')}/CLAUDE.md`, onlyWhen(CASE_INSENSITIVE, CASE_SENSITIVE)],
       ['indented import line', (r) => `   @${r.split(' ').join('\\ ')}/CLAUDE.md`],
     ]) {
-      test(`startup, import detected (${label}): silent`, () => {
+      test(`startup, import detected (${label}): silent`, opts ?? {}, () => {
         fs.writeFileSync(user(), `Personal rules.\n\n${make(root())}\n`);
         const r = run('instructions');
         assert.equal(r.status, 0);
@@ -188,6 +196,12 @@ describe('session-start workflow loader', () => {
       assert.equal(run('instructions').stdout, '');
     });
 
+    test('a differently-cased file is not the workflow CLAUDE.md on a case-sensitive filesystem', onlyWhen(!CASE_INSENSITIVE, 'case-insensitive filesystem'), () => {
+      fs.writeFileSync(path.join(plugin, 'claude.md'), 'Not the workflow.\n');
+      fs.writeFileSync(user(), `@${root().split(' ').join('\\ ')}/claude.md\n`);
+      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
+    });
+
     test('an unreadable import is ignored', () => {
       fs.writeFileSync(user(), '@nope/missing.md\n');
       assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md/);
@@ -230,7 +244,7 @@ describe('session-start workflow loader', () => {
         assert.equal(r.stdout, '');
       });
 
-      test('a Windows backslash import path with escaped spaces resolves', () => {
+      test('a Windows backslash import path with escaped spaces resolves', onlyWhen(WINDOWS, NOT_WINDOWS), () => {
         const dir = path.join(tmp, 'win dir');
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(path.join(dir, 'w.md'), `${wfImport()}\n`);

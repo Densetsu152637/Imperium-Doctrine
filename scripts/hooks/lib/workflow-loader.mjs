@@ -9,7 +9,12 @@ import { pluginRoot, str } from './hook-io.mjs';
 export const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 
 const fwd = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
-const norm = (p) => fwd(path.resolve(String(p))).toLowerCase();
+// Paths compare case-insensitively only where the filesystem does (Windows, default macOS), as the host's own import resolution does.
+const FOLD_CASE = process.platform === 'win32' || process.platform === 'darwin';
+const norm = (p) => {
+  const n = fwd(path.resolve(String(p)));
+  return FOLD_CASE ? n.toLowerCase() : n;
+};
 
 function readText(file) {
   return fs.readFileSync(file, 'utf8').replace(/^﻿/, '').split(/\r?\n/).join('\n').trim();
