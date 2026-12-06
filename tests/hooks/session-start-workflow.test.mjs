@@ -142,6 +142,102 @@ describe('session-start workflow loader', () => {
     });
   });
 
+  describe('instructions part: re-injection of the user CLAUDE.md', () => {
+    const user = () => path.join(config, 'CLAUDE.md');
+    const wfImport = () => `@${root().split(' ').join('\\ ')}/CLAUDE.md`;
+    const NOTE = /summaries are pointers, not rules/;
+
+    for (const source of ['clear', 'compact', 'resume', 'fork']) {
+      test(`source=${source}: user file expanded recursively through the workflow CLAUDE.md and nested @AGENTS.md`, () => {
+        fs.writeFileSync(user(), `Personal rules.\n\n${wfImport()}\n`);
+        const c = ctx(run('instructions', { source }));
+        assert.match(c, NOTE);
+        assert.match(c, /user's instructions below are the rules again/);
+        assert.ok(c.includes(`===== ${fwd(user())} (imports expanded) =====`));
+        assert.match(c, /Personal rules\./);
+        assert.match(c, /Adapter note/);
+        assert.match(c, /# Agent instructions/, 'nested @AGENTS.md expanded');
+        assert.ok(!/^\s*@/m.test(c), 'no raw import line left');
+        assert.ok(c.includes(`[link](${root()}/guides/host-adapters.md#claude-code)`), 'links absolute');
+        assert.ok(!c.includes('imports expanded; loaded by the workflow loader'), 'workflow CLAUDE.md not added twice');
+        assert.ok(c.length <= CAP);
+      });
+    }
+
+    test('startup stays silent when the user file reaches the workflow CLAUDE.md through a nested import', () => {
+      fs.writeFileSync(path.join(config, 'mid.md'), `${wfImport()}\n`);
+      fs.writeFileSync(user(), '@mid.md\n');
+      assert.equal(run('instructions', { source: 'startup' }).stdout, '');
+      assert.match(ctx(run('instructions', { source: 'compact' })), /Adapter note/);
+    });
+
+    test('startup injects only the workflow CLAUDE.md when the user file does not reach it', () => {
+      fs.writeFileSync(user(), 'Personal rules.\n');
+      const c = ctx(run('instructions', { source: 'startup' }));
+      assert.doesNotMatch(c, NOTE);
+      assert.doesNotMatch(c, /Personal rules/);
+      assert.match(c, /# Agent instructions/);
+    });
+
+    test('compact adds the workflow CLAUDE.md after the user file when the user file does not reach it', () => {
+      fs.writeFileSync(user(), 'Personal rules.\n');
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.match(c, /Personal rules\./);
+      assert.match(c, /loaded by the workflow loader because your CLAUDE\.md does not import it/);
+      assert.ok(c.indexOf('Personal rules.') < c.indexOf('Adapter note'));
+    });
+
+    test('compact without a user file behaves like startup (no note)', () => {
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.doesNotMatch(c, NOTE);
+      assert.match(c, /# Agent instructions/);
+    });
+
+    test('an import cycle ends: each file appears once', () => {
+      fs.writeFileSync(path.join(config, 'a.md'), 'Alpha text.\n@b.md\n');
+      fs.writeFileSync(path.join(config, 'b.md'), 'Beta text.\n@a.md\n');
+      fs.writeFileSync(user(), '@a.md\n');
+      const c = ctx(run('instructions', { source: 'resume' }));
+      assert.equal(c.split('Alpha text.').length, 2);
+      assert.equal(c.split('Beta text.').length, 2);
+      assert.match(c, /already included above/);
+    });
+
+    test('an unreadable import keeps its line and names the path', () => {
+      fs.writeFileSync(user(), 'Top.\n@nope/missing.md\nBottom.\n');
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.match(c, /@nope\/missing\.md \(could not be read here: read .*nope\/missing\.md yourself\)/);
+      assert.match(c, /Top\.[\s\S]*Bottom\./);
+    });
+
+    test('imports deeper than 5 levels are noted, not expanded', () => {
+      for (let i = 1; i <= 7; i++) fs.writeFileSync(path.join(config, `d${i}.md`), `Level ${i}.\n${i < 7 ? `@d${i + 1}.md` : ''}\n`);
+      fs.writeFileSync(user(), '@d1.md\n');
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.match(c, /Level 5\./);
+      assert.doesNotMatch(c, /Level 6\./);
+      assert.match(c, /not expanded here: read .*d6\.md yourself/);
+    });
+
+    test('an oversized expansion degrades to the unexpanded form, then to a pointer', () => {
+      fs.writeFileSync(path.join(config, 'big.md'), 'Big rule.\n'.repeat(1200));
+      fs.writeFileSync(user(), '@big.md\n');
+      const c = ctx(run('instructions', { source: 'compact' }));
+      assert.ok(c.length <= CAP, `length ${c.length}`);
+      assert.doesNotMatch(c, /Big rule\./);
+      assert.match(c, /not expanded here: read .*big\.md yourself/);
+      fs.writeFileSync(user(), `@big.md\n${'A long unexpandable line. '.repeat(500)}\n`);
+      const p = ctx(run('instructions', { source: 'compact' }));
+      assert.ok(p.length <= CAP, `length ${p.length}`);
+      assert.match(p, /Read .*CLAUDE\.md and the files it imports/);
+    });
+
+    test('agent_id is silent for every re-injection source', () => {
+      fs.writeFileSync(user(), 'Personal rules.\n');
+      for (const source of SOURCES) assert.equal(run('instructions', { source, agent_id: 'a1' }).stdout, '');
+    });
+  });
+
   describe('workflowDir override', () => {
     test('workflowDir (option env) wins over the plugin root for the workflow and the instructions', () => {
       const local = path.join(tmp, 'local checkout');
@@ -256,9 +352,9 @@ describe('session-start workflow loader', () => {
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.2.0', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.3.0', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.2.0');
+      assert.equal(plugin.version, '0.3.0');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

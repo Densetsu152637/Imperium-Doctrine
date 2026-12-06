@@ -1,6 +1,7 @@
 // Workflow loader for the SessionStart hook: the root workflow, a "read before acting" directive and the
-// workflow's CLAUDE.md (imports expanded one level) unless the user's ~/.claude/CLAUDE.md already imports it.
-// Ported from the Hit The Ground Running instructions loader (hooks/logic.ts, hooks/register.ts).
+// instructions part: on clear/compact/resume/fork the user's ~/.claude/CLAUDE.md with imports expanded
+// recursively (depth 5, each file once), plus the workflow's CLAUDE.md unless the user's file reaches it; on
+// startup (the host loads CLAUDE.md itself) only the workflow's CLAUDE.md when the user's file does not reach it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,23 +38,6 @@ export function importPath(spec, dir) {
 
 const IMPORT_LINE = /^\s*@(\S.*)$/;
 
-/** True when the user's CLAUDE.md has an `@` import line (one level) naming the workflow's CLAUDE.md. */
-export function userImportsWorkflow(root, env = process.env) {
-  const dir = userClaudeDir(env);
-  let text;
-  try {
-    text = readText(path.join(dir, 'CLAUDE.md'));
-  } catch {
-    return false;
-  }
-  const want = norm(path.join(root, 'CLAUDE.md'));
-  for (const line of text.split('\n')) {
-    const m = IMPORT_LINE.exec(line);
-    if (m && norm(importPath(m[1], dir)) === want) return true;
-  }
-  return false;
-}
-
 /** Make a workflow file's relative Markdown links absolute so they resolve from any project. */
 export function absoluteLinks(text, dir, parent) {
   return text
@@ -61,31 +45,52 @@ export function absoluteLinks(text, dir, parent) {
     .replace(/\]\((?!https?:|[A-Za-z]:|\/|#)/g, `](${dir}/`);
 }
 
-/** A CLAUDE.md with its `@` import lines replaced by the files they name (one level), links made absolute. */
-export function expandImportsOnce(text, dir, { expand = true } = {}) {
-  const parent = fwd(path.dirname(dir));
+export const MAX_DEPTH = 5;
+
+/**
+ * A CLAUDE.md-style file with its `@` import lines replaced by the files they name, recursively (depth
+ * MAX_DEPTH, each file once per `seen` set), relative links made absolute from each file's own folder.
+ * An unreadable import keeps its line plus a note; with expand false the top file's imports are only noted.
+ * Returns { text }, or null when the top file cannot be read.
+ */
+export function expandFile(file, { expand = true, seen = new Set(), depth = 0 } = {}) {
+  let raw;
+  try {
+    raw = readText(file);
+  } catch {
+    return null;
+  }
+  seen.add(norm(file));
+  const dir = path.dirname(file);
   const out = [];
-  for (const line of absoluteLinks(text, fwd(dir), parent).split('\n')) {
+  for (const line of absoluteLinks(raw, fwd(dir), fwd(path.dirname(dir))).split('\n')) {
     const m = IMPORT_LINE.exec(line);
     if (!m) {
       out.push(line);
       continue;
     }
-    const file = importPath(m[1], dir);
-    if (!expand) {
-      out.push(`${line} (not expanded here: read ${fwd(file)} yourself)`);
-      continue;
-    }
-    try {
-      out.push(absoluteLinks(readText(file), fwd(path.dirname(file)), fwd(path.dirname(path.dirname(file)))));
-    } catch {
-      out.push(`${line} (could not be read here: read ${fwd(file)} yourself)`);
+    const target = importPath(m[1], dir);
+    if (!expand || depth >= MAX_DEPTH) {
+      out.push(`${line} (not expanded here: read ${fwd(target)} yourself)`);
+    } else if (seen.has(norm(target))) {
+      out.push(`${line} (already included above)`);
+    } else {
+      const sub = expandFile(target, { expand, seen, depth: depth + 1 });
+      out.push(sub ? sub.text : `${line} (could not be read here: read ${fwd(target)} yourself)`);
     }
   }
-  return out.join('\n');
+  return { text: out.join('\n') };
+}
+
+/** True when the user's CLAUDE.md reaches the workflow's CLAUDE.md through `@` imports (any depth up to 5). */
+export function userImportsWorkflow(root, env = process.env) {
+  const seen = new Set();
+  if (!expandFile(path.join(userClaudeDir(env), 'CLAUDE.md'), { seen })) return false;
+  return seen.has(norm(path.join(root, 'CLAUDE.md')));
 }
 
 const HOW = { compact: 'compacted', resume: 'resumed', fork: 'forked' };
+const HOW_ANY = { ...HOW, clear: 'cleared' };
 
 export function directive(source, root) {
   const resumed = Object.hasOwn(HOW, source);
@@ -122,25 +127,55 @@ export function buildWorkflowPart(source, env = process.env) {
   };
 }
 
-/** The instructions part: the workflow's CLAUDE.md, unless the user's CLAUDE.md already imports it. */
-export function buildInstructionsPart(env = process.env) {
+/**
+ * The instructions part. startup: the host already loads the user's CLAUDE.md, so only the workflow's CLAUDE.md
+ * (when the user's file does not reach it). clear/compact/resume/fork: the user's ~/.claude/CLAUDE.md with imports
+ * expanded recursively, plus the workflow's CLAUDE.md when the user's file does not reach it. Returns
+ * { full, mid, pointer } or null. The hook output carries one additionalContext string per hook run, so an
+ * oversized part degrades (unexpanded, then pointer) rather than splitting.
+ */
+export function buildInstructionsPart(source, env = process.env) {
   const { dir: root } = workflowRoot(env);
   try {
     readText(`${root}/workflows/AGENTS.root.md`);
   } catch {
     return null; // the workflow part already names the unreadable path
   }
-  if (userImportsWorkflow(root, env)) return null;
-  const file = `${root}/CLAUDE.md`;
-  let text;
-  try {
-    text = readText(file);
-  } catch {
-    const note = `[Imperium Doctrine workflow loader] ${file} could not be read. Read it and the files it imports yourself before acting.`;
-    return { full: note, pointer: note };
+  const wfFile = `${root}/CLAUDE.md`;
+  const userFile = fwd(path.join(userClaudeDir(env), 'CLAUDE.md'));
+  const reinject = Object.hasOwn(HOW_ANY, source);
+  const full = [];
+  const mid = [];
+  const pointers = [];
+  const seen = new Set();
+  let prefix = '';
+  const u = expandFile(userFile, { seen }); // also records which files the user file reaches
+  if (reinject) {
+    if (u) {
+      prefix = `Context was ${HOW_ANY[source]}: summaries are pointers, not rules; the user's instructions below are the rules again (subagents ignore this message).`;
+      full.push(`===== ${userFile} (imports expanded) =====\n${u.text}`);
+      mid.push(`===== ${userFile} (imports not expanded) =====\n${expandFile(userFile, { expand: false }).text}`);
+      pointers.push(`${userFile} and the files it imports`);
+    }
   }
-  const header = `===== ${file} (imports expanded; loaded by the workflow loader because your CLAUDE.md does not import it) =====`;
-  const expanded = `${header}\n${expandImportsOnce(text, root)}`;
-  const unexpanded = `${header}\n${expandImportsOnce(text, root, { expand: false })}`;
-  return { full: expanded, mid: unexpanded, pointer: `Read ${file} and the files it imports (${root}/AGENTS.md) yourself before acting.` };
+  if (!seen.has(norm(wfFile))) {
+    const wf = expandFile(wfFile, { seen });
+    if (!wf) {
+      const note = `[Imperium Doctrine workflow loader] ${wfFile} could not be read. Read it and the files it imports yourself before acting.`;
+      full.push(note);
+      mid.push(note);
+    } else {
+      const header = (x) => `===== ${wfFile} (imports ${x}; loaded by the workflow loader because your CLAUDE.md does not import it) =====`;
+      full.push(`${header('expanded')}\n${wf.text}`);
+      mid.push(`${header('not expanded')}\n${expandFile(wfFile, { expand: false }).text}`);
+    }
+    pointers.push(`${wfFile} and the files it imports`);
+  }
+  if (!full.length) return null;
+  const join = (list) => [prefix, ...list].filter(Boolean).join('\n\n');
+  return {
+    full: join(full),
+    mid: join(mid),
+    pointer: `${prefix ? `${prefix}\n` : ''}Read ${pointers.join(' and ')} yourself before acting.`,
+  };
 }

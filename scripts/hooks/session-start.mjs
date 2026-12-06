@@ -3,8 +3,9 @@
 // each stays under the host's 10,000-character limit for injected context:
 //   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
 //                        workflowDir option
-//   --part instructions  the workflow's CLAUDE.md with imports expanded, unless the user's ~/.claude/CLAUDE.md
-//                        already imports it
+//   --part instructions  startup: the workflow's CLAUDE.md (imports expanded recursively) unless the user's
+//                        ~/.claude/CLAUDE.md reaches it; clear/compact/resume/fork: the user's CLAUDE.md with
+//                        imports expanded recursively, plus the workflow's CLAUDE.md if it does not reach it
 //   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
 //   (no --part = all three joined; later parts fall back to shorter forms if the total would not fit.)
 // Fails open.
@@ -87,7 +88,7 @@ function collect(parts, source, env) {
     out.workflow = buildWorkflowPart(source, env);
     unreadable = !!out.workflow?.unreadable;
   }
-  if (parts.includes('instructions') && !unreadable) out.instructions = buildInstructionsPart(env);
+  if (parts.includes('instructions') && !unreadable) out.instructions = buildInstructionsPart(source, env);
   if (parts.includes('persona')) out.persona = { full: buildContext(env), pointer: personaPointer(env) };
   return out;
 }
