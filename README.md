@@ -59,6 +59,7 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`local-paths/`](local-paths/README.md): gitignored per-user machine paths the workflow resolves, such as the worktree location or plan tier.
 - [`templates/`](templates): subagent brief and result templates, plus the failure-entry and dependency-graph plan templates.
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.
+- [`scripts/`](scripts/README.md): the docs checker, the session usage report and the hook scripts.
 
 ## Licence
 
