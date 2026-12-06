@@ -1,0 +1,214 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SCHEMA_FIXTURE, decisionOf, makeTmp, mainTranscriptPath, readJsonl, reasonOf, reportWith, rmTmp, runHookScript, validResult,
+  writeSubagentTranscript,
+} from './helpers.mjs';
+
+describe('result-gate suite', () => {
+  let tmp;
+  let env;
+  let n = 0;
+  const LEAF_PROMPT = 'Role: leaf; Profile: implementer\nTask ID: N3.\n';
+
+  beforeEach(() => {
+    tmp = makeTmp('doctrine-gate-');
+    env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data'), DOCTRINE_RESULT_SCHEMA: SCHEMA_FIXTURE };
+  });
+  afterEach(() => rmTmp(tmp));
+
+  /** Make a leaf (or other) subagent and return base hook input fields. */
+  function agent({ prompt = LEAF_PROMPT, style = 'string', viaPath = 'derived' } = {}) {
+    const sessionId = `sess-${++n}`;
+    const agentId = `agent${n}`;
+    const file = writeSubagentTranscript(tmp, { sessionId, agentId, prompt, style });
+    const base = { session_id: sessionId, agent_id: agentId, agent_type: 'general-purpose', cwd: tmp, transcript_path: mainTranscriptPath(tmp, sessionId) };
+    if (viaPath === 'explicit') base.agent_transcript_path = file;
+    return base;
+  }
+
+  const handback = (a, message) => runHookScript('result-gate', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message }, ...a }, env);
+  const stop = (a, message, extra = {}) => runHookScript('result-gate', { hook_event_name: 'SubagentStop', last_assistant_message: message, stop_hook_active: false, ...a, ...extra }, env);
+  const missPath = () => path.join(env.CLAUDE_PLUGIN_DATA, 'gate-misses.jsonl');
+
+  describe('result-gate: SubagentHandback (primary)', () => {
+    test('valid block passes silently', () => {
+      const r = handback(agent(), reportWith(validResult()));
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '');
+    });
+
+    test('missing block is denied once with the error list, then allowed on the second attempt', () => {
+      const a = agent();
+      const first = handback(a, 'All done, no block here.');
+      assert.equal(first.status, 0);
+      assert.equal(decisionOf(first), 'deny');
+      assert.match(reasonOf(first), /^DOCTRINE-DENY:result-gate: /);
+      assert.match(reasonOf(first), /no fenced json block/);
+      const second = handback(a, 'Still no block.');
+      assert.equal(second.status, 0);
+      assert.equal(second.stdout, '');
+      assert.equal(readJsonl(missPath()).length, 1);
+      assert.equal(readJsonl(missPath())[0].via, 'handback');
+    });
+
+    test('a corrected second attempt passes and records no miss', () => {
+      const a = agent();
+      assert.equal(decisionOf(handback(a, 'prose only')), 'deny');
+      assert.equal(handback(a, reportWith(validResult())).stdout, '');
+      assert.equal(readJsonl(missPath()).length, 0);
+    });
+
+    test('malformed JSON in the block is denied and named', () => {
+      const msg = 'Done.\n\n```json\n{"schema": "doctrine-result/1", "task_id": "N3",}\n```\n';
+      const r = handback(agent(), msg);
+      assert.equal(decisionOf(r), 'deny');
+      assert.match(reasonOf(r), /not valid JSON/);
+    });
+
+    test('schema violations are listed', () => {
+      const bad = validResult({ status: 'done', commits: ['nothex'], verdicts: [] });
+      delete bad.paths;
+      const r = handback(agent(), reportWith(bad));
+      assert.equal(decisionOf(r), 'deny');
+      const reason = reasonOf(r);
+      assert.match(reason, /status/);
+      assert.match(reason, /commits/);
+      assert.match(reason, /verdicts/);
+      assert.match(reason, /missing required property "paths"/);
+    });
+
+    test('the last block with the schema id wins; other json blocks are ignored', () => {
+      const msg = '```json\n{"unrelated": true}\n```\n' + reportWith(validResult()) + '\n```json\n{"another": 1}\n```\n';
+      assert.equal(handback(agent(), msg).stdout, '');
+    });
+
+    test('each agent has its own deny budget', () => {
+      const a = agent();
+      const b = agent();
+      assert.equal(decisionOf(handback(a, 'x')), 'deny');
+      assert.equal(decisionOf(handback(b, 'x')), 'deny');
+      assert.equal(handback(a, 'x').stdout, '');
+    });
+
+    test('non-leaf subagents are not gated', () => {
+      const a = agent({ prompt: 'Explore the repository and summarize it.' });
+      assert.equal(handback(a, 'no block').stdout, '');
+    });
+
+    test('leaf prompt after system-reminder blocks, in content blocks, via agent_transcript_path is recognised', () => {
+      const a = agent({ prompt: '<system-reminder>\nCLAUDE.md contents\n</system-reminder>\nRole: leaf; Profile: reviewer\n', style: 'blocks', viaPath: 'explicit' });
+      assert.equal(decisionOf(handback(a, 'no block')), 'deny');
+    });
+
+    test('root (no agent_id) is never gated', () => {
+      const r = runHookScript('result-gate', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message: 'x' }, session_id: 's' }, env);
+      assert.equal(r.stdout, '');
+    });
+
+    test('unknown scope (no transcript) fails open', () => {
+      const r = handback({ session_id: 'nope', agent_id: 'ghost', transcript_path: path.join(tmp, 'missing.jsonl') }, 'no block');
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '');
+    });
+
+    test('malformed hook input fails open', () => {
+      const a = agent();
+      for (const bad of [{ tool_input: null }, { tool_input: { message: 42 } }, { tool_input: 'str' }, { tool_input: {} }]) {
+        const r = runHookScript('result-gate', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', ...a, ...bad }, env);
+        assert.equal(r.status, 0);
+        assert.equal(r.stdout, '');
+      }
+    });
+
+    test('state that cannot be persisted fails open instead of denying forever', () => {
+      const blocker = path.join(tmp, 'blocker');
+      fs.writeFileSync(blocker, 'a file where a directory is needed');
+      const input = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message: 'no block' }, ...agent() };
+      const r = runHookScript('result-gate', input, { ...env, CLAUDE_PLUGIN_DATA: path.join(blocker, 'data') });
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '');
+    });
+
+    test('missing schema file: only the presence of a block is checked', () => {
+      const e = { ...env, DOCTRINE_RESULT_SCHEMA: path.join(tmp, 'absent.schema.json') };
+      const mk = (message) => ({ hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message }, ...agent() });
+      assert.equal(runHookScript('result-gate', mk(reportWith({ schema: 'doctrine-result/1' })), e).stdout, '');
+      assert.equal(decisionOf(runHookScript('result-gate', mk('none'), e)), 'deny');
+    });
+  });
+
+  describe('result-gate: SubagentStop (fallback)', () => {
+    test('valid final message passes', () => {
+      assert.equal(stop(agent(), reportWith(validResult())).stdout, '');
+    });
+
+    test('missing block is blocked once, then allowed and logged', () => {
+      const a = agent();
+      const first = stop(a, 'finished');
+      assert.equal(first.status, 0);
+      assert.equal(first.json.decision, 'block');
+      assert.match(first.json.reason, /^DOCTRINE-DENY:result-gate: /);
+      const second = stop(a, 'finished again');
+      assert.equal(second.stdout, '');
+      assert.equal(readJsonl(missPath()).length, 1);
+      assert.equal(readJsonl(missPath())[0].via, 'subagent-stop');
+    });
+
+    test('stop_hook_active allows immediately and logs the miss', () => {
+      const a = agent();
+      const r = stop(a, 'finished', { stop_hook_active: true });
+      assert.equal(r.stdout, '');
+      assert.equal(readJsonl(missPath()).length, 1);
+      // it did not consume the one allowed block
+      assert.equal(stop(a, 'finished').json.decision, 'block');
+    });
+
+    test('malformed block is blocked', () => {
+      const r = stop(agent(), '```json\n{"schema":"doctrine-result/1", oops}\n```');
+      assert.equal(r.json.decision, 'block');
+      assert.match(r.json.reason, /not valid JSON/);
+    });
+
+    test('fallback only applies when no handback was recorded', () => {
+      const a = agent();
+      assert.equal(handback(a, reportWith(validResult())).stdout, '');
+      assert.equal(stop(a, 'plain closing remark').stdout, '');
+    });
+
+    test('a handback that was denied then allowed also counts as recorded', () => {
+      const a = agent();
+      handback(a, 'x');
+      handback(a, 'x');
+      assert.equal(stop(a, 'plain closing remark').stdout, '');
+    });
+
+    test('non-leaf agents are not gated', () => {
+      assert.equal(stop(agent({ prompt: 'Explain the codebase.' }), 'free text').stdout, '');
+    });
+
+    test('missing agent_id or unknown transcript fails open', () => {
+      assert.equal(runHookScript('result-gate', { hook_event_name: 'SubagentStop', last_assistant_message: 'x', session_id: 's' }, env).stdout, '');
+      assert.equal(stop({ session_id: 's', agent_id: 'ghost', transcript_path: path.join(tmp, 'none.jsonl') }, 'x').stdout, '');
+    });
+
+    test('valid final message captures lessons through the fallback path', () => {
+      const lessons = [{ trigger: 'on Windows', lesson: 'use a directory shim for node --test', evidence: 'N3' }];
+      stop(agent(), reportWith(validResult({ lessons })));
+      const rows = readJsonl(path.join(env.CLAUDE_PLUGIN_DATA, 'lesson-candidates.jsonl'));
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].lesson, 'use a directory shim for node --test');
+    });
+
+    test('malformed stop input fails open or blocks once, never crashes', () => {
+      for (const bad of [{ last_assistant_message: null }, { last_assistant_message: 12 }, {}]) {
+        const r = runHookScript('result-gate', { hook_event_name: 'SubagentStop', ...agent(), ...bad }, env);
+        assert.equal(r.status, 0);
+        assert.ok(r.stdout === '' || r.json?.decision === 'block');
+      }
+    });
+  });
+
+});
