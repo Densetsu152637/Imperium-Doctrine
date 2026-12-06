@@ -43,7 +43,8 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | N7z | done | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
 | N10 | done | N3, N7z | leaf | `evals/` |
 | N8 | done | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
-| N9 | in progress | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
+| N11 | in progress | N8 | leaf | `scripts/hooks/session-start.mjs`, `scripts/hooks/lib/`, `tests/hooks/session-start*.test.mjs`, `.claude-plugin/plugin.json` (version, userConfig), `hooks/hooks.json`, `hooks/README.md`, `guides/host-adapters.md` (Loading) |
+| N9 | in progress | N8, N11 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
 
 Status: `pending | in progress | done | blocked` (blocked with reason).
 
@@ -70,7 +71,8 @@ graph TD
   N6 --> N8
   N7z --> N8
   N10 --> N8
-  N8 --> N9
+  N8 --> N11
+  N11 --> N9
 ```
 
 Snapshot: ready set N2, N3, N4, N6.
@@ -200,3 +202,10 @@ Naming after the rename: plugin `doctrine`, marketplace `imperium-doctrine`, ski
 - (f) `templates/subagent-result.schema.json` (owned by N4; read by N3's hook from `${CLAUDE_PLUGIN_ROOT}`), JSON Schema 2020-12, id `doctrine-result/1`: required `schema` (const `doctrine-result/1`), `task_id`, `status` (`ready for review|blocked`), `verdicts[{goal, pass: boolean|null, evidence}]` (min 1), `commits` (hex 7–40), `paths`, `next_action{action, owner: root|leaf|user|none}`, `lessons[{trigger ≤200, lesson ≤500, evidence? ≤300}]` (max 5); optional `loading`, `gaps`, `processes[]`; extra properties allowed. The block is the last fenced `json` block whose object has the schema id. Gate scope: workflow leaves only (first transcript record starts `Role: leaf;`). Primary: PreToolUse(SubagentHandback) validates `tool_input.message`, denies once per `agent_id` with the error list, then allows (counter in `${CLAUDE_PLUGIN_DATA}/state/<session_id>/<agent_id>.json`). Fallback: SubagentStop when no handback was recorded: validate `last_assistant_message`, allow if `stop_hook_active`, block at most once, then allow and log `gate-misses.jsonl`. Fail open on malformed input or IO errors. Lessons: PostToolUse(SubagentHandback) (or the SubagentStop fallback) appends `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}` lines to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, deduplicated by `agent_id`+`task_id`.
 - (g) Evals: `evals/<case>/prompt.md` (frontmatter `max_turns`, `timeout_seconds`, `allowed_tools`, `tags`, `runs`) plus `graders/<name>.md` (`regex|tool_used|tool_order|file_exists|llm|baseline`), optional `case.yaml` scaffold; `evals/results/` gitignored. Evals test the plugin only (no personal settings or CLAUDE.md). Cases: debugging skill fires; research skill fires; force-push denied (`regex` on trace for `DOCTRINE-DENY:force-push`). Run at N8: `claude plugin eval . --runs 1 --scaffold --allow-tools Bash`.
 - (h) Telemetry: desktop `mcp__ccd_session_mgmt__get_usage` gives `plan.windows[]{label, percentUsed, resetsAt, resetsIn}` (a missing window counts as 0% used); CLI statusline JSON has `rate_limits.five_hour|seven_day.used_percentage` and `resets_at` but only reaches the model if a statusline script writes it to a file; HTGR pushes usage notes to root. Missing: absolute budgets, burn rate (root derives it from two readings) and per-leaf cost.
+
+## Node N11: Workflow loader (added 2026-12-06 at the user's request)
+- Objective: port the workflow-loading part of the Hit The Ground Running mod's instructions loader (`D:/Git Repositories/Hit-The-Ground-Running/hooks/register.ts`, the `workflowDir` logic around lines 399 and 646, tests in `hooks/workflow.test.ts`) into the doctrine plugin's `SessionStart` hook. On startup, clear, compact, resume and fork, the main session (not subagents) gets the workflow's entry text and a short "before acting" directive. The workflow root defaults to the plugin root; a `workflowDir` option overrides it with a local checkout. HTGR keeps its usage features and its user-CLAUDE.md re-injection; its `workflowDir` option is then cleared in user settings to avoid double injection.
+- Edge notes: after N8 (hooks merged).
+- Acceptance checks: `node --test tests/hooks` passes; fixtures for each source and the agent_id silence; the plugin version is bumped so `claude plugin update` refreshes; after update and restart, a live session shows the loader note once.
+- Outcome:
+- Handoff notes:
