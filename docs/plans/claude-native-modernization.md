@@ -31,10 +31,10 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | ID | Status | Depends on | Owner | Paths |
 | -- | ------ | ---------- | ----- | ----- |
 | N1 | done | none | leaf (architect, read-only) | none; returns a decision record |
-| N2 | pending | N1 | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `workflows/root-planning.md`, `workflows/root-review.md`, `workflows/AGENTS.root.md` (intake and dispatch rows only), `guides/subagent-coordination.md`, `guides/host-adapters.md` (Telemetry and usage only) |
+| N2 | done | N1 | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `workflows/root-planning.md`, `workflows/root-review.md`, `workflows/AGENTS.root.md` (intake and dispatch rows only), `guides/subagent-coordination.md`, `guides/host-adapters.md` (Telemetry and usage only) |
 | N3 | pending | N1 | leaf | `.claude-plugin/`, `hooks/`, `scripts/hooks/`, `tests/hooks/` |
 | N4 | done | N1 | leaf | `templates/subagent-result*.md`, `workflows/AGENTS.leaf.md` (execution and return only), `learning/README.md`, `templates/failure-entry.md` |
-| N5 | pending | N2 | leaf | Codex text in `guides/host-adapters.md`, `README.md`, `workflows/AGENTS.root.md`, `AGENTS.md`, `CLAUDE.md`; personality text in `AGENTS.md`, `CLAUDE.md`, `personalities/README.md` |
+| N5 | in progress | N2 | leaf | `local-paths/README.md` (plan.md line format); Codex text in `guides/host-adapters.md`, `README.md`, `workflows/AGENTS.root.md`, `AGENTS.md`, `CLAUDE.md`; personality text in `AGENTS.md`, `CLAUDE.md`, `personalities/README.md` |
 | N6 | pending | N1 | leaf | `scripts/check-docs.mjs`, `tests/check-docs/`, `.github/workflows/docs.yml` |
 | N7a | pending | N2, N3, N4, N5, N6 | leaf | skills `worktrees`, `git-publication`; stubs `guides/git-worktrees.md`, `guides/git-publication.md` |
 | N7b | pending | N2, N3, N4, N5, N6 | leaf | skills `review-gates`, `implementation-planning`, `recovery`; stubs `workflows/root-review.md`, `workflows/root-planning.md`, `templates/staged-plan.md`, `workflows/root-recovery.md`, `guides/subagent-recovery.md` |
@@ -105,7 +105,7 @@ Critical path: N2 → N5 → N7a..d → N7z → N10 → N8 → N9.
   - Remove the plan-name table and the plan-specific host facts.
 - Edge notes: consumes N1(h).
 - Acceptance checks: the G2 grep and G3 verification; links resolve.
-- Outcome:
+- Outcome: 9f3cb3b, merged as 88ebf91. Rewritten rules at root-delegation.md#delegation-default, root-planning.md lines 8 and 10, root-review.md lines 39 and 45, AGENTS.root.md rows; the pool formula and worked table are in root-dispatch.md#agent-pool.
 - Handoff notes: keep the `##` anchors `#agent-pool`, `#budgets-and-scheduling`, `#delegation-default` and `#implementation-planning`.
 
 ## Node N3: Plugin and enforcement hooks
