@@ -38,9 +38,9 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | N6 | done | N1 | leaf | `scripts/check-docs.mjs`, `tests/check-docs/`, `.github/workflows/docs.yml` |
 | N7a | done | N2, N3, N4, N5, N6 | leaf | skills `worktrees`, `git-publication`; stubs `guides/git-worktrees.md`, `guides/git-publication.md` |
 | N7b | done | N2, N3, N4, N5, N6 | leaf | skills `review-gates`, `implementation-planning`, `recovery`; stubs `workflows/root-review.md`, `workflows/root-planning.md`, `templates/staged-plan.md`, `workflows/root-recovery.md`, `guides/subagent-recovery.md` |
-| N7c | in progress | N2, N3, N4, N5, N6 | leaf | skills `research`, `debugging`, `security-assessment`, `browser-verification`, `media-analysis`, `architecture`, `data-analysis`; stubs of the matching `workflows/AGENTS.*.md` |
-| N7d | in progress | N2, N3, N4, N5, N6 | leaf | skills `ci-and-hardware`, `github-actions`, `containers`; stubs `guides/validation.md` (three sections), `guides/github-actions*.md`, `guides/container-usage.md` |
-| N7z | pending | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
+| N7c | done | N2, N3, N4, N5, N6 | leaf | skills `research`, `debugging`, `security-assessment`, `browser-verification`, `media-analysis`, `architecture`, `data-analysis`; stubs of the matching `workflows/AGENTS.*.md` |
+| N7d | done | N2, N3, N4, N5, N6 | leaf | skills `ci-and-hardware`, `github-actions`, `containers`; stubs `guides/validation.md` (three sections), `guides/github-actions*.md`, `guides/container-usage.md` |
+| N7z | in progress | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
 | N10 | pending | N3, N7z | leaf | `evals/` |
 | N8 | pending | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
 | N9 | pending | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
