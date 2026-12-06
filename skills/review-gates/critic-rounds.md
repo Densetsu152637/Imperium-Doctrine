@@ -10,7 +10,7 @@ Role: shared. Load when: a critic's brief resubmits a revised artifact for a del
 
 ## Combined rounds
 
-- When root's resubmission asks for findings and improvements together, do the delta round first, then return at most 3 improvements as in an [improvement round](#improvement-rounds). Root keeps the improvements only if the round converges.
+- Root asks for findings and improvements together only when it expects the round to converge and an improvement pass would follow (none follows for mechanical edits, docs-only artifacts without behavioural rules, or implementation diffs under 150 changed lines). When root's resubmission asks for both, do the delta round first, then return at most 3 improvements as in an [improvement round](#improvement-rounds). Root keeps the improvements only if the round converges.
 
 ## Improvement rounds
 

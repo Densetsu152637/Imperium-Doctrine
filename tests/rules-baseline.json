@@ -1416,7 +1416,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "A self-checked change does not count as critic-reviewed: where a standing user authorization covers only critic-reviewed changes (for example merging green pull requests without asking), run a critic gate before acting on it, or ask the user."
+      "text": "Root merges a self-checked change without asking only after a critic gate; otherwise it holds the PR and asks the user."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -1425,6 +1425,10 @@
     {
       "file": "skills/review-gates/SKILL.md",
       "text": "Never for routine lookups, small edits, subtasks, or partial/unverified work."
+    },
+    {
+      "file": "skills/review-gates/critic-rounds.md",
+      "text": "Root asks for findings and improvements together only when it expects the round to converge and an improvement pass would follow (none follows for mechanical edits, docs-only artifacts without behavioural rules, or implementation diffs under 150 changed lines)."
     },
     {
       "file": "skills/review-gates/critic-rounds.md",
