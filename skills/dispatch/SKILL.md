@@ -8,7 +8,7 @@ description: "Root only. Delegating, assigning, redirecting or accepting subagen
 Role: root. Load when: before dispatch, redirection or acceptance of subagent work.
 Leaves do not load this. Research selection additionally requires the dispatch policy in skill `doctrine:research`; other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) and [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults).
 
-This file holds delegation, context handoff, and dispatch and acceptance. Open a supporting file when its trigger applies; the [owner index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#owner-index) names the same files:
+This file holds delegation, context handoff, dispatch and acceptance, and root's context economy. Open a supporting file when its trigger applies; the [owner index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#owner-index) names the same files:
 
 | File | Sections | Open when |
 | ---- | -------- | --------- |
@@ -57,7 +57,25 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 1. Discover context ([shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
 2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
 3. Apply [failure lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md#using-lessons), [model selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection), the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) cap and the [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md).
-4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate.
+4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate. Take in the hand-back under [hand-back intake](#hand-back-intake).
 5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
 6. Verify leaf commit evidence before acceptance. Add critique for material risk. Record acceptance in the [result contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts); external approvals follow Git publication (`doctrine:git-publication`).
 7. Route failure candidates to [catalog maintenance](${CLAUDE_PLUGIN_ROOT}/learning/README.md#maintaining-lessons); clean up under Git cleanup (`doctrine:worktrees`).
+
+## Context economy
+
+Root's context is the session's coordination memory; spend it on decisions, not raw output.
+
+### Task IDs
+
+- Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
+
+### Bounded output
+
+- Run commands with bounded output: `git diff --stat` or `--name-only` before a full diff, `git log --oneline -n <k>`, and long logs written to a file and read by tail or grep.
+- When a read would exceed about 20k characters, delegate it to an explorer at the Economy tier that returns a digest with exact locators; then read only the excerpt the digest cites for a decisive point.
+
+### Hand-back intake
+
+- A leaf's report is its prose (at most 150 words) and its `doctrine-result/1` block ([result schema](${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.md#compact-schema)). Read the block's verdicts and evidence locators first; open the optional `details` file only when a verdict, gap or acceptance check needs what it holds.
+- Acceptance still checks the artifact itself (step 4 of [dispatch and acceptance](#dispatch-and-acceptance)); a short report never replaces that check.

@@ -2,9 +2,9 @@
 
 Role: shared. Load when: a return needs the expanded result fields.
 
-Extends the [compact result](subagent-result.md#compact-schema); selection is governed by coordination (skill `doctrine:dispatch`). The closing `json` block stays exactly as in the compact result and matches [the schema](subagent-result.schema.json); expanded content goes in the prose before it (or in the assigned record, linked from `paths`), never in the block.
+Extends the [compact result](subagent-result.md#compact-schema); selection is governed by coordination (skill `doctrine:dispatch`). The closing `json` block stays exactly as in the compact result and matches [the schema](subagent-result.schema.json); expanded content goes in the file the block's `details` field names (or in the assigned record, linked from `paths`), never in the block, so the prose stays within the compact cap.
 
-Add to the prose:
+Add to the details file:
 
 ```text
 Base/input revision; patch/artifact and evidence/log paths:

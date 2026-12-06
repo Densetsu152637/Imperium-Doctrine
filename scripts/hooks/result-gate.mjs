@@ -2,6 +2,7 @@
 // Structured result gate for workflow leaves (first prompt starts "Role: leaf;").
 // Primary: PreToolUse(SubagentHandback) validates the report once per agent and denies a bad one a single time.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
+// Both paths also enforce the prose cap: text outside the result block may hold at most PROSE_CAP_CHARS characters.
 // Fails open on malformed input, unknown scope or IO errors.
 import {
   isMain, isSubagent, preToolDecision, runHook, str,
@@ -40,10 +41,9 @@ function handleSubagentStop(input, env) {
   if (state.handback) return null;
   const message = str(input.last_assistant_message);
   const v = validateResultText(message, env);
-  if (v.ok) {
-    if (v.value) captureLessons(input, v.value, env);
-    return null;
-  }
+  // A valid block's lessons are kept even when only the prose cap failed (capture deduplicates per agent and task).
+  if (v.blockValid && v.value) captureLessons(input, v.value, env);
+  if (v.ok) return null;
   if (input.stop_hook_active === true || (state.stopBlocks ?? 0) >= MAX_BLOCKS) {
     logGateMiss(input, 'subagent-stop', v.errors, env);
     return null;

@@ -883,6 +883,22 @@
       "text": "Pass only the context handoff content, not transcripts."
     },
     {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Run commands with bounded output: git diff --stat or --name-only before a full diff, git log --oneline -n <k>, and long logs written to a file and read by tail or grep."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "When a read would exceed about 20k characters, delegate it to an explorer at the Economy tier that returns a digest with exact locators; then read only the excerpt the digest cites for a decisive point."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Read the block's verdicts and evidence locators first; open the optional details file only when a verdict, gap or acceptance check needs what it holds."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Acceptance still checks the artifact itself (step 4 of dispatch and acceptance); a short report never replaces that check."
+    },
+    {
       "file": "skills/dispatch/budgets.md",
       "text": "Configure documented host controls (concurrency, turn/tool limits, timeouts, cancellation); do not invent APIs."
     },
@@ -1236,6 +1252,14 @@
     },
     {
       "file": "skills/recovery/SKILL.md",
+      "text": "Before substantive work, make sure the root workflow is in context in full: the plugin's session start loader re-injects it after compaction, so reread it only when it is absent."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Then read only the owners the next action needs whose full text is no longer in context, under shared discovery, not every owner loaded before; summaries are pointers, not rules."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
       "text": "Compaction never resets or raises the preset or restrictions."
     },
     {
@@ -1340,6 +1364,10 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
+      "text": "Plan gates always keep a critic."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
       "text": "A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact."
     },
     {
@@ -1356,7 +1384,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Use a fresh implementer only if the original is unavailable or the work needs a different profile."
+      "text": "The improvements count as the improvement pass's first round only if the round converges; otherwise root discards them and triage continues."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -1388,11 +1416,23 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
+      "text": "Root merges a self-checked change without asking only after a critic gate; otherwise it holds the PR and asks the user."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
       "text": "Only the root celebrates, once, a substantial verified completion (features, substantial refactors, difficult fixes, migrations) when a supported host tool and user preferences allow it."
     },
     {
       "file": "skills/review-gates/SKILL.md",
       "text": "Never for routine lookups, small edits, subtasks, or partial/unverified work."
+    },
+    {
+      "file": "skills/review-gates/critic-rounds.md",
+      "text": "Root asks for findings and improvements together only when it expects the round to converge and an improvement pass would follow (none follows for mechanical edits, docs-only artifacts without behavioural rules, or implementation diffs under 150 changed lines)."
+    },
+    {
+      "file": "skills/review-gates/critic-rounds.md",
+      "text": "Root keeps the improvements only if the round converges."
     },
     {
       "file": "skills/review-gates/critic-rounds.md",
@@ -1508,7 +1548,7 @@
     },
     {
       "file": "templates/subagent-result-expanded.md",
-      "text": "The closing json block stays exactly as in the compact result and matches the schema; expanded content goes in the prose before it (or in the assigned record, linked from paths), never in the block."
+      "text": "The closing json block stays exactly as in the compact result and matches the schema; expanded content goes in the file the block's details field names (or in the assigned record, linked from paths), never in the block, so the prose stays within the compact cap."
     },
     {
       "file": "templates/subagent-result.md",
@@ -1516,7 +1556,11 @@
     },
     {
       "file": "templates/subagent-result.md",
-      "text": "The block must match subagent-result.schema.json (id doctrine-result/1); a plugin hook validates it and re-prompts once when it is missing or invalid."
+      "text": "The block must match subagent-result.schema.json (id doctrine-result/1); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "Longer evidence goes in a file named by details, which root opens only on need."
     },
     {
       "file": "templates/subagent-result.md",
@@ -1525,6 +1569,10 @@
     {
       "file": "templates/subagent-result.md",
       "text": "Only reusable lessons; these become lesson candidates."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "details (optional): absolute path of a file holding longer evidence, logs or expanded fields, outside the deliverables; root reads it only when a verdict, gap or acceptance check needs it."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -1568,7 +1616,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Return once with status ready for review (or blocked; only root records accepted), inline or in the assigned record: short prose for a human (artifact paths and revision; verdict per assigned goal with check, exit status and decisive evidence; loading checkpoint, later reads, gaps, limitations; next action and owner; writes stopped, outstanding processes), about 200 words of metadata."
+      "text": "Return once with status ready for review (or blocked; only root records accepted), inline or in the assigned record."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
