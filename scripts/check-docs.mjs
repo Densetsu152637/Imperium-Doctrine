@@ -11,7 +11,9 @@
 //                 description is at most 250 characters and a shared one starts "Use when"
 //   roles         the leaf entrance (which must have its Leaf index section) and agent bodies name no `Role: root`
 //                 skill outside a "Never" row and link no `Role: root` file; a skill with a `planned` doc-map entry
-//                 on its SKILL.md is skipped by these checks and by the "Root only." pairing until it is done
+//                 on its SKILL.md is skipped by these checks and by the "Root only." pairing until it is done; every
+//                 leaf-facing file (Role shared or leaf, or a file of a skill that is not Role root) links no
+//                 `Role: root` file outside a "Never" row
 //   agents        agents/*.md: name equals the file stem, kebab-case; one-line description of at most 200
 //                 characters starting "Doctrine leaf:"; keys name, description, skills; body `Role: leaf.`
 //   budgets       root and leaf startup Doctrine text, skill and agent description totals
@@ -557,21 +559,21 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
   if (descTotal > CONFIG.budgets.skillDescriptionsTotal) add('error', 'skills', 1, `skill descriptions total ${descTotal} chars (budget ${CONFIG.budgets.skillDescriptionsTotal})`);
 
   // ---- 8. Role cross-checks ----
-  function scanRoleRefs(f, lines, offset) {
+  function scanRoleRefs(f, lines, offset, { names = true } = {}) {
     const stripped = stripCode(lines.join('\n'));
     lines.forEach((line, i) => {
       const ln = offset + i + 1;
       const cells = /^\s*\|/.test(line) ? line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()) : null;
       const never = !!cells && cells.length > 1 && /^Never\b/.test(cells[1]);
       for (const m of line.matchAll(/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)/g)) {
-        if (rootSkill(m[1]) && !never) add('error', f, ln, `names root-only skill \`doctrine:${m[1]}\` outside a "Never" row`);
+        if (names && rootSkill(m[1]) && !never) add('error', f, ln, `names root-only skill \`doctrine:${m[1]}\` outside a "Never" row`);
       }
       for (const m of (stripped[i] ?? '').matchAll(LINK_RE)) {
         const rel = linkRel(root, f, m[1]);
         if (!rel || rel === f) continue;
         const sk = /^skills\/([^/]+)\//.exec(rel);
         if (sk && pending.has(sk[1])) continue;
-        if (fileRole(rel) === 'root') add('error', f, ln, `links root-only file ${rel}`);
+        if (fileRole(rel) === 'root' && !never) add('error', f, ln, `links root-only file ${rel}`);
       }
     });
   }
@@ -580,6 +582,19 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
     const text = read(CONFIG.leafEntrance);
     if (!section(text, CONFIG.leafIndexHeading)) add('error', CONFIG.leafEntrance, 1, `"## ${CONFIG.leafIndexHeading}" section missing`);
     scanRoleRefs(CONFIG.leafEntrance, text.split('\n'), 0);
+  }
+  // Leaf-facing files: `Role: shared` or `Role: leaf` files (profiles included), and the files of a skill that is not
+  // `Role: root` unless the file itself says `Role: root`. They may name a root-only skill (the host refuses it to a
+  // leaf), but a link to a root-role file would send a leaf into root text.
+  for (const f of files) {
+    if (!f.endsWith('.md') || f === CONFIG.leafEntrance || f.startsWith(`${CONFIG.agentsDir}/`)) continue;
+    if (CONFIG.excludeDirs.some((d) => f === d || f.startsWith(`${d}/`))) continue;
+    const sk = /^skills\/([^/]+)\//.exec(f);
+    if (sk && pending.has(sk[1])) continue;
+    const role = fileRole(f);
+    const skillFile = sk ? `skills/${sk[1]}/SKILL.md` : null;
+    const leafFacing = role === 'shared' || role === 'leaf' || (role === null && !!skillFile && fileRole(skillFile) !== 'root');
+    if (leafFacing) scanRoleRefs(f, read(f).split('\n'), 0, { names: false });
   }
 
   // ---- 9. Agents ----

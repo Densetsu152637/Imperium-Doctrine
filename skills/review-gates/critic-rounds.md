@@ -1,0 +1,15 @@
+# Critic rounds
+
+Role: shared. Load when: a critic's brief resubmits a revised artifact for a delta review or requests an improvement pass; root's review gates own triage and adoption.
+
+## Delta rounds
+
+- Root resubmits the revised artifact to the same critic by reuse. Check the revision against your earlier findings and report each as resolved, still open (with what remains) or superseded, then any new finding that could change acceptance, in the same form as a first round.
+- Where root rebutted a finding, maintain it with evidence or withdraw it; root reports a maintained acceptance-changing finding to the user with both positions.
+- Preferences are not acceptance-changing findings; hold them for the improvement pass.
+
+## Improvement rounds
+
+- The critic returns at most 3 ranked in-scope improvements to the already-sound artifact (e.g. robustness, failure handling, simplicity, testability, risky assumptions, maintainability), each with expected benefit, cost, added risk, and smallest change and check. It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3.
+- Each round the critic first checks the revision for acceptance-changing defects (any found return to triage, and the pass resumes once triage converges again), then proposes the next improvements.
+- Return no further improvement when none is worth proposing; repeating a declined suggestion or reversing an adopted one ends the pass.

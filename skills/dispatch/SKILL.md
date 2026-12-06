@@ -1,0 +1,63 @@
+---
+name: dispatch
+description: "Root only. Delegating, assigning, redirecting or accepting subagent work: ceilings, model and effort, briefs and manifests, context handoff, agent pool, budgets, usage accounting."
+---
+
+# Root dispatch
+
+Role: root. Load when: before dispatch, redirection or acceptance of subagent work.
+Leaves do not load this. Research selection additionally requires the dispatch policy in skill `doctrine:research`; other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) and [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults).
+
+This file holds delegation, context handoff, and dispatch and acceptance. Open a supporting file when its trigger applies; the [owner index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#owner-index) names the same files:
+
+| File | Sections | Open when |
+| ---- | -------- | --------- |
+| [model and effort](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md) | Capability ceilings; Model and effort selection | Choosing a leaf's model or effort, passing the preset and ceiling, or a ceiling drops |
+| [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) | Cap; Staging and reuse | Setting or re-checking the session cap, before each spawn, or a spawn is denied for usage |
+| [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md) | Budgets and scheduling | Setting allowances, concurrency, scheduling or stop conditions before dispatch |
+| [coordination](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md) | Assignment and result contracts; Instruction manifest; Context lifecycle | Writing a brief or instruction manifest, or reusing a worker |
+| [usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md) | Usage accounting; Root timing and token report; End-of-week cleanup | Metrics or numeric budgets, the timing and token report, or a binding weekly window at 95% or more |
+
+## Single-layer delegation
+
+- Root is the only coordinator. Every subagent is a [leaf](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth. User no-subagent instructions and host limits take precedence; disclose affected work.
+
+### Goal widths
+
+- Each leaf gets one implementation goal, narrow or wide:
+
+| Goal | Shape |
+| ---- | ----- |
+| Narrow | One cohesive change, check, investigation or review with bounded acceptance |
+| Wide | A multi-file workstream one leaf can carry end to end on its own, with its interfaces and acceptance fixed by root |
+
+### Sizing and ownership
+
+- Size each goal to what one leaf can execute with the file context and direction root supplies. Split independently ownable deliverables into separate leaves started in parallel; never hand a leaf the job of coordinating others.
+- Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name). A small-window leaf gets a narrow goal with few files, a tightly bounded scope and a quick return, so it finishes before its context fills; split larger work into a sequence of such goals rather than relying on its compaction. A large-window leaf can take a wide goal with more autonomy over the order of work, but still gets explicit scope, non-goals, acceptance checks and a checkpoint. Where the window is unknown, size as for a small one.
+- Root owns decomposition, dependencies, shared contracts and interfaces, node dependencies, integration, worktree records and acceptance. Before splitting, fix acceptance criteria, dependencies and shared contracts; stop at cohesive, testable goals. Work needing recurring coordination decisions is split into dependent nodes across leaves, with root deciding at the join nodes. A join node is root-executed integration plus its cross-stream checks unless it has its own deliverable, which a leaf builds after root integrates its inputs.
+- A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions). Duplicate work only for a deliberate comparison.
+
+## Context handoff
+
+Root puts all of these in each brief, scaled to the goal's width, so the leaf neither rediscovers context nor re-decides settled design:
+
+### Brief contents
+
+- **File context:** exact paths of relevant project files, artifacts, or evidence, with symbols, line ranges, or sections where known, under an explicit absolute workspace root; add the revision/SHA when it matters and a one-line reason per path. No file bodies or transcripts, only a short decisive excerpt. A wide goal also names its entry points, the interfaces it must keep or change, and the neighbouring code it must not touch.
+- **Direction:** the goal and why it matters, decisions already made (approach, interfaces, data shapes, naming), constraints and non-goals, the order of work inside a wide goal, and the acceptance checks drawn from root's [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals). Leave open only what the leaf is meant to decide, and say so.
+- **Known facts:** anything root has already established that the leaf needs or would otherwise look up: findings and conclusions, command results, environment facts (branch, SHA, tool paths, working commands, plan cap where relevant), the outcome of earlier leaves, and owner sections root has already confirmed apply or do not apply. State each fact compactly with its source and say it is settled, so the leaf neither re-reads nor re-verifies it unless it finds contrary evidence. This applies on every dispatch, reuse follow-up, resume and replacement brief; a restarted or replacement leaf also gets the failed attempt's findings, what was ruled out and where it stopped.
+- **Guides:** exact paths and section anchors of applicable workflow-repository owners (workflows, guides, profiles, templates, selected lessons), absolute or relative to a stated absolute workflow-repository root; the project is often another repository, so never a bare relative path. Never include [personality](${CLAUDE_PLUGIN_ROOT}/personalities/README.md) files.
+- **Gaps:** state when discovery found nothing or a path is unknown, and assign bounded discovery.
+
+## Dispatch and acceptance
+
+- New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
+
+1. Discover context ([shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
+2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
+3. Apply [failure lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md#using-lessons), [model selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection), the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) cap and the [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md).
+4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate.
+5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](${CLAUDE_PLUGIN_ROOT}/guides/coding-standards.md#documentation-alignment) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
+6. Verify leaf commit evidence before acceptance. Add critique for material risk. Record acceptance in the [result contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts); external approvals follow Git publication (`doctrine:git-publication`).
+7. Route failure candidates to [catalog maintenance](${CLAUDE_PLUGIN_ROOT}/learning/README.md#maintaining-lessons); clean up under Git cleanup (`doctrine:worktrees`).

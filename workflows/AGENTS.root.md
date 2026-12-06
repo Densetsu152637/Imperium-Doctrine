@@ -17,14 +17,14 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | Intake of any task | [delegation default](root-delegation.md#delegation-default) (work directly or delegate by need); personality [selection](../personalities/README.md#selection) (already injected; no file to read) | the [catalogue](../personalities/catalogue.md) only if the user asks to list or change personalities |
 | Intake of implementation work: check the project's plans location (established, else `docs/plans/`) for a plan | skill `doctrine:implementation-planning` (Pickup) if one is found | Plan document |
 | Substantial vague implementation, explicit multi-component planning, or work a project plan document covers | skill `doctrine:implementation-planning` | [template](../templates/staged-plan.md) |
-| Delegating, assigning, redirecting or accepting subagent work (naming a role alone does not need it) | Every section of [root dispatch](root-dispatch.md) | |
-| Choosing a model or effort | [model and effort selection](root-dispatch.md#model-and-effort-selection) | Host adapter: [Claude Code](../guides/host-adapters.md#model-and-effort) |
-| Choosing a research assignment's model or effort | skill `doctrine:research` (dispatch) | [model and effort selection](root-dispatch.md#model-and-effort-selection) |
-| Setting or re-checking the agent pool cap | [agent pool](root-dispatch.md#agent-pool) | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); local, gitignored [pool managers](../local-paths/pool-managers.md) (per-user, may be absent) |
-| Scheduling, budgets or the usage gate | [budgets and scheduling](root-dispatch.md#budgets-and-scheduling) | [usage accounting](../guides/usage-accounting.md) |
-| A usage reading (pool cap or checkpoint) shows the all-models weekly window, or root's own model's weekly window, at 95% or more | [end-of-week cleanup](../guides/usage-accounting.md#end-of-week-cleanup) | |
-| Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../guides/subagent-coordination.md#assignment-and-result-contracts) | [compact brief schema](../templates/subagent-brief.md#compact-schema), [instruction manifest](../guides/subagent-coordination.md#instruction-manifest), [context handoff](root-dispatch.md#context-handoff), [context lifecycle](../guides/subagent-coordination.md#context-lifecycle) |
-| Stalls, limits, replacement or ownership transfer | skill `doctrine:recovery` (Stalls and recovery) | |
+| Delegating, assigning, redirecting or accepting subagent work (naming a role alone does not need it) | skill `doctrine:dispatch`, plus the supporting files its table names for each trigger | |
+| Choosing a model or effort | `doctrine:dispatch` [model and effort](../skills/dispatch/model-and-effort.md): Capability ceilings; Model and effort selection | Host adapter: [Claude Code](../guides/host-adapters.md#model-and-effort) |
+| Choosing a research assignment's model or effort | skill `doctrine:research` ([dispatch](../skills/research/dispatch.md)) | [model and effort selection](../skills/dispatch/model-and-effort.md#model-and-effort-selection) |
+| Setting or re-checking the agent pool cap | `doctrine:dispatch` [agent pool](../skills/dispatch/pool.md): Cap; Staging and reuse | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); local, gitignored [pool managers](../local-paths/pool-managers.md) (per-user, may be absent) |
+| Scheduling, budgets or the usage gate | [budgets and scheduling](../skills/dispatch/budgets.md) | [usage accounting](../skills/dispatch/usage.md) |
+| A usage reading (pool cap or checkpoint) shows the all-models weekly window, or root's own model's weekly window, at 95% or more | [end-of-week cleanup](../skills/dispatch/usage.md#end-of-week-cleanup) | |
+| Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [compact brief schema](../templates/subagent-brief.md#compact-schema), [instruction manifest](../skills/dispatch/coordination.md#instruction-manifest), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [context lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
+| Stalls, limits, replacement or ownership transfer | [stalls and recovery](../skills/recovery/stalls.md) (skill `doctrine:recovery`) | |
 | Choosing a profile | [profile tables](../profiles/README.md) | |
 | Looking up failure lessons | [failure catalog index](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
 | Before closing non-trivial implementation work, or after writing a plan for it | skill `doctrine:review-gates` | |
@@ -32,7 +32,7 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | Host tool mapping | The [Claude Code](../guides/host-adapters.md#claude-code) section of [host adapters](../guides/host-adapters.md) (sub-sections per [CLAUDE.md](../CLAUDE.md)) | |
 | Worktree admission, records, integration and cleanup | skill `doctrine:worktrees` | |
 | Pushes, PRs and merges | skill `doctrine:git-publication` | |
-| Metrics and numeric budgets | [usage accounting](../guides/usage-accounting.md) | [timing and token report](../guides/usage-accounting.md#root-timing-and-token-report) |
+| Metrics and numeric budgets | [usage accounting](../skills/dispatch/usage.md) | [timing and token report](../skills/dispatch/usage.md#root-timing-and-token-report) |
 | Close-out of a substantial verified completion | skill `doctrine:review-gates` (Completion celebration) | |
 
 Shared owners: every entry in the [leaf index](AGENTS.leaf.md#leaf-index) (domain workflows and execution guides), applied in full by root, including sections marked root only. Before declaring that no further owner applies, check both lists.
@@ -57,4 +57,4 @@ For any non-trivial task, before dispatching or editing, define a short set of b
 ## Close-out reporting
 
 - For a substantial verified completion, a completion celebration (`doctrine:review-gates`) may apply; load it before the final report.
-- For substantial tasks or an explicit accounting request, report measured usage under [root timing and token report](../guides/usage-accounting.md#root-timing-and-token-report).
+- For substantial tasks or an explicit accounting request, report measured usage under [root timing and token report](../skills/dispatch/usage.md#root-timing-and-token-report).

@@ -2,7 +2,7 @@
 
 Role: shared. Load when: returning a result or choosing a result form.
 
-Owns result fields; leaves return them under the [leaf return](../workflows/AGENTS.leaf.md#execution-and-return), and root chooses compact or expanded under [coordination](../guides/subagent-coordination.md#assignment-and-result-contracts).
+Owns result fields; leaves return them under the [leaf return](../workflows/AGENTS.leaf.md#execution-and-return), and root chooses compact or expanded under coordination (skill `doctrine:dispatch`).
 
 Lifecycle values: `in progress | ready for review | accepted | blocked | cancelled`. A leaf returns only `ready for review` or `blocked`; root alone records `accepted`.
 
@@ -21,7 +21,7 @@ Fields (all required unless marked optional):
 - `commits`: commit SHAs (7 to 40 hex characters); `[]` for read-only work.
 - `paths`: artifact paths changed or produced.
 - `next_action`: `{action, owner}` with `owner` one of `root`, `leaf`, `user`, `none`.
-- `lessons`: at most 5 `{trigger, lesson, evidence?}` (trigger up to 200 characters, lesson up to 500, evidence up to 300); `[]` when none. Only reusable lessons; these become [lesson candidates](../learning/README.md#capturing-candidates).
+- `lessons`: at most 5 `{trigger, lesson, evidence?}` (trigger up to 200 characters, lesson up to 500, evidence up to 300); `[]` when none. Only reusable lessons; these become lesson candidates.
 - `loading` (optional): the loading checkpoint, as one string.
 - `gaps` (optional): later reads, coverage gaps and material limitations.
 - `processes` (optional): processes still running, with ID and who stops them.

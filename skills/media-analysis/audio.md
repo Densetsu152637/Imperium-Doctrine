@@ -6,7 +6,7 @@ Role: shared. Load when: the task inspects or listens to actual audio.
 
 Root only; leaves skip.
 
-Generic [ceiling](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#capability-ceilings) and [selection](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#model-and-effort-selection) rules apply except: assignments consuming actual audio may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified audio capability for the task (speech recognition and acoustic analysis are separate). Transcripts or summaries alone are not listening evidence; text-only and non-listening work keep the general ceiling, so split mixed assignments.
+Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: assignments consuming actual audio may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified audio capability for the task (speech recognition and acoustic analysis are separate). Transcripts or summaries alone are not listening evidence; text-only and non-listening work keep the general ceiling, so split mixed assignments.
 
 ## Audio inputs
 
@@ -24,6 +24,6 @@ Assigned listeners use the [inspector profile](${CLAUDE_PLUGIN_ROOT}/profiles/AG
 3. For acoustic review, inspect relevant intelligibility, clipping, distortion, noise, dropouts, timing, channel balance, and sound events against acceptance criteria. Use measurement tools for numerical claims; neither a transcript nor listening alone proves an exact signal measurement. For interactive playback, also perform functional checks; a recording alone cannot prove application behavior.
 4. Return per-recording or per-range pass/fail/unable-to-verify findings with timestamps, severity, observable evidence, correction, artifact revision, listening coverage, and uncertainty. Separate observed sounds and spoken claims from interpretation or preferences.
 5. Route repairs through root to the assigned editor, who produces a stable new revision. Recheck changed audio or transcript passages, affected segment boundaries, and dependent digest conclusions under [shared validation rules](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
-6. Allow at most three repair/recheck retries after the initial failure, subject to tighter user/assignment limits. This replaces the [shared recovery default](${CLAUDE_PLUGIN_ROOT}/guides/subagent-recovery.md#stalls-and-recovery); other recovery mechanics remain there.
+6. Allow at most three repair/recheck retries after the initial failure, subject to tighter user/assignment limits. This replaces the [shared recovery default](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md#stalls-and-recovery); other recovery mechanics remain there.
 
 For inaccessible, unsupported, or inadequate inputs, report the exact listening limitation and complete unaffected checks; do not mark audio acceptance passed without usable audio evidence. If only a transcript is accessible, report the result as transcript-based and leave acoustic claims and fidelity to the recording unverified.

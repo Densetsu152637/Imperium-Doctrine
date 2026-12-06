@@ -7,6 +7,7 @@ description: "Root only. Review gates before closing non-trivial work or after w
 
 Role: root. Load when: before closing non-trivial implementation or refactor work, and after writing or revising a plan for it ([AGENTS.root.md](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) triggers).
 Workers do not load this file; critics get the [critic profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.critic.md) plus their brief.
+The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md); triage and adoption stay here.
 
 ## Gates
 
@@ -20,11 +21,11 @@ Workers do not load this file; critics get the [critic profile](${CLAUDE_PLUGIN_
 - A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact.
 - The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators. Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
-- Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#model-and-effort-selection).
+- Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
 
 ## Agent pool
 
-The gate critic does not count toward the session subagent cap ([agent pool](${CLAUDE_PLUGIN_ROOT}/workflows/root-dispatch.md#agent-pool)), including its reuse rounds and any fresh-context replacement. The exclusion covers no other critic. At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped. User no-subagent instructions and host limits still apply; if the spawn is denied because the usage gate is closed, use the [self-check](#self-check) and say so.
+The gate critic does not count toward the session subagent cap ([agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md)), including its reuse rounds and any fresh-context replacement. The exclusion covers no other critic. At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped. User no-subagent instructions and host limits still apply; if the spawn is denied because the usage gate is closed, use the [self-check](#self-check) and say so.
 
 ## Triage
 
@@ -39,7 +40,7 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 ## Improvement pass
 
 - Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits. Reuse the same critic. Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks.
-- The critic returns at most 3 ranked in-scope improvements to the already-sound artifact (e.g. robustness, failure handling, simplicity, testability, risky assumptions, maintainability), each with expected benefit, cost, added risk, and smallest change and check. It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3.
+- What the critic returns in each improvement round (at most 3 ranked in-scope improvements, with out-of-scope suggestions listed separately) is in [critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#improvement-rounds), a shared file the critic profile links.
 - Root adopts in-scope suggestions whose benefit outweighs cost and declines the rest with a reason. Out-of-scope suggestions are never adopted; collect them for the user.
 - Apply adopted improvements: plan gate, into the plan document or the plan as stated to the user; implementation gate, implemented (by root or by assignment, per the [delegation default](${CLAUDE_PLUGIN_ROOT}/workflows/root-delegation.md#delegation-default)) and re-validated. Then resubmit. Each round the critic first checks the revision for acceptance-changing defects (any found return to [Triage](#triage), and the pass resumes once triage converges again), then proposes the next improvements.
 - No fixed round limit beyond (iv). Stop when: (i) no more improvement: the critic returns no in-scope suggestion, none is worth adopting, or suggestions repeat declined ones or reverse adopted ones; (ii) scope convergence: only out-of-scope suggestions remain; (iii) a budget or allowance, a closed usage gate or a user limit is reached; or (iv) after one round, unless that round adopted a material improvement (behaviour, failure handling or interfaces) or the user asked for more. On (iii), validate or revert any applied but unvalidated improvement before close-out, and report it.

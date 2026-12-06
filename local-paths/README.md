@@ -13,7 +13,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 | File | Read by | Placeholders | Without the file |
 | --- | --- | --- | --- |
 | `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<task-id>` | Task-ID-specific path outside every other checkout, or the host's managed-worktree path |
-| `plan.md` | [Agent pool](../workflows/root-dispatch.md#agent-pool), when setting the session cap | none | Default subagent peak of 8 |
+| `plan.md` | [Agent pool](../skills/dispatch/pool.md), when setting the session cap | none | Default subagent peak of 8 |
 
 Configured paths still follow the owner's other rules; for worktrees, the path must stay task-ID-specific and outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
 
