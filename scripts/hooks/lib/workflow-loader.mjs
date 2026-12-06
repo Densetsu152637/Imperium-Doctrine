@@ -95,7 +95,7 @@ export function directive(source, root) {
   if (resumed) {
     lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow the recovery skill \`doctrine:recovery\` (Context recovery) before substantive execution, dispatch or publication.`);
   }
-  lines.push(`Before substantive work, ${resumed ? 're-read' : 'read'} the intake owners named in its owner index for this request (at least ${root}/workflows/root-delegation.md#delegation-default), then load further owners by trigger.`);
+  lines.push(`${resumed ? 'Before substantive work, re-read' : 'Before acting on the request, read'} the intake owners named in its owner index for this request (at least ${root}/workflows/root-delegation.md#delegation-default), then load further owners by trigger.`);
   return lines.join('\n');
 }
 
