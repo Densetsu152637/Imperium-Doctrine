@@ -17,6 +17,12 @@ const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
 // Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
 const TOTAL = 20000;
+// The longest install path the combined total must allow. Every part that names the install path grows with it,
+// so a short checkout path would hide an overflow that a real install (plugins/cache/<marketplace>/<name>/<ver>) shows.
+const INSTALL_PATH = 120;
+const uses = (text, root) => text.split(root).length - 1;
+/** The combined length with each use of `root` widened to INSTALL_PATH characters. */
+const atInstallPath = (texts, root) => texts.reduce((n, c) => n + c.length + uses(c, root) * Math.max(0, INSTALL_PATH - root.length), 0);
 const PARTS = ['persona', 'workflow', 'instructions', 'skills'];
 const LARGEST_PERSONA = fs.readdirSync(path.join(REPO_ROOT, 'personalities'))
   .filter((f) => /^[a-z0-9_]+\.md$/.test(f) && f !== 'catalogue.md' && f !== 'voice.md')
@@ -71,7 +77,8 @@ describe('session-start workflow loader', () => {
         assert.match(c, new RegExp(`source=${source}`));
         assert.ok(c.includes('# Root workflow'));
         assert.ok(c.includes('[delegation](root-delegation.md#delegation-default)'), 'text is injected unchanged');
-        assert.ok(c.includes(`relative links resolve from ${root()}/workflows/`), 'directive says where links resolve');
+        assert.ok(c.includes(`${root()}/workflows/AGENTS.root.md follows; its relative links and the paths here resolve from its folder`), 'directive says where links resolve');
+        assert.equal(c.split(root()).length - 1, 1, 'the install path appears once');
         assert.match(c, /subagents ignore this message/);
         assert.match(c, /intake owners named in its owner index/);
         const resumed = source === 'compact' || source === 'resume' || source === 'fork';
@@ -109,14 +116,14 @@ describe('session-start workflow loader', () => {
 
     test('startup, no user CLAUDE.md: a short pointer to the workflow CLAUDE.md and AGENTS.md, no file text', () => {
       const c = ctx(run('instructions'));
-      assert.ok(c.includes(`${root()}/CLAUDE.md`) && c.includes(`${root()}/AGENTS.md`));
+      assert.ok(c.includes(`CLAUDE.md and AGENTS.md in ${root()}/`));
       assert.doesNotMatch(c, /Agent instructions|Adapter note/);
       assert.ok(c.length < 600);
     });
 
     test('startup, user file without the import: pointer, and a different checkout does not count', () => {
       fs.writeFileSync(user(), 'Personal rules.\n@/some/other/CLAUDE.md\n');
-      assert.match(ctx(run('instructions')), /Read .*CLAUDE\.md and .*AGENTS\.md before acting/);
+      assert.match(ctx(run('instructions')), /Read CLAUDE\.md and AGENTS\.md in .*\/ before acting/);
       const other = path.join(tmp, 'other');
       makeWorkflow(other);
       fs.writeFileSync(user(), `@${fwd(other)}/CLAUDE.md\n`);
@@ -159,7 +166,7 @@ describe('session-start workflow loader', () => {
         assert.match(c, new RegExp(`Context was ${how}`));
         assert.match(c, NOTE);
         assert.ok(c.includes(`${fwd(user())} and the files it imports`));
-        assert.ok(c.includes(`${root()}/CLAUDE.md`) && c.includes(`${root()}/AGENTS.md`));
+        assert.ok(c.includes(`(CLAUDE.md and AGENTS.md in ${root()}/)`));
         assert.match(c, /host reloads them/);
         assert.match(c, /Reread any section you hold only as a summary/);
         assert.match(c, /Subagents ignore this message/);
@@ -178,7 +185,7 @@ describe('session-start workflow loader', () => {
     test('compact, no user file: a note pointing at the workflow files', () => {
       const c = ctx(run('instructions', { source: 'compact' }));
       assert.match(c, NOTE);
-      assert.match(c, /Read .*CLAUDE\.md and .*AGENTS\.md before acting/);
+      assert.match(c, /Read CLAUDE\.md and AGENTS\.md in .*\/ before acting/);
     });
 
     test('an import cycle ends and the reach check still works', () => {
@@ -263,7 +270,7 @@ describe('session-start workflow loader', () => {
       assert.match(w, /# Local root workflow/);
       assert.ok(w.includes(`${fwd(local)}/workflows/AGENTS.root.md`));
       assert.doesNotMatch(w, /^# Root workflow/m);
-      assert.ok(ctx(run('instructions', {}, env)).includes(`${fwd(local)}/CLAUDE.md`));
+      assert.ok(ctx(run('instructions', {}, env)).includes(`CLAUDE.md and AGENTS.md in ${fwd(local)}/`));
     });
 
     test('an empty workflowDir uses the plugin root', () => {
@@ -327,14 +334,16 @@ describe('session-start workflow loader', () => {
           const text = fs.readFileSync(path.join(REPO_ROOT, 'personalities', persona), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).join('\n').trim();
           const got = PARTS.map((p) => ctx(run(p, { source }, env)));
           const [p, w, , k] = got;
-          assert.ok(got.every((c) => c.length <= CAP), `lengths ${got.map((c) => c.length)}`);
-          const sum = got.reduce((n, c) => n + c.length, 0);
-          assert.ok(sum <= TOTAL, `total ${sum}`);
+          const repo = fwd(REPO_ROOT);
+          const widen = (c) => c.length + uses(c, repo) * Math.max(0, INSTALL_PATH - repo.length);
+          assert.ok(got.every((c) => widen(c) <= CAP), `lengths at a ${INSTALL_PATH}-character install path ${got.map(widen)}`);
+          const sum = atInstallPath(got, repo);
+          assert.ok(sum <= TOTAL, `total ${sum} at a ${INSTALL_PATH}-character install path (uses ${got.map((c) => uses(c, repo))}, actual root ${repo.length})`);
           assert.ok(w.includes(first), 'root workflow in full');
           assert.ok(p.includes(text), 'persona in full');
           assert.match(k, /^\[Imperium Doctrine skills index\]/, 'skills index in full');
           const all = ctx(run(undefined, { source }, env));
-          assert.ok(all.length <= TOTAL, `all length ${all.length}`);
+          assert.ok(atInstallPath([all], repo) <= TOTAL, `all length ${atInstallPath([all], repo)} at a ${INSTALL_PATH}-character install path`);
           assert.ok(all.includes(text) && all.includes(first) && all.includes('- doctrine:recovery: '));
           assert.ok(all.indexOf('lesson candidates file') < all.indexOf(first), 'persona part comes first, like the hook order');
         });
@@ -346,7 +355,7 @@ describe('session-start workflow loader', () => {
       fs.writeFileSync(user(), `@${fwd(REPO_ROOT).split(' ').join('\\ ')}/CLAUDE.md\n`);
       const parts = PARTS.map((p) => ctx(run(p, { source: 'compact' }, env)));
       assert.ok(parts.every(Boolean));
-      assert.ok(parts.join('').length <= TOTAL);
+      assert.ok(atInstallPath(parts, fwd(REPO_ROOT)) <= TOTAL);
     });
   });
 
