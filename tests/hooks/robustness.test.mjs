@@ -9,7 +9,7 @@ import {
   HOOKS_DIR, REPO_ROOT, SCHEMA_FIXTURE, makeTmp, readJsonl, reportWith, rmTmp, runHookScript, validResult,
 } from './helpers.mjs';
 
-const SCRIPTS = ['git-guard', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start'];
+const SCRIPTS = ['git-guard', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start', 'subagent-start', 'skill-guard'];
 const GARBAGE = ['', '   \n', 'not json', '{', '[]', 'null', '123', '"str"', '{"tool_name":', '\u0000\u0001\u0002'];
 
 describe('every hook exits 0 silently on empty or garbage stdin', () => {
@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 9);
+    assert.equal(cmds.length, 11);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -64,9 +64,10 @@ describe('plugin wiring', () => {
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
-    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs']]);
+    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
     assert.deepEqual(pick('PostToolUse'), [['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
+    assert.deepEqual(pick('SubagentStart'), [['^doctrine:', 'subagent-start.mjs']]);
     assert.deepEqual(pick('SessionStart'), [['startup|resume|clear|compact|fork', 'session-start.mjs']]);
     assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.args.slice(1).join(' ')), ['--part persona', '--part workflow', '--part instructions', '--part skills']);
   });
