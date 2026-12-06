@@ -15,13 +15,38 @@ export function baseName(word) {
   return b.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
 }
 
-function isLongPrefix(key, full, minLen) {
-  return key.length >= minLen && full.startsWith(key);
-}
+// Long options per command (from `git <cmd> -h`, git 2.39). Git accepts any unambiguous prefix of a long
+// option, and --no-<x> for most options, so keys are resolved against this list before the rules look at them.
+const LONG_NAMES = {
+  commit: 'ahead-behind all allow-empty allow-empty-message amend author branch cleanup date dry-run edit file fixup gpg-sign include interactive long message no-post-rewrite no-verify null only patch pathspec-file-nul pathspec-from-file porcelain quiet reedit-message reset-author reuse-message short signoff squash status template trailer untracked-files verbose',
+  push: 'all atomic delete dry-run exec follow-tags force force-if-includes force-with-lease ipv4 ipv6 mirror no-verify porcelain progress prune push-option quiet receive-pack recurse-submodules repo set-upstream signed tags thin verbose',
+  merge: 'abort allow-unrelated-histories autostash cleanup commit continue edit ff ff-only file gpg-sign into-name log message no-verify overwrite-ignore progress quiet quit rerere-autoupdate signoff squash stat strategy strategy-option summary verbose verify-signatures',
+  rebase: 'abort apply autosquash autostash committer-date-is-author-date continue edit-todo empty exec force-rebase fork-point gpg-sign ignore-whitespace interactive keep-base merge no-ff no-stat no-verify onto quiet quit reapply-cherry-picks rebase-merges rerere-autoupdate reschedule-failed-exec reset-author-date root show-current-patch signoff skip strategy strategy-option update-refs verbose whitespace',
+  reset: 'hard intent-to-add keep merge mixed no-refresh patch pathspec-file-nul pathspec-from-file quiet recurse-submodules soft stdin',
+};
 
-/** Generic option scanner. spec: { shortValue: 'abc', longValue: Set }. */
+function makeResolver(list) {
+  const names = new Set();
+  for (const x of list.split(' ')) {
+    names.add(x);
+    names.add(x.startsWith('no-') ? x.slice(3) : `no-${x}`);
+  }
+  const all = [...names];
+  return (key) => {
+    if (names.has(key)) return key;
+    const c = key ? all.filter((n) => n.startsWith(key)) : [];
+    return c.length === 1 ? c[0] : key;
+  };
+}
+const RESOLVERS = Object.fromEntries(Object.entries(LONG_NAMES).map(([k, v]) => [k, makeResolver(v)]));
+
+/**
+ * Generic option scanner. spec: { resolve, shortValue: 'abc' (take a value), shortOptional: 'uS' (value only
+ * attached), longValue: Set of full names }. `longs` holds resolved names, `rawLongs` the keys as typed.
+ */
 function scanOptions(args, spec) {
   const longs = [];
+  const rawLongs = [];
   const shorts = new Set();
   const positionals = [];
   let afterDD = false;
@@ -35,12 +60,15 @@ function scanOptions(args, spec) {
       const body = a.slice(2);
       const eq = body.indexOf('=');
       const key = eq >= 0 ? body.slice(0, eq) : body;
-      longs.push(key);
-      if (eq < 0 && spec.longValue?.has(key)) k++;
+      const full = spec.resolve ? spec.resolve(key) : key;
+      longs.push(full);
+      rawLongs.push(key);
+      if (eq < 0 && spec.longValue?.has(full)) k++;
     } else if (a.startsWith('-') && a.length > 1) {
       for (let j = 1; j < a.length; j++) {
         const ch = a[j];
         shorts.add(ch);
+        if (spec.shortOptional?.includes(ch)) break;
         if (spec.shortValue?.includes(ch)) {
           if (j === a.length - 1) k++;
           break;
@@ -50,19 +78,21 @@ function scanOptions(args, spec) {
       positionals.push(a);
     }
   }
-  return { longs, shorts, positionals };
+  return { longs, rawLongs, shorts, positionals };
 }
 
-const hasLong = (o, full, minLen = full.length) => o.longs.some((k) => isLongPrefix(k, full, minLen));
+const hasLong = (o, full) => o.longs.includes(full);
 
-const PUSH_SPEC = { shortValue: 'o', longValue: new Set(['repo', 'receive-pack', 'exec', 'push-option']) };
+const PUSH_SPEC = { resolve: RESOLVERS.push, shortValue: 'o', longValue: new Set(['repo', 'receive-pack', 'exec', 'push-option']) };
 const COMMIT_SPEC = {
+  resolve: RESOLVERS.commit,
   shortValue: 'mFCct',
+  shortOptional: 'uS',
   longValue: new Set(['message', 'file', 'reuse-message', 'reedit-message', 'template', 'author', 'date', 'cleanup', 'trailer', 'pathspec-from-file', 'fixup', 'squash']),
 };
-const MERGE_SPEC = { shortValue: 'mFsX', longValue: new Set(['message', 'file', 'strategy', 'strategy-option', 'into-name', 'cleanup']) };
-const REBASE_SPEC = { shortValue: 'sXx', longValue: new Set(['onto', 'exec', 'strategy', 'strategy-option', 'empty', 'whitespace']) };
-const RESET_SPEC = { shortValue: '', longValue: new Set(['pathspec-from-file']) };
+const MERGE_SPEC = { resolve: RESOLVERS.merge, shortOptional: 'S', shortValue: 'mFsX', longValue: new Set(['message', 'file', 'strategy', 'strategy-option', 'into-name', 'cleanup']) };
+const REBASE_SPEC = { resolve: RESOLVERS.rebase, shortOptional: 'SC', shortValue: 'sXx', longValue: new Set(['onto', 'exec', 'strategy', 'strategy-option', 'empty', 'whitespace']) };
+const RESET_SPEC = { resolve: RESOLVERS.reset, shortValue: '', longValue: new Set(['pathspec-from-file']) };
 
 function parseGitGlobals(args) {
   const g = { dirs: [], gitDir: null, workTree: null, configKeys: [] };
@@ -101,6 +131,25 @@ function parseGitGlobals(args) {
   return { globals: g, sub: args[i], rest: args.slice(i + 1) };
 }
 
+/**
+ * True when HEAD is an ancestor of target (moving there is a fast-forward and rewrites nothing).
+ * Unknown (git error, unresolvable target) counts as true: the guard fails open.
+ */
+export function headIsAncestorOf(globals, cwd, target) {
+  try {
+    let dir = cwd || process.cwd();
+    for (const d of globals.dirs) if (d) dir = path.resolve(dir, d);
+    const args = [];
+    if (globals.gitDir) args.push('--git-dir', globals.gitDir);
+    if (globals.workTree) args.push('--work-tree', globals.workTree);
+    args.push('merge-base', '--is-ancestor', 'HEAD', target);
+    const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    return r.status !== 1;
+  } catch {
+    return true;
+  }
+}
+
 /** Default "is HEAD on a remote-tracking branch" check: `git branch -r --contains HEAD` non-empty. */
 export function headIsPushed(globals, cwd) {
   try {
@@ -128,35 +177,40 @@ function analyzeGit(args, ctx) {
   }
   if (!sub) return out;
   const pushed = () => (ctx.headIsPushed ?? headIsPushed)(globals, ctx.cwd);
+  const ffTo = (target) => (ctx.headIsAncestorOf ?? headIsAncestorOf)(globals, ctx.cwd, target);
   const rewriteDeny = (what) => D('rewrite-pushed', `${what} would rewrite history that is already on a remote branch (git branch -r --contains HEAD is non-empty). Add a new commit instead, or ask the user.`);
 
   if (sub === 'push') {
     const o = scanOptions(rest, PUSH_SPEC);
-    const force = o.longs.some((k) => k.startsWith('force')) || o.shorts.has('f') || o.positionals.some((p) => p.startsWith('+'));
+    const force = o.rawLongs.some((k) => k.length >= 2 && ('force'.startsWith(k) || k.startsWith('force'))) || o.shorts.has('f') || o.positionals.some((p) => p.startsWith('+'));
     if (force) out.push(D('force-push', 'Force pushes (-f, --force, --force-with-lease, --force-if-includes, +refspec) are blocked. Use a normal push, or ask the user.'));
-    if (hasLong(o, 'mirror', 2)) out.push(D('mirror-push', 'git push --mirror can delete or overwrite remote refs and is blocked.'));
-    if (hasLong(o, 'no-verify', 4)) out.push(D('no-verify', '--no-verify skips the repository hooks and is blocked. Fix the hook failure instead.'));
+    if (hasLong(o, 'mirror')) out.push(D('mirror-push', 'git push --mirror can delete or overwrite remote refs and is blocked.'));
+    if (hasLong(o, 'no-verify')) out.push(D('no-verify', '--no-verify skips the repository hooks and is blocked. Fix the hook failure instead.'));
     if (ctx.isLeaf) out.push(D('leaf-push', 'Workflow subagents never push. Commit in your worktree and report the SHA to root, which publishes.'));
-    const del = hasLong(o, 'delete', 3) || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
+    const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
     if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Confirm with the user first.'));
   } else if (sub === 'commit') {
     const o = scanOptions(rest, COMMIT_SPEC);
-    if (hasLong(o, 'no-verify', 4) || o.shorts.has('n')) out.push(D('no-verify', 'commit --no-verify / -n skips the repository hooks and is blocked. Fix the hook failure instead.'));
-    if (o.longs.includes('amend') && pushed()) out.push(rewriteDeny('commit --amend'));
+    if (hasLong(o, 'no-verify') || o.shorts.has('n')) out.push(D('no-verify', 'commit --no-verify / -n skips the repository hooks and is blocked. Fix the hook failure instead.'));
+    if (hasLong(o, 'amend') && pushed()) out.push(rewriteDeny('commit --amend'));
   } else if (sub === 'merge') {
     const o = scanOptions(rest, MERGE_SPEC);
-    if (hasLong(o, 'no-verify', 4)) out.push(D('no-verify', 'merge --no-verify skips the repository hooks and is blocked.'));
+    if (hasLong(o, 'no-verify')) out.push(D('no-verify', 'merge --no-verify skips the repository hooks and is blocked.'));
   } else if (sub === 'rebase') {
     const o = scanOptions(rest, REBASE_SPEC);
-    if (hasLong(o, 'no-verify', 4)) out.push(D('no-verify', 'rebase --no-verify skips the repository hooks and is blocked.'));
+    if (hasLong(o, 'no-verify')) out.push(D('no-verify', 'rebase --no-verify skips the repository hooks and is blocked.'));
     const resume = ['continue', 'abort', 'skip', 'quit', 'edit-todo', 'show-current-patch'].some((f) => o.longs.includes(f));
-    if (!resume && pushed()) out.push(rewriteDeny('rebase'));
+    // `git rebase <upstream>` where HEAD is an ancestor of upstream only fast-forwards.
+    const plain = o.longs.every((l) => ['autostash', 'no-autostash', 'quiet', 'verbose', 'no-stat', 'stat', 'no-verify'].includes(l)) && [...o.shorts].every((c) => 'qv'.includes(c));
+    const ff = plain && o.positionals.length === 1 && !o.positionals[0].startsWith('-') && ffTo(o.positionals[0]);
+    if (!resume && pushed() && !ff) out.push(rewriteDeny('rebase'));
   } else if (sub === 'reset') {
     const o = scanOptions(rest, RESET_SPEC);
     const mode = ['hard', 'soft', 'mixed', 'merge', 'keep'].some((m) => o.longs.includes(m));
     const refs = o.positionals.filter((p) => p !== 'HEAD' && p !== '@');
     const candidate = mode ? refs.length > 0 : refs.some((r) => /[~^]|@\{/.test(r));
-    if (candidate && pushed()) out.push(rewriteDeny('reset to another commit'));
+    const ff = mode && refs.length === 1 && ffTo(refs[0]);
+    if (candidate && pushed() && !ff) out.push(rewriteDeny('reset to another commit'));
   } else if (sub === 'filter-branch' || sub === 'filter-repo') {
     const readOnly = sub === 'filter-repo' && rest.includes('--analyze');
     if (!readOnly && pushed()) out.push(rewriteDeny(sub));

@@ -16,7 +16,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | | | `mirror-push`: `push --mirror` | everyone |
 | | | `no-verify`: `--no-verify` on `commit`, `merge`, `push`, `rebase`; `commit -n` incl. combined flags (`-nm`, `-anm`) | everyone |
 | | | `hooks-path`: `git -c core.hooksPath=...` | everyone |
-| | | `rewrite-pushed`: `commit --amend`, `rebase` (not `--continue/--abort/--skip/--quit/--edit-todo/--show-current-patch`), `reset --hard/--soft/--mixed/--merge/--keep <ref>` (or a `~`/`^` ref), `filter-branch`, `filter-repo` (not `--analyze`), only when `git branch -r --contains HEAD` is non-empty | everyone |
+| | | `rewrite-pushed`: `commit --amend`, `rebase` (not `--continue/--abort/--skip/--quit/--edit-todo/--show-current-patch`), `reset --hard/--soft/--mixed/--merge/--keep <ref>` (or a `~`/`^` ref), `filter-branch`, `filter-repo` (not `--analyze`), only when `git branch -r --contains HEAD` is non-empty and the target is not a fast-forward (`git merge-base --is-ancestor HEAD <target>` fails; a git error counts as a fast-forward) | everyone |
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask) | root asks; leaves are denied by `leaf-push` |
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
@@ -26,7 +26,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 
 Allowed on purpose: plain `git push` and `git push -u origin x` and `--dry-run` for root, `git commit -m "... --no-verify ..."`, `echo "git push --force"`, `git rebase --continue`, `git reset --hard` (no ref) or on an unpushed HEAD, `git log -n 5`.
 
-Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and backticks (also inside double quotes), heredoc bodies and comments skipped, and `bash|sh -c`, `cmd /c`, `powershell|pwsh -Command|-EncodedCommand`, `eval`, `iex`, `env`, `command`, `sudo`, `xargs`, `git.exe` and full git paths unwrapped. Global git options `-C`, `-c`, `--git-dir` and `--work-tree` are skipped (and `-C`/`--git-dir` decide which repository the pushed-HEAD check inspects).
+Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and backticks (also inside double quotes), comments skipped, bash heredoc bodies (`<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"`) and PowerShell here-strings (`@'` or `@"` followed by a line break, up to a line starting `'@` or `"@`) treated as data (only `$( )` in a double-quoted here-string still runs), git long options resolved like git does (unique prefixes such as `--amen` or `--no-veri`; `--forc` and other prefixes of `--force*` count as force), and `bash|sh -c`, `cmd /c`, `powershell|pwsh -Command|-EncodedCommand`, `eval`, `iex`, `env`, `command`, `sudo`, `xargs`, `git.exe` and full git paths unwrapped. Global git options `-C`, `-c`, `--git-dir` and `--work-tree` are skipped (and `-C`/`--git-dir` decide which repository the pushed-HEAD check inspects).
 
 ## Result gate and lessons
 

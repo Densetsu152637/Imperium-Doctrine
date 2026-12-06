@@ -92,6 +92,30 @@ export function parseShell(src, opts = {}) {
     return s;
   }
 
+  // PowerShell here-string body (after the opening line break): ends at a line that starts with q@.
+  // Single-quoted bodies are data; double-quoted bodies still run $( ) subexpressions.
+  function readHereString(q) {
+    let s = '';
+    while (i < n) {
+      if (text[i - 1] === '\n' && text[i] === q && text[i + 1] === '@') {
+        i += 2;
+        return s;
+      }
+      const c = text[i];
+      if (q === '"' && c === '`') {
+        s += text[i + 1] ?? '';
+        i += 2;
+      } else if (q === '"' && c === '$' && text[i + 1] === '(') {
+        i += 2;
+        scanList(')');
+      } else {
+        s += c;
+        i++;
+      }
+    }
+    return s;
+  }
+
   function readAnsiC() {
     let s = '';
     while (i < n) {
@@ -212,6 +236,12 @@ export function parseShell(src, opts = {}) {
           if (text[i] === c || text[i] === '&' || text[i] === '|' || (c === '<' && text[i] === '>')) i++;
           dropNext = true;
         }
+      } else if (c === '@' && ps && (text[i + 1] === "'" || text[i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(i + 2, i + 40))) {
+        const q = text[i + 1];
+        i += 2;
+        while (i < n && text[i] !== '\n') i++;
+        i++;
+        cur = (cur ?? '') + readHereString(q);
       } else if (c === "'") {
         i++;
         cur = (cur ?? '') + readSingle();

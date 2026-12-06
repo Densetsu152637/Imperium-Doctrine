@@ -21,7 +21,13 @@ describe('git-guard suite', () => {
     return r.stdout;
   }
 
-  function makeRepo(name, { extraLocalCommit }) {
+  function commitFile(dir, file, msg) {
+    fs.writeFileSync(path.join(dir, file), `${file}\n`);
+    git(dir, 'add', file);
+    git(dir, 'commit', '-q', '-m', msg);
+  }
+
+  function makeRepo(name, { extraLocalCommit, deep = false }) {
     const dir = path.join(tmp, name);
     fs.mkdirSync(dir);
     git(dir, 'init', '-q', '-b', 'main');
@@ -30,6 +36,17 @@ describe('git-guard suite', () => {
     git(dir, 'add', 'a.txt');
     git(dir, 'commit', '-q', '-m', 'first');
     git(dir, 'push', '-q', 'origin', `HEAD:refs/heads/${name}`);
+    if (deep) {
+      // second commit pushed; origin/side sits one commit behind; origin/fwd is one commit ahead of HEAD
+      commitFile(dir, 'c2.txt', 'second');
+      git(dir, 'push', '-q', 'origin', `HEAD:refs/heads/${name}`);
+      git(dir, 'push', '-q', 'origin', 'HEAD~1:refs/heads/side');
+      git(dir, 'checkout', '-q', '-b', 'tmp');
+      commitFile(dir, 'c3.txt', 'third');
+      git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/fwd');
+      git(dir, 'checkout', '-q', 'main');
+      git(dir, 'branch', '-q', '-D', 'tmp');
+    }
     git(dir, 'fetch', '-q', 'origin');
     if (extraLocalCommit) {
       fs.writeFileSync(path.join(dir, 'b.txt'), 'b\n');
@@ -44,7 +61,7 @@ describe('git-guard suite', () => {
     bareRemote = path.join(tmp, 'remote.git');
     fs.mkdirSync(bareRemote);
     git(bareRemote, 'init', '-q', '--bare', '-b', 'main');
-    pushedRepo = makeRepo('pushed', { extraLocalCommit: false });
+    pushedRepo = makeRepo('pushed', { extraLocalCommit: false, deep: true });
     localRepo = makeRepo('local', { extraLocalCommit: true });
   });
 
@@ -83,6 +100,10 @@ describe('git-guard suite', () => {
       'git push -uf origin topic',
       'git push -nf origin topic',
       'git push --force --dry-run',
+      'git push --forc',
+      'git push --force-with',
+      'git push --force-if',
+      'git push --force-with-lease=main',
     ];
     for (const c of cmds) test(c, () => expectDeny(c, 'force-push'));
 
@@ -94,6 +115,9 @@ describe('git-guard suite', () => {
       'git push --no-verify',
       'git commit --no-verify -m x',
       'git commit -n -m x',
+      'git commit --no-veri -m x',
+      'git push --no-veri',
+      'git rebase --no-verif main',
       'git commit -nm "x"',
       'git commit -anm x',
       'git commit -m x -n',
@@ -186,12 +210,12 @@ describe('git-guard suite', () => {
     const rewrites = [
       'git commit --amend',
       'git commit --amend -m new',
-      'git rebase main',
+      'git rebase origin/side',
       'git rebase -i HEAD~2',
       'git reset --hard HEAD~1',
       'git reset --soft HEAD~1',
       'git reset --mixed HEAD~1',
-      'git reset --hard origin/main',
+      'git reset --hard origin/side',
       'git reset HEAD~1',
       'git filter-branch --env-filter true',
       'git filter-repo --path x',
@@ -220,6 +244,27 @@ describe('git-guard suite', () => {
     ];
     for (const c of alwaysAllowed) test(`allowed even when HEAD is pushed: ${c}`, () => expectAllow(c, { cwd: pushedRepo }));
 
+    // F2: fast-forward-only operations rewrite nothing
+    for (const c of [
+      'git reset --hard origin/fwd',
+      'git reset --soft origin/fwd',
+      'git reset --hard origin/pushed',
+      'git rebase origin/fwd',
+      'git rebase --autostash origin/fwd',
+      'git rebase main',
+    ]) {
+      test(`allowed when HEAD is pushed but the target is a descendant of HEAD (fast-forward): ${c}`, () => expectAllow(c, { cwd: pushedRepo }));
+    }
+    for (const c of ['git rebase --onto origin/fwd origin/side', 'git rebase -i origin/fwd', 'git rebase origin/fwd origin/side', 'git reset --hard origin/fwd HEAD~1', 'git rebase --force-rebase origin/fwd']) {
+      test(`still denied (not a plain fast-forward): ${c}`, () => expectDeny(c, 'rewrite-pushed', { cwd: pushedRepo }));
+    }
+    test('an unresolvable target fails open', () => expectAllow('git reset --hard nosuchref', { cwd: pushedRepo }));
+
+    // F3: long-option abbreviations
+    for (const c of ['git commit --amen', 'git commit --am -m x', 'git rebase --interactive', 'git reset --har origin/side']) {
+      test(`abbreviated options are resolved: ${c}`, () => expectDeny(c, 'rewrite-pushed', { cwd: pushedRepo }));
+    }
+
     test('git -C <dir> selects the repository that is checked', () => {
       expectDeny(`git -C "${pushedRepo}" commit --amend`, 'rewrite-pushed', { cwd: tmp });
       expectAllow(`git -C "${localRepo}" commit --amend`, { cwd: tmp });
@@ -239,6 +284,14 @@ describe('git-guard suite', () => {
       'git push --dry-run',
       'git push origin HEAD:refs/heads/topic',
       'git commit -m "fix -f --no-verify"',
+      'git commit -uno -m x',
+      'git commit -u -m x',
+      'git commit -S -m x',
+      'git commit --mess "-n"',
+      'git commit --untracked-files=no -m x',
+      'git commit --amend --no-edit',
+      'git push --follow-tags',
+      'git push --follow',
       "git commit -m 'git push --force'",
       'git commit -m "x" -m "-n"',
       'git commit -m -n',
@@ -284,6 +337,59 @@ describe('git-guard suite', () => {
     }
     test('universal rules still apply to a leaf and report the force rule', () => {
       expectDeny('git push --force', 'force-push', { isLeaf: true });
+    });
+  });
+
+  describe('git guard: PowerShell here-strings and bash heredocs are data', () => {
+    const ps = { shell: 'powershell' };
+    const hs = (body, close = "'@") => `git commit -m @'\n${body}\n${close}`;
+
+    test('apostrophe inside a here-string then "; git push" is a leaf push (no bypass)', () => {
+      expectDeny(`${hs("fix: don't skip hooks")}; git push origin HEAD`, 'leaf-push', { ...ps, isLeaf: true });
+    });
+    test('apostrophe inside a here-string then a force push is denied for everyone', () => {
+      expectDeny(`${hs("fix: don't skip hooks")}; git push --force origin main`, 'force-push', ps);
+      expectDeny(`${hs("fix: don't skip hooks")}\ngit push -f`, 'force-push', ps);
+    });
+    test('apostrophe inside a here-string then a plain push is still allowed for root', () => {
+      expectAllow(`${hs("fix: don't skip hooks")}; git push origin HEAD`, ps);
+    });
+    test('body mentioning commit -n or (git push -f) is data', () => {
+      expectAllow(hs("fix: don't use git commit -n"), ps);
+      expectAllow(hs('fix: revert (git push -f) advice\nand --no-verify talk'), ps);
+      expectAllow(hs("line one\n  '@ is not a terminator when indented"), ps);
+    });
+    test('here-string with CRLF line endings', () => {
+      expectAllow(hs("don't use git commit -n").replace(/\n/g, '\r\n'), ps);
+      expectDeny(`${hs("don't").replace(/\n/g, '\r\n')}; git push -f`, 'force-push', ps);
+    });
+    test('double-quoted here-string: body is data, but $( ) subexpressions run', () => {
+      expectAllow('git commit -m @"\nsay git push -f, don\'t\n"@', ps);
+      expectDeny('git commit -m @"\n$(git push -f)\n"@', 'force-push', ps);
+    });
+    test('@\' without a line break is an ordinary quote, not a here-string', () => {
+      expectDeny("echo @'x'; git push -f", 'force-push', ps);
+    });
+    test('here-string as a variable value or argument elsewhere', () => {
+      expectDeny("$m = @'\nit's\n'@; git push --force", 'force-push', ps);
+    });
+
+    const bash = [
+      ['git commit -F - <<EOF\nuse git push -f and don\'t\nEOF', null],
+      ['git commit -F - <<-EOF\n\tuse git push -f\n\tEOF\n', null],
+      ["git commit -F - <<'EOF'\nuse git push -f; don't (x\nEOF", null],
+      ['git commit -F - <<"EOF"\nuse git push -f\nEOF', null],
+      ['cat <<A <<B\ngit push -f\nA\ngit push -f\nB\n', null],
+      ['git commit -m "$(cat <<\'EOF\'\nit\'s (git push -f) and )\nEOF\n)"', null],
+      ['cat <<EOF && git push -f\nbody\nEOF', 'force-push'],
+      ["cat <<'EOF'\nbody\nEOF\ngit push --force", 'force-push'],
+      ['git commit -F - <<EOF\ndon\'t\nEOF\n; git push -f', 'force-push'],
+    ];
+    for (const [cmd, rule] of bash) {
+      test(`heredoc ${JSON.stringify(cmd)}`, () => (rule ? expectDeny(cmd, rule) : expectAllow(cmd)));
+    }
+    test('heredoc then a leaf push', () => {
+      expectDeny("git commit -F - <<'EOF'\ndon't\nEOF\ngit push", 'leaf-push', { isLeaf: true });
     });
   });
 
