@@ -60,7 +60,7 @@ test('Role line is enforced under guides/, exempt for SKILL.md and others', () =
   assert.match(bad.out, /guides\/a\.md:3/);
   const badRole = run({ 'workflows/a.md': '# T\n\nRole: boss. Load when: x.\n' });
   assert.equal(badRole.code, 1);
-  const ok = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Does a.'), 'docs/x.md': '# X\n' });
+  const ok = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when a.'), 'docs/x.md': '# X\n' });
   assert.equal(ok.code, 0, ok.out);
 });
 
@@ -85,7 +85,8 @@ test('SKILL.md frontmatter rules', () => {
   assert.equal(run({ 'skills/My_Skill/SKILL.md': skill('name: My_Skill\ndescription: d') }).code, 1, 'kebab-case');
   assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription:') }).code, 1, 'empty description');
   assert.equal(run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: ${'d'.repeat(1537)}`) }).code, 1, 'too long');
-  const warn = run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: ${'d'.repeat(500)}`) });
+  // Scoped: the repository rules cap new descriptions at 250 characters.
+  const warn = run({ 'skills/a/SKILL.md': skill(`name: a\ndescription: ${'d'.repeat(500)}`) }, ['--paths', 'skills']);
   assert.equal(warn.code, 0);
   assert.match(warn.out, /warning/);
   for (const k of ['context: fork', 'disable-model-invocation: true', 'allowed-tools: Bash']) {
@@ -93,8 +94,8 @@ test('SKILL.md frontmatter rules', () => {
   }
   assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when x: y') }).code, 1, 'unquoted colon');
   assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: "Use when x: y"') }).code, 0, 'quoted colon');
-  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: d'), 'skills/a/extra.md': '# Extra\n' }).code, 0, 'supporting files need no Role line');
-  const folded = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: >\n  folded text\n  more') });
+  assert.equal(run({ 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.'), 'skills/a/extra.md': '# Extra\n' }).code, 0, 'supporting files need no Role line');
+  const folded = run({ 'skills/a/SKILL.md': skill('name: a\ndescription: >\n  Use when folded\n  more') });
   assert.equal(folded.code, 0, folded.out);
 });
 
@@ -105,7 +106,7 @@ test('plugin manifests', () => {
 });
 
 test('${CLAUDE_PLUGIN_ROOT} links resolve from the repo root', () => {
-  const files = { 'guides/a.md': role(), 'skills/a/SKILL.md': skill('name: a\ndescription: d', '# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/a.md)\n') };
+  const files = { 'guides/a.md': role(), 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.','# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/a.md)\n') };
   assert.equal(run(files).code, 0);
   files['skills/a/SKILL.md'] = skill('name: a\ndescription: d', '# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/zz.md)\n');
   assert.equal(run(files).code, 1);

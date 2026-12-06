@@ -1,2 +1,3 @@
 // Entry point so `node --test tests/check-docs` works: Node resolves the directory to this file.
 import('./cases.mjs');
+import('./guards.mjs');
