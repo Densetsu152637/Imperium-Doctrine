@@ -22,7 +22,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
 | `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf's final report must end with a valid `doctrine-result/1` fenced json block | workflow leaves only |
 | `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` to the candidates file | subagents |
-| `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only) and the candidates path | main session |
+| `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the root workflow, the instructions and the personality (root only) in three hook outputs, see [Session start loader](#session-start-loader) | main session |
 
 Allowed on purpose: plain `git push` and `git push -u origin x` and `--dry-run` for root, `git commit -m "... --no-verify ..."`, `echo "git push --force"`, `git rebase --continue`, `git reset --hard` (no ref) or on an unpushed HEAD, `git log -n 5`.
 
@@ -34,6 +34,16 @@ Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and bac
 - The result schema is read from `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json`. Set `DOCTRINE_RESULT_SCHEMA` to use another file. If the schema is missing, only the presence of a `doctrine-result/1` block is checked.
 - Primary path: `SubagentHandback` is denied once per agent with the error list, then allowed. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses are logged to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`. Per-agent counters live in `${CLAUDE_PLUGIN_DATA}/state/`.
 - Lessons go to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one line per lesson: `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}`, deduplicated by `agent_id` + `task_id`.
+
+## Session start loader
+
+`hooks.json` runs `session-start.mjs` three times, as `--part workflow`, `--part instructions` and `--part persona`. Each is its own hook output, because the host caps injected context at 10,000 characters per output (the script stays under 9,500 and never cuts text mid-rule: an oversized part becomes a short pointer to the file). All five sources (`startup`, `clear`, `compact`, `resume`, `fork`) are handled; subagents (`agent_id` present) get nothing. Without `--part` the three are joined, for manual probes.
+
+- **workflow:** a directive plus `workflows/AGENTS.root.md` in full. The directive says to read, before substantive work, the intake owners its owner index names (`root-delegation.md` at least); on `compact`, `resume` and `fork` it adds that context was resumed, summaries are pointers not rules, and to follow the recovery skill `doctrine:recovery`. Relative links are left as written (making them absolute would push the file over the cap); the directive says they resolve from `<root>/workflows/`.
+- **instructions:** the workflow's `CLAUDE.md` with its `@` import lines (`@AGENTS.md`) expanded one level, relative links made absolute. It is skipped when `~/.claude/CLAUDE.md` (or `$CLAUDE_CONFIG_DIR/CLAUDE.md`) has an `@` line that names the same workflow `CLAUDE.md` (path normalised, `\ ` for spaces, case ignored). An import of a different checkout does not count, so with the default root and an import of a local checkout the instructions are injected twice; set `workflowDir` to that checkout to avoid it.
+- **persona:** see [Personality selection](#personality-selection), then the lesson-candidates path.
+- **Workflow root:** the plugin option `workflowDir` (env `CLAUDE_PLUGIN_OPTION_WORKFLOWDIR`, same convention as `CLAUDE_PLUGIN_OPTION_PERSONALITY`) names a local checkout to load instead of the installed plugin, so edits apply without a plugin update. The personality files still come from the plugin root. If the root workflow cannot be read, the workflow part emits one line naming the path and the persona part still runs.
+- **Hit The Ground Running:** its own `workflowDir` option should stay empty so the workflow is not injected twice; it still re-injects the user's `CLAUDE.md`.
 
 ## Personality selection
 

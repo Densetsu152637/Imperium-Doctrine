@@ -27,7 +27,7 @@ describe('session-start suite', () => {
       CLAUDE_PLUGIN_DATA: data,
       CLAUDE_PLUGIN_OPTION_PERSONALITY: '',
       ...env,
-    });
+    }, { args: ['--part', 'persona'] });
   const ctx = (r) => r.json?.hookSpecificOutput?.additionalContext ?? '';
   const candidates = () => path.join(data, 'lesson-candidates.jsonl');
 
@@ -42,7 +42,7 @@ describe('session-start suite', () => {
       assert.match(c, /Root-only personality/);
       assert.ok(c.includes(candidates()), 'candidates path');
       assert.ok(!c.includes('\r'), 'CRLF normalised');
-      assert.ok(c.length <= 9000);
+      assert.ok(c.length <= 9500);
     });
 
     test('a subagent (agent_id present) gets nothing', () => {
@@ -96,7 +96,7 @@ describe('session-start suite', () => {
     test('output stays under the size budget even for a huge personality file', () => {
       fs.writeFileSync(path.join(plugin, 'personalities', 'huge.md'), 'x'.repeat(50000));
       const c = ctx(start({}, { CLAUDE_PLUGIN_OPTION_PERSONALITY: 'huge.md' }));
-      assert.ok(c.length <= 9000, `length ${c.length}`);
+      assert.ok(c.length <= 9500, `length ${c.length}`);
       assert.ok(c.includes(candidates()));
     });
 
@@ -105,10 +105,10 @@ describe('session-start suite', () => {
         CLAUDE_PLUGIN_ROOT: REPO_ROOT,
         CLAUDE_PLUGIN_DATA: data,
         CLAUDE_PLUGIN_OPTION_PERSONALITY: 'luxion.md',
-      });
+      }, { args: ['--part', 'persona'] });
       const c = ctx(r);
       assert.match(c, /Luxion/);
-      assert.ok(c.length <= 9000);
+      assert.ok(c.length <= 9500);
     });
 
     test('every session source produces the candidates note', () => {

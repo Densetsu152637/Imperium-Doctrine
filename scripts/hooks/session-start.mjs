@@ -1,15 +1,23 @@
 #!/usr/bin/env node
-// SessionStart: main session only. Injects the selected root personality, voice strength, a root-only note and
-// the lesson-candidates path. Silent for subagents (agent_id present). Without a valid selection it still
-// injects the candidates-path note. Fails open.
+// SessionStart, main session only (silent when agent_id is present). Three parts, each its own hook output so
+// each stays under the host's 10,000-character limit for injected context:
+//   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
+//                        workflowDir option
+//   --part instructions  the workflow's CLAUDE.md with imports expanded, unless the user's ~/.claude/CLAUDE.md
+//                        already imports it
+//   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
+//   (no --part = all three joined; later parts fall back to shorter forms if the total would not fit.)
+// Fails open.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   candidatesPath, dataDir, isMain, isSubagent, pluginRoot, runHook, str,
 } from './lib/hook-io.mjs';
+import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
-export const MAX_CHARS = 9000;
+export const MAX_CHARS = 9500;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
+const PARTS = ['workflow', 'instructions', 'persona'];
 
 /** Returns { file, name } for a valid selection, { invalid: name } for a bad one, or null when nothing is selected. */
 export function selectPersonality(env = process.env) {
@@ -35,14 +43,17 @@ export function selectPersonality(env = process.env) {
 
 function readText(file) {
   try {
-    return fs.readFileSync(file, 'utf8').replace(/^﻿/, '').split(/\r?\n/).join('\n').trim();
+    return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).join('\n').trim();
   } catch {
     return '';
   }
 }
 
+const candidatesNote = (env) => `Imperium Doctrine lesson candidates file (user-local, written by hooks): ${candidatesPath(env)}`;
+
+/** The persona part: personality + voice + root-only note + candidates path (the note alone without a valid selection). */
 export function buildContext(env = process.env) {
-  const note = `Imperium Doctrine lesson candidates file (user-local, written by hooks): ${candidatesPath(env)}`;
+  const note = candidatesNote(env);
   const sel = selectPersonality(env);
   if (!sel?.file) {
     const invalid = sel?.invalid ? ` The configured personality "${sel.invalid}" is not a file in the plugin's personalities/ directory, so none is loaded.` : '';
@@ -60,11 +71,58 @@ export function buildContext(env = process.env) {
   return parts.join('\n\n') + tail;
 }
 
-export function handle(input, env = process.env) {
+function personaPointer(env) {
+  const sel = selectPersonality(env);
+  const note = candidatesNote(env);
+  if (!sel?.file) return note;
+  const root = pluginRoot(env).split('\\').join('/');
+  return `Root-only personality (selected: ${sel.name}): read ${root}/personalities/${sel.name} and ${root}/personalities/voice.md and apply them to your user-facing replies only.\n\n${note}`;
+}
+
+/** Collect the wanted parts as { full, mid?, pointer }; absent parts are skipped. */
+function collect(parts, source, env) {
+  const out = {};
+  let unreadable = false;
+  if (parts.includes('workflow')) {
+    out.workflow = buildWorkflowPart(source, env);
+    unreadable = !!out.workflow?.unreadable;
+  }
+  if (parts.includes('instructions') && !unreadable) out.instructions = buildInstructionsPart(env);
+  if (parts.includes('persona')) out.persona = { full: buildContext(env), pointer: personaPointer(env) };
+  return out;
+}
+
+/**
+ * Join the entries under the cap. Over the cap, entries shrink from the last to the first: full text, then the
+ * unexpanded form (when there is one), then a short pointer. Text is never cut mid-rule.
+ */
+export function fit(entries, max = MAX_CHARS) {
+  const list = Object.values(entries).filter(Boolean).map((e) => ({ ...e, text: e.full }));
+  const total = () => list.map((e) => e.text).join('\n\n').length;
+  for (const level of ['mid', 'pointer']) {
+    for (let i = list.length - 1; i >= 0 && total() > max; i--) {
+      const e = list[i];
+      if (level === 'mid' && e.mid && e.text === e.full) e.text = e.mid;
+      else if (level === 'pointer' && e.text !== e.pointer) e.text = e.pointer;
+    }
+  }
+  return list.map((e) => e.text).filter(Boolean).join('\n\n');
+}
+
+export function handle(input, env = process.env, opts = {}) {
   if (isSubagent(input)) return null;
   const ev = str(input.hook_event_name);
   if (ev && ev !== 'SessionStart') return null;
-  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: buildContext(env) } };
+  const parts = PARTS.includes(opts.part) ? [opts.part] : PARTS;
+  const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
+  const text = fit(collect(parts, source, env));
+  if (!text) return null;
+  return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }
 
-if (isMain(import.meta.url)) await runHook('session-start', handle);
+function partArg(argv = process.argv) {
+  const i = argv.indexOf('--part');
+  return i >= 0 ? argv[i + 1] : undefined;
+}
+
+if (isMain(import.meta.url)) await runHook('session-start', (input, env) => handle(input, env, { part: partArg() }));

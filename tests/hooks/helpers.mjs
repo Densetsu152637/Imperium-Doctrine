@@ -25,7 +25,7 @@ export function rmTmp(dir) {
 /** Run scripts/hooks/<name>.mjs with stdin text or an object (JSON-encoded). */
 export function runHookScript(name, input, env = {}, opts = {}) {
   const stdin = typeof input === 'string' ? input : JSON.stringify(input);
-  const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, `${name}.mjs`)], {
+  const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, `${name}.mjs`), ...(opts.args ?? [])], {
     input: stdin,
     encoding: 'utf8',
     timeout: 20000,

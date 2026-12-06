@@ -53,11 +53,11 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 6);
+    assert.equal(cmds.length, 8);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
-      assert.equal(h.args.length, 1);
+      assert.ok(h.args.length === 1 || (h.args.length === 3 && h.args[1] === '--part'));
       assert.match(h.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/hooks\/[a-z-]+\.mjs$/);
       assert.ok(fs.existsSync(path.join(HOOKS_DIR, path.basename(h.args[0]))), h.args[0]);
     }
@@ -68,12 +68,13 @@ describe('plugin wiring', () => {
     assert.deepEqual(pick('PostToolUse'), [['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
     assert.deepEqual(pick('SessionStart'), [['startup|resume|clear|compact|fork', 'session-start.mjs']]);
+    assert.deepEqual(hooks.SessionStart[0].hooks.map((h) => h.args.slice(1).join(' ')), ['--part workflow', '--part instructions', '--part persona']);
   });
   test('manifests carry the decided names', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.1.0');
+    assert.equal(plugin.version, '0.2.0');
     assert.equal(plugin.license, 'MIT');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
