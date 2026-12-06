@@ -23,14 +23,14 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile and the owners your man
 ## Execution and return
 
 1. Carry out the profile's work. Keep resumable state in the assigned record before a long pause.
-2. When inputs, authority or progress are insufficient, apply skill `doctrine:recovery` (Stalls and recovery) and report to root.
+2. When inputs, authority or progress are insufficient, apply [stalls and recovery](../skills/recovery/stalls.md) and report to root.
 3. When you change files or run checks, validate under [shared validation rules](../guides/validation.md#shared-validation-rules). Read-only work names the artifact and revision checked and keeps unverified separate from passed.
 4. For owned repository changes, apply [commit before ending work](../guides/git-usage.md#commit-before-ending-work) and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version). Read-only work needs no commit.
 5. Return once with status `ready for review` (or `blocked`; only root records `accepted`), inline or in the assigned record: short prose for a human (artifact paths and revision; verdict per assigned goal with check, exit status and decisive evidence; loading checkpoint, later reads, gaps, limitations; next action and owner; writes stopped, outstanding processes), about 200 words of metadata. End every report with one fenced `json` block, as the last block, matching the [result schema](../templates/subagent-result.md#compact-schema) (`doctrine-result/1`); put reusable lessons (at most 5) in its `lessons` array. A plugin hook re-prompts at most twice when the block is missing or invalid (once at handback, once at stop if no handback was recorded). Open the template for the fields, and for expanded returns or a worktree handoff. Then stop writing until root resumes you.
 
 ## Leaf index
 
-Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass). Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, and the coordination, usage-accounting and learning-maintenance guides.
+Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass). Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, the profile catalogue, the coordination, usage-accounting and learning-maintenance guides, and every file of a `Role: root` skill except its `Role: shared` files (such as `skills/recovery/stalls.md` and `skills/review-gates/critic-rounds.md`).
 
 | Trigger | Load | Skip unless |
 | ------- | ---- | ----------- |
@@ -57,6 +57,6 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Local Actions rehearsal | skill `doctrine:github-actions` (local rehearsal) | Assigned |
 | Application containers or Compose services | skill `doctrine:containers` | |
 | Configuration or secrets | [environment configuration](../guides/environment-configuration.md) | |
-| Stalls, missing inputs or limits | skill `doctrine:recovery` (Stalls and recovery) | |
+| Stalls, missing inputs or limits | [stalls and recovery](../skills/recovery/stalls.md) | |
 | Host tool names | Only the sub-section of the running host's [host adapters](../guides/host-adapters.md#claude-code) section that the brief names (for Claude Code, per [CLAUDE.md](../CLAUDE.md)) | The brief names a host control |
 | Lessons | Only those root supplies | |

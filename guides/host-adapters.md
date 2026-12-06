@@ -20,7 +20,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
 | Dispatch a child | `Agent` with `subagent_type: "general-purpose"`; the brief and manifest carry role, profile, and owners; the brief begins with the [`Role: leaf; Profile: <name>` tag line](../templates/subagent-brief.md#compact-schema) so [the agents panel](https://github.com/Densetsu152637/The-Crew) can identify it. `general-purpose` is only the host carrier; the tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel. |
-| Fresh context | Any non-`fork` `subagent_type`. `fork` inherits the parent transcript; use it only when inheritance is justified under [dispatch](../workflows/root-dispatch.md#dispatch-and-acceptance). |
+| Fresh context | Any non-`fork` `subagent_type`. `fork` inherits the parent transcript; use it only when inheritance is justified under [dispatch](../skills/dispatch/SKILL.md#dispatch-and-acceptance). |
 | Reuse a worker | `SendMessage` to the agent ID returned at dispatch. |
 | Start ready assignments in parallel | Several `Agent` calls in one message; they notify on completion. Do not poll. |
 | Cancellation | `TaskStop`. |
@@ -35,7 +35,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
 | Model selection | `Agent` `model` parameter (`haiku`, `sonnet`, `opus`, `fable`). Always pass it: an omitted `model` falls back to the agent definition's model, else inherits root's, which is how leaves end up on root's tier. `fork` ignores it and always runs on root's model. |
-| Effort | `Agent` `effort` parameter; this workflow's [effort defaults](../workflows/root-dispatch.md#model-and-effort-selection) are the explicit instruction that permits setting it. |
+| Effort | `Agent` `effort` parameter; this workflow's [effort defaults](../skills/dispatch/model-and-effort.md#model-and-effort-selection) are the explicit instruction that permits setting it. |
 
 Tier mapping, unless the user supplies another: Economy `haiku`, Specialist `sonnet`, Frontier `opus`; map other aliases only from documented capability.
 
@@ -56,8 +56,8 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
-| Usage telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`) returns `plan.windows[]` with `label`, `percentUsed`, `resetsAt` and `resetsIn`; a window missing from the list counts as 0% used. `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. The CLI statusline JSON carries `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`) but reaches the model only if a statusline script writes it to a file. Not available: absolute budgets, burn rate (derive it from two readings) and per-leaf cost. Without any of these, the [agent pool](../workflows/root-dispatch.md#agent-pool) uses its no-telemetry cap. |
-| Usage gate | No host mod enforces a usage gate here; root applies the cap itself. If a host or hook denies an `Agent` spawn for usage, that denial means the usage gate is closed; see [agent pool](../workflows/root-dispatch.md#agent-pool). |
+| Usage telemetry | Desktop app `mcp__ccd_session_mgmt__get_usage` (deferred; load with ToolSearch `select:mcp__ccd_session_mgmt__get_usage`) returns `plan.windows[]` with `label`, `percentUsed`, `resetsAt` and `resetsIn`; a window missing from the list counts as 0% used. `status` "not_applicable" means API key, Bedrock, Vertex or gateway; "unavailable" means retry per its note. The CLI statusline JSON carries `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`) but reaches the model only if a statusline script writes it to a file. Not available: absolute budgets, burn rate (derive it from two readings) and per-leaf cost. Without any of these, the [agent pool](../skills/dispatch/pool.md) uses its no-telemetry cap. |
+| Usage gate | No host mod enforces a usage gate here; root applies the cap itself. If a host or hook denies an `Agent` spawn for usage, that denial means the usage gate is closed; see [agent pool](../skills/dispatch/pool.md). |
 
 ### Hardware lock and CI
 

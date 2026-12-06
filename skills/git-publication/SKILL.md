@@ -1,9 +1,11 @@
 ---
 name: git-publication
-description: "Pushes, pull requests and merges: starting-on-main authorization, root session-end push, PR and merge rules. Root only pushes."
+description: "Root only. Pushes, pull requests and merges: starting-on-main authorization, root session-end push, PR and merge rules."
 ---
 
 # Git publication
+
+Role: root. Load when: pushing, opening or merging pull requests, and the root session-end push. Leaves commit and report the SHA instead.
 
 Establish starting-branch evidence during local preflight; switching branches later grants no starting-main authority.
 

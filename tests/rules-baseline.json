@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "f7d58c0",
+  "source": "4f8b474",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -483,62 +483,6 @@
       "text": "Keep the public surface minimal; export only what callers need."
     },
     {
-      "file": "guides/subagent-coordination.md",
-      "text": "Root dispatch owns dispatch; use skill doctrine:recovery (Stalls and recovery) only for its triggers."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (doctrine:implementation-planning), decisions and dependencies; on updates send changes only."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Every handoff uses the result schema under the leaf's return duties: ready for review from the leaf, accepted recorded only by root after checking it."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Never include personality files."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Hosts load AGENTS.md, which routes every leaf to the leaf entrance; do not list either."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "The manifest names only the profile file and the sections the goal triggers from the leaf index (validation rules for leaves that change files or run checks, plus one domain or Git section)."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Name sections, not whole files; read-only leaves need no Git mutation rules."
-    },
-    {
-      "file": "guides/subagent-coordination.md",
-      "text": "Complete unchanged authoritative text in the recipient's context counts as loaded under shared loading rules; paths and the parent's claim do not."
-    },
-    {
-      "file": "guides/usage-accounting.md",
-      "text": "Never label goal usage as session usage."
-    },
-    {
-      "file": "guides/usage-accounting.md",
-      "text": "Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens."
-    },
-    {
-      "file": "guides/usage-accounting.md",
-      "text": "Only the root reports overall totals; children give local metrics only when requested."
-    },
-    {
-      "file": "guides/usage-accounting.md",
-      "text": "A binding weekly window is the all-models weekly window, or the per-model weekly window of root's own model; a per-model window of a model only leaves use just removes that model from dispatch (choose another tier under model and effort selection) (record the window's resetsAt in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):"
-    },
-    {
-      "file": "guides/usage-accounting.md",
-      "text": "Push only work whose review gates have passed, under doctrine:git-publication; keep the rest committed locally and list it as unreviewed in the handoff."
-    },
-    {
       "file": "guides/validation.md",
       "text": "Load skill doctrine:containers (Compose validation sequence) only for container/Compose work; it owns identity, readiness and the Compose check sequence."
     },
@@ -652,7 +596,7 @@
     },
     {
       "file": "profiles/AGENTS.critic.md",
-      "text": "When the brief requests an improvement pass (skill doctrine:review-gates, Improvement pass), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
+      "text": "When the brief requests an improvement pass (critic rounds, Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
     },
     {
       "file": "profiles/AGENTS.debugger.md",
@@ -877,6 +821,186 @@
     {
       "file": "skills/data-analysis/SKILL.md",
       "text": "Charts must expose labels, scales, and units; conclusions must trace to their calculations."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Leaves do not load this."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Root is the only coordinator."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Every subagent is a leaf that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Split independently ownable deliverables into separate leaves started in parallel; never hand a leaf the job of coordinating others."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name)."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions)."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Duplicate work only for a deliberate comparison."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "No file bodies or transcripts, only a short decisive excerpt."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "A wide goal also names its entry points, the interfaces it must keep or change, and the neighbouring code it must not touch."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Leave open only what the leaf is meant to decide, and say so."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Known facts: anything root has already established that the leaf needs or would otherwise look up: findings and conclusions, command results, environment facts (branch, SHA, tool paths, working commands, plan cap where relevant), the outcome of earlier leaves, and owner sections root has already confirmed apply or do not apply."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Guides: exact paths and section anchors of applicable workflow-repository owners (workflows, guides, profiles, templates, selected lessons), absolute or relative to a stated absolute workflow-repository root; the project is often another repository, so never a bare relative path."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Never include personality files."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Pass only the context handoff content, not transcripts."
+    },
+    {
+      "file": "skills/dispatch/budgets.md",
+      "text": "Configure documented host controls (concurrency, turn/tool limits, timeouts, cancellation); do not invent APIs."
+    },
+    {
+      "file": "skills/dispatch/budgets.md",
+      "text": "Accounting is needed only for numeric budgets or required metrics."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Root dispatch owns dispatch; use skill doctrine:recovery (Stalls and recovery) only for its triggers."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (doctrine:implementation-planning), decisions and dependencies; on updates send changes only."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Every handoff uses the result schema under the leaf's return duties: ready for review from the leaf, accepted recorded only by root after checking it."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Never include personality files."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Hosts load AGENTS.md, which routes every leaf to the leaf entrance; do not list either."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "The manifest names only the profile file and the sections the goal triggers from the leaf index (validation rules for leaves that change files or run checks, plus one domain or Git section)."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Name sections, not whole files; read-only leaves need no Git mutation rules."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Complete unchanged authoritative text in the recipient's context counts as loaded under shared loading rules; paths and the parent's claim do not."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "It constrains subagents only, not the root model, effort or budget; agent count follows the agent pool."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "A workflow may declare a different cap or a capability requirement (such as vision or audio input) in one line; it applies only to the assignments it names, never to unrelated subagents."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Pick from available models/roles using the user's tier mapping or the host adapter; never infer capability, modality, or ranking from a model's name."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist"
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Split mixed assignments so only the hard part uses the stronger tier."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "When effort controls are exposed, use low for routine edits/extraction, medium for ordinary implementation/debugging, deeper for difficult uncertain analysis; honor explicit settings and host controls, using only documented controls."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Inherit model/effort only when it is the suitable choice; else use a fresh-context dispatch, or report blocked."
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Never invent a hidden model's ID or claim unobserved settings; prompts do not configure runtime."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use h + 20 (at most 100) in the taper; never in R."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Only root's review-gate critic (doctrine:review-gates) is excluded."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "h < R: finish running nodes only"
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "At the cap, wait for a completion notification; do not poll."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "When a spawn is denied for usage, root tells the user once that the usage gate is closed, keeps the assignment queued, lets running leaves finish, and never works around the denial."
+    },
+    {
+      "file": "skills/dispatch/usage.md",
+      "text": "Never label goal usage as session usage."
+    },
+    {
+      "file": "skills/dispatch/usage.md",
+      "text": "Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens."
+    },
+    {
+      "file": "skills/dispatch/usage.md",
+      "text": "Only the root reports overall totals; children give local metrics only when requested."
+    },
+    {
+      "file": "skills/dispatch/usage.md",
+      "text": "A binding weekly window is the all-models weekly window, or the per-model weekly window of root's own model; a per-model window of a model only leaves use just removes that model from dispatch (choose another tier under model and effort selection) (record the window's resetsAt in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):"
+    },
+    {
+      "file": "skills/dispatch/usage.md",
+      "text": "Push only work whose review gates have passed, under doctrine:git-publication; keep the rest committed locally and list it as unreviewed in the handoff."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -1115,19 +1239,19 @@
       "text": "Compaction never resets or raises the preset or restrictions."
     },
     {
-      "file": "skills/recovery/SKILL.md",
+      "file": "skills/recovery/stalls.md",
       "text": "At a process or iteration limit, stop at the checkpoint and report; only root continues or redirects (budgets)."
     },
     {
-      "file": "skills/recovery/SKILL.md",
+      "file": "skills/recovery/stalls.md",
       "text": "Allow at most two recovery retries after a failed milestone unless the brief sets another number; rescoping or iteration allowances do not reset the count."
     },
     {
-      "file": "skills/recovery/SKILL.md",
+      "file": "skills/recovery/stalls.md",
       "text": "At the limit or on missing authority, root repairs scope/context/tools, then replaces the child with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability); ask the user only for what root cannot supply."
     },
     {
-      "file": "skills/recovery/SKILL.md",
+      "file": "skills/recovery/stalls.md",
       "text": "Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons."
     },
     {
@@ -1252,10 +1376,6 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3."
-    },
-    {
-      "file": "skills/review-gates/SKILL.md",
       "text": "Out-of-scope suggestions are never adopted; collect them for the user."
     },
     {
@@ -1273,6 +1393,10 @@
     {
       "file": "skills/review-gates/SKILL.md",
       "text": "Never for routine lookups, small edits, subtasks, or partial/unverified work."
+    },
+    {
+      "file": "skills/review-gates/critic-rounds.md",
+      "text": "It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3."
     },
     {
       "file": "skills/security-assessment/SKILL.md",
@@ -1541,130 +1665,6 @@
     {
       "file": "workflows/root-delegation.md",
       "text": "Only when delegating, give a brief inline routing checkpoint naming the child assignments, models and the session cap; it is not an approval gate."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Leaves do not load this."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Root is the only coordinator."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Every subagent is a leaf that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Split independently ownable deliverables into separate leaves started in parallel; never hand a leaf the job of coordinating others."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name)."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions)."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Duplicate work only for a deliberate comparison."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "It constrains subagents only, not the root model, effort or budget; agent count follows the agent pool."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "A workflow may declare a different cap or a capability requirement (such as vision or audio input) in one line; it applies only to the assignments it names, never to unrelated subagents."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Pick from available models/roles using the user's tier mapping or the host adapter; never infer capability, modality, or ranking from a model's name."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist"
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Split mixed assignments so only the hard part uses the stronger tier."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "When effort controls are exposed, use low for routine edits/extraction, medium for ordinary implementation/debugging, deeper for difficult uncertain analysis; honor explicit settings and host controls, using only documented controls."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Inherit model/effort only when it is the suitable choice; else use a fresh-context dispatch, or report blocked."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Never invent a hidden model's ID or claim unobserved settings; prompts do not configure runtime."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "No file bodies or transcripts, only a short decisive excerpt."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "A wide goal also names its entry points, the interfaces it must keep or change, and the neighbouring code it must not touch."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Leave open only what the leaf is meant to decide, and say so."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Known facts: anything root has already established that the leaf needs or would otherwise look up: findings and conclusions, command results, environment facts (branch, SHA, tool paths, working commands, plan cap where relevant), the outcome of earlier leaves, and owner sections root has already confirmed apply or do not apply."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Guides: exact paths and section anchors of applicable workflow-repository owners (workflows, guides, profiles, templates, selected lessons), absolute or relative to a stated absolute workflow-repository root; the project is often another repository, so never a bare relative path."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Never include personality files."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use h + 20 (at most 100) in the taper; never in R."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Only root's review-gate critic (doctrine:review-gates) is excluded."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "h < R: finish running nodes only"
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "At the cap, wait for a completion notification; do not poll."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "When a spawn is denied for usage, root tells the user once that the usage gate is closed, keeps the assignment queued, lets running leaves finish, and never works around the denial."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Configure documented host controls (concurrency, turn/tool limits, timeouts, cancellation); do not invent APIs."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Accounting is needed only for numeric budgets or required metrics."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why."
-    },
-    {
-      "file": "workflows/root-dispatch.md",
-      "text": "Pass only the context handoff content, not transcripts."
     }
   ]
 }
