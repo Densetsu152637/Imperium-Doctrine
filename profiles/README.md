@@ -2,7 +2,7 @@
 
 Role: root. Load when: choosing the profile for an assignment.
 
-Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf loads just its own profile file. Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
+Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf reads just its agent file `agents/<profile>.md` in the plugin root folder (`${CLAUDE_PLUGIN_ROOT}` in its links means that folder). Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
 
 | Assignment | Profile | Expected result |
 | ---------- | ------- | --------------- |

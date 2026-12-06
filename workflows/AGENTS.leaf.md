@@ -2,7 +2,7 @@
 
 Role: leaf. Load when: you are a dispatched agent; this is the entrance for every dispatched agent.
 
-With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profile>` agent, its system prompt; otherwise the profile file the brief names) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the [leaf index](#leaf-index). Skills load with the Skill tool on trigger. The host may list a skill by name only, so take a doctrine skill's trigger from the leaf index, not from the host listing; do not read the stub files at the old paths.
+With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profile>` agent, its system prompt; otherwise the agent file `agents/<profile>.md` in the plugin root folder, where `${CLAUDE_PLUGIN_ROOT}` in its links means that folder) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the [leaf index](#leaf-index). Skills load with the Skill tool on trigger. The host may list a skill by name only, so take a doctrine skill's trigger from the leaf index, not from the host listing; do not read the stub files at the old paths.
 
 ## Execution authority
 

@@ -324,7 +324,7 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Fallback when the agent type is unavailable (plugin disabled or older): subagent_type: \"general-purpose\" with the same tag line; general-purpose is only the host carrier, and the leaf reads its profile file."
+      "text": "Fallback when the agent type is unavailable (plugin disabled or older): subagent_type: \"general-purpose\" with the same tag line; general-purpose is only the host carrier, and the leaf reads its agent file agents/<profile>.md in the Doctrine plugin root folder, where ${CLAUDE_PLUGIN_ROOT} in that file's links means the plugin root folder."
     },
     {
       "file": "guides/host-adapters.md",
@@ -1580,7 +1580,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the profile file the brief names) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the agent file agents/<profile>.md in the plugin root folder, where ${CLAUDE_PLUGIN_ROOT} in its links means that folder) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
