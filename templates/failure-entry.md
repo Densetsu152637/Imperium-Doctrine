@@ -6,6 +6,7 @@ This file owns failure-entry fields. Use them under [catalog maintenance](../lea
 
 ```text
 ID; short title; status: candidate | verified | superseded
+Source: lesson candidate (task_id, agent_id, ts) or review finding, if any:
 Applies to: task type, relevant tools/environment/versions, matching symptoms:
 Does not apply to / invalidation conditions:
 Observed symptom and impact:
