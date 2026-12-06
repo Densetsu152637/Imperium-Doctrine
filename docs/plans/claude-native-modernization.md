@@ -1,43 +1,46 @@
 # Plan: Claude-native modernization
 
-Revision: 2026-12-06, base a1c588c (last updated)
+Revision: 2026-12-06, rev 2 after plan-gate round 1 (base a1c588c) (last updated)
 
-Goals (each verified at the join, N9):
-- G1 Enforcement hooks: the repo ships a Claude Code plugin (`.claude-plugin/plugin.json`, `hooks/hooks.json`, Node scripts, no dependencies) whose `PreToolUse` hooks deny force-push, history rewrite of pushed branches, `--no-verify`, and, inside subagents only, `git push` and `Agent` spawns. Verify: `node --test` over hook fixtures (deny cases exit 2 or return a deny decision; allow cases pass).
-- G2 Delegation: `workflows/root-delegation.md` no longer delegates everything; it states when root works directly (small or cohesive single-writer work) and when to delegate (independent parallel nodes, breadth research, clean-context review, protecting root context), with the critic gates kept. Verify: reading; no rule elsewhere still says "delegate all".
-- G3 Dynamic agent pool: `workflows/root-dispatch.md#agent-pool` has no plan-name table; the cap scales with live usage headroom, holds back enough headroom for running leaves to finish, and an explicit user cap still wins. Verify: reading; `grep -n "Max Nx\|Ultra" workflows/root-dispatch.md` empty.
-- G4 Skills: the procedures chosen in N1 are plugin skills (`skills/<name>/SKILL.md`, valid frontmatter, under 500 lines) and the root and leaf indexes point to them instead of the old files. Verify: N7 checker passes its SKILL.md rules; index links resolve.
-- G5 Claude only: Codex support is removed. Verify: `grep -rli codex --exclude-dir=personalities .` returns nothing outside this plan.
-- G6 Repo CI: `.github/workflows/docs.yml` runs `node scripts/check-docs.mjs` (relative links and anchors, `Role:` line format, per-file byte budget, SKILL.md frontmatter), which exits 0 locally; `evals/` holds at least 3 `claude plugin eval` cases, run locally, not in CI. Verify: the command exits 0; a seeded broken link makes it exit non-zero.
-- G7 Structured results: leaves end with a fenced JSON result block defined in `templates/subagent-result.md`; a `SubagentStop` hook blocks a leaf stop whose last message lacks a valid block. Verify: hook fixtures for valid, missing and malformed blocks.
-- G8 Lessons: the result block's `lessons` entries are appended by the hook to a user-local candidates file; `learning/README.md` describes triage into the catalog and use of Claude Code auto memory for per-user lessons. Verify: fixture test writes the candidate file; reading.
-- G9 Personality root-only: no file a leaf loads (`AGENTS.md`, `CLAUDE.md`, `workflows/AGENTS.leaf.md`, `~/.claude/CLAUDE.md`) carries personality text or the `Personality:` line; the selection is read from a user-local file and injected into the main session only by a `SessionStart` hook. Verify: grep; hook fixture; N1's evidence that SessionStart does not fire for subagents.
-- G10 Everything committed on `main`, reviewed, and pushed to `origin/main`.
+Goals (each verified at N8 on the integrated tree, live checks at N9):
+- G1 Enforcement hooks: the repo ships a Claude Code plugin (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, Node scripts, no dependencies). Its `PreToolUse` hooks deny force-push, `--no-verify`, and, inside workflow subagents only, `git push` and `Agent` spawns. Bash-pattern guards are best-effort and documented as such. Verify: `node --test tests/hooks` passes N1's fixture coverage matrix, with deny cases denying, allow cases passing, and root calls never denied by the leaf-only rules.
+- G2 Delegation: `workflows/root-delegation.md` states when root works directly (small or cohesive single-writer work) and when to delegate (independent parallel nodes, breadth research, clean-context review, protecting root context). The critic gates stay. Verify: `grep -rniE "delegate all|delegates substantive|even when small" workflows guides templates` returns nothing.
+- G3 Dynamic agent pool: `workflows/root-dispatch.md#agent-pool` has no plan-name table. The cap scales with live usage headroom from the telemetry N1(h) identifies, holds back headroom so running leaves can finish, and an explicit user cap still wins. A worked table of headroom against cap is included. Verify: `grep -nE "Max Nx|Ultra" workflows/root-dispatch.md` returns nothing; the worked table's rows match the stated formula.
+- G4 Skills: the procedures chosen in N1(e) are plugin skills (`skills/<name>/SKILL.md`, valid frontmatter, under 500 lines). The root and leaf indexes point to them. Verify: the N6 checker passes, including its SKILL.md rules.
+- G5 Claude only: Codex support is removed. Verify: `grep -rli codex --exclude-dir=.git --exclude-dir=personalities .` lists only this plan.
+- G6 Repo CI: `.github/workflows/docs.yml` runs `node scripts/check-docs.mjs`, which checks relative links and anchors, the `Role:` line format, per-file byte budgets and SKILL.md frontmatter. Verify: it exits 0 on the integrated tree, and its seeded broken-link fixture makes it exit non-zero.
+- G7 Structured results: leaves end with a fenced JSON result block matching the JSON Schema from N1(f). A `SubagentStop` hook scoped to workflow leaves blocks a stop that lacks a valid block. It honors `stop_hook_active`, caps blocks at N1's limit, then allows, and fails open on malformed input. Verify: fixtures for valid, missing, malformed, non-leaf, loop-guard and bad-input cases; the template example validates against the schema (cross-check at N8).
+- G8 Lessons: the hook appends the result's `lessons` entries to the user-local candidate file from N1(f). `learning/README.md` describes triage into the catalog and Claude Code auto memory for per-user lessons. Verify: a fixture writes the candidate file; `learning/README.md` names the path and the triage step.
+- G9 Personality root-only: no file a leaf loads (`AGENTS.md`, `CLAUDE.md`, `workflows/AGENTS.leaf.md`, `~/.claude/CLAUDE.md`) carries personality text or the `Personality:` line. A main-session-only `SessionStart` design from N1(b) injects the selection, read from a user-local file. Verify: grep, hook fixtures, and a live check at N9 (main session gets the personality, a spawned leaf does not).
+- G10 Everything is committed on `main`, reviewed, pushed to `origin/main`, and live-verified after the user installs the plugin.
 
 Scope / non-goals:
-- In scope: this repository, plus moving the `Personality:` line out of `~/.claude/CLAUDE.md` (user-requested outcome, reported at close).
-- Not in scope: fixed per-profile agent definitions. The user rejected them: root keeps choosing role, model and effort per dispatch. Profiles stay prose.
-- Not in scope: changing the Hit The Ground Running, Hardware Lock or The Crew mods; installing the plugin into the user's settings (root asks the user at close).
+- In scope: this repository. Also in scope: moving the `Personality:` line out of `~/.claude/CLAUDE.md` after the plugin is installed (N9). The user requested that outcome, and it is reported at close.
+- Not in scope: fixed per-profile agent definitions. The user rejected them; root keeps choosing role, model and effort per dispatch, and profiles stay prose.
+- Not in scope: hook enforcement beyond G1's git guards and the leaf push/spawn rules. Process cleanup stays prose, and hardware locking is already the Hardware Lock mod.
+- Not in scope: changing the Hit The Ground Running, Hardware Lock or The Crew mods. Installing the plugin is the user's action at N9.
 
-Assumptions: Claude Code 2.1.309 on Windows, Node 24 and Python 3.13 available, Git Bash present; plugins are installed from GitHub marketplaces, like the user's other mods.
+Assumptions: Claude Code 2.1.309 on Windows; Node 24 and Python 3.13 available; Git Bash present. Plugins are installed from GitHub marketplaces, like the user's other mods.
 
-Relevant paths: `AGENTS.md`, `CLAUDE.md`, `README.md`, `workflows/`, `guides/`, `templates/`, `learning/`, `personalities/`, `local-paths/` (gitignored, per-user).
+Relevant paths: `AGENTS.md`, `CLAUDE.md`, `README.md`, `workflows/`, `guides/`, `templates/`, `learning/`, `personalities/`. `local-paths/` is gitignored and per-user; it is never committed.
 
-Related docs: R1/R2 audit (session report, 2026-12-06): Claude Code docs on sub-agents, hooks, skills, memory, best practices, plugin evals. Where this plan and an existing owner disagree, this plan wins until the owner is updated by its node.
+Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code docs on sub-agents, hooks, skills, memory, best practices and plugin evals. Where this plan and an existing owner disagree, this plan wins until that owner is updated by its node.
 
 ## Node table
 
 | ID | Status | Depends on | Owner | Paths |
 | -- | ------ | ---------- | ----- | ----- |
-| N1 | pending | none | leaf (architect, read-only) | none; returns a decision record |
-| N2 | pending | none | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `guides/host-adapters.md` (Telemetry and usage only), `local-paths/` docs references |
+| N1 | in progress | none | leaf (architect, read-only) | none; returns a decision record |
+| N2 | pending | N1 | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `workflows/root-planning.md`, `workflows/root-review.md`, `workflows/AGENTS.root.md` (intake and dispatch rows only), `guides/subagent-coordination.md`, `guides/host-adapters.md` (Telemetry and usage only) |
 | N3 | pending | N1 | leaf | `.claude-plugin/`, `hooks/`, `scripts/hooks/`, `tests/hooks/` |
 | N4 | pending | N1 | leaf | `templates/subagent-result*.md`, `workflows/AGENTS.leaf.md` (execution and return only), `learning/README.md`, `templates/failure-entry.md` |
 | N5 | pending | N2 | leaf | Codex text in `guides/host-adapters.md`, `README.md`, `workflows/AGENTS.root.md`, `AGENTS.md`, `CLAUDE.md`; personality text in `AGENTS.md`, `CLAUDE.md`, `personalities/README.md` |
-| N6 | pending | N1 | leaf | `scripts/check-docs.mjs`, `.github/workflows/docs.yml`, `evals/` |
-| N7 | pending | N1, N3, N4, N5 | leaf | `skills/`, the procedure files N1 selects, `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (indexes) |
-| N8 | pending | N3, N4, N5, N6, N7 | root | join: integration, full checker and hook tests, `~/.claude/CLAUDE.md` personality line |
-| N9 | pending | N8 | root | implementation gate critic, push |
+| N6 | pending | N1 | leaf | `scripts/check-docs.mjs`, `tests/check-docs/`, `.github/workflows/docs.yml` |
+| N7 | pending | N1, N2, N3, N4, N5, N6 | leaves | coarse node: refined after N1 into N7a..N7n, one per skill group, with disjoint paths taken from N1(e) |
+| N7z | pending | N7 | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
+| N10 | pending | N3, N7z | leaf | `evals/` |
+| N8 | pending | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
+| N9 | pending | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
 
 Status: `pending | in progress | done | blocked` (blocked with reason).
 
@@ -45,98 +48,139 @@ Status: `pending | in progress | done | blocked` (blocked with reason).
 
 ```mermaid
 graph TD
+  N1 --> N2
   N1 --> N3
   N1 --> N4
   N1 --> N6
-  N1 --> N7
   N2 --> N5
+  N1 --> N7
+  N2 --> N7
   N3 --> N7
   N4 --> N7
   N5 --> N7
+  N6 --> N7
+  N7 --> N7z
+  N3 --> N10
+  N7z --> N10
   N3 --> N8
   N4 --> N8
   N5 --> N8
   N6 --> N8
-  N7 --> N8
+  N7z --> N8
+  N10 --> N8
   N8 --> N9
 ```
 
-Ready set: N1, N2.
-Critical path: N1 → N3 → N7 → N8 → N9 (and N2 → N5 → N7).
+Snapshot: the ready set is empty while N1 is in progress. When N1 is done, N2, N3, N4 and N6 become ready.
+
+Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
 
 ## Node N1: Host verification and design record
-- Objective: verify against current Claude Code docs (code.claude.com) and the local install (2.1.309), then decide and return:
-  - (a) Hook input fields that tell a subagent call from the main session (`agent_id`, `agent_type` or similar) for `PreToolUse` and `SubagentStop`. Also how a hook denies (exit code 2 vs JSON `permissionDecision`) and whether `SubagentStop` can block with feedback.
-  - (b) Whether `SessionStart` fires for subagents, and how a plugin hook injects context.
-  - (c) Plugin layout for hooks plus skills, and how a single repo acts as its own marketplace (`.claude-plugin/marketplace.json`); `${CLAUDE_PLUGIN_ROOT}` usage; Windows command form.
-  - (d) Whether plugin skills are available to subagents via the Skill tool, and whether skills must keep host-neutral frontmatter.
-  - (e) Which procedures become skills (candidates: worktrees, publication, review gates, planning, recovery, the domain workflows such as research, debugging, security, browser, vision, audio, video, architecture, data analysis, plus shared hardware tests) and which stay always-loaded entrance or index text. Give the target skill names and descriptions.
-  - (f) The JSON result-block schema (fields at least `task_id`, `status`, `verdicts[{goal, pass, evidence}]`, `commits`, `paths`, `next_action`, `lessons[]`) and the user-local paths for lesson candidates and the personality selection (under `local-paths/` or the plugin data dir).
-  - (g) `claude plugin eval` case format.
+- Objective: verify against the current Claude Code docs and the local install (2.1.309), then decide and return:
+  - (a) Subagent markers in hook input for `PreToolUse` and `SubagentStop`, and the deny mechanism. Fallback if no marker is reliable.
+  - (b) Whether `SessionStart` fires for subagents, and how a plugin hook injects context. Main-session-only fallback.
+  - (c) The plugin and marketplace layout, `${CLAUDE_PLUGIN_ROOT}`, and the Windows command form.
+  - (d) Whether plugin skills are available to subagents.
+  - (e) The skill groups. Each group gets the explicit disjoint files or sections it moves, a name and description, and the anchor or link updates it needs. Root-delegation and root-dispatch content is excluded.
+  - (f) The result JSON Schema document and one valid example. The lesson-candidate and personality-selection paths. The SubagentStop gate scope, its loop guard and its block cap.
+  - (g) The eval case format, and what an eval case needs from hooks and skills.
+  - (h) The usage telemetry root can read, meaning headroom per window and time to reset, with its gaps.
+  - The fixture coverage matrix for the git guards.
 - Edge notes: none.
-- Acceptance checks: each of (a)–(g) has a decision with a source URL or a local command result; unverifiable items are marked with a fallback.
+- Acceptance checks: each of (a) to (h) has a decision with a source URL or local command output. Unverifiable items carry a fallback.
 - Outcome:
-- Handoff notes:
+- Handoff notes: plan-gate round 1 added (h), the fallbacks, the schema document, the gate scope and the disjoint skill groups.
 
 ## Node N2: Delegation policy and dynamic agent pool
-- Objective: rewrite the delegation default (G2) and the agent-pool cap (G3). Pool rules:
-  - The cap comes from live usage telemetry: the binding window's remaining headroom and time to reset.
-  - It runs at full speed while headroom is plentiful and tapers as headroom shrinks.
-  - New spawns hold back a reserve sized so every running leaf can finish its assignment.
-  - With no telemetry, use a small default.
-  - An explicit user cap wins.
-  - The usage-gate mod still enforces the floor.
-  - Remove the plan-name table and plan-specific host facts.
-- Edge notes: none.
-- Acceptance checks: G2 and G3 verifications; links resolve.
+- Objective: rewrite the delegation default (G2) across every file that states it, and the agent-pool cap (G3).
+  - Pool rules:
+    - The cap comes from N1(h) telemetry: headroom and time to reset in the binding window.
+    - The pool runs at full speed while headroom is plentiful and tapers as headroom shrinks.
+    - New spawns hold back a reserve sized so running leaves can finish their assignments.
+    - Without telemetry, the cap is a small default.
+    - An explicit user cap wins. The usage-gate mod still enforces the floor.
+  - Include a worked table of headroom against cap.
+  - Remove the plan-name table and the plan-specific host facts.
+- Edge notes: consumes N1(h).
+- Acceptance checks: the G2 grep and G3 verification; links resolve.
 - Outcome:
-- Handoff notes: keep the `##` anchors `#agent-pool`, `#budgets-and-scheduling`, `#delegation-default`.
+- Handoff notes: keep the `##` anchors `#agent-pool`, `#budgets-and-scheduling`, `#delegation-default` and `#implementation-planning`.
 
 ## Node N3: Plugin and enforcement hooks
-- Objective: create the plugin and marketplace manifests and the hooks for G1, G7 (SubagentStop result check), G8 (lesson capture) and G9 (SessionStart personality injection, main session only), each with `node --test` fixtures.
-- Edge notes: consumes N1 (a)–(c), (f).
-- Acceptance checks: G1, G7, G8 and G9 hook fixtures pass; the plugin validates (`claude plugin validate` if available, else the documented schema).
+- Objective: build the plugin and marketplace manifests, plus these hooks, each with `node --test` fixtures:
+  - G1: the git guards and the leaf push and spawn denial.
+  - G7: the SubagentStop result gate.
+  - G8: lesson capture.
+  - G9: main-session personality injection.
+- Edge notes: consumes N1 (a)–(c) and (f). It implements against N1's schema document; the template cross-check happens at N8.
+- Acceptance checks:
+  - The G1, G7, G8 and G9 fixtures pass, including N1's matrix.
+  - The plugin validates with `claude plugin validate` if that exists, else against the documented schema.
 - Outcome:
 - Handoff notes:
 
 ## Node N4: Structured result template and lesson flow
-- Objective: define the JSON result block in the result templates and the leaf return duties, and rewrite `learning/README.md` for candidate capture, triage and auto memory.
-- Edge notes: consumes N1 (f); must match the schema N3's hook validates.
-- Acceptance checks: G7 and G8 text checks; the example block in the template parses as JSON and passes N3's validator.
+- Objective: define the JSON result block in the result templates and the leaf return duties, and rewrite `learning/README.md` to cover candidate capture, triage and auto memory.
+- Edge notes: consumes N1(f) only; it does not wait for N3.
+- Acceptance checks:
+  - The template example validates against N1's JSON Schema (checked with a throwaway Node snippet; nothing is committed).
+  - The G8 text check passes.
 - Outcome:
 - Handoff notes:
 
 ## Node N5: Claude-only and personality cleanup
-- Objective: remove Codex support (G5) and remove personality text from leaf-loaded files (G9), pointing root to the hook-injected selection and `personalities/README.md`.
-- Edge notes: after N2, because both touch `guides/host-adapters.md`.
-- Acceptance checks: G5 grep; G9 grep over repo files.
+- Objective: remove Codex support (G5) and the personality text from leaf-loaded repo files (G9). Point root to the hook-injected selection and `personalities/README.md`.
+- Edge notes: runs after N2, because both touch `guides/host-adapters.md` and `workflows/AGENTS.root.md`.
+- Acceptance checks: the G5 grep passes, and the G9 grep over repo files passes.
+- Outcome:
+- Handoff notes: until N9, the `Personality:` line in `~/.claude/CLAUDE.md` stays where it is, so the personality keeps working before the plugin is installed.
+
+## Node N6: Docs checker and CI
+- Objective: build the docs checker and the CI workflow (G6), including the seeded broken-link fixture. The checker accepts SKILL.md files and the plugin layout from N1.
+- Edge notes: consumes N1 (c) and (e).
+- Acceptance checks: G6 passes; the checker runs green on the current tree or lists the pre-existing failures for root.
 - Outcome:
 - Handoff notes:
 
-## Node N6: Repo CI and evals
-- Objective: build the docs checker, the CI workflow and the eval cases (G6). The checker must accept SKILL.md files and the plugin layout from N1.
-- Edge notes: consumes N1 (c), (e), (g).
-- Acceptance checks: G6; it runs green on the current tree, or lists pre-existing failures for root.
+## Node N7: Skills conversion (coarse)
+- Objective: after N1, root refines this node into sub-nodes N7a..N7n, one per N1(e) skill group, each with disjoint owned paths. Each sub-node moves its procedures into `skills/<name>/SKILL.md`, leaves a pointer or deletes the old file, and updates links. Sub-nodes do not edit the index tables, root-delegation or root-dispatch.
+- Edge notes:
+  - Consumes N1 (d) and (e), and the plugin manifest from N3.
+  - Consumes the result-duty text from N4 and the post-Codex, post-delegation text from N2 and N5.
+  - Consumes the checker from N6.
+- Acceptance checks: G4 holds for each group, and the N6 checker exits 0 after each sub-node.
 - Outcome:
 - Handoff notes:
 
-## Node N7: Skills conversion
-- Objective: move the procedures N1 selected into `skills/<name>/SKILL.md`, delete or stub the old files, and rewrite the owner and leaf indexes to point at skills (G4).
-- Edge notes: consumes N1 (d), (e); the plugin manifest from N3; result-duty text from N4; post-Codex text from N5.
-- Acceptance checks: G4; the N6 checker exits 0.
+## Node N7z: Index rewrite
+- Objective: rewrite the owner and leaf index tables to point at the skills, keeping the `#owner-index` and `#leaf-index` anchors.
+- Edge notes: consumes every N7 sub-node.
+- Acceptance checks: the N6 checker exits 0, and every index row resolves.
+- Outcome:
+- Handoff notes:
+
+## Node N10: Plugin evals
+- Objective: write at least 3 `claude plugin eval` cases. Candidates: a leaf push is denied; a leaf without a result block is re-prompted; a review-gate skill loads on close-out.
+- Edge notes: consumes the hooks from N3 and the skills and indexes from N7z.
+- Acceptance checks: the cases are well formed per N1(g).
 - Outcome:
 - Handoff notes:
 
 ## Node N8: Join
-- Objective: root integrates all branches, runs the checker and hook tests, and moves the `Personality:` line from `~/.claude/CLAUDE.md` to the user-local selection file.
+- Objective: root integrates all branches, then runs the checker, the hook tests, the template-schema cross-check, and the evals once locally.
 - Edge notes: consumes all node outputs.
-- Acceptance checks: G1–G9 verifications on the integrated tree.
+- Acceptance checks: the G1 to G9 verifications on the integrated tree, and an eval run result.
 - Outcome:
 - Handoff notes:
 
-## Node N9: Review and publish
-- Objective: run the implementation-gate critic, triage its findings, push `main`, and ask the user to install the plugin.
+## Node N9: Review, publish, install, live checks
+- Objective:
+  - Run the implementation-gate critic and triage its findings.
+  - Push `main`.
+  - Ask the user to install the plugin from its marketplace.
+  - After install, move the `Personality:` line from `~/.claude/CLAUDE.md` to the user-local selection file.
+  - Live-check G1, G7 and G9: a leaf's push and spawn are denied; a leaf without a result block is re-prompted; the main session has the personality and the leaf does not.
 - Edge notes: consumes the integrated revision from N8.
-- Acceptance checks: G10; critic converged.
+- Acceptance checks: G10 holds and the critic has converged.
 - Outcome:
 - Handoff notes:
