@@ -16,9 +16,9 @@ const HELP = `usage: node scripts/usage-report.mjs <session.jsonl> [options]
 Reports turns, context, cache read/write, output and weighted units for a root session
 transcript and every subagents/agent-*.jsonl beside it, deduplicated by message id.
 
-  --before <ISO>      cutoff: root records at or after it are ignored; subagents whose first
-                      record is at or after it are excluded (a subagent that started earlier
-                      is counted whole)
+  --before <ISO>      frozen cutoff: root main-chain records at or after it are ignored; a
+                      subagent transcript counts, whole, only if its first record is before it
+                      (records it wrote after the cutoff count too)
   --subagents <dir>   subagent folder (default <session>/subagents next to the transcript)
   --json              print the full report as JSON
   --agents            also list every agent in the text report
@@ -32,7 +32,9 @@ export function readRecords(path, stats) {
   const out = [];
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
-    try { out.push(JSON.parse(line)); } catch { stats.unknown.unparsable++; }
+    let r;
+    try { r = JSON.parse(line); } catch { stats.unknown.unparsable++; continue; }
+    if (r && typeof r === 'object' && !Array.isArray(r)) out.push(r); else stats.unknown.notRecord++;
   }
   return out;
 }
@@ -49,7 +51,14 @@ export function attachmentSize(a) {
 }
 
 const units = (u) => u.input * WEIGHTS.input + u.cacheRead * WEIGHTS.cacheRead + u.cacheWrite * WEIGHTS.cacheWrite + u.output * WEIGHTS.output;
-const before = (r, cutoff) => !cutoff || !r.timestamp || r.timestamp < cutoff;
+const before = (r, cutoff) => !cutoff || typeof r.timestamp !== 'string' || r.timestamp < cutoff;
+/** A usage count; anything but a finite non-negative number counts as an unknown shape. */
+function count(x, stats) {
+  if (x == null) return 0;
+  if (typeof x === 'number' && Number.isFinite(x) && x >= 0) return x;
+  stats.unknown.badUsageField++;
+  return 0;
+}
 
 /** Analyse one transcript's records. `mainChain` drops sidechain records (root). */
 export function analyse(records, { cutoff, mainChain = false, stats }) {
@@ -63,7 +72,7 @@ export function analyse(records, { cutoff, mainChain = false, stats }) {
   let seenAssistant = false;
   for (const r of records) {
     if (mainChain && r.isSidechain) continue;
-    if (r.timestamp && !a.firstTimestamp) a.firstTimestamp = r.timestamp;
+    if (typeof r.timestamp === 'string' && !a.firstTimestamp) a.firstTimestamp = r.timestamp;
     if (!before(r, cutoff)) continue;
     if (r.type === 'system' && r.subtype === 'compact_boundary') a.compactions++;
     if (r.type === 'attachment' && !seenAssistant) {
@@ -84,11 +93,11 @@ export function analyse(records, { cutoff, mainChain = false, stats }) {
     seenAssistant = true;
     const m = r.message;
     const u = m?.usage;
-    if (!m || !u) { stats.unknown.assistantWithoutUsage++; continue; }
+    if (!m || !u || typeof u !== 'object') { stats.unknown.assistantWithoutUsage++; continue; }
     const id = m.id || r.uuid;
     if (!m.id) stats.unknown.assistantWithoutId++;
     // Streamed blocks of one message repeat its usage; the last record carries the final count.
-    turns.set(id, { model: m.model || 'unknown', input: u.input_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0, output: u.output_tokens || 0 });
+    turns.set(id, { model: m.model || 'unknown', input: count(u.input_tokens, stats), cacheRead: count(u.cache_read_input_tokens, stats), cacheWrite: count(u.cache_creation_input_tokens, stats), output: count(u.output_tokens, stats) });
     for (const b of Array.isArray(m.content) ? m.content : []) {
       if (b?.type !== 'tool_use') continue;
       toolNames.set(b.id, b.name);
@@ -144,12 +153,13 @@ export function gateOf(taskId) {
 
 // ---- Report ---------------------------------------------------------------
 export function report(sessionPath, { cutoff = null, subagentsDir = null } = {}) {
-  const stats = { unknown: { unparsable: 0, assistantWithoutUsage: 0, assistantWithoutId: 0 } };
+  const stats = { unknown: { unparsable: 0, notRecord: 0, badUsageField: 0, assistantWithoutUsage: 0, assistantWithoutId: 0 } };
   const root = analyse(readRecords(sessionPath, stats), { cutoff, mainChain: true, stats });
   const dir = subagentsDir || join(dirname(sessionPath), basename(sessionPath, '.jsonl'), 'subagents');
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^agent-.*\.jsonl$/.test(f)).sort() : [];
   const agents = [];
   for (const f of files) {
+    // The cutoff selects subagent transcripts by their first record and counts each one whole.
     const a = analyse(readRecords(join(dir, f), stats), { cutoff: null, stats });
     if (cutoff && !(a.firstTimestamp && a.firstTimestamp < cutoff)) continue;
     a.file = f;
@@ -219,7 +229,7 @@ export function formatText(r, { listAgents = false } = {}) {
     o.push('', 'Agents (file, profile, task, turns, first/final context, units, hand-back chars):');
     for (const a of r.agents) o.push(`  ${a.file} ${a.profile ?? '-'} ${a.taskId ?? '-'} ${a.turns} ${n(a.firstContext)}/${n(a.finalContext)} ${M(a.units)} ${a.handback ?? '-'}`);
   }
-  o.push('', `Unknown shapes: ${r.unknownShapes.total} (unparsable ${r.unknownShapes.unparsable}, assistant without usage ${r.unknownShapes.assistantWithoutUsage}, without id ${r.unknownShapes.assistantWithoutId})`);
+  o.push('', `Unknown shapes: ${r.unknownShapes.total} (unparsable ${r.unknownShapes.unparsable}, not a record ${r.unknownShapes.notRecord}, bad usage field ${r.unknownShapes.badUsageField}, assistant without usage ${r.unknownShapes.assistantWithoutUsage}, without id ${r.unknownShapes.assistantWithoutId})`);
   return o.join('\n');
 }
 
@@ -229,8 +239,11 @@ function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-h' || a === '--help') { console.log(HELP); return 0; }
-    else if (a === '--before') opts.cutoff = argv[++i];
-    else if (a === '--subagents') opts.subagentsDir = argv[++i];
+    else if (a === '--before' || a === '--subagents') {
+      const v = argv[++i];
+      if (v == null || v.startsWith('-')) { console.error(`${a} needs a value\n\n${HELP}`); return 2; }
+      if (a === '--before') opts.cutoff = v; else opts.subagentsDir = v;
+    }
     else if (a === '--json') opts.json = true;
     else if (a === '--agents') opts.agents = true;
     else if (!session && !a.startsWith('-')) session = a;

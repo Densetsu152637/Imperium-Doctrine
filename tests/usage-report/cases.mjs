@@ -22,8 +22,8 @@ test('cutoff keeps root records and subagents that start before it', () => {
   assert.equal(r.root.maxContext, 2000);
   assert.equal(r.root.toolResultChars.Bash, 5);
   assert.equal(r.subagents.agents, 1);
-  assert.equal(r.subagents.units, 663.5);
-  assert.equal(r.total.units, 1298.5);
+  assert.equal(r.subagents.units, 1698.5);
+  assert.equal(r.total.units, 2333.5);
 });
 
 test('subagent first turn, tags, entrance opens and hand-back', () => {
@@ -33,10 +33,29 @@ test('subagent first turn, tags, entrance opens and hand-back', () => {
   assert.equal(a.taskId, 'N1/gate-impl-r1');
   assert.deepEqual(a.firstTurn, { skillListing: 50, deferredTools: 6, instructions: 8 });
   assert.equal(a.firstContext, 601);
-  assert.equal(a.finalContext, 650);
+  assert.equal(a.finalContext, 10000);
   assert.equal(a.entranceOpens, 1);
   assert.equal(a.handback, 5);
   assert.equal(a.model, 'model-b');
+  assert.equal(a.turns, 3, 'a subagent that started before the cutoff counts whole');
+});
+
+test('the cutoff selects subagents by first record and counts them whole', () => {
+  const r = json(session, '--before', '2026-01-01T00:30:00Z');
+  const [a] = r.agents;
+  assert.equal(a.turns, 3);
+  assert.equal(a.cacheRead, 11000, 'includes the record written after the cutoff');
+  assert.equal(a.finalContext, 10000);
+  assert.ok(!r.agents.some((x) => x.file === 'agent-a2.jsonl'), 'a subagent starting after the cutoff is excluded');
+});
+
+test('null and non-object lines and non-numeric usage count as unknown shapes', () => {
+  const r = json(join(here, 'fixtures', 'odd.jsonl'));
+  assert.equal(r.unknownShapes.notRecord, 3);
+  assert.equal(r.unknownShapes.badUsageField, 1);
+  assert.equal(r.root.turns, 1);
+  assert.equal(r.root.input, 0);
+  assert.equal(r.root.units, 20);
 });
 
 test('without a cutoff every record and agent counts; gates roll up', () => {
@@ -59,6 +78,11 @@ test('text report and argument errors', () => {
   assert.equal(run(session, '--before', 'yesterday').status, 2);
   assert.equal(run(join(here, 'missing.jsonl')).status, 2);
   assert.equal(run().status, 2);
+  for (const args of [[session, '--before'], [session, '--before', '--json'], [session, '--subagents']]) {
+    const r = run(...args);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /needs a value[\s\S]*usage:/);
+  }
 });
 
 test('helpers', () => {
