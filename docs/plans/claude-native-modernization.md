@@ -43,7 +43,7 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | N7z | done | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
 | N10 | done | N3, N7z | leaf | `evals/` |
 | N8 | done | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
-| N11 | in progress | N8 | leaf | `scripts/hooks/session-start.mjs`, `scripts/hooks/lib/`, `tests/hooks/session-start*.test.mjs`, `.claude-plugin/plugin.json` (version, userConfig), `hooks/hooks.json`, `hooks/README.md`, `guides/host-adapters.md` (Loading) |
+| N11 | done | N8 | leaf | `scripts/hooks/session-start.mjs`, `scripts/hooks/lib/`, `tests/hooks/session-start*.test.mjs`, `.claude-plugin/plugin.json` (version, userConfig), `hooks/hooks.json`, `hooks/README.md`, `guides/host-adapters.md` (Loading) |
 | N9 | in progress | N8, N11 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
 
 Status: `pending | in progress | done | blocked` (blocked with reason).
