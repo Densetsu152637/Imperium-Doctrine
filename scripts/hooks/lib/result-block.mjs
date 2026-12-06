@@ -1,0 +1,238 @@
+// Result block extraction/validation, workflow-leaf detection, gate state and lesson capture.
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  RESULT_SCHEMA_ID, appendJsonl, candidatesPath, dataDir, readJsonFile, resultSchemaPath, safeSegment, str,
+} from './hook-io.mjs';
+import { validate } from './json-schema.mjs';
+
+/** Find the fenced ```json blocks in text. Returns [{ text, line }] in document order. */
+export function fencedJsonBlocks(text) {
+  const lines = String(text ?? '').split(/\r?\n/);
+  const blocks = [];
+  let open = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!open) {
+      const m = /^\s*(`{3,})\s*json\s*$/i.exec(line);
+      if (m) open = { fence: m[1].length, start: i + 1, body: [] };
+    } else {
+      const m = /^\s*(`{3,})\s*$/.exec(line);
+      if (m && m[1].length >= open.fence) {
+        blocks.push({ text: open.body.join('\n'), line: open.start });
+        open = null;
+      } else {
+        open.body.push(line);
+      }
+    }
+  }
+  return blocks;
+}
+
+export function loadSchema(env = process.env) {
+  const schema = readJsonFile(resultSchemaPath(env));
+  return schema && typeof schema === 'object' ? schema : null;
+}
+
+export function schemaId(schema) {
+  const c = schema?.properties?.schema?.const;
+  return typeof c === 'string' && c ? c : RESULT_SCHEMA_ID;
+}
+
+/**
+ * Locate the result block: the last fenced json block whose object has "schema" equal to the id.
+ * Returns { found: true, value, line } | { found: false, malformed: string|null }.
+ */
+export function extractResult(text, id = RESULT_SCHEMA_ID) {
+  const blocks = fencedJsonBlocks(text);
+  let malformed = null;
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    let v;
+    try {
+      v = JSON.parse(b.text);
+    } catch (e) {
+      if (malformed === null && b.text.includes(id)) malformed = `the fenced json block at line ${b.line} that mentions "${id}" is not valid JSON (${String(e.message).slice(0, 100)})`;
+      continue;
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v) && v.schema === id) return { found: true, value: v, line: b.line };
+  }
+  return { found: false, malformed };
+}
+
+/** Validate message text. Returns { ok, errors, value?, schemaLoaded }. */
+export function validateResultText(text, env = process.env) {
+  const schema = loadSchema(env);
+  const id = schemaId(schema);
+  const r = extractResult(text, id);
+  if (!r.found) {
+    return {
+      ok: false,
+      schemaLoaded: !!schema,
+      errors: [r.malformed || `no fenced json block with "schema": "${id}" found (the block must be the last fenced json block of the message)`],
+    };
+  }
+  if (!schema) return { ok: true, value: r.value, errors: [], schemaLoaded: false };
+  const v = validate(schema, r.value);
+  return { ok: v.valid, value: r.value, errors: v.errors.slice(0, 12), schemaLoaded: true };
+}
+
+export function gateReason(errors, id = RESULT_SCHEMA_ID) {
+  return (
+    `Your final report must end with a fenced json result block ("schema": "${id}") that matches the result template. ` +
+    `Problems: ${errors.join('; ')}. ` +
+    `Resend your report with a valid block as the last fenced json block (fields: schema, task_id, status, verdicts, commits, paths, next_action, lessons).`
+  );
+}
+
+/* ---------- workflow leaf detection ---------- */
+
+function textOf(record) {
+  const c = record?.message?.content ?? record?.content ?? record?.text;
+  if (typeof c === 'string') return [c];
+  if (Array.isArray(c)) return c.map((b) => (typeof b === 'string' ? b : str(b?.text))).filter(Boolean);
+  return [];
+}
+
+function startsAsLeaf(s) {
+  const stripped = s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trimStart();
+  return /^Role:\s*leaf\s*;/.test(stripped);
+}
+
+function readHead(file, bytes = 262144) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    const n = fs.readSync(fd, buf, 0, bytes, 0);
+    return buf.subarray(0, n).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function subagentTranscriptCandidates(input) {
+  const out = [];
+  if (str(input.agent_transcript_path)) out.push(input.agent_transcript_path);
+  if (str(input.transcript_path) && str(input.session_id) && str(input.agent_id)) {
+    out.push(path.join(path.dirname(input.transcript_path), input.session_id, 'subagents', `agent-${input.agent_id}.jsonl`));
+  }
+  return out;
+}
+
+/** True when the subagent's first prompt starts with "Role: leaf;" (a workflow leaf). False when unknown. */
+export function isWorkflowLeaf(input) {
+  for (const file of subagentTranscriptCandidates(input)) {
+    try {
+      const head = readHead(file);
+      const lines = head.split(/\r?\n/).filter((l) => l.trim());
+      for (const line of lines.slice(0, 8)) {
+        let rec;
+        try {
+          rec = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const role = rec?.message?.role ?? rec?.role ?? rec?.type;
+        if (role !== 'user') continue;
+        const parts = textOf(rec);
+        return parts.some(startsAsLeaf) || startsAsLeaf(parts.join(''));
+      }
+    } catch {
+      /* try the next candidate */
+    }
+  }
+  return false;
+}
+
+/* ---------- gate state ---------- */
+
+function statePath(input, env) {
+  return path.join(dataDir(env), 'state', safeSegment(input.session_id), `${safeSegment(input.agent_id)}.json`);
+}
+
+export function readState(input, env = process.env) {
+  const s = readJsonFile(statePath(input, env));
+  return s && typeof s === 'object' ? s : {};
+}
+
+/** Returns true when the state was persisted. */
+export function writeState(input, state, env = process.env) {
+  try {
+    const file = statePath(input, env);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(state), 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function logGateMiss(input, via, errors, env = process.env) {
+  try {
+    appendJsonl(path.join(dataDir(env), 'gate-misses.jsonl'), {
+      ts: new Date().toISOString(),
+      session_id: str(input.session_id),
+      agent_id: str(input.agent_id),
+      via,
+      errors,
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ---------- lesson capture ---------- */
+
+function cleanLesson(l) {
+  if (!l || typeof l !== 'object') return null;
+  if (typeof l.trigger !== 'string' || typeof l.lesson !== 'string') return null;
+  if (!l.trigger.trim() || !l.lesson.trim()) return null;
+  return {
+    trigger: l.trigger.slice(0, 200),
+    lesson: l.lesson.slice(0, 500),
+    evidence: typeof l.evidence === 'string' ? l.evidence.slice(0, 300) : undefined,
+  };
+}
+
+/**
+ * Append the result's lessons to the candidates file, deduplicated by agent_id + task_id.
+ * Returns the number of entries written.
+ */
+export function captureLessons(input, result, env = process.env) {
+  if (!result || typeof result !== 'object' || !Array.isArray(result.lessons)) return 0;
+  const agentId = str(input.agent_id);
+  const taskId = typeof result.task_id === 'string' ? result.task_id : '';
+  if (!agentId || !taskId) return 0;
+  const lessons = result.lessons.map(cleanLesson).filter(Boolean).slice(0, 5);
+  if (!lessons.length) return 0;
+  const file = candidatesPath(env);
+  try {
+    if (fs.existsSync(file)) {
+      for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const e = JSON.parse(line);
+          if (e.agent_id === agentId && e.task_id === taskId) return 0;
+        } catch {
+          /* skip bad line */
+        }
+      }
+    }
+    const ts = new Date().toISOString();
+    for (const l of lessons) {
+      appendJsonl(file, {
+        ts,
+        session_id: str(input.session_id),
+        agent_id: agentId,
+        task_id: taskId,
+        cwd: str(input.cwd),
+        trigger: l.trigger,
+        lesson: l.lesson,
+        evidence: l.evidence ?? '',
+      });
+    }
+    return lessons.length;
+  } catch {
+    return 0;
+  }
+}

@@ -1,0 +1,336 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateGitCommand } from '../../scripts/hooks/lib/git-rules.mjs';
+import { decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
+
+describe('git-guard suite', () => {
+  let tmp;
+  let pushedRepo; // HEAD is contained in a remote-tracking branch
+  let localRepo; // HEAD has a local-only commit on top of the pushed one
+  let bareRemote;
+
+  function git(cwd, ...args) {
+    const r = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', ...args], {
+      cwd,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, `git ${args.join(' ')} failed: ${r.stderr}`);
+    return r.stdout;
+  }
+
+  function makeRepo(name, { extraLocalCommit }) {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'remote', 'add', 'origin', bareRemote);
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
+    git(dir, 'add', 'a.txt');
+    git(dir, 'commit', '-q', '-m', 'first');
+    git(dir, 'push', '-q', 'origin', `HEAD:refs/heads/${name}`);
+    git(dir, 'fetch', '-q', 'origin');
+    if (extraLocalCommit) {
+      fs.writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+      git(dir, 'add', 'b.txt');
+      git(dir, 'commit', '-q', '-m', 'local only');
+    }
+    return dir;
+  }
+
+  before(() => {
+    tmp = makeTmp('doctrine-git-guard-');
+    bareRemote = path.join(tmp, 'remote.git');
+    fs.mkdirSync(bareRemote);
+    git(bareRemote, 'init', '-q', '--bare', '-b', 'main');
+    pushedRepo = makeRepo('pushed', { extraLocalCommit: false });
+    localRepo = makeRepo('local', { extraLocalCommit: true });
+  });
+
+  after(() => rmTmp(tmp));
+
+  const ev = (cmd, o = {}) => evaluateGitCommand(cmd, { shell: 'bash', isLeaf: false, cwd: tmp, ...o });
+
+  function expectDeny(cmd, rule, o) {
+    const f = ev(cmd, o);
+    assert.ok(f, `expected deny for: ${cmd}`);
+    assert.equal(f.level, 'deny', `expected deny (got ${f.level}) for: ${cmd}`);
+    if (rule) assert.equal(f.rule, rule, `rule for: ${cmd}`);
+  }
+  const expectAsk = (cmd, rule, o) => {
+    const f = ev(cmd, o);
+    assert.ok(f && f.level === 'ask', `expected ask for: ${cmd} (got ${JSON.stringify(f)})`);
+    if (rule) assert.equal(f.rule, rule);
+  };
+  const expectAllow = (cmd, o) => {
+    const f = ev(cmd, o);
+    assert.equal(f, null, `expected allow for: ${cmd} (got ${JSON.stringify(f)})`);
+  };
+
+  describe('git guard: force pushes', () => {
+    const cmds = [
+      'git push --force',
+      'git push -f',
+      'git push origin main -f',
+      'git push -f origin main',
+      'git push --force-with-lease',
+      'git push --force-with-lease=main:abc1234 origin main',
+      'git push --force-if-includes',
+      'git push origin +main',
+      'git push origin +HEAD:main',
+      'git push -fu origin topic',
+      'git push -uf origin topic',
+      'git push -nf origin topic',
+      'git push --force --dry-run',
+    ];
+    for (const c of cmds) test(c, () => expectDeny(c, 'force-push'));
+
+    test('git push --mirror', () => expectDeny('git push --mirror', 'mirror-push'));
+  });
+
+  describe('git guard: hook bypasses', () => {
+    const cmds = [
+      'git push --no-verify',
+      'git commit --no-verify -m x',
+      'git commit -n -m x',
+      'git commit -nm "x"',
+      'git commit -anm x',
+      'git commit -m x -n',
+      'git commit -m "x" --no-verify',
+      'git merge --no-verify topic',
+      'git rebase --no-verify main',
+      'git commit --amend --no-verify',
+    ];
+    for (const c of cmds) test(c, () => expectDeny(c, 'no-verify'));
+
+    for (const c of ['git -c core.hooksPath=/dev/null commit -m x', 'git -c core.hooksPath=.nohooks push', 'git -c Core.HooksPath=x merge topic']) {
+      test(c, () => expectDeny(c, 'hooks-path'));
+    }
+  });
+
+  describe('git guard: wrapped, quoted and chained forms', () => {
+    const cmds = [
+      'bash -c "git push --force"',
+      "sh -c 'git push -f'",
+      'bash -lc "git push -f"',
+      'bash -c "bash -c \'git push -f\'"',
+      'cmd /c git push -f',
+      'cmd /c "git push --force"',
+      'cmd.exe /d /c "cd /d C:\\x && git push -f"',
+      'powershell -Command "git push --force"',
+      'pwsh -NoProfile -Command "git push -f"',
+      'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "git commit -n -m x"',
+      'env GIT_TRACE=1 git push -f',
+      'env -i FOO=bar git push -f',
+      'command git push -f',
+      'git.exe push -f',
+      'GIT.EXE push -f',
+      '/usr/bin/git push -f',
+      '"C:\\Program Files\\Git\\cmd\\git.exe" push -f',
+      'git -C /tmp/x push -f',
+      'git -c user.name=x push -f',
+      'git --git-dir=.git push -f',
+      'git --no-pager push -f',
+      'cd x && git push --force',
+      'echo hi; git push -f',
+      'true || git push -f',
+      'echo hi | git push -f',
+      'echo $(git push -f)',
+      'echo `git push -f`',
+      'echo "$(git push -f)"',
+      'echo "`git push -f`"',
+      'eval "git push -f"',
+      'FOO=1 git push -f',
+      'sudo git push -f',
+      '(git push -f)',
+      '{ git push -f; }',
+      'if true; then git push -f; fi',
+      'git push "--force"',
+      "git push '-f'",
+      'git "push" -f',
+      'git push --force 2>&1',
+      'git push --force > /dev/null',
+      'git commit -m "$(cat <<\'EOF\'\nmessage\nEOF\n)" && git push --force',
+      'time git push -f',
+      'xargs git push -f',
+      'echo origin | xargs -I {} git push -f {}',
+      'git \\\n push -f',
+    ];
+    for (const c of cmds) test(JSON.stringify(c), () => expectDeny(c));
+
+    test('PowerShell forms', () => {
+      const ps = (c) => expectDeny(c, undefined, { shell: 'powershell' });
+      ps('& git push -f');
+      ps('& "C:\\Program Files\\Git\\cmd\\git.exe" push --force');
+      ps('git push --force; Write-Host done');
+      ps("git commit -m 'x' --no-verify");
+      ps('Invoke-Expression "git push -f"');
+      ps('iex "git push -f"');
+      ps('git push `--force');
+      ps('$x = $(git push -f)');
+      ps('cmd /c "git push -f"');
+      ps('powershell -EncodedCommand ' + Buffer.from('git push --force', 'utf16le').toString('base64'));
+      ps('pwsh -e ' + Buffer.from('git commit -n -m x', 'utf16le').toString('base64'));
+    });
+  });
+
+  describe('git guard: ask (root) and deny (leaf) for ref deletion', () => {
+    for (const c of ['git push --delete origin topic', 'git push -d origin topic', 'git push origin :topic', 'git push origin :refs/heads/topic']) {
+      test(`${c} asks for root`, () => expectAsk(c, 'delete-ref'));
+      test(`${c} is denied for a leaf`, () => expectDeny(c, 'leaf-push', { isLeaf: true }));
+    }
+  });
+
+  describe('git guard: history rewrites of pushed commits', () => {
+    const rewrites = [
+      'git commit --amend',
+      'git commit --amend -m new',
+      'git rebase main',
+      'git rebase -i HEAD~2',
+      'git reset --hard HEAD~1',
+      'git reset --soft HEAD~1',
+      'git reset --mixed HEAD~1',
+      'git reset --hard origin/main',
+      'git reset HEAD~1',
+      'git filter-branch --env-filter true',
+      'git filter-repo --path x',
+      'git -C . commit --amend',
+    ];
+    for (const c of rewrites) {
+      test(`denied when HEAD is pushed: ${c}`, () => expectDeny(c, 'rewrite-pushed', { cwd: pushedRepo }));
+    }
+    for (const c of rewrites) {
+      test(`allowed when HEAD is unpushed: ${c}`, () => {
+        // keep the pushed-ness real: use the repo whose HEAD is a local-only commit
+        expectAllow(c, { cwd: localRepo });
+      });
+    }
+    const alwaysAllowed = [
+      'git rebase --continue',
+      'git rebase --abort',
+      'git rebase --skip',
+      'git reset --hard',
+      'git reset --hard HEAD',
+      'git reset HEAD file.txt',
+      'git reset -- a.txt',
+      'git filter-repo --analyze',
+      'git commit -m "plain commit"',
+      'git log --oneline',
+    ];
+    for (const c of alwaysAllowed) test(`allowed even when HEAD is pushed: ${c}`, () => expectAllow(c, { cwd: pushedRepo }));
+
+    test('git -C <dir> selects the repository that is checked', () => {
+      expectDeny(`git -C "${pushedRepo}" commit --amend`, 'rewrite-pushed', { cwd: tmp });
+      expectAllow(`git -C "${localRepo}" commit --amend`, { cwd: tmp });
+    });
+
+    test('a directory that is not a repository is treated as unpushed', () => {
+      expectAllow('git commit --amend', { cwd: tmp });
+    });
+  });
+
+  describe('git guard: allowed commands', () => {
+    const cmds = [
+      'git push',
+      'git push -u origin feat/x',
+      'git push origin main',
+      'git push -n',
+      'git push --dry-run',
+      'git push origin HEAD:refs/heads/topic',
+      'git commit -m "fix -f --no-verify"',
+      "git commit -m 'git push --force'",
+      'git commit -m "x" -m "-n"',
+      'git commit -m -n',
+      'git commit -am "msg"',
+      'git commit -F msg.txt',
+      'echo "git push --force"',
+      "echo 'git push -f' > note.txt",
+      'grep -rn "git push --force" .',
+      'cat <<\'EOF\'\ngit push --force\nEOF',
+      'git commit -m "$(cat <<\'EOF\'\nmention --no-verify and git push -f in text\nEOF\n)"',
+      'git log -n 5',
+      'git tag -n',
+      'git status',
+      'git diff --no-index a b',
+      'git merge main',
+      'git config user.name x',
+      'git fetch --force',
+      'git checkout -f main',
+      'git clean -fd',
+      'git stash push -m "wip -n"',
+      'git rebase --help',
+      'ls -f',
+      'echo force-push',
+      'git help push',
+      '# git push --force',
+      'echo ok # git push -f',
+      'bash -c "echo git push -f"',
+      'bash script.sh --force',
+      'git --version',
+      '',
+      '   ',
+    ];
+    for (const c of cmds) test(JSON.stringify(c), () => expectAllow(c, { cwd: localRepo }));
+  });
+
+  describe('git guard: leaf-only push denial', () => {
+    for (const c of ['git push', 'git push -u origin feat/x', 'git push --dry-run', 'git push origin main', 'bash -c "git push"', 'cd x && git push']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', { isLeaf: true }));
+      test(`root allowed: ${c}`, () => expectAllow(c));
+    }
+    for (const c of ['git status', 'git commit -m "work"', 'git add -A', 'git log -n 3', 'git branch -r --contains HEAD']) {
+      test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true, cwd: localRepo }));
+    }
+    test('universal rules still apply to a leaf and report the force rule', () => {
+      expectDeny('git push --force', 'force-push', { isLeaf: true });
+    });
+  });
+
+  describe('git-guard.mjs hook process', () => {
+    const run = (command, extra = {}, tool = 'Bash') =>
+      runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, session_id: 's1', cwd: tmp, ...extra });
+
+    test('deny output shape and reason prefix', () => {
+      const r = run('git push --force');
+      assert.equal(r.status, 0);
+      assert.equal(r.json.hookSpecificOutput.hookEventName, 'PreToolUse');
+      assert.equal(decisionOf(r), 'deny');
+      assert.match(reasonOf(r), /^DOCTRINE-DENY:force-push: /);
+    });
+    test('ask output shape for root', () => {
+      const r = run('git push origin :topic');
+      assert.equal(decisionOf(r), 'ask');
+      assert.match(reasonOf(r), /^DOCTRINE-ASK:delete-ref: /);
+    });
+    test('leaf deletion is a deny, not an ask', () => {
+      const r = run('git push origin :topic', { agent_id: 'a1', agent_type: 'general-purpose' });
+      assert.equal(decisionOf(r), 'deny');
+      assert.match(reasonOf(r), /^DOCTRINE-DENY:leaf-push: /);
+    });
+    test('allow produces no output', () => {
+      const r = run('git status');
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout, '');
+    });
+    test('PowerShell tool', () => {
+      const r = run('git push -f', {}, 'PowerShell');
+      assert.equal(decisionOf(r), 'deny');
+    });
+    test('root plain push is allowed, leaf plain push is denied', () => {
+      assert.equal(run('git push').stdout, '');
+      assert.equal(decisionOf(run('git push', { agent_id: 'a1' })), 'deny');
+    });
+    test('other tools and bad shapes are ignored', () => {
+      assert.equal(run('git push -f', {}, 'Read').stdout, '');
+      assert.equal(runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {} }).stdout, '');
+      assert.equal(runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 42 } }).stdout, '');
+      assert.equal(runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: 'Bash' }).stdout, '');
+    });
+    test('rewrite of a pushed HEAD uses the hook cwd', () => {
+      assert.equal(decisionOf(run('git commit --amend', { cwd: pushedRepo })), 'deny');
+      assert.equal(run('git commit --amend', { cwd: localRepo }).stdout, '');
+    });
+  });
+
+});
