@@ -42,8 +42,8 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | N7d | done | N2, N3, N4, N5, N6 | leaf | skills `ci-and-hardware`, `github-actions`, `containers`; stubs `guides/validation.md` (three sections), `guides/github-actions*.md`, `guides/container-usage.md` |
 | N7z | done | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
 | N10 | done | N3, N7z | leaf | `evals/` |
-| N8 | in progress | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
-| N9 | pending | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
+| N8 | done | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
+| N9 | in progress | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
 
 Status: `pending | in progress | done | blocked` (blocked with reason).
 
