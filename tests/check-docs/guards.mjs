@@ -160,6 +160,19 @@ test('roles: a shared file links no root-role file outside a "Never" row, but ma
   assert.equal(rootFile.code, 0, rootFile.out);
 });
 
+test('roles: a leaf profile and a Role-less file of a non-root skill link no root-role file', () => {
+  const base = { 'guides/root.md': doc('root'), 'skills/r/SKILL.md': rootSkill('r') };
+  const profile = run({ ...base, 'profiles/AGENTS.x.md': doc('leaf', '\nSee [root text](../guides/root.md).\n') });
+  assert.equal(profile.code, 1);
+  assert.match(profile.out, /profiles\/AGENTS\.x\.md:5: links root-only file guides\/root\.md/);
+  const roleless = run({ ...base, 'skills/s/SKILL.md': skill('s', 'Use when s.', 'See [root](${CLAUDE_PLUGIN_ROOT}/guides/root.md).\n'), 'skills/s/more.md': '# More\n\nSee [root](${CLAUDE_PLUGIN_ROOT}/guides/root.md).\n' });
+  assert.match(roleless.out, /skills\/s\/SKILL\.md:\d+: links root-only file guides\/root\.md/);
+  assert.match(roleless.out, /skills\/s\/more\.md:3: links root-only file guides\/root\.md/);
+  // A Role-less file of a root skill is root text and may link root files.
+  const rootSkillFile = run({ ...base, 'skills/r/more.md': '# More\n\nSee [root](${CLAUDE_PLUGIN_ROOT}/guides/root.md).\n' });
+  assert.equal(rootSkillFile.code, 0, rootSkillFile.out);
+});
+
 // ---- agents -----------------------------------------------------------
 
 const agent = (fm, bodyText = 'Role: leaf. Load when: dispatched as this agent.\n\nDo the work.\n') => `---\n${fm}\n---\n# Agent\n\n${bodyText}`;

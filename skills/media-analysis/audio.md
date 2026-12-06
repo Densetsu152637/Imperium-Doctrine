@@ -6,7 +6,7 @@ Role: shared. Load when: the task inspects or listens to actual audio.
 
 Root only; leaves skip.
 
-Generic ceiling and selection rules apply except: assignments consuming actual audio may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified audio capability for the task (speech recognition and acoustic analysis are separate). Transcripts or summaries alone are not listening evidence; text-only and non-listening work keep the general ceiling, so split mixed assignments.
+Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: assignments consuming actual audio may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified audio capability for the task (speech recognition and acoustic analysis are separate). Transcripts or summaries alone are not listening evidence; text-only and non-listening work keep the general ceiling, so split mixed assignments.
 
 ## Audio inputs
 

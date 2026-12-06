@@ -23,7 +23,7 @@ Assigned investigators use the [debugger profile](${CLAUDE_PLUGIN_ROOT}/profiles
 2. Maintain a compact hypothesis ledger: candidate cause, supporting/contradicting evidence, discriminating check, and result.
 3. Change one relevant factor at a time where practical. Preserve the failing evidence before changes and isolate mutable test resources under [Git usage](${CLAUDE_PLUGIN_ROOT}/guides/git-worktrees.md#parallel-work-and-worktrees).
 4. For timing or concurrency failures, measure frequencies and timing; a single successful rerun does not establish an intermittent fix.
-5. Use a bounded checkpoint under [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults), or root scheduling when dispatching leaves. Stop when the causal chain is supported, remaining hypotheses cannot change the repair, or access/budget prevents further discrimination. Use [recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md#stalls-and-recovery) for failed milestones; ordinary hypothesis experiments are not recovery retries.
+5. Use a bounded checkpoint under [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults), or root scheduling (skill `doctrine:dispatch`) when dispatching leaves. Stop when the causal chain is supported, remaining hypotheses cannot change the repair, or access/budget prevents further discrimination. Use [recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md#stalls-and-recovery) for failed milestones; ordinary hypothesis experiments are not recovery retries.
 
 ## Repair and validation
 

@@ -12,7 +12,8 @@
 //   roles         the leaf entrance (which must have its Leaf index section) and agent bodies name no `Role: root`
 //                 skill outside a "Never" row and link no `Role: root` file; a skill with a `planned` doc-map entry
 //                 on its SKILL.md is skipped by these checks and by the "Root only." pairing until it is done; every
-//                 `Role: shared` file (leaves read it too) links no `Role: root` file outside a "Never" row
+//                 leaf-facing file (Role shared or leaf, or a file of a skill that is not Role root) links no
+//                 `Role: root` file outside a "Never" row
 //   agents        agents/*.md: name equals the file stem, kebab-case; one-line description of at most 200
 //                 characters starting "Doctrine leaf:"; keys name, description, skills; body `Role: leaf.`
 //   budgets       root and leaf startup Doctrine text, skill and agent description totals
@@ -582,14 +583,18 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
     if (!section(text, CONFIG.leafIndexHeading)) add('error', CONFIG.leafEntrance, 1, `"## ${CONFIG.leafIndexHeading}" section missing`);
     scanRoleRefs(CONFIG.leafEntrance, text.split('\n'), 0);
   }
-  // Shared files are read by leaves too. They may name a root-only skill (the host refuses it to a leaf), but a link
-  // to a root-role file would send a leaf into root text.
+  // Leaf-facing files: `Role: shared` or `Role: leaf` files (profiles included), and the files of a skill that is not
+  // `Role: root` unless the file itself says `Role: root`. They may name a root-only skill (the host refuses it to a
+  // leaf), but a link to a root-role file would send a leaf into root text.
   for (const f of files) {
     if (!f.endsWith('.md') || f === CONFIG.leafEntrance || f.startsWith(`${CONFIG.agentsDir}/`)) continue;
     if (CONFIG.excludeDirs.some((d) => f === d || f.startsWith(`${d}/`))) continue;
     const sk = /^skills\/([^/]+)\//.exec(f);
     if (sk && pending.has(sk[1])) continue;
-    if (fileRole(f) === 'shared') scanRoleRefs(f, read(f).split('\n'), 0, { names: false });
+    const role = fileRole(f);
+    const skillFile = sk ? `skills/${sk[1]}/SKILL.md` : null;
+    const leafFacing = role === 'shared' || role === 'leaf' || (role === null && !!skillFile && fileRole(skillFile) !== 'root');
+    if (leafFacing) scanRoleRefs(f, read(f).split('\n'), 0, { names: false });
   }
 
   // ---- 9. Agents ----

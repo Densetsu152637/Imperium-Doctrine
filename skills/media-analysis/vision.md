@@ -6,7 +6,7 @@ Role: shared. Load when: the task inspects actual images or visual output.
 
 Root only; leaves skip.
 
-Generic ceiling and selection rules apply except: assignments inspecting actual visual inputs may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified vision capability. Text-only summaries are not image QA; text-only and non-inspection work keep the general ceiling, so split mixed assignments.
+Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: assignments inspecting actual visual inputs may use up to Specialist under `light` and Frontier under `balanced`/`heavy`, with verified vision capability. Text-only summaries are not image QA; text-only and non-inspection work keep the general ceiling, so split mixed assignments.
 
 ## Visual inputs
 

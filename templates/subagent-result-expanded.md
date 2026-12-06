@@ -2,7 +2,7 @@
 
 Role: shared. Load when: a return needs the expanded result fields.
 
-Extends the [compact result](subagent-result.md#compact-schema); selection is governed by coordination. The closing `json` block stays exactly as in the compact result and matches [the schema](subagent-result.schema.json); expanded content goes in the prose before it (or in the assigned record, linked from `paths`), never in the block.
+Extends the [compact result](subagent-result.md#compact-schema); selection is governed by coordination (skill `doctrine:dispatch`). The closing `json` block stays exactly as in the compact result and matches [the schema](subagent-result.schema.json); expanded content goes in the prose before it (or in the assigned record, linked from `paths`), never in the block.
 
 Add to the prose:
 

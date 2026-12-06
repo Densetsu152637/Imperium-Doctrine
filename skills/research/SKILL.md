@@ -15,10 +15,10 @@ Mandatory persistent question maps, evidence ledgers, exact prompt/result record
 
 ## Research methods
 
-Use root dispatch for delegated research, the [leaf workflow](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) for leaf execution, and coordination for handoffs/recovery.
+Use root dispatch (skill `doctrine:dispatch`) for delegated research, the [leaf workflow](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) for leaf execution, and coordination (skill `doctrine:dispatch`) for handoffs/recovery.
 
 1. Frame the question, audience, deliverable, scope, dates/geography, and useful-answer criteria; state reasonable assumptions without unnecessary interruption. Establish criteria before ranking alternatives.
-2. Prioritize investigation by its potential to change the conclusion. Set a bounded milestone under [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults), or root's budget procedure when dispatching leaves. Stop when decision-relevant claims have adequate support and material objections are resolved, or further uncertainty cannot be reduced within access/budget.
+2. Prioritize investigation by its potential to change the conclusion. Set a bounded milestone under [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults), or root's budget procedure (skill `doctrine:dispatch`) when dispatching leaves. Stop when decision-relevant claims have adequate support and material objections are resolved, or further uncertainty cannot be reduced within access/budget.
 3. Split substantial research by answerable subquestions/evidence types; separate gathering, analysis, synthesis, and critique when it improves coverage or reduces bias. Maintain a compact question map and evidence ledger in assigned paths only under the [paper documentation scope](#scope-and-documentation).
 
 ## Gather and assess evidence
