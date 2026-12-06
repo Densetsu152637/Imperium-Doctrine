@@ -32,7 +32,7 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 | -- | ------ | ---------- | ----- | ----- |
 | N1 | done | none | leaf (architect, read-only) | none; returns a decision record |
 | N2 | done | N1 | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `workflows/root-planning.md`, `workflows/root-review.md`, `workflows/AGENTS.root.md` (intake and dispatch rows only), `guides/subagent-coordination.md`, `guides/host-adapters.md` (Telemetry and usage only) |
-| N3 | pending | N1 | leaf | `.claude-plugin/`, `hooks/`, `scripts/hooks/`, `tests/hooks/` |
+| N3 | done | N1 | leaf | `.claude-plugin/`, `hooks/`, `scripts/hooks/`, `tests/hooks/` |
 | N4 | done | N1 | leaf | `templates/subagent-result*.md`, `workflows/AGENTS.leaf.md` (execution and return only), `learning/README.md`, `templates/failure-entry.md` |
 | N5 | done | N2 | leaf | `local-paths/README.md` (plan.md line format); Codex text in `guides/host-adapters.md`, `README.md`, `workflows/AGENTS.root.md`, `AGENTS.md`, `CLAUDE.md`; personality text in `AGENTS.md`, `CLAUDE.md`, `personalities/README.md` |
 | N6 | done | N1 | leaf | `scripts/check-docs.mjs`, `tests/check-docs/`, `.github/workflows/docs.yml` |
