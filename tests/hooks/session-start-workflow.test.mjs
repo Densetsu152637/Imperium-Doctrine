@@ -474,3 +474,14 @@ describe('session-start workflow loader', () => {
     });
   });
 });
+
+describe('reference definitions vs footnotes and prose', () => {
+  test('only link-shaped definitions are made absolute', async () => {
+    const { absoluteLinks } = await import('../../scripts/hooks/lib/workflow-loader.mjs');
+    const out = absoluteLinks('[r]: x.md\n[t]: y.md "Title"\n[^1]: Footnote text here.\n[Note]: see docs', 'D:/w', 'D:');
+    assert.match(out, /^\[r\]: D:\/w\/x\.md$/m);
+    assert.match(out, /^\[t\]: D:\/w\/y\.md "Title"$/m);
+    assert.match(out, /^\[\^1\]: Footnote text here\.$/m);
+    assert.match(out, /^\[Note\]: see docs$/m);
+  });
+});

@@ -54,7 +54,9 @@ function absTarget(t, dir, parent) {
 export function absoluteLinks(text, dir, parent) {
   return text
     .replace(/\]\(([^)\s]*)/g, (m, t) => `](${absTarget(t, dir, parent)}`)
-    .replace(/^(\s{0,3}\[[^\]\n]+\]:[ \t]*)(\S+)/gm, (m, pre, t) => `${pre}${absTarget(t, dir, parent)}`);
+    // Footnotes ([^1]: ...) and prose like `[Note]: see docs` are not definitions: the target must be a
+    // single token followed only by an optional title.
+    .replace(/^(\s{0,3}\[(?!\^)[^\]\n]+\]:[ \t]*)(\S+)(?=[ \t]*(?:$|["'(]))/gm, (m, pre, t) => `${pre}${absTarget(t, dir, parent)}`);
 }
 
 export const MAX_DEPTH = 5;
