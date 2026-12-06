@@ -22,6 +22,7 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | Choosing a research assignment's model or effort | skill `doctrine:research` (dispatch) | [model and effort selection](root-dispatch.md#model-and-effort-selection) |
 | Setting or re-checking the agent pool cap | [agent pool](root-dispatch.md#agent-pool) | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); local, gitignored [pool managers](../local-paths/pool-managers.md) (per-user, may be absent) |
 | Scheduling, budgets or the usage gate | [budgets and scheduling](root-dispatch.md#budgets-and-scheduling) | [usage accounting](../guides/usage-accounting.md) |
+| A usage reading (pool cap or checkpoint) shows the weekly window at 95% or more | [end-of-week cleanup](../guides/usage-accounting.md#end-of-week-cleanup) | |
 | Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../guides/subagent-coordination.md#assignment-and-result-contracts) | [compact brief schema](../templates/subagent-brief.md#compact-schema), [instruction manifest](../guides/subagent-coordination.md#instruction-manifest), [context handoff](root-dispatch.md#context-handoff), [context lifecycle](../guides/subagent-coordination.md#context-lifecycle) |
 | Stalls, limits, replacement or ownership transfer | skill `doctrine:recovery` (Stalls and recovery) | |
 | Choosing a profile | [profile tables](../profiles/README.md) | |

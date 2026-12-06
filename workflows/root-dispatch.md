@@ -87,6 +87,7 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](../
   - `h` < `R`: no new spawns, except one to finish a running node (its replacement, or the step it is blocked on).
   - No usable telemetry (unavailable, not applicable, CLI without the app): cap 2.
 - Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use `h + 20` (at most 100) in the taper; never in `R`. A window resetting in days changes nothing.
+- A weekly reading at 95% or more (below 100%) also triggers the [end-of-week cleanup](../guides/usage-accounting.md#end-of-week-cleanup) once per weekly period.
 - The host usage gate remains the hard floor: where a spawn is denied for usage, the gate is closed whatever this cap says.
 - The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Only root's review-gate critic (`doctrine:review-gates`) is excluded.
 
