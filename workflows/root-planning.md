@@ -5,9 +5,9 @@ Workers receive their node excerpt and the plan document path; they do not load 
 
 ## Implementation planning
 
-Root performs only minimal routing discovery, then delegates substantive analysis and design (discovery may be delegated first), and integrates the results into a dependency-graph plan document proportional to the task, detailed enough that implementation agents need not repeat design work.
+Root does the routing discovery, analysis and design it can hold in its own context, and delegates breadth discovery or independent design questions when that [pays](root-delegation.md#delegation-default). It integrates the results into a dependency-graph plan document proportional to the task, detailed enough that implementation agents need not repeat design work.
 
-- Define the [goals](AGENTS.root.md#goals) first and record them in the plan, with intended outcome, scope, assumptions, and relevant paths. Delegate resolution of substantive implementation decisions and interfaces.
+- Define the [goals](AGENTS.root.md#goals) first and record them in the plan, with intended outcome, scope, assumptions, and relevant paths. Resolve implementation decisions and interfaces directly, or delegate an independent question that needs breadth research or a clean-context opinion.
 - The plan of record is a [plan document](#plan-document) in the consuming project, not commentary or the host task list. Built-in planning/progress APIs track progress only. Do not enter a mode requiring a separate approval turn merely to record the plan.
 - Plan as a dependency graph (DAG) of work nodes, not a numbered sequence: assign each node ownership, deliverables, and acceptance checks drawn from the goals, and add an edge only for a hard dependency. Pass each agent its node excerpt, the plan document path and revision, and assumptions through the [assignment contract](../guides/subagent-coordination.md#assignment-and-result-contracts).
 - Hard dependencies only: a node depends on another when it consumes that node's output, interface or decision, or when both would write the same owned paths (add an edge or merge them). No edges for convenience or presentation order. The graph must be acyclic; a cycle means the split is wrong, so merge the nodes or extract the shared contract into its own upstream node.
