@@ -1,0 +1,1670 @@
+{
+  "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
+  "source": "f7d58c0",
+  "rules": [
+    {
+      "file": "AGENTS.md",
+      "text": "Root is the top-level conversation agent and the only coordinator."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Load the leaf entrance and only the owners its brief names or its own work triggers."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "An agent dispatched without a brief follows its prompt and this file, opening the leaf index only when its work triggers an owner."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Load up front only what your role entrance and brief require."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Decide applicability from your role's index labels before opening owner bodies, then load only triggered owners and the named sections; an anchored reference requires only its section."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Never sample untriggered owners or search their bodies to confirm non-applicability; for genuinely ambiguous applicability, read only the narrow excerpt needed."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Read-only scope or missing data limits actions and conclusions, not triggered reads; loading an owner grants no execution authority."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Reread changed sections, and sources held only as a summary after compaction or handoff."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Count only text actually returned as loaded; truncated output is not a complete read."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Shadow drafts do not replace host authorization for protected targets."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Create scratch artifacts only for a concrete need, at an assigned temporary location separate from deliverables; clean them up and keep required handoff evidence."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Stop every process you start (servers, watchers, test runners, background shells, browsers, emulators, containers, REPLs) once its purpose is served, and always before ending your turn or handing off, including after failure, cancellation or timeout."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Stop only processes attributable to your work, never pre-existing, user-started or other sessions' processes, and never by broad name match."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Report any that must outlive your turn with its ID, purpose and who stops it."
+    },
+    {
+      "file": "AGENTS.md",
+      "text": "Resolve routine choices from available evidence; ask only for missing information or authority that materially affects the result."
+    },
+    {
+      "file": "CLAUDE.md",
+      "text": "Under Claude Code, root loads only the matching sub-section of the Claude Code adapter: dispatching or agent controls, selecting a model or effort, using worktrees, reading plan telemetry or usage, working in an added directory, writing the first checkpoint or recovering, shared hardware tests, parallel CI or waiting on a CI run."
+    },
+    {
+      "file": "CLAUDE.md",
+      "text": "A leaf loads a sub-section only when its brief names that host control."
+    },
+    {
+      "file": "guides/build-output.md",
+      "text": "Never redirect it outside that checkout (no --target-dir or CARGO_TARGET_DIR pointing elsewhere, never the system temporary directory)."
+    },
+    {
+      "file": "guides/build-output.md",
+      "text": "Each worktree keeps its own build directory, so concurrent builds never share one and retiring the worktree removes it."
+    },
+    {
+      "file": "guides/coding-conventions.md",
+      "text": "Catch only to recover, add context, clean up, or present a safe error; do not swallow errors or expose tokens, raw sensitive responses, or stack traces in user-facing messages."
+    },
+    {
+      "file": "guides/coding-conventions.md",
+      "text": "Reuse shared request helpers; do not introduce a second Result/Either framework for routine requests when existing Promise/error composition suffices."
+    },
+    {
+      "file": "guides/coding-conventions.md",
+      "text": "React effects must handle their background promises and cancel in-flight work on cleanup."
+    },
+    {
+      "file": "guides/coding-conventions.md",
+      "text": "Event handlers must handle awaited connector failures; use void in JSX only when the invoked handler handles its own rejection."
+    },
+    {
+      "file": "guides/coding-conventions.md",
+      "text": "Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Refactors must adapt the affected system wherever the new design requires it, including consumers, interfaces, integrations, tests, and documentation."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Remove superseded pieces; do not add compatibility shims or parallel paths solely to preserve the old design."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Never report failure as success."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Load coding conventions when introducing a language/framework without established conventions, designing/reviewing API or state contracts, or changing error/cancellation/resource handling; routine edits following existing patterns do not need it."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Do not change working code's paradigm merely to follow defaults."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Load the pattern guides when designing, implementing, or reviewing the structure of non-trivial code: function and class structure plus the paradigm guide that fits the code, using only the relevant language sections."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Prose-only or trivial edits need no new docs."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "For a non-trivial implementation/refactor in a project with no docs, create a focused docs/ page rather than skipping; README and inline comments complement but do not replace it."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk."
+    },
+    {
+      "file": "guides/coding-standards.md",
+      "text": "Broaden or repeat only for relevant changes, failures, unresolved concerns, or mandatory gates."
+    },
+    {
+      "file": "guides/environment-configuration.md",
+      "text": "Discover required variables from the project's documentation and files; do not invent variable names or create runtime configuration as generic setup."
+    },
+    {
+      "file": "guides/environment-configuration.md",
+      "text": "Compose shell variables and .env/--env-file values can interpolate the model but do not automatically enter a container: the service must wire them through environment, env_file, or another mechanism."
+    },
+    {
+      "file": "guides/environment-configuration.md",
+      "text": "Verify ignore rules before creating a local credentials file; never replace a user-owned secret file."
+    },
+    {
+      "file": "guides/environment-configuration.md",
+      "text": "Commit only sanitized placeholder examples when the project expects them."
+    },
+    {
+      "file": "guides/environment-configuration.md",
+      "text": "Compose secrets are mounted files distinct from environment variables; do not assume they have the protection of an external production secret manager."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Load when: editing files or running Git mutations; read-only work needs none."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Read-only work needs none of it."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Use skill doctrine:worktrees for parallel write streams, integration or worktree cleanup; use skill doctrine:git-publication for pushing, PR/merge operations and root session-end publication (root only)."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Identify the intended base, current branch, active worktrees, and existing staged, unstaged, and untracked changes; do not assume a clean checkout or that the current branch is the requested base."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Preserve changes owned by the user or other agents: do not reset, clean, stash, overwrite, switch their branch, or rewrite their commits."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "If the folder is not a repository, report that and do the file work; do not initialize a repository unless requested."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Follow a required host prefix; do not rename an existing user branch to fit this convention."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Stage explicit owned paths or reviewed hunks, never blanket-add in a dirty shared checkout; run git diff --cached --check before committing."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Never include someone else's staged changes."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Commit only on the assigned authorized branch under commit before ending work."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Correct unpublished task-owned commits when needed; do not rewrite shared history or force-push without explicit authorization (if authorized, use a lease and verify the expected remote state)."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Every agent, root and leaves alike, must commit its intended task-owned repository changes (including docs and tests) before normal completion, termination, handoff, replacement, or cancellation when it controls that transition."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Read-only work needs no commit; no empty commits."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Leaves never push: they commit locally and report the SHA to root; PR merges follow the git-publication skill, and committing on unrelated branches remains separately authorized."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Stage only owned paths or hunks."
+    },
+    {
+      "file": "guides/git-usage.md",
+      "text": "Do not bypass hooks or permissions, change Git configuration to force a commit, or claim finalization succeeded."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "The doctrine plugin's SessionStart hook loads this workflow into the main session (never subagents) on startup, clear, compact, resume and fork: the root workflow (workflows/AGENTS.root.md) with a short \"read the intake owners before acting\" directive, plus a skills index (one line per doctrine skill from its SKILL.md frontmatter, because over its listing budget the host shows unused skills by name only) and a pointer-only instructions part: no CLAUDE.md text is injected, because the host loads CLAUDE.md itself and reloads it after clear, compact, resume and fork, so a copy would only duplicate it."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Subagents load CLAUDE.md, so they receive AGENTS.md, which routes them to the leaf entrance; only the top-level conversation agent is root."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Built-in Explore and Plan agents skip CLAUDE.md; use them only for routing discovery that needs no manifest."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Agent with subagent_type: \"general-purpose\"; the brief and manifest carry role, profile, and owners; the brief begins with the Role: leaf; Profile: <name> tag line so the agents panel can identify it. general-purpose is only the host carrier; the tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Any non-fork subagent_type. fork inherits the parent transcript; use it only when inheritance is justified under dispatch."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Do not poll."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "The workflow uses one: only root dispatches, and leaves never call Agent."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Completion notifications from Agent; do not poll."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Always pass it: an omitted model falls back to the agent definition's model, else inherits root's, which is how leaves end up on root's tier. fork ignores it and always runs on root's model."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Tier mapping, unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "EnterWorktree creates (under .claude/worktrees/) or, with path, enters a worktree; when a configured location applies (doctrine:worktrees), create it there with git worktree add and enter it with path; ExitWorktree acts only on one EnterWorktree created this session."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Root uses them; a leaf only when assigned."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Record the worktree; never pass discard_changes: true to bypass a refusal, which returns to the handoff gate and recovery preserve step (doctrine:worktrees)."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "The desktop app creates session worktrees under its worktree_location (read-only in ccd_settings get_settings, where available)."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "The CLI statusline JSON carries rate_limits.five_hour and rate_limits.seven_day (used_percentage, resets_at) but reaches the model only if a statusline script writes it to a file."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "A command or acquire that finds a resource held by another owner is refused with the holders named and the owner queued; the mod reserves the set for it when free and tells it (note or prompt for the main loop, a message for a queued subagent), so do not poll. /hwlock (status, release; break is user-only) is the user's view."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Without the mod: ListAgents lists sessions; confirm each one's state with mcpccd_session_mgmtlist_sessions (or get_session) where available and ask only those working now, never idle ones (pinned or merely unarchived); SendMessage with to set to a listed name asks and grants; replies arrive as messages, so do not poll."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Do not poll with sleep loops or repeated gh run list."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "Their CLAUDE.md loads only with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1; their AGENTS.md does not load."
+    },
+    {
+      "file": "guides/patterns/README.md",
+      "text": "Load only the language sections for the code at hand."
+    },
+    {
+      "file": "guides/patterns/README.md",
+      "text": "Add a guide only for a recurring pattern family, and a language section only where that language is commonly used with the pattern."
+    },
+    {
+      "file": "guides/patterns/data-oriented.md",
+      "text": "Do not change working code's paradigm merely to follow it."
+    },
+    {
+      "file": "guides/patterns/data-oriented.md",
+      "text": "Start with AoS for simplicity; switch to SoA (or hybrid chunks) only on measured evidence."
+    },
+    {
+      "file": "guides/patterns/data-oriented.md",
+      "text": "Intent: replace class hierarchies that differ only by data with rows in a table."
+    },
+    {
+      "file": "guides/patterns/data-oriented.md",
+      "text": "Pass pointer plus length together; avoid unchecked string functions; use const, and restrict only when aliasing is ruled out."
+    },
+    {
+      "file": "guides/patterns/data-oriented.md",
+      "text": "Follow the project's error model (exceptions or error codes/std::expected); do not mix styles within a module."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Do not change working code's paradigm merely to follow it, and do not force currying, point-free style, or recursion when plain control flow reads better."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Writing logic that must be safe under concurrency, easy to test, or easy to replay."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Avoid when the function is only I/O glue."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Do not add a second Result/Either framework when existing error composition suffices."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Mark data read-only in the language where supported."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Use when only the varying step differs between several loops."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Avoid when a callback only wraps a single call or obscures stack traces."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Do not build generic combinators for a single use."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Convert untrusted input into a precise type once at the boundary; downstream code accepts only the parsed type."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Return a typed value or an explicit error; never a validated-but-unchanged raw value."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Enable strict (with noUncheckedIndexedAccess where allowed); never weaken it to silence an error."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Model variants as discriminated unions with a literal tag; switch exhaustively with a never check."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Use map/filter/reduce where clearer; use classes only for meaningful state or lifecycle; handle promises per errors and asynchronous work; use the project's ESLint (no-explicit-any, no-floating-promises, switch-exhaustiveness-check) and formatter."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Use iterator adapters (map, filter, fold, collect) when clearer than index loops; bindings are immutable by default, so add mut only locally."
+    },
+    {
+      "file": "guides/patterns/functional.md",
+      "text": "Use Optional only as a return type for absence, never as a field or parameter; return Optional or a project result type for expected failure."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Do not change working code's paradigm merely to follow it."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Entities have identity, lifecycle, or state that must keep invariants across operations."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "A class would only hold unrelated utilities, wrap one function, or mirror one interface per class; use a function or module."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Default to immutable values; return copies or read-only views of internal collections."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Translate types and errors at the boundary so foreign models do not leak into the domain."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Introduce an interface only where a real substitution or test boundary exists."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use Optional only as a return type; never as a field or parameter."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Do not return null collections."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use unchecked exceptions for programming errors, checked for recoverable conditions; never swallow exceptions, preserve causes, use try-with-resources."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Prefer java.util.concurrent over raw threads; use virtual threads for blocking I/O only where the project's JDK supports them."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use record/record struct for value objects and init-only or required members for immutable construction; seal classes not designed for extension."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use constructor injection with the built-in DI container; register interfaces only at real boundaries."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use read-only collection interfaces and val; use extension functions with restricted visibility instead of utility classes."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use constructor injection; use object only for stateless singletons."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use classes only for meaningful state or lifecycle; otherwise use modules, functions, and plain typed objects."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Model variants as discriminated unions with exhaustive switch (a never check) instead of class hierarchies."
+    },
+    {
+      "file": "guides/patterns/object-oriented.md",
+      "text": "Use templates/concepts for compile-time polymorphism and virtual dispatch only for runtime substitution."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Do not merge look-alike code that changes for different reasons; coincidental similarity is not duplication."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Give each function one purpose at one level of abstraction; do not mix orchestration with low-level detail."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Handle empty, invalid, and missing values deliberately; do not invent silent defaults that erase domain distinctions."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Do not force currying, one-line functions, recursion, or chained expressions when straightforward control flow reads better."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Establish invariants in constructors or factories; do not allow half-built or invalid instances."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Do not create a class solely to hold unrelated utilities."
+    },
+    {
+      "file": "guides/patterns/structure.md",
+      "text": "Keep the public surface minimal; export only what callers need."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Root dispatch owns dispatch; use skill doctrine:recovery (Stalls and recovery) only for its triggers."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (doctrine:implementation-planning), decisions and dependencies; on updates send changes only."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Every handoff uses the result schema under the leaf's return duties: ready for review from the leaf, accepted recorded only by root after checking it."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Never include personality files."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Hosts load AGENTS.md, which routes every leaf to the leaf entrance; do not list either."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "The manifest names only the profile file and the sections the goal triggers from the leaf index (validation rules for leaves that change files or run checks, plus one domain or Git section)."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Name sections, not whole files; read-only leaves need no Git mutation rules."
+    },
+    {
+      "file": "guides/subagent-coordination.md",
+      "text": "Complete unchanged authoritative text in the recipient's context counts as loaded under shared loading rules; paths and the parent's claim do not."
+    },
+    {
+      "file": "guides/usage-accounting.md",
+      "text": "Never label goal usage as session usage."
+    },
+    {
+      "file": "guides/usage-accounting.md",
+      "text": "Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens."
+    },
+    {
+      "file": "guides/usage-accounting.md",
+      "text": "Only the root reports overall totals; children give local metrics only when requested."
+    },
+    {
+      "file": "guides/usage-accounting.md",
+      "text": "A binding weekly window is the all-models weekly window, or the per-model weekly window of root's own model; a per-model window of a model only leaves use just removes that model from dispatch (choose another tier under model and effort selection) (record the window's resetsAt in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):"
+    },
+    {
+      "file": "guides/usage-accounting.md",
+      "text": "Push only work whose review gates have passed, under doctrine:git-publication; keep the rest committed locally and list it as unreviewed in the handoff."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "Load skill doctrine:containers (Compose validation sequence) only for container/Compose work; it owns identity, readiness and the Compose check sequence."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "If healthchecks do not represent required readiness, use the documented application probe or relevant logs."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "Non-code review must identify the artifact checked."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "Do not weaken a check to obtain success; route scope changes through root."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "Start with the smallest check set covering the changed behavior and required gates; broaden only for failures, new changes, unresolved concerns, or a mandatory check."
+    },
+    {
+      "file": "guides/validation.md",
+      "text": "Once acceptance passes, do not repeat checks for reassurance; never omit required CI/review gates to save tokens."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Entry fields are defined only in the entry template."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "At dispatch, scan the catalog index for matching task/environment symptoms, load only relevant entries, verify applicability, and pass IDs/paths in the assignment brief."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "The file is user-local and never committed."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Do not promote transient errors or unsupported opinion."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Mark a correction verified only after the recorded procedure passes against an identified revision/environment under validation rules."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Promote a lesson into policy only when evidence supports broad applicability and policy editing is authorized."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "It governs root's user-facing conversational tone only and does not style deliverables; keep code, documentation, and PR text professional unless the user asks otherwise."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Host output styles and brevity constraints shape reply form but never waive a selected personality."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Subagents (every dispatched agent is a leaf, including before reading its brief) never load, receive, or adopt a personality, for token efficiency."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Briefs and manifests never include personality files."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "The plugin's SessionStart hook injects the chosen file plus voice strength into the main session only, so root does not read them itself and subagents never receive them."
+    },
+    {
+      "file": "personalities/README.md",
+      "text": "Open the catalogue only when the user asks to list or change personalities."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Load when: a personality has been selected at intake (root only, before the first user-facing reply)."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "A selected personality must be unmistakable in every user-facing reply, short ones included, not only the first reply or long answers."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Do not let it fade as the session grows or during long tool work."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Voice never displaces content."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
+    },
+    {
+      "file": "profiles/AGENTS.analyst.md",
+      "text": "Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths."
+    },
+    {
+      "file": "profiles/AGENTS.architect.md",
+      "text": "Design only; do not implement, and escalate requirement changes to root."
+    },
+    {
+      "file": "profiles/AGENTS.auditor.md",
+      "text": "Treat the review as read-only unless assigned otherwise, and route remediation through root to the assigned implementer."
+    },
+    {
+      "file": "profiles/AGENTS.auditor.md",
+      "text": "Substantiate each finding with locators, prerequisites, impact, confidence, and smallest repair; a no-findings verdict covers only the inspected scope."
+    },
+    {
+      "file": "profiles/AGENTS.critic.md",
+      "text": "Treat reviewed product/source paths as read-only; return repairs to root."
+    },
+    {
+      "file": "profiles/AGENTS.critic.md",
+      "text": "When the brief requests an improvement pass (skill doctrine:review-gates, Improvement pass), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
+    },
+    {
+      "file": "profiles/AGENTS.debugger.md",
+      "text": "Fix only when the assignment says so; otherwise return the smallest repair for the assigned implementer and separate workaround from root-cause fix."
+    },
+    {
+      "file": "profiles/AGENTS.documenter.md",
+      "text": "Treat product/source paths as read-only unless root also assigns code changes; keep docs to the assigned owned paths."
+    },
+    {
+      "file": "profiles/AGENTS.explorer.md",
+      "text": "Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task."
+    },
+    {
+      "file": "profiles/AGENTS.inspector.md",
+      "text": "Inspect the actual image, audio, or video media, not transcripts or descriptions, and only with verified vision/audio capability for the media inspected."
+    },
+    {
+      "file": "profiles/AGENTS.inspector.md",
+      "text": "Track inspected ranges and gaps; do not judge unseen or unheard content or claim full coverage from samples."
+    },
+    {
+      "file": "profiles/AGENTS.inspector.md",
+      "text": "Treat media as read-only; route repairs through root and recheck within each owner's retry allowance."
+    },
+    {
+      "file": "profiles/AGENTS.navigator.md",
+      "text": "Run externally effective steps only within existing authorization and assigned resources; clean up task-created state."
+    },
+    {
+      "file": "profiles/AGENTS.navigator.md",
+      "text": "Report only behavior actually exercised; route repairs through root and leave unreachable behavior unverified."
+    },
+    {
+      "file": "profiles/AGENTS.researcher.md",
+      "text": "Load skill doctrine:research (core only; research dispatch is root-only)."
+    },
+    {
+      "file": "profiles/AGENTS.researcher.md",
+      "text": "Answer the assigned subquestion from opened sources, keeping an evidence ledger of claims, locators, dates, and independence; snippets and paraphrases are leads only."
+    },
+    {
+      "file": "profiles/AGENTS.researcher.md",
+      "text": "Do not write the final synthesis or change repository files unless assigned; the research skill (Scope and documentation) decides when persistent research records apply."
+    },
+    {
+      "file": "profiles/AGENTS.tester.md",
+      "text": "Author or update behavior-focused tests, including edge and failure paths, within the assigned test paths; do not mirror implementation internals."
+    },
+    {
+      "file": "profiles/AGENTS.tester.md",
+      "text": "Do not repair product code unless also assigned; send defects found to root."
+    },
+    {
+      "file": "profiles/AGENTS.validator.md",
+      "text": "Treat implementation/product paths as read-only."
+    },
+    {
+      "file": "profiles/AGENTS.validator.md",
+      "text": "Do not repair the implementation, relax criteria, or rewrite tests to obtain success."
+    },
+    {
+      "file": "profiles/AGENTS.validator.md",
+      "text": "Evaluating whether the check set itself is sufficient belongs to the critic; combine these assignments only when root scopes both responsibilities."
+    },
+    {
+      "file": "profiles/README.md",
+      "text": "Add a profile only for a recurring distinct responsibility."
+    },
+    {
+      "file": "skills/architecture/SKILL.md",
+      "text": "Mark projected performance and cost as estimates until measured; do not build multiple full implementations merely to compare ideas."
+    },
+    {
+      "file": "skills/architecture/SKILL.md",
+      "text": "Root adds an independent critic leaf for consequential assumptions, hidden coupling, failure paths, migration feasibility, and operational burden; the authoring leaf only reports where critique is needed."
+    },
+    {
+      "file": "skills/architecture/SKILL.md",
+      "text": "Use diagrams only when they clarify."
+    },
+    {
+      "file": "skills/browser-verification/SKILL.md",
+      "text": "Execute them only within existing authorization and assigned resources; use a sandbox where available and report untested live behavior."
+    },
+    {
+      "file": "skills/browser-verification/SKILL.md",
+      "text": "If only static output or screenshots are accessible, complete those checks with the appropriate domain workflow and leave interactive behavior unverified."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "When the project's CI (such as GitHub Actions on push or PR) runs a check, do not run that check locally."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Fall back to local runs only when CI is unavailable for the check: no CI configured, CI does not cover it, no remote or push path exists, hosted runs cannot start (outage, quota, billing, disabled Actions), or the user asks for a local run."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Fast, low-load checks that do not build the project (formatters, single-file linters, actionlint) may still run locally before committing."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Only root pushes during parallel work."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Root integrates the streams that will be validated together (at a join node, or at plan completion if none) first, then pushes the integrated revision once under publication authority, so one run covers the combination that must be validated anyway."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Do not push after each stream lands."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Exception: push a single stream's branch for its own CI only when a dependent node needs that stream's hosted result before integration, or the stream is high-risk and isolating its failure is cheaper than bisecting the integrated run."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Avoid duplicate runs: do not push the same commits to several refs that trigger the same workflows, and do not open a PR while also push-triggering the same workflows for that branch when the repository's triggers would run both, unless required checks need both."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Push over a pending run only when that run is already invalid (its revision is known broken) or superseded."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Never cancel runs this task did not start."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Rerun only failed jobs (gh run rerun <id> --failed) for failures recorded as flaky or infrastructure, not after code changes."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "For docs-only or non-code commits, use the repository's skip mechanism (such as [skip ci]) only when its convention allows it and no required check would be left pending."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "The lock binds only Claude Code sessions that run the mod; other agents and hosts on the machine use the fallback below."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "On a denial or queued answer root does other ready work, never polls or retries in a loop, and retries when told the resources are reserved for it (a reservation unused for about 2 minutes is released)."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Never work around a denial, and never use the user-only break command."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Idle sessions are never asked or woken by another session; the mod wakes only owners that queued themselves (a session or a subagent) through a refused command or acquire."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "A message or permission from another session covers hardware timing only."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Leaves never message other sessions and never use /hwlock break."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Resolve actual services with docker compose ... config --services; never present guessed names as executable defaults."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Keep the same ordered -f files, --env-file, profiles, project name, and project directory throughout related operations; do not silently switch project identity or configuration."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Start selected services and dependencies with up -d SERVICE...; add --build when changed build inputs must be incorporated. build SERVICE... alone does not update a running container."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Use standalone docker build/docker run for Compose services only for an explicit reason, such as a minimal reproduction; state it and preserve build arguments, mounts, networking, and environment."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "docker compose ... run --rm SERVICE COMMAND gives a fresh one-off environment; verify it has the files, dependencies, and environment the check needs. run does not publish service ports by default; --rm removes only the one-off container, while volumes/databases may remain shared."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Stop only in-scope services/project resources."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Prefer stop SERVICE... to preserve containers/networks; use down only when removing them is intended."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Do not remove volumes/images or add -v as routine cleanup without explicit scope and ownership/data checks."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Start/update only required services and dependencies, incorporating changed build inputs."
+    },
+    {
+      "file": "skills/containers/SKILL.md",
+      "text": "Clean up only authorized task-created resources under cleanup."
+    },
+    {
+      "file": "skills/data-analysis/SKILL.md",
+      "text": "Load research when external source assessment or qualifying research interpretation is also required; its exception applies only to assignments meeting its eligibility."
+    },
+    {
+      "file": "skills/data-analysis/SKILL.md",
+      "text": "Preserve source data; write transformations and outputs only to assigned paths/resources."
+    },
+    {
+      "file": "skills/data-analysis/SKILL.md",
+      "text": "Never silently treat missing values as zero or discard inconvenient observations."
+    },
+    {
+      "file": "skills/data-analysis/SKILL.md",
+      "text": "Label post-hoc findings exploratory; do not select only favorable analyses."
+    },
+    {
+      "file": "skills/data-analysis/SKILL.md",
+      "text": "Charts must expose labels, scales, and units; conclusions must trace to their calculations."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Leaves never push, whatever their starting branch or assignment; a hook denies git push inside subagents."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A leaf commits and returns its result, and root pushes the accepted work once root records it accepted and root's review gates have passed or do not apply."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Normal fast-forward pushes only: explicit no-push instructions, required checks, branch protections, and higher-priority or host restrictions still apply."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "When finishing a session with repository work, root must push all commits reachable from the branch being worked on to the same branch on origin, including commits that predate the current task."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Leaves never push: they return committed results for root to review, integrate and push (see starting-on-main authorization)."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Confirm the checkout, branch, commit SHA, and origin URL under scope and preflight; if the destination is unclear, do not choose another branch or remote."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Push only that branch with an explicit destination, for example git push origin \"HEAD:refs/heads/<branch>\" (replace <branch>)."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Never use --all, --mirror, tag pushes, or force options for this default."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Do not bypass restrictions, rewrite shared history, or substitute another destination."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Required CI/CD checks, including configured GitHub Actions, must pass for the revision being merged."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Local checks do not replace required CI; unavailable checks are unverified, not passed."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Local act fallback: only when hosted GitHub Actions checks did not run or failed for a recorded cause outside the revision (runner outage, billing, quota), a merge or push may proceed if every required job passes in a local act rehearsal of that exact revision."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "It never applies when the failure reproduces in act or when branch protection requires the hosted check."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Agents may accept and merge any PR, including one they authored, without a separate human approval: once required checks pass and root's review gates have passed or do not apply, merge it with the repository's merge method."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Hold a PR open instead only when the user asks for it not to be merged immediately (for example \"don't merge\", \"leave it open for review\", \"hold\"); then report the PR URL and that it awaits the user."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Do not message reviewers unless authorized."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Start with minimal permissions, typically contents: read; grant more only to jobs that need it."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Untrusted PR code must not execute with privileged tokens or deployment secrets."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Branch and path filters must both match; PR branch filters target the base branch."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Keep required workflows triggered for every relevant PR; filter expensive jobs inside them and provide an always-run required gate that reports failures and handles intentional skips."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Do not apply this optional fragment to the required-check skeleton above."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Never cache secrets."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Load local rehearsal and use act for supported jobs only when hosted runs are unavailable."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Verify path-filter cases (source, docs-only, lockfile, workflow edits), fork permissions, cache misses/hits, timeouts, and cancellation on GitHub where local execution cannot establish behavior."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Load when: substantial vague implementation prompts, explicit multi-component planning (including planning-only work), or intake for implementation work in a project whose plan document covers the request (pickup)."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Workers receive their node excerpt and the plan document path; they do not load this file."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Built-in planning/progress APIs track progress only."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Do not enter a mode requiring a separate approval turn merely to record the plan."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Plan as a dependency graph (DAG) of work nodes, not a numbered sequence: assign each node ownership, deliverables, and acceptance checks drawn from the goals, and add an edge only for a hard dependency."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Hard dependencies only: a node depends on another when it consumes that node's output, interface or decision, or when both would write the same owned paths (add an edge or merge them)."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "The graph must be acyclic; a cycle means the split is wrong, so merge the nodes or extract the shared contract into its own upstream node."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "A node that is only ready for review is not done."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Planning-only work ends with the committed plan document."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Infer routine reversible choices; ask only for blocking missing scope, information, or authority, and continue independent authorized work."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "It is the single authoritative store for status (pending | in progress | done | blocked with reason) and edges; node IDs are stable short IDs (N1 or a slug), never renumbered or reused."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "They never repeat status or edges."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "A ## Dependency graph section holds a Mermaid graph TD (or plain edge list) derived from the node table, plus the ready set and critical path as a non-authoritative snapshot; update it with the table and recompute the snapshot from the table at pickup, never trusting it."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Roadmap/TODO items become nodes with edges under the same hard-dependency rule; carry their order only as edges, not numbering."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and in progress nodes."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Mark the nodes root starts in progress (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document."
+    },
+    {
+      "file": "skills/media-analysis/SKILL.md",
+      "text": "Pick the file that matches the media under inspection and load only that one."
+    },
+    {
+      "file": "skills/media-analysis/SKILL.md",
+      "text": "Each file keeps its own capability ceiling (root only; leaves skip) and repair allowance."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "Root only; leaves skip."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "Transcripts or summaries alone are not listening evidence; text-only and non-listening work keep the general ceiling, so split mixed assignments."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "When decoding, resampling, channel separation, or segmentation is needed, record transformations and offsets so findings map to the source timeline; do not remove channels or sounds relevant to acceptance."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "Track inspected ranges and gaps; do not judge unheard intervals or claim full coverage from sampled excerpts."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "Do not invent decisions, owners, or deadlines."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "For inaccessible, unsupported, or inadequate inputs, report the exact listening limitation and complete unaffected checks; do not mark audio acceptance passed without usable audio evidence."
+    },
+    {
+      "file": "skills/media-analysis/audio.md",
+      "text": "If only a transcript is accessible, report the result as transcript-based and leave acoustic claims and fidelity to the recording unverified."
+    },
+    {
+      "file": "skills/media-analysis/video.md",
+      "text": "Media extraction, orchestration, and synthesis from text-only findings keep the general ceiling; transcripts, captions, or frame descriptions do not qualify for a modality exception or establish direct media coverage."
+    },
+    {
+      "file": "skills/media-analysis/video.md",
+      "text": "Label sampled coverage; do not claim full-event coverage from a transcript or a few stills."
+    },
+    {
+      "file": "skills/media-analysis/vision.md",
+      "text": "Root only; leaves skip."
+    },
+    {
+      "file": "skills/media-analysis/vision.md",
+      "text": "Text-only summaries are not image QA; text-only and non-inspection work keep the general ceiling, so split mixed assignments."
+    },
+    {
+      "file": "skills/media-analysis/vision.md",
+      "text": "Do not judge unseen regions or inaccessible/insufficient-resolution inputs."
+    },
+    {
+      "file": "skills/media-analysis/vision.md",
+      "text": "For inaccessible or inadequate inputs, report the exact limitation and complete unaffected checks; do not mark visual acceptance passed without usable visual evidence."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Keep a compact checkpoint from the first set of goals, not only before a handoff: one task-ID-named markdown file per task in the host's session scratch directory (per host in host adapters; Claude Code: the session scratchpad named in the system prompt's environment, see loading), else a task-owned location under the artifact policy."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "A checkpoint cannot grant or broaden authority; do not re-ask solely because of compaction when scope and authorization were preserved."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Clarify only missing authority, blocking only the affected action."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Compaction never resets or raises the preset or restrictions."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "At a process or iteration limit, stop at the checkpoint and report; only root continues or redirects (budgets)."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Allow at most two recovery retries after a failed milestone unless the brief sets another number; rescoping or iteration allowances do not reset the count."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "At the limit or on missing authority, root repairs scope/context/tools, then replaces the child with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability); ask the user only for what root cannot supply."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Root, when selecting research ceiling, model, or effort, also loads research dispatch; workers do not."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Load paper documentation only under the manuscript scope below."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Mandatory persistent question maps, evidence ledgers, exact prompt/result records, discoverable indexes, and BibTeX entries apply only to paper-related research undertaken to write or maintain a research paper/manuscript."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "For ordinary lookups/comparisons, cite verified sources in the response, retain only task-required evidence, and create repository research documents only when requested or required by an applicable project owner."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Maintain a compact question map and evidence ledger in assigned paths only under the paper documentation scope."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Record access limits; do not fabricate unavailable details."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "For material uncertainty or consequential conclusions, root adds an independent critic leaf (critic profile); the authoring leaf only reports where critique is needed."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Simple factual lookup needs only direct source checking."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Send only consequential gaps back to investigators."
+    },
+    {
+      "file": "skills/research/SKILL.md",
+      "text": "Preserve unresolved disagreements; do not decide by agent vote."
+    },
+    {
+      "file": "skills/research/dispatch.md",
+      "text": "Workers need only the methods core."
+    },
+    {
+      "file": "skills/research/dispatch.md",
+      "text": "Substantive research of any difficulty (lookup, verification, comparison, analysis, synthesis, plans) may use up to Specialist under light and Frontier under balanced/heavy; coordination-only and unrelated work keep the general ceiling."
+    },
+    {
+      "file": "skills/research/dispatch.md",
+      "text": "Select the cheapest capable model: Specialist for substantive research by default (lookup, verification, comparison); Frontier for difficult, conflicting, or consequential analysis and synthesis; Economy only for mechanical retrieval with no judgment (such as fetching a known page or quote)."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "Ordinary lookups, software comparisons, and papers used only as sources do not trigger these persistent artifacts."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "Apply this section only under the paper documentation scope."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "Record changed scope, methods, or context and explain conflicting findings in a new entry; do not overwrite prior records."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "Update only affected parts, including dependent claims, equations, algorithm descriptions, figures, tables, or cross-references."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "Do not rewrite the whole paper or make unrelated editorial changes."
+    },
+    {
+      "file": "skills/research/paper.md",
+      "text": "If the refactor invalidates reported results, mark them as needing revalidation and update measurements only from actual reruns."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Workers do not load this file; critics get the critic profile plus their brief."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Status and outcome updates, and splitting a node without changing goals, external edges or acceptance, do not retrigger the gate; changes to goals, edges or acceptance do."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean goals, scope and non-goals, relevant paths, and validation evidence locators."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per model and effort selection."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Use a fresh implementer only if the original is unavailable or the work needs a different profile."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "There is no fixed round limit; preferences never extend the triage loop and go to the improvement pass instead."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "On (b) or (c) with open acceptance-changing findings, or a rejected acceptance-changing finding the critic maintains after root's rebuttal, report them to the user as blockers or open risks with both positions; never drop them silently or vote them away."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Out-of-scope suggestions are never adopted; collect them for the user."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Stop when: (i) no more improvement: the critic returns no in-scope suggestion, none is worth adopting, or suggestions repeat declined ones or reverse adopted ones; (ii) scope convergence: only out-of-scope suggestions remain; (iii) a budget or allowance, a closed usage gate or a user limit is reached; or (iv) after one round, unless that round adopted a material improvement (behaviour, failure handling or interfaces) or the user asked for more."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Improvements never block acceptance."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Only the root celebrates, once, a substantial verified completion (features, substantial refactors, difficult fixes, migrations) when a supported host tool and user preferences allow it."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Never for routine lookups, small edits, subtasks, or partial/unverified work."
+    },
+    {
+      "file": "skills/security-assessment/SKILL.md",
+      "text": "Root only; leaves skip."
+    },
+    {
+      "file": "skills/security-assessment/SKILL.md",
+      "text": "Active probing must stay within authorized targets, methods, and resources; a security assignment does not grant access or mutation permissions."
+    },
+    {
+      "file": "skills/security-assessment/SKILL.md",
+      "text": "Do not claim exploitability from a package name or severity label alone."
+    },
+    {
+      "file": "skills/security-assessment/SKILL.md",
+      "text": "A no-findings verdict applies only to the inspected scope; it does not establish the system is secure."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Read-only reviewers and planners may share a stable checkout; planners can return inline drafts to one integration writer."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "A single-writer restriction serializes writes, not read-only planning."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Admit a stream only once its record entry exists."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "A manual git worktree add bypasses host worktree hooks and settings, so read that file before choosing its path; never place a worktree in the system temporary directory (for example %TEMP% or /tmp), and do not inherit a path from a checkpoint or another session without checking it against that file."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Start from an agreed committed base; uncommitted changes do not carry over, so transfer them as reviewed commits or a scoped patch, preserving ownership and user changes."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Build output stays in each worktree under the shared build output rule; never point two worktrees at one build directory."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Never check out one branch in several worktrees with force options."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "CLI example, after resolving the actual paths and base commit (replace all placeholders; do not execute them literally):"
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "A worker runs commands with an explicit working directory or git -C in its assigned worktree and writes only there, to its owned files."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Base drift: root alone decides whether a stream updates from a moved base (for example an upstream contract change); the stream's writer then merges or rebases only in its own worktree, rebasing only commits not yet handed off or pushed, and reruns affected checks."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "A stream is handed off only when git -C \"<path>\" status --porcelain --untracked-files=all shows nothing except declared artifacts, the head SHA and branch are reported, its processes, ports, containers, and services are stopped or named to an accepting owner, generated artifacts are listed, and ignored outputs needed downstream are declared."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Never delete or clean to make the problem disappear."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Worker handoffs use the coordination result contract and result schema, accepted only after the handoff gate, and include the assigned checkout/branch and commit SHA under commit before ending work."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "One integration owner applies results in dependency order in the assigned integration checkout, using the repository's merge/cherry-pick convention; do not apply both a branch merge and its commits."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Do not accept all of one side or discard unrelated edits."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "When blocked, pause only the dependent integration step; continue independent authorized work."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "An inactive worktree is not evidence of ownership or safe removal; do not remove pre-existing, shared, primary, pinned, or user-retained worktrees without ownership and host authorization."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Report a locked worktree as retained; unlock only a lock this task set whose holder has stopped."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "On a dirty refusal, delete only enumerated, verified-unneeded task-generated files and retry; otherwise (including submodules) mark it retained."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Delete only task-owned branches not checked out elsewhere or needed, after the worktree is retired, with git branch -d."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "When -d refuses only because integration was by squash, rebase, or cherry-pick, use -D without asking once step 3 proved integration by content and recorded the head SHA; otherwise keep the branch and note it."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Run git worktree prune only after a task-owned directory was removed out-of-band and --dry-run lists exclusively task-owned entries."
+    },
+    {
+      "file": "templates/subagent-brief.md",
+      "text": "Keep root-only controls out of the brief."
+    },
+    {
+      "file": "templates/subagent-result-expanded.md",
+      "text": "The closing json block stays exactly as in the compact result and matches the schema; expanded content goes in the prose before it (or in the assigned record, linked from paths), never in the block."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "A leaf returns only ready for review or blocked; root alone records accepted."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "The block must match subagent-result.schema.json (id doctrine-result/1); a plugin hook validates it and re-prompts once when it is missing or invalid."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "commits: commit SHAs (7 to 40 hex characters); [] for read-only work."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "Only reusable lessons; these become lesson candidates."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "With AGENTS.md, your brief, your profile and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "The host may list a skill by name only, so take a doctrine skill's trigger from the leaf index, not from the host listing; do not read the stub files at the old paths."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "A leaf executes one narrow or wide goal for root, the only coordinator."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Work only in the assigned checkout, write paths, and external resources."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Discovery may expand read-only; obtain revised ownership before out-of-scope writes."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Never spawn subagents, whatever the goal's width; execute a wide goal yourself."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Heavy hardware runs: your commands are locked per agent automatically; call hardware_lock only for resources your assigned commands need and release before returning, leaving no heavy background job running past your return; never /hwlock break or message other sessions; on a denial naming your own session's main loop, report to root at once; on any other denial do other ready work and retry when told, else report the blocker (shared hardware tests)."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "When root reuses you, read only new or changed sections."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Read-only work names the artifact and revision checked and keeps unverified separate from passed."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Read-only work needs no commit."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Return once with status ready for review (or blocked; only root records accepted), inline or in the assigned record: short prose for a human (artifact paths and revision; verdict per assigned goal with check, exit status and decisive evidence; loading checkpoint, later reads, gaps, limitations; next action and owner; writes stopped, outstanding processes), about 200 words of metadata."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file)."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Skip any section marked root only."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Never open a file whose role-gate line (the Role: line after its H1) says root, or local-paths/README.md, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links (for example the critic profile's improvement pass)."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "The ceiling section is root only"
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Its capability-ceiling section is root only"
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Only those two sections"
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Never: leaves do not push; report the commit SHA to root, which publishes (doctrine:git-publication)"
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Only the sub-section of the running host's host adapters section that the brief names (for Claude Code, per CLAUDE.md)"
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Only those root supplies"
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Load owners by trigger from the owner index, only the linked section; the intake rows there apply before other work."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "When one was injected, apply it to root's user-facing conversation only, as its injected voice rules require."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Never use a personality to style deliverables."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Personality never changes policy, authority, or task decisions."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "The host may list a skill by name only (over its listing budget it keeps descriptions for the skills used most), so take each doctrine skill's trigger from this index, the leaf index or the SessionStart skills index, never from its absence in the host listing; do not read the stub files at the old paths."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "the catalogue only if the user asks to list or change personalities"
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Shared owners: every entry in the leaf index (domain workflows and execution guides), applied in full by root, including sections marked root only."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Revise goals only when evidence or the user changes scope, and say so when revising."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Close only when every goal evaluates true with evidence."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "The final report lists each goal as met/unmet; an unmet goal is a reported blocker, never silently dropped."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Close only after required integration, process cleanup of root's and every leaf's task-started processes, validation, reviews (doctrine:review-gates), worktree reconciliation (doctrine:worktrees, Safe cleanup), and the root session-end push (doctrine:git-publication)."
+    },
+    {
+      "file": "workflows/root-delegation.md",
+      "text": "Do not split such work only to have a child do it."
+    },
+    {
+      "file": "workflows/root-delegation.md",
+      "text": "large reads or noisy output that would crowd root's context, returning only conclusions;"
+    },
+    {
+      "file": "workflows/root-delegation.md",
+      "text": "Writes stay single-threaded per file set: two writers never own the same files at once (worktree admission under doctrine:worktrees applies to parallel writers)."
+    },
+    {
+      "file": "workflows/root-delegation.md",
+      "text": "Only when delegating, give a brief inline routing checkpoint naming the child assignments, models and the session cap; it is not an approval gate."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Leaves do not load this."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Root is the only coordinator."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Every subagent is a leaf that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Split independently ownable deliverables into separate leaves started in parallel; never hand a leaf the job of coordinating others."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name)."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions)."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Duplicate work only for a deliberate comparison."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "It constrains subagents only, not the root model, effort or budget; agent count follows the agent pool."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "A workflow may declare a different cap or a capability requirement (such as vision or audio input) in one line; it applies only to the assignments it names, never to unrelated subagents."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Pick from available models/roles using the user's tier mapping or the host adapter; never infer capability, modality, or ranking from a model's name."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist"
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Split mixed assignments so only the hard part uses the stronger tier."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "When effort controls are exposed, use low for routine edits/extraction, medium for ordinary implementation/debugging, deeper for difficult uncertain analysis; honor explicit settings and host controls, using only documented controls."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Inherit model/effort only when it is the suitable choice; else use a fresh-context dispatch, or report blocked."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Never invent a hidden model's ID or claim unobserved settings; prompts do not configure runtime."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "No file bodies or transcripts, only a short decisive excerpt."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "A wide goal also names its entry points, the interfaces it must keep or change, and the neighbouring code it must not touch."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Leave open only what the leaf is meant to decide, and say so."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Known facts: anything root has already established that the leaf needs or would otherwise look up: findings and conclusions, command results, environment facts (branch, SHA, tool paths, working commands, plan cap where relevant), the outcome of earlier leaves, and owner sections root has already confirmed apply or do not apply."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Guides: exact paths and section anchors of applicable workflow-repository owners (workflows, guides, profiles, templates, selected lessons), absolute or relative to a stated absolute workflow-repository root; the project is often another repository, so never a bare relative path."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Never include personality files."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use h + 20 (at most 100) in the taper; never in R."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Only root's review-gate critic (doctrine:review-gates) is excluded."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "h < R: finish running nodes only"
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "At the cap, wait for a completion notification; do not poll."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "When a spawn is denied for usage, root tells the user once that the usage gate is closed, keeps the assignment queued, lets running leaves finish, and never works around the denial."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Configure documented host controls (concurrency, turn/tool limits, timeouts, cancellation); do not invent APIs."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Accounting is needed only for numeric budgets or required metrics."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why."
+    },
+    {
+      "file": "workflows/root-dispatch.md",
+      "text": "Pass only the context handoff content, not transcripts."
+    }
+  ]
+}

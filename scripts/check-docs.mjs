@@ -1,9 +1,29 @@
 #!/usr/bin/env node
 // Docs checker for Imperium Doctrine. No dependencies. See --help.
+//
+// Per-file rules (scoped by --paths): links and anchors, Role lines, byte budgets, SKILL.md frontmatter.
+// Repository rules (whole tree, skipped when --paths is given). In a plugin checkout (.claude-plugin/plugin.json)
+// the doc-map, the rules baseline and the SessionStart script must exist; elsewhere a rule without its input is
+// vacuous.
+//   mapping       scripts/doc-map.json names every file under guides/, workflows/ and profiles/; `done` entries are
+//                 validated; --release also fails on `planned` entries
+//   descriptions  skill descriptions: a `Role: root` skill starts "Root only." and no other does; a new or edited
+//                 description is at most 250 characters and a shared one starts "Use when"
+//   roles         the leaf entrance (which must have its Leaf index section) and agent bodies name no `Role: root`
+//                 skill outside a "Never" row and link no `Role: root` file; a skill with a `planned` doc-map entry
+//                 on its SKILL.md is skipped by these checks and by the "Root only." pairing until it is done
+//   agents        agents/*.md: name equals the file stem, kebab-case; one-line description of at most 200
+//                 characters starting "Doctrine leaf:"; keys name, description, skills; body `Role: leaf.`
+//   budgets       root and leaf startup Doctrine text, skill and agent description totals
+//   rules         each normative sentence in tests/rules-baseline.json occurs, as a whole normalised sentence, as
+//                 many times as the baseline lists it in the rule files reachable from CLAUDE.md and AGENTS.md
+//                 (links, `@` imports, skill and agent names); rule files are the entrances, skill and agent
+//                 bodies and any file with a Role line
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // ---- Configuration ----------------------------------------------------
 export const CONFIG = {
@@ -23,10 +43,64 @@ export const CONFIG = {
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
   optionalMissingPrefixes: ['local-paths/'],
+
+  // Mapping of every guide, workflow and profile to its skill, agent, merge, stub or reference.
+  docMap: 'scripts/doc-map.json',
+  mappedDirs: ['guides', 'workflows', 'profiles'],
+  mapKinds: ['skill', 'merge', 'agent', 'stub', 'reference', 'split', 'role-line'],
+  mapStatuses: ['planned', 'done'],
+
+  // Skill descriptions. New and edited descriptions: at most 250 characters, "Use when" (shared) or "Root only."
+  // (Role: root). Descriptions unchanged since the rule was introduced are listed by hash and keep the older limits;
+  // editing one ends its exemption.
+  skillDescriptionMaxNew: 250,
+  legacyDescriptions: {
+    'architecture': 'e2a4dd3e5ef0e33e',
+    'browser-verification': '0080d59610e16337',
+    'ci-and-hardware': '77160aef951bcc75',
+    'containers': 'af10cb43c53393f3',
+    'data-analysis': '911b6e64d99e1ba9',
+    'debugging': '0060df81245e11be',
+    'git-publication': '7df79ba895c9ca40',
+    'github-actions': '6e708881d676238b',
+    'implementation-planning': '04f1c7ce6b1fa099',
+    'media-analysis': 'eb827c34b15c41dc',
+    'recovery': '6a5f5fcfd948cb05',
+    'research': 'b3ac648f60a40c31',
+    'review-gates': '23b4b9e70936e1a4',
+    'security-assessment': 'bb3fc4ed65558c21',
+    'worktrees': '682155af7f1f1914',
+  },
+
+  // Plugin agents (agents/*.md).
+  agentsDir: 'agents',
+  agentKeys: ['name', 'description', 'skills'],
+  agentDescriptionMax: 200,
+  agentDescriptionPrefix: 'Doctrine leaf:',
+
+  // The leaf index, whose rows may name a root-only skill only in a "Never" Load cell.
+  leafEntrance: 'workflows/AGENTS.leaf.md',
+  leafIndexHeading: 'Leaf index',
+
+  // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
+  budgets: { rootStartup: 25000, leafStartup: 18500, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  sessionStartHook: 'scripts/hooks/session-start.mjs',
+  personalitiesDir: 'personalities',
+  // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
+  budgetDataDir: 'C:/Users/user/.claude/plugins/data/doctrine-imperium-doctrine',
+  resultTemplate: 'templates/subagent-result.md',
+  resultCompactHeading: 'Compact schema',
+
+  // Rules reachability.
+  rulesBaseline: 'tests/rules-baseline.json',
+  ruleEntrances: ['CLAUDE.md', 'AGENTS.md'],
+  normative: /\b(never|must|only|always|do not)\b/i,
 };
 
 // ---- Helpers ----------------------------------------------------------
 const toPosix = (p) => p.split(sep).join('/');
+const PLUGIN_ROOT_PREFIX = '${CLAUDE_PLUGIN_ROOT}/';
+const LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 
 function listFiles(root) {
   try {
@@ -116,7 +190,7 @@ export function collectAnchors(text) {
   return anchors;
 }
 
-function parseFrontmatter(text) {
+export function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== '---') return null;
   const end = lines.indexOf('---', 1);
@@ -141,8 +215,123 @@ function parseFrontmatter(text) {
   return data;
 }
 
+/** Text after the frontmatter (the whole text when there is none). */
+function body(text) {
+  const lines = text.split('\n');
+  if (lines[0] !== '---') return text;
+  const end = lines.indexOf('---', 1);
+  return end < 0 ? text : lines.slice(end + 1).join('\n');
+}
+
+/** The first `Role:` line's role among the first lines of the body, or null. */
+export function roleOf(text) {
+  const lines = body(text).split('\n').slice(0, 30);
+  for (const l of lines) {
+    const m = /^Role: (root|leaf|shared)\b/.exec(l);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+/** Short stable hash of a skill description, for the legacy-description list. */
+export function descriptionHash(d) {
+  return createHash('sha256').update(String(d)).digest('hex').slice(0, 16);
+}
+
+/** The text of a `## heading` section (to the next heading of the same or higher level), or null. */
+function section(text, heading) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => new RegExp(`^(#{1,6})\\s+${heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`).test(l));
+  if (start < 0) return null;
+  const level = /^#+/.exec(lines[start])[0].length;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    const h = /^(#{1,6})\s/.exec(lines[i]);
+    if (h && h[1].length <= level) { end = i; break; }
+  }
+  return { start, lines: lines.slice(start, end) };
+}
+
+/** Repository-relative path a link in file f points to (anchor dropped), or null for external or escaping links. */
+function linkRel(root, f, raw) {
+  const r = String(raw).replace(/^<|>$/g, '');
+  if (!r || /^[a-z][a-z0-9+.-]*:/i.test(r) || r.startsWith('//')) return null;
+  let t = r;
+  let fromRoot = false;
+  if (t.startsWith(PLUGIN_ROOT_PREFIX)) { t = t.slice(PLUGIN_ROOT_PREFIX.length); fromRoot = true; } else if (t.startsWith('/')) return null;
+  let p = t.split('#')[0].split('?')[0];
+  try { p = decodeURIComponent(p); } catch { /* keep */ }
+  if (p === '') return f;
+  const rel = toPosix(relative(root, resolve(root, fromRoot ? '.' : dirname(f), p)));
+  return rel.startsWith('..') ? null : rel;
+}
+
+/** Markdown units a rule can live in: paragraphs, list items and table cells (headings and code dropped). */
+export function ruleUnits(text) {
+  const lines = body(text.replace(/\r\n/g, '\n')).split('\n');
+  const units = [];
+  let cur = null;
+  let fence = null;
+  const flush = () => { if (cur !== null && cur.trim()) units.push(cur); cur = null; };
+  for (const line of lines) {
+    const fm = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) { if (fm && fm[1][0] === fence[0] && fm[1].length >= fence.length) fence = null; continue; }
+    if (fm) { flush(); fence = fm[1]; continue; }
+    if (!line.trim() || /^ {0,3}#{1,6}\s/.test(line)) { flush(); continue; }
+    if (/^\s*\|/.test(line)) {
+      flush();
+      if (/^\s*\|[\s:|-]+\|?\s*$/.test(line)) continue;
+      for (const c of line.trim().replace(/^\||\|$/g, '').split('|')) if (c.trim()) units.push(c);
+      continue;
+    }
+    const item = /^\s*(?:[-*+]|\d+[.)])\s+/.exec(line);
+    if (item) { flush(); cur = line.slice(item[0].length); continue; }
+    cur = cur === null ? line : `${cur} ${line}`;
+  }
+  flush();
+  return units.map(normalizeRule).filter(Boolean);
+}
+
+/** Whitespace, link targets, inline-code ticks, bold markers and HTML anchors do not change a rule. */
+export function normalizeRule(s) {
+  return String(s)
+    .replace(/<a\s[^>]*>\s*<\/a>/gi, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`/g, '')
+    .replace(/\*\*|__/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Normative sentences of a file, every occurrence in order: sentences of its units containing never, must, only,
+ *  always or do not. */
+export function normativeSentences(text) {
+  const out = [];
+  for (const u of ruleUnits(text)) {
+    for (const s of u.split(/(?<=[.!?])\s+(?=[A-Z(["'])/)) {
+      const t = s.trim();
+      if (t && CONFIG.normative.test(t)) out.push(t);
+    }
+  }
+  return out;
+}
+
+/** Files that hold rules: reachable entrances, skill bodies, agent bodies and any reachable file with a Role line. */
+function ruleFiles(reach, read) {
+  return [...reach].filter((f) => f.endsWith('.md') && (CONFIG.ruleEntrances.includes(f)
+    || /^skills\/[^/]+\/SKILL\.md$/.test(f)
+    || new RegExp(`^${CONFIG.agentsDir}/[^/]+\\.md$`).test(f)
+    || roleOf(read(f)) !== null)).sort();
+}
+
+/** Target of a mapping entry: `doctrine:<name>[/<supporting file>][#<section heading>]`. */
+function parseTarget(t) {
+  const m = /^doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/([^#]+))?(?:#(.+))?$/.exec(String(t ?? ''));
+  return m ? { name: m[1], file: m[2] ?? null, section: m[3] ?? null } : null;
+}
+
 // ---- Main -------------------------------------------------------------
-export function check({ root, paths = [] }) {
+export async function check({ root, paths = [], release = false }) {
   const problems = [];
   const add = (level, file, line, msg) => problems.push({ level, file, line, msg });
   const inScope = makeScope(paths, root);
@@ -206,7 +395,7 @@ export function check({ root, paths = [] }) {
     const lines = stripCode(text);
     const refs = [];
     lines.forEach((line, i) => {
-      for (const m of line.matchAll(/!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g)) refs.push([i + 1, m[1].replace(/^<|>$/g, '')]);
+      for (const m of line.matchAll(LINK_RE)) refs.push([i + 1, m[1].replace(/^<|>$/g, '')]);
       const d = /^ {0,3}\[[^\]]+\]:\s*(\S+)/.exec(line);
       if (d) refs.push([i + 1, d[1].replace(/^<|>$/g, '')]);
     });
@@ -214,14 +403,14 @@ export function check({ root, paths = [] }) {
       if (!raw) continue;
       if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) continue; // http(s), mailto, D:/ etc.
       let target = raw;
-      if (target.startsWith('${CLAUDE_PLUGIN_ROOT}/')) target = target.slice('${CLAUDE_PLUGIN_ROOT}/'.length);
+      if (target.startsWith(PLUGIN_ROOT_PREFIX)) target = target.slice(PLUGIN_ROOT_PREFIX.length);
       else if (target.startsWith('/')) continue;
       const hashAt = target.indexOf('#');
       let pathPart = hashAt >= 0 ? target.slice(0, hashAt) : target;
       const anchor = hashAt >= 0 ? target.slice(hashAt + 1) : '';
       pathPart = pathPart.split('?')[0];
       try { pathPart = decodeURIComponent(pathPart); } catch { /* keep */ }
-      const rel = pathPart === '' ? f : toPosix(raw.startsWith('${CLAUDE_PLUGIN_ROOT}/') ? relative(root, resolve(root, pathPart)) : relative(root, resolve(root, dirname(f), pathPart)));
+      const rel = pathPart === '' ? f : toPosix(raw.startsWith(PLUGIN_ROOT_PREFIX) ? relative(root, resolve(root, pathPart)) : relative(root, resolve(root, dirname(f), pathPart)));
       if (rel.startsWith('..')) { add('error', f, ln, `link "${raw}" escapes the repository`); continue; }
       const relClean = rel.replace(/\/$/, '') || '.';
       const isFile = fileSet.has(relClean) || (existsSync(join(root, relClean)) && statSync(join(root, relClean)).isFile());
@@ -248,29 +437,351 @@ export function check({ root, paths = [] }) {
       if (typeof j.name !== 'string' || !j.name) add('error', m, 1, 'manifest has no `name`');
     } catch (e) { add('error', m, 1, `invalid JSON: ${e.message}`); }
   }
+
+  // Repository rules run on the whole tree only.
+  if (!paths.length) await checkRepository({ root, files, fileSet, read, anchorsOf, add, release });
   return problems;
 }
 
-function main() {
+async function checkRepository({ root, files, fileSet, read, anchorsOf, add, release }) {
+  // Tracked files, plus files not yet added (a new doc-map or baseline is checked before its commit).
+  const has = (f) => fileSet.has(f) || (existsSync(join(root, f)) && statSync(join(root, f)).isFile());
+
+  // A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently.
+  if (has('.claude-plugin/plugin.json')) {
+    for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.sessionStartHook]) {
+      if (!has(f)) add('error', f, 1, 'missing: a plugin checkout needs this file for the docs checker\'s repository rules');
+    }
+  }
+
+  // ---- Skills and roles ----
+  const skills = new Map();
+  for (const f of files) {
+    const m = /^skills\/([^/]+)\/SKILL\.md$/.exec(f);
+    if (!m) continue;
+    const text = read(f);
+    const fm = parseFrontmatter(text) ?? {};
+    skills.set(fm.name || m[1], { name: fm.name || m[1], file: f, role: roleOf(text), description: fm.description || '' });
+  }
+  const roleCache = new Map();
+  const fileRole = (f) => {
+    if (!roleCache.has(f)) roleCache.set(f, has(f) && f.endsWith('.md') ? roleOf(read(f)) : null);
+    return roleCache.get(f);
+  };
+
+  // ---- 6. Mapping ----
+  let entries = [];
+  if (has(CONFIG.docMap)) {
+    const mf = CONFIG.docMap;
+    let map = null;
+    try { map = JSON.parse(read(mf)); } catch (e) { add('error', mf, 1, `invalid JSON: ${e.message}`); }
+    if (map && !Array.isArray(map.entries)) add('error', mf, 1, '`entries` must be an array');
+    else if (map) entries = map.entries;
+    const seen = new Set();
+    for (const [i, e] of entries.entries()) {
+      const where = `entry ${i + 1}${e?.path ? ` (${e.path})` : ''}`;
+      if (!e || typeof e.path !== 'string') { add('error', mf, 1, `${where}: \`path\` missing`); continue; }
+      if (seen.has(e.path)) add('error', mf, 1, `${where}: duplicate path`);
+      seen.add(e.path);
+      if (!CONFIG.mapKinds.includes(e.kind)) add('error', mf, 1, `${where}: kind "${e.kind}" is not one of ${CONFIG.mapKinds.join(', ')}`);
+      if (!CONFIG.mapStatuses.includes(e.status)) add('error', mf, 1, `${where}: status "${e.status}" is not planned or done`);
+      if (!has(e.path)) add('error', mf, 1, `${where}: path does not exist`);
+      if (e.kind === 'reference' ? e.target != null && e.target !== '' : !parseTarget(e.target)) {
+        add('error', mf, 1, `${where}: target "${e.target}" ${e.kind === 'reference' ? 'must be empty for a reference' : 'must be doctrine:<name>[/<file>][#<section>]'}`);
+      }
+    }
+    for (const f of files) {
+      if (CONFIG.mappedDirs.some((d) => f.startsWith(`${d}/`)) && !seen.has(f)) add('error', f, 1, `no ${CONFIG.docMap} entry for this file`);
+    }
+    for (const e of entries) {
+      if (!e || typeof e.path !== 'string' || !has(e.path)) continue;
+      if (e.status === 'planned') {
+        if (release) add('error', mf, 1, `planned entry (release mode): ${e.path} (${e.kind}${e.target ? ` -> ${e.target}` : ''})`);
+        continue;
+      }
+      if (e.status === 'done') validateDone(e);
+    }
+  }
+
+  function targetFile(e, t) {
+    if (e.kind === 'agent') return `${CONFIG.agentsDir}/${t.name}.md`;
+    return `skills/${t.name}/${t.file ?? 'SKILL.md'}`;
+  }
+
+  function validateDone(e) {
+    const mf = CONFIG.docMap;
+    const src = read(e.path);
+    const moved = /Moved to\b/.test(src);
+    if (e.kind === 'reference') {
+      // Section stubs inside a reference are fine; a file with nothing but stubs is not a reference.
+      const rest = src.split('\n').slice(3).filter((l) => l.trim() && !/^#{1,6}\s/.test(l) && !/Moved to\b/.test(l));
+      if (moved && !rest.length) add('error', mf, 1, `done reference ${e.path} is a stub ("Moved to ..."); map it to its target`);
+      return;
+    }
+    const t = parseTarget(e.target);
+    if (!t) return;
+    const tf = targetFile(e, t);
+    if (!has(tf)) { add('error', mf, 1, `done entry ${e.path}: target file ${tf} does not exist`); return; }
+    if (t.section && !anchorsOf(tf).has(slugify(t.section))) add('error', mf, 1, `done entry ${e.path}: section "${t.section}" not found in ${tf}`);
+    const named = src.includes(`doctrine:${t.name}`);
+    if (['stub', 'skill', 'agent'].includes(e.kind) && !(moved && named)) {
+      add('error', e.path, 1, `done ${e.kind} entry: this file must be a stub saying "Moved to ... \`doctrine:${t.name}\`"`);
+    }
+    if (e.kind === 'merge' && !named) add('error', e.path, 1, `done merge entry: this file must name \`doctrine:${t.name}\``);
+    if (e.kind === 'split' && fileRole(tf) !== 'shared') add('error', tf, 1, 'split-out file must say `Role: shared`');
+    if (e.kind === 'role-line') {
+      const s = skills.get(t.name);
+      if (!s || s.role !== 'root' || !s.description.startsWith('Root only.')) add('error', e.path, 1, 'done role-line entry: SKILL.md must say `Role: root` and its description must start "Root only."');
+    }
+  }
+
+  // Skills with a planned doc-map entry on their SKILL.md are mid-migration: the Role cross-checks and the
+  // "Root only." pairing skip them; the description length and "Use when" rules still apply.
+  const pending = new Set(entries.filter((e) => e?.status === 'planned' && /^skills\/[^/]+\/SKILL\.md$/.test(e.path ?? '')).map((e) => e.path.split('/')[1]));
+  const rootSkill = (n) => { const s = skills.get(n); return !!s && s.role === 'root' && !pending.has(n); };
+
+  // ---- 7. Skill descriptions ----
+  let descTotal = 0;
+  for (const s of skills.values()) {
+    descTotal += s.description.length;
+    if (!s.description) continue;
+    const isRoot = s.role === 'root';
+    // A pending skill's Role line may still change, so only the Role pairing waits for its entry.
+    if (!pending.has(s.name) && isRoot !== s.description.startsWith('Root only.')) {
+      add('error', s.file, 1, isRoot ? 'a `Role: root` skill\'s description must start "Root only."' : 'only a `Role: root` skill\'s description may start "Root only."');
+    }
+    if (CONFIG.legacyDescriptions[s.name] === descriptionHash(s.description)) continue;
+    if (s.description.length > CONFIG.skillDescriptionMaxNew) add('error', s.file, 1, `description is ${s.description.length} chars (new or edited descriptions: max ${CONFIG.skillDescriptionMaxNew})`);
+    if (!isRoot && !s.description.startsWith('Use when')) add('error', s.file, 1, 'a new or edited shared skill description must start "Use when"');
+  }
+  if (descTotal > CONFIG.budgets.skillDescriptionsTotal) add('error', 'skills', 1, `skill descriptions total ${descTotal} chars (budget ${CONFIG.budgets.skillDescriptionsTotal})`);
+
+  // ---- 8. Role cross-checks ----
+  function scanRoleRefs(f, lines, offset) {
+    const stripped = stripCode(lines.join('\n'));
+    lines.forEach((line, i) => {
+      const ln = offset + i + 1;
+      const cells = /^\s*\|/.test(line) ? line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()) : null;
+      const never = !!cells && cells.length > 1 && /^Never\b/.test(cells[1]);
+      for (const m of line.matchAll(/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)/g)) {
+        if (rootSkill(m[1]) && !never) add('error', f, ln, `names root-only skill \`doctrine:${m[1]}\` outside a "Never" row`);
+      }
+      for (const m of (stripped[i] ?? '').matchAll(LINK_RE)) {
+        const rel = linkRel(root, f, m[1]);
+        if (!rel || rel === f) continue;
+        const sk = /^skills\/([^/]+)\//.exec(rel);
+        if (sk && pending.has(sk[1])) continue;
+        if (fileRole(rel) === 'root') add('error', f, ln, `links root-only file ${rel}`);
+      }
+    });
+  }
+  if (has(CONFIG.leafEntrance)) {
+    // The whole entrance: its return steps name skills too, not only the index rows.
+    const text = read(CONFIG.leafEntrance);
+    if (!section(text, CONFIG.leafIndexHeading)) add('error', CONFIG.leafEntrance, 1, `"## ${CONFIG.leafIndexHeading}" section missing`);
+    scanRoleRefs(CONFIG.leafEntrance, text.split('\n'), 0);
+  }
+
+  // ---- 9. Agents ----
+  const agentFiles = files.filter((f) => new RegExp(`^${CONFIG.agentsDir}/[^/]+\\.md$`).test(f));
+  let agentDescTotal = 0;
+  let largestAgentBody = 0;
+  for (const f of agentFiles) {
+    const text = read(f);
+    const stem = f.slice(CONFIG.agentsDir.length + 1, -3);
+    const fm = parseFrontmatter(text);
+    const b = body(text);
+    largestAgentBody = Math.max(largestAgentBody, b.length);
+    if (!fm) { add('error', f, 1, 'missing YAML frontmatter'); continue; }
+    const raw = text.split('\n');
+    const end = raw.indexOf('---', 1);
+    for (const k of Object.keys(fm)) if (!CONFIG.agentKeys.includes(k)) add('error', f, 1, `agent frontmatter key \`${k}\` is not allowed (allowed: ${CONFIG.agentKeys.join(', ')})`);
+    if (!fm.name) add('error', f, 1, 'agent `name` missing');
+    else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name)) add('error', f, 1, `agent name "${fm.name}" is not kebab-case`);
+    else if (fm.name !== stem) add('error', f, 1, `agent name "${fm.name}" does not equal file stem "${stem}"`);
+    const di = raw.findIndex((l, i) => i > 0 && i < end && /^description:/.test(l));
+    const d = fm.description ?? '';
+    agentDescTotal += d.length;
+    if (!d) add('error', f, 1, 'agent `description` missing or empty');
+    else {
+      const v = raw[di].replace(/^description:\s*/, '');
+      if (/^[>|]/.test(v) || (di + 1 < end && /^\s+\S/.test(raw[di + 1]))) add('error', f, di + 1, 'agent description must be one line');
+      if (d.length > CONFIG.agentDescriptionMax) add('error', f, di + 1, `agent description is ${d.length} chars (max ${CONFIG.agentDescriptionMax})`);
+      if (!d.startsWith(CONFIG.agentDescriptionPrefix)) add('error', f, di + 1, `agent description must start "${CONFIG.agentDescriptionPrefix}"`);
+    }
+    const ki = raw.findIndex((l, i) => i > 0 && i < end && /^skills:/.test(l));
+    if (ki > 0) {
+      const v = raw[ki].replace(/^skills:\s*/, '').trim();
+      let list = [];
+      if (v.startsWith('[')) list = v.replace(/^\[|\]$/g, '').split(',');
+      else if (v) list = [v];
+      else for (let i = ki + 1; i < end && /^\s*-\s+/.test(raw[i]); i++) list.push(raw[i].replace(/^\s*-\s+/, ''));
+      for (const s of list.map((x) => x.trim().replace(/^["']|["']$/g, '').replace(/^doctrine:/, '')).filter(Boolean)) {
+        if (!skills.has(s)) add('error', f, ki + 1, `agent preloads unknown skill "${s}"`);
+        else if (rootSkill(s)) add('error', f, ki + 1, `agent preloads root-only skill "${s}"`);
+      }
+    }
+    const roles = [...b.matchAll(/^Role: ([A-Za-z]+)/gm)].map((m) => m[1]);
+    if (!/^Role: leaf\./m.test(b) || roles.some((r) => r !== 'leaf')) add('error', f, 1, 'agent body must carry `Role: leaf.` and no other Role line');
+    scanRoleRefs(f, raw, 0);
+  }
+  if (agentDescTotal > CONFIG.budgets.agentDescriptionsTotal) add('error', CONFIG.agentsDir, 1, `agent descriptions total ${agentDescTotal} chars (budget ${CONFIG.budgets.agentDescriptionsTotal})`);
+
+  // ---- 10. Startup budgets ----
+  const chars = (f) => (has(f) ? read(f).length : 0);
+  if (has(CONFIG.leafEntrance)) {
+    let largestBody = largestAgentBody;
+    for (const f of files) if (/^profiles\/AGENTS\.[^/]+\.md$/.test(f)) largestBody = Math.max(largestBody, read(f).length);
+    const compact = has(CONFIG.resultTemplate) ? section(read(CONFIG.resultTemplate), CONFIG.resultCompactHeading) : null;
+    const leaf = chars('CLAUDE.md') + chars('AGENTS.md') + chars(CONFIG.leafEntrance) + largestBody + (compact ? compact.lines.join('\n').length : 0);
+    if (leaf > CONFIG.budgets.leafStartup) add('error', CONFIG.leafEntrance, 1, `leaf startup Doctrine text is ${leaf} chars (budget ${CONFIG.budgets.leafStartup})`);
+  }
+  if (has(CONFIG.sessionStartHook)) {
+    let measured = null;
+    try { measured = await rootStartup(root, files, chars); } catch (e) { add('error', CONFIG.sessionStartHook, 1, `cannot measure root startup text: ${e.message}`); }
+    if (measured && measured.total > CONFIG.budgets.rootStartup) {
+      add('error', CONFIG.sessionStartHook, 1, `root startup Doctrine text is ${measured.total} chars with personality ${measured.personality ?? '(none)'} (budget ${CONFIG.budgets.rootStartup})`);
+    }
+  }
+
+  // ---- 11. Rules reachability ----
+  if (has(CONFIG.rulesBaseline)) {
+    let baseline = null;
+    try { baseline = JSON.parse(read(CONFIG.rulesBaseline)); } catch (e) { add('error', CONFIG.rulesBaseline, 1, `invalid JSON: ${e.message}`); }
+    if (baseline && Array.isArray(baseline.rules)) {
+      // Whole normalised sentences, counted: a sentence the baseline lists n times must occur n times in the
+      // reachable rule files, so deleting one copy of a repeated rule fails and a short rule cannot match inside
+      // a longer sentence.
+      const have = new Map();
+      const haveIn = new Map();
+      for (const f of ruleFiles(reachable(root, files, has, read, skills), read)) {
+        for (const t of normativeSentences(read(f))) {
+          have.set(t, (have.get(t) ?? 0) + 1);
+          haveIn.set(`${f}\u0000${t}`, (haveIn.get(`${f}\u0000${t}`) ?? 0) + 1);
+        }
+      }
+      const groups = new Map();
+      for (const r of baseline.rules) {
+        const t = normalizeRule(r?.text ?? '');
+        if (!t) continue;
+        if (!groups.has(t)) groups.set(t, []);
+        groups.get(t).push(String(r.file ?? CONFIG.rulesBaseline));
+      }
+      for (const [t, srcs] of groups) {
+        const found = have.get(t) ?? 0;
+        if (found >= srcs.length) continue;
+        // Attribute the loss to a baseline file that now holds fewer copies than it did.
+        const want = new Map();
+        for (const s of srcs) want.set(s, (want.get(s) ?? 0) + 1);
+        const file = [...want].find(([s, n]) => (haveIn.get(`${s}\u0000${t}`) ?? 0) < n)?.[0] ?? srcs[0];
+        const shown = t.length > 140 ? `${t.slice(0, 137)}...` : t;
+        add('error', file, 1, `rule reachable from ${CONFIG.ruleEntrances.join(' or ')} ${found} of ${srcs.length} time(s) (edit ${CONFIG.rulesBaseline} in the same commit if intended): "${shown}"`);
+      }
+    } else if (baseline) add('error', CONFIG.rulesBaseline, 1, '`rules` must be an array');
+  }
+}
+
+/** Root startup: the four SessionStart parts with the largest personality, plus CLAUDE.md and AGENTS.md. The
+ *  instructions part is measured for a user CLAUDE.md that does not import the workflow (its longest form). */
+async function rootStartup(root, files, chars) {
+  const mod = await import(pathToFileURL(join(root, CONFIG.sessionStartHook)).href);
+  const base = {
+    CLAUDE_PLUGIN_ROOT: root,
+    CLAUDE_PLUGIN_DATA: CONFIG.budgetDataDir,
+    CLAUDE_CONFIG_DIR: join(root, '.check-docs-no-user-config'),
+  };
+  const input = { hook_event_name: 'SessionStart', source: 'startup' };
+  const part = (part, env) => mod.handle(input, env, { part })?.hookSpecificOutput?.additionalContext?.length ?? 0;
+  const fixed = part('workflow', base) + part('instructions', base) + part('skills', base) + chars('CLAUDE.md') + chars('AGENTS.md');
+  const names = files
+    .filter((f) => f.startsWith(`${CONFIG.personalitiesDir}/`) && /^[a-z0-9_]+\.md$/.test(f.slice(CONFIG.personalitiesDir.length + 1)))
+    .map((f) => f.slice(CONFIG.personalitiesDir.length + 1));
+  let best = { total: fixed + part('persona', base), personality: null };
+  for (const n of names) {
+    const total = fixed + part('persona', { ...base, CLAUDE_PLUGIN_OPTION_PERSONALITY: n });
+    if (total > best.total) best = { total, personality: n };
+  }
+  return best;
+}
+
+/** Files reachable from the entrances through Markdown links, `@` import lines, skill names and agent names. */
+function reachable(root, files, has, read, skills) {
+  const seen = new Set();
+  const queue = CONFIG.ruleEntrances.filter(has);
+  const visit = (f) => { if (f && has(f) && !seen.has(f)) { seen.add(f); queue.push(f); } };
+  for (const f of queue) seen.add(f);
+  while (queue.length) {
+    const f = queue.shift();
+    if (!f.endsWith('.md')) continue;
+    const text = read(f);
+    const stripped = stripCode(text);
+    for (const line of stripped) for (const m of line.matchAll(LINK_RE)) visit(linkRel(root, f, m[1]));
+    for (const m of text.matchAll(/^\s*@(\S.*)$/gm)) visit(toPosix(relative(root, resolve(root, dirname(f), m[1].trim().replace(/\\ /g, ' ')))));
+    for (const m of text.matchAll(/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)/g)) {
+      visit(skills.get(m[1])?.file);
+      visit(`${CONFIG.agentsDir}/${m[1]}.md`);
+    }
+  }
+  return seen;
+}
+
+/** The rules baseline for the current tree: normative sentences of every instruction file reachable from the entrances. */
+export function buildRulesBaseline(root) {
+  const all = listFiles(root).map(toPosix);
+  const fileSet = new Set(all);
+  const has = (f) => fileSet.has(f);
+  const read = (f) => readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n');
+  const skills = new Map();
+  for (const f of all) {
+    const m = /^skills\/([^/]+)\/SKILL\.md$/.exec(f);
+    if (m) skills.set(parseFrontmatter(read(f))?.name || m[1], { file: f });
+  }
+  // Only files an agent can reach hold rules; a human-only overview does not. A sentence that occurs n times is
+  // listed n times, each with the file it occurs in.
+  const rules = [];
+  for (const f of ruleFiles(reachable(root, all, has, read, skills), read)) {
+    for (const text of normativeSentences(read(f))) rules.push({ file: f, text });
+  }
+  let source = null;
+  try { source = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* not a checkout */ }
+  return { description: 'Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.', source, rules };
+}
+
+async function main() {
   const argv = process.argv.slice(2);
   const here = dirname(fileURLToPath(import.meta.url));
   let root = resolve(here, '..');
   const paths = [];
+  let release = false;
+  let writeBaseline = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') {
-      console.log('Usage: node scripts/check-docs.mjs [--root <dir>] [--paths <glob|dir|file>...]');
+      console.log([
+        'Usage: node scripts/check-docs.mjs [--root <dir>] [--paths <glob|dir|file>...] [--release] [--write-rules-baseline]',
+        '  --paths                 check only these files (repository rules are skipped)',
+        '  --release               also fail on doc-map entries still `planned`',
+        '  --write-rules-baseline  regenerate tests/rules-baseline.json from the tree, then check',
+      ].join('\n'));
       return 0;
     }
     if (a === '--root') root = resolve(argv[++i]);
     else if (a === '--paths') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) paths.push(argv[++i]); }
+    else if (a === '--release') release = true;
+    else if (a === '--write-rules-baseline') writeBaseline = true;
     else { console.error(`unknown argument: ${a}`); return 2; }
   }
-  const problems = check({ root, paths });
+  if (writeBaseline) {
+    const b = buildRulesBaseline(root);
+    mkdirSync(dirname(join(root, CONFIG.rulesBaseline)), { recursive: true });
+    writeFileSync(join(root, CONFIG.rulesBaseline),`${JSON.stringify(b, null, 2)}\n`);
+    console.log(`check-docs: wrote ${b.rules.length} rules to ${CONFIG.rulesBaseline}`);
+  }
+  const problems = await check({ root, paths, release });
   for (const p of problems) console.log(`${p.file}:${p.line}: ${p.level === 'warning' ? 'warning: ' : ''}${p.msg}`);
   const errors = problems.filter((p) => p.level === 'error').length;
   console.log(`check-docs: ${errors} error(s), ${problems.length - errors} warning(s)`);
   return errors ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
