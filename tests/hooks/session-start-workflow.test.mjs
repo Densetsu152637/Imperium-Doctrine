@@ -7,8 +7,12 @@ import { REPO_ROOT, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 const fwd = (p) => p.split('\\').join('/');
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
-// Precautionary combined size (see TOTAL_BUDGET in session-start.mjs); ~14,040 chars is known to be delivered.
-const TOTAL = 13500;
+// Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
+const TOTAL = 20000;
+const PARTS = ['persona', 'workflow', 'instructions', 'skills'];
+const LARGEST_PERSONA = fs.readdirSync(path.join(REPO_ROOT, 'personalities'))
+  .filter((f) => /^[a-z0-9_]+\.md$/.test(f) && f !== 'catalogue.md' && f !== 'voice.md')
+  .sort((a, b) => fs.statSync(path.join(REPO_ROOT, 'personalities', b)).size - fs.statSync(path.join(REPO_ROOT, 'personalities', a)).size)[0];
 
 function makeWorkflow(dir, { rootText } = {}) {
   fs.mkdirSync(path.join(dir, 'workflows'), { recursive: true });
@@ -301,38 +305,132 @@ describe('session-start workflow loader', () => {
       assert.doesNotMatch(c, /A rule that must not be cut/);
     });
 
-    for (const source of SOURCES) {
-      test(`real repository, source=${source}: parts fit their caps and the combined total, persona in full`, () => {
-        const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_OPTION_PERSONALITY: 'luxion.md' };
-        const first = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.root.md'), 'utf8').split(/\r?\n/)[0];
-        const persona = fs.readFileSync(path.join(REPO_ROOT, 'personalities', 'luxion.md'), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).join('\n').trim();
-        const w = ctx(run('workflow', { source }, env));
-        const i = ctx(run('instructions', { source }, env));
-        const p = ctx(run('persona', { source }, env));
-        assert.ok(w.length <= CAP && i.length <= CAP && p.length <= CAP, `lengths ${w.length} ${i.length} ${p.length}`);
-        assert.ok(w.length + i.length + p.length <= TOTAL, `total ${w.length + i.length + p.length}`);
-        assert.ok(w.includes(first), 'root workflow in full');
-        assert.ok(p.includes(persona), 'persona in full');
-        const all = ctx(run(undefined, { source }, env));
-        assert.ok(all.length <= TOTAL, `all length ${all.length}`);
-        assert.ok(all.includes(persona) && all.includes(first));
-        assert.ok(all.indexOf('lesson candidates file') < all.indexOf(first), 'persona part comes first, like the hook order');
-      });
+    for (const persona of ['luxion.md', LARGEST_PERSONA]) {
+      for (const source of SOURCES) {
+        test(`real repository, ${persona}, source=${source}: parts fit their caps and the combined total, persona in full`, () => {
+          const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_OPTION_PERSONALITY: persona };
+          const first = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.root.md'), 'utf8').split(/\r?\n/)[0];
+          const text = fs.readFileSync(path.join(REPO_ROOT, 'personalities', persona), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).join('\n').trim();
+          const got = PARTS.map((p) => ctx(run(p, { source }, env)));
+          const [p, w, , k] = got;
+          assert.ok(got.every((c) => c.length <= CAP), `lengths ${got.map((c) => c.length)}`);
+          const sum = got.reduce((n, c) => n + c.length, 0);
+          assert.ok(sum <= TOTAL, `total ${sum}`);
+          assert.ok(w.includes(first), 'root workflow in full');
+          assert.ok(p.includes(text), 'persona in full');
+          assert.match(k, /^\[Imperium Doctrine skills index\]/, 'skills index in full');
+          const all = ctx(run(undefined, { source }, env));
+          assert.ok(all.length <= TOTAL, `all length ${all.length}`);
+          assert.ok(all.includes(text) && all.includes(first) && all.includes('- doctrine:recovery: '));
+          assert.ok(all.indexOf('lesson candidates file') < all.indexOf(first), 'persona part comes first, like the hook order');
+        });
+      }
     }
 
-    test('with the user file importing the workflow, the three parts still fit the total on compact', () => {
+    test('with the user file importing the workflow, the four parts still fit the total on compact', () => {
       const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_OPTION_PERSONALITY: 'luxion.md' };
       fs.writeFileSync(user(), `@${fwd(REPO_ROOT).split(' ').join('\\ ')}/CLAUDE.md\n`);
-      const parts = ['persona', 'workflow', 'instructions'].map((p) => ctx(run(p, { source: 'compact' }, env)));
+      const parts = PARTS.map((p) => ctx(run(p, { source: 'compact' }, env)));
       assert.ok(parts.every(Boolean));
       assert.ok(parts.join('').length <= TOTAL);
     });
   });
 
+  describe('skills part', () => {
+    const skill = (dir, fm) => {
+      fs.mkdirSync(path.join(plugin, 'skills', dir), { recursive: true });
+      fs.writeFileSync(path.join(plugin, 'skills', dir, 'SKILL.md'), `${fm}\n# Body\n\nBody text never appears.\n`);
+    };
+
+    for (const source of SOURCES) {
+      test(`source=${source}: one line per skill with its frontmatter description, sorted by name`, () => {
+        skill('zeta', '---\nname: zeta\ndescription: "Use for \\"quoted\\" work: a, b."\n---');
+        skill('alpha', "---\nname: alpha\ndescription: 'It''s plain enough.'\n---");
+        skill('mid', '---\ndescription: Plain words # comment\nname: mid\n---');
+        const c = ctx(run('skills', { source }));
+        assert.match(c, /^\[Imperium Doctrine skills index\] Root only; subagents ignore this message\./);
+        assert.match(c, /name only/);
+        const lines = c.split('\n').slice(1);
+        assert.deepEqual(lines, [
+          "- doctrine:alpha: It's plain enough.",
+          '- doctrine:mid: Plain words',
+          '- doctrine:zeta: Use for "quoted" work: a, b.',
+        ]);
+        assert.doesNotMatch(c, /Body text/);
+      });
+    }
+
+    test('a skill without frontmatter is skipped; one without a description is listed by name; the directory names a nameless skill', () => {
+      skill('bare', '# No frontmatter');
+      skill('nodesc', '---\nname: nodesc\n---');
+      skill('dirname', '---\ndescription: From the directory.\n---');
+      skill('block', '---\nname: block\ndescription: >\n  folded text\n---');
+      const lines = ctx(run('skills')).split('\n').slice(1);
+      assert.deepEqual(lines, ['- doctrine:block', '- doctrine:dirname: From the directory.', '- doctrine:nodesc']);
+    });
+
+    test('YAML forms: trailing comments, continuation lines, CRLF, escaped newlines and unclosed quotes', () => {
+      skill('a', '---\nname: a\ndescription: "Quoted." # note\n---');
+      skill('b', "---\nname: b\ndescription: 'Single.'   # note\n---");
+      skill('c', '---\nname: c\ndescription: First line\n  continues here.\nother: x\n  not part of it\n---');
+      fs.mkdirSync(path.join(plugin, 'skills', 'd'), { recursive: true });
+      fs.writeFileSync(path.join(plugin, 'skills', 'd', 'SKILL.md'), '---\r\nname: d\r\ndescription: Windows line ends.\r\n---\r\n# Body\r\n');
+      skill('e', '---\nname: e\ndescription: "Two\\nlines\\tand  tabs."\n---');
+      skill('f', '---\nname: f\ndescription: "Unclosed\n---');
+      const lines = ctx(run('skills')).split('\n').slice(1);
+      assert.deepEqual(lines, [
+        '- doctrine:a: Quoted.',
+        '- doctrine:b: Single.',
+        '- doctrine:c: First line continues here.',
+        '- doctrine:d: Windows line ends.',
+        '- doctrine:e: Two lines and tabs.',
+        '- doctrine:f',
+      ]);
+    });
+
+    test('no skills directory: silent', () => {
+      const r = run('skills');
+      assert.equal(r.status, 0);
+      assert.equal(ctx(r), '');
+    });
+
+    test('subagents get nothing', () => {
+      skill('alpha', '---\nname: alpha\ndescription: A.\n---');
+      assert.equal(ctx(run('skills', { agent_id: 'a1' })), '');
+    });
+
+    test('skills come from the plugin root, not workflowDir', () => {
+      skill('alpha', '---\nname: alpha\ndescription: A.\n---');
+      const other = path.join(tmp, 'checkout');
+      makeWorkflow(other);
+      assert.match(ctx(run('skills', {}, { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: other })), /doctrine:alpha: A\./);
+    });
+
+    test('an oversized index becomes a pointer to the SKILL.md files', () => {
+      for (let n = 0; n < 60; n++) skill(`s${n}`, `---\nname: s${n}\ndescription: ${'Long trigger text. '.repeat(10)}\n---`);
+      const c = ctx(run('skills'));
+      assert.ok(c.length <= CAP, `length ${c.length}`);
+      assert.match(c, /too large to inject here: read the name and description lines of each .*\/skills\/\*\/SKILL\.md/);
+    });
+
+    test('the real repository lists every skill directory with its own description', () => {
+      const c = ctx(run('skills', {}, { CLAUDE_PLUGIN_ROOT: REPO_ROOT }));
+      const dirs = fs.readdirSync(path.join(REPO_ROOT, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
+      assert.ok(dirs.length >= 15);
+      assert.ok(c.length <= CAP * 0.75, `skills index ${c.length} chars is near the cap; shorten descriptions before it turns into a pointer`);
+      assert.equal(c.split('\n').length, dirs.length + 1, 'one line per skill directory plus the header');
+      for (const d of dirs) {
+        const raw = fs.readFileSync(path.join(REPO_ROOT, 'skills', d.name, 'SKILL.md'), 'utf8');
+        const desc = /^description:\s*"?(.*?)"?\s*$/m.exec(raw)[1];
+        assert.ok(c.includes(`- doctrine:${d.name}: ${desc}`), d.name);
+      }
+    });
+  });
+
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.3.1', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.3.2', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.3.1');
+      assert.equal(plugin.version, '0.3.2');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

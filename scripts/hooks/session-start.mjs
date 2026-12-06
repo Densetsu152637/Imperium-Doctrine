@@ -7,22 +7,26 @@
 //                        the workflow's CLAUDE.md, else a pointer to it and AGENTS.md; clear/compact/resume/fork:
 //                        a short note that the user's CLAUDE.md and its imports are the rules again
 //   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
-//   Hook order is persona, workflow, instructions (the most critical part first). No --part = all three joined, fitted to TOTAL_BUDGET.
+//   --part skills        one line per doctrine skill from its SKILL.md frontmatter, because the host may list a
+//                        skill by name only (see lib/skills-index.mjs)
+//   Hook order is persona, workflow, instructions, skills (the most critical part first). No --part = all four joined,
+//   fitted to TOTAL_BUDGET.
 // Fails open.
 import fs from 'node:fs';
 import path from 'node:path';
 import {
   candidatesPath, dataDir, isMain, isSubagent, pluginRoot, runHook, str,
 } from './lib/hook-io.mjs';
+import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
 export const MAX_CHARS = 9500;
-// Precautionary combined size for the three parts; no host total cap is confirmed. ~14,040 chars is known to be
-// delivered in full. (Entries missing on resume were the host skipping text identical to an entry already in the
+// Precautionary combined size for the four parts. The host caps each entry at 10,000 characters and has no
+// confirmed total cap. (Entries missing on resume were the host skipping text identical to an entry already in the
 // resumed transcript, not a size cap.)
-export const TOTAL_BUDGET = 13500;
+export const TOTAL_BUDGET = 20000;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
-const PARTS = ['persona', 'workflow', 'instructions'];
+const PARTS = ['persona', 'workflow', 'instructions', 'skills'];
 
 /** Returns { file, name } for a valid selection, { invalid: name } for a bad one, or null when nothing is selected. */
 export function selectPersonality(env = process.env) {
@@ -94,6 +98,7 @@ function collect(parts, source, env) {
     unreadable = !!out.workflow?.unreadable;
   }
   if (parts.includes('instructions') && !unreadable) out.instructions = buildInstructionsPart(source, env);
+  if (parts.includes('skills')) out.skills = buildSkillsPart(env);
   return out;
 }
 

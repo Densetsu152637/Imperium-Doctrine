@@ -10,7 +10,7 @@ The user's personality [selection](../personalities/README.md#selection) is inje
 
 ## Owner index
 
-Trigger to section table for root; a Load cell is the section to open, not the whole file. Skills load with the Skill tool on trigger; their descriptions are always visible, so do not read the stub files at the old paths. Leaves use the [leaf index](AGENTS.leaf.md#leaf-index).
+Trigger to section table for root; a Load cell is the section to open, not the whole file. Skills load with the Skill tool on trigger. The host may list a skill by name only (over its listing budget it keeps descriptions for the skills used most), so take each doctrine skill's trigger from this index, the leaf index or the SessionStart skills index, never from its absence in the host listing; do not read the stub files at the old paths. Leaves use the [leaf index](AGENTS.leaf.md#leaf-index).
 
 | Trigger | Load | Also load |
 | ------- | ---- | --------- |

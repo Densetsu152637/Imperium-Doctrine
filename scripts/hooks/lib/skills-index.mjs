@@ -1,0 +1,96 @@
+// Skills index for the SessionStart hook: one line per doctrine skill, read from each skills/<dir>/SKILL.md
+// frontmatter (the same name and description the host lists). The host's skill listing has a character budget;
+// over it, plugin skills are ranked by the user's past use and the rest are listed by name only, so a doctrine
+// skill that was never used gets no description and is never chosen. This index makes the triggers independent of
+// that ranking. Skills come from the installed plugin root (what the Skill tool serves), not from workflowDir.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pluginRoot } from './hook-io.mjs';
+
+const fwd = (p) => String(p ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+
+/** A YAML scalar: plain, "double-quoted" (JSON escapes) or 'single-quoted' ('' is a quote), with an optional trailing
+ * comment. Whitespace runs (newlines included) become one space, so each skill stays on one line. Else null. */
+export function yamlScalar(raw) {
+  const v = String(raw ?? '').trim();
+  if (!v || /^[>|]/.test(v)) return null;
+  let s = null;
+  if (v.startsWith('"')) {
+    const m = /^("(?:[^"\\]|\\.)*")\s*(?:#.*)?$/.exec(v);
+    try {
+      s = m ? JSON.parse(m[1]) : null;
+    } catch {
+      s = null;
+    }
+  } else if (v.startsWith("'")) {
+    const m = /^'((?:[^']|'')*)'\s*(?:#.*)?$/.exec(v);
+    s = m ? m[1].replace(/''/g, "'") : null;
+  } else {
+    s = v.replace(/\s+#.*$/, '');
+  }
+  return typeof s === 'string' && s.trim() ? s.replace(/\s+/g, ' ').trim() : null;
+}
+
+/** { name, description } from a SKILL.md text's frontmatter, or null when there is no frontmatter. Indented lines
+ * after a key continue its value (a plain multi-line scalar). */
+export function frontmatter(text) {
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
+  if (lines[0]?.trim() !== '---') return null;
+  const raw = {};
+  let key = null;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim() === '---') {
+      const out = {};
+      for (const k of Object.keys(raw)) out[k] = yamlScalar(raw[k]);
+      return out;
+    }
+    const m = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (m) {
+      key = (m[1] === 'name' || m[1] === 'description') && !(m[1] in raw) ? m[1] : null;
+      if (key) raw[key] = m[2];
+    } else if (key && /^\s+\S/.test(line) && !/^[>|]/.test(raw[key].trim())) {
+      raw[key] += ` ${line.trim()}`;
+    } else if (line.trim()) {
+      key = null;
+    }
+  }
+  return null;
+}
+
+/** The plugin's skills, sorted by name: [{ name, description }] (description may be null). */
+export function listSkills(env = process.env) {
+  const dir = path.join(pluginRoot(env), 'skills');
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  } catch {
+    return [];
+  }
+  const skills = [];
+  for (const d of entries) {
+    let fm;
+    try {
+      fm = frontmatter(fs.readFileSync(path.join(dir, d.name, 'SKILL.md'), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!fm) continue;
+    skills.push({ name: fm.name || d.name, description: fm.description || null });
+  }
+  return skills.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only (over its listing budget it ranks plugin skills by your past use), so this index, not the host listing, says when each doctrine skill applies. Load one with the Skill tool when its trigger matches the work; the owner and leaf indexes name the sections to read.';
+
+/** The skills part: { full, pointer } or null when the plugin has no readable skills. */
+export function buildSkillsPart(env = process.env) {
+  const skills = listSkills(env);
+  if (skills.length === 0) return null;
+  const lines = skills.map((s) => `- doctrine:${s.name}${s.description ? `: ${s.description}` : ''}`);
+  const dir = `${fwd(pluginRoot(env))}/skills`;
+  return {
+    full: `${HEAD}\n${lines.join('\n')}`,
+    pointer: `${HEAD}\nThe index is too large to inject here: read the name and description lines of each ${dir}/*/SKILL.md before choosing skills.`,
+  };
+}
