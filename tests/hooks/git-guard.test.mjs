@@ -118,6 +118,10 @@ describe('git-guard suite', () => {
       'git commit --no-veri -m x',
       'git push --no-veri',
       'git rebase --no-verif main',
+      'git pull --no-verify',
+      'git pull --rebase --no-verify',
+      'git am --no-verify x.patch',
+      'git -C . pull origin main --no-verify',
       'git commit -nm "x"',
       'git commit -anm x',
       'git commit -m x -n',
@@ -258,6 +262,18 @@ describe('git-guard suite', () => {
     for (const c of ['git rebase --onto origin/fwd origin/side', 'git rebase -i origin/fwd', 'git rebase origin/fwd origin/side', 'git reset --hard origin/fwd HEAD~1', 'git rebase --force-rebase origin/fwd']) {
       test(`still denied (not a plain fast-forward): ${c}`, () => expectDeny(c, 'rewrite-pushed', { cwd: pushedRepo }));
     }
+    test('rebase without a positional fast-forwards to the upstream (@{u}) when behind, denies when diverged', () => {
+      git(pushedRepo, 'branch', '-q', '--set-upstream-to=origin/fwd', 'main');
+      try {
+        expectAllow('git rebase', { cwd: pushedRepo });
+        expectAllow('git rebase --autostash', { cwd: pushedRepo });
+        git(pushedRepo, 'branch', '-q', '--set-upstream-to=origin/side', 'main');
+        expectDeny('git rebase', 'rewrite-pushed', { cwd: pushedRepo });
+      } finally {
+        git(pushedRepo, 'branch', '--unset-upstream', 'main');
+      }
+    });
+    test('rebase without a positional and without an upstream fails open', () => expectAllow('git rebase', { cwd: pushedRepo }));
     test('an unresolvable target fails open', () => expectAllow('git reset --hard nosuchref', { cwd: pushedRepo }));
 
     // F3: long-option abbreviations
@@ -285,6 +301,16 @@ describe('git-guard suite', () => {
       'git push origin HEAD:refs/heads/topic',
       'git commit -m "fix -f --no-verify"',
       'git commit -uno -m x',
+      'git pull',
+      'git pull -n',
+      'git pull --no-stat',
+      'git pull --rebase origin main',
+      'git pull -s ours --no-ff',
+      'git pull -X theirs',
+      'git am x.patch',
+      'git am --3way x.patch',
+      'git cherry-pick -n abc',
+      'git revert -n abc',
       'git commit -u -m x',
       'git commit -S -m x',
       'git commit --mess "-n"',
@@ -369,6 +395,15 @@ describe('git-guard suite', () => {
     });
     test('@\' without a line break is an ordinary quote, not a here-string', () => {
       expectDeny("echo @'x'; git push -f", 'force-push', ps);
+    });
+    test('@\' in the middle of a word is a bareword plus a quote, not a here-string (PowerShell 5.1)', () => {
+      expectDeny("echo a@'\n'; git push --force", 'force-push', ps);
+      expectDeny("echo a@'\n'; git push origin HEAD", 'leaf-push', { ...ps, isLeaf: true });
+      expectDeny('echo a@"\n"; git push -f', 'force-push', ps);
+    });
+    test('here-string at the start of a word after an option or assignment still opens', () => {
+      expectAllow("git commit -m @'\nit's -n\n'@", ps);
+      expectAllow("git commit --message=@'\nit's\n'@", ps);
     });
     test('here-string as a variable value or argument elsewhere', () => {
       expectDeny("$m = @'\nit's\n'@; git push --force", 'force-push', ps);

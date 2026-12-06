@@ -22,6 +22,9 @@ const LONG_NAMES = {
   push: 'all atomic delete dry-run exec follow-tags force force-if-includes force-with-lease ipv4 ipv6 mirror no-verify porcelain progress prune push-option quiet receive-pack recurse-submodules repo set-upstream signed tags thin verbose',
   merge: 'abort allow-unrelated-histories autostash cleanup commit continue edit ff ff-only file gpg-sign into-name log message no-verify overwrite-ignore progress quiet quit rerere-autoupdate signoff squash stat strategy strategy-option summary verbose verify-signatures',
   rebase: 'abort apply autosquash autostash committer-date-is-author-date continue edit-todo empty exec force-rebase fork-point gpg-sign ignore-whitespace interactive keep-base merge no-ff no-stat no-verify onto quiet quit reapply-cherry-picks rebase-merges rerere-autoupdate reschedule-failed-exec reset-author-date root show-current-patch signoff skip strategy strategy-option update-refs verbose whitespace',
+  pull: 'all allow-unrelated-histories append autostash cleanup commit deepen depth dry-run edit ff ff-only force gpg-sign ipv4 ipv6 jobs keep log negotiation-tip progress prune quiet rebase recurse-submodules refmap server-option set-upstream shallow-exclude shallow-since show-forced-updates signoff squash stat strategy strategy-option tags unshallow update-shallow upload-pack verbose verify verify-signatures',
+  // git am has no --no-verify in git 2.39; newer versions do, so it is listed to be guarded early.
+  am: 'abort allow-empty committer-date-is-author-date continue directory empty exclude gpg-sign ignore-date ignore-space-change ignore-whitespace include interactive keep keep-cr keep-non-patch message-id no-verify patch-format quiet quit quoted-cr reject rerere-autoupdate resolved resolvemsg scissors show-current-patch signoff skip utf8 whitespace',
   reset: 'hard intent-to-add keep merge mixed no-refresh patch pathspec-file-nul pathspec-from-file quiet recurse-submodules soft stdin',
 };
 
@@ -92,6 +95,13 @@ const COMMIT_SPEC = {
 };
 const MERGE_SPEC = { resolve: RESOLVERS.merge, shortOptional: 'S', shortValue: 'mFsX', longValue: new Set(['message', 'file', 'strategy', 'strategy-option', 'into-name', 'cleanup']) };
 const REBASE_SPEC = { resolve: RESOLVERS.rebase, shortOptional: 'SC', shortValue: 'sXx', longValue: new Set(['onto', 'exec', 'strategy', 'strategy-option', 'empty', 'whitespace']) };
+const PULL_SPEC = {
+  resolve: RESOLVERS.pull,
+  shortOptional: 'S',
+  shortValue: 'sXjo',
+  longValue: new Set(['strategy', 'strategy-option', 'depth', 'deepen', 'jobs', 'server-option', 'upload-pack', 'refmap', 'shallow-since', 'shallow-exclude', 'negotiation-tip', 'cleanup']),
+};
+const AM_SPEC = { resolve: RESOLVERS.am, shortOptional: 'SCp', shortValue: '', longValue: new Set(['directory', 'exclude', 'include', 'whitespace', 'patch-format', 'resolvemsg', 'empty']) };
 const RESET_SPEC = { resolve: RESOLVERS.reset, shortValue: '', longValue: new Set(['pathspec-from-file']) };
 
 function parseGitGlobals(args) {
@@ -196,13 +206,19 @@ function analyzeGit(args, ctx) {
   } else if (sub === 'merge') {
     const o = scanOptions(rest, MERGE_SPEC);
     if (hasLong(o, 'no-verify')) out.push(D('no-verify', 'merge --no-verify skips the repository hooks and is blocked.'));
+  } else if (sub === 'pull' || sub === 'am') {
+    // For pull, -n is --no-stat; only the long form skips hooks.
+    const o = scanOptions(rest, sub === 'pull' ? PULL_SPEC : AM_SPEC);
+    if (hasLong(o, 'no-verify')) out.push(D('no-verify', `${sub} --no-verify skips the repository hooks and is blocked.`));
   } else if (sub === 'rebase') {
     const o = scanOptions(rest, REBASE_SPEC);
     if (hasLong(o, 'no-verify')) out.push(D('no-verify', 'rebase --no-verify skips the repository hooks and is blocked.'));
     const resume = ['continue', 'abort', 'skip', 'quit', 'edit-todo', 'show-current-patch'].some((f) => o.longs.includes(f));
     // `git rebase <upstream>` where HEAD is an ancestor of upstream only fast-forwards.
     const plain = o.longs.every((l) => ['autostash', 'no-autostash', 'quiet', 'verbose', 'no-stat', 'stat', 'no-verify'].includes(l)) && [...o.shorts].every((c) => 'qv'.includes(c));
-    const ff = plain && o.positionals.length === 1 && !o.positionals[0].startsWith('-') && ffTo(o.positionals[0]);
+    // With no positional the upstream is the branch's configured upstream (@{u}).
+    const target = o.positionals.length === 0 ? '@{u}' : o.positionals.length === 1 && !o.positionals[0].startsWith('-') ? o.positionals[0] : null;
+    const ff = plain && target !== null && ffTo(target);
     if (!resume && pushed() && !ff) out.push(rewriteDeny('rebase'));
   } else if (sub === 'reset') {
     const o = scanOptions(rest, RESET_SPEC);

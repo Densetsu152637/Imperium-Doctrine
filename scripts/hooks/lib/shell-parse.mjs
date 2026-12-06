@@ -236,7 +236,7 @@ export function parseShell(src, opts = {}) {
           if (text[i] === c || text[i] === '&' || text[i] === '|' || (c === '<' && text[i] === '>')) i++;
           dropNext = true;
         }
-      } else if (c === '@' && ps && (text[i + 1] === "'" || text[i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(i + 2, i + 40))) {
+      } else if (c === '@' && ps && cur === null && (text[i + 1] === "'" || text[i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(i + 2, i + 40))) {
         const q = text[i + 1];
         i += 2;
         while (i < n && text[i] !== '\n') i++;
