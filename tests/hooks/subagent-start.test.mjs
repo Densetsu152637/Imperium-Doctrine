@@ -25,10 +25,19 @@ describe('subagent-start', () => {
     assert.ok(MAX_CHARS <= 9500);
   });
 
-  test('every shipped agent gets the part under 9,500 characters', () => {
+  test('every shipped agent gets the whole entrance under 9,500 characters, with room for a long install path', () => {
+    const leaf = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.leaf.md'), 'utf8').replace(/\r\n/g, '\n').trim();
     for (const f of fs.readdirSync(path.join(REPO_ROOT, 'agents')).filter((x) => x.endsWith('.md'))) {
       const text = ctx(start(`doctrine:${f.slice(0, -3)}`));
       assert.ok(text.length > 0 && text.length < 9500, `${f}: ${text.length}`);
+      // A silent fallback to the pointer would still pass the length check, so require the full text.
+      assert.ok(text.includes(leaf), `${f}: the entrance fell back to a pointer`);
+      // The real install path is longer than this checkout's; keep room for one of 120 characters
+      // wherever the path appears.
+      const root = REPO_ROOT.split(path.sep).join('/');
+      const uses = text.split(root).length - 1 + (root === REPO_ROOT ? 0 : text.split(REPO_ROOT).length - 1);
+      const longer = text.length + uses * Math.max(0, 120 - REPO_ROOT.length);
+      assert.ok(longer < 9500, `${f}: ${longer} with a 120-character install path`);
     }
   });
 
