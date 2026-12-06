@@ -13,7 +13,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 | File | Read by | Placeholders | Without the file |
 | --- | --- | --- | --- |
 | `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<task-id>` | Task-ID-specific path outside every other checkout, or the host's managed-worktree path |
-| `plan.md` | [Agent pool](../workflows/root-dispatch.md#agent-pool), when setting the session cap | none | Telemetry-discovered plan, else cap 1 |
+| `plan.md` | [Agent pool](../workflows/root-dispatch.md#agent-pool), when setting the session cap | none | Default subagent peak of 8 |
 
 Configured paths still follow the owner's other rules; for worktrees, the path must stay task-ID-specific and outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
 
@@ -39,24 +39,27 @@ Bash:
 printf '# Worktree location\n\n`%s`\n' 'D:/Git-Worktrees/<repository-name>/<task-id>' > local-paths/worktrees.md
 ```
 
-Plan, for example `plan.md` (a tier from the agent pool table, or `Subagent cap: N`):
+Plan, for example `plan.md` (the subagent peak, as `Subagent peak: N`):
 
 ```markdown
 # Plan
 
-`Max 20x`
+`Subagent peak: 8`
 ```
 
 PowerShell:
 
 ```powershell
-Set-Content -Encoding utf8 local-paths/plan.md "# Plan`n`n``Max 20x``"
+Set-Content -Encoding utf8 local-paths/plan.md "# Plan`n`n``Subagent peak: 8``"
 ```
 
 Bash:
 
 ```bash
-printf '# Plan\n\n`%s`\n' 'Max 20x' > local-paths/plan.md
+printf '# Plan
+
+`%s`
+' 'Subagent peak: 8' > local-paths/plan.md
 ```
 
 ## Adding a setting
