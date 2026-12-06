@@ -1,4 +1,4 @@
-# Agent Custom Workflow
+# Imperium Doctrine
 
 A host-neutral workflow for coding agents. It defines how a root agent plans, delegates and integrates as the only coordinator, and how leaf subagents execute narrow or wide goals, using assignment profiles, domain workflows (research, debugging, security, browser verification and others), shared guides, and selectable root personalities. [`AGENTS.md`](AGENTS.md) is the small entry point every agent loads: it owns shared priority and loading rules and routes root to the [root workflow](workflows/AGENTS.root.md) and each leaf to the narrow [leaf entrance](workflows/AGENTS.leaf.md); both carry trigger-to-section indexes ([root owner index](workflows/AGENTS.root.md#owner-index), [leaf index](workflows/AGENTS.leaf.md#leaf-index)), so agents load only the sections their task triggers. Host-specific tool mappings live in [`guides/host-adapters.md`](guides/host-adapters.md).
 
@@ -6,14 +6,14 @@ A host-neutral workflow for coding agents. It defines how a root agent plans, de
 
 Point your host at this repository from a personal, user-level instruction file so the workflow applies in every project. Use absolute paths. Keep the personal file minimal and leave policy in this repository.
 
-In the examples below, `<path-to-repo>` is wherever you cloned this repository (for example `D:/Git Repositories/Agent-Custom-Workflow`).
+In the examples below, `<path-to-repo>` is wherever you cloned this repository (for example `D:/Git Repositories/Imperium-Doctrine`).
 
 ### Claude Code (CLI and desktop app)
 
 Add an eager import of this repository's [`CLAUDE.md`](CLAUDE.md) to your personal `~/.claude/CLAUDE.md` (Windows: `C:\Users\<you>\.claude\CLAUDE.md`), using the absolute path with spaces escaped:
 
 ```markdown
-@D:/Git\ Repositories/Agent-Custom-Workflow/CLAUDE.md
+@D:/Git\ Repositories/Imperium-Doctrine/CLAUDE.md
 
 Personality: luxion.md
 ```
@@ -27,7 +27,7 @@ If your personal instruction file or host does not support `@` imports, referenc
 ```markdown
 # Custom workflow
 
-Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Agent-Custom-Workflow/AGENTS.md) and assume its configuration.
+Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Imperium-Doctrine/AGENTS.md) and assume its configuration.
 
 Resolve companion links relative to the instruction file that contains them.
 
@@ -43,7 +43,7 @@ Codex has no `@` import, so use the link-reference form in your personal `~/.cod
 ```markdown
 # Custom workflow
 
-Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Agent-Custom-Workflow/AGENTS.md) and assume its configuration.
+Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Imperium-Doctrine/AGENTS.md) and assume its configuration.
 
 Resolve companion links relative to the instruction file that contains them.
 

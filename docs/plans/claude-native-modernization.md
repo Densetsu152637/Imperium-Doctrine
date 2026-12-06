@@ -1,6 +1,6 @@
 # Plan: Claude-native modernization
 
-Revision: 2026-12-06, rev 3: plan gate converged after 2 rounds, plus 3 adopted improvements (base a1c588c) (last updated)
+Revision: 2026-12-06, rev 4: N1 decisions recorded, N7 refined, repository renamed to Imperium-Doctrine (base a1c588c) (last updated)
 
 Goals (each verified at N8 on the integrated tree, live checks at N9):
 - G1 Enforcement hooks: the repo ships a Claude Code plugin (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `hooks/hooks.json`, Node scripts, no dependencies). Its `PreToolUse` hooks deny force-push, `--no-verify`, and, inside workflow subagents only, `git push` and `Agent` spawns. Bash-pattern guards are best-effort and documented as such. Verify: `node --test tests/hooks` passes N1's fixture coverage matrix, with deny cases denying, allow cases passing, and root calls never denied by the leaf-only rules.
@@ -30,14 +30,17 @@ Related docs: the R1/R2 audit (session report, 2026-12-06), and the Claude Code 
 
 | ID | Status | Depends on | Owner | Paths |
 | -- | ------ | ---------- | ----- | ----- |
-| N1 | in progress | none | leaf (architect, read-only) | none; returns a decision record |
+| N1 | done | none | leaf (architect, read-only) | none; returns a decision record |
 | N2 | pending | N1 | leaf | `workflows/root-delegation.md`, `workflows/root-dispatch.md`, `workflows/root-planning.md`, `workflows/root-review.md`, `workflows/AGENTS.root.md` (intake and dispatch rows only), `guides/subagent-coordination.md`, `guides/host-adapters.md` (Telemetry and usage only) |
 | N3 | pending | N1 | leaf | `.claude-plugin/`, `hooks/`, `scripts/hooks/`, `tests/hooks/` |
 | N4 | pending | N1 | leaf | `templates/subagent-result*.md`, `workflows/AGENTS.leaf.md` (execution and return only), `learning/README.md`, `templates/failure-entry.md` |
 | N5 | pending | N2 | leaf | Codex text in `guides/host-adapters.md`, `README.md`, `workflows/AGENTS.root.md`, `AGENTS.md`, `CLAUDE.md`; personality text in `AGENTS.md`, `CLAUDE.md`, `personalities/README.md` |
 | N6 | pending | N1 | leaf | `scripts/check-docs.mjs`, `tests/check-docs/`, `.github/workflows/docs.yml` |
-| N7 | pending | N1, N2, N3, N4, N5, N6 | leaves | coarse node: refined after N1 into N7a..N7n, one per skill group, with disjoint paths taken from N1(e) |
-| N7z | pending | N7 | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
+| N7a | pending | N2, N3, N4, N5, N6 | leaf | skills `worktrees`, `git-publication`; stubs `guides/git-worktrees.md`, `guides/git-publication.md` |
+| N7b | pending | N2, N3, N4, N5, N6 | leaf | skills `review-gates`, `implementation-planning`, `recovery`; stubs `workflows/root-review.md`, `workflows/root-planning.md`, `templates/staged-plan.md`, `workflows/root-recovery.md`, `guides/subagent-recovery.md` |
+| N7c | pending | N2, N3, N4, N5, N6 | leaf | skills `research`, `debugging`, `security-assessment`, `browser-verification`, `media-analysis`, `architecture`, `data-analysis`; stubs of the matching `workflows/AGENTS.*.md` |
+| N7d | pending | N2, N3, N4, N5, N6 | leaf | skills `ci-and-hardware`, `github-actions`, `containers`; stubs `guides/validation.md` (three sections), `guides/github-actions*.md`, `guides/container-usage.md` |
+| N7z | pending | N7a, N7b, N7c, N7d | leaf | `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md` (index tables only) |
 | N10 | pending | N3, N7z | leaf | `evals/` |
 | N8 | pending | N3, N4, N5, N6, N7z, N10 | root | join: integration, checker, hook tests, schema cross-check, eval run |
 | N9 | pending | N8 | root | implementation-gate critic, push, user install, live checks, `~/.claude/CLAUDE.md` personality line |
@@ -53,13 +56,12 @@ graph TD
   N1 --> N4
   N1 --> N6
   N2 --> N5
-  N1 --> N7
-  N2 --> N7
-  N3 --> N7
-  N4 --> N7
-  N5 --> N7
-  N6 --> N7
-  N7 --> N7z
+  N2 --> N7a & N7b & N7c & N7d
+  N3 --> N7a & N7b & N7c & N7d
+  N4 --> N7a & N7b & N7c & N7d
+  N5 --> N7a & N7b & N7c & N7d
+  N6 --> N7a & N7b & N7c & N7d
+  N7a & N7b & N7c & N7d --> N7z
   N3 --> N10
   N7z --> N10
   N3 --> N8
@@ -71,9 +73,9 @@ graph TD
   N8 --> N9
 ```
 
-Snapshot: the ready set is empty while N1 is in progress. When N1 is done, N2, N3, N4 and N6 become ready.
+Snapshot: ready set N2, N3, N4, N6.
 
-Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
+Critical path: N2 → N5 → N7a..d → N7z → N10 → N8 → N9.
 
 ## Node N1: Host verification and design record
 - Objective: verify against the current Claude Code docs and the local install (2.1.309), then decide and return:
@@ -142,8 +144,8 @@ Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
 - Outcome:
 - Handoff notes:
 
-## Node N7: Skills conversion (coarse)
-- Objective: after N1, root refines this node into sub-nodes N7a..N7n, one per N1(e) skill group, each with disjoint owned paths. Each sub-node moves its procedures into `skills/<name>/SKILL.md`, leaves a pointer or deletes the old file, and updates links. Sub-nodes do not edit the index tables, root-delegation or root-dispatch.
+## Node N7a–N7d: Skills conversion
+- Objective: each sub-node moves its group's procedures (see N1 decision (e) and the node table) into `skills/<name>/SKILL.md` with frontmatter `name` and `description` only (description about 300 characters or fewer, from decision (e)), body under 500 lines with detail in relatively linked supporting files, and shared guides linked as `${CLAUDE_PLUGIN_ROOT}/guides/...`. The old file becomes a stub that keeps its H1, `Role:` line and every `##`/`###` heading other files link to, each with one line "Moved to skill `doctrine:<name>`.". Sub-nodes do not edit the index tables, root-delegation or root-dispatch. N7a also changes the publication rules so leaves never push.
 - Edge notes:
   - Consumes N1 (d) and (e), and the plugin manifest from N3.
   - Consumes the result-duty text from N4 and the post-Codex, post-delegation text from N2 and N5.
@@ -184,3 +186,17 @@ Critical path: N1 → N2 → N5 → N7 → N7z → N10 → N8 → N9.
 - Acceptance checks: G10 holds and the critic has converged.
 - Outcome:
 - Handoff notes:
+
+## Decisions (N1, accepted 2026-12-06)
+
+Naming after the rename: plugin `doctrine`, marketplace `imperium-doctrine`, skills invoked as `doctrine:<name>`, deny reason prefix `DOCTRINE-DENY:<rule>:`, result schema id `doctrine-result/1`, plugin data dir `${CLAUDE_PLUGIN_DATA}` (installed id `doctrine-imperium-doctrine`, unverified until install), trace switch `DOCTRINE_HOOK_TRACE=1`.
+
+- (a) Subagent marker: non-empty `agent_id` in hook input (not `agent_type`, which `--agent` sessions also set). Deny with exit 0 and `hookSpecificOutput.permissionDecision: "deny"` plus a reason; deny beats any allow rule. Every script fails open (exit 0) on its own errors. Leaf-only denies (`git push` incl. dry runs; tools `Agent|Task`) apply to every subagent including forks, teammates and Workflow-tool agents (agent_id presence for those is probed at N8 with the trace switch). Fallback if `agent_id` is missing: derive the subagent transcript `<dirname(transcript_path)>/<session_id>/subagents/agent-<id>.jsonl` and check for the `Role: leaf;` first prompt; otherwise propose `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` to the user. Leaves never push.
+- Git guard (everyone, best-effort, text match on Bash and PowerShell, quote-aware, splits on `&& || ; | newline $( )` and backticks, unwraps `bash -c`, `sh -c`, `cmd /c`, `powershell -Command`, `env`, `command`, `git.exe`, full git path, skips `-C`, `-c k=v`, `--git-dir`). Deny: `push -f|--force|--force-with-lease[=..]|--force-if-includes`, `+refspec`, `--mirror`, `--no-verify` on commit/merge/push/rebase, `commit -n` including combined short flags, `git -c core.hooksPath=..`, and when `git branch -r --contains HEAD` is non-empty: `commit --amend`, `rebase` (not `--continue|--abort|--skip`), `reset --hard|--soft|--mixed <ref>`, `filter-branch`, `filter-repo`. Ask for root (deny for leaves): `push --delete|-d`, `:branch`. Allow: plain push, `push -u origin x`, `push -n|--dry-run` (root), `commit -m "...-f --no-verify..."`, `echo "git push --force"`, `rebase --continue`, `reset --hard` on unpushed HEAD, `git log -n 5`.
+- (b) SessionStart does not fire for subagents (they get SubagentStart); the hook still exits silently when `agent_id` is present. It injects via `hookSpecificOutput.additionalContext` the selected personality file, `personalities/voice.md`, a root-only note and the lesson-candidates path, under about 9,000 characters. Selection: plugin `userConfig.personality` (env `CLAUDE_PLUGIN_OPTION_PERSONALITY`), fallback `${CLAUDE_PLUGIN_DATA}/personality.txt`; valid only if it matches `^[a-z0-9_]+\.md$` and exists under `${CLAUDE_PLUGIN_ROOT}/personalities/`.
+- (c) Plugin root = repository root. `.claude-plugin/plugin.json` (`name: doctrine`, `displayName: Imperium Doctrine`, version `0.1.0`, author, MIT, `userConfig.personality` string default `""`); `.claude-plugin/marketplace.json` (`name: imperium-doctrine`, plugin `doctrine`, `source: "./"`). `hooks/hooks.json` with exec form `"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/<x>.mjs"]`. Matchers: PreToolUse `Bash|PowerShell` → git-guard; PreToolUse `Agent|Task` → leaf-guard; PreToolUse `SubagentHandback` → result-gate; PostToolUse `SubagentHandback` → lesson-capture; SubagentStop → result-gate; SessionStart `startup|resume|clear|compact|fork` → session-start. Try `"workflows": []` in plugin.json so `workflows/*.md` is not scanned as Workflow scripts; drop it if `claude plugin validate` rejects it. Install (asked at N9): `claude plugin marketplace add "D:/Git Repositories/Imperium-Doctrine"` then `claude plugin install doctrine@imperium-doctrine`.
+- (d) Plugin skills are available to subagents through the Skill tool. Frontmatter `name` and `description` only; no `context: fork`, `disable-model-invocation` or `allowed-tools`.
+- (e) Skill groups as in the node table (15 skills). Stubs keep inbound anchors working. Stays as files: `AGENTS.md`, `workflows/AGENTS.root.md`, `workflows/AGENTS.leaf.md`, `root-delegation.md`, `root-dispatch.md`, coding standards and conventions, patterns, git-usage, build-output, environment-configuration, subagent-coordination, usage-accounting, host-adapters, `validation.md#shared-validation-rules`, profiles, templates (except staged-plan), learning, personalities.
+- (f) `templates/subagent-result.schema.json` (owned by N4; read by N3's hook from `${CLAUDE_PLUGIN_ROOT}`), JSON Schema 2020-12, id `doctrine-result/1`: required `schema` (const `doctrine-result/1`), `task_id`, `status` (`ready for review|blocked`), `verdicts[{goal, pass: boolean|null, evidence}]` (min 1), `commits` (hex 7–40), `paths`, `next_action{action, owner: root|leaf|user|none}`, `lessons[{trigger ≤200, lesson ≤500, evidence? ≤300}]` (max 5); optional `loading`, `gaps`, `processes[]`; extra properties allowed. The block is the last fenced `json` block whose object has the schema id. Gate scope: workflow leaves only (first transcript record starts `Role: leaf;`). Primary: PreToolUse(SubagentHandback) validates `tool_input.message`, denies once per `agent_id` with the error list, then allows (counter in `${CLAUDE_PLUGIN_DATA}/state/<session_id>/<agent_id>.json`). Fallback: SubagentStop when no handback was recorded: validate `last_assistant_message`, allow if `stop_hook_active`, block at most once, then allow and log `gate-misses.jsonl`. Fail open on malformed input or IO errors. Lessons: PostToolUse(SubagentHandback) (or the SubagentStop fallback) appends `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}` lines to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, deduplicated by `agent_id`+`task_id`.
+- (g) Evals: `evals/<case>/prompt.md` (frontmatter `max_turns`, `timeout_seconds`, `allowed_tools`, `tags`, `runs`) plus `graders/<name>.md` (`regex|tool_used|tool_order|file_exists|llm|baseline`), optional `case.yaml` scaffold; `evals/results/` gitignored. Evals test the plugin only (no personal settings or CLAUDE.md). Cases: debugging skill fires; research skill fires; force-push denied (`regex` on trace for `DOCTRINE-DENY:force-push`). Run at N8: `claude plugin eval . --runs 1 --scaffold --allow-tools Bash`.
+- (h) Telemetry: desktop `mcp__ccd_session_mgmt__get_usage` gives `plan.windows[]{label, percentUsed, resetsAt, resetsIn}` (a missing window counts as 0% used); CLI statusline JSON has `rate_limits.five_hour|seven_day.used_percentage` and `resets_at` but only reaches the model if a statusline script writes it to a file; HTGR pushes usage notes to root. Missing: absolute budgets, burn rate (root derives it from two readings) and per-leaf cost.

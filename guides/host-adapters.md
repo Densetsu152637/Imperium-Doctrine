@@ -9,7 +9,7 @@ Load the running host's section to map host-neutral terms (dispatch, fresh conte
 ### Loading
 
 - `CLAUDE.md` imports [AGENTS.md](../AGENTS.md) with `@AGENTS.md`. Imports are eager; companion links are not. Resolve links relative to the containing file.
-- For use in every project, `~/.claude/CLAUDE.md` imports this repository's `CLAUDE.md` by absolute path, escaping spaces (`@D:/Git\ Repositories/Agent-Custom-Workflow/CLAUDE.md`).
+- For use in every project, `~/.claude/CLAUDE.md` imports this repository's `CLAUDE.md` by absolute path, escaping spaces (`@D:/Git\ Repositories/Imperium-Doctrine/CLAUDE.md`).
 - That personal file may declare the root personality with a line such as `Personality: luxion.md`; see [personality selection](../personalities/README.md#selection).
 - Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root, and no agent but root loads a personality. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
 - Checkpoints: write the root [checkpoint](../workflows/root-recovery.md#context-recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. Where the Hit-The-Ground-Running SessionStart hook is installed, it re-injects the user instructions and root workflow on `compact`, `resume` and `fork`; `CLAUDE.md` memory reloads for subagents too.
@@ -74,7 +74,7 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 
 Loading:
 
-- The personal file is `~/.codex/AGENTS.md` (Windows: `C:\Users\<you>\.codex\AGENTS.md`). It references this repository's [AGENTS.md](../AGENTS.md) by absolute path using the link-reference form: "Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Agent-Custom-Workflow/AGENTS.md) and assume its configuration." followed by "Resolve companion links relative to the instruction file that contains them." The second line matters: without it, relative companion links may be resolved against the personal file's directory. There is no import; companion links are followed lazily. This repository's `CLAUDE.md` is not used.
+- The personal file is `~/.codex/AGENTS.md` (Windows: `C:\Users\<you>\.codex\AGENTS.md`). It references this repository's [AGENTS.md](../AGENTS.md) by absolute path using the link-reference form: "Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Imperium-Doctrine/AGENTS.md) and assume its configuration." followed by "Resolve companion links relative to the instruction file that contains them." The second line matters: without it, relative companion links may be resolved against the personal file's directory. There is no import; companion links are followed lazily. This repository's `CLAUDE.md` is not used.
 - That personal file may declare the root personality with a line such as `Personality: luxion.md`; see [personality selection](../personalities/README.md#selection). Complete example: [README Codex setup](../README.md#codex).
 - Subagents never load a personality. The brief and manifest carry the role and profile; do not include personality files.
 
