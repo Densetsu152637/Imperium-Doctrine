@@ -7,10 +7,7 @@ import { REPO_ROOT, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 const fwd = (p) => p.split('\\').join('/');
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
-// Claude Code drops whole SessionStart additionalContext entries once their combined size passes a host budget.
-// Observed: 0.2.0 delivered workflow 8359 + persona 4264 + other 1416 (~14,040 chars) in full; 0.3.0 on resume
-// emitted workflow 8569 + instructions 5770 + persona ~4264 and the persona entry was dropped. Keep the three
-// parts' combined length under this total (below the known-good ~14,040).
+// Precautionary combined size (see TOTAL_BUDGET in session-start.mjs); ~14,040 chars is known to be delivered.
 const TOTAL = 13500;
 
 function makeWorkflow(dir, { rootText } = {}) {

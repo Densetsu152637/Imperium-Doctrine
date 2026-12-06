@@ -7,8 +7,7 @@
 //                        the workflow's CLAUDE.md, else a pointer to it and AGENTS.md; clear/compact/resume/fork:
 //                        a short note that the user's CLAUDE.md and its imports are the rules again
 //   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
-//   Hook order is persona, workflow, instructions (the host drops whole entries past a combined budget, so the
-//   least critical part comes last). No --part = all three joined, fitted to TOTAL_BUDGET.
+//   Hook order is persona, workflow, instructions (the most critical part first). No --part = all three joined, fitted to TOTAL_BUDGET.
 // Fails open.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,10 +17,9 @@ import {
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
 export const MAX_CHARS = 9500;
-// Claude Code drops whole SessionStart additionalContext entries once their combined size passes a host budget.
-// Observed: 0.2.0 delivered workflow 8359 + persona 4264 + other 1416 (~14,040 chars) in full; 0.3.0 on resume
-// emitted workflow 8569 + instructions 5770 + persona ~4264 and the persona entry was dropped. The three parts
-// therefore stay under this total, below the known-good ~14,040, which is why the instructions part is pointer-only.
+// Precautionary combined size for the three parts; no host total cap is confirmed. ~14,040 chars is known to be
+// delivered in full. (Entries missing on resume were the host skipping text identical to an entry already in the
+// resumed transcript, not a size cap.)
 export const TOTAL_BUDGET = 13500;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
 const PARTS = ['persona', 'workflow', 'instructions'];

@@ -145,8 +145,7 @@ export function buildWorkflowPart(source, env = process.env) {
 
 /**
  * The instructions part, pointer-only: no file text is injected (the host loads CLAUDE.md itself and reloads it
- * after clear/compact/resume/fork, and the SessionStart context has a combined budget; see TOTAL_BUDGET in
- * session-start.mjs). startup: silent when the user's CLAUDE.md reaches the workflow's CLAUDE.md, else a pointer
+ * after clear/compact/resume/fork, so a copy only duplicates it). startup: silent when the user's CLAUDE.md reaches the workflow's CLAUDE.md, else a pointer
  * to the workflow's CLAUDE.md and AGENTS.md. clear/compact/resume/fork: a short note that the user's CLAUDE.md
  * and the files it imports are the rules again. Returns { full, pointer } (identical) or null.
  */
