@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart, main session only (silent when agent_id is present). Three parts, each its own hook output so
+// SessionStart, main session only (silent when agent_id is present). Four parts, each its own hook output so
 // each stays under the host's 10,000-character limit for injected context:
 //   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
 //                        workflowDir option
@@ -74,7 +74,11 @@ export function buildContext(env = process.env) {
   const tail = `\n\n${note}`;
   let persona = readText(sel.file);
   const fixed = head.length + tail.length + voice.length + 40;
-  if (fixed + persona.length > MAX_CHARS) persona = persona.slice(0, Math.max(0, MAX_CHARS - fixed));
+  if (fixed + persona.length > MAX_CHARS) {
+    // Cut at the last line break that fits, so no rule is left half-written.
+    const cut = persona.slice(0, Math.max(0, MAX_CHARS - fixed));
+    persona = cut.slice(0, Math.max(0, cut.lastIndexOf('\n'))).trimEnd();
+  }
   const parts = [head, persona];
   if (voice) parts.push(voice);
   return parts.join('\n\n') + tail;
