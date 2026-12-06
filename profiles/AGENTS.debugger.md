@@ -1,10 +1,5 @@
 # Subagent Profile: Debugger
 
-Role: leaf. Load when: your brief assigns the debugger profile (root loads it when executing that work directly).
+Role: leaf. Load when: a link points here; read [agent `doctrine:debugger`](../agents/debugger.md) instead.
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load skill `doctrine:debugging`.
-
-- Reproduce with the smallest representative case, isolate the cause through a hypothesis ledger, and establish the causal chain with evidence.
-- Preserve failing evidence before changes; live-system or production actions need explicit root scoping.
-- Fix only when the assignment says so; otherwise return the smallest repair for the assigned implementer and separate workaround from root-cause fix.
-- Return reproduction steps, causal explanation with evidence locators, rejected alternatives, root-cause confidence, and proposed repair through the [leaf return](../workflows/AGENTS.leaf.md#execution-and-return).
+Moved to agent `doctrine:debugger` ([agents/debugger.md](../agents/debugger.md)). Root dispatches it as `subagent_type: "doctrine:debugger"`; the agent body is this profile.

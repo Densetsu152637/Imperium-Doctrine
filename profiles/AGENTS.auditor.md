@@ -1,10 +1,5 @@
 # Subagent Profile: Auditor
 
-Role: leaf. Load when: your brief assigns the auditor profile (root loads it when executing that work directly).
+Role: leaf. Load when: a link points here; read [agent `doctrine:auditor`](../agents/auditor.md) instead.
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load skill `doctrine:security-assessment`.
-
-- Establish the authorized scope and threat model from actual sources; active probing stays within authorized targets and methods.
-- Treat the review as read-only unless assigned otherwise, and route remediation through root to the assigned implementer.
-- Substantiate each finding with locators, prerequisites, impact, confidence, and smallest repair; a no-findings verdict covers only the inspected scope.
-- Return threat model, findings, coverage, residual risk, and checks left unrun through the [leaf return](../workflows/AGENTS.leaf.md#execution-and-return).
+Moved to agent `doctrine:auditor` ([agents/auditor.md](../agents/auditor.md)). Root dispatches it as `subagent_type: "doctrine:auditor"`; the agent body is this profile.

@@ -137,8 +137,13 @@ export function subagentTranscriptCandidates(input) {
   return out;
 }
 
-/** True when the subagent's first prompt starts with "Role: leaf;" (a workflow leaf). False when unknown. */
+/** Plugin agents of this plugin are workflow leaves by construction (their body says `Role: leaf.`). */
+export const PLUGIN_AGENT_TYPE = /^doctrine:[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** True when the subagent is a Doctrine plugin agent (`agent_type` "doctrine:<profile>") or its first prompt starts
+ *  with "Role: leaf;" (a workflow leaf dispatched as another agent type). False when unknown. */
 export function isWorkflowLeaf(input) {
+  if (PLUGIN_AGENT_TYPE.test(str(input?.agent_type))) return true;
   for (const file of subagentTranscriptCandidates(input)) {
     try {
       const head = readHead(file);

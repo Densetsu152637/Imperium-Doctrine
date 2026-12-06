@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "4f8b474",
+  "source": "918d677",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -69,6 +69,94 @@
     {
       "file": "CLAUDE.md",
       "text": "A leaf loads a sub-section only when its brief names that host control."
+    },
+    {
+      "file": "agents/analyst.md",
+      "text": "Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths."
+    },
+    {
+      "file": "agents/architect.md",
+      "text": "Design only; do not implement, and escalate requirement changes to root."
+    },
+    {
+      "file": "agents/auditor.md",
+      "text": "Treat the review as read-only unless assigned otherwise, and route remediation through root to the assigned implementer."
+    },
+    {
+      "file": "agents/auditor.md",
+      "text": "Substantiate each finding with locators, prerequisites, impact, confidence, and smallest repair; a no-findings verdict covers only the inspected scope."
+    },
+    {
+      "file": "agents/critic.md",
+      "text": "Treat reviewed product/source paths as read-only; return repairs to root."
+    },
+    {
+      "file": "agents/critic.md",
+      "text": "When the brief requests an improvement pass (critic rounds, Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
+    },
+    {
+      "file": "agents/debugger.md",
+      "text": "Fix only when the assignment says so; otherwise return the smallest repair for the assigned implementer and separate workaround from root-cause fix."
+    },
+    {
+      "file": "agents/documenter.md",
+      "text": "Treat product/source paths as read-only unless root also assigns code changes; keep docs to the assigned owned paths."
+    },
+    {
+      "file": "agents/explorer.md",
+      "text": "Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task."
+    },
+    {
+      "file": "agents/inspector.md",
+      "text": "Inspect the actual image, audio, or video media, not transcripts or descriptions, and only with verified vision/audio capability for the media inspected."
+    },
+    {
+      "file": "agents/inspector.md",
+      "text": "Track inspected ranges and gaps; do not judge unseen or unheard content or claim full coverage from samples."
+    },
+    {
+      "file": "agents/inspector.md",
+      "text": "Treat media as read-only; route repairs through root and recheck within each owner's retry allowance."
+    },
+    {
+      "file": "agents/navigator.md",
+      "text": "Run externally effective steps only within existing authorization and assigned resources; clean up task-created state."
+    },
+    {
+      "file": "agents/navigator.md",
+      "text": "Report only behavior actually exercised; route repairs through root and leave unreachable behavior unverified."
+    },
+    {
+      "file": "agents/researcher.md",
+      "text": "Load skill doctrine:research (core only; research dispatch is root-only)."
+    },
+    {
+      "file": "agents/researcher.md",
+      "text": "Answer the assigned subquestion from opened sources, keeping an evidence ledger of claims, locators, dates, and independence; snippets and paraphrases are leads only."
+    },
+    {
+      "file": "agents/researcher.md",
+      "text": "Do not write the final synthesis or change repository files unless assigned; the research skill (Scope and documentation) decides when persistent research records apply."
+    },
+    {
+      "file": "agents/tester.md",
+      "text": "Author or update behavior-focused tests, including edge and failure paths, within the assigned test paths; do not mirror implementation internals."
+    },
+    {
+      "file": "agents/tester.md",
+      "text": "Do not repair product code unless also assigned; send defects found to root."
+    },
+    {
+      "file": "agents/validator.md",
+      "text": "Treat implementation/product paths as read-only."
+    },
+    {
+      "file": "agents/validator.md",
+      "text": "Do not repair the implementation, relax criteria, or rewrite tests to obtain success."
+    },
+    {
+      "file": "agents/validator.md",
+      "text": "Evaluating whether the check set itself is sufficient belongs to the critic; combine these assignments only when root scopes both responsibilities."
     },
     {
       "file": "guides/build-output.md",
@@ -236,7 +324,11 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Agent with subagent_type: \"general-purpose\"; the brief and manifest carry role, profile, and owners; the brief begins with the Role: leaf; Profile: <name> tag line so the agents panel can identify it. general-purpose is only the host carrier; the tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel."
+      "text": "Fallback when the agent type is unavailable (plugin disabled or older): subagent_type: \"general-purpose\" with the same tag line; general-purpose is only the host carrier, and the leaf reads its agent file agents/<profile>.md in the Doctrine plugin root folder, where ${CLAUDE_PLUGIN_ROOT} in that file's links means the plugin root folder."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "The tag line's profile is always required, since a missing or unknown tag shows as general-purpose in the panel."
     },
     {
       "file": "guides/host-adapters.md",
@@ -573,94 +665,6 @@
     {
       "file": "personalities/voice.md",
       "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
-    },
-    {
-      "file": "profiles/AGENTS.analyst.md",
-      "text": "Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths."
-    },
-    {
-      "file": "profiles/AGENTS.architect.md",
-      "text": "Design only; do not implement, and escalate requirement changes to root."
-    },
-    {
-      "file": "profiles/AGENTS.auditor.md",
-      "text": "Treat the review as read-only unless assigned otherwise, and route remediation through root to the assigned implementer."
-    },
-    {
-      "file": "profiles/AGENTS.auditor.md",
-      "text": "Substantiate each finding with locators, prerequisites, impact, confidence, and smallest repair; a no-findings verdict covers only the inspected scope."
-    },
-    {
-      "file": "profiles/AGENTS.critic.md",
-      "text": "Treat reviewed product/source paths as read-only; return repairs to root."
-    },
-    {
-      "file": "profiles/AGENTS.critic.md",
-      "text": "When the brief requests an improvement pass (critic rounds, Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
-    },
-    {
-      "file": "profiles/AGENTS.debugger.md",
-      "text": "Fix only when the assignment says so; otherwise return the smallest repair for the assigned implementer and separate workaround from root-cause fix."
-    },
-    {
-      "file": "profiles/AGENTS.documenter.md",
-      "text": "Treat product/source paths as read-only unless root also assigns code changes; keep docs to the assigned owned paths."
-    },
-    {
-      "file": "profiles/AGENTS.explorer.md",
-      "text": "Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task."
-    },
-    {
-      "file": "profiles/AGENTS.inspector.md",
-      "text": "Inspect the actual image, audio, or video media, not transcripts or descriptions, and only with verified vision/audio capability for the media inspected."
-    },
-    {
-      "file": "profiles/AGENTS.inspector.md",
-      "text": "Track inspected ranges and gaps; do not judge unseen or unheard content or claim full coverage from samples."
-    },
-    {
-      "file": "profiles/AGENTS.inspector.md",
-      "text": "Treat media as read-only; route repairs through root and recheck within each owner's retry allowance."
-    },
-    {
-      "file": "profiles/AGENTS.navigator.md",
-      "text": "Run externally effective steps only within existing authorization and assigned resources; clean up task-created state."
-    },
-    {
-      "file": "profiles/AGENTS.navigator.md",
-      "text": "Report only behavior actually exercised; route repairs through root and leave unreachable behavior unverified."
-    },
-    {
-      "file": "profiles/AGENTS.researcher.md",
-      "text": "Load skill doctrine:research (core only; research dispatch is root-only)."
-    },
-    {
-      "file": "profiles/AGENTS.researcher.md",
-      "text": "Answer the assigned subquestion from opened sources, keeping an evidence ledger of claims, locators, dates, and independence; snippets and paraphrases are leads only."
-    },
-    {
-      "file": "profiles/AGENTS.researcher.md",
-      "text": "Do not write the final synthesis or change repository files unless assigned; the research skill (Scope and documentation) decides when persistent research records apply."
-    },
-    {
-      "file": "profiles/AGENTS.tester.md",
-      "text": "Author or update behavior-focused tests, including edge and failure paths, within the assigned test paths; do not mirror implementation internals."
-    },
-    {
-      "file": "profiles/AGENTS.tester.md",
-      "text": "Do not repair product code unless also assigned; send defects found to root."
-    },
-    {
-      "file": "profiles/AGENTS.validator.md",
-      "text": "Treat implementation/product paths as read-only."
-    },
-    {
-      "file": "profiles/AGENTS.validator.md",
-      "text": "Do not repair the implementation, relax criteria, or rewrite tests to obtain success."
-    },
-    {
-      "file": "profiles/AGENTS.validator.md",
-      "text": "Evaluating whether the check set itself is sufficient belongs to the critic; combine these assignments only when root scopes both responsibilities."
     },
     {
       "file": "profiles/README.md",
@@ -1576,7 +1580,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "With AGENTS.md, your brief, your profile and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the agent file agents/<profile>.md in the plugin root folder, where ${CLAUDE_PLUGIN_ROOT} in its links means that folder) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
     },
     {
       "file": "workflows/AGENTS.leaf.md",

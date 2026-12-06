@@ -1,10 +1,5 @@
 # Subagent Profile: Architect
 
-Role: leaf. Load when: your brief assigns the architect profile (root loads it when executing that work directly).
+Role: leaf. Load when: a link points here; read [agent `doctrine:architect`](../agents/architect.md) instead.
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). Load skill `doctrine:architecture`.
-
-- Compare viable alternatives against the same requirements from actual sources and record the decision, rejected options, tradeoffs, and revisit conditions.
-- Design only; do not implement, and escalate requirement changes to root.
-- Resolve consequential uncertainty with the smallest useful prototype or measurement, marking estimates as such.
-- Return decision record, affected interfaces, migration plan, implementation slices, and validation criteria through the [leaf return](../workflows/AGENTS.leaf.md#execution-and-return).
+Moved to agent `doctrine:architect` ([agents/architect.md](../agents/architect.md)). Root dispatches it as `subagent_type: "doctrine:architect"`; the agent body is this profile.

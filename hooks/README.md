@@ -30,7 +30,7 @@ Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and bac
 
 ## Result gate and lessons
 
-- Workflow leaves are the subagents whose first prompt starts with `Role: leaf;` (read from `agent_transcript_path`, else `<transcript dir>/<session_id>/subagents/agent-<agent_id>.jsonl`). Other subagents are not gated.
+- Workflow leaves are the Doctrine plugin agents (hook input `agent_type` `doctrine:<profile>`, such as `doctrine:implementer`) and the subagents whose first prompt starts with `Role: leaf;` (read from `agent_transcript_path`, else `<transcript dir>/<session_id>/subagents/agent-<agent_id>.jsonl`). Other subagents are not gated.
 - The result schema is read from `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json`. Set `DOCTRINE_RESULT_SCHEMA` to use another file. If the schema is missing, only the presence of a `doctrine-result/1` block is checked.
 - Prose cap: the text outside the result block (before or after it, fences excluded, trimmed) may hold at most 1,200 characters (`PROSE_CAP_CHARS` in `scripts/hooks/lib/result-block.mjs`, about 150 words); longer reports fail the gate like an invalid block, with the length in the error list. The cap applies even when the schema file is missing. On the fallback path a valid block's lessons are captured even when only the cap failed.
 - Primary path: `SubagentHandback` is denied once per agent with the error list, then allowed. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses are logged to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`. Per-agent counters live in `${CLAUDE_PLUGIN_DATA}/state/`.

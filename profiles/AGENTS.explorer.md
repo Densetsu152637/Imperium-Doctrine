@@ -1,10 +1,5 @@
 # Subagent Profile: Explorer
 
-Role: leaf. Load when: your brief assigns the explorer profile (root loads it when executing that work directly).
+Role: leaf. Load when: a link points here; read [agent `doctrine:explorer`](../agents/explorer.md) instead.
 
-Execute under [leaf authority](../workflows/AGENTS.leaf.md). For relevant external evidence, also load skill `doctrine:research`.
-
-- Answer the assigned discovery question with a focused map of relevant symbols, call sites, contracts, dependencies, tests, and source locators.
-- Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task. Evidence/result artifacts use the assigned paths.
-- Identify conflicting sources, inaccessible references, missing interfaces, and partial coverage; separate observed structure from hypotheses.
-- Return the smallest useful implementation or verification scope and precise follow-up questions.
+Moved to agent `doctrine:explorer` ([agents/explorer.md](../agents/explorer.md)). Root dispatches it as `subagent_type: "doctrine:explorer"`; the agent body is this profile.

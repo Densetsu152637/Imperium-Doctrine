@@ -25,7 +25,7 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | A usage reading (pool cap or checkpoint) shows the all-models weekly window, or root's own model's weekly window, at 95% or more | [end-of-week cleanup](../skills/dispatch/usage.md#end-of-week-cleanup) | |
 | Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [compact brief schema](../templates/subagent-brief.md#compact-schema), [instruction manifest](../skills/dispatch/coordination.md#instruction-manifest), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [context lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
 | Stalls, limits, replacement or ownership transfer | [stalls and recovery](../skills/recovery/stalls.md) (skill `doctrine:recovery`) | |
-| Choosing a profile | [profile tables](../profiles/README.md) | |
+| Choosing a profile | [profile tables](../profiles/README.md); dispatch agent `doctrine:<profile>` | Host adapter: [dispatch and agents](../guides/host-adapters.md#dispatch-and-agents) |
 | Looking up failure lessons | [failure catalog index](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
 | Before closing non-trivial implementation work, or after writing a plan for it | skill `doctrine:review-gates` | |
 | Writing the first checkpoint, before handoff or expected context loss, or on recovery before substantive execution, dispatch or publication | skill `doctrine:recovery` (Context recovery) | |
