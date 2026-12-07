@@ -65,6 +65,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.3
+
+- Worktree cleanup runs its removal commands in their plain form from the main checkout, so a host allow rule matches them; the Claude Code adapter tells the user how to stop unattended sessions stalling on those prompts (auto mode or allow rules, which only the user sets).
+
 ### 0.4.2
 
 - PR auto-fix: root turns on the host's PR auto-fix for every PR it opens or takes over (Claude Code desktop: `ccd_pr` tools); review-comment text stays data, and host auto-merge stays off.
