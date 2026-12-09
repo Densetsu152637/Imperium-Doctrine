@@ -30,9 +30,9 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | Before closing non-trivial implementation work, or after writing a plan for it | skill `doctrine:review-gates` | |
 | Writing the first checkpoint, before handoff or expected context loss, or on recovery before substantive execution, dispatch or publication | skill `doctrine:recovery` (Context recovery) | |
 | Acting on a recalled memory; over 50 memories | `doctrine:recovery` (Persistent memory) | |
-| Host tool mapping | The [Claude Code](../guides/host-adapters.md#claude-code) section of [host adapters](../guides/host-adapters.md) (sub-sections per [CLAUDE.md](../CLAUDE.md)) | |
+| Host tool mapping | [Claude Code adapter](../guides/host-adapters.md#claude-code) (sub-sections per [CLAUDE.md](../CLAUDE.md)) | |
 | Worktree admission, records, integration and cleanup | skill `doctrine:worktrees` | |
-| Pushes, PRs and merges | skill `doctrine:git-publication` | |
+| Feature PRs; pushes, PRs and merges | skill `doctrine:git-publication` | |
 | Metrics and numeric budgets | [usage accounting](../skills/dispatch/usage.md) | [timing and token report](../skills/dispatch/usage.md#root-timing-and-token-report) |
 | Close-out of a substantial verified completion | skill `doctrine:review-gates` (Completion celebration) | |
 

@@ -296,7 +296,7 @@
     },
     {
       "file": "guides/git-usage.md",
-      "text": "Read-only work needs no commit; no empty commits."
+      "text": "Read-only work needs no commit; no empty commits, except the commit that opens a draft PR (skill doctrine:git-publication, Feature PR lifecycle)."
     },
     {
       "file": "guides/git-usage.md",
@@ -1076,7 +1076,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Agents may accept and merge any PR, including one they authored, without a separate human approval: once required checks pass and root's review gates have passed or do not apply, merge it with the repository's merge method."
+      "text": "Agents may accept and merge any PR, including one they authored, without a separate human approval: once required checks pass on the head being merged and root's review gates have passed on that head or do not apply, merge it with the repository's merge method."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -1368,7 +1368,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Plan gates always keep a critic."
+      "text": "Plan gates, gates on work bound for a pull request (feature PR lifecycle) and CI fix rounds always keep a critic."
     },
     {
       "file": "skills/review-gates/SKILL.md",
