@@ -5,7 +5,7 @@ argument-hint: "[tasks to keep or drop]"
 
 Flush context: write a ledger of the current session, then the user compacts.
 
-Write the ledger to `${CLAUDE_PLUGIN_DATA}/context/${CLAUDE_SESSION_ID}.md` (create the folder if needed; overwrite any earlier ledger). Fallbacks if a variable arrives as literal `${...}` text: when only the session id is unresolved, write `context/latest.md` under the data folder; when the data folder is unresolved too, use `~/.claude/plugins/data/doctrine-imperium-doctrine` (the folder the hooks use when `CLAUDE_PLUGIN_DATA` is unset) in its place. Tell the user the path you wrote. The compaction hook reads the session's own file, else the newest ledger from the last hour.
+Write the ledger to `${CLAUDE_PLUGIN_DATA}/context/${CLAUDE_SESSION_ID}.md` (create the folder if needed; overwrite any earlier ledger). Fallbacks if a variable arrives as literal `${...}` text: when only the session id is unresolved, write `context/latest.md` under the data folder; when the data folder is unresolved too, use `~/.claude/plugins/data/doctrine-imperium-doctrine` (the folder the hooks use when `CLAUDE_PLUGIN_DATA` is unset) in its place. Tell the user the path you wrote. Start the ledger with a first line giving the current date and time. The compaction hook reads the session's own file, else `context/latest.md` if modified in the last hour, and never another session's file.
 
 Task notes from the user (may be empty; tasks to keep or drop): $ARGUMENTS
 

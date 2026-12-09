@@ -18,23 +18,20 @@ export function ledgerPath(sessionId, env = process.env) {
   return path.join(dataDir(env), 'context', `${safeSegment(sessionId)}.md`);
 }
 
-/** The newest context/*.md modified within the last hour (covers latest.md, written when the session id was unknown). */
-export function newestLedger(env = process.env, now = Date.now()) {
-  const dir = path.join(dataDir(env), 'context');
-  let best = null;
-  for (const f of fs.readdirSync(dir)) {
-    if (!f.endsWith('.md')) continue;
-    const p = path.join(dir, f);
-    const m = fs.statSync(p).mtimeMs;
-    if (now - m <= FALLBACK_MS && (!best || m > best.m)) best = { p, m };
+/** context/latest.md (written when the session id was unknown) if modified within the last hour. Never another session's file. */
+export function latestLedger(env = process.env, now = Date.now()) {
+  const p = path.join(dataDir(env), 'context', 'latest.md');
+  try {
+    return now - fs.statSync(p).mtimeMs <= FALLBACK_MS ? p : null;
+  } catch {
+    return null;
   }
-  return best?.p ?? null;
 }
 
 export function build(input, env = process.env) {
   let ledger = '';
   try {
-    const file = str(input?.session_id) && fs.existsSync(ledgerPath(input.session_id, env)) ? ledgerPath(input.session_id, env) : newestLedger(env);
+    const file = str(input?.session_id) && fs.existsSync(ledgerPath(input.session_id, env)) ? ledgerPath(input.session_id, env) : latestLedger(env);
     if (file) ledger = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
   } catch {
     ledger = '';

@@ -134,13 +134,13 @@ describe('pre-compact', () => {
     });
   }
 
-  test('a short ledger is included whole; another session falls back to the newest one', () => {
+  test('a short ledger is included whole; another session gets the generic text', () => {
     const d = makeTmp();
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
       fs.writeFileSync(path.join(d, 'context', 's1.md'), 'ONLY-MINE');
       assert.match(run({ session_id: 's1' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/);
-      assert.match(run({ session_id: 's2' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/); // newest-ledger fallback
+      assert.doesNotMatch(run({ session_id: 's2' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/);
     } finally { rmTmp(d); }
   });
 
@@ -156,21 +156,25 @@ describe('pre-compact', () => {
 describe('flush fallbacks and small thresholds', () => {
   const pc = (input, env) => runHookScript('pre-compact', { hook_event_name: 'PreCompact', ...input }, env);
 
-  test('pre-compact falls back to the newest ledger from the last hour', () => {
+  test('latest.md is used when the session file is absent, only within the hour', () => {
     const d = makeTmp();
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
       const a = path.join(d, 'context', 'latest.md');
-      const b = path.join(d, 'context', 'older.md');
-      fs.writeFileSync(a, 'NEWEST');
-      fs.writeFileSync(b, 'OLDER');
-      const t = new Date(Date.now() - 600000);
-      fs.utimesSync(b, t, t);
-      assert.match(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /NEWEST/);
+      fs.writeFileSync(a, 'LATEST-LEDGER');
+      assert.match(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /LATEST-LEDGER/);
       const stale = new Date(Date.now() - 2 * 3600000);
       fs.utimesSync(a, stale, stale);
-      fs.utimesSync(b, stale, stale);
-      assert.doesNotMatch(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /NEWEST|OLDER/);
+      assert.doesNotMatch(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /LATEST-LEDGER/);
+    } finally { rmTmp(d); }
+  });
+
+  test('another session's ledger is never used', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'context', 'other.md'), 'OTHER-SESSION');
+      assert.doesNotMatch(pc({ session_id: 'mine' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /OTHER-SESSION/);
     } finally { rmTmp(d); }
   });
 
