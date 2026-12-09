@@ -169,7 +169,7 @@ describe('flush fallbacks and small thresholds', () => {
     } finally { rmTmp(d); }
   });
 
-  test('another session's ledger is never used', () => {
+  test('no other session ledger is ever used', () => {
     const d = makeTmp();
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
