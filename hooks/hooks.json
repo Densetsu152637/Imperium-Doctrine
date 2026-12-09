@@ -1,6 +1,13 @@
 {
   "description": "Imperium Doctrine enforcement hooks. Guards are best-effort; see hooks/README.md.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/prompt-reminder.mjs"], "timeout": 10 }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell",
@@ -21,6 +28,12 @@
         ]
       },
       {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs", "--mode", "pre"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Skill",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/skill-guard.mjs"], "timeout": 10 }
@@ -32,6 +45,12 @@
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/output-trim.mjs"], "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "Read|Grep",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs", "--mode", "post"], "timeout": 10 }
         ]
       },
       {

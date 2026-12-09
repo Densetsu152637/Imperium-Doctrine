@@ -1,0 +1,51 @@
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { REPO_ROOT, runHookScript } from './helpers.mjs';
+
+const fwd = (p) => p.split('\\').join('/');
+const input = (over = {}) => ({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'do the thing', ...over });
+const ctx = (r) => r.json?.hookSpecificOutput?.additionalContext ?? '';
+
+describe('prompt-reminder', () => {
+  test('root gets the intake reminder with the absolute delegation path', () => {
+    const r = runHookScript('prompt-reminder', input());
+    assert.equal(r.status, 0);
+    assert.equal(r.json.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    const c = ctx(r);
+    assert.ok(c.includes(`${fwd(REPO_ROOT)}/workflows/root-delegation.md`), c);
+    assert.match(c, /Delegation default/);
+    assert.match(c, /every directory, added too/);
+    assert.match(c, /alongside/);
+    assert.match(c, /set length, not voice/);
+    assert.ok(c.length <= 400, `length ${c.length}`);
+  });
+
+  test('a subagent gets nothing', () => {
+    const r = runHookScript('prompt-reminder', input({ agent_id: 'a1' }));
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), '');
+  });
+
+  test('other events and garbage give nothing', () => {
+    assert.equal(runHookScript('prompt-reminder', input({ hook_event_name: 'PreToolUse' })).stdout.trim(), '');
+    const r = runHookScript('prompt-reminder', 'not json');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), '');
+  });
+
+  test('stays within 400 characters at a 120-character install path (workflowDir)', () => {
+    const base = fwd(path.resolve('/'));
+    const long = base + 'a'.repeat(120 - base.length);
+    const r = runHookScript('prompt-reminder', input(), { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: long });
+    const c = ctx(r);
+    assert.ok(c.includes(`${long}/workflows/root-delegation.md`));
+    assert.ok(c.length <= 380, `length ${c.length}: keep at least 20 characters of headroom under 400`);
+  });
+
+  test('resolves the path from the workflowDir option like the loader', () => {
+    const dir = path.resolve(REPO_ROOT, '..');
+    const c = ctx(runHookScript('prompt-reminder', input(), { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: dir }));
+    assert.ok(c.includes(`${fwd(dir)}/workflows/root-delegation.md`));
+  });
+});
