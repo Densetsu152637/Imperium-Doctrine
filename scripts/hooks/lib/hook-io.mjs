@@ -79,7 +79,8 @@ export function resultSchemaPath(env = process.env) {
 }
 
 export function safeSegment(s) {
-  return String(s ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || '_';
+  const seg = String(s ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
+  return seg === '' || /^\.+$/.test(seg) ? '_' : seg;
 }
 
 export function readJsonFile(file) {

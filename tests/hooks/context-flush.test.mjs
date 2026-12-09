@@ -134,13 +134,13 @@ describe('pre-compact', () => {
     });
   }
 
-  test('a short ledger is included whole; another session gets the generic text', () => {
+  test('a short ledger is included whole; another session falls back to the newest one', () => {
     const d = makeTmp();
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
       fs.writeFileSync(path.join(d, 'context', 's1.md'), 'ONLY-MINE');
       assert.match(run({ session_id: 's1' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/);
-      assert.doesNotMatch(run({ session_id: 's2' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/);
+      assert.match(run({ session_id: 's2' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ONLY-MINE/); // newest-ledger fallback
     } finally { rmTmp(d); }
   });
 
@@ -149,6 +149,56 @@ describe('pre-compact', () => {
     try {
       fs.writeFileSync(path.join(d, 'secret.md'), 'SECRET');
       assert.doesNotMatch(run({ session_id: '../secret' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /SECRET/);
+    } finally { rmTmp(d); }
+  });
+});
+
+describe('flush fallbacks and small thresholds', () => {
+  const pc = (input, env) => runHookScript('pre-compact', { hook_event_name: 'PreCompact', ...input }, env);
+
+  test('pre-compact falls back to the newest ledger from the last hour', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      const a = path.join(d, 'context', 'latest.md');
+      const b = path.join(d, 'context', 'older.md');
+      fs.writeFileSync(a, 'NEWEST');
+      fs.writeFileSync(b, 'OLDER');
+      const t = new Date(Date.now() - 600000);
+      fs.utimesSync(b, t, t);
+      assert.match(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /NEWEST/);
+      const stale = new Date(Date.now() - 2 * 3600000);
+      fs.utimesSync(a, stale, stale);
+      fs.utimesSync(b, stale, stale);
+      assert.doesNotMatch(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /NEWEST|OLDER/);
+    } finally { rmTmp(d); }
+  });
+
+  test('a dots-only session id cannot name a path', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      assert.equal(pc({ session_id: '..' }, { CLAUDE_PLUGIN_DATA: d }).status, 0);
+      const r = trim({ ...SHAPE, stdout: big(20000) }, { CLAUDE_PLUGIN_DATA: d }, { session_id: '..' });
+      assert.ok(r.json.hookSpecificOutput.updatedToolOutput.stdout.includes(path.join('tool-output', '_')));
+    } finally { rmTmp(d); }
+  });
+
+  test('a threshold under 6000 still trims, within the threshold', () => {
+    const d = makeTmp();
+    try {
+      const r = trim({ ...SHAPE, stdout: big(5000) }, { CLAUDE_PLUGIN_DATA: d, CLAUDE_PLUGIN_OPTION_TRIMCHARS: '2000' });
+      const u = r.json.hookSpecificOutput.updatedToolOutput;
+      assert.ok(u.stdout.length < 2500 && u.stdout.includes('[trimmed '), String(u.stdout.length));
+    } finally { rmTmp(d); }
+  });
+
+  test('an unexpected tool_response shape is traced, not trimmed', () => {
+    const d = makeTmp();
+    try {
+      const r = trim({ output: big(50000) }, { CLAUDE_PLUGIN_DATA: d, DOCTRINE_HOOK_TRACE: '1' });
+      assert.equal(r.stdout, '');
+      assert.match(fs.readFileSync(path.join(d, 'hook-trace.jsonl'), 'utf8'), /unexpected tool_response.*output/);
     } finally { rmTmp(d); }
   });
 });

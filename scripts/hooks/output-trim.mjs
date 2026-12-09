@@ -4,10 +4,11 @@
 // head and tail of each stream plus one marker line. Same shape as the original; fails open (output unchanged).
 import fs from 'node:fs';
 import path from 'node:path';
-import { dataDir, isMain, runHook, safeSegment, str } from './lib/hook-io.mjs';
+import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io.mjs';
 
 export const DEFAULT_TRIM_CHARS = 12000;
 export const KEEP_CHARS = 3000;
+const MIN_KEEP_CHARS = 200;
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const TOOLS = new Set(['Bash', 'PowerShell']);
 
@@ -19,10 +20,15 @@ export function trimThreshold(env = process.env) {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_TRIM_CHARS;
 }
 
-function squeeze(text) {
-  if (text.length <= KEEP_CHARS * 2) return { text, cut: 0 };
-  const cut = text.length - KEEP_CHARS * 2;
-  return { text: `${text.slice(0, KEEP_CHARS)}\n[... ${cut} chars omitted ...]\n${text.slice(-KEEP_CHARS)}`, cut };
+/** Characters kept at each end: head plus tail stay within the threshold (100 left for the pointer lines). */
+export function keepChars(threshold) {
+  return Math.min(KEEP_CHARS, Math.max(MIN_KEEP_CHARS, Math.floor(threshold / 2) - 100));
+}
+
+function squeeze(text, keep) {
+  if (text.length <= keep * 2) return { text, cut: 0 };
+  const cut = text.length - keep * 2;
+  return { text: `${text.slice(0, keep)}\n[... ${cut} chars omitted ...]\n${text.slice(-keep)}`, cut };
 }
 
 function pruneOld(root, now) {
@@ -46,12 +52,21 @@ export function handle(input, env = process.env) {
   const threshold = trimThreshold(env);
   if (threshold === 0) return null;
   const resp = input.tool_response;
-  if (!resp || typeof resp !== 'object' || Array.isArray(resp) || resp.isImage === true) return null;
+  if (!resp || typeof resp !== 'object' || Array.isArray(resp)) {
+    trace('output-trim', input, { skipped: 'unexpected tool_response', type: Array.isArray(resp) ? 'array' : typeof resp }, env);
+    return null;
+  }
+  if (resp.isImage === true) return null;
+  if (typeof resp.stdout !== 'string' && typeof resp.stderr !== 'string') {
+    trace('output-trim', input, { skipped: 'unexpected tool_response', keys: Object.keys(resp) }, env);
+    return null;
+  }
   const stdout = typeof resp.stdout === 'string' ? resp.stdout : '';
   const stderr = typeof resp.stderr === 'string' ? resp.stderr : '';
   if (stdout.length + stderr.length <= threshold) return null;
-  const out = squeeze(stdout);
-  const err = squeeze(stderr);
+  const keep = keepChars(threshold);
+  const out = squeeze(stdout, keep);
+  const err = squeeze(stderr, keep);
   const cut = out.cut + err.cut;
   if (cut === 0) return null;
 
