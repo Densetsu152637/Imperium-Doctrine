@@ -40,7 +40,10 @@ export function intakeState(sessionId, env = process.env) {
     // Deny only when the marker could be written later; an unwritable state dir would deny forever.
     const dir = path.dirname(file);
     fs.mkdirSync(dir, { recursive: true });
-    fs.accessSync(dir, fs.constants.W_OK);
+    // A real write: on Windows accessSync(W_OK) ignores ACLs and a full disk.
+    const probe = path.join(dir, `.probe-${process.pid}`);
+    fs.writeFileSync(probe, '');
+    fs.rmSync(probe, { force: true });
     return 'missing';
   } catch {
     return 'unknown';
