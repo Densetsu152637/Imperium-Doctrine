@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // PreToolUse (Bash|PowerShell): best-effort git guard. Denies force pushes, hook bypasses and history
-// rewrites of pushed commits for everyone, and any push from workflow subagents. Fails open.
+// rewrites of pushed commits for everyone, any push from workflow subagents, and git commit/push by root before
+// intake (see intake-gate.mjs). Fails open.
 import { isMain, isSubagent, preToolDecision, runHook, str } from './lib/hook-io.mjs';
 import { evaluateGitCommand } from './lib/git-rules.mjs';
+import { denyBody, intakeState, logFailOpen } from './lib/intake-state.mjs';
 
 export function handle(input, env = process.env, overrides = {}) {
   if (input.hook_event_name && input.hook_event_name !== 'PreToolUse') return null;
@@ -10,7 +12,14 @@ export function handle(input, env = process.env, overrides = {}) {
   if (tool !== 'Bash' && tool !== 'PowerShell') return null;
   const command = input.tool_input?.command;
   if (typeof command !== 'string' || !command.trim()) return null;
+  let intakeMessage;
+  if (!isSubagent(input)) {
+    const state = intakeState(input.session_id, env);
+    if (state === 'missing') intakeMessage = denyBody(env);
+    else if (state === 'unknown' && /git/i.test(command)) logFailOpen('git-guard', input, str(input.session_id).trim() ? 'missing CLAUDE_PLUGIN_DATA' : 'missing session_id', env);
+  }
   const finding = evaluateGitCommand(command, {
+    intakeMessage,
     shell: tool === 'PowerShell' ? 'powershell' : 'bash',
     isLeaf: isSubagent(input),
     cwd: str(input.cwd) || process.cwd(),

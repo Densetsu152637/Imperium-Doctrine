@@ -231,6 +231,8 @@ function analyzeGit(args, ctx) {
     const readOnly = sub === 'filter-repo' && rest.includes('--analyze');
     if (!readOnly && pushed()) out.push(rewriteDeny(sub));
   }
+  // Root intake gate: ctx.intakeMessage is set only for root without the intake marker.
+  if (ctx.intakeMessage && (sub === 'commit' || sub === 'push')) out.push(D('intake', ctx.intakeMessage));
   return out;
 }
 
@@ -344,7 +346,7 @@ function analyzeString(src, ctx, shell, depth) {
 }
 
 /**
- * Evaluate a shell command line. ctx: { shell: 'bash'|'powershell', isLeaf, cwd, headIsPushed? }.
+ * Evaluate a shell command line. ctx: { shell: 'bash'|'powershell', isLeaf, cwd, headIsPushed?, intakeMessage? }.
  * Returns the strongest finding { level: 'deny'|'ask', rule, message } or null.
  */
 export function evaluateGitCommand(command, ctx = {}) {

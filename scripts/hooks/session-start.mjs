@@ -2,7 +2,7 @@
 // SessionStart, main session only (silent when agent_id is present). Four parts, each its own hook output so
 // each stays under the host's 10,000-character limit for injected context:
 //   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
-//                        workflowDir option
+//                        workflowDir option; on compact/clear/resume it also deletes the session's intake marker
 //   --part instructions  pointer-only, no CLAUDE.md text: startup: silent when the user's ~/.claude/CLAUDE.md reaches
 //                        the workflow's CLAUDE.md, else a pointer to it and AGENTS.md; clear/compact/resume/fork:
 //                        a short note that the user's CLAUDE.md and its imports are the rules again
@@ -17,6 +17,7 @@ import path from 'node:path';
 import {
   candidatesPath, dataDir, isMain, isSubagent, pluginRoot, runHook, str,
 } from './lib/hook-io.mjs';
+import { clearIntake } from './lib/intake-state.mjs';
 import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
@@ -58,7 +59,7 @@ function readText(file) {
   }
 }
 
-const candidatesNote = (env) => `Imperium Doctrine lesson candidates file (user-local, written by hooks): ${candidatesPath(env)}`;
+const candidatesNote = (env) => `Doctrine lesson candidates file (written by hooks): ${candidatesPath(env)}`;
 
 /** The persona part: personality + voice + root-only note + candidates path (the note alone without a valid selection). */
 export function buildContext(env = process.env) {
@@ -70,7 +71,7 @@ export function buildContext(env = process.env) {
   }
   const root = pluginRoot(env);
   const voice = readText(path.join(root, 'personalities', 'voice.md'));
-  const head = `Root-only personality (selected: ${sel.name}). It governs your user-facing conversational tone only. Never pass it to subagents, briefs or deliverables.`;
+  const head = `Root-only personality (selected: ${sel.name}). It governs your user-facing tone only; output styles set length and format, not voice. Never pass it to subagents, briefs or deliverables.`;
   const tail = `\n\n${note}`;
   let persona = readText(sel.file);
   const fixed = head.length + tail.length + voice.length + 40;
@@ -129,6 +130,8 @@ export function handle(input, env = process.env, opts = {}) {
   if (ev && ev !== 'SessionStart') return null;
   const parts = PARTS.includes(opts.part) ? [opts.part] : PARTS;
   const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
+  // Intake must be redone after the context is cleared, compacted or resumed; done once, in the workflow part.
+  if (parts.includes('workflow') && ['compact', 'clear', 'resume'].includes(source)) clearIntake(input.session_id, env);
   const text = fit(collect(parts, source, env), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };

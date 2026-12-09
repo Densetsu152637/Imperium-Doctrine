@@ -81,6 +81,8 @@ describe('session-start workflow loader', () => {
         assert.equal(c.split(root()).length - 1, 1, 'the install path appears once');
         assert.match(c, /subagents ignore this message/);
         assert.match(c, /intake owners named in its owner index/);
+        assert.match(c, /every working and added directory, not just this repository/);
+        assert.match(c, /even if the host demands another first call/);
         const resumed = source === 'compact' || source === 'resume' || source === 'fork';
         assert.equal(/summaries are pointers, not rules/.test(c), resumed);
         assert.equal(c.includes('doctrine:recovery'), resumed);
@@ -282,7 +284,8 @@ describe('session-start workflow loader', () => {
       makeWorkflow(local, { rootText: '# Local root workflow\n' });
       const c = ctx(run(undefined, {}, { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: local, CLAUDE_PLUGIN_OPTION_PERSONALITY: 'alpha.md' }));
       assert.match(c, /# Local root workflow/);
-      assert.match(c, /Speak like alpha\./);
+      assert.match(c, /Speak like alpha./);
+      assert.match(c, /output styles set length and format, not voice/);
     });
   });
 
@@ -451,9 +454,9 @@ describe('session-start workflow loader', () => {
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.4.8', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.4.9', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.4.8');
+      assert.equal(plugin.version, '0.4.9');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

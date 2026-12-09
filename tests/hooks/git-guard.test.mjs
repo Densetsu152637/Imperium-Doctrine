@@ -474,4 +474,48 @@ describe('git-guard suite', () => {
     });
   });
 
+  describe('git-guard.mjs intake gate for root', () => {
+    let data;
+    before(() => {
+      data = path.join(tmp, 'plugin-data');
+    });
+    const run = (command, extra = {}, env = {}) =>
+      runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, session_id: 's1', cwd: tmp, ...extra }, { CLAUDE_PLUGIN_DATA: data, ...env });
+    const intake = () => {
+      fs.mkdirSync(path.join(data, 'state', 's1'), { recursive: true });
+      fs.writeFileSync(path.join(data, 'state', 's1', 'intake-done'), 'x');
+    };
+    const reset = () => fs.rmSync(path.join(data, 'state'), { recursive: true, force: true });
+
+    test('git commit and git push are denied before intake, naming the file', () => {
+      reset();
+      for (const c of ['git commit -m x', 'git push', 'git push -u origin topic', 'cd x && git commit -am y', 'git -C . commit -m x']) {
+        const r = run(c);
+        assert.equal(decisionOf(r), 'deny', c);
+        assert.match(reasonOf(r), /^DOCTRINE-DENY:intake: /, c);
+        assert.match(reasonOf(r), /workflows\/root-delegation\.md/);
+      }
+    });
+    test('allowed after intake', () => {
+      reset();
+      intake();
+      assert.equal(run('git commit -m x').stdout, '');
+      assert.equal(run('git push').stdout, '');
+    });
+    test('other Bash and other git commands are not gated', () => {
+      reset();
+      for (const c of ['git status', 'git log -n 3', 'git add x', 'npm test', 'echo git commit', 'ls']) assert.equal(run(c).stdout, '', c);
+    });
+    test('a subagent commit is not gated by intake', () => {
+      reset();
+      assert.equal(run('git commit -m x', { agent_id: 'a1' }).stdout, '');
+    });
+    test('specific rules still win, and missing data dir or session id fail open', () => {
+      reset();
+      assert.match(reasonOf(run('git push --force')), /^DOCTRINE-DENY:force-push/);
+      assert.equal(run('git commit -m x', {}, { CLAUDE_PLUGIN_DATA: '' }).stdout, '');
+      assert.equal(run('git commit -m x', { session_id: '' }).stdout, '');
+    });
+  });
+
 });

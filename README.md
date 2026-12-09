@@ -20,7 +20,7 @@ The root personality is a separate plugin option; see [Choosing a personality](#
 
 ### Plugin (hooks and skills)
 
-Install the `doctrine` plugin, which ships the enforcement hooks (git guards, leaf push and spawn denial, structured result gate, lesson capture, root personality injection) and the procedure skills:
+Install the `doctrine` plugin, which ships the enforcement hooks (git guards, leaf push and spawn denial, root intake gate and per-prompt reminder, structured result gate, lesson capture, root personality injection) and the procedure skills:
 
 ```text
 /plugin install doctrine --marketplace Densetsu152637/Imperium-Doctrine
@@ -64,6 +64,10 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`scripts/`](scripts/README.md): the docs checker, the session usage report and the hook scripts.
 
 ## Changelog
+
+### 0.4.9
+
+- Intake enforcement. A UserPromptSubmit hook restates the intake rule on every root prompt; root edits (`Edit`, `Write`, `NotebookEdit`) and `git commit`/`git push` are denied until root has read `workflows/root-delegation.md` this session (reset after `compact`, `clear` and `resume`). The SessionStart directive says the doctrine applies in every working and added directory and that intake comes before a host-demanded first call, and the persona part says output styles set length, not voice. See [hooks](hooks/intake-gate.md).
 
 ### 0.4.8
 

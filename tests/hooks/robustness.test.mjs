@@ -53,19 +53,20 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 13);
+    assert.equal(cmds.length, 16);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
-      assert.ok(h.args.length === 1 || (h.args.length === 3 && h.args[1] === '--part'));
+      assert.ok(h.args.length === 1 || (h.args.length === 3 && ['--part', '--mode'].includes(h.args[1])));
       assert.match(h.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/hooks\/[a-z-]+\.mjs$/);
       assert.ok(fs.existsSync(path.join(HOOKS_DIR, path.basename(h.args[0]))), h.args[0]);
     }
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
-    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
-    assert.deepEqual(pick('PostToolUse'), [['Bash|PowerShell', 'output-trim.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
+    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
+    assert.deepEqual(pick('PostToolUse'), [['Bash|PowerShell', 'output-trim.mjs'], ['Read|Grep', 'intake-gate.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
+    assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
     assert.deepEqual(pick('SubagentStart'), [['^doctrine:', 'subagent-start.mjs']]);
@@ -76,7 +77,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.4.8');
+    assert.equal(plugin.version, '0.4.9');
     assert.equal(plugin.license, 'MIT');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
