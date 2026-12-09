@@ -65,6 +65,16 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.7
+
+- Context and cost economy. Every step re-reads an agent's whole context, so these rules target the context that is carried, not the output.
+  - Root keeps finished work out of its context instead of erasing it with a blanket `/compact`, and hands investigation-heavy steps to leaves once its context passes half the window (`doctrine:dispatch`, Finished work).
+  - Every agent bounds command output before it enters context (`AGENTS.md`).
+  - One implementer per feature carries the build, gate fixes and CI fixes, reused whatever its idle time or context size, with host compaction acceptable. Parallel work splits into separate features (feature PR lifecycle, fix routing, implementation planning, sizing).
+  - The critic brief names its trigger when it picks Frontier, and delta and CI fix rounds keep the gate critic's model.
+  - Leaves are never dispatched as generic agent types (host adapter, dispatch).
+  - Root secures locked hardware before dispatching the leaf that needs it (host adapter, budgets).
+
 ### 0.4.6
 
 - Feature PR lifecycle (`doctrine:git-publication`): root opens a draft PR before dispatching implementers. Implementers commit at milestones and never push. The implementation gate converges before root pushes and marks the PR ready, and CI then runs on a reviewed head.

@@ -34,7 +34,7 @@ This file holds delegation, context handoff, dispatch and acceptance, and root's
 ### Sizing and ownership
 
 - Size each goal to what one leaf can execute with the file context and direction root supplies. Split independently ownable deliverables into separate leaves started in parallel; never hand a leaf the job of coordinating others.
-- Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name). A small-window leaf gets a narrow goal with few files, a tightly bounded scope and a quick return, so it finishes before its context fills; split larger work into a sequence of such goals rather than relying on its compaction. A large-window leaf can take a wide goal with more autonomy over the order of work, but still gets explicit scope, non-goals, acceptance checks and a checkpoint. Where the window is unknown, size as for a small one.
+- Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name). A small-window leaf gets a narrow goal with few files, a tightly bounded scope and a quick return, so it finishes before its context fills; split larger work into a sequence of such goals rather than relying on its compaction. A large-window leaf can take a wide goal with more autonomy over the order of work, but still gets explicit scope, non-goals, acceptance checks and a checkpoint. Where the window is unknown, size as for a small one. The exception is a feature's implementer under the feature PR lifecycle (`doctrine:git-publication`): one implementer carries the whole feature, and host compaction of its context is acceptable.
 - Root owns decomposition, dependencies, shared contracts and interfaces, node dependencies, integration, worktree records and acceptance. Before splitting, fix acceptance criteria, dependencies and shared contracts; stop at cohesive, testable goals. Work needing recurring coordination decisions is split into dependent nodes across leaves, with root deciding at the join nodes. A join node is root-executed integration plus its cross-stream checks unless it has its own deliverable, which a leaf builds after root integrates its inputs.
 - A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions). Duplicate work only for a deliberate comparison.
 
@@ -55,7 +55,7 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
 1. Discover context ([shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
-2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
+2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect, and so is a dispatch through a generic agent type that loads no profile); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
 3. Apply [failure lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md#using-lessons), [model selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection), the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) cap and the [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md).
 4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate. Take in the hand-back under [hand-back intake](#hand-back-intake).
 5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
@@ -69,6 +69,12 @@ Root's context is the session's coordination memory; spend it on decisions, not 
 ### Task IDs
 
 - Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
+
+### Finished work
+
+- Every step re-reads root's whole context, so keep finished work out of it instead of erasing it afterwards. A task that closes leaves its state in the checkpoint, the plan document or the PR, not in further reads: do not re-open its logs, diffs or reports once accepted.
+- Hand investigation-heavy steps (debugging, log digging, wide reads) to a leaf that returns conclusions, even when root could do them, once root's context is past about half the host window.
+- A blanket `/compact` is not the tool for forgetting finished tasks: it also drops live detail. Leave it to the user and the host's own limit.
 
 ### Bounded output
 

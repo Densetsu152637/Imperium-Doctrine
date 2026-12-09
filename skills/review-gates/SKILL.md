@@ -23,7 +23,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 - The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators. Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
 - Task ID: `<node>/gate-<plan|impl>-r<N>` for round N, per the [task-ID convention](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids).
-- Model: Specialist by default; Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
+- Model: Specialist by default, and the brief names the trigger whenever it picks Frontier; delta and CI fix rounds keep the gate critic's model. Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
 
 ## Agent pool
 
@@ -56,8 +56,8 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 Route each implementation-gate fix assignment by cost; its task ID is `<node>/fix-r<N>` ([task IDs](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids)):
 
 - Root makes a mechanical fix of up to about 10 changed lines itself, then re-validates.
-- Otherwise reuse the authoring implementer while it is warm: idle under 5 minutes (the prompt-cache lifetime) and its context under about 120k tokens, as the host or usage report shows. Treat an unknown idle time or context size as cold. Reuse counts toward the agent pool.
-- Otherwise dispatch a fresh implementer whose brief carries each accepted finding with its file:line excerpt, the decision root took on it, and the original goals and acceptance checks. Also use a fresh implementer when the author is unavailable or the work needs a different profile.
+- Otherwise reuse the feature's implementer ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)) whatever its idle time or context size; host compaction of its context is acceptable. Reuse counts toward the agent pool. The follow-up carries each accepted finding with its file:line excerpt and the decision root took on it.
+- Dispatch a fresh implementer only when the feature's implementer is unavailable or the work needs a different profile; its brief also carries the original goals and acceptance checks.
 
 ## Improvement pass
 
