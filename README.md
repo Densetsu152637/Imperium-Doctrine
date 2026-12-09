@@ -65,6 +65,12 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.6
+
+- Feature PR lifecycle (`doctrine:git-publication`): root opens a draft PR before dispatching implementers. Implementers commit at milestones and never push. The implementation gate converges before root pushes and marks the PR ready, and CI then runs on a reviewed head.
+- CI fix rounds (`doctrine:review-gates`, critic rounds): a CI failure or conflict after the gate goes to the implementer under fix routing, then to the same critic as a fix-diff review, before root pushes. A widened tolerance or a weakened test is a finding unless explained. The default merge needs every commit after the gate to have passed a round, except clean base merges.
+- The implementer and critic profiles, the host adapter (`gh pr create --draft`, `gh pr ready`, auto-fix routed through CI fix rounds) and the root owner index follow.
+
 ### 0.4.5
 
 - Persistent memory hygiene (`doctrine:recovery`, Persistent memory): root checks that a recalled memory still holds before it decides an action, and deletes or corrects stale ones on the spot; root prunes the memory once per weekly period (a new end-of-week cleanup step) and whenever the index passes about 50 entries.

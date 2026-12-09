@@ -32,7 +32,7 @@ Trigger to section table for root; a Load cell is the section to open, not the w
 | Acting on a recalled memory; over 50 memories | `doctrine:recovery` (Persistent memory) | |
 | Host tool mapping | The [Claude Code](../guides/host-adapters.md#claude-code) section of [host adapters](../guides/host-adapters.md) (sub-sections per [CLAUDE.md](../CLAUDE.md)) | |
 | Worktree admission, records, integration and cleanup | skill `doctrine:worktrees` | |
-| Pushes, PRs and merges | skill `doctrine:git-publication` | |
+| Feature work bound for a PR; pushes, PRs and merges | skill `doctrine:git-publication` | |
 | Metrics and numeric budgets | [usage accounting](../skills/dispatch/usage.md) | [timing and token report](../skills/dispatch/usage.md#root-timing-and-token-report) |
 | Close-out of a substantial verified completion | skill `doctrine:review-gates` (Completion celebration) | |
 
