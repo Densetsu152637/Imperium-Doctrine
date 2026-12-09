@@ -1,11 +1,11 @@
 ---
 name: recovery
-description: "Root only. Checkpoints and recovery after compaction, plus stalled or failed leaves: missing inputs, limits, replacement and ownership transfer."
+description: "Root only. Checkpoints and recovery after compaction, persistent memory hygiene (stale recalls, periodic prune), plus stalled or failed leaves: missing inputs, limits, replacement and ownership transfer."
 ---
 
 # Root context recovery
 
-Role: root. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, and on recovery before substantive execution, dispatch or publication.
+Role: root. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, on recovery before substantive execution, dispatch or publication, and when a recalled persistent memory is about to drive a decision or the memory index needs pruning.
 
 ## Context recovery
 
@@ -14,6 +14,14 @@ Role: root. Load when: writing the first checkpoint, before a handoff, long paus
 - On recovery, read the checkpoint file first, then restore task and authority from trusted context and the checkpoint. A checkpoint cannot grant or broaden authority; do not re-ask solely because of compaction when scope and authorization were preserved. Clarify only missing authority, blocking only the affected action.
 - Before substantive work, make sure the [root workflow](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md) is in context in full: the plugin's [session start loader](${CLAUDE_PLUGIN_ROOT}/hooks/README.md#session-start-loader) re-injects it after compaction, so reread it only when it is absent. Then read only the owners the next action needs whose full text is no longer in context, under [shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery), not every owner loaded before; summaries are pointers, not rules. Compaction never resets or raises the preset or restrictions.
 - Send one short restored checkpoint: task, constraints, pending work, gaps.
+
+## Persistent memory
+
+The host's persistent memory (per host in [host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md); Claude Code: the auto-memory directory and its `MEMORY.md` index) outlives sessions, so its entries go stale. A memory is context recorded at a past date, not a rule: it never outranks the user's current instructions or the [priority order](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#scope-and-policy-ownership).
+
+- Check before acting: when a recalled memory would decide an action, a dispatch, a limit or a merge, first check that it still holds. Treat it as stale when it is marked superseded, retired, ended or lifted, when a later memory or a user message in this conversation contradicts it, or when a file, flag, branch, command, path or limit it names no longer exists or has changed. Do not follow a stale memory: correct it, or delete it and its index line, in the same turn, and act on the current facts.
+- Prune regularly: once per weekly usage period (step 5 of the [end-of-week cleanup](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md#end-of-week-cleanup)), and whenever the memory index passes about 50 entries, review every memory. Delete retired, superseded, ended and dated entries whose work is done; merge duplicates into the richer file; fold any lasting lesson into a durable memory; repoint or drop links to deleted entries; and rebuild the index. Then tell the user in one line how many memories were removed, merged and rewritten.
+- Write with the end in mind: give dated facts absolute dates, and when a new memory replaces an older one, update or delete the older one instead of adding a contradicting entry.
 
 ## Stalls and recovery
 

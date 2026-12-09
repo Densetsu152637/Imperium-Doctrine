@@ -18,5 +18,6 @@ Root reads usage telemetry ([Claude Code](${CLAUDE_PLUGIN_ROOT}/guides/host-adap
 2. Finish or checkpoint the current step instead of starting new work. Spawn no new leaves except the review-gate critic (`doctrine:review-gates`) for work about to be published; let running leaves finish and accept or record their results.
 3. Commit finished work. Push only work whose review gates have passed, under `doctrine:git-publication`; keep the rest committed locally and list it as unreviewed in the handoff. Then reconcile worktrees under `doctrine:worktrees` (Safe cleanup).
 4. Stop the processes root and its leaves started ([process cleanup](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#process-cleanup)); close out finished tasks and remove scratch files that are not handoff evidence.
-5. Update the checkpoint as a handoff: state, open items and the exact next step, so the work resumes after the weekly reset.
-6. Then stop, unless the user asks to continue; their instruction overrides this section.
+5. Prune the persistent memory under [persistent memory](${CLAUDE_PLUGIN_ROOT}/skills/recovery/SKILL.md#persistent-memory) (skill `doctrine:recovery`), so the next period starts from current entries.
+6. Update the checkpoint as a handoff: state, open items and the exact next step, so the work resumes after the weekly reset.
+7. Then stop, unless the user asks to continue; their instruction overrides this section.
