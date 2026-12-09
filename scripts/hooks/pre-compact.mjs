@@ -4,7 +4,7 @@
 // Never blocks: any error ends in exit 0 with no output.
 import fs from 'node:fs';
 import path from 'node:path';
-import { dataDir, isMain, parseInput, readStdin, safeSegment, str } from './lib/hook-io.mjs';
+import { dataDir, isMain, parseInput, readStdin, safeSegment, str, trace } from './lib/hook-io.mjs';
 
 export const MAX_CHARS = 2000;
 const FALLBACK_MS = 60 * 60 * 1000;
@@ -30,12 +30,23 @@ export function latestLedger(env = process.env, now = Date.now()) {
 
 export function build(input, env = process.env) {
   let ledger = '';
+  let source = 'none';
   try {
-    const file = str(input?.session_id) && fs.existsSync(ledgerPath(input.session_id, env)) ? ledgerPath(input.session_id, env) : latestLedger(env);
-    if (file) ledger = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
+    const own = str(input?.session_id) ? ledgerPath(input.session_id, env) : null;
+    const hasOwn = own && fs.existsSync(own);
+    const file = hasOwn ? own : latestLedger(env);
+    if (file) {
+      ledger = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
+      if (ledger) {
+        source = hasOwn ? 'own' : 'latest';
+        ledger = `Ledger written ${fs.statSync(file).mtime.toISOString()}:\n${ledger}`;
+      }
+    }
   } catch {
     ledger = '';
+    source = 'none';
   }
+  trace('pre-compact', input, { ledger: source }, env);
   if (!ledger) return RULES;
   const head = `${RULES}\nThe session's context ledger follows; treat it as the authoritative state to preserve.\n`;
   const room = MAX_CHARS - head.length;

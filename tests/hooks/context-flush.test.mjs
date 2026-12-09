@@ -129,6 +129,8 @@ describe('pre-compact', () => {
         const r = run({ session_id: 's1', trigger }, { CLAUDE_PLUGIN_DATA: d });
         assert.match(r.stdout, /LIVE T1 branch feat\/x/);
         assert.match(r.stdout, /ledger truncated/);
+        assert.match(r.stdout, /Ledger written \d{4}-\d\d-\d\dT[\d:.]+Z:
+LIVE T1/);
         assert.ok(r.stdout.length <= 2100, String(r.stdout.length));
       } finally { rmTmp(d); }
     });
@@ -203,6 +205,26 @@ describe('flush fallbacks and small thresholds', () => {
       const r = trim({ output: big(50000) }, { CLAUDE_PLUGIN_DATA: d, DOCTRINE_HOOK_TRACE: '1' });
       assert.equal(r.stdout, '');
       assert.match(fs.readFileSync(path.join(d, 'hook-trace.jsonl'), 'utf8'), /unexpected tool_response.*output/);
+    } finally { rmTmp(d); }
+  });
+});
+
+describe('ledger label and source trace', () => {
+  const trc = (d) => fs.existsSync(path.join(d, 'hook-trace.jsonl'))
+    ? fs.readFileSync(path.join(d, 'hook-trace.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.hook === 'pre-compact')
+    : [];
+  const pc = (sid, d) => runHookScript('pre-compact', { hook_event_name: 'PreCompact', session_id: sid }, { CLAUDE_PLUGIN_DATA: d, DOCTRINE_HOOK_TRACE: '1' });
+
+  test('own, latest and none are traced; both ledgers carry the written label', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      assert.doesNotMatch(pc('s1', d).stdout, /Ledger written/);
+      fs.writeFileSync(path.join(d, 'context', 'latest.md'), 'LAT');
+      assert.match(pc('s1', d).stdout, /Ledger written \S+Z:\nLAT/);
+      fs.writeFileSync(path.join(d, 'context', 's1.md'), 'OWN');
+      assert.match(pc('s1', d).stdout, /Ledger written \S+Z:\nOWN/);
+      assert.deepEqual(trc(d).map((e) => e.ledger), ['none', 'latest', 'own']);
     } finally { rmTmp(d); }
   });
 });
