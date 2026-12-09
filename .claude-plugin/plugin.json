@@ -1,7 +1,7 @@
 {
   "name": "doctrine",
   "displayName": "Imperium Doctrine",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Imperium Doctrine agent workflow for Claude Code: workflow skills, plugin agents with a leaf start hook, enforcement hooks (git guards, leaf-only push and spawn denial, root-only skill guard, structured result gate, lesson capture), session-start workflow loading and root-only personality injection.",
   "author": {
     "name": "Nicholas Bisset"
@@ -28,6 +28,13 @@
       "title": "Workflow directory",
       "description": "Optional absolute path of a local Imperium Doctrine checkout whose workflows/AGENTS.root.md and CLAUDE.md are loaded at session start, so edits apply without a plugin update. Leave empty to use the installed plugin.",
       "default": ""
+    },
+    "trimChars": {
+      "type": "number",
+      "title": "Tool output trim threshold",
+      "description": "Bash and PowerShell output longer than this many characters is saved to a file and shown to the agent as its head and tail plus the file path. 0 turns trimming off.",
+      "default": 12000,
+      "min": 0
     }
   }
 }

@@ -1,0 +1,20 @@
+---
+description: Write a context ledger so the next /compact keeps what matters and drops finished work
+argument-hint: "[tasks to keep or drop]"
+---
+
+Flush context: write a ledger of the current session, then the user compacts.
+
+Write the ledger to `${CLAUDE_PLUGIN_DATA}/context/${CLAUDE_SESSION_ID}.md` (create the folder if needed; overwrite any earlier ledger). If either variable above still appears as literal `${...}` text, stop and tell the user the command could not resolve its paths.
+
+Task notes from the user (may be empty; tasks to keep or drop): $ARGUMENTS
+
+The ledger holds, in this order:
+
+1. **Live tasks.** For each: id, goal, state, locators (branches, SHAs, PR URLs, agent ids, file paths), open decisions and findings. Keep what a fresh reader needs to continue without the earlier messages.
+2. **Finished tasks.** One line each: id, outcome, locator. No logs, diffs or reports.
+3. **Standing user instructions and constraints**, verbatim.
+
+Honour the user's notes: a task they name to drop goes in finished (or out if they say so); one they name to keep stays live. Keep the whole ledger under about 1,500 characters; the compaction hook includes it in the summary instructions up to about 2,000.
+
+Then tell the user to run `/compact` now (manual compaction is theirs to start), and that the Doctrine PreCompact hook will supply the ledger as the focus, so no instructions need typing after it.

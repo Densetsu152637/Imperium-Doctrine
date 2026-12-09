@@ -9,7 +9,7 @@ import {
   HOOKS_DIR, REPO_ROOT, SCHEMA_FIXTURE, makeTmp, readJsonl, reportWith, rmTmp, runHookScript, validResult,
 } from './helpers.mjs';
 
-const SCRIPTS = ['git-guard', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start', 'subagent-start', 'skill-guard'];
+const SCRIPTS = ['output-trim', 'pre-compact', 'git-guard', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start', 'subagent-start', 'skill-guard'];
 const GARBAGE = ['', '   \n', 'not json', '{', '[]', 'null', '123', '"str"', '{"tool_name":', '\u0000\u0001\u0002'];
 
 describe('every hook exits 0 silently on empty or garbage stdin', () => {
@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 11);
+    assert.equal(cmds.length, 13);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -65,7 +65,8 @@ describe('plugin wiring', () => {
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
-    assert.deepEqual(pick('PostToolUse'), [['SubagentHandback', 'lesson-capture.mjs']]);
+    assert.deepEqual(pick('PostToolUse'), [['Bash|PowerShell', 'output-trim.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
+    assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
     assert.deepEqual(pick('SubagentStart'), [['^doctrine:', 'subagent-start.mjs']]);
     assert.deepEqual(pick('SessionStart'), [['startup|resume|clear|compact|fork', 'session-start.mjs']]);
@@ -75,7 +76,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.4.7');
+    assert.equal(plugin.version, '0.4.8');
     assert.equal(plugin.license, 'MIT');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
