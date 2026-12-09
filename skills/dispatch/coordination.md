@@ -18,6 +18,6 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 ## Context lifecycle
 
 - Reuse a leaf for related follow-ups with compact deltas (including any new [known facts](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#context-handoff) root has learned since the last message), so it keeps its loaded owners; use fresh context for unrelated work.
-- When context or failed approaches impede work, replace or reset the worker through supported controls, preserving the result and artifacts.
+- When context or failed approaches impede work, replace or reset the worker through supported controls, preserving the result and artifacts. A feature's implementer is the exception for context: its size or compaction never triggers a replacement; replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under [stalls and recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md).
 - Before compaction, handoff or a long pause, keep resumable state in the record or a compact checkpoint, separate from [durable lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md). Root recovery: skill `doctrine:recovery` (Context recovery).
 - Keep decisive excerpts and artifact paths, not full logs; integrate results by changed decisions, not echoed reports.

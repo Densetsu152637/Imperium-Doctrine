@@ -30,4 +30,5 @@ Each companion owns its topic and inherits this file; link rather than duplicate
 ## Execution defaults
 
 - Resolve routine choices from available evidence; ask only for missing information or authority that materially affects the result.
+- Bound command output before it enters context: filter builds, tests and logs through `tail` or `grep` (or write them to a file and read the excerpt), and prefer `--stat`, `--oneline` or `-q` forms. Every later step re-reads what is already in context.
 - Stop exploration and checks when acceptance is established; preserve mandatory gates under [validation](guides/validation.md#shared-validation-rules).
