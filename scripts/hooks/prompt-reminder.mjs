@@ -7,7 +7,7 @@ import { delegationPath } from './lib/intake-state.mjs';
 export const MAX_CHARS = 400;
 
 export function reminder(env = process.env) {
-  return `Doctrine applies in every directory, added too. Before substantive work read ${delegationPath(env)} (Delegation default) and other intake owners; load skills by trigger. Host-required first calls go alongside, not instead. Keep persona voice; styles set length, not voice.`;
+  return `Doctrine applies in every directory, added too. Before work read ${delegationPath(env)} (Delegation default) and intake owners; load skills by trigger. Host-required calls go alongside, not instead. Keep persona voice; styles set length, not voice.`;
 }
 
 export function handle(input, env = process.env) {

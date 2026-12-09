@@ -4,7 +4,7 @@
 // intake (see intake-gate.mjs). Fails open.
 import { isMain, isSubagent, preToolDecision, runHook, str } from './lib/hook-io.mjs';
 import { evaluateGitCommand } from './lib/git-rules.mjs';
-import { denyBody, intakeState, logFailOpen } from './lib/intake-state.mjs';
+import { denyBody, intakeState, logFailOpen, unknownReason } from './lib/intake-state.mjs';
 
 export function handle(input, env = process.env, overrides = {}) {
   if (input.hook_event_name && input.hook_event_name !== 'PreToolUse') return null;
@@ -16,7 +16,7 @@ export function handle(input, env = process.env, overrides = {}) {
   if (!isSubagent(input)) {
     const state = intakeState(input.session_id, env);
     if (state === 'missing') intakeMessage = denyBody(env);
-    else if (state === 'unknown' && /git/i.test(command)) logFailOpen('git-guard', input, str(input.session_id).trim() ? 'missing CLAUDE_PLUGIN_DATA' : 'missing session_id', env);
+    else if (state === 'unknown' && /git/i.test(command)) logFailOpen('git-guard', input, unknownReason(input.session_id, env), env);
   }
   const finding = evaluateGitCommand(command, {
     intakeMessage,

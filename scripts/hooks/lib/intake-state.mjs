@@ -36,10 +36,21 @@ export function intakeState(sessionId, env = process.env) {
   const file = markerPath(sessionId, env);
   if (!file) return 'unknown';
   try {
-    return fs.existsSync(file) ? 'done' : 'missing';
+    if (fs.existsSync(file)) return 'done';
+    // Deny only when the marker could be written later; an unwritable state dir would deny forever.
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    return 'missing';
   } catch {
     return 'unknown';
   }
+}
+
+/** Why intakeState was 'unknown', for hook-errors.jsonl. */
+export function unknownReason(sessionId, env = process.env) {
+  if (!str(env.CLAUDE_PLUGIN_DATA).trim()) return 'missing CLAUDE_PLUGIN_DATA';
+  return str(sessionId).trim() ? 'state dir unwritable' : 'missing session_id';
 }
 
 export function markIntake(sessionId, env = process.env) {

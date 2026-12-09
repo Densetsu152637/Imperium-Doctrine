@@ -130,6 +130,14 @@ describe('intake gate', () => {
       assert.equal(r.stdout.trim(), '');
     });
 
+    test('pre mode with an unwritable state dir allows and logs instead of denying forever', () => {
+      fs.writeFileSync(path.join(data, 'state'), 'a file where the directory should be');
+      const r = pre('Edit');
+      assert.equal(r.status, 0);
+      assert.equal(r.stdout.trim(), '');
+      assert.match(errors()[0]?.reason ?? '', /state dir unwritable/);
+    });
+
     test('an unwritable state dir logs and allows', () => {
       fs.writeFileSync(path.join(data, 'state'), 'a file where the directory should be');
       const r = post('Read', { file_path: DELEGATION });

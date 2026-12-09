@@ -40,7 +40,7 @@ describe('prompt-reminder', () => {
     const r = runHookScript('prompt-reminder', input(), { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: long });
     const c = ctx(r);
     assert.ok(c.includes(`${long}/workflows/root-delegation.md`));
-    assert.ok(c.length <= 400, `length ${c.length}`);
+    assert.ok(c.length <= 380, `length ${c.length}: keep at least 20 characters of headroom under 400`);
   });
 
   test('resolves the path from the workflowDir option like the loader', () => {

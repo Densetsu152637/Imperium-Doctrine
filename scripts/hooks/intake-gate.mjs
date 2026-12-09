@@ -9,7 +9,7 @@ import {
   isMain, isSubagent, parseInput, preToolDecision, readStdin, str, trace,
 } from './lib/hook-io.mjs';
 import {
-  denyMessage, intakeState, isDelegationFile, logFailOpen, markIntake,
+  denyMessage, intakeState, isDelegationFile, logFailOpen, markIntake, unknownReason,
 } from './lib/intake-state.mjs';
 
 const PRE_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
@@ -37,7 +37,7 @@ export function handle(input, env = process.env, mode = 'pre') {
   if (!PRE_TOOLS.has(tool)) return null;
   const state = intakeState(input.session_id, env);
   if (state === 'unknown') {
-    logFailOpen('intake-gate', input, str(input.session_id).trim() ? 'missing CLAUDE_PLUGIN_DATA' : 'missing session_id', env);
+    logFailOpen('intake-gate', input, unknownReason(input.session_id, env), env);
     return null;
   }
   return state === 'missing' ? preToolDecision('deny', denyMessage(env)) : null;
