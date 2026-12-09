@@ -32,6 +32,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 | Routing checkpoint / progress | Inline text; the desktop app's task list (`update_plan`) tracks root progress. |
 | Wait for a free agent-pool slot | Completion notifications from `Agent`; do not poll. |
 | Completion celebration | None available; skip it. |
+| Context flush | `/doctrine:flush` (`commands/flush.md`) writes the session ledger to `${CLAUDE_PLUGIN_DATA}/context/<session_id>.md`; the user then runs `/compact` (a plugin cannot compact or edit earlier messages), and the PreCompact hook `pre-compact.mjs` prints the ledger as compaction instructions. The PostToolUse hook `output-trim.mjs` trims oversized Bash and PowerShell output to head and tail, saving the full text under `${CLAUDE_PLUGIN_DATA}/tool-output/` (option `trimChars`). See hooks/README.md. |
 
 ### Model and effort
 

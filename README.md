@@ -65,6 +65,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.8
+
+- Context flush. `/doctrine:flush` writes a per-session context ledger and asks for `/compact`; a PreCompact hook feeds the ledger to the compaction summary as focus instructions (generic instructions without a ledger). A PostToolUse hook trims oversized Bash and PowerShell output to its head and tail, saving the full text under the plugin data folder; the new `trimChars` option sets the threshold (default 12,000, `0` off). See [hooks](hooks/context-flush.md). Root keeps the ledger current at milestones (`doctrine:dispatch`, Finished work).
+
 ### 0.4.7
 
 - Context and cost economy. Every step re-reads an agent's whole context, so these rules target the context that is carried, not the output.

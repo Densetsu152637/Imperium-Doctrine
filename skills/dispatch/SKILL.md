@@ -75,6 +75,7 @@ Root's context is the session's coordination memory; spend it on decisions, not 
 - Every step re-reads root's whole context, so keep finished work out of it instead of erasing it afterwards. A task that closes leaves its state in the checkpoint, the plan document or the PR, not in further reads: do not re-open its logs, diffs or reports once accepted.
 - Hand investigation-heavy steps (debugging, log digging, wide reads) to a leaf that returns conclusions, even when root could do them, once root's context is past about half the host window.
 - A blanket `/compact` is not the tool for forgetting finished tasks: it also drops live detail. Leave it to the user and the host's own limit.
+- Keep the context ledger current at milestones (live tasks with locators, finished tasks as one line, standing user instructions); when finished work crowds root's context, run `/doctrine:flush`, then ask the user to run `/compact`, which the PreCompact hook steers with the ledger.
 
 ### Bounded output
 
