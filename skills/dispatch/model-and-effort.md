@@ -28,7 +28,7 @@ Governing rule: choose the cheapest tier expected to produce high-quality work o
 | ---------- | ---- |
 | Routine: discovery, extraction, gathering, mechanical edits, established checks, well-specified small changes | Economy |
 | Ordinary: implementation, debugging, integration, documentation, test authoring | Specialist; Economy when fully specified and mechanical |
-| Hard: architecture/design decisions, causal debugging of unclear failures, consequential critique (`doctrine:review-gates`) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
+| Hard: architecture/design decisions, causal debugging of unclear failures, critique with a named Frontier trigger (`doctrine:review-gates`, Critic brief) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
 
 ### Escalation and reporting
 

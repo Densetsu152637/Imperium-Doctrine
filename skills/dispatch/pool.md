@@ -38,5 +38,5 @@ Worked table, `P` = 8 (so `F` = 2), default `R` = max(2, 2 × `L`), no reset adj
 ## Staging and reuse
 
 - Staging: root queues ready assignments and spawns while the running count is below the cap. When a leaf finishes, is stopped or is exhausted, its slot frees and root starts the next queued assignment. At the cap, wait for a completion notification; do not poll.
-- Prefer reusing a finished leaf for related follow-ups over a cold start. An idle reusable leaf holds no slot; reuse takes one while it runs.
+- Prefer reusing a finished leaf for related follow-ups over a cold start; a feature's implementer is always reused for that feature's follow-ups (`doctrine:git-publication`, Feature PR lifecycle). An idle reusable leaf holds no slot; reuse takes one while it runs.
 - Usage gate: beyond this cap, root applies no gate of its own beyond the host denying spawns. When a spawn is denied for usage, root tells the user once that the usage gate is closed, keeps the assignment queued, lets running leaves finish, and never works around the denial. Root resumes staging when spawns succeed again.
