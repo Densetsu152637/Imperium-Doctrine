@@ -129,8 +129,7 @@ describe('pre-compact', () => {
         const r = run({ session_id: 's1', trigger }, { CLAUDE_PLUGIN_DATA: d });
         assert.match(r.stdout, /LIVE T1 branch feat\/x/);
         assert.match(r.stdout, /ledger truncated/);
-        assert.match(r.stdout, /Ledger written \d{4}-\d\d-\d\dT[\d:.]+Z:
-LIVE T1/);
+        assert.match(r.stdout, /Ledger written \d{4}-\d\d-\d\dT[\d:.]+Z:\nLIVE T1/);
         assert.ok(r.stdout.length <= 2100, String(r.stdout.length));
       } finally { rmTmp(d); }
     });
