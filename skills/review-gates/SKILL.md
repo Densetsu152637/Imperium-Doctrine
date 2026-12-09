@@ -13,7 +13,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 
 - Plan gate: after root writes or materially revises a [plan document](${CLAUDE_PLUGIN_ROOT}/workflows/root-planning.md#plan-document), or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies and the graph is acyclic. Status and outcome updates, and splitting a node without changing goals, external edges or acceptance, do not retrigger the gate; changes to goals, edges or acceptance do. Single-leaf work goes straight to the implementation gate.
 - Implementation gate: before acceptance of non-trivial implementation or refactor work, after integration and local validation evidence exist and before the feature branch is pushed and its draft PR marked ready ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)), dispatch a critic on the branch diff against the goals and validation evidence. A converged gate covers only the head it reviewed: later fixes go through [CI fix rounds](#ci-fix-rounds).
-- Small diffs: the implementation gate uses root's [self-check](#self-check) instead of a critic when the [small-diff threshold](#small-diff-threshold) holds. Plan gates always keep a critic.
+- Small diffs: the implementation gate uses root's [self-check](#self-check) instead of a critic when the [small-diff threshold](#small-diff-threshold) holds. Plan gates, gates on work bound for a pull request ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)) and CI fix rounds always keep a critic.
 - Non-trivial is defined in [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals); scale the critic's scope to the artifact.
 - Gates complement, not replace, [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules) and domain-mandated critique. Skip them for trivial direct answers and work with no plan or implementation artifact.
 
@@ -49,7 +49,7 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 - The fix diff (the commits since the head CI failed on) goes to the same gate critic by reuse, for a [CI fix round](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#ci-fix-rounds). Triage, the stop rules and the user report run as for any delta round. Use a fresh-context critic only when the original is unavailable.
 - Root pushes only once the round converges, then waits for CI on the new head. The loop repeats until CI is green.
 - A merge of the base branch that resolves no conflicts needs no round. A conflict resolution goes through a round like a fix.
-- The small-diff self-check never replaces a CI fix round.
+- The critic reviews root's own small fixes too; the small-diff self-check never replaces a CI fix round.
 
 ### Fix routing
 

@@ -39,7 +39,7 @@ Before edits or Git mutations:
 
 ## Commit before ending work
 
-Every agent, root and leaves alike, must commit its intended task-owned repository changes (including docs and tests) before normal completion, termination, handoff, replacement, or cancellation when it controls that transition. Read-only work needs no commit; no empty commits, except the commit that opens a draft PR ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)). Explicit user no-commit instructions and higher-priority restrictions take precedence. Non-Git work follows [scope and preflight](#scope-and-preflight).
+Every agent, root and leaves alike, must commit its intended task-owned repository changes (including docs and tests) before normal completion, termination, handoff, replacement, or cancellation when it controls that transition. Read-only work needs no commit; no empty commits, except the commit that opens a draft PR (skill `doctrine:git-publication`, Feature PR lifecycle). Explicit user no-commit instructions and higher-priority restrictions take precedence. Non-Git work follows [scope and preflight](#scope-and-preflight).
 
 Authorization to work in an assigned checkout includes scoped local commits on its assigned branch and root's session-end push (`doctrine:git-publication`). Leaves never push: they commit locally and report the SHA to root; PR merges follow the git-publication skill, and committing on unrelated branches remains separately authorized.
 
