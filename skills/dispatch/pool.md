@@ -9,10 +9,11 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](${C
 - Session cap: root sets one cap when it first delegates, re-checks it on root recovery and before each spawn, and states it in the routing checkpoint. An explicit user cap in chat wins and is used as given (state it); the rest of this section applies otherwise.
 - Headroom `h` = 100 − the highest `percentUsed` across the usage windows that bind the models in use (five-hour, weekly, and the per-model weekly window of each model dispatched). A window absent from the telemetry counts as 0% used. Read the windows' time to reset as well.
 - Peak `P` is 8 unless the user sets another in [`local-paths/plan.md`](${CLAUDE_PLUGIN_ROOT}/local-paths/plan.md) with a line `Subagent peak: N` (the file is optional and per-user).
+- Floor `F` = `ceil(P / 4)`, a quarter of the peak (2 at the default `P` = 8): the taper never drops below it.
 - Reserve `R` (percentage points) is what the running leaves still need to finish: the sum over running leaves of each one's estimated remaining cost, taken from the burn rate between two usage readings, or a default of 2 points per running leaf; at least 2.
 - Cap, with `L` running leaves and `R` as above:
   - `h` ≥ 50: `P`.
-  - `R` ≤ `h` < 50: `max(1, floor(1 + (P − 1) × (h − R) / (50 − R)))`, a linear taper from `P` at 50 down to 1 at `R`.
+  - `R` ≤ `h` < 50: `max(F, floor(F + (P − F) × (h − R) / (50 − R)))`, a linear taper from `P` at 50 down to `F` at `R`.
   - `h` < `R`: no new spawns, except one to finish a running node (its replacement, or the step it is blocked on).
   - No usable telemetry (unavailable, not applicable, CLI without the app): cap 2.
 - Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use `h + 20` (at most 100) in the taper; never in `R`. A window resetting in days changes nothing.
@@ -20,18 +21,18 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](${C
 - The host usage gate remains the hard floor: where a spawn is denied for usage, the gate is closed whatever this cap says.
 - The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Only root's review-gate critic (`doctrine:review-gates`) is excluded.
 
-Worked table, `P` = 8, default `R` = max(2, 2 × `L`), no reset adjustment:
+Worked table, `P` = 8 (so `F` = 2), default `R` = max(2, 2 × `L`), no reset adjustment:
 
 | `h` | `L` | `R` | Cap | Computation |
 | --- | --- | --- | --- | ----------- |
 | 80 | 3 | 6 | 8 | `h` ≥ 50 |
 | 50 | 4 | 8 | 8 | `h` ≥ 50 |
-| 40 | 2 | 4 | 6 | 1 + 7 × 36 / 46 = 6.48 |
-| 30 | 4 | 8 | 4 | 1 + 7 × 22 / 42 = 4.67 |
-| 20 | 5 | 10 | 2 | 1 + 7 × 10 / 40 = 2.75 |
-| 15 | 0 | 2 | 2 | 1 + 7 × 13 / 48 = 2.90 |
-| 12 | 5 | 10 | 1 | 1 + 7 × 2 / 40 = 1.35 |
-| 5 | 0 | 2 | 1 | 1 + 7 × 3 / 48 = 1.44 |
+| 40 | 2 | 4 | 6 | 2 + 6 × 36 / 46 = 6.70 |
+| 30 | 4 | 8 | 5 | 2 + 6 × 22 / 42 = 5.14 |
+| 20 | 5 | 10 | 3 | 2 + 6 × 10 / 40 = 3.50 |
+| 15 | 0 | 2 | 3 | 2 + 6 × 13 / 48 = 3.63 |
+| 12 | 5 | 10 | 2 | 2 + 6 × 2 / 40 = 2.30, floor `F` |
+| 5 | 0 | 2 | 2 | 2 + 6 × 3 / 48 = 2.38, floor `F` |
 | 9 | 5 | 10 | 0 | `h` < `R`: finish running nodes only |
 
 ## Staging and reuse

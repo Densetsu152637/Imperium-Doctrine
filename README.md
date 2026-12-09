@@ -65,6 +65,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.4
+
+- Agent pool: the usage taper bottoms out at a quarter of the peak (`ceil(P / 4)`, 2 at the default peak of 8) instead of 1 worker. Below the reserve `R`, new spawns still stop except to finish a running node.
+
 ### 0.4.3
 
 - Worktree cleanup runs its removal commands in their plain form from the main checkout, so a host allow rule matches them; the Claude Code adapter tells the user how to stop unattended sessions stalling on those prompts (auto mode or allow rules, which only the user sets).
