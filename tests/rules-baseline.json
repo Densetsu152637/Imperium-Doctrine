@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "4213ba5",
+  "source": "56611d3",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -440,7 +440,11 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Set it only for that one command (an inline environment prefix or flag), never in a shell profile, persistent session environment, global or repository configuration; never the system temporary directory."
+      "text": "When the repository's own configuration already sets a build directory (for example target-dir in .cargo/config.toml), do not redirect; report it."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Set it only for that one command: a flag, a Bash inline prefix (CARGO_TARGET_DIR=<dir> cargo build), or in PowerShell $env:CARGO_TARGET_DIR='<dir>'; cargo build; Remove-Item Env:CARGO_TARGET_DIR within the one tool call; never in a shell profile, persistent session environment, global or repository configuration; never the system temporary directory."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -448,7 +452,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "A main checkout's redirected directory is removed at close only when this task created it; one that already existed is kept for incremental builds, and when it exceeds the file's build-cache cap (default 20 GB) root reports its path and size to the user rather than deleting it."
+      "text": "A main checkout's redirected directory is shared by every session building that checkout, so it is removed at close only when this task created it, its .doctrine-owner marker still names this task, and no process or other session is building there (otherwise keep it and report it); one that already existed is kept for incremental builds, and when it exceeds the file's build-cache cap (default 20 GB) root reports its path and size to the user rather than deleting it."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
