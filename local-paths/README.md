@@ -14,6 +14,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 | --- | --- | --- | --- |
 | `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<task-id>` | Task-ID-specific path outside every other checkout, or the host's managed-worktree path |
 | `plan.md` | [Agent pool](../skills/dispatch/pool.md), when setting the session cap | none | Default subagent peak of 8 |
+| `storage.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees) and [build output](../skills/ci-and-hardware/SKILL.md#build-output), when creating a worktree or building | `<repository-name>`, `<task-id>`, `<checkout-id>` | Worktrees at `worktrees.md`'s path, build output in the checkout, free-space floor 50 GB, build-cache cap 20 GB |
 
 Configured paths still follow the owner's other rules; for worktrees, the path must stay task-ID-specific and outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
 
@@ -60,6 +61,19 @@ printf '# Plan
 
 `%s`
 ' 'Subagent peak: 8' > local-paths/plan.md
+```
+
+Storage tiers, for example `storage.md` (one item per line; the fast tier holds worktrees and build output, the bulk tier holds source checkouts and cold data such as model weights):
+
+```markdown
+# Storage
+
+Fast tier: `F:` (NVMe SSD)
+Bulk tier: `D:` (HDD)
+Worktrees: `F:/Git-Worktrees/<repository-name>/<task-id>`
+Build root: `F:/Build-Targets`
+Free-space floor: `50 GB`
+Build-cache cap: `20 GB`
 ```
 
 ## Adding a setting
