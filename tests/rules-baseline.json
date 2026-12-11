@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "ae8d63f",
+  "source": "4213ba5",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -436,7 +436,11 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Set it per command, never in global or repository configuration; one directory per checkout, never shared; never the system temporary directory."
+      "text": "These rules govern where agents create new output; never move existing user data between disks without the user's request."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Set it only for that one command (an inline environment prefix or flag), never in a shell profile, persistent session environment, global or repository configuration; never the system temporary directory."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -444,7 +448,11 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Delete only directories whose path matches the per-checkout pattern; report, never delete, other build directories found there."
+      "text": "A main checkout's redirected directory is removed at close only when this task created it; one that already existed is kept for incremental builds, and when it exceeds the file's build-cache cap (default 20 GB) root reports its path and size to the user rather than deleting it."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Report, never delete, other build directories found under the build root."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1624,6 +1632,10 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
+      "text": "These rules govern where agents create new worktrees and build output; never move existing user data between disks without the user's request."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
       "text": "Keep task scratch out of the worktree: PR bodies, commit-message drafts, logs and notes go to the host's scratch or session directory, never into the checkout, because an untracked file there turns a finished worktree dirty and blocks its plain removal."
     },
     {
@@ -1636,7 +1648,7 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "A worker runs commands with an explicit working directory or git -C in its assigned worktree and writes only there, to its owned files."
+      "text": "A worker runs commands with an explicit working directory or git -C in its assigned worktree and writes only there, to its owned files, plus the stream's recorded build directory when build output redirects it (an owned resource of the stream that only its build tool writes and only the cleanup owner deletes)."
     },
     {
       "file": "skills/worktrees/SKILL.md",
@@ -1672,14 +1684,6 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "For each worktree not in this task's record, report path, branch, whether the branch is merged into the default branch, uncommitted status and size, as one list in one question to the user; remove only those the user approves, through the cleanup steps below."
-    },
-    {
-      "file": "skills/worktrees/SKILL.md",
-      "text": "Never remove an unrecorded worktree without that approval."
-    },
-    {
-      "file": "skills/worktrees/SKILL.md",
       "text": "An inactive worktree is not evidence of ownership or safe removal; do not remove pre-existing, shared, primary, pinned, or user-retained worktrees without ownership and host authorization."
     },
     {
@@ -1705,6 +1709,10 @@
     {
       "file": "skills/worktrees/SKILL.md",
       "text": "Run git worktree prune only after a task-owned directory was removed out-of-band and --dry-run lists exclusively task-owned entries."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Remove the stream's recorded redirected build directory, if any (see build output), only after checking that its resolved path equals the recorded path exactly, contains no unresolved placeholder, is a strict descendant of the build root (never the root itself), and is not a symbolic link or junction, and that no process or shell cwd is inside it; this verified path is the only recursive delete these steps allow."
     },
     {
       "file": "templates/subagent-brief.md",
