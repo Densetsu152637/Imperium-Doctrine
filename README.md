@@ -65,6 +65,11 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.4.10
+
+- Storage-aware worktrees and build output. A new per-user [`local-paths/storage.md`](local-paths/README.md) names a fast tier (worktrees, build output) and a bulk tier (source checkouts, cold data such as model weights). Worktrees go on the fast tier after a free-space check, with a recorded fallback; a checkout on the bulk tier redirects relocatable build output, per command, to a per-checkout directory under the fast-tier build root (`doctrine:ci-and-hardware`, Build output). The redirected directory is an owned resource of its stream.
+- Culling. Worktrees and their build output are retired as soon as their stream is integrated or preserved, not only at session close; redirected build directories are removed with them after strict path checks, and a main checkout's redirected build cache is removed at close only when the task created it (an existing one over the cap is reported, not deleted). Task scratch (PR bodies, drafts, logs) stays out of worktrees so finished worktrees remove cleanly. A stale sweep at intake and close lists unrecorded worktrees (excluding primary, locked, pinned and in-use ones) for one user decision (`doctrine:worktrees`, Safe cleanup).
+
 ### 0.4.9
 
 - Intake enforcement. A UserPromptSubmit hook restates the intake rule on every root prompt; root edits (`Edit`, `Write`, `NotebookEdit`) and `git commit`/`git push` are denied until root has read `workflows/root-delegation.md` this session (reset after `compact`, `clear` and `resume`). The SessionStart directive says the doctrine applies in every working and added directory and that intake comes before a host-demanded first call, and the persona part says output styles set length, not voice. See [hooks](hooks/intake-gate.md).
