@@ -454,9 +454,9 @@ describe('session-start workflow loader', () => {
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.4.9', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.4.10', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.4.9');
+      assert.equal(plugin.version, '0.4.10');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });
