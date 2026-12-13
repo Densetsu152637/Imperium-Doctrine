@@ -7,6 +7,7 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 ## Assignment and result contracts
 
 - After discovery, supply an explicit [brief](${CLAUDE_PLUGIN_ROOT}/templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (`doctrine:implementation-planning`), decisions and dependencies; on updates send changes only.
+- Idle burn: a leaf blocked on an external wait (a lock, CI or another leaf) commits its work, hands back once with status `blocked` and stops; it sends no repeat "still blocked" reports and holds no lock across debugging. Root resumes it when the wait clears. Say so in the brief.
 - Every handoff uses the [result schema](${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.md) under the leaf's [return duties](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
 ## Instruction manifest
@@ -18,6 +19,6 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 ## Context lifecycle
 
 - Reuse a leaf for related follow-ups with compact deltas (including any new [known facts](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#context-handoff) root has learned since the last message), so it keeps its loaded owners; use fresh context for unrelated work.
-- When context or failed approaches impede work, replace or reset the worker through supported controls, preserving the result and artifacts. A feature's implementer is the exception for context: its size or compaction never triggers a replacement; replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under [stalls and recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md).
+- When context or failed approaches impede work, replace or reset the worker through supported controls, preserving the result and artifacts. A feature's implementer is the exception for context: its size or compaction never triggers a replacement, except that a small fix on a context of about 150k tokens or more goes to a fresh fixer ([fix routing](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/SKILL.md#fix-routing)); otherwise replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under [stalls and recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md).
 - Before compaction, handoff or a long pause, keep resumable state in the record or a compact checkpoint, separate from [durable lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md). Root recovery: skill `doctrine:recovery` (Context recovery).
 - Keep decisive excerpts and artifact paths, not full logs; integrate results by changed decisions, not echoed reports.

@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.5.3
+
+- Pacing and token economy. The agent pool adds a pace budget (remaining percent of the binding window over hours to reset against measured burn) and a writer cap of 4 under a shared build lock; model tiering for cost and local-first small edits; blocked leaves hand back once; small fixes on a large implementer context go to a fresh fixer; draft-PR CI as a build farm; root context kept under about 150k tokens; day shaping by owner presence.
+
 ### 0.5.2
 
 - Local agents are not capped. A leaf on a model served on this machine (such as an Imperium MCP session on a local llama.cpp model) spends no plan usage, so the agent pool cap neither counts nor limits it; the machine's runtime slots, memory and the shared-hardware lock do. See `skills/dispatch/pool.md`.
