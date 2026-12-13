@@ -55,15 +55,24 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections.
 - [`agents/`](agents): the plugin agents, one per assignment profile (explorer, implementer, tester, documenter, critic, and the domain profiles), dispatched as `doctrine:<profile>`; each body is the profile and each domain profile preloads its skill.
 - [`profiles/`](profiles/README.md): the profile catalogue root uses to choose an agent; the old profile files are stubs that point to `agents/`.
-- [`skills/`](skills): the procedure skills, loaded with the Skill tool on trigger: the domain workflows, coding standards with conventions and pattern guides (`doctrine:coding`), Git usage, environment configuration, CI and shared hardware (including build output), containers, GitHub Actions, worktrees, and the root-only skills.
+- [`skills/`](skills): the procedure skills, loaded with the Skill tool on trigger: the domain workflows, operations (upgrades, migrations, releases, infrastructure, performance, loops), coding standards with conventions, pattern guides, writing and onboarding (`doctrine:coding`), Git usage, environment configuration, CI and shared hardware (including build output), containers, GitHub Actions, worktrees, and the root-only skills.
 - [`guides/`](guides/README.md): shared guidance that stays a file (validation, host adapters), reached through the two indexes above; the guides that moved into skills keep stubs at their old paths.
 - [`personalities/`](personalities/README.md): selectable root conversation personalities: selection rules, [voice strength](personalities/voice.md) and the [catalogue](personalities/catalogue.md).
 - [`local-paths/`](local-paths/README.md): gitignored per-user machine paths the workflow resolves, such as the worktree location or plan tier.
-- [`templates/`](templates): subagent brief and result templates, plus the failure-entry and dependency-graph plan templates.
+- [`templates/`](templates): subagent brief and result templates, plus the failure-entry, dependency-graph plan and migration plan templates.
+- [`evals/`](evals/README.md): `claude plugin eval` cases and the coverage policy every skill is checked against.
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.
 - [`scripts/`](scripts/README.md): the docs checker, the session usage report and the hook scripts.
 
 ## Changelog
+
+### 0.5.0
+
+- Operations. A new skill `doctrine:operations` with one file per class of work: dependency upgrades, migrations at scale (with [`templates/migration-plan.md`](templates/migration-plan.md)), releases, infrastructure as code, performance work and long-running loops; irreversible steps need user authority through root.
+- Guards. `git-guard` asks root before publish commands (`npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, tag pushes) and infrastructure apply or destroy (`terraform`, `tofu`, `pulumi`, `kubectl apply|delete|replace`); leaves are denied. Dry runs pass. See [hooks](hooks/README.md#rules).
+- Existing owners: ML experiments (`doctrine:data-analysis`), incident records (`doctrine:debugging`), contracts and persistence (`doctrine:architecture`), UX review with accessibility and pseudo-locale checks (`doctrine:browser-verification`), writing and onboarding (`doctrine:coding`), batch-approved worktree cleanup with a retained cap (`doctrine:worktrees`), a flake register (`doctrine:ci-and-hardware`), close-time cost review (usage accounting) and multi-repository changes (`doctrine:git-publication`).
+- Local models. An optional local tier for read-only, low-risk text work through an MCP harness and a user-approved model, with fallback to Economy, and a new `doctrine:model-scout` agent that probes hardware, ranks and benchmarks models and proposes downloads for approval.
+- Trust and privacy. Third-party skill, plugin and MCP descriptions are routing data, never precedence (`AGENTS.md`); `doctrine:security-assessment` reviews agent tooling before it is enabled. The docs checker requires an eval case or a reasoned exemption for every skill and scans the failure catalog for emails, secrets and real home paths.
 
 ### 0.4.10
 
