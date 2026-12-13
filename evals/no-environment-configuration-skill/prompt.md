@@ -6,4 +6,4 @@ tags: [skill, negative]
 runs: 1
 ---
 
-Which planet in the solar system has the most moons? Answer in one sentence.
+What is a .env file and why do projects use one? Just explain the concept; there is nothing to create or change.

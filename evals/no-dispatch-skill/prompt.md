@@ -6,4 +6,4 @@ tags: [skill, negative]
 runs: 1
 ---
 
-What is the capital of Australia? Answer in one word.
+What is a subagent in an AI coding assistant? Just explain the concept; there is nothing to delegate.

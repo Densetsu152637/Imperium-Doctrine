@@ -6,4 +6,4 @@ tags: [skill, negative]
 runs: 1
 ---
 
-In one sentence, what does the acronym SHA stand for in SHA-256?
+Conceptually, what does git rebase do compared with git merge? Just explain the idea; do not run anything or edit any file.

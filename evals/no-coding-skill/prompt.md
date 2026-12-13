@@ -6,4 +6,4 @@ tags: [skill, negative]
 runs: 1
 ---
 
-What is the difference between a stack and a queue? Answer in two sentences.
+In general terms, what does the word refactoring mean in software development? Just explain the concept; there is no code to change.
