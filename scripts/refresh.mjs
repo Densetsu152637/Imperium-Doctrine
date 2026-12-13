@@ -32,13 +32,38 @@ export function configDir(env = process.env) {
   return dir ? resolve(dir) : join(homedir(), '.claude');
 }
 
-/** { installPath, version } of the installed Doctrine plugin, or null. */
-export function installedDoctrine(config) {
+const versionKey = (v) => String(v ?? '').split(/[.+-]/).map((p) => (/^\d+$/.test(p) ? p.padStart(8, '0') : p)).join('.');
+const samePath = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
+const within = (dir, root) => {
+  const d = resolve(dir).toLowerCase();
+  const r = resolve(root).toLowerCase();
+  return d === r || d.startsWith(r.endsWith('\\') || r.endsWith('/') ? r : `${r}${process.platform === 'win32' ? '\\' : '/'}`);
+};
+
+/**
+ * { installPath, version } of the installed Doctrine plugin the host would use in `cwd`, or null:
+ * a project-scope install whose projectPath contains cwd wins, then user scope, and within a
+ * tier the highest version (then the newest lastUpdated). Entries whose folder is gone are skipped.
+ */
+export function installedDoctrine(config, cwd = process.cwd()) {
   const installed = readJson(join(config, 'plugins', 'installed_plugins.json'));
   const entries = installed?.plugins?.[PLUGIN_KEY] ?? installed?.[PLUGIN_KEY];
-  const list = Array.isArray(entries) ? entries : entries ? [entries] : [];
-  const entry = list.find((e) => e && typeof e.installPath === 'string' && existsSync(e.installPath));
+  const list = (Array.isArray(entries) ? entries : entries ? [entries] : []).filter(
+    (e) => e && typeof e.installPath === 'string' && existsSync(e.installPath),
+  );
+  const tier = (e) => (e.scope === 'project' || e.scope === 'local' ? (e.projectPath && within(cwd, e.projectPath) ? 0 : 9) : e.scope === 'user' || !e.scope ? 1 : 2);
+  const usable = list.filter((e) => tier(e) < 9);
+  usable.sort((a, b) => tier(a) - tier(b)
+    || versionKey(b.version).localeCompare(versionKey(a.version))
+    || String(b.lastUpdated ?? '').localeCompare(String(a.lastUpdated ?? '')));
+  const entry = usable[0];
   return entry ? { installPath: entry.installPath, version: String(entry.version ?? 'unknown') } : null;
+}
+
+/** The data folder the hooks use: CLAUDE_PLUGIN_DATA, else <config>/plugins/data/doctrine-imperium-doctrine. */
+export function pluginData(config, env = process.env) {
+  const set = typeof env.CLAUDE_PLUGIN_DATA === 'string' && env.CLAUDE_PLUGIN_DATA.trim();
+  return set ? resolve(set) : join(config, 'plugins', 'data', 'doctrine-imperium-doctrine');
 }
 
 /** The plugin's options from settings.json, as CLAUDE_PLUGIN_OPTION_* variables. */
@@ -57,18 +82,31 @@ export async function refresh(sessionId, env = process.env) {
   if (!doctrine) {
     return `Doctrine refresh: no installed ${PLUGIN_KEY} found in ${join(config, 'plugins', 'installed_plugins.json')}. Nothing loaded.`;
   }
-  const loaderEnv = { ...env, ...optionEnv(config), CLAUDE_PLUGIN_ROOT: doctrine.installPath };
-  const loader = await import(pathToFileURL(join(doctrine.installPath, 'scripts', 'hooks', 'session-start.mjs')).href);
-  const out = loader.handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: sessionId || '' }, loaderEnv);
-  const text = out?.hookSpecificOutput?.additionalContext ?? '';
+  const data = pluginData(config, env);
+  const loaderEnv = { ...env, ...optionEnv(config), CLAUDE_PLUGIN_ROOT: doctrine.installPath, CLAUDE_PLUGIN_DATA: data };
+  const id = typeof sessionId === 'string' && sessionId.trim() && !sessionId.includes('${') ? sessionId.trim() : '';
+  let text;
+  try {
+    const loader = await import(pathToFileURL(join(doctrine.installPath, 'scripts', 'hooks', 'session-start.mjs')).href);
+    const out = loader.handle({ hook_event_name: 'SessionStart', source: 'resume', session_id: id }, loaderEnv);
+    text = out?.hookSpecificOutput?.additionalContext ?? '';
+  } catch (err) {
+    return `Doctrine refresh: the loader of ${doctrine.version} at ${doctrine.installPath} failed (${err?.message ?? err}). Nothing loaded; restart the session instead.`;
+  }
+  const marker = id ? join(data, 'state', id.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120), 'intake-done') : '';
+  const intake = !id
+    ? 'Intake was not reset (no session id); read the delegation default again before editing anyway.'
+    : existsSync(marker)
+      ? `Intake could not be reset (${marker} remains); read the delegation default again before editing anyway.`
+      : 'Intake is reset: read the delegation default again before editing.';
   const started = typeof env.CLAUDE_PLUGIN_ROOT === 'string' ? env.CLAUDE_PLUGIN_ROOT : '';
   const head = [
     `Doctrine refreshed to ${doctrine.version} from ${doctrine.installPath}.`,
     'This text supersedes every earlier Doctrine workflow, skills index and persona text in this conversation; reread any owner section you hold from before.',
-    'Intake is reset: read the delegation default again before editing.',
+    intake,
     'Until the session restarts, hooks and agent definitions stay the version the session started with, and the Skill tool may serve that version:',
     `for a Doctrine skill, Read ${join(doctrine.installPath, 'skills', '<name>', 'SKILL.md')} (and the files it links) instead of the Skill tool.`,
-    started && !resolve(started).startsWith(resolve(doctrine.installPath)) ? `This session started with ${started}.` : '',
+    started && !samePath(started, doctrine.installPath) ? `This session started with ${started}.` : '',
   ].filter(Boolean);
   return `${head.join('\n')}\n\n${text}`.trim();
 }

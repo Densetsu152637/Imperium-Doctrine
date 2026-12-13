@@ -68,7 +68,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ### 0.5.1
 
-- Refresh without restarting. `/doctrine:refresh` loads the newest installed Doctrine (persona, root workflow, instructions note, skills index) into a running session after a plugin update, resets intake, and points root at the new install's skill files until the session restarts; hooks and agent definitions still change only on restart. See `scripts/refresh.mjs`.
+- Refresh without restarting. `/doctrine:refresh` loads the newest installed Doctrine (persona, root workflow, instructions note, skills index) into a running session after a plugin update, resets intake, and points root at the new install's skill files until the session restarts; hooks and agent definitions still change only on restart. See `scripts/refresh.mjs`. A session started on 0.5.0 or earlier has no `/doctrine:refresh`; there, run `node "<newest install>/scripts/refresh.mjs" <session-id>` (the install path is in `~/.claude/plugins/installed_plugins.json`) and treat its output the same way.
 - Ask-level guard rules (`delete-ref`, `publish`, `infra-apply`) no longer prompt root: a prompt halted unattended sessions. Subagents are still denied, and root's authorization rules in `doctrine:operations` and `doctrine:git-publication` still apply.
 
 ### 0.5.0

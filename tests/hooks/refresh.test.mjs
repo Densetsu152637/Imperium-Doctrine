@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,40 @@ describe('refresh', () => {
     assert.match(out, /Intake is reset/);
     assert.match(out, /This session started with \/old\/doctrine\/0\.0\.1\./);
     assert.match(out, /Agent Instructions: Root/);
+  });
+
+  test('picks the project install for its folder, then the highest user version', () => {
+    const config = mkdtempSync(join(tmpdir(), 'doctrine-refresh-pick-'));
+    mkdirSync(join(config, 'plugins'), { recursive: true });
+    const old = mkdtempSync(join(tmpdir(), 'd-old-'));
+    const newer = mkdtempSync(join(tmpdir(), 'd-new-'));
+    const proj = mkdtempSync(join(tmpdir(), 'd-proj-'));
+    const projDir = mkdtempSync(join(tmpdir(), 'd-projdir-'));
+    writeFileSync(join(config, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { [PLUGIN_KEY]: [
+      { scope: 'user', installPath: old, version: '0.5.0' },
+      { scope: 'project', installPath: proj, version: '0.4.0', projectPath: projDir },
+      { scope: 'user', installPath: newer, version: '0.10.0' },
+      { scope: 'user', installPath: join(tmpdir(), 'missing-doctrine'), version: '9.0.0' },
+    ] } }));
+    assert.equal(installedDoctrine(config, tmpdir()).installPath, newer);
+    assert.equal(installedDoctrine(config, projDir).installPath, proj);
+  });
+
+  test('resets intake for the session and says so; says so without a session id', async () => {
+    const config = fakeConfig({ options: { workflowDir: repo } });
+    const marker = join(config, 'plugins', 'data', 'doctrine-imperium-doctrine', 'state', 's-intake', 'intake-done');
+    mkdirSync(join(marker, '..'), { recursive: true });
+    writeFileSync(marker, '');
+    const out = await refresh('s-intake', { CLAUDE_CONFIG_DIR: config });
+    assert.match(out, /Intake is reset/);
+    assert.equal(existsSync(marker), false);
+    assert.match(await refresh('${CLAUDE_SESSION_ID}', { CLAUDE_CONFIG_DIR: config }), /Intake was not reset \(no session id\)/);
+  });
+
+  test('a loader that fails is reported, not thrown', async () => {
+    const broken = mkdtempSync(join(tmpdir(), 'd-broken-'));
+    const config = fakeConfig({ installPath: broken });
+    assert.match(await refresh('s', { CLAUDE_CONFIG_DIR: config }), /failed .*Nothing loaded/);
   });
 
   test('says so when no plugin is installed', async () => {
