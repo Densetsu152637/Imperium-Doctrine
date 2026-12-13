@@ -39,9 +39,9 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash --trust-plugin --no-
 | ----- | ------ |
 | `architecture` | Existing skill without a trigger case yet; preloaded by the architect agent |
 | `browser-verification` | Existing skill without a trigger case yet; its journeys need a running app the runner cannot provide |
-| `ci-and-hardware` | Existing skill without a trigger case yet; build and test prompts need a project scaffold |
-| `coding` | Existing skill without a trigger case yet; code prompts need a project scaffold |
-| `containers` | Existing skill without a trigger case yet; Compose prompts need a scaffold with Docker |
+| `ci-and-hardware` | Existing skill; trigger case not yet written |
+| `coding` | Existing skill; trigger case not yet written |
+| `containers` | Existing skill; trigger case not yet written |
 | `data-analysis` | Existing skill without a trigger case yet; preloaded by the analyst agent |
 | `dispatch` | Root only: loaded at every dispatch through the root owner index, not by prompt matching |
 | `environment-configuration` | Existing skill without a trigger case yet |
@@ -53,4 +53,4 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash --trust-plugin --no-
 | `recovery` | Root only: loaded through the root owner index after compaction or a stalled leaf |
 | `review-gates` | Root only: loaded through the root owner index before closing work |
 | `security-assessment` | Existing skill without a trigger case yet; preloaded by the auditor agent |
-| `worktrees` | Existing skill without a trigger case yet; worktree prompts need a repository scaffold |
+| `worktrees` | Existing skill; trigger case not yet written |

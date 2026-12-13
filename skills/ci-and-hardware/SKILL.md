@@ -39,9 +39,9 @@ Applies when parallel leaves, worktrees or sessions share one repository's CI. I
 
 ## Flake register
 
-- A test is flaky only when it fails and then passes on the same revision with no change. Record it before rerunning it a second time.
+- A test is flaky only when it fails and then passes on the same revision with no change. A first failure with no matching entry gets one diagnostic rerun at the same revision; if it passes, record a new entry before any further rerun.
 - The register lives where the project keeps one, else in `docs/flakes.md`. Each entry has: test ID, failure signature (the decisive error line), observed frequency (failures over runs, with the window), first seen (date and revision), owner, and expiry (the date or condition by which it is fixed or removed).
-- A rerun is justified only when a live entry's signature matches the failure. A new signature or an expired entry is a failure to investigate under skill `doctrine:debugging`.
+- Beyond that diagnostic rerun, a rerun is justified only when a live entry's signature matches the failure. A failure that also fails its diagnostic rerun, or matches only an expired entry, is a failure to investigate under skill `doctrine:debugging`.
 - Fixing the test removes its entry in the same change; an expired entry goes back to its owner.
 
 ## Shared hardware tests

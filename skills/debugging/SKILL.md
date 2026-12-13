@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: "Use when investigating incorrect behavior, regressions, exceptions, intermittent failures or incidents: reproduction, hypothesis ledger, causal explanation, repair, recovery validation and incident records."
+description: "Use when investigating incorrect behavior, regressions, exceptions, intermittent failures or incidents, including build, test and container failures: reproduction, hypothesis ledger, causal analysis, repair, recovery, incident records."
 ---
 
 # Agent Instructions: Debugging and Incident Investigation Workflow

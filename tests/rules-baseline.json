@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "aa81826",
+  "source": "8d81fba",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -528,7 +528,11 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "A rerun is justified only when a live entry's signature matches the failure."
+      "text": "Beyond that diagnostic rerun, a rerun is justified only when a live entry's signature matches the failure."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "A failure that also fails its diagnostic rerun, or matches only an expired entry, is a failure to investigate under skill doctrine:debugging."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1220,6 +1224,10 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "Tag pushes and package or release publishes are outside every push authorization here: root runs them only after the user authorizes them under the release gates of skill doctrine:operations."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "Do not message reviewers unless authorized."
     },
     {
@@ -1485,6 +1493,10 @@
     {
       "file": "skills/operations/performance.md",
       "text": "Revert changes that do not."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5); the git guard asks root before each such command under its publish rule."
     },
     {
       "file": "skills/operations/release.md",
@@ -1821,6 +1833,10 @@
     {
       "file": "skills/worktrees/SKILL.md",
       "text": "Retire each worktree, with its build output, as soon as its stream is integrated or preserved (after the merge for a PR stream), not only at session close: sessions end, compact or are abandoned before close, and that is how retired-in-spirit worktrees accumulate."
+    },
+    {
+      "file": "skills/worktrees/SKILL.md",
+      "text": "Batch approval: listed worktrees that are merged into the default branch, unlocked, with no live process or cwd inside, and whose git -C \"<path>\" status --porcelain --untracked-files=all --ignored output is empty or lists only the worktree's own build output (named in the list) form one class. git worktree remove deletes ignored files without refusing, so any other ignored file excludes the worktree from the class."
     },
     {
       "file": "skills/worktrees/SKILL.md",

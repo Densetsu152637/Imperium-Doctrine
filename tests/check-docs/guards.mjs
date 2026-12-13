@@ -367,6 +367,8 @@ test('privacy: the failure catalog holds no email, token, key or real home path'
     'Seen in C:\\Users\\alice\\repo\\build.log',
     'Path C:/Users/alice/AppData/Local/Temp/x',
     'Ran in /home/bob/src/app',
+    'WSL path /mnt/c/Users/alice/repo',
+    'Mailed git@company.io about it',
     'Log at `/Users/carol/Library/Logs/x`',
     'Reported by dev.person@company.io',
     'Token ghp_abcdefghijklmnopqrstuvwxyz0123456789',
@@ -387,6 +389,8 @@ test('privacy: the failure catalog holds no email, token, key or real home path'
     'Package @types/node and `skills/x/SKILL.md`',
     'Literal C:/Users/alice/x <!-- example-path -->',
     'A relative repo/home/alice path is fine',
+    'Remote git@github.com:org/repo.git and ssh://git@gitlab.com:22/x',
+    'WSL path /mnt/c/Users/<user>/repo',
   ]) {
     const r = run(cat(line));
     assert.equal(r.code, 0, `${line}\n${r.out}`);

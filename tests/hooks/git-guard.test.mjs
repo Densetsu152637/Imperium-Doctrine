@@ -449,6 +449,12 @@ describe('git-guard suite', () => {
       'git push origin refs/tags/v1.2.0',
       'git push origin HEAD:refs/tags/v1.2.0',
       'git push origin tag v1.2.0',
+      'git push origin v1.2.0',
+      'git push origin main v1.2.3',
+      'git push origin 2.0.1-rc.1',
+      'gh release edit v1.2.0 --draft=false',
+      'npm publish --dry-run=false',
+      'cargo publish --dry-run=0',
       'git push --follow-tags',
       'git push --follow',
       'git push --follow-tags origin main',
@@ -477,6 +483,13 @@ describe('git-guard suite', () => {
       'kubectl replace -f deploy.yaml',
       'kubectl apply --dry-run=none -f deploy.yaml',
       'env KUBECONFIG=x kubectl apply -f y',
+      'kubectl create deploy web --image=x',
+      'kubectl patch deploy web -p {}',
+      'kubectl apply --dry-run=false -f y',
+      'helm install app ./chart',
+      'helm -n prod upgrade app ./chart',
+      'helm uninstall app',
+      'helm rollback app 2',
     ];
     for (const c of cmds) test(c, () => expectAsk(c, 'infra-apply'));
   });
@@ -498,8 +511,15 @@ describe('git-guard suite', () => {
       'gh release view v1',
       'gh pr create --fill',
       'git push',
-      'git push origin v1.2.0',
+      'git push origin feature:main',
+      'git push origin HEAD:refs/heads/v1.2.0',
       'git push --dry-run --tags',
+      'git push -n origin v1.2.0',
+      'gh release edit v1 --notes x',
+      'helm list',
+      'helm upgrade --dry-run app ./chart',
+      'helm template app ./chart',
+      'kubectl create --dry-run=client deploy web',
       'git push -n --tags',
       'git tag v1.2.0',
       'terraform plan -out tfplan',
@@ -515,6 +535,22 @@ describe('git-guard suite', () => {
       'grep -r "kubectl delete" docs',
     ];
     for (const c of cmds) test(JSON.stringify(c), () => expectAllow(c, { cwd: localRepo }));
+  });
+
+  describe('git guard: a pushed local tag asks', () => {
+    test('a name that is a local tag asks; the same name as a branch does not', () => {
+      expectAsk('git push origin release-candidate', 'publish', { refIsTag: (g, c, n) => n === 'release-candidate' });
+      expectAllow('git push origin release-candidate', { refIsTag: () => false });
+    });
+    test('the default check reads the repository tags', () => {
+      git(localRepo, 'tag', 'stable-build');
+      try {
+        expectAsk('git push origin stable-build', 'publish', { cwd: localRepo });
+        expectAllow('git push origin main', { cwd: localRepo });
+      } finally {
+        git(localRepo, 'tag', '-d', 'stable-build');
+      }
+    });
   });
 
   describe('git guard: publish and infrastructure are denied for a leaf', () => {

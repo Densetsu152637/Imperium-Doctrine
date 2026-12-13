@@ -2,7 +2,7 @@
 
 Role: shared. Load when: versioning, tagging or publishing a package or artifact.
 
-Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). Root pushes tags, opens release pull requests and publishes (skill `doctrine:git-publication`); a leaf prepares the release and reports.
+Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). A leaf prepares the release and reports. Root runs a tag push or publish only after the user authorizes it (gate 5); the [git guard](${CLAUDE_PLUGIN_ROOT}/hooks/README.md#rules) asks root before each such command under its `publish` rule.
 
 Release gates, each checked and recorded before publishing:
 

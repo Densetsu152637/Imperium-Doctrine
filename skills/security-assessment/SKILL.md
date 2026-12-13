@@ -1,6 +1,6 @@
 ---
 name: security-assessment
-description: "Use when the task covers threats, vulnerabilities, security review or vetting agent tooling (plugins, hooks, MCP servers): threat models, untrusted input, scanner triage, findings and repair checks. Ceiling section is root only."
+description: "Use when the task covers threats, vulnerabilities, security review or vetting agent tooling (plugins, hooks, MCP servers): threat models, untrusted input, scanner triage, findings, repair checks. Ceiling is root only."
 ---
 
 # Agent Instructions: Security Review Workflow
