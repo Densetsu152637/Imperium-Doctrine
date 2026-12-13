@@ -28,7 +28,9 @@ export function handle(input, env = process.env, overrides = {}) {
   });
   if (!finding) return null;
   if (finding.level === 'deny' || isSubagent(input)) return preToolDecision('deny', `DOCTRINE-DENY:${finding.rule}: ${finding.message}`);
-  return preToolDecision('ask', `DOCTRINE-ASK:${finding.rule}: ${finding.message}`);
+  // Ask-level rules (delete-ref, publish, infra-apply) deny subagents but never prompt root: a
+  // prompt halts an unattended session, so root's own authorization rules govern these commands.
+  return null;
 }
 
 if (isMain(import.meta.url)) await runHook('git-guard', handle);

@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "556eec4",
+  "source": "32d061a",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1496,7 +1496,7 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5); the git guard asks root before the commands listed under its publish rule; other publish commands need the same authorization without a guard prompt."
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5); the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
     },
     {
       "file": "skills/operations/release.md",

@@ -66,6 +66,11 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.5.1
+
+- Refresh without restarting. `/doctrine:refresh` loads the newest installed Doctrine (persona, root workflow, instructions note, skills index) into a running session after a plugin update, resets intake, and points root at the new install's skill files until the session restarts; hooks and agent definitions still change only on restart. See `scripts/refresh.mjs`.
+- Ask-level guard rules (`delete-ref`, `publish`, `infra-apply`) no longer prompt root: a prompt halted unattended sessions. Subagents are still denied, and root's authorization rules in `doctrine:operations` and `doctrine:git-publication` still apply.
+
 ### 0.5.0
 
 - Operations. A new skill `doctrine:operations` with one file per class of work: dependency upgrades, migrations at scale (with [`templates/migration-plan.md`](templates/migration-plan.md)), releases, infrastructure as code, performance work and long-running loops; irreversible steps need user authority through root.
