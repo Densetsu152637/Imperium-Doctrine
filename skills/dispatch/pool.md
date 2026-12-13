@@ -20,6 +20,7 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](${C
 - A binding weekly window at 95% or more (below 100%) also triggers the [end-of-week cleanup](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md#end-of-week-cleanup) once per weekly period.
 - The host usage gate remains the hard floor: where a spawn is denied for usage, the gate is closed whatever this cap says.
 - The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Only root's review-gate critic (`doctrine:review-gates`) is excluded.
+- Local agents are not capped: a leaf that runs on a model served on this machine (for example a session started through the Imperium MCP on a local llama.cpp model) spends no plan usage, so it is neither counted against this cap nor capped by it. What bounds local agents is the machine: the runtime's free slots and memory, and the shared-hardware lock (`doctrine:ci-and-hardware`). Root still reviews and accepts their work as for any leaf.
 
 Worked table, `P` = 8 (so `F` = 2), default `R` = max(2, 2 × `L`), no reset adjustment:
 
