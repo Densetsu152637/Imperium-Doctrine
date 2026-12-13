@@ -21,7 +21,7 @@ Load [research](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.research.md) when externa
 
 1. Build a reproducible transformation path from inputs to results. Record filters, exclusions, imputations, join cardinality, aggregation level, and manual changes. Never silently treat missing values as zero or discard inconvenient observations.
 2. Report effect sizes, denominators, units, and uncertainty. Label assumptions needed for causal interpretation.
-3. For predictive work, choose evaluation splits appropriate to time, entities, and deployment; keep preprocessing and tuning from leaking evaluation information; compare against a meaningful baseline.
+3. For predictive work, choose evaluation splits appropriate to time, entities, and deployment; keep preprocessing and tuning from leaking evaluation information; compare against a meaningful baseline. For training or fine-tuning runs, also load [ML experiments](${CLAUDE_PLUGIN_ROOT}/skills/data-analysis/ml-experiments.md).
 4. Check sensitivity to consequential choices and account for multiple comparisons. Label post-hoc findings exploratory; do not select only favorable analyses.
 
 ## Deliver and validate

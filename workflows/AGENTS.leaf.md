@@ -46,6 +46,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Actual images, audio or video | skill `doctrine:media-analysis` | Its capability-ceiling section is root only |
 | Changing code | skill `doctrine:coding` (Apply these rules) | |
 | Implementation or refactor deliverables; writing tests or finishing code work | skill `doctrine:coding` (Documentation alignment; Validation and completion) | |
+| Docs, spec or report deliverables; first work in an unfamiliar repository | skill `doctrine:coding` (writing; onboarding) | |
 | Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | The skill's loading rule names it |
 | Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) | |
 | Builds, tests or lints the project's CI covers | skill `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) | |

@@ -14,6 +14,7 @@ Role: shared. Load when: changing code or code-adjacent artifacts.
 - Validate untrusted input at boundaries; preserve failures, cancellation, and resource cleanup. Never report failure as success.
 - Load [coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md) when introducing a language/framework without established conventions, designing/reviewing API or state contracts, or changing error/cancellation/resource handling; routine edits following existing patterns do not need it. Do not change working code's paradigm merely to follow defaults.
 - Load the [pattern guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/README.md) when designing, implementing, or reviewing the structure of non-trivial code: [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) plus the paradigm guide that fits the code, using only the relevant language sections. Project conventions take precedence; routine edits following existing patterns need none.
+- Load [writing](${CLAUDE_PLUGIN_ROOT}/skills/coding/writing.md) when the deliverable is documentation, a specification or a report, and [onboarding](${CLAUDE_PLUGIN_ROOT}/skills/coding/onboarding.md) for first work in an unfamiliar repository.
 
 ## Documentation alignment
 

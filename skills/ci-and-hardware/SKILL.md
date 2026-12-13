@@ -32,10 +32,17 @@ Applies when parallel leaves, worktrees or sessions share one repository's CI. I
 - Exception: push a single stream's branch for its own CI only when a dependent node needs that stream's hosted result before integration, or the stream is high-risk and isolating its failure is cheaper than bisecting the integrated run. Record the reason.
 - Avoid duplicate runs: do not push the same commits to several refs that trigger the same workflows, and do not open a PR while also push-triggering the same workflows for that branch when the repository's triggers would run both, unless required checks need both.
 - Before pushing, check for an in-flight run on the branch (`gh run list --branch <branch> --limit 5`). Batch further fixes into the next push instead of pushing while a run is pending. Push over a pending run only when that run is already invalid (its revision is known broken) or superseded. When the repository has no concurrency cancel group, cancel this task's own superseded run (`gh run cancel <id>`) after pushing a replacement. Never cancel runs this task did not start.
-- On failure, read the logs of every failed job (`gh run view <id> --log-failed`), fix all independent failures in one batch, then push once. Rerun only failed jobs (`gh run rerun <id> --failed`) for failures recorded as flaky or infrastructure, not after code changes.
+- On failure, read the logs of every failed job (`gh run view <id> --log-failed`), fix all independent failures in one batch, then push once. Rerun only failed jobs (`gh run rerun <id> --failed`) for failures recorded as flaky or infrastructure, not after code changes. Flaky failures are recorded in the [flake register](#flake-register).
 - For docs-only or non-code commits, use the repository's skip mechanism (such as `[skip ci]`) only when its convention allows it and no required check would be left pending.
 - Other sessions on the same repository share runner concurrency and Actions minutes. Self-hosted runners on the user's machine are shared hardware: apply [shared hardware tests](#shared-hardware-tests). Hosted runners need no further cross-session coordination beyond not pushing a branch another session is working on.
 - Wait on a run with the host's non-polling control ([host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#hardware-lock-and-ci)).
+
+## Flake register
+
+- A test is flaky only when it fails and then passes on the same revision with no change. Record it before rerunning it a second time.
+- The register lives where the project keeps one, else in `docs/flakes.md`. Each entry has: test ID, failure signature (the decisive error line), observed frequency (failures over runs, with the window), first seen (date and revision), owner, and expiry (the date or condition by which it is fixed or removed).
+- A rerun is justified only when a live entry's signature matches the failure. A new signature or an expired entry is a failure to investigate under skill `doctrine:debugging`.
+- Fixing the test removes its entry in the same change; an expired entry goes back to its owner.
 
 ## Shared hardware tests
 

@@ -25,6 +25,14 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 4. When accessibility is in scope, exercise keyboard operation, focus movement, and labels. Report actual device/browser/viewport coverage rather than generalizing from one.
 5. Use network, console, accessibility-tree, and application evidence to resolve ambiguity when supported. Redact sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output); inaccessible internals remain unverified.
 
+## UX review
+
+Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys.
+
+- Rubric: for each journey, rate task completion, number of steps, clarity of labels and feedback, error recovery and consistency, each with a short evidence note; report ratings, not taste.
+- Accessibility: run an automated scan (axe or the browser's audit) on each reviewed page, then complete the journey by keyboard alone, recording focus order, visible focus, traps and unlabeled controls. A clean scan does not establish accessibility.
+- Localization: where a pseudo-locale or expanded test locale exists, repeat key journeys in it and report truncation, overlap, untranslated strings and mirrored-layout faults. Moving strings into resources is a coding task ([coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md)).
+
 ## Findings and recheck
 
 - Return a verdict per journey/criterion with target revision, starting state, steps, expected/actual outcome, evidence locators, and browser/device details. Separate functional defects from visual findings and environment/tool failures.

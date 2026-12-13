@@ -36,6 +36,10 @@ Function reuse, function and class structure, and paradigm patterns with per-lan
 - Prevent stale or cancelled requests from overwriting current state, including error and loading state; use cancellation plus a current-request/lifecycle guard where cancellation alone cannot guarantee this.
 - Validate HTTP status, decoding, and application-level success per the endpoint contract. Reuse shared request helpers; do not introduce a second `Result`/`Either` framework for routine requests when existing Promise/error composition suffices.
 
+### User-facing text
+
+Where the project localizes, put user-facing strings in its message or resource files under keys, and use the localization library's plural, date and number formatting instead of concatenation.
+
 ### Existing helper conventions
 
 Inspect and use shared helpers and preserve connector rejections.

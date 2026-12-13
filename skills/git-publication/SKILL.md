@@ -36,6 +36,15 @@ When finishing a session with repository work, root must push all commits reacha
 
 A merge of the base branch that resolves no conflicts needs no critic round; a conflict resolution does. Work that ends in no PR (a direct push, or results kept local) skips steps 1, 4 and 5 but keeps the gate.
 
+## Multi-repository changes
+
+Applies when one change spans several repositories (for example a library and its consumers, or a plugin and the repository that pins its version).
+
+- Each repository gets its own branch, draft PR, goals, checkpoints and review gates under the [feature PR lifecycle](#feature-pr-lifecycle). Cross-link the PRs in their descriptions.
+- Merge, and release where needed (skill `doctrine:operations`, release), in dependency order: the repository others consume first, then each dependent.
+- Before merging a dependent, check that its version pins (manifests, lockfiles, version-pin tests) name the merged or released version of each dependency.
+- The [root session-end push](#root-session-end-push) applies to each repository; report branch, SHA and outcome per repository.
+
 ## Pull requests and merge rules
 
 - When creating or changing workflow files, load [GitHub Actions guidance](${CLAUDE_PLUGIN_ROOT}/guides/github-actions.md).
