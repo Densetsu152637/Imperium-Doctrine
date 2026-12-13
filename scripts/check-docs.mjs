@@ -61,8 +61,6 @@ export const CONFIG = {
     'browser-verification': '0080d59610e16337',
     'ci-and-hardware': '77160aef951bcc75',
     'containers': 'af10cb43c53393f3',
-    'data-analysis': '911b6e64d99e1ba9',
-    'debugging': '0060df81245e11be',
     'git-publication': '7df79ba895c9ca40',
     'github-actions': '6e708881d676238b',
     'implementation-planning': '04f1c7ce6b1fa099',
