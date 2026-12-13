@@ -200,7 +200,7 @@ function analyzeGit(args, ctx) {
     if (ctx.isLeaf) out.push(D('leaf-push', 'Workflow subagents never push. Commit in your worktree and report the SHA to root, which publishes.'));
     const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
     if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Confirm with the user first.'));
-    const tags = hasLong(o, 'tags') || o.positionals.includes('tag') || o.positionals.some((p) => /(^|[:+])refs\/tags\//.test(p));
+    const tags = hasLong(o, 'tags') || hasLong(o, 'follow-tags') || o.positionals.includes('tag') || o.positionals.some((p) => /(^|[:+])refs\/tags\//.test(p));
     if (tags && !hasLong(o, 'dry-run') && !o.shorts.has('n')) out.push(publishAsk('This tag push'));
   } else if (sub === 'commit') {
     const o = scanOptions(rest, COMMIT_SPEC);

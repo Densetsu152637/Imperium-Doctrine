@@ -18,7 +18,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | | | `hooks-path`: `git -c core.hooksPath=...` | everyone |
 | | | `rewrite-pushed`: `commit --amend`, `rebase` (not `--continue/--abort/--skip/--quit/--edit-todo/--show-current-patch`; a plain `git rebase [<upstream>]` that only fast-forwards is allowed, with no positional the upstream is `@{u}`), `reset --hard/--soft/--mixed/--merge/--keep <ref>` (or a `~`/`^` ref), `filter-branch`, `filter-repo` (not `--analyze`), only when `git branch -r --contains HEAD` is non-empty and the target is not a fast-forward (`git merge-base --is-ancestor HEAD <target>` fails; a git error counts as a fast-forward) | everyone |
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask) | root asks; leaves are denied by `leaf-push` |
-| | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `git push` of tags (`--tags`, `refs/tags/`, `tag <name>`); dry runs pass (ask) | root asks; leaves are denied |
+| | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `git push` of tags (`--tags`, `--follow-tags`, `refs/tags/`, `tag <name>`); dry runs pass (ask) | root asks; leaves are denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`, any target; dry runs pass (ask) | root asks; leaves are denied |
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
