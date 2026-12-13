@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse (Bash|PowerShell): best-effort git guard. Denies force pushes, hook bypasses and history
 // rewrites of pushed commits for everyone, any push from workflow subagents, and git commit/push by root before
-// intake (see intake-gate.mjs). Fails open.
+// intake (see intake-gate.mjs). Asks root before publish, tag-push and infrastructure apply commands, which a
+// subagent is denied. Fails open.
 import { isMain, isSubagent, preToolDecision, runHook, str } from './lib/hook-io.mjs';
 import { evaluateGitCommand } from './lib/git-rules.mjs';
 import { denyBody, intakeState, logFailOpen, unknownReason } from './lib/intake-state.mjs';

@@ -428,9 +428,111 @@ describe('git-guard suite', () => {
     });
   });
 
+  describe('git guard: publish asks (root)', () => {
+    const cmds = [
+      'npm publish',
+      'npm publish --access public',
+      'npm --workspace pkg-a publish',
+      'npm.cmd publish',
+      'pnpm publish -r',
+      'yarn publish',
+      'yarn npm publish',
+      'cargo publish',
+      'cargo +nightly publish',
+      'cargo -Z unstable-options publish',
+      'twine upload dist/*',
+      'python -m twine upload dist/*',
+      'py -3 -m twine upload dist/*',
+      'gh release create v1.2.0',
+      'gh -R owner/repo release create v1.2.0 --notes x',
+      'git push --tags',
+      'git push origin --tags',
+      'git push origin refs/tags/v1.2.0',
+      'git push origin HEAD:refs/tags/v1.2.0',
+      'git push origin tag v1.2.0',
+      'bash -c "npm publish"',
+      'cd pkg && cargo publish',
+      'sudo npm publish',
+    ];
+    for (const c of cmds) test(c, () => expectAsk(c, 'publish'));
+  });
+
+  describe('git guard: infrastructure asks (root)', () => {
+    const cmds = [
+      'terraform apply',
+      'terraform apply -auto-approve tfplan',
+      'terraform -chdir=infra apply',
+      'terraform destroy',
+      'tofu apply',
+      'pulumi up',
+      'pulumi up --yes -s prod',
+      'pulumi -C infra up',
+      'pulumi update',
+      'pulumi destroy',
+      'kubectl apply -f deploy.yaml',
+      'kubectl -n app apply -f deploy.yaml',
+      'kubectl --context kind-local delete pod web-0',
+      'kubectl replace -f deploy.yaml',
+      'kubectl apply --dry-run=none -f deploy.yaml',
+      'env KUBECONFIG=x kubectl apply -f y',
+    ];
+    for (const c of cmds) test(c, () => expectAsk(c, 'infra-apply'));
+  });
+
+  describe('git guard: publish and infrastructure look-alikes are allowed', () => {
+    const cmds = [
+      'npm publish --dry-run',
+      'pnpm publish --dry-run',
+      'npm run publish',
+      'npm install publish',
+      'npm test',
+      'cargo publish --dry-run',
+      'cargo publish -n',
+      'cargo build --release',
+      'twine check dist/*',
+      'python -m build',
+      'python -m pip install twine',
+      'gh release list',
+      'gh release view v1',
+      'gh pr create --fill',
+      'git push',
+      'git push origin v1.2.0',
+      'git push --dry-run --tags',
+      'git push -n --tags',
+      'git tag v1.2.0',
+      'terraform plan -out tfplan',
+      'terraform init',
+      'terraform show tfplan',
+      'pulumi preview',
+      'kubectl get pods',
+      'kubectl diff -f deploy.yaml',
+      'kubectl apply --dry-run=client -f deploy.yaml',
+      'kubectl apply --dry-run=server -f deploy.yaml',
+      'echo npm publish',
+      'echo terraform apply',
+      'grep -r "kubectl delete" docs',
+    ];
+    for (const c of cmds) test(JSON.stringify(c), () => expectAllow(c, { cwd: localRepo }));
+  });
+
+  describe('git guard: publish and infrastructure are denied for a leaf', () => {
+    test('a leaf tag push is denied by leaf-push', () => expectDeny('git push --tags', 'leaf-push', { isLeaf: true }));
+  });
+
   describe('git-guard.mjs hook process', () => {
     const run = (command, extra = {}, tool = 'Bash') =>
       runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, session_id: 's1', cwd: tmp, ...extra });
+
+    test('publish and infrastructure: root asks, a leaf is denied', () => {
+      for (const [c, rule] of [['npm publish', 'publish'], ['gh release create v1', 'publish'], ['terraform apply', 'infra-apply'], ['kubectl delete pod a', 'infra-apply']]) {
+        const root = run(c);
+        assert.equal(decisionOf(root), 'ask', c);
+        assert.match(reasonOf(root), new RegExp(`^DOCTRINE-ASK:${rule}: `), c);
+        const leaf = run(c, { agent_id: 'a1', agent_type: 'doctrine:implementer' });
+        assert.equal(decisionOf(leaf), 'deny', c);
+        assert.match(reasonOf(leaf), new RegExp(`^DOCTRINE-DENY:${rule}: `), c);
+      }
+    });
 
     test('deny output shape and reason prefix', () => {
       const r = run('git push --force');

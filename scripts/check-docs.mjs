@@ -57,8 +57,6 @@ export const CONFIG = {
   // editing one ends its exemption.
   skillDescriptionMaxNew: 250,
   legacyDescriptions: {
-    'architecture': 'e2a4dd3e5ef0e33e',
-    'browser-verification': '0080d59610e16337',
     'ci-and-hardware': '77160aef951bcc75',
     'containers': 'af10cb43c53393f3',
     'git-publication': '7df79ba895c9ca40',
