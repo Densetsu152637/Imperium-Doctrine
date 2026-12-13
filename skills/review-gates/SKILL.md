@@ -56,7 +56,8 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 Route each implementation-gate fix assignment by cost; its task ID is `<node>/fix-r<N>` ([task IDs](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids)):
 
 - Root makes a mechanical fix of up to about 10 changed lines itself, then re-validates.
-- Otherwise reuse the feature's implementer ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)) whatever its idle time or context size; host compaction of its context is acceptable. Reuse counts toward the agent pool. The follow-up carries each accepted finding with its file:line excerpt and the decision root took on it.
+- Otherwise reuse the feature's implementer ([feature PR lifecycle](${CLAUDE_PLUGIN_ROOT}/skills/git-publication/SKILL.md#feature-pr-lifecycle)) whatever its idle time; host compaction of its context is acceptable. Reuse counts toward the agent pool. The follow-up carries each accepted finding with its file:line excerpt and the decision root took on it.
+- Exception: when the implementer's context (read from the host's agent/task usage report, such as the subagent token count in its task notification) is about 150k tokens or more (with no context telemetry, treat it as large after a host compaction or several fix rounds) and the fix is small (at most 50 changed lines, above root's 10-line mechanical fix), dispatch a fresh small fixer instead, with a self-contained brief (the accepted findings with file:line excerpts, the decisions taken, the original goals and acceptance checks).
 - Dispatch a fresh implementer only when the feature's implementer is unavailable or the work needs a different profile; its brief also carries the original goals and acceptance checks.
 
 ## Improvement pass

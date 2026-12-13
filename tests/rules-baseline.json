@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "2ffa014",
+  "source": "23bb1b2",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -996,7 +996,7 @@
     },
     {
       "file": "skills/dispatch/coordination.md",
-      "text": "A feature's implementer is the exception for context: its size or compaction never triggers a replacement; replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under stalls and recovery."
+      "text": "A feature's implementer is the exception for context: its size or compaction never triggers a replacement, except that a small fix on a context of about 150k tokens or more goes to a fresh fixer (fix routing); otherwise replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under stalls and recovery."
     },
     {
       "file": "skills/dispatch/local-models.md",
@@ -1033,6 +1033,10 @@
     {
       "file": "skills/dispatch/model-and-effort.md",
       "text": "Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist"
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Cost tiering: Economy (for example Haiku) is the default for exploration, log digging and mechanical fixes; Specialist (for example Sonnet) for implementation and critics; Frontier (for example Opus) only for security-boundary critics and the hardest designs; a design-specialist tier only for design-heavy UI."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -1076,7 +1080,11 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "Prefer reusing a finished leaf for related follow-ups over a cold start; a feature's implementer is always reused for that feature's follow-ups (doctrine:git-publication, Feature PR lifecycle)."
+      "text": "The remaining slots go to read-only work (critics, explorers, documenters)."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "A writer cap never raises the pool cap."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -1540,7 +1548,7 @@
     },
     {
       "file": "skills/recovery/stalls.md",
-      "text": "At the limit or on missing authority, root repairs scope/context/tools, then replaces the child (never a feature's implementer for context size or compaction alone) with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability in skill doctrine:dispatch); ask the user only for what root cannot supply."
+      "text": "At the limit or on missing authority, root repairs scope/context/tools, then replaces the child (never a feature's implementer for context size or compaction alone, except the small-fix case in root's fix routing) with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability in skill doctrine:dispatch); ask the user only for what root cannot supply."
     },
     {
       "file": "skills/recovery/stalls.md",
@@ -1933,6 +1941,10 @@
     {
       "file": "workflows/AGENTS.leaf.md",
       "text": "When root reuses you, read only new or changed sections."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Blocked on an external wait: commit, return once as blocked, never repeat reports or hold a lock."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
