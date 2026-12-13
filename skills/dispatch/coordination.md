@@ -7,7 +7,7 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 ## Assignment and result contracts
 
 - After discovery, supply an explicit [brief](${CLAUDE_PLUGIN_ROOT}/templates/subagent-brief.md): compact for bounded work with stable inputs, expanded for multiphase work, replacement, cross-stream integration or consequential uncertainty. Include the relevant node excerpt (with its dependency edges and consumed interfaces) and path of the plan document (`doctrine:implementation-planning`), decisions and dependencies; on updates send changes only.
-- Idle burn: a leaf blocked on an external wait (a lock, CI or another leaf) commits its work, hands back once with status `blocked` and stops; it sends no repeat "still blocked" reports and holds no lock across debugging. Root resumes it when the wait clears. Say so in the brief.
+- Idle burn: a leaf blocked on an external wait hands back once as `blocked` and stops ([leaf rule](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return)); root resumes it when the wait clears. Say so in the brief.
 - Every handoff uses the [result schema](${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.md) under the leaf's [return duties](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
 ## Instruction manifest
