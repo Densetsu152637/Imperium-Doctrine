@@ -32,7 +32,10 @@ export function configDir(env = process.env) {
   return dir ? resolve(dir) : join(homedir(), '.claude');
 }
 
-const versionKey = (v) => String(v ?? '').split(/[.+-]/).map((p) => (/^\d+$/.test(p) ? p.padStart(8, '0') : p)).join('.');
+// Numeric versions sort by their padded parts; a non-numeric version (e.g. "unknown" or a SHA) ranks last.
+const versionKey = (v) => (/^\d/.test(String(v ?? ''))
+  ? `1.${String(v).split(/[.+-]/).map((p) => (/^\d+$/.test(p) ? p.padStart(8, '0') : p)).join('.')}`
+  : '0');
 const samePath = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
 const within = (dir, root) => {
   const d = resolve(dir).toLowerCase();
