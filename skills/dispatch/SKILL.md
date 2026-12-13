@@ -16,7 +16,8 @@ This file holds delegation, context handoff, dispatch and acceptance, and root's
 | [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) | Cap; Staging and reuse | Setting or re-checking the session cap, before each spawn, or a spawn is denied for usage |
 | [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md) | Budgets and scheduling | Setting allowances, concurrency, scheduling or stop conditions before dispatch |
 | [coordination](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md) | Assignment and result contracts; Instruction manifest; Context lifecycle | Writing a brief or instruction manifest, or reusing a worker |
-| [usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md) | Usage accounting; Root timing and token report; End-of-week cleanup | Metrics or numeric budgets, the timing and token report, or a binding weekly window at 95% or more |
+| [usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md) | Usage accounting; Root timing and token report; Close-time cost review; End-of-week cleanup | Metrics or numeric budgets, the timing and token report, close-time cost review, or a binding weekly window at 95% or more |
+| [local models](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) | Local models | A local model might serve a read-only, low-risk text assignment, or the user asks to set one up |
 
 ## Single-layer delegation
 
