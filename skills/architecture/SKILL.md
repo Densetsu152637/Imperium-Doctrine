@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: "Use for substantial technical design, interface boundaries, migrations, design comparison or review of consequential design choices: requirements, alternatives, contracts, rollout, decision records and handoff to implementation."
+description: "Use when designing or reviewing substantial architecture, interface contracts, API compatibility, schemas or migrations: requirements, alternatives, rollout, decision records, implementation handoff."
 ---
 
 # Agent Instructions: Architecture and Design Review Workflow
@@ -23,6 +23,15 @@ Assigned designers use the [architect profile](${CLAUDE_PLUGIN_ROOT}/profiles/AG
 2. Describe contracts, invariants, dependency direction, ownership, failure handling, and concurrency boundaries. Specify versioning, rollout, migration, and rollback where they affect the design; inspect callers and consumers before changing a shared contract.
 3. Resolve consequential uncertainty with the smallest useful prototype, measurement, contract check, or focused critique. Mark projected performance and cost as estimates until measured; do not build multiple full implementations merely to compare ideas.
 4. Select the simplest viable design that meets the criteria. Record reasons, rejected alternatives, tradeoffs, unresolved risks, and revisit conditions. Escalate requirement changes to root rather than silently broadening scope.
+
+## Contracts and persistence
+
+Apply when a design changes a public interface, a wire or file format, or persisted data.
+
+- Classify each interface change: compatible (additive, old clients unaffected), deprecating (old form still served, with a removal condition), or breaking (old clients fail). A breaking change needs a version boundary or a migration path and root's approval.
+- Diff the schema or interface before and after (OpenAPI, protobuf, GraphQL, SQL or the type surface) and back each consumer obligation with a contract test that runs in CI.
+- Justify each new index by the query it serves and its write and storage cost; name indexes that become unused.
+- Change persisted data with expand, migrate, contract: add the new form alongside the old, move data and readers and writers to it, then remove the old form only after no reader depends on it. Each step is separately deployable and reversible until the contract step; executing a large migration follows [migrations](${CLAUDE_PLUGIN_ROOT}/skills/operations/migrations.md).
 
 ## Review and handoff
 

@@ -1,6 +1,6 @@
 # Usage accounting
 
-Role: root. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, or when a usage reading shows a binding weekly window at 95% or more (end-of-week cleanup).
+Role: root. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, at the close of a substantial task (cost review), or when a usage reading shows a binding weekly window at 95% or more (end-of-week cleanup).
 
 - Use actual exposed telemetry; state scope (prompt, goal, session or leaf), source and checkpoint. Never label goal usage as session usage.
 - Include tool/wait time without summing concurrent durations. Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens.
@@ -9,6 +9,13 @@ Role: root. Load when: metrics, aggregation or numeric budgets are requested, fo
 ## Root timing and token report
 
 For substantial tasks or an explicit accounting request, report readily available measured elapsed time/token/subagent usage with scope. Routine responses need no metrics footer. Apply the rules above when collecting/aggregating metrics or enforcing a numeric budget.
+
+## Close-time cost review
+
+At the close of a substantial task, review cost only from what host telemetry exposes ([Claude Code](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#telemetry-and-usage)): window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them. Per-leaf cost is not exposed; do not estimate it.
+
+- Flag leaves dispatched at a tier above their work shape ([tier selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#tier-selection)) and critic rounds that returned no findings.
+- A pattern seen across tasks becomes a lesson candidate under [learning](${CLAUDE_PLUGIN_ROOT}/learning/README.md#capturing-candidates); a single occurrence goes in the timing and token report only.
 
 ## End-of-week cleanup
 

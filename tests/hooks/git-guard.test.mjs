@@ -316,8 +316,7 @@ describe('git-guard suite', () => {
       'git commit --mess "-n"',
       'git commit --untracked-files=no -m x',
       'git commit --amend --no-edit',
-      'git push --follow-tags',
-      'git push --follow',
+      'git push --no-follow-tags',
       "git commit -m 'git push --force'",
       'git commit -m "x" -m "-n"',
       'git commit -m -n',
@@ -428,9 +427,150 @@ describe('git-guard suite', () => {
     });
   });
 
+  describe('git guard: publish asks (root)', () => {
+    const cmds = [
+      'npm publish',
+      'npm publish --access public',
+      'npm --workspace pkg-a publish',
+      'npm.cmd publish',
+      'pnpm publish -r',
+      'yarn publish',
+      'yarn npm publish',
+      'cargo publish',
+      'cargo +nightly publish',
+      'cargo -Z unstable-options publish',
+      'twine upload dist/*',
+      'python -m twine upload dist/*',
+      'py -3 -m twine upload dist/*',
+      'gh release create v1.2.0',
+      'gh -R owner/repo release create v1.2.0 --notes x',
+      'git push --tags',
+      'git push origin --tags',
+      'git push origin refs/tags/v1.2.0',
+      'git push origin HEAD:refs/tags/v1.2.0',
+      'git push origin tag v1.2.0',
+      'git push origin v1.2.0',
+      'git push origin main v1.2.3',
+      'git push origin 2.0.1-rc.1',
+      'gh release edit v1.2.0 --draft=false',
+      'npm publish --dry-run=false',
+      'cargo publish --dry-run=0',
+      'git push --follow-tags',
+      'git push --follow',
+      'git push --follow-tags origin main',
+      'bash -c "npm publish"',
+      'cd pkg && cargo publish',
+      'sudo npm publish',
+    ];
+    for (const c of cmds) test(c, () => expectAsk(c, 'publish'));
+  });
+
+  describe('git guard: infrastructure asks (root)', () => {
+    const cmds = [
+      'terraform apply',
+      'terraform apply -auto-approve tfplan',
+      'terraform -chdir=infra apply',
+      'terraform destroy',
+      'tofu apply',
+      'pulumi up',
+      'pulumi up --yes -s prod',
+      'pulumi -C infra up',
+      'pulumi update',
+      'pulumi destroy',
+      'kubectl apply -f deploy.yaml',
+      'kubectl -n app apply -f deploy.yaml',
+      'kubectl --context kind-local delete pod web-0',
+      'kubectl replace -f deploy.yaml',
+      'kubectl apply --dry-run=none -f deploy.yaml',
+      'env KUBECONFIG=x kubectl apply -f y',
+      'kubectl create deploy web --image=x',
+      'kubectl patch deploy web -p {}',
+      'kubectl apply --dry-run=false -f y',
+      'helm install app ./chart',
+      'helm -n prod upgrade app ./chart',
+      'helm uninstall app',
+      'helm rollback app 2',
+    ];
+    for (const c of cmds) test(c, () => expectAsk(c, 'infra-apply'));
+  });
+
+  describe('git guard: publish and infrastructure look-alikes are allowed', () => {
+    const cmds = [
+      'npm publish --dry-run',
+      'pnpm publish --dry-run',
+      'npm run publish',
+      'npm install publish',
+      'npm test',
+      'cargo publish --dry-run',
+      'cargo publish -n',
+      'cargo build --release',
+      'twine check dist/*',
+      'python -m build',
+      'python -m pip install twine',
+      'gh release list',
+      'gh release view v1',
+      'gh pr create --fill',
+      'git push',
+      'git push origin feature:main',
+      'git push origin HEAD:refs/heads/v1.2.0',
+      'git push --dry-run --tags',
+      'git push -n origin v1.2.0',
+      'gh release edit v1 --notes x',
+      'helm list',
+      'helm upgrade --dry-run app ./chart',
+      'helm template app ./chart',
+      'kubectl create --dry-run=client deploy web',
+      'git push -n --tags',
+      'git tag v1.2.0',
+      'terraform plan -out tfplan',
+      'terraform init',
+      'terraform show tfplan',
+      'pulumi preview',
+      'kubectl get pods',
+      'kubectl diff -f deploy.yaml',
+      'kubectl apply --dry-run=client -f deploy.yaml',
+      'kubectl apply --dry-run=server -f deploy.yaml',
+      'echo npm publish',
+      'echo terraform apply',
+      'grep -r "kubectl delete" docs',
+    ];
+    for (const c of cmds) test(JSON.stringify(c), () => expectAllow(c, { cwd: localRepo }));
+  });
+
+  describe('git guard: a pushed local tag asks', () => {
+    test('a name that is a local tag asks; the same name as a branch does not', () => {
+      expectAsk('git push origin release-candidate', 'publish', { refIsTag: (g, c, n) => n === 'release-candidate' });
+      expectAllow('git push origin release-candidate', { refIsTag: () => false });
+    });
+    test('the default check reads the repository tags', () => {
+      git(localRepo, 'tag', 'stable-build');
+      try {
+        expectAsk('git push origin stable-build', 'publish', { cwd: localRepo });
+        expectAllow('git push origin main', { cwd: localRepo });
+      } finally {
+        git(localRepo, 'tag', '-d', 'stable-build');
+      }
+    });
+  });
+
+  describe('git guard: publish and infrastructure are denied for a leaf', () => {
+    test('a leaf tag push is denied by leaf-push', () => expectDeny('git push --tags', 'leaf-push', { isLeaf: true }));
+  });
+
   describe('git-guard.mjs hook process', () => {
     const run = (command, extra = {}, tool = 'Bash') =>
       runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, session_id: 's1', cwd: tmp, ...extra });
+
+    test('publish and infrastructure: root asks, a leaf is denied', () => {
+      for (const [c, rule] of [['npm publish', 'publish'], ['gh release create v1', 'publish'], ['terraform apply', 'infra-apply'], ['kubectl delete pod a', 'infra-apply']]) {
+        const root = run(c);
+        assert.equal(decisionOf(root), 'ask', c);
+        assert.match(reasonOf(root), new RegExp(`^DOCTRINE-ASK:${rule}: `), c);
+        const leaf = run(c, { agent_id: 'a1', agent_type: 'doctrine:implementer' });
+        assert.equal(decisionOf(leaf), 'deny', c);
+        assert.match(reasonOf(leaf), new RegExp(`^DOCTRINE-DENY:${rule}: `), c);
+      }
+    });
 
     test('deny output shape and reason prefix', () => {
       const r = run('git push --force');

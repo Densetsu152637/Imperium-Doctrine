@@ -4,7 +4,7 @@ Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks]
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter and size budgets; CI runs it on every push. Its tests: `node --test tests/check-docs`.
+`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`.
 
 ## usage-report
 

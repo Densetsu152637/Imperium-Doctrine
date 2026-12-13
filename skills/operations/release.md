@@ -1,0 +1,17 @@
+# Release
+
+Role: shared. Load when: versioning, tagging or publishing a package or artifact.
+
+Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). A leaf prepares the release and reports. Root runs a tag push or publish only after the user authorizes it (gate 5); the [git guard](${CLAUDE_PLUGIN_ROOT}/hooks/README.md#rules) asks root before the commands listed under its `publish` rule; other publish commands need the same authorization without a guard prompt.
+
+Release gates, each checked and recorded before publishing:
+
+1. The release commit is on a clean, up-to-date default branch (or the project's release branch).
+2. CI is green on the exact SHA that will be tagged.
+3. Version, changelog entry and tag agree: the manifest version, the changelog heading and the planned tag name carry the same version, and version-pin tests (if any) match.
+4. A dry-run publish (`npm publish --dry-run`, `cargo publish --dry-run`, `twine check`, a draft release or the ecosystem's equivalent) succeeds and lists the intended files only.
+5. The user authorizes the irreversible publish, given the version, target registry and artifact list.
+6. After publishing, install the released version from the registry in a clean environment and run a smoke check.
+7. Record a rollback note: how to yank, deprecate or supersede the version, and what cannot be undone.
+
+For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.

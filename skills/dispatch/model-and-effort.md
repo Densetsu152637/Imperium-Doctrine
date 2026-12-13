@@ -30,6 +30,8 @@ Governing rule: choose the cheapest tier expected to produce high-quality work o
 | Ordinary: implementation, debugging, integration, documentation, test authoring | Specialist; Economy when fully specified and mechanical |
 | Hard: architecture/design decisions, causal debugging of unclear failures, critique with a named Frontier trigger (`doctrine:review-gates`, Critic brief) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
 
+Below Economy, a [local model](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) may take read-only, low-risk text work when a harness and an approved model exist.
+
 ### Escalation and reporting
 
 - Escalate one tier on a demonstrated capability gap or a failed/low-quality attempt, not on importance, size, or the preset alone. A wide goal is not hard by width alone.

@@ -44,7 +44,7 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 
 <a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR:
 
-- Root reads the failing job's log, or the conflict, and records the cause. A failure from outside the revision (runner outage, quota, a flaky test that passes on rerun at the same head) gets a rerun, not a fix; say so in the PR.
+- Root reads the failing job's log, or the conflict, and records the cause. A failure from outside the revision (runner outage, quota, a flaky test that passes on rerun at the same head, recorded in the [flake register](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#flake-register), where a first occurrence gets a new entry) gets a rerun, not a fix; say so in the PR.
 - Otherwise root routes the fix under [fix routing](#fix-routing), with task ID `<node>/ci-fix-r<N>`. The brief carries the failing check, the decisive log excerpt and the head it failed on.
 - The fix diff (the commits since the head CI failed on) goes to the same gate critic by reuse, for a [CI fix round](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#ci-fix-rounds). Triage, the stop rules and the user report run as for any delta round. Use a fresh-context critic only when the original is unavailable.
 - Root pushes only once the round converges, then waits for CI on the new head. The loop repeats until CI is green.

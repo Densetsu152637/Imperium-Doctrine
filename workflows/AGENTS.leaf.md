@@ -40,12 +40,13 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Incorrect behavior or incidents | skill `doctrine:debugging` | |
 | Datasets, statistical claims, numerical analysis | skill `doctrine:data-analysis` | |
 | Architecture, interface migrations, design decisions | skill `doctrine:architecture` | |
+| Upgrades, migrations, releases, infrastructure, performance, loops | skill `doctrine:operations` | |
 | Threats and vulnerabilities | skill `doctrine:security-assessment`, from Scope and threat model | The ceiling section is root only |
 | Interactive journeys | skill `doctrine:browser-verification` | |
 | Actual images, audio or video | skill `doctrine:media-analysis` | Its capability-ceiling section is root only |
 | Changing code | skill `doctrine:coding` (Apply these rules) | |
-| Implementation or refactor deliverables | skill `doctrine:coding` (Documentation alignment) | |
-| Writing tests or finishing code work | skill `doctrine:coding` (Validation and completion) | |
+| Implementation or refactor deliverables; tests; finishing code work | skill `doctrine:coding` (Documentation alignment; Validation and completion) | |
+| Docs, specs, reports; first work in a new repo | skill `doctrine:coding` (writing; onboarding) | |
 | Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | The skill's loading rule names it |
 | Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) | |
 | Builds, tests or lints the project's CI covers | skill `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) | |
@@ -54,10 +55,9 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Working in an assigned worktree | skill `doctrine:worktrees` (Worker boundary, Handoff gate and recovery) | Only those two sections |
 | Builds writing compiler or bundler output | skill `doctrine:ci-and-hardware` (Build output) | |
 | Pushing | Never: leaves do not push; report the commit SHA to root, which publishes (`doctrine:git-publication`) | |
-| GitHub Actions workflows | skill `doctrine:github-actions` | |
-| Local Actions rehearsal | skill `doctrine:github-actions` (local rehearsal) | Assigned |
+| GitHub Actions workflows; local rehearsal | skill `doctrine:github-actions` | Local rehearsal: assigned |
 | Application containers or Compose services | skill `doctrine:containers` | |
 | Configuration or secrets | skill `doctrine:environment-configuration` | |
 | Stalls, missing inputs or limits | [stalls and recovery](../skills/recovery/stalls.md) | |
-| Host tool names | Only the sub-section of the running host's [host adapters](../guides/host-adapters.md#claude-code) section that the brief names (for Claude Code, per [CLAUDE.md](../CLAUDE.md)) | The brief names a host control |
+| Host tool names | Only the sub-section of the running host's [host adapters](../guides/host-adapters.md#claude-code) section that the brief names (for Claude Code, per [CLAUDE.md](../CLAUDE.md)) | |
 | Lessons | Only those root supplies | |

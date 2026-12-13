@@ -1,6 +1,6 @@
 ---
 name: browser-verification
-description: "Use when verifying a website or interactive application through actual user journeys: readiness, journey checks across states and viewports, accessibility, network and console evidence, per-journey verdicts and recheck of repairs."
+description: "Use when verifying a website or interactive app through real user journeys: readiness, states and viewports, accessibility, UX and pseudo-locale review, console/network evidence, verdicts, rechecks."
 ---
 
 # Agent Instructions: Browser and Interactive Verification Workflow
@@ -24,6 +24,14 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 3. Cover relevant empty, loading, error, retry, cancellation, invalid-input, and permission states, plus stale responses and repeated actions for asynchronous behavior.
 4. When accessibility is in scope, exercise keyboard operation, focus movement, and labels. Report actual device/browser/viewport coverage rather than generalizing from one.
 5. Use network, console, accessibility-tree, and application evidence to resolve ambiguity when supported. Redact sensitive data under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#configuration-output); inaccessible internals remain unverified.
+
+## UX review
+
+Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys.
+
+- Rubric: for each journey, rate task completion, number of steps, clarity of labels and feedback, error recovery and consistency, each with a short evidence note; report ratings, not taste.
+- Accessibility: run an automated scan (axe or the browser's audit) on each reviewed page, then complete the journey by keyboard alone, recording focus order, visible focus, traps and unlabeled controls. A clean scan does not establish accessibility.
+- Localization: where a pseudo-locale or expanded test locale exists, repeat key journeys in it and report truncation, overlap, untranslated strings and mirrored-layout faults. Moving strings into resources is a coding task ([coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md)).
 
 ## Findings and recheck
 

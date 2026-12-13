@@ -1,4 +1,5 @@
-// Best-effort git command analysis for the git guard. See hooks/README.md for the rule list.
+// Best-effort git, publish and infrastructure command analysis for the git guard. See hooks/README.md for the rule
+// list.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { parseShell } from './shell-parse.mjs';
@@ -160,6 +161,21 @@ export function headIsAncestorOf(globals, cwd, target) {
   }
 }
 
+/** Default "is <name> a local tag" check: `git show-ref --verify --quiet refs/tags/<name>`. An error counts as false. */
+export function refIsTag(globals, cwd, name) {
+  try {
+    let dir = cwd || process.cwd();
+    for (const d of globals.dirs) if (d) dir = path.resolve(dir, d);
+    const args = [];
+    if (globals.gitDir) args.push('--git-dir', globals.gitDir);
+    args.push('show-ref', '--verify', '--quiet', `refs/tags/${name}`);
+    const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    return r.status === 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Default "is HEAD on a remote-tracking branch" check: `git branch -r --contains HEAD` non-empty. */
 export function headIsPushed(globals, cwd) {
   try {
@@ -199,6 +215,17 @@ function analyzeGit(args, ctx) {
     if (ctx.isLeaf) out.push(D('leaf-push', 'Workflow subagents never push. Commit in your worktree and report the SHA to root, which publishes.'));
     const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
     if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Confirm with the user first.'));
+    // Tag pushes: --tags, --follow-tags, `tag <name>`, or a refspec source after the remote that is refs/tags/*,
+    // version-like (v1.2.3) or a local tag.
+    const isTag = (name) => (ctx.refIsTag ?? refIsTag)(globals, ctx.cwd, name);
+    const tagSource = (p) => {
+      const src = p.replace(/^\+/, '').split(':')[0];
+      if (/(^|:)refs\/tags\//.test(p.replace(/^\+/, ''))) return true;
+      if (!src || src === 'HEAD' || src.startsWith('refs/')) return false;
+      return /^v?\d+(\.\d+)+([-+][0-9A-Za-z.-]+)?$/.test(src) || isTag(src);
+    };
+    const tags = hasLong(o, 'tags') || hasLong(o, 'follow-tags') || o.positionals.includes('tag') || o.positionals.slice(1).some(tagSource);
+    if (tags && !hasLong(o, 'dry-run') && !o.shorts.has('n')) out.push(publishAsk('This tag push'));
   } else if (sub === 'commit') {
     const o = scanOptions(rest, COMMIT_SPEC);
     if (hasLong(o, 'no-verify') || o.shorts.has('n')) out.push(D('no-verify', 'commit --no-verify / -n skips the repository hooks and is blocked. Fix the hook failure instead.'));
@@ -234,6 +261,66 @@ function analyzeGit(args, ctx) {
   // Root intake gate: ctx.intakeMessage is set only for root without the intake marker.
   if (ctx.intakeMessage && (sub === 'commit' || sub === 'push')) out.push(D('intake', ctx.intakeMessage));
   return out;
+}
+
+const publishAsk = (what) => A('publish', `${what} publishes a release, which cannot be undone. Confirm the version, target and artifacts with the user first (skill doctrine:operations, release).`);
+const infraAsk = (what) => A('infra-apply', `${what} changes real infrastructure; the guard cannot tell a local target from a shared one. Show the plan or diff and confirm the target with the user first (skill doctrine:operations, infrastructure).`);
+
+/** First positional word (lower-cased) and the words after it; options in valueFlags take the next word. */
+function verbOf(args, valueFlags = new Set()) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') return { verb: String(args[i + 1] ?? '').toLowerCase() || null, rest: args.slice(i + 2) };
+    if (a.startsWith('-') || a.startsWith('+')) {
+      if (valueFlags.has(a)) i++;
+      continue;
+    }
+    return { verb: a.toLowerCase(), rest: args.slice(i + 1) };
+  }
+  return { verb: null, rest: [] };
+}
+
+// A dry run publishes or applies nothing. --dry-run=none, =false and =0 are real runs.
+const isDryRun = (args) => args.some((a) => /^--dry-run(=(?!(none|false|0)$).+)?$/i.test(a));
+
+const NPM_VALUE = new Set(['-w', '--workspace', '--prefix', '-C', '--dir', '--filter', '--registry', '--userconfig', '--cwd']);
+const CARGO_VALUE = new Set(['-Z', '-C', '--config', '--manifest-path', '-p', '--package']);
+const PULUMI_VALUE = new Set(['-C', '--cwd', '-s', '--stack']);
+const KUBECTL_VALUE = new Set(['-n', '--namespace', '--context', '--kubeconfig', '--cluster', '--user', '-s', '--server', '--token', '--as']);
+const GH_VALUE = new Set(['-R', '--repo']);
+const HELM_VALUE = new Set(['-n', '--namespace', '--kube-context', '--kubeconfig']);
+
+/** Publish and infrastructure commands other than git (hooks/README.md rules `publish` and `infra-apply`). */
+function analyzeTool(head, args) {
+  if (head === 'npm' || head === 'pnpm' || head === 'yarn') {
+    let { verb, rest } = verbOf(args, NPM_VALUE);
+    if (head === 'yarn' && verb === 'npm') ({ verb, rest } = verbOf(rest, NPM_VALUE));
+    if (verb === 'publish' && !isDryRun(rest)) return [publishAsk(`${head} publish`)];
+  } else if (head === 'cargo') {
+    const { verb, rest } = verbOf(args, CARGO_VALUE);
+    if (verb === 'publish' && !isDryRun(rest) && !rest.includes('-n')) return [publishAsk('cargo publish')];
+  } else if (head === 'twine') {
+    if (verbOf(args).verb === 'upload') return [publishAsk('twine upload')];
+  } else if (head === 'gh') {
+    const { verb, rest } = verbOf(args, GH_VALUE);
+    const sub = verb === 'release' ? verbOf(rest, GH_VALUE) : { verb: null, rest: [] };
+    if (sub.verb === 'create') return [publishAsk('gh release create')];
+    const undraft = sub.rest.some((a, i) => /^--draft=(false|0)$/i.test(a) || (a === '--draft' && /^(false|0)$/i.test(sub.rest[i + 1] ?? '')));
+    if (sub.verb === 'edit' && undraft) return [publishAsk('gh release edit --draft=false')];
+  } else if (head === 'terraform' || head === 'tofu') {
+    const { verb } = verbOf(args);
+    if (verb === 'apply' || verb === 'destroy') return [infraAsk(`${head} ${verb}`)];
+  } else if (head === 'pulumi') {
+    const { verb } = verbOf(args, PULUMI_VALUE);
+    if (verb === 'up' || verb === 'update' || verb === 'destroy') return [infraAsk(`pulumi ${verb}`)];
+  } else if (head === 'kubectl') {
+    const { verb, rest } = verbOf(args, KUBECTL_VALUE);
+    if (['apply', 'delete', 'replace', 'create', 'patch'].includes(verb) && !isDryRun(rest)) return [infraAsk(`kubectl ${verb}`)];
+  } else if (head === 'helm') {
+    const { verb, rest } = verbOf(args, HELM_VALUE);
+    if (['install', 'upgrade', 'uninstall', 'delete', 'rollback'].includes(verb) && !isDryRun(rest)) return [infraAsk(`helm ${verb}`)];
+  }
+  return [];
 }
 
 function takeValues(w, from, flagsWithValue) {
@@ -334,6 +421,16 @@ function analyzeWords(words, ctx, shell, depth) {
       out.push(...analyzeGit(w.slice(1), ctx));
       break;
     }
+    if (/^(python[0-9.]*|py)$/.test(head)) {
+      // python -m twine upload ...: analyse the module as the command.
+      const m = w.indexOf('-m');
+      if (m > 0 && w[m + 1]) {
+        w = w.slice(m + 1);
+        continue;
+      }
+      break;
+    }
+    out.push(...analyzeTool(head, w.slice(1)));
     break;
   }
   return out;

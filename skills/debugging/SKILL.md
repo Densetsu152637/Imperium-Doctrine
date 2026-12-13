@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Use when investigating incorrect behavior, regressions, exceptions, intermittent failures or incidents, including diagnosis plans for application, test, build and container failures. Covers reproduction, hypothesis ledger, causal explanation, repair and recovery validation.
+description: "Use when investigating incorrect behavior, regressions, exceptions, intermittent failures or incidents, including build, test and container failures: reproduction, hypothesis ledger, causal analysis, repair, recovery, incident records."
 ---
 
 # Agent Instructions: Debugging and Incident Investigation Workflow
@@ -31,3 +31,12 @@ Assigned investigators use the [debugger profile](${CLAUDE_PLUGIN_ROOT}/profiles
 - Where feasible, demonstrate the failure on the old revision and success on the repaired revision with the same regression check, and validate adjacent failure paths under [shared validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
 - For incidents, verify recovery against the affected service behavior over the relevant observation window, including any residual mitigation. Report symptom resolution separately from certainty about the cause.
 - Deliver reproduction steps, tested revisions/environment, experiment outcomes, root-cause confidence, repair/mitigation, and remaining uncertainty. Submit genuinely reusable lessons through catalog maintenance.
+
+## Incident record
+
+For an active incident, mitigation comes first, under user authority through root (see [Scope and inputs](#scope-and-inputs)); the record is written alongside and completed after recovery.
+
+- Timeline: detection, each decision and action with its time and actor, mitigation, recovery and the end of the observation window, with evidence locators.
+- Impact: affected users, services, data and duration, measured where possible and marked estimated otherwise.
+- Causal chain: trigger, root cause and the contributing factors that let it reach users, each marked confirmed or hypothesis.
+- Action items: each with an owner, a due point and a verification check; reusable lessons from them go to root as lesson candidates.
