@@ -8,7 +8,7 @@ A subagent is recognised by a non-empty `agent_id` in the hook input. The main s
 
 ## Rules
 
-Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<rule>:`.
+Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and never prompt root.
 
 | Hook | Event and matcher | Rule | Applies to |
 | ---- | ----------------- | ---- | ---------- |
@@ -17,9 +17,9 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`; asks start with `DOCTRINE-ASK:<
 | | | `no-verify`: `--no-verify` on `commit`, `merge`, `push`, `rebase`, `pull` and `am` (for `pull`, `-n` is `--no-stat` and is allowed); `commit -n` incl. combined flags (`-nm`, `-anm`) | everyone |
 | | | `hooks-path`: `git -c core.hooksPath=...` | everyone |
 | | | `rewrite-pushed`: `commit --amend`, `rebase` (not `--continue/--abort/--skip/--quit/--edit-todo/--show-current-patch`; a plain `git rebase [<upstream>]` that only fast-forwards is allowed, with no positional the upstream is `@{u}`), `reset --hard/--soft/--mixed/--merge/--keep <ref>` (or a `~`/`^` ref), `filter-branch`, `filter-repo` (not `--analyze`), only when `git branch -r --contains HEAD` is non-empty and the target is not a fast-forward (`git merge-base --is-ancestor HEAD <target>` fails; a git error counts as a fast-forward) | everyone |
-| | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask) | root asks; leaves are denied by `leaf-push` |
-| | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask) | root asks; leaves denied |
-| | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | root asks; leaves denied |
+| | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask-level) | leaves denied by `leaf-push` |
+| | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
+| | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |

@@ -561,11 +561,11 @@ describe('git-guard suite', () => {
     const run = (command, extra = {}, tool = 'Bash') =>
       runHookScript('git-guard', { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, session_id: 's1', cwd: tmp, ...extra });
 
-    test('publish and infrastructure: root asks, a leaf is denied', () => {
+    test('publish and infrastructure: root is not prompted, a leaf is denied', () => {
       for (const [c, rule] of [['npm publish', 'publish'], ['gh release create v1', 'publish'], ['terraform apply', 'infra-apply'], ['kubectl delete pod a', 'infra-apply']]) {
         const root = run(c);
-        assert.equal(decisionOf(root), 'ask', c);
-        assert.match(reasonOf(root), new RegExp(`^DOCTRINE-ASK:${rule}: `), c);
+        assert.equal(root.status, 0, c);
+        assert.equal(root.stdout, '', c);
         const leaf = run(c, { agent_id: 'a1', agent_type: 'doctrine:implementer' });
         assert.equal(decisionOf(leaf), 'deny', c);
         assert.match(reasonOf(leaf), new RegExp(`^DOCTRINE-DENY:${rule}: `), c);
@@ -579,10 +579,12 @@ describe('git-guard suite', () => {
       assert.equal(decisionOf(r), 'deny');
       assert.match(reasonOf(r), /^DOCTRINE-DENY:force-push: /);
     });
-    test('ask output shape for root', () => {
-      const r = run('git push origin :topic');
-      assert.equal(decisionOf(r), 'ask');
-      assert.match(reasonOf(r), /^DOCTRINE-ASK:delete-ref: /);
+    test('ask-level rules never prompt root (an unattended session must not halt)', () => {
+      for (const c of ['git push origin :topic', 'git push origin --delete topic']) {
+        const r = run(c);
+        assert.equal(r.status, 0, c);
+        assert.equal(r.stdout, '', c);
+      }
     });
     test('leaf deletion is a deny, not an ask', () => {
       const r = run('git push origin :topic', { agent_id: 'a1', agent_type: 'general-purpose' });

@@ -214,7 +214,7 @@ function analyzeGit(args, ctx) {
     if (hasLong(o, 'no-verify')) out.push(D('no-verify', '--no-verify skips the repository hooks and is blocked. Fix the hook failure instead.'));
     if (ctx.isLeaf) out.push(D('leaf-push', 'Workflow subagents never push. Commit in your worktree and report the SHA to root, which publishes.'));
     const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
-    if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Confirm with the user first.'));
+    if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Only root deletes remote refs; report the ref instead.'));
     // Tag pushes: --tags, --follow-tags, `tag <name>`, or a refspec source after the remote that is refs/tags/*,
     // version-like (v1.2.3) or a local tag.
     const isTag = (name) => (ctx.refIsTag ?? refIsTag)(globals, ctx.cwd, name);
@@ -263,8 +263,8 @@ function analyzeGit(args, ctx) {
   return out;
 }
 
-const publishAsk = (what) => A('publish', `${what} publishes a release, which cannot be undone. Confirm the version, target and artifacts with the user first (skill doctrine:operations, release).`);
-const infraAsk = (what) => A('infra-apply', `${what} changes real infrastructure; the guard cannot tell a local target from a shared one. Show the plan or diff and confirm the target with the user first (skill doctrine:operations, infrastructure).`);
+const publishAsk = (what) => A('publish', `${what} publishes a release, which cannot be undone. Only root publishes, with the user's authorization (skill doctrine:operations, release); report the prepared release instead.`);
+const infraAsk = (what) => A('infra-apply', `${what} changes real infrastructure; the guard cannot tell a local target from a shared one. Only root applies, with the user's authorization (skill doctrine:operations, infrastructure); report the plan or diff instead.`);
 
 /** First positional word (lower-cased) and the words after it; options in valueFlags take the next word. */
 function verbOf(args, valueFlags = new Set()) {
