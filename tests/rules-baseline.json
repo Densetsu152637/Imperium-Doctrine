@@ -1068,10 +1068,6 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "Only root's review-gate critic (doctrine:review-gates) is excluded."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
       "text": "h < R: finish running nodes only"
     },
     {
