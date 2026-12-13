@@ -112,6 +112,7 @@ test('plugin manifests', () => {
     'scripts/doc-map.json': '{"entries":[]}',
     'tests/rules-baseline.json': '{"rules":[]}',
     'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
+    'evals/README.md': '# Evals\n\n## Skill coverage exemptions\n',
   };
   failsOnly(run({ ...inputs, '.claude-plugin/plugin.json': '{not json' }), /invalid JSON/);
   failsOnly(run({ ...inputs, '.claude-plugin/plugin.json': '{"version":"1"}' }), /manifest has no `name`/);

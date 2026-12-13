@@ -21,6 +21,11 @@
 //                 many times as the baseline lists it in the rule files reachable from CLAUDE.md and AGENTS.md
 //                 (links, `@` imports, skill and agent names); rule files are the entrances, skill and agent
 //                 bodies and any file with a Role line
+//   evals         every skills/<name> has an evals/<name>-skill case or a row, with a reason, in the exemption table of
+//                 evals/README.md; an exemption for an unknown or covered skill fails
+//   privacy       learning/failure-catalog.md holds no email address, token-like secret or real home path; placeholder
+//                 users (<user>, $USER, %USERNAME%, user) and example domains pass, and a line marked
+//                 <!-- example-path --> is skipped
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -92,6 +97,13 @@ export const CONFIG = {
   rulesBaseline: 'tests/rules-baseline.json',
   ruleEntrances: ['CLAUDE.md', 'AGENTS.md'],
   normative: /\b(never|must|only|always|do not)\b/i,
+
+  // Eval coverage: a skill is covered by evals/<name>-skill/prompt.md or exempted in this README section.
+  evalsReadme: 'evals/README.md',
+  evalsExemptHeading: 'Skill coverage exemptions',
+  // Privacy scan of committed learning.
+  privacyFiles: ['learning/failure-catalog.md'],
+  privacyMarker: '<!-- example-path -->',
 };
 
 // ---- Helpers ----------------------------------------------------------
@@ -446,7 +458,7 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
 
   // A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently.
   if (has('.claude-plugin/plugin.json')) {
-    for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.sessionStartHook]) {
+    for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.sessionStartHook, CONFIG.evalsReadme]) {
       if (!has(f)) add('error', f, 1, 'missing: a plugin checkout needs this file for the docs checker\'s repository rules');
     }
   }
@@ -689,6 +701,60 @@ async function checkRepository({ root, files, fileSet, read, anchorsOf, add, rel
       }
     } else if (baseline) add('error', CONFIG.rulesBaseline, 1, '`rules` must be an array');
   }
+
+  // ---- 12. Eval coverage ----
+  if (has(CONFIG.evalsReadme)) {
+    const sec = section(read(CONFIG.evalsReadme), CONFIG.evalsExemptHeading);
+    const exempt = new Map();
+    if (!sec) add('error', CONFIG.evalsReadme, 1, `"## ${CONFIG.evalsExemptHeading}" section missing`);
+    else {
+      sec.lines.forEach((l, i) => {
+        const m = /^\|\s*`([a-z0-9-]+)`\s*\|\s*(.*?)\s*\|\s*$/.exec(l);
+        if (!m) return;
+        if (!m[2]) add('error', CONFIG.evalsReadme, sec.start + i + 1, `exemption for "${m[1]}" has no reason`);
+        exempt.set(m[1], sec.start + i + 1);
+      });
+    }
+    const covered = (n) => has(`evals/${n}-skill/prompt.md`);
+    for (const s of skills.values()) {
+      if (!covered(s.name) && !exempt.has(s.name)) add('error', s.file, 1, `skill "${s.name}" has no evals/${s.name}-skill case and no exemption in ${CONFIG.evalsReadme}`);
+    }
+    for (const [n, ln] of exempt) {
+      if (!skills.has(n)) add('error', CONFIG.evalsReadme, ln, `exemption for unknown skill "${n}"`);
+      else if (covered(n)) add('error', CONFIG.evalsReadme, ln, `exemption for "${n}", which has an evals/${n}-skill case: remove the exemption`);
+    }
+  }
+
+  // ---- 13. Privacy of committed learning ----
+  for (const f of CONFIG.privacyFiles) {
+    if (!has(f)) continue;
+    read(f).split('\n').forEach((line, i) => {
+      if (line.includes(CONFIG.privacyMarker)) return;
+      const hit = privacyFinding(line);
+      if (hit) add('error', f, i + 1, `${hit} in committed learning: redact it (learning/README.md) or mark a documented example with ${CONFIG.privacyMarker}`);
+    });
+  }
+}
+
+// [label, regex]; a home-path match captures the user segment for the placeholder check.
+const PRIVACY_PATTERNS = [
+  ['email address', /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g],
+  ['home path', /(?:\b[A-Za-z]:[\\/]+Users|(?:^|[\s(`'"])\/(?:Users|home))[\\/]+([^\\/\s`'")]+)/gi],
+  ['token-like secret', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,})/g],
+  ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
+];
+const PLACEHOLDER_USERS = new Set(['user', 'username', 'you', 'me', 'example', 'public', 'default', 'runner']);
+
+/** The kind of private data in one line of committed learning, or null. Placeholders and example domains pass. */
+export function privacyFinding(line) {
+  for (const [what, re] of PRIVACY_PATTERNS) {
+    for (const m of String(line).matchAll(re)) {
+      if (what === 'home path' && (/^[<$%{]/.test(m[1]) || PLACEHOLDER_USERS.has(m[1].toLowerCase()))) continue;
+      if (what === 'email address' && /@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test|localhost)$/i.test(m[0])) continue;
+      return what;
+    }
+  }
+  return null;
 }
 
 /** Root startup: the four SessionStart parts with the largest personality, plus CLAUDE.md and AGENTS.md. The

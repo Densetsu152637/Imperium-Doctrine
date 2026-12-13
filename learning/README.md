@@ -22,4 +22,5 @@ This guide owns selection and maintenance of reusable failure lessons. Task-loca
 - Keep a small reproducible verification procedure. Promote a lesson into policy only when evidence supports broad applicability and policy editing is authorized.
 - Recheck entries when assumptions change. Mark stale corrections candidate or superseded and link replacements; disclose inaccessible evidence.
 - Use evidence locators, not raw logs. Sanitize under [secret handling](../skills/environment-configuration/SKILL.md#secret-handling) and omit unrelated personal data.
+- Redact before promoting a candidate into the catalog: user names, absolute home paths (write `<user>` or a repository-relative path), email addresses, tokens and other secrets; a candidate's `cwd` and `evidence` are the usual source. A documented example path that must stay literal carries `<!-- example-path -->` on its line. `node scripts/check-docs.mjs` fails on unredacted ones in `failure-catalog.md`.
 - Use stable IDs such as `FAIL-001` and keep index links current. Split large catalogs into topical files without changing stable IDs.

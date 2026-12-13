@@ -1,5 +1,5 @@
 // Repository rules of the docs checker: mapping, skill descriptions, Role cross-checks, agents, startup budgets and
-// rules reachability. Each rule has a passing and a failing fixture.
+// rules reachability, eval coverage and the privacy scan. Each rule has a passing and a failing fixture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -300,9 +300,10 @@ test('inputs: a plugin checkout needs the doc-map, the rules baseline and the Se
     'scripts/doc-map.json': '{"entries":[]}',
     'tests/rules-baseline.json': '{"rules":[]}',
     'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
+    'evals/README.md': '# Evals\n\n## Skill coverage exemptions\n',
   };
   assert.equal(run(inputs).code, 0, run(inputs).out);
-  for (const f of ['scripts/doc-map.json', 'tests/rules-baseline.json', 'scripts/hooks/session-start.mjs']) {
+  for (const f of ['scripts/doc-map.json', 'tests/rules-baseline.json', 'scripts/hooks/session-start.mjs', 'evals/README.md']) {
     const rest = { ...inputs };
     delete rest[f];
     const r = run(rest);
@@ -335,4 +336,59 @@ test('rules: --write-rules-baseline records the normative sentences of reachable
       'guides/v.md: Always test.',
     ]);
   });
+});
+
+// ---- eval coverage ----------------------------------------------------
+
+const evalsReadme = (rows) => `# Evals\n\n## Skill coverage exemptions\n\n| Skill | Reason |\n| --- | --- |\n${rows}\n\n## Later\n\n| \`b\` | outside the section |\n`;
+
+test('evals: every skill needs a trigger case or an exemption with a reason', () => {
+  const base = { 'skills/a/SKILL.md': skill('a', 'Use when a.'), 'skills/b/SKILL.md': skill('b', 'Use when b.'), 'evals/a-skill/prompt.md': 'x' };
+  const ok = run({ ...base, 'evals/README.md': evalsReadme('| `b` | needs a scaffold |') });
+  assert.equal(ok.code, 0, ok.out);
+  const missing = run({ ...base, 'evals/README.md': evalsReadme('') });
+  assert.match(missing.out, /skills\/b\/SKILL\.md:1: skill "b" has no evals\/b-skill case and no exemption/);
+  const noReason = run({ ...base, 'evals/README.md': evalsReadme('| `b` | |') });
+  assert.match(noReason.out, /evals\/README\.md:7: exemption for "b" has no reason/);
+});
+
+test('evals: an exemption for a covered or unknown skill fails, and the section must exist', () => {
+  const base = { 'skills/a/SKILL.md': skill('a', 'Use when a.'), 'evals/a-skill/prompt.md': 'x' };
+  assert.match(run({ ...base, 'evals/README.md': evalsReadme('| `a` | old |') }).out, /exemption for "a", which has an evals\/a-skill case/);
+  assert.match(run({ ...base, 'evals/README.md': evalsReadme('| `zz` | gone |') }).out, /exemption for unknown skill "zz"/);
+  assert.match(run({ ...base, 'evals/README.md': '# Evals\n' }).out, /"## Skill coverage exemptions" section missing/);
+});
+
+// ---- privacy of committed learning ------------------------------------
+
+test('privacy: the failure catalog holds no email, token, key or real home path', () => {
+  const cat = (line) => ({ 'learning/failure-catalog.md': `# Catalog\n\n${line}\n` });
+  for (const line of [
+    'Seen in C:\\Users\\alice\\repo\\build.log',
+    'Path C:/Users/alice/AppData/Local/Temp/x',
+    'Ran in /home/bob/src/app',
+    'Log at `/Users/carol/Library/Logs/x`',
+    'Reported by dev.person@company.io',
+    'Token ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+    'Key AKIAABCDEFGHIJKLMNOP leaked',
+    'Key sk-ant-api03-abcdefghijklmnopqrstuv',
+    '-----BEGIN OPENSSH PRIVATE KEY-----',
+  ]) {
+    const r = run(cat(line));
+    assert.equal(r.code, 1, line);
+    assert.match(r.out, /learning\/failure-catalog\.md:3: .* in committed learning/, line);
+  }
+  for (const line of [
+    'Seen in C:\\Users\\<user>\\repo',
+    'Path C:/Users/user/.claude/plugins/data',
+    'Ran in /home/$USER/src and %USERPROFILE%',
+    'Path C:/Users/%USERNAME%/x and /Users/<name>/x',
+    'Commit email test@example.invalid or a@example.com',
+    'Package @types/node and `skills/x/SKILL.md`',
+    'Literal C:/Users/alice/x <!-- example-path -->',
+    'A relative repo/home/alice path is fine',
+  ]) {
+    const r = run(cat(line));
+    assert.equal(r.code, 0, `${line}\n${r.out}`);
+  }
 });
