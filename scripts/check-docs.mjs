@@ -66,7 +66,6 @@ export const CONFIG = {
     'recovery': '6a5f5fcfd948cb05',
     'research': 'b3ac648f60a40c31',
     'review-gates': '23b4b9e70936e1a4',
-    'security-assessment': 'bb3fc4ed65558c21',
     'worktrees': '682155af7f1f1914',
   },
 
