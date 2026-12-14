@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "3fa1dc6",
+  "source": "922b285",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1224,11 +1224,23 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Exempt kinds, the only exceptions to the file and function limits: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header."
+      "text": "Exempt kinds, the only exceptions to the file and function limits for non-test code: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "Test files and inline test modules (Rust #[cfg(test)] mod tests, Python doctests, and similar) do not count toward the limits; when a count with inline tests is near a limit, judge it with them excluded."
     },
     {
       "file": "skills/coding/maintainability.md",
       "text": "Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count (function structure)."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "A large match or switch dispatch is a design smell in its own right, not only a length issue."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time."
     },
     {
       "file": "skills/coding/maintainability.md",
@@ -1240,7 +1252,7 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "At module boundaries depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; inside a module, concrete types are fine (interfaces at real boundaries)."
+      "text": "At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine (interfaces at real boundaries)."
     },
     {
       "file": "skills/coding/maintainability.md",

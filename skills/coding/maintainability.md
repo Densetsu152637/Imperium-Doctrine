@@ -15,11 +15,42 @@ Counts are physical lines of non-test source, including comments and blank lines
 | Nesting depth inside a function | 3 levels | 4 levels |
 | Cyclomatic complexity of a function | 10 | 15 |
 | Parameters of a function | 4 | 6 |
+| Arms of one `match` or `switch` dispatch | none | about 10 ([large dispatch](#large-dispatch)) |
 
 - Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (`complexity` in ESLint, `C901` in Ruff, `gocyclo` and `gocognit` in golangci-lint, `clippy::cognitive_complexity` in Rust).
-- Exempt kinds, the only exceptions to the file and function limits: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
-- Test files have no file-size limit, but each test still follows the function limits apart from inline fixture data.
+- Exempt kinds, the only exceptions to the file and function limits for non-test code: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
+- Test files and inline test modules (Rust `#[cfg(test)] mod tests`, Python doctests, and similar) do not count toward the limits; when a count with inline tests is near a limit, judge it with them excluded. Each test still follows the function limits apart from inline fixture data.
 - Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count ([function structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#function-structure)).
+
+### Large dispatch
+
+A large `match` or `switch` dispatch is a design smell in its own right, not only a length issue. It is a review trigger, even inside a function under 100 lines, when any of these holds:
+
+- it has about 10 or more arms;
+- its arms hold logic rather than a one-line delegation or a value;
+- the same match on a type or kind is repeated in several places.
+
+Preferred fix: inject the handler itself, not a registry the consumer looks up.
+
+1. Each case becomes its own handler implementing one interface, trait or protocol.
+2. A factory resolves the key to a handler once, at the composition root or wiring time where the kind is known (configuration load, session or connection setup, construction). A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time.
+3. The consumer receives the resolved handler by injection (constructor, parameter or field) and calls it, with no map lookup or match in the consumer or the hot path.
+
+A per-call lookup is a review finding unless the key truly varies per call, such as the message type in a router; even then the router looks up once at the edge and hands the resolved handler onward.
+
+Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)):
+
+- **Rust** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)): inject `Box<dyn Trait>` or a generic `T: Trait`; prefer generics for static dispatch on hot paths.
+- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md)): pass the handler object or function.
+- **Python** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md)): inject the `Protocol` instance.
+- **Go** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md)): inject the interface value.
+
+Legitimate exceptions:
+
+- An exhaustive match on a closed sum type where each arm is a one-line delegation or a pure value mapping (such as a Rust enum, where exhaustiveness checking is the point).
+- A parser, lexer or state machine, with a written justification.
+
+When the set of cases is closed and compile-time checking matters, prefer an exhaustive enum over a stringly-keyed registry.
 
 ## Splitting files and modules
 
@@ -41,7 +72,7 @@ A split keeps the public API stable: callers import the same names from the same
 
 ## Decoupling and interfaces
 
-- At module boundaries depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; inside a module, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
+- At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
 - Pass dependencies in (constructor, function argument or context) instead of reading globals, singletons or environment variables deep in the code; read configuration once at startup and pass it down.
 - No cyclic dependencies between modules or packages. Go and Rust crates reject them at build time; within a crate or package, check with `madge --circular` or ESLint `import/no-cycle` (TypeScript and JavaScript), `import-linter` or `pydeps` (Python), or the project's equivalent. Break a cycle by moving the shared piece into a lower module or by inverting the dependency through an interface.
 - Keep a small, documented public surface and private internals; a caller that reaches into another module's internals is a coupling defect.
@@ -88,6 +119,7 @@ A split keeps the public API stable: callers import the same names from the same
   - a change that pushes a file past 800 lines;
   - a change that touches a file already over 800 lines and leaves it over 800, unless it is an exempt kind with its written justification;
   - a new function over the function review trigger (100 lines), or a touched function left over it, unless it is an exempt kind;
+  - a new or touched `match` or `switch` that crosses a [large dispatch](#large-dispatch) threshold, whatever the function's length, unless it is a legitimate exception there;
   - a new cyclic dependency;
   - a new god object or module (several unrelated responsibilities);
   - an interface that leaks implementation types or forces callers to depend on concrete internals.
@@ -106,12 +138,15 @@ git ls-files | grep -Ev "$skip" | while IFS= read -r f; do
 done | sort -rn
 ```
 
-List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
+List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above; set `BASE` to the pull request's base branch, such as the parent feature branch of a stacked branch; a renamed file shows an old count of 0); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
 
 ```sh
-base=$(git merge-base origin/main HEAD)
-git diff --name-only --diff-filter=AM "$base" | grep -Ev "$skip" | while IFS= read -r f; do
-  new=$(wc -l < "$f"); old=$(git show "$base:$f" 2>/dev/null | wc -l)
-  [ "$new" -gt 400 ] && echo "$old -> $new $f"
-done
+if ! base=$(git merge-base "${BASE:-origin/main}" HEAD); then
+  echo "no merge base with ${BASE:-origin/main}; set BASE to the pull request's base branch" >&2
+else
+  git diff --name-only --diff-filter=AMR "$base" | grep -Ev "$skip" | while IFS= read -r f; do
+    new=$(wc -l < "$f"); old=$(git show "$base:$f" 2>/dev/null | wc -l)
+    [ "$new" -gt 400 ] && echo "$old -> $new $f"
+  done
+fi
 ```
