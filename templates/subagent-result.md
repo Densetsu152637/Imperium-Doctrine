@@ -10,7 +10,7 @@ Lifecycle values: `in progress | ready for review | accepted | blocked | cancell
 
 A result is the fenced `json` block, last in the report, after at most 150 words of prose (link deliverables, do not copy them). The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters. Longer evidence goes in a file named by `details`, which root opens only on need.
 
-The prose states the changes and tested revision; for an owned worktree, the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
+The prose states the changes, the tested revision and, if work stopped early, where writes stopped; for an owned worktree, the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
 
 Fields (required unless optional; see the [example](#example)):
 

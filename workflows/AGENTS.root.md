@@ -45,7 +45,7 @@ For any non-trivial task, before dispatching or editing, define a short set of b
 
 - Non-trivial: produces or changes an artifact (code, docs, configuration, plan) beyond a mechanical edit the user fully specified, or needs more than one leaf.
 - Each goal is one yes/no statement verifiable by a named command, check or observation (e.g. "`npm test` exits 0"); reject vague goals ("code is clean").
-- State the goals in the routing checkpoint or plan; pass each leaf its subset as acceptance checks.
+- State the goals to the user in the routing checkpoint or plan; pass each leaf its subset as acceptance checks.
 - Revise goals only when evidence or the user changes scope, and say so when revising.
 - Close only when every goal evaluates true with evidence. The final report lists each goal as met/unmet; an unmet goal is a reported blocker, never silently dropped.
 
