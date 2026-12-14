@@ -208,16 +208,16 @@ test('agents: body must say Role: leaf. and name no root-only skill', () => {
 
 test('budgets: leaf startup text', () => {
   const fill = (n) => `# T\n\n${'x'.repeat(n)}\n`;
-  const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(9000), 'AGENTS.md': fill(9000) };
+  const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(8000), 'AGENTS.md': fill(8000) };
   assert.equal(run(files).code, 0);
-  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(600)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 18700\)/);
+  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(600)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 16500\)/);
 });
 
 test('budgets: root startup text uses the largest personality', () => {
-  // A stand-in loader: each part is 5,000 characters, the persona part sized by the selected personality file.
+  // A stand-in loader: each part is 4,500 characters, the persona part sized by the selected personality file.
   const hook = `import fs from 'node:fs';
 export function handle(input, env, opts) {
-  let n = 5000;
+  let n = 4500;
   if (opts.part === 'persona' && env.CLAUDE_PLUGIN_OPTION_PERSONALITY) n = fs.readFileSync(env.CLAUDE_PLUGIN_ROOT + '/personalities/' + env.CLAUDE_PLUGIN_OPTION_PERSONALITY, 'utf8').length;
   return { hookSpecificOutput: { additionalContext: 'x'.repeat(n) } };
 }
@@ -225,9 +225,9 @@ export function handle(input, env, opts) {
   const files = { 'scripts/hooks/session-start.mjs': hook, 'personalities/small.md': 'x'.repeat(100) };
   assert.equal(run(files).code, 0, run(files).out);
   const big = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000) });
-  assert.equal(big.code, 0, `three parts of 5,000 and a 9,000 persona: 24,000 is within 25,000\n${big.out}`);
+  assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,600\n${big.out}`);
   const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(1500)}\n` });
-  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 25000\)/);
+  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 23600\)/);
 });
 
 test('budgets: skill and agent description totals', () => {

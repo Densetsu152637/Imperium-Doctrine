@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "5856dcf",
+  "source": "27b61c4",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -2673,6 +2673,10 @@
     {
       "file": "templates/subagent-result.md",
       "text": "A leaf returns only ready for review or blocked; root alone records accepted."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "A result is the fenced json block, last in the report, after at most 150 words of prose (link deliverables, do not copy them)."
     },
     {
       "file": "templates/subagent-result.md",
