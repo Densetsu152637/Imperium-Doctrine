@@ -39,3 +39,17 @@ Every guide has the same six sections, kept short and checkable:
 | Objective-C | [objective-c.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/objective-c.md) |
 | Dart, Flutter | [dart.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/dart.md) |
 | SQL (all dialects) | [sql.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/sql.md) |
+| Ruby, Rails | [ruby.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/ruby.md) |
+| PHP | [php.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/php.md) |
+| Perl | [perl.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/perl.md) |
+| Lua, LuaJIT | [lua.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/lua.md) |
+| R | [r.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/r.md) |
+| Julia | [julia.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/julia.md) |
+| MATLAB, Octave | [matlab-octave.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/matlab-octave.md) |
+| Scala | [scala.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/scala.md) |
+| Haskell | [haskell.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/haskell.md) |
+| OCaml, ReasonML | [ocaml.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/ocaml.md) |
+| F# | [fsharp.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/fsharp.md) |
+| Elixir, Erlang, Gleam | [beam.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/beam.md) |
+| Clojure, ClojureScript | [clojure.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/clojure.md) |
+| Common Lisp, Scheme, Racket | [lisp-family.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/lisp-family.md) |
