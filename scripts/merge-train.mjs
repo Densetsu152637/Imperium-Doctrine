@@ -12,7 +12,7 @@ const HELP = `usage: node scripts/merge-train.mjs --repo <owner/name> --base <br
        node scripts/merge-train.mjs --repo <owner/name> --base <branch> --checkout <path> <n> <n> ...
 
 Merges the listed PRs, in order, through a train branch and prints a JSON summary on stdout (progress goes to
-stderr). Exit status: 0 nothing failed, 1 a culprit, a stopped run or an error after merging began, 2 usage or
+stderr). Exit status: 0 nothing failed, 1 a culprit, a stopped run or any error after preflight, 2 usage or
 preflight error.
 
   --repo <owner/name>   repository on GitHub (required)
@@ -102,6 +102,9 @@ export function halves(list) {
 export const INFRA = ['cancelled', 'action_required', 'stale', 'timed_out', 'startup_failure'];
 export function classify(runs, required = [], wfRuns = []) {
   if (!runs.length && !wfRuns.length) return { state: 'none', failed: [] };
+  // A completed failure is red at once, even while other runs are still going.
+  const early = runs.filter((r) => r.status === 'completed' && r.conclusion === 'failure').map((r) => r.name);
+  if (early.length) return { state: 'red', failed: [...new Set(early)] };
   if ([...runs, ...wfRuns].some((r) => r.status !== 'completed')) return { state: 'pending', failed: [] };
   const missing = required.filter((n) => !runs.some((r) => r.name === n));
   if (missing.length) return { state: 'pending', failed: [], reason: `required check not reported: ${missing.join(', ')}` };
@@ -191,22 +194,26 @@ export function makeMerger(d) {
 }
 
 const log = (...a) => console.error('[merge-train]', ...a);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function sh(cmd, args, opts = {}) {
+function realSh(cmd, args, opts = {}) {
   return execFileSync(cmd, args, {
     cwd: opts.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
   }).trim();
 }
-function tryRun(cmd, args, opts) {
+function realTryRun(cmd, args, opts) {
   try {
-    return { ok: true, out: sh(cmd, args, opts) };
+    return { ok: true, out: realSh(cmd, args, opts) };
   } catch (e) {
     return { ok: false, out: String(e.stderr || e.stdout || e.message).trim() };
   }
 }
 
-export async function run(o) {
+// `deps` ({ sh, tryRun, sleep }) defaults to the real ones; tests inject stubs.
+export async function run(o, deps = {}) {
+  const sh = deps.sh || realSh;
+  const tryRun = deps.tryRun || realTryRun;
+  const sleep = deps.sleep || realSleep;
   const git = (...a) => sh('git', a, { cwd: o.checkout });
   const gitTry = (...a) => tryRun('git', a, { cwd: o.checkout });
   const gh = (...a) => sh('gh', a);
@@ -226,19 +233,11 @@ export async function run(o) {
   }
   git('fetch', '--quiet', o.remote, o.base);
 
-  // Admit PRs.
-  const admitted = [];
-  for (const n of o.prs) {
-    const info = JSON.parse(gh('pr', 'view', String(n), '--repo', o.repo, '--json', 'number,state,isDraft,baseRefName,headRefOid,isCrossRepository,author'));
-    const why = info.state !== 'OPEN' ? `state ${info.state}` : info.isDraft ? 'draft' : info.baseRefName !== o.base ? `targets ${info.baseRefName}` : provenance(info, o);
-    if (why) summary.dropped.push({ pr: n, reason: why });
-    else admitted.push(n);
-  }
-
   const startRef = git('rev-parse', 'HEAD');
   const startBranch = gitTry('symbolic-ref', '--short', '-q', 'HEAD').out;
   const created = new Set(); // train branches this run made; only these are ever cleaned up
   let seq = 0;
+  const admitted = [];
 
   const deleteTrain = (name) => {
     if (!name.startsWith('train/') || !created.has(name)) throw new Error(`refusing to delete ${name}: not a train branch made by this run`);
@@ -380,14 +379,18 @@ export async function run(o) {
   };
   process.on('SIGINT', onSignal);
   process.on('SIGTERM', onSignal);
+  // Preflight has passed: from here an error is recorded in the summary (exit 1), never thrown (exit 2).
   try {
+    // Admit PRs.
+    for (const n of o.prs) {
+      const info = JSON.parse(gh('pr', 'view', String(n), '--repo', o.repo, '--json', 'number,state,isDraft,baseRefName,headRefOid,isCrossRepository,author'));
+      const why = info.state !== 'OPEN' ? `state ${info.state}` : info.isDraft ? 'draft' : info.baseRefName !== o.base ? `targets ${info.baseRefName}` : provenance(info, o);
+      if (why) summary.dropped.push({ pr: n, reason: why });
+      else admitted.push(n);
+    }
     await processList(admitted);
   } catch (e) {
     summary.error = e.message;
-    if (!summary.merged.length) {
-      try { cleanup(); } catch { /* best effort */ }
-      throw e;
-    }
   } finally {
     try { cleanup(); } catch { /* best effort */ }
     process.off('SIGINT', onSignal);
@@ -411,7 +414,7 @@ async function main() {
   }
   let summary;
   try {
-    summary = await run(o);
+    summary = await run(o); // throws only for preflight errors
   } catch (e) {
     console.error(`error: ${e.message}`);
     process.exit(2);

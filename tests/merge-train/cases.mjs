@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classify, halves, makeMerger, parseArgs, provenance } from '../../scripts/merge-train.mjs';
+import { classify, halves, makeMerger, parseArgs, provenance, run } from '../../scripts/merge-train.mjs';
 
 const args = (...a) => parseArgs(['--repo', 'o/n', '--base', 'main', '--checkout', '.', ...a]);
 const cr = (name, conclusion, status = 'completed') => ({ name, status, conclusion });
@@ -140,4 +140,99 @@ test('merger rechecks the base before a 405 retry', async () => {
   assert.equal(await h.mergeAll(train([1])), false);
   assert.deepEqual(h.summary.merged, []);
   assert.equal(h.summary.stopped.status, 'base moved');
+});
+
+test('classify: a completed failure is red without waiting for pending runs', () => {
+  assert.deepEqual(classify([cr('a', 'failure'), cr('b', null, 'in_progress')]), { state: 'red', failed: ['a'] });
+  assert.deepEqual(classify([cr('a', 'failure'), cr('b', 'cancelled')]), { state: 'red', failed: ['a'] });
+});
+
+// Whole-run stub. `red` lists PRs that make a train red; `stop` makes every train report a cancelled check.
+function runHarness({ red = [], stop = false, failView = false, prs = [1, 2, 3] } = {}) {
+  const st = { base: 'B0', branch: null, fetched: null, contents: {}, shaPrs: {}, parents: {}, branches: new Set(), remote: new Set(), log: [] };
+  const info = (n) => JSON.stringify({ number: n, state: 'OPEN', isDraft: false, baseRefName: 'main', headRefOid: `H${n}`, isCrossRepository: false, author: { login: 'o' } });
+  const handle = (cmd, a) => {
+    st.log.push([cmd, ...a].join(' '));
+    if (cmd === 'git') {
+      const [c] = a;
+      if (c === 'rev-parse') {
+        if (a[1] === '--is-inside-work-tree') return 'true';
+        if (a[1] === 'FETCH_HEAD') return st.fetched;
+        if (a[1] === 'origin/main') return st.base;
+        if (a[1] === 'HEAD') {
+          if (!st.branch) return 'S0';
+          const sha = `T-${st.branch}-${(st.contents[st.branch] || []).join('')}`;
+          st.shaPrs[sha] = [...(st.contents[st.branch] || [])];
+          return sha;
+        }
+      }
+      if (c === 'status' || c === 'fetch') { if (c === 'fetch' && a[3]?.startsWith('refs/pull/')) st.fetched = `H${a[3].split('/')[2]}`; return ''; }
+      if (c === 'remote') return 'https://github.com/o/n.git';
+      if (c === 'symbolic-ref') return 'work';
+      if (c === 'switch') {
+        if (a[1] === '-C') { st.branch = a[2]; st.contents[a[2]] = []; st.branches.add(a[2]); } else st.branch = null;
+        return '';
+      }
+      if (c === 'merge') { st.contents[st.branch].push(Number(st.fetched.slice(1))); return ''; }
+      if (c === 'branch') { st.branches.delete(a[2]); return ''; }
+      if (c === 'push') {
+        if (a[2] === '--delete') st.remote.delete(a[3].replace('refs/heads/', ''));
+        else st.remote.add(a[2].split(':')[1].replace('refs/heads/', ''));
+        return '';
+      }
+      if (c === 'ls-remote') return `${st.base}\trefs/heads/main`;
+    }
+    if (cmd === 'gh') {
+      if (a[0] === 'pr' && a[1] === 'view') {
+        if (a.includes('mergeCommit')) return JSON.stringify({ mergeCommit: { oid: `M${a[2]}` } });
+        if (failView && a.includes('state,isDraft,headRefOid')) throw new Error('gh pr view exploded');
+        return info(Number(a[2]));
+      }
+      if (a[0] === 'pr' && a[1] === 'merge') { st.parents[`M${a[2]}`] = st.base; st.base = `M${a[2]}`; return ''; }
+      if (a[0] === 'api' && a[1].includes('/check-runs')) {
+        const prsIn = st.shaPrs[a[1].split('/commits/')[1].split('/')[0]] || [];
+        const bad = stop ? 'cancelled' : prsIn.some((p) => red.includes(p)) ? 'failure' : 'success';
+        return JSON.stringify({ name: 'ci', status: 'completed', conclusion: bad });
+      }
+      if (a[0] === 'api' && a[1].includes('/actions/runs')) return '';
+      if (a[0] === 'api') return st.parents[a[1].split('/').pop()];
+    }
+    throw new Error(`unexpected ${cmd} ${a.join(' ')}`);
+  };
+  const sh = (cmd, a) => handle(cmd, a);
+  const tryRun = (cmd, a) => {
+    try { return { ok: true, out: handle(cmd, a) }; } catch (e) { return { ok: false, out: e.message }; }
+  };
+  const o = parseArgs(['--repo', 'o/n', '--base', 'main', '--checkout', '.', ...prs.map(String)]);
+  return { st, go: () => run(o, { sh, tryRun, sleep: async () => {} }) };
+}
+
+test('run: a red train bisects, merges the green half, names the culprit and leaves no train branches', async () => {
+  const h = runHarness({ red: [3] });
+  const s = await h.go();
+  assert.deepEqual(s.merged, [1, 2]);
+  assert.deepEqual(s.culprits.map((c) => c.pr), [3]);
+  assert.deepEqual(s.notRun, []);
+  assert.equal(s.error, null);
+  assert.equal(h.st.branches.size, 0);
+  assert.equal(h.st.remote.size, 0);
+  assert.ok(h.st.log.some((l) => l.startsWith('git push origin --delete refs/heads/train/')));
+});
+
+test('run: a stopped train reports every PR as notRun and cleans up', async () => {
+  const h = runHarness({ stop: true });
+  const s = await h.go();
+  assert.equal(s.stopped.status, 'infrastructure');
+  assert.deepEqual(s.merged, []);
+  assert.deepEqual(s.notRun, [1, 2, 3]);
+  assert.equal(h.st.branches.size, 0);
+  assert.equal(h.st.remote.size, 0);
+});
+
+test('run: an error after preflight lands in summary.error, with cleanup, instead of throwing', async () => {
+  const h = runHarness({ red: [3], failView: true });
+  const s = await h.go();
+  assert.match(s.error, /gh pr view exploded/);
+  assert.equal(h.st.branches.size, 0);
+  assert.equal(h.st.remote.size, 0);
 });
