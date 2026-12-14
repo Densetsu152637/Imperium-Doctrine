@@ -26,3 +26,16 @@ Every guide has the same six sections, kept short and checkable:
 
 | Language | Guide |
 | -------- | ----- |
+| Python | [python.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md) |
+| TypeScript, JavaScript | [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md) |
+| Rust | [rust.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md) |
+| Go | [go.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md) |
+| C | [c.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/c.md) |
+| C++ | [cpp.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/cpp.md) |
+| C# | [csharp.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/csharp.md) |
+| Java | [java.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/java.md) |
+| Kotlin | [kotlin.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/kotlin.md) |
+| Swift | [swift.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/swift.md) |
+| Objective-C | [objective-c.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/objective-c.md) |
+| Dart, Flutter | [dart.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/dart.md) |
+| SQL (all dialects) | [sql.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/sql.md) |

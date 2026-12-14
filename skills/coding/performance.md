@@ -81,6 +81,7 @@ Each item reads "prefer X over Y because Z".
 - Write sargable predicates (no function on the indexed column); avoid `SELECT *`; batch inserts and updates.
 - Keep transactions short; choose the weakest isolation that is correct; avoid long-held locks and lock escalation.
 - Denormalise or add materialised views only for measured read paths, with a refresh plan.
+- See the [SQL guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/sql.md) for dialect notes.
 
 ### Concurrency and async servers
 
