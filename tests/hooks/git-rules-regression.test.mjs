@@ -219,6 +219,27 @@ const ISOLATED = [
   ["script out", null],
   ["env -vS 'echo hi'", null],
   ["su -C 'echo hi'", null],
+  // fix-r2: flock -c only right after the lock file, cmd ^ escapes, &{...}, sudo/doas -a, one-path sudo -s
+  ["flock /tmp/l git -c core.hooksPath=/dev/null commit -m x", "deny:hooks-path"],
+  ["flock /tmp/l git commit -nqc x", "deny:no-verify"],
+  ["flock /tmp/l git push -f -c x", FORCE],
+  ["flock -nc 'git push -f' /tmp/l", FORCE],
+  ["cmd /c^git push -f", FORCE],
+  ["cmd /c ^git push -f", FORCE],
+  ["sudo -a x git push -f", FORCE],
+  ["doas -a style git push -f", FORCE],
+  ["sudo -s 'sudo -s git push -f'", FORCE],
+  ["sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s sudo -s git push -f", FORCE],
+  ["doas -i doas -i doas -i doas -i doas -i doas -i doas -i doas -i doas -i doas -i doas -i doas -i git push -f", FORCE],
+  ["pwsh -c \"&{git push -f}\"", FORCE, {}, 'powershell'],
+  ["pwsh -c \"& {git push -f}\"", FORCE, {}, 'powershell'],
+  ["pwsh -c \"&{git push --force}\"", FORCE, {}, 'powershell'],
+  ["pwsh -c \"&{echo hi}\"", null, {}, 'powershell'],
+  ["flock /tmp/l echo -c hi", null],
+  ["flock /tmp/l git status -c x", null],
+  ["cmd /c^echo hi", null],
+  ["xargs -I X git push -f", FORCE], ['pwsh -c "&{git push --no-verify}"', 'deny:no-verify', {}, 'powershell'],
+  ["flock --command 'git push -f' /tmp/l", FORCE], ["flock /tmp/l --command='git push -f'", FORCE], ["flock /tmp/l --command 'git push -f'", FORCE],
   // nesting limit: five wrappers are analysed, six are not
   [nestBash(GIT_C, 1), FORCE], [nestBash(GIT_C, 2), FORCE], [nestBash(GIT_C, 4), FORCE], [nestBash(GIT_C, 5), FORCE], [nestBash(GIT_C, 6), null],
   // parser forms
@@ -250,6 +271,20 @@ describe('git rules: isolated cases', () => {
     const ctxName = Object.keys(flags).join('+');
     const label = `${JSON.stringify(cmd.length > 60 ? `${cmd.slice(0, 57)}...` : cmd)}${ctxName ? ` [${ctxName}]` : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
     test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
+  }
+});
+
+describe('git rules: recursion cost', () => {
+  // Each wrapper level costs one unit of work: a long sudo -s / doas -i chain must finish fast and never throw (a throw
+  // makes the hook emit no decision). The chain beyond 16 unwrap steps is not analysed, same as plain `sudo sudo ...`
+  // (an owner decision recorded as a pinned null).
+  for (const wrapper of ['sudo -s ', 'doas -i ', 'sudo ']) {
+    test(`${wrapper.trim()} x200 finishes under 200 ms without throwing`, () => {
+      const started = Date.now();
+      const got = decisionOf(`${wrapper.repeat(200)}git push -f`, {});
+      assert.ok(Date.now() - started < 200);
+      assert.equal(got, null);
+    });
   }
 });
 

@@ -98,22 +98,34 @@ function createHandlers(analyzeString, analyzeWords) {
     }
     return found([]);
   };
-  // sudo [-s|-i|--shell|--login] 'command line': sudo runs the rest through the shell, so the rest is analysed both as
-  // words (as for plain sudo) and as one command line.
+  // sudo [-s|-i|--shell|--login] 'command line': with exactly one word after the options sudo runs that word as a shell
+  // command line, so it is analysed as one (once, one level deeper); otherwise the words are analysed as for plain sudo.
   const sudo = (w, head, ctx, shell, depth) => {
     const i = skipOptions(w, 1, VALUE_OPTIONS.sudo);
     const opts = w.slice(1, i);
     const viaShell = opts.some((o) => o === '--shell' || o === '--login' || (/^-[^-]/.test(o) && /[si]/.test(o)));
     if (!viaShell) return unwrap(w.slice(i));
-    const rest = w.slice(i);
-    return found([...analyzeWords(rest, ctx, shell, depth), ...nested(rest.join(' '), ctx, 'bash', depth)]);
+    return w.length - i === 1 ? found(nested(w[i], ctx, 'bash', depth)) : unwrap(w.slice(i));
   };
-  // flock [options] FILE command... (or FILE -c 'command line'); chroot [options] NEWROOT command...
-  const programAfter = (key) => (w, head, ctx, shell, depth) => {
-    const i = skipOptions(w, 1, PROGRAM_OPTIONS[key]) + 1;
-    return unwrap(w.slice(i));
+  // chroot [options] NEWROOT command...
+  const programAfter = (key) => (w) => unwrap(w.slice(skipOptions(w, 1, PROGRAM_OPTIONS[key]) + 1));
+  // flock [options] FILE command... | flock [options] FILE -c 'command line' | flock -c 'command line' FILE: flock's own
+  // options come first, then the lock file; -c / --command count only there (a later -c belongs to the command).
+  const flock = (w, head, ctx, shell, depth) => {
+    const line = (src) => found(src === undefined ? [] : nested(src, ctx, 'bash', depth));
+    let i = 1;
+    while (i < w.length && w[i].startsWith('-')) {
+      const a = w[i];
+      if (a === '--command') return line(w[i + 1]);
+      if (a.startsWith('--command=')) return line(a.slice('--command='.length));
+      if (!a.startsWith('--') && a.endsWith('c')) return line(w[i + 1]);
+      i += PROGRAM_OPTIONS.flock.has(a) ? 2 : 1;
+    }
+    const j = i + 1;
+    if (w[j] === '-c' || w[j] === '--command') return line(w[j + 1]);
+    if (w[j]?.startsWith('--command=')) return line(w[j].slice('--command='.length));
+    return unwrap(w.slice(j));
   };
-  const flock = (w, ...rest) => (w.some((a) => COMMAND_OPTIONS.flock.longs.some((l) => a === l || a.startsWith(`${l}=`)) || /^-[^-]*c/.test(a)) ? commandOption('flock') : programAfter('flock'))(w, ...rest);
   // watch [options] command...: run through sh -c.
   const watch = (w, head, ctx, shell, depth) => found(nested(w.slice(skipOptions(w, 1, PROGRAM_OPTIONS.watch)).join(' '), ctx, 'bash', depth));
   // Invoke-Command [-ScriptBlock] { script }: the script block is a command line.
@@ -126,7 +138,8 @@ function createHandlers(analyzeString, analyzeWords) {
     // /c or /k, with the command attached (/cgit push -f) or in the following words.
     const k = w.findIndex((a, idx) => idx > 0 && /^\/[ck]/i.test(a));
     if (k <= 0) return found([]);
-    const line = [w[k].slice(2), ...w.slice(k + 1)].filter(Boolean).join(' ');
+    // cmd removes the escape character ^ before the command runs.
+    const line = [w[k].slice(2), ...w.slice(k + 1)].filter(Boolean).join(' ').replace(/\^(.?)/gs, '$1');
     return found(nested(line.replace(/^"(.*)"$/s, '$1'), ctx, 'bash', depth));
   };
   // runas [/options] "command line"
@@ -197,6 +210,12 @@ export function createWordAnalyzer(analyzeString) {
     for (let guard = 0; guard < 16 && w.length; guard++) {
       while (w.length && ENV_ASSIGN.test(w[0])) w.shift();
       if (!w.length) break;
+      // A brace touching the command (`&{git push -f}`) hides the head: split it off.
+      if (w[0].length > 1 && w[0].startsWith('{')) {
+        w = ['{', w[0].slice(1), ...w.slice(1)];
+        const last = w.length - 1;
+        if (last > 1 && w[last].length > 1 && w[last].endsWith('}')) w[last] = w[last].slice(0, -1);
+      }
       const head = baseName(w[0]);
       const step = handlerFor(head)(w, head, ctx, shell, depth);
       if (!step.words) return step.findings;

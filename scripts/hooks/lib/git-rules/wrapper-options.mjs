@@ -14,7 +14,7 @@ export const VALUE_OPTIONS = {
   timeout: new Set(['-k', '-s', '--kill-after', '--signal']),
   stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
   // sudo and doas share one table; the short letters are a superset of both (doas -u and -C are in it).
-  sudo: new Set(['-C', '-D', '-g', '-h', '-p', '-R', '-r', '-T', '-t', '-U', '-u', '-c', '-d', '--close-from', '--chdir', '--group', '--host', '--prompt', '--chroot', '--role', '--command-timeout', '--type', '--other-user', '--user']),
+  sudo: new Set(['-a', '-C', '-D', '-g', '-h', '-p', '-R', '-r', '-T', '-t', '-U', '-u', '-c', '-d', '--close-from', '--chdir', '--group', '--host', '--prompt', '--chroot', '--role', '--command-timeout', '--type', '--other-user', '--user']),
   time: new Set(['-f', '-o', '--format', '--output']),
   exec: new Set(['-a']),
   env: new Set(['-u', '-c', '-s', '-C', '-a', '--unset', '--chdir', '--argv0']),
@@ -30,7 +30,6 @@ export const CASE_FOLDED = new Set(['wsl']);
 export const COMMAND_OPTIONS = {
   su: { shorts: 'cC', longs: ['--command', '--session-command'] },
   script: { shorts: 'c', longs: ['--command'] },
-  flock: { shorts: 'c', longs: ['--command'] },
 };
 
 /** Value options of wrappers that run a program after their own arguments. */
