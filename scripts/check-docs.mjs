@@ -102,7 +102,7 @@ export const CONFIG = {
   evalsReadme: 'evals/README.md',
   evalsExemptHeading: 'Skill coverage exemptions',
   // Privacy scan of committed learning.
-  privacyFiles: ['learning/failure-catalog.md'],
+  privacyFiles: ['learning/failure-catalog.md', 'learning/failure-catalog-ci.md'],
   privacyMarker: '<!-- example-path -->',
 };
 
