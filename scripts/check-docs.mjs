@@ -33,6 +33,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CONFIG } from './check-docs/config.mjs';
+import { checkManifests, checkMarkdownFile } from './check-docs/file-rules.mjs';
 import { listFiles, makeScope, toPosix } from './check-docs/files.mjs';
 import {
   LINK_RE, PLUGIN_ROOT_PREFIX, body, collectAnchors, descriptionHash, linkRel, normalizeRule, normativeSentences,
@@ -57,115 +58,41 @@ function parseTarget(t) {
 }
 
 // ---- Main -------------------------------------------------------------
+/** Read-through caches and file sets shared by the checks of one run. */
+function makeContext(root, files, add) {
+  const dirSet = new Set();
+  for (const f of files) { let d = dirname(f); while (d !== '.' && !dirSet.has(d)) { dirSet.add(d); d = dirname(d); } }
+  const textCache = new Map();
+  const anchorCache = new Map();
+  const read = (f) => {
+    if (!textCache.has(f)) textCache.set(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n'));
+    return textCache.get(f);
+  };
+  const anchorsOf = (f) => {
+    if (!anchorCache.has(f)) anchorCache.set(f, collectAnchors(read(f)));
+    return anchorCache.get(f);
+  };
+  return { root, files, fileSet: new Set(files), dirSet, add, read, anchorsOf };
+}
+
+/**
+ * Run the docs checks on a checkout.
+ * @param {{ root: string, paths?: string[], release?: boolean }} options root: checkout directory; paths: limit the
+ *   per-file rules to these files, directories or globs (repository rules are then skipped); release: also fail on
+ *   `planned` doc-map entries.
+ * @returns {Promise<{ level: 'error' | 'warning', file: string, line: number, msg: string }[]>} findings in report order
+ */
 export async function check({ root, paths = [], release = false }) {
   const problems = [];
   const add = (level, file, line, msg) => problems.push({ level, file, line, msg });
   const inScope = makeScope(paths, root);
   const files = listFiles(root).map(toPosix);
+  const ctx = makeContext(root, files, add);
   const excluded = (f) => CONFIG.excludeDirs.some((d) => f === d || f.startsWith(`${d}/`));
-  const mdFiles = files.filter((f) => f.endsWith('.md') && !excluded(f));
-  const fileSet = new Set(files);
-  const dirSet = new Set();
-  for (const f of files) { let d = dirname(f); while (d !== '.' && !dirSet.has(d)) { dirSet.add(d); d = dirname(d); } }
-  const anchorCache = new Map();
-  const textCache = new Map();
-  const read = (f) => { if (!textCache.has(f)) textCache.set(f, readFileSync(join(root, f), 'utf8').replace(/\r\n/g, '\n')); return textCache.get(f); };
-  const anchorsOf = (f) => { if (!anchorCache.has(f)) anchorCache.set(f, collectAnchors(read(f))); return anchorCache.get(f); };
-
-  for (const f of mdFiles) {
-    if (!inScope(f)) continue;
-    const text = read(f);
-    const bytes = statSync(join(root, f)).size;
-    const isSkill = /^skills\/[^/]+\/SKILL\.md$/.test(f);
-    const lineCount = text.endsWith('\n') ? text.split('\n').length - 1 : text.split('\n').length;
-
-    // 3. budgets
-    if (isSkill) {
-      if (lineCount > CONFIG.skillMaxLines) add('error', f, 1, `SKILL.md has ${lineCount} lines (max ${CONFIG.skillMaxLines})`);
-    } else if (!CONFIG.budgetExemptDirs.some((d) => f.startsWith(`${d}/`))) {
-      const max = CONFIG.fileBudgets[f] ?? (CONFIG.entryFiles.includes(f) ? CONFIG.entryBudgetBytes : CONFIG.otherBudgetBytes);
-      if (bytes > max) add('error', f, 1, `file is ${bytes} bytes (budget ${max})`);
-    }
-
-    // 2. Role line
-    const top = f.split('/')[0];
-    if (!isSkill && CONFIG.roleDirs.includes(top) && f.includes('/')) {
-      const ls = text.split('\n');
-      if (!/^# \S/.test(ls[0] ?? '')) add('error', f, 1, 'line 1 must be an H1');
-      if (!CONFIG.roleLine.test(ls[2] ?? '')) add('error', f, 3, 'line 3 must match "Role: (root|leaf|shared). Load when: <text>"');
-    }
-
-    // 4. SKILL.md frontmatter
-    if (isSkill) {
-      const folder = f.split('/')[1];
-      const fm = parseFrontmatter(text);
-      if (!fm) add('error', f, 1, 'missing YAML frontmatter');
-      else {
-        if (!fm.name) add('error', f, 1, 'frontmatter `name` missing');
-        else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name)) add('error', f, 1, `skill name "${fm.name}" is not kebab-case`);
-        else if (fm.name !== folder) add('error', f, 1, `skill name "${fm.name}" does not equal folder "${folder}"`);
-        if (!fm.description) add('error', f, 1, 'frontmatter `description` missing or empty');
-        else if (fm.description.length > CONFIG.descriptionMax) add('error', f, 1, `description is ${fm.description.length} chars (max ${CONFIG.descriptionMax})`);
-        else if (fm.description.length > CONFIG.descriptionWarn) add('warning', f, 1, `description is ${fm.description.length} chars (above ${CONFIG.descriptionWarn})`);
-        for (const k of CONFIG.forbiddenSkillKeys) if (k in fm) add('error', f, 1, `frontmatter key \`${k}\` is not allowed`);
-        // Plain YAML scalars may not contain ': ' or ' #'; such values must be quoted.
-        const raw = text.split(/\r?\n/);
-        for (let i = 1; i < raw.length && raw[i] !== '---'; i++) {
-          const m = /^([A-Za-z0-9_-]+):\s+(.*)$/.exec(raw[i]);
-          if (m && !/^["'>|]/.test(m[2]) && /: | #/.test(m[2])) add('error', f, i + 1, `frontmatter \`${m[1]}\` contains ': ' or ' #'; quote the value`);
-        }
-      }
-    }
-
-    // 1. links
-    const lines = stripCode(text);
-    const refs = [];
-    lines.forEach((line, i) => {
-      for (const m of line.matchAll(LINK_RE)) refs.push([i + 1, m[1].replace(/^<|>$/g, '')]);
-      const d = /^ {0,3}\[[^\]]+\]:\s*(\S+)/.exec(line);
-      if (d) refs.push([i + 1, d[1].replace(/^<|>$/g, '')]);
-    });
-    for (const [ln, raw] of refs) {
-      if (!raw) continue;
-      if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) continue; // http(s), mailto, D:/ etc.
-      let target = raw;
-      if (target.startsWith(PLUGIN_ROOT_PREFIX)) target = target.slice(PLUGIN_ROOT_PREFIX.length);
-      else if (target.startsWith('/')) continue;
-      const hashAt = target.indexOf('#');
-      let pathPart = hashAt >= 0 ? target.slice(0, hashAt) : target;
-      const anchor = hashAt >= 0 ? target.slice(hashAt + 1) : '';
-      pathPart = pathPart.split('?')[0];
-      try { pathPart = decodeURIComponent(pathPart); } catch { /* keep */ }
-      const rel = pathPart === '' ? f : toPosix(raw.startsWith(PLUGIN_ROOT_PREFIX) ? relative(root, resolve(root, pathPart)) : relative(root, resolve(root, dirname(f), pathPart)));
-      if (rel.startsWith('..')) { add('error', f, ln, `link "${raw}" escapes the repository`); continue; }
-      const relClean = rel.replace(/\/$/, '') || '.';
-      const isFile = fileSet.has(relClean) || (existsSync(join(root, relClean)) && statSync(join(root, relClean)).isFile());
-      const isDir = relClean === '.' || dirSet.has(relClean) || (existsSync(join(root, relClean)) && statSync(join(root, relClean)).isDirectory());
-      if (!isFile && !isDir) {
-        const optional = CONFIG.optionalMissingPrefixes.some((p) => relClean === p.replace(/\/$/, '') || relClean.startsWith(p));
-        add(optional ? 'warning' : 'error', f, ln, `${optional ? 'optional ' : ''}link target not found: ${raw}`);
-        continue;
-      }
-      if (anchor && isFile && relClean.endsWith('.md')) {
-        let a = anchor;
-        try { a = decodeURIComponent(a); } catch { /* keep */ }
-        if (!anchorsOf(relClean).has(a) && !anchorsOf(relClean).has(a.toLowerCase())) add('error', f, ln, `anchor not found: ${raw}`);
-      }
-    }
-  }
-
-  // 5. plugin manifests
-  for (const m of ['.claude-plugin/plugin.json', '.claude-plugin/marketplace.json']) {
-    if (!existsSync(join(root, m))) continue;
-    if (!inScope(m) && paths.length) continue;
-    try {
-      const j = JSON.parse(readFileSync(join(root, m), 'utf8'));
-      if (typeof j.name !== 'string' || !j.name) add('error', m, 1, 'manifest has no `name`');
-    } catch (e) { add('error', m, 1, `invalid JSON: ${e.message}`); }
-  }
-
+  for (const f of files.filter((p) => p.endsWith('.md') && !excluded(p) && inScope(p))) checkMarkdownFile(ctx, f);
+  checkManifests(ctx, inScope, paths.length > 0);
   // Repository rules run on the whole tree only.
-  if (!paths.length) await checkRepository({ root, files, fileSet, read, anchorsOf, add, release });
+  if (!paths.length) await checkRepository({ ...ctx, release });
   return problems;
 }
 
