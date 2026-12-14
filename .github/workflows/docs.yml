@@ -1,9 +1,15 @@
 name: Docs
 on:
   push:
+    # main for post-merge validation; train/** for the merge train (scripts/merge-train.mjs), whose
+    # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
+    branches: [main, 'train/**']
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   docs:
     runs-on: ubuntu-latest
