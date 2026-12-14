@@ -33,56 +33,12 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CONFIG } from './check-docs/config.mjs';
+import { listFiles, makeScope, toPosix } from './check-docs/files.mjs';
 export { CONFIG };
 
 // ---- Helpers ----------------------------------------------------------
-const toPosix = (p) => p.split(sep).join('/');
 const PLUGIN_ROOT_PREFIX = '${CLAUDE_PLUGIN_ROOT}/';
 const LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-
-function listFiles(root) {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString().trim();
-    if (resolve(top) === resolve(root)) {
-      return execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 })
-        .toString().split('\0').filter(Boolean).filter((f) => existsSync(join(root, f)));
-    }
-  } catch { /* not a git checkout: walk */ }
-  const out = [];
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.git' || e.name === 'node_modules') continue;
-      const full = join(dir, e.name);
-      if (e.isDirectory()) walk(full);
-      else out.push(toPosix(relative(root, full)));
-    }
-  };
-  walk(root);
-  return out;
-}
-
-function globToRegex(g) {
-  let s = '';
-  for (let i = 0; i < g.length; i++) {
-    const c = g[i];
-    if (c === '*') {
-      if (g[i + 1] === '*') { s += '.*'; i++; if (g[i + 1] === '/') i++; } else s += '[^/]*';
-    } else if (c === '?') s += '[^/]';
-    else s += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${s}$`);
-}
-
-function makeScope(patterns, root) {
-  if (!patterns.length) return () => true;
-  const matchers = patterns.map((raw) => {
-    let p = toPosix(raw).replace(/^\.\//, '').replace(/\/+$/, '');
-    try { if (statSync(join(root, p)).isDirectory()) p += '/**'; } catch { /* glob or file */ }
-    return globToRegex(p);
-  });
-  return (f) => matchers.some((m) => m.test(f));
-}
 
 /** Blank fenced code blocks and inline code, preserving line structure. */
 export function stripCode(text) {
