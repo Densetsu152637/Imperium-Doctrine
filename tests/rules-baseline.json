@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "a50218c",
+  "source": "2b86584",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1220,7 +1220,7 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (complexity in ESLint, C901 in Ruff, gocyclo and gocognit in golangci-lint, clippy::cognitive_complexity in Rust)."
+      "text": "Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (complexity in ESLint, C901 in Ruff, gocognit in golangci-lint, clippy::cognitive_complexity in Rust)."
     },
     {
       "file": "skills/coding/maintainability.md",
@@ -1244,7 +1244,7 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Tests: put tests where the language expects them (beside the code or in tests/); never keep tests inside a production file just to avoid a new file, except where the language idiom puts unit tests there (Rust #[cfg(test)] mod tests, which a large suite moves into a sibling tests.rs file)."
+      "text": "Tests: put tests where the language expects them (beside the code or in tests/); never keep tests inside a production file just to avoid a new file, except where the language idiom puts unit tests there (Rust #[cfg(test)] mod tests)."
     },
     {
       "file": "skills/coding/maintainability.md",
@@ -1257,6 +1257,14 @@
     {
       "file": "skills/coding/maintainability.md",
       "text": "Do not leak implementation types across layers: a storage row, an HTTP client response or a third-party library type stops at the adapter that owns it; return domain types or the module's own error type instead."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "A private helper gets one only when its name and signature leave the intent unclear."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "In a function over 100 lines (only an exempt kind) and in a state machine, give each major block, state or transition group a short comment on what it does and why, where the doc comment cannot carry it; block level, not line-by-line narration."
     },
     {
       "file": "skills/coding/maintainability.md",
