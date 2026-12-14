@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "27b61c4",
+  "source": "3fa1dc6",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -589,10 +589,6 @@
     {
       "file": "skills/coding/SKILL.md",
       "text": "Load the paradigm guide whenever you write new functions, modules or substantial new logic; only small edits inside an existing function need none."
-    },
-    {
-      "file": "skills/coding/SKILL.md",
-      "text": "Do not grow a file already over its size limit; put a new responsibility in a new module."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -1228,6 +1224,10 @@
     },
     {
       "file": "skills/coding/maintainability.md",
+      "text": "Exempt kinds, the only exceptions to the file and function limits: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
       "text": "Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count (function structure)."
     },
     {
@@ -1256,19 +1256,23 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Do not make a file over the soft limit larger."
+      "text": "Keep new and grown files under the soft limit where the code allows, and never push a file past the review trigger."
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "When a change must touch an oversized file, add the new code in a new module and call it from there, and extract the code you are already changing when that is cheap."
+      "text": "A change that touches a file over the review trigger brings that file under the trigger in the same pull request, whatever the size of the edit; past oversights are not grandfathered, and only the exempt kinds are excused."
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Splitting existing oversized files you do not otherwise change is refactor work for a refactor task, not a drive-by; existing code is not restyled unless the task touches it materially (language defaults)."
+      "text": "A file over the soft limit but under the trigger is split only when the split serves the task or in a refactor task; otherwise record it for the refactor backlog."
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Existing oversized or coupled code that the change does not grow goes to the improvement pass or the refactor backlog, never into the change's acceptance."
+      "text": "Improvement-pass findings, never acceptance-changing on size alone: soft-limit crossings in new or touched code (a file between 400 and 800 lines, a function between 50 and 100 lines)."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "Oversized or coupled code in files the change does not touch goes to the refactor backlog, never into the change's acceptance."
     },
     {
       "file": "skills/coding/patterns/README.md",

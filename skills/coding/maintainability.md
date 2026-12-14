@@ -6,7 +6,7 @@ Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/codi
 
 ## Limits
 
-Counts are physical lines of non-test source, including comments and blank lines, so anyone can check them with `wc -l`. A soft limit means "split unless there is a reason not to"; a review trigger means the reviewer asks for the split or a stated justification.
+Counts are physical lines of non-test source, including comments and blank lines, so anyone can check them with `wc -l`. A soft limit means "split unless there is a reason not to"; a review trigger means the reviewer asks for the split, and [Review](#review) says when that blocks acceptance.
 
 | Unit | Soft limit | Review trigger |
 | ---- | ---------- | -------------- |
@@ -17,7 +17,7 @@ Counts are physical lines of non-test source, including comments and blank lines
 | Parameters of a function | 4 | 6 |
 
 - Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (`complexity` in ESLint, `C901` in Ruff, `gocyclo` and `gocognit` in golangci-lint, `clippy::cognitive_complexity` in Rust).
-- Justified exceptions: generated code, data tables and fixtures, a single cohesive state machine or parser whose states read best together, and a dispatch `match` or `switch` with one short arm per case. State the reason in the file header or the change description.
+- Exempt kinds, the only exceptions to the file and function limits: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
 - Test files have no file-size limit, but each test still follows the function limits apart from inline fixture data.
 - Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count ([function structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#function-structure)).
 
@@ -75,14 +75,24 @@ A split keeps the public API stable: callers import the same names from the same
 ## Change hygiene
 
 - A new responsibility goes in a new file or module, not at the bottom of an existing one.
-- Do not make a file over the soft limit larger. When a change must touch an oversized file, add the new code in a new module and call it from there, and extract the code you are already changing when that is cheap.
-- Splitting existing oversized files you do not otherwise change is refactor work for a refactor task, not a drive-by; existing code is not restyled unless the task touches it materially ([language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults)). Record it for the refactor backlog instead.
+- Keep new and grown files under the soft limit where the code allows, and never push a file past the review trigger.
+- A change that touches a file over the review trigger brings that file under the trigger in the same pull request, whatever the size of the edit; past oversights are not grandfathered, and only the exempt kinds are excused. Plan the split before the behaviour change, split by responsibility ([splitting files and modules](#splitting-files-and-modules)), and keep the public API stable, re-exporting from the original module path where callers import it.
+- The same applies to functions: a change that touches a function over the function review trigger extracts it into named helpers until it is under the trigger, in the same pull request.
+- Put the split in its own commit before the behaviour change, so reviewers can check the pure move apart from the new behaviour. When another open pull request also changes that file, coordinate with its owner: land the split first in its own pull request, then rebase the behaviour change onto it.
+- Restyling stays out of scope: working code is not rewritten to another style or paradigm unless the task touches it materially ([language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults)). Splitting a touched file over the review trigger is not restyling; it is required. A file over the soft limit but under the trigger is split only when the split serves the task or in a refactor task; otherwise record it for the refactor backlog.
 
 ## Review
 
-- Treat these as acceptance-changing defects in new or changed code: a new file over the review trigger, an existing file grown past the soft limit or grown while already over it, a new function over the review trigger, a new cyclic dependency, a new god object or module (several unrelated responsibilities), and an interface that leaks implementation types or forces callers to depend on concrete internals.
-- Report soft-limit overruns without a review-trigger breach, naming, comment and duplication points as improvements unless they hide a defect.
-- Existing oversized or coupled code that the change does not grow goes to the improvement pass or the refactor backlog, never into the change's acceptance.
+- Acceptance-changing defects:
+  - a new file over the file review trigger (800 lines);
+  - a change that pushes a file past 800 lines;
+  - a change that touches a file already over 800 lines and leaves it over 800, unless it is an exempt kind with its written justification;
+  - a new function over the function review trigger (100 lines), or a touched function left over it, unless it is an exempt kind;
+  - a new cyclic dependency;
+  - a new god object or module (several unrelated responsibilities);
+  - an interface that leaks implementation types or forces callers to depend on concrete internals.
+- Improvement-pass findings, never acceptance-changing on size alone: soft-limit crossings in new or touched code (a file between 400 and 800 lines, a function between 50 and 100 lines). Naming, comment and duplication points are improvements too unless they hide a defect.
+- Oversized or coupled code in files the change does not touch goes to the refactor backlog, never into the change's acceptance.
 - Each finding names the file and line count or the cycle path, and the smallest split that fixes it.
 
 ### Measuring
@@ -96,12 +106,12 @@ git ls-files | grep -Ev "$skip" | while IFS= read -r f; do
 done | sort -rn
 ```
 
-List files this branch added or grew while they are over the soft limit, with old and new counts (`skip` as above):
+List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
 
 ```sh
 base=$(git merge-base origin/main HEAD)
 git diff --name-only --diff-filter=AM "$base" | grep -Ev "$skip" | while IFS= read -r f; do
   new=$(wc -l < "$f"); old=$(git show "$base:$f" 2>/dev/null | wc -l)
-  [ "$new" -gt 400 ] && [ "$new" -gt "$old" ] && echo "$old -> $new $f"
+  [ "$new" -gt 400 ] && echo "$old -> $new $f"
 done
 ```
