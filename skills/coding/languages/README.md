@@ -64,3 +64,19 @@ Every guide has the same six sections, kept short and checkable:
 | Elm | [elm.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/elm.md) |
 | Crystal | [crystal.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/crystal.md) |
 | Solidity | [solidity.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/solidity.md) |
+| Bash, POSIX sh, zsh | [shell.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/shell.md) |
+| PowerShell | [powershell.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/powershell.md) |
+| HTML | [html.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/html.md) |
+| CSS, SCSS, Sass | [css.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/css.md) |
+| WebAssembly | [webassembly.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/webassembly.md) |
+| GLSL, HLSL, WGSL, Metal Shading Language | [shaders.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/shaders.md) |
+| CUDA, HIP, OpenCL | [gpu-compute.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/gpu-compute.md) |
+| Verilog, SystemVerilog, VHDL | [hdl.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/hdl.md) |
+| Assembly (x86-64, ARM64) | [assembly.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/assembly.md) |
+| Prolog | [prolog.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/prolog.md) |
+| Terraform, OpenTofu (HCL) | [terraform.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/terraform.md) |
+| Nix | [nix.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/nix.md) |
+| Make, CMake | [build-systems.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/build-systems.md) |
+| YAML, JSON, TOML | [config-formats.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/config-formats.md) |
+
+For a language with no guide, apply the Template using its official style guide, formatter and linter, and keep its paradigm consistent with the closest row of the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
