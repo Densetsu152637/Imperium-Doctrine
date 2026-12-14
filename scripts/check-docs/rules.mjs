@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { CONFIG } from './config.mjs';
 import { listFiles, toPosix } from './files.mjs';
-import { LINK_RE, linkRel, normalizeRule, normativeSentences, parseFrontmatter, roleOf, stripCode } from './markdown.mjs';
+import { LINK_RE, linkRel, normalizeRule, normativeSentences, roleOf, stripCode } from './markdown.mjs';
 import { collectSkills } from './skills.mjs';
 
 /** Files that hold rules: reachable entrances, skill bodies, agent bodies and any reachable file with a Role line. */
