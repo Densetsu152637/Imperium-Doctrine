@@ -1,0 +1,79 @@
+// Configuration of the docs checker: every limit, path and rule input in one place.
+
+/** Limits, paths and rule inputs read by every check. */
+export const CONFIG = {
+  entryFiles: ['AGENTS.md', 'CLAUDE.md', 'workflows/AGENTS.root.md', 'workflows/AGENTS.leaf.md'],
+  entryBudgetBytes: 10000,
+  // The root workflow is injected whole by the SessionStart loader (9,500-char cap minus its directive).
+  fileBudgets: { 'workflows/AGENTS.root.md': 8800 },
+  otherBudgetBytes: 16000,
+  // Plan documents are transient (deleted at completion), so they have no byte budget.
+  budgetExemptDirs: ['docs/plans'],
+  skillMaxLines: 500,
+  descriptionMax: 1536,
+  descriptionWarn: 400,
+  // Skill folders are exempt: SKILL.md uses frontmatter and supporting files load through it.
+  roleDirs: ['workflows', 'guides', 'templates', 'profiles'],
+  roleLine: /^Role: (root|leaf|shared)\. Load when: .+/,
+  forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
+  excludeDirs: ['tests', 'node_modules', '.git'],
+  optionalMissingPrefixes: ['local-paths/'],
+
+  // Mapping of every guide, workflow and profile to its skill, agent, merge, stub or reference.
+  docMap: 'scripts/doc-map.json',
+  mappedDirs: ['guides', 'workflows', 'profiles'],
+  mapKinds: ['skill', 'merge', 'agent', 'stub', 'reference', 'split', 'role-line'],
+  mapStatuses: ['planned', 'done'],
+
+  // Skill descriptions. New and edited descriptions: at most 250 characters, "Use when" (shared) or "Root only."
+  // (Role: root). Descriptions unchanged since the rule was introduced are listed by hash and keep the older limits;
+  // editing one ends its exemption.
+  skillDescriptionMaxNew: 250,
+  legacyDescriptions: {
+    'ci-and-hardware': '77160aef951bcc75',
+    'containers': 'af10cb43c53393f3',
+    'git-publication': '7df79ba895c9ca40',
+    'github-actions': '6e708881d676238b',
+    'implementation-planning': '04f1c7ce6b1fa099',
+    'media-analysis': 'eb827c34b15c41dc',
+    'recovery': '6a5f5fcfd948cb05',
+    'research': 'b3ac648f60a40c31',
+    'review-gates': '23b4b9e70936e1a4',
+    'worktrees': '682155af7f1f1914',
+  },
+
+  // Plugin agents (agents/*.md).
+  agentsDir: 'agents',
+  agentKeys: ['name', 'description', 'skills'],
+  agentDescriptionMax: 200,
+  agentDescriptionPrefix: 'Doctrine leaf:',
+
+  // The leaf index, whose rows may name a root-only skill only in a "Never" Load cell.
+  leafEntrance: 'workflows/AGENTS.leaf.md',
+  leafIndexHeading: 'Leaf index',
+
+  // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
+  budgets: { rootStartup: 23700, leafStartup: 16500, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  sessionStartHook: 'scripts/hooks/session-start.mjs',
+  personalitiesDir: 'personalities',
+  // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
+  budgetDataDir: 'C:/Users/user/.claude/plugins/data/doctrine-imperium-doctrine',
+  // Plugin root as the hook output names it, so the measurement does not depend on the checkout path; a typical
+  // plugin-cache install path (72 characters).
+  budgetRootDir: 'C:/Users/username/.claude/plugins/cache/imperium-doctrine/doctrine/0.5.3',
+  resultTemplate: 'templates/subagent-result.md',
+  resultCompactHeading: 'Compact schema',
+
+  // Rules reachability.
+  rulesBaseline: 'tests/rules-baseline.json',
+  ruleEntrances: ['CLAUDE.md', 'AGENTS.md'],
+  normative: /\b(never|must|only|always|do not)\b/i,
+
+  // Eval coverage: a skill is covered by evals/<name>-skill/prompt.md or exempted in this README section.
+  evalsReadme: 'evals/README.md',
+  evalsExemptHeading: 'Skill coverage exemptions',
+  // Privacy scan of committed learning.
+  privacyFiles: ['learning/failure-catalog.md', 'learning/failure-catalog-ci.md'],
+  privacyMarker: '<!-- example-path -->',
+};
+
