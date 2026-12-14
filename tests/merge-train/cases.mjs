@@ -161,7 +161,7 @@ function runHarness({ red = [], stop = false, failView = false, prs = [1, 2, 3] 
         if (a[1] === 'origin/main') return st.base;
         if (a[1] === 'HEAD') {
           if (!st.branch) return 'S0';
-          const sha = `T-${st.branch}-${(st.contents[st.branch] || []).join('')}`;
+          const sha = `T-${st.branch.replaceAll('/', '_')}-${(st.contents[st.branch] || []).join('')}`;
           st.shaPrs[sha] = [...(st.contents[st.branch] || [])];
           return sha;
         }
