@@ -21,6 +21,7 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (bro
 - Never insert untrusted strings with `innerHTML`, `dangerouslySetInnerHTML`, `eval` or `new Function`; use text APIs or a sanitiser.
 - Use `===`; beware `typeof null === 'object'`, `NaN`, and falsy `0` and `''` with `||` (use `??`).
 - Prototype pollution: never merge untrusted objects into plain objects with recursive assign; use `Map` or `Object.create(null)` for dictionaries keyed by input.
+- Use `structuredClone` rather than `JSON.parse(JSON.stringify(x))` when a deep copy is needed, for correctness (it keeps `Date`, `Map`, `Set` and cycles), not speed.
 - Numbers above `Number.MAX_SAFE_INTEGER` lose precision; use `BigInt` or strings for 64-bit IDs.
 - Node.js: validate paths against traversal, never pass untrusted input to `child_process.exec` (use `execFile` with arguments), pin and audit dependencies.
 - Async: cancel in-flight work with `AbortController` and guard against stale responses ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
@@ -36,7 +37,7 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (bro
 - Prefer `array.join` or template literals over repeated `+=` on very large strings only where measured; modern engines handle moderate concatenation well.
 - Prefer worker threads or Web Workers for CPU-heavy work, because the event loop is single-threaded.
 - Prefer dynamic `import()` and code splitting over shipping all code up front; prefer tree-shakeable ES module imports over whole-library imports.
-- Prefer `structuredClone` over `JSON.parse(JSON.stringify(x))` for deep copies, and avoid deep copies altogether where structural sharing suffices.
+- Prefer structural sharing (copying only the changed path) over deep copies of large state, because deep copies cost time proportional to the whole object.
 
 ## Workloads
 

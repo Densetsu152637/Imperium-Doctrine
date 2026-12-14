@@ -10,7 +10,7 @@ Role: shared. Load when: writing or reviewing GPU compute kernels or their host 
 
 - Check the status of every API call and kernel launch (`cudaGetLastError` after launches, error-checking macros or wrappers); RAII wrappers for device memory, streams and events in C++.
 - Keep kernels small and focused; document launch configuration assumptions (block size, shared memory).
-- Use vendor libraries first: cuBLAS, cuDNN, cuFFT, Thrust and CUB (CUDA); rocBLAS and hipCUB (HIP); clBLAS or vendor libraries (OpenCL).
+- Use vendor libraries first: cuBLAS, cuDNN, cuFFT, Thrust and CUB (CUDA); rocBLAS and hipCUB (HIP); CLBlast or vendor libraries (OpenCL; clBLAS is unmaintained).
 - Format host and device code with clang-format.
 
 ## Safety

@@ -26,7 +26,7 @@ Role: shared. Load when: writing or reviewing PowerShell scripts or modules.
 ## Performance
 
 - Prefer collecting loop output directly (`$result = foreach (...) { ... }`) or a `[System.Collections.Generic.List[object]]` over `+=` on arrays, because `+=` copies the whole array each time.
-- Prefer provider-side filtering (`-Filter`, `-Include` on the source cmdlet, or server-side queries) over `Where-Object` after retrieving everything.
+- Prefer provider-side filtering (`-Filter` on the source cmdlet, or server-side queries) over `Where-Object` after retrieving everything.
 - Prefer the `foreach` statement or `.ForEach()` over `ForEach-Object` in hot loops, because pipeline cmdlet overhead is per item.
 - Prefer `$null = ...` or `[void]` over `| Out-Null`, because the pipeline adds overhead.
 - Prefer `[System.Text.StringBuilder]` or `-join` over repeated string `+=`.

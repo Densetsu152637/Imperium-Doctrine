@@ -24,7 +24,7 @@ Role: shared. Load when: writing or reviewing Terraform or OpenTofu configuratio
 ## Performance
 
 - Prefer splitting large configurations into smaller states, because plan and refresh time grow with resource count.
-- Prefer data sources and remote state lookups that are few and cached over many per-resource lookups.
+- Prefer few data-source and remote-state lookups, read once and passed down as variables, over per-resource lookups, because Terraform does not cache them between resources.
 - Prefer adjusting `-parallelism` only after measuring provider rate limits, because higher values can trigger throttling.
 - Prefer module structure that keeps the dependency graph shallow, because Terraform parallelises independent resources.
 

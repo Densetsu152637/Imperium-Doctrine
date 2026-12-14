@@ -210,7 +210,7 @@ test('budgets: leaf startup text', () => {
   const fill = (n) => `# T\n\n${'x'.repeat(n)}\n`;
   const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(9000), 'AGENTS.md': fill(9000) };
   assert.equal(run(files).code, 0);
-  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(800)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 18850\)/);
+  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(600)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 18700\)/);
 });
 
 test('budgets: root startup text uses the largest personality', () => {

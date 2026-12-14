@@ -25,7 +25,7 @@ Role: shared. Load when: writing or reviewing SQL queries, schemas, migrations o
 ## Performance
 
 - Prefer sargable predicates (`created_at >= :start`) over functions on indexed columns (`DATE(created_at) = :day`), because the index can then be used.
-- Prefer indexes matching filter, join and sort columns (composite in selectivity and usage order), and covering indexes for hot reads; drop unused indexes that slow writes.
+- Prefer indexes matching filter, join and sort columns (composite indexes with equality-filtered columns first, then range and sort columns), and covering indexes for hot reads; drop unused indexes that slow writes.
 - Prefer selecting needed columns over `SELECT *`, because it reduces I/O and enables index-only scans.
 - Prefer keyset (seek) pagination over large `OFFSET`, because offset scans and discards rows.
 - Prefer `EXISTS` over `COUNT(*) > 0` for existence checks, and `UNION ALL` over `UNION` when duplicates are impossible or acceptable (no sort or hash step).
@@ -40,9 +40,9 @@ Role: shared. Load when: writing or reviewing SQL queries, schemas, migrations o
 - Reporting and analytics: pre-aggregate with materialised views or summary tables refreshed on a schedule; partition large fact tables by time.
 - ETL: bulk load into staging, then set-based merge; disable or defer non-essential indexes during large loads only where safe.
 
-## Dialect notes
+### Dialect notes
 
-- PostgreSQL: `INSERT ... ON CONFLICT` for upserts, `RETURNING`, `jsonb` with GIN indexes, `CREATE INDEX CONCURRENTLY`, `COPY` for bulk loads; CTEs are inlined since version 12 unless marked `MATERIALIZED`.
+- PostgreSQL: `INSERT ... ON CONFLICT` for upserts, `RETURNING`, `jsonb` with GIN indexes, `CREATE INDEX CONCURRENTLY`, `COPY` for bulk loads; since version 12, non-recursive, side-effect-free CTEs referenced once are inlined unless marked `MATERIALIZED`.
 - MySQL and MariaDB: InnoDB clusters rows by primary key, so keep it short and increasing; `INSERT ... ON DUPLICATE KEY UPDATE`; beware implicit type conversion in comparisons, which disables indexes.
 - SQL Server (T-SQL): `SET NOCOUNT ON` in procedures, `OFFSET ... FETCH` for paging, avoid `NOLOCK` as a performance fix (it reads uncommitted and inconsistent data), review `MERGE` for concurrency issues, watch parameter sniffing.
 - SQLite: enable WAL mode for concurrent readers, wrap bulk writes in one transaction, enforce foreign keys with `PRAGMA foreign_keys = ON`, remember dynamic type affinity.

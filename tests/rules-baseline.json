@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "65f3706",
+  "source": "5ed6004",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1056,7 +1056,7 @@
     },
     {
       "file": "skills/coding/languages/rust.md",
-      "text": "Prefer impl AsRef<str> or impl Into<String> only where the function needs ownership; take ownership (String) when the function stores the value, so callers can move instead of cloning."
+      "text": "Prefer taking impl Into<String> (or String) when the function stores the value, so callers can move instead of cloning, and &str (or impl AsRef<str> for flexible input) when it only reads."
     },
     {
       "file": "skills/coding/languages/rust.md",
@@ -1065,6 +1065,10 @@
     {
       "file": "skills/coding/languages/rust.md",
       "text": "Parsing and I/O: BufReader and BufWriter, zero-copy deserialisation with borrowed &str fields in serde, memory-mapped files for large read-only inputs."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Numeric: contiguous Vec<f64> or ndarray, struct of arrays for hot fields, explicit SIMD after profiling through std::arch intrinsics or crates such as wide or pulp on stable Rust (std::simd is nightly-only)."
     },
     {
       "file": "skills/coding/languages/scala.md",
@@ -1177,6 +1181,10 @@
     {
       "file": "skills/coding/languages/typescript-javascript.md",
       "text": "Prefer array.join or template literals over repeated += on very large strings only where measured; modern engines handle moderate concatenation well."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Prefer structural sharing (copying only the changed path) over deep copies of large state, because deep copies cost time proportional to the whole object."
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",

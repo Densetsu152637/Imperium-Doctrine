@@ -29,7 +29,7 @@ These are borrow-checker signals: places where the code fights ownership instead
 
 - Prefer borrowing (`&T`, `&mut T`) over `.clone()` to satisfy the borrow checker, because a clone allocates and copies; a `clone` in a hot loop or on large data is a finding.
 - Prefer `&str` over `&String` and `String` parameters, `&[T]` over `&Vec<T>`, and `&Path` over `&PathBuf`, because the borrowed form accepts more callers and needs no allocation.
-- Prefer `impl AsRef<str>` or `impl Into<String>` only where the function needs ownership; take ownership (`String`) when the function stores the value, so callers can move instead of cloning.
+- Prefer taking `impl Into<String>` (or `String`) when the function stores the value, so callers can move instead of cloning, and `&str` (or `impl AsRef<str>` for flexible input) when it only reads.
 - Prefer `Cow<'_, str>` (or `Cow<[T]>`) when a function usually returns its input unchanged and occasionally modifies it, because the common path then allocates nothing.
 - Prefer explicit lifetimes on structs that hold borrowed data (parsers, views) over owning copies of input, when the input outlives the struct.
 - Prefer plain ownership and `&mut` over `Rc<RefCell<T>>`, and single-threaded types over `Arc<Mutex<T>>`, when there is one owner or no sharing across threads, because reference counting and locking cost time and hide ownership.
@@ -38,7 +38,7 @@ These are borrow-checker signals: places where the code fights ownership instead
 - Prefer `Vec::with_capacity`, `String::with_capacity` and `reserve` when the size is known, and reuse buffers with `clear()`.
 - Prefer `&[u8]` and byte-level parsing over `String` for binary or ASCII protocols; avoid `format!` in hot paths (use `write!` into a reused buffer).
 - Prefer `HashMap` with a faster hasher (FxHash, ahash) for trusted keys in hot maps; keep SipHash for untrusted keys (HashDoS).
-- Prefer stack and inline storage (`SmallVec`, arrays) for small, bounded collections, and `Box<[T]>` over `Vec<T>` for fixed-size owned data.
+- Prefer stack and inline storage (`SmallVec`, arrays) for small, bounded collections, and `Box<[T]>` over `Vec<T>` for fixed-size owned data held in large collections, where the saved capacity field matters.
 - Prefer generics (static dispatch) over `dyn Trait` in hot paths; keep `dyn` where it reduces code size or decouples modules.
 
 ## Workloads
@@ -47,7 +47,7 @@ These are borrow-checker signals: places where the code fights ownership instead
 - Data-parallel CPU work: rayon (`par_iter`) on coarse-grained chunks.
 - Async servers: tokio with bounded channels and semaphores; `spawn_blocking` for CPU or blocking I/O; reuse clients (`reqwest::Client`) and connection pools.
 - Parsing and I/O: `BufReader` and `BufWriter`, zero-copy deserialisation with borrowed `&str` fields in serde, memory-mapped files for large read-only inputs.
-- Numeric: contiguous `Vec<f64>` or ndarray, struct of arrays for hot fields, `std::simd` or crates with explicit SIMD after profiling.
+- Numeric: contiguous `Vec<f64>` or ndarray, struct of arrays for hot fields, explicit SIMD after profiling through `std::arch` intrinsics or crates such as wide or pulp on stable Rust (`std::simd` is nightly-only).
 
 ## Tooling
 

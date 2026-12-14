@@ -6,7 +6,7 @@ Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/codi
 
 ## Template
 
-Every guide has the same six sections, kept short and checkable:
+Every guide has the same six sections, kept short and checkable (a guide may add subsections, such as SQL dialect notes):
 
 1. **Paradigm**: the default paradigm and how to apply it in that language.
 2. **Conventions**: naming, layout, formatter and linter with recommended rule sets, error handling, modules and packages, typing.
@@ -18,7 +18,7 @@ Every guide has the same six sections, kept short and checkable:
 ## Using a guide
 
 - Writing: follow Paradigm and Conventions for new code, check Safety before finishing, and use Performance and Workloads where the code is on a hot path or handles large inputs.
-- Reviewing: check new or changed code against Paradigm, Conventions and Safety, and look for missed Performance and Workloads items. Rank and route performance findings with the [performance review guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/performance.md#review-findings).
+- Reviewing: check new or changed code against Paradigm, Conventions and Safety, and look for missed Performance and Workloads items. Rank and route performance findings with the [performance review guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/performance.md#review-findings). Safety violations and paradigm deviations in new code are defects; style already enforced by the project's formatter or linter is not reported; other convention points are improvements.
 - Tooling: run the project's configured tools; where a project has none, the Tooling section names the usual set. Flags and rule names are given only where they are stable; check the tool's documentation for the installed version.
 - Mixed code (for example SQL inside Python, or shaders inside a C++ engine) uses each language's guide for its part.
 

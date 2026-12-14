@@ -25,7 +25,7 @@ Role: shared. Load when: writing or reviewing Swift code.
 
 ## Performance
 
-- Prefer value types with copy-on-write collections over classes for data, because they avoid reference counting and shared-state bugs.
+- Prefer value types with copy-on-write collections over classes for data, because they reduce reference counting and avoid shared-state bugs.
 - Prefer `final` classes and `private` members, because the compiler can devirtualise and inline.
 - Prefer `reserveCapacity` for arrays and strings built in loops.
 - Prefer `ContiguousArray` for arrays of classes or `@objc` types in hot paths, because it avoids bridging overhead.

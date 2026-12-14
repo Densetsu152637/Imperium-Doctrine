@@ -12,6 +12,7 @@ Role: shared. Load when: writing or reviewing Bash, POSIX `sh`, or zsh scripts.
 - Follow the Google Shell Style Guide where the project has none: `snake_case` functions and locals, `UPPER_CASE` exported and constant variables, `local` in functions, a `main` function called at the end.
 - Format with shfmt; lint with ShellCheck and fix or explicitly disable (with a reason) each warning.
 - Errors: `set -euo pipefail` in Bash with an understanding of its gaps (`-e` is suppressed inside conditions and some substitutions); check critical commands explicitly; `trap` cleanup on `EXIT`; error messages to stderr; meaningful exit codes.
+- Output: `printf` over `echo` for portable, predictable output.
 - Arguments: parse with `getopts` or a `case` loop; print usage on error.
 
 ## Safety
@@ -30,7 +31,6 @@ Role: shared. Load when: writing or reviewing Bash, POSIX `sh`, or zsh scripts.
 - Prefer `find ... -exec cmd {} +` or `xargs` over `-exec cmd {} \;`, because it batches arguments into fewer processes.
 - Prefer `xargs -P` or GNU parallel for independent jobs, bounded by core count.
 - Prefer `while IFS= read -r line` with input redirection over `for line in $(cat file)`, which loads the file and splits words.
-- Prefer `printf` over `echo` for portable, predictable output.
 
 ## Workloads
 

@@ -9,7 +9,7 @@ Role: shared. Load when: writing or reviewing Go code.
 
 ## Conventions
 
-- Effective Go and Go Code Review Comments: `MixedCaps` names, exported names capitalised, short receiver names, package names lower case and singular, no `Get` prefix on getters.
+- Effective Go and Go Code Review Comments: `MixedCaps` names, exported names capitalised, short receiver names, short lower-case package names without underscores or mixedCaps (no `util` or `common`), no `Get` prefix on getters.
 - Format with `gofmt` (or `goimports`); lint with `go vet` plus staticcheck, usually through golangci-lint with `errcheck`, `staticcheck`, `govet`, `ineffassign`, `unused`, and `gosec` for services.
 - Errors: return `error` last; wrap with `fmt.Errorf("context: %w", err)`; compare with `errors.Is` and `errors.As`; never discard errors silently; `panic` only for programmer errors.
 - Context: pass `context.Context` as the first parameter to anything that blocks or does I/O; honour cancellation.

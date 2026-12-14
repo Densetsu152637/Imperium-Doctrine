@@ -10,7 +10,7 @@ Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/codi
 - Measure before and after with a profiler or benchmark on representative input, and report both numbers with the tool and input used. A claimed speed-up without a measurement is a hypothesis.
 - Fix the algorithm and the data access pattern before micro-tuning. A complexity change usually dwarfs every constant-factor trick.
 - Premature micro-optimisation is a non-finding unless the code is on a hot path (a measured or obviously dominant cost: inner loops, per-request or per-frame code, per-row code over large data).
-- Prefer the idiomatic fast form when it is equally clear (for example a string builder over repeated concatenation); that costs nothing and needs no measurement.
+- Prefer the idiomatic fast form when it is equally clear (for example a hash-set lookup over a linear search for repeated membership checks); that costs nothing and needs no measurement.
 
 ## General wins
 
@@ -26,7 +26,7 @@ Each item reads "prefer X over Y because Z".
 - **Concurrency vs parallelism**: prefer asynchronous I/O or a bounded thread pool for I/O-bound work and processes or native threads across cores for CPU-bound work; neither helps the other kind, and unbounded concurrency causes contention and memory spikes.
 - **Lazy evaluation**: prefer lazy iterators or generators when only part of a sequence is consumed; prefer eager materialisation when the sequence is reused, because re-running a lazy chain repeats its work.
 - **Memoisation**: prefer caching a pure, expensive, repeatedly called function with bounded size and a clear invalidation rule over recomputing; an unbounded cache is a memory leak.
-- **String building**: prefer a builder, join or buffer over repeated concatenation in a loop, which is quadratic in many languages.
+- **String building**: prefer a builder, join or buffer over repeated concatenation in a loop, which is quadratic in many languages; the language guides note runtimes that optimise concatenation (such as JavaScript and PHP), where a change needs a measurement.
 - **Regex precompilation**: prefer compiling a regular expression once outside the loop over compiling per call; prefer plain string operations when no pattern is needed.
 - **Zero-copy**: prefer views, slices, borrowed references and memory mapping over copying buffers you only read.
 - **Serialisation**: prefer passing in-process data structures over encoding and decoding them between layers; prefer a binary or columnar format over text for large or hot data exchange.
