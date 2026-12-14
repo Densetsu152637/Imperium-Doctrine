@@ -18,6 +18,8 @@ Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks]
 
 It prints a JSON summary (`merged`, `dropped`, `culprits`, `notRun` for every PR neither merged, dropped nor a culprit, `stopped`, `error`, `outsideCode`, `trains`, `wouldMerge` for a dry run) on stdout and progress on stderr; exit 0 means nothing failed, 1 a culprit, a stopped run or any error after preflight (the summary is still printed), 2 a usage or preflight error. Hardening: it never pushes to the base, never force-pushes, never uses `--admin`, pushes and deletes only `train/*`, and refuses a dirty checkout. `--dry-run` builds the train locally to find conflicts and changes nothing remote. Its tests: `node --test tests/merge-train`.
 
+Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs on pull requests, on pushes to `main` and on `train/**` (no path filter, hosted runners only), and a new push to a pull request cancels its superseded run. The whole workflow (docs checker and the `node --test` suites) takes seconds and has no dependencies to cache, so it has no affected-only split, no cache and no local-runner routing. Registering self-hosted runners for this repository would be a prerequisite for the guarded owner-PR routing described in `skills/github-actions/ci-speed.md`.
+
 ## usage-report
 
 `node scripts/usage-report.mjs <session.jsonl> [--before <ISO>] [--subagents <dir>] [--json] [--agents]` reports token use for one Claude Code root session and the `subagents/agent-*.jsonl` transcripts beside it. It runs locally and only prints; no data leaves the machine.
