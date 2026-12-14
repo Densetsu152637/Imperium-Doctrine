@@ -1,0 +1,11 @@
+iwc = "1.1"
+name = "imperium-doctrine"
+entry = "AGENTS.md"
+skills_prefix = "doctrine"
+
+[roles]
+root = ["workflows/AGENTS.root.md"]
+leaf = ["workflows/AGENTS.leaf.md"]
+
+[local_paths]
+"worktrees.md" = "worktrees.custom_path"
