@@ -30,18 +30,20 @@ A large `match` or `switch` dispatch is a design smell in its own right, not onl
 - its arms hold logic rather than a one-line delegation or a value;
 - the same match on a type or kind is repeated in several places.
 
-Preferred fix: dependency injection plus a factory or registry plus a thin caller.
+Preferred fix: inject the handler itself, not a registry the consumer looks up.
 
-1. Each case becomes its own handler type or function implementing one interface, trait or protocol.
-2. A factory or registry maps the key to its handler; build it once at startup and inject it.
-3. The caller looks up the handler and delegates, handling an unknown key explicitly.
+1. Each case becomes its own handler implementing one interface, trait or protocol.
+2. A factory resolves the key to a handler once, at the composition root or wiring time where the kind is known (configuration load, session or connection setup, construction). A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time.
+3. The consumer receives the resolved handler by injection (constructor, parameter or field) and calls it, with no map lookup or match in the consumer or the hot path.
+
+A per-call lookup is a review finding unless the key truly varies per call, such as the message type in a router; even then the router looks up once at the edge and hands the resolved handler onward.
 
 Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)):
 
-- **Rust** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)): an enum with one method per variant in its `impl` for a closed set, or trait objects (`Box<dyn Handler>`) in a `HashMap` registry for an open set.
-- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md)): a handler map, typed as `Record<Kind, Handler>` so a missing key fails type checking.
-- **Python** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md)): a dict dispatch, or a `Protocol` with a registry for handlers that carry state or several operations.
-- **Go** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md)): an interface plus a `map[string]Handler` built in the constructor.
+- **Rust** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)): inject `Box<dyn Trait>` or a generic `T: Trait`; prefer generics for static dispatch on hot paths.
+- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md)): pass the handler object or function.
+- **Python** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md)): inject the `Protocol` instance.
+- **Go** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md)): inject the interface value.
 
 Legitimate exceptions:
 

@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "01a5882",
+  "source": "a50218c",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1237,6 +1237,10 @@
     {
       "file": "skills/coding/maintainability.md",
       "text": "A large match or switch dispatch is a design smell in its own right, not only a length issue."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time."
     },
     {
       "file": "skills/coding/maintainability.md",
