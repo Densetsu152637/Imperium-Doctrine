@@ -70,22 +70,30 @@ export function scanOptions(args, spec) {
   return { longs, rawLongs, shorts, positionals };
 }
 
+/** Whether the scanned options include the long option `full` (a resolved name). */
 export const hasLong = (o, full) => o.longs.includes(full);
 
+/** Option spec of `git push` for scanOptions. */
 export const PUSH_SPEC = { resolve: RESOLVERS.push, shortValue: 'o', longValue: new Set(['repo', 'receive-pack', 'exec', 'push-option']) };
+/** Option spec of `git commit` for scanOptions. */
 export const COMMIT_SPEC = {
   resolve: RESOLVERS.commit,
   shortValue: 'mFCct',
   shortOptional: 'uS',
   longValue: new Set(['message', 'file', 'reuse-message', 'reedit-message', 'template', 'author', 'date', 'cleanup', 'trailer', 'pathspec-from-file', 'fixup', 'squash']),
 };
+/** Option spec of `git merge` for scanOptions. */
 export const MERGE_SPEC = { resolve: RESOLVERS.merge, shortOptional: 'S', shortValue: 'mFsX', longValue: new Set(['message', 'file', 'strategy', 'strategy-option', 'into-name', 'cleanup']) };
+/** Option spec of `git rebase` for scanOptions. */
 export const REBASE_SPEC = { resolve: RESOLVERS.rebase, shortOptional: 'SC', shortValue: 'sXx', longValue: new Set(['onto', 'exec', 'strategy', 'strategy-option', 'empty', 'whitespace']) };
+/** Option spec of `git pull` for scanOptions. */
 export const PULL_SPEC = {
   resolve: RESOLVERS.pull,
   shortOptional: 'S',
   shortValue: 'sXjo',
   longValue: new Set(['strategy', 'strategy-option', 'depth', 'deepen', 'jobs', 'server-option', 'upload-pack', 'refmap', 'shallow-since', 'shallow-exclude', 'negotiation-tip', 'cleanup']),
 };
+/** Option spec of `git am` for scanOptions. */
 export const AM_SPEC = { resolve: RESOLVERS.am, shortOptional: 'SCp', shortValue: '', longValue: new Set(['directory', 'exclude', 'include', 'whitespace', 'patch-format', 'resolvemsg', 'empty']) };
+/** Option spec of `git reset` for scanOptions. */
 export const RESET_SPEC = { resolve: RESOLVERS.reset, shortValue: '', longValue: new Set(['pathspec-from-file']) };

@@ -23,6 +23,7 @@ export function stripCode(text) {
   return out;
 }
 
+/** GitHub-style anchor slug of a heading's text. */
 export function slugify(heading) {
   let t = heading
     .replace(/<[^>]+>/g, '')
@@ -34,6 +35,7 @@ export function slugify(heading) {
   return t;
 }
 
+/** Set of heading anchors (with duplicate suffixes) and explicit `<a id>` anchors of a Markdown text. */
 export function collectAnchors(text) {
   const anchors = new Set();
   const counts = new Map();
@@ -51,6 +53,7 @@ export function collectAnchors(text) {
   return anchors;
 }
 
+/** YAML frontmatter as a flat key to string map (folded values joined), or null when there is none. */
 export function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== '---') return null;

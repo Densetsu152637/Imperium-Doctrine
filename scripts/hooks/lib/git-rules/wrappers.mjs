@@ -3,12 +3,16 @@
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool } from './tools.mjs';
 
-export const MAX_DEPTH = 5;
+const MAX_DEPTH = 5;
 
 const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'time', 'exec', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call'];
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash'];
 const VALUE_WRAPPERS = ['nice', 'ionice', 'xargs', 'timeout', 'wsl', 'stdbuf'];
 const PS_VALUE_OPTIONS = ['executionpolicy', 'ep', 'windowstyle', 'w', 'inputformat', 'outputformat', 'workingdirectory', 'wd', 'configurationname', 'config', 'version', 'psconsolefile'];
+const ENV_VALUE_OPTIONS = ['-u', '-c', '-s', '--unset', '--chdir', '--split-string'];
+const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-c', '-d', '-r', '-t', '-u']);
+const WRAPPER_VALUE_FLAGS = new Set(['-n', '-c', '-p', '-i', '-l', '-d', '-s', '-e', '-o', '-u', '--distribution', '--user', '--exec', '-k', '--kill-after']);
+const NO_FLAGS = new Set();
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** Lower-case command name without directory or .exe/.cmd/.bat/.com extension. */
@@ -63,17 +67,17 @@ const found = (findings) => ({ findings });
 function createHandlers(analyzeString) {
   const nested = (src, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1) : []);
 
-  const skip = (w) => unwrap(w.slice(takeValues(w, 1, new Set())));
+  const skip = (w) => unwrap(w.slice(takeValues(w, 1, NO_FLAGS)));
   const env = (w) => {
     let i = 1;
     while (i < w.length && (w[i].startsWith('-') || ENV_ASSIGN.test(w[i]))) {
-      i += ['-u', '-c', '-s', '--unset', '--chdir', '--split-string'].includes(w[i]) ? 2 : 1;
+      i += ENV_VALUE_OPTIONS.includes(w[i]) ? 2 : 1;
     }
     return unwrap(w.slice(i));
   };
-  const sudo = (w) => unwrap(w.slice(takeValues(w, 1, new Set(['-u', '-g', '-h', '-p', '-c', '-d', '-r', '-t', '-u']))));
+  const sudo = (w) => unwrap(w.slice(takeValues(w, 1, SUDO_VALUE_FLAGS)));
   const valueWrapper = (w, head) => {
-    let i = takeValues(w, 1, new Set(['-n', '-c', '-p', '-i', '-l', '-d', '-s', '-e', '-o', '-u', '--distribution', '--user', '--exec', '-k', '--kill-after']));
+    let i = takeValues(w, 1, WRAPPER_VALUE_FLAGS);
     if (head === 'timeout') i++;
     if (head === 'wsl' && w[i] === '--') i++;
     return unwrap(w.slice(i));
