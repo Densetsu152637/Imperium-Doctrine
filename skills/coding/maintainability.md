@@ -1,8 +1,8 @@
 # Maintainability guide
 
-Role: shared. Load when: creating files or modules, adding substantial code, or reviewing code for size, coupling and readability.
+Role: shared. Load when: creating files or modules, adding substantial code, or reviewing code for size, splitting and change hygiene.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide sets checkable limits and splitting rules; [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) holds the design rules it builds on. Project configuration (lint thresholds, layout conventions) wins over these numbers; a surrounding file's size or style is not a project convention.
+Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide sets checkable limits, splitting and change-hygiene rules and the review classification; the [design and readability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md) holds the decoupling, dispatch, readability and documentation rules, and [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) holds the design rules both build on. Project configuration (lint thresholds, layout conventions) wins over these numbers; a surrounding file's size or style is not a project convention.
 
 ## Limits
 
@@ -30,27 +30,12 @@ A large `match` or `switch` dispatch is a design smell in its own right, not onl
 - its arms hold logic rather than a one-line delegation or a value;
 - the same match on a type or kind is repeated in several places.
 
-Preferred fix: inject the handler itself, not a registry the consumer looks up.
-
-1. Each case becomes its own handler implementing one interface, trait or protocol.
-2. A factory resolves the key to a handler once, at the composition root or wiring time where the kind is known (configuration load, session or connection setup, construction). A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time.
-3. The consumer receives the resolved handler by injection (constructor, parameter or field) and calls it, with no map lookup or match in the consumer or the hot path.
-
-A per-call lookup is a review finding unless the key truly varies per call, such as the message type in a router; even then the router looks up once at the edge and hands the resolved handler onward.
-
-Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)):
-
-- **Rust**: inject `Box<dyn Trait>` or a generic `T: Trait`; prefer generics for static dispatch on hot paths.
-- **TypeScript and JavaScript**: pass the handler object or function.
-- **Python**: inject the `Protocol` instance.
-- **Go**: inject the interface value.
+Fix it as the [large dispatch fix](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#large-dispatch-fix) describes.
 
 Legitimate exceptions:
 
 - An exhaustive match on a closed sum type where each arm is a one-line delegation or a pure value mapping (such as a Rust enum, where exhaustiveness checking is the point).
 - A parser, lexer or state machine, with a written justification.
-
-When the set of cases is closed and compile-time checking matters, prefer an exhaustive enum over a stringly-keyed registry.
 
 ## Splitting files and modules
 
@@ -70,40 +55,6 @@ A split keeps the public API stable: callers import the same names from the same
 - **TypeScript and JavaScript**: one module per responsibility with named exports; use an `index.ts` barrel only at a package's public boundary, because internal barrels hide cycles and defeat tree-shaking.
 - **Java, C#, Kotlin**: one top-level type per file; group by feature package or namespace; use package-private or `internal` for helpers.
 
-## Decoupling and interfaces
-
-- At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
-- Pass dependencies in (constructor, function argument or context) instead of reading globals, singletons or environment variables deep in the code; read configuration once at startup and pass it down.
-- No cyclic dependencies between modules or packages. Go and Rust crates reject them at build time; within a crate or package, check with `madge --circular` or ESLint `import/no-cycle` (TypeScript and JavaScript), `import-linter` or `pydeps` (Python), or the project's equivalent. Break a cycle by moving the shared piece into a lower module or by inverting the dependency through an interface.
-- Keep a small, documented public surface and private internals; a caller that reaches into another module's internals is a coupling defect.
-- Keep the domain independent of frameworks and transport: HTTP handlers, CLI parsing, ORM models and message formats convert to and from domain types at the edge.
-- Do not leak implementation types across layers: a storage row, an HTTP client response or a third-party library type stops at the adapter that owns it; return domain types or the module's own error type instead.
-- One responsibility per module; a module whose description needs "and" is two modules.
-
-## Readability
-
-- Names reveal intention and units (`timeout_ms`, `retry_limit`, `is_expired`); no abbreviations a newcomer would have to decode, and no single letters outside short loops and conventional math.
-- No magic numbers or strings: give limits, timeouts, status codes and repeated literals a named constant beside their use or in the owning module.
-- Comments explain why (constraints, trade-offs, links to issues or specifications), not what the next line does; delete comments that restate the code.
-- Every public function, method, type and interface, trait or protocol carries a doc comment in the language's standard form (rustdoc `///`, JSDoc or TSDoc, docstrings, Go doc comments; see the [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)). It states purpose, inputs and outputs, errors, panics or throws, and non-obvious side effects; an interface's comment states the contract implementers keep. A private helper gets one only when its name and signature leave the intent unclear.
-- In a function over 100 lines (only an exempt kind) and in a state machine, give each major block, state or transition group a short comment on what it does and why, where the doc comment cannot carry it; block level, not line-by-line narration.
-- Each boundary returns one consistent error type or result shape; translate lower-level errors there instead of letting each caller see a different library's errors ([errors](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
-- Delete dead code, commented-out code and unused parameters, imports and feature flags in the code you change; version control keeps the history.
-- Replace boolean flag parameters with an enum, two named functions or an options type; keep parameter counts within the limits by grouping related values into a struct or options object.
-- Prefer composition to inheritance; inheritance deeper than two levels below a framework base class needs a stated reason.
-- Make data immutable by default and mutate only locally ([immutability](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#immutability-and-copy-on-update)).
-
-## Duplication
-
-- Extract shared code at the third occurrence when the copies share one reason to change (rule of three); two copies may stay. Coincidentally similar code that changes for different reasons stays separate ([function reuse](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#function-reuse)).
-- No premature abstraction: no interface with one implementation and no test double, no generic parameter with one instantiation, no plugin point without a second plugin.
-
-## Testability
-
-- A pure core needs no mocks: test it with inputs and expected outputs.
-- Put a seam (an interface, a function parameter or an injected client) at each I/O boundary so tests can substitute a fake; do not mock what you own inside the core.
-- Code that needs a global reset, a sleep or a live service to test is a design smell; fix the seam rather than the test.
-
 ## Change hygiene
 
 - A new responsibility goes in a new file or module, not at the bottom of an existing one.
@@ -115,7 +66,7 @@ A split keeps the public API stable: callers import the same names from the same
 
 ## Review
 
-- Acceptance-changing defects:
+- Acceptance-changing defects (rules for the last five items are in the [design and readability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md)):
   - a new file over the file review trigger (800 lines);
   - a change that pushes a file past 800 lines;
   - a change that touches a file already over 800 lines and leaves it over 800, unless it is an exempt kind with its written justification;
@@ -140,7 +91,7 @@ git ls-files | grep -Ev "$skip" | while IFS= read -r f; do
 done | sort -rn
 ```
 
-Enforce doc comments with a linter where available: `#![warn(missing_docs)]` with Clippy's `missing_errors_doc` and `missing_panics_doc` (Rust), `eslint-plugin-jsdoc` on exported APIs (TypeScript), Ruff's `D` rules (Python), revive's `exported` rule (Go).
+Enforce [doc comments](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#readability) with a linter where available: `#![warn(missing_docs)]` with Clippy's `missing_errors_doc` and `missing_panics_doc` (Rust), `eslint-plugin-jsdoc` on exported APIs (TypeScript), Ruff's `D` rules (Python), revive's `exported` rule (Go).
 
 List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above; set `BASE` to the pull request's base branch, such as the parent feature branch of a stacked branch; a renamed file shows an old count of 0); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
 

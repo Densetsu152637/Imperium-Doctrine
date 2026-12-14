@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "2b86584",
+  "source": "ac03858",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -631,6 +631,34 @@
       "text": "Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly."
     },
     {
+      "file": "skills/coding/design.md",
+      "text": "A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine (interfaces at real boundaries)."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "Do not leak implementation types across layers: a storage row, an HTTP client response or a third-party library type stops at the adapter that owns it; return domain types or the module's own error type instead."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "A private helper gets one only when its name and signature leave the intent unclear."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "In a function over 100 lines (only an exempt kind) and in a state machine, give each major block, state or transition group a short comment on what it does and why, where the doc comment cannot carry it; block level, not line-by-line narration."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "Make data immutable by default and mutate only locally (immutability)."
+    },
+    {
+      "file": "skills/coding/design.md",
+      "text": "Put a seam (an interface, a function parameter or an injected client) at each I/O boundary so tests can substitute a fake; do not mock what you own inside the core."
+    },
+    {
       "file": "skills/coding/languages/README.md",
       "text": "Load when: writing or reviewing code in a language; load only that language's guide."
     },
@@ -1240,39 +1268,11 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "A registry or map is acceptable only inside that factory; an unknown key fails there, at wiring time."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
       "text": "Tests: put tests where the language expects them (beside the code or in tests/); never keep tests inside a production file just to avoid a new file, except where the language idiom puts unit tests there (Rust #[cfg(test)] mod tests)."
     },
     {
       "file": "skills/coding/maintainability.md",
       "text": "TypeScript and JavaScript: one module per responsibility with named exports; use an index.ts barrel only at a package's public boundary, because internal barrels hide cycles and defeat tree-shaking."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine (interfaces at real boundaries)."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "Do not leak implementation types across layers: a storage row, an HTTP client response or a third-party library type stops at the adapter that owns it; return domain types or the module's own error type instead."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "A private helper gets one only when its name and signature leave the intent unclear."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "In a function over 100 lines (only an exempt kind) and in a state machine, give each major block, state or transition group a short comment on what it does and why, where the doc comment cannot carry it; block level, not line-by-line narration."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "Make data immutable by default and mutate only locally (immutability)."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "Put a seam (an interface, a function parameter or an injected client) at each I/O boundary so tests can substitute a fake; do not mock what you own inside the core."
     },
     {
       "file": "skills/coding/maintainability.md",
