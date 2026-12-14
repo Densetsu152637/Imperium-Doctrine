@@ -8,18 +8,36 @@ export const VALUE_OPTIONS = {
   none: new Set(),
   nice: new Set(['-n', '--adjustment']),
   ionice: new Set(['-c', '-n', '-p', '-P', '-u', '--class', '--classdata', '--pid', '--pgid', '--uid']),
-  // GNU xargs: -e, -i and -l take their value only attached (`-eEOF`), so they are not listed.
-  xargs: new Set(['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--eof', '--max-args', '--max-lines', '--max-procs', '--max-chars', '--process-slot-var']),
+  // GNU xargs: -e, -i and -l (and --eof, --max-lines, --replace) take their value only attached (`-eEOF`, `--eof=x`),
+  // so they are not listed; listing them would swallow the command.
+  xargs: new Set(['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args', '--max-procs', '--max-chars', '--process-slot-var']),
   timeout: new Set(['-k', '-s', '--kill-after', '--signal']),
   stdbuf: new Set(['-i', '-o', '-e', '--input', '--output', '--error']),
-  // sudo and doas share one table; the short letters are a superset of both.
+  // sudo and doas share one table; the short letters are a superset of both (doas -u and -C are in it).
   sudo: new Set(['-C', '-D', '-g', '-h', '-p', '-R', '-r', '-T', '-t', '-U', '-u', '-c', '-d', '--close-from', '--chdir', '--group', '--host', '--prompt', '--chroot', '--role', '--command-timeout', '--type', '--other-user', '--user']),
-  doas: new Set(['-u', '-C']),
   time: new Set(['-f', '-o', '--format', '--output']),
   exec: new Set(['-a']),
   env: new Set(['-u', '-c', '-s', '-C', '-a', '--unset', '--chdir', '--argv0']),
-  // wsl -e, --exec and -- start the Linux command and take no value, so they are not listed.
+  // wsl -e, --exec and -- start the Linux command and take no value, so they are not listed. wsl options are matched
+  // case-insensitively (see CASE_FOLDED), so the names here are lower-case.
   wsl: new Set(['-d', '-u', '--distribution', '--user', '--cd', '--shell-type']),
+};
+
+/** Wrappers whose option names are matched case-insensitively (Windows programs); the rest match exactly. */
+export const CASE_FOLDED = new Set(['wsl']);
+
+/** Options that take a command line as their value, per wrapper: short letters (also clustered) and long names. */
+export const COMMAND_OPTIONS = {
+  su: { shorts: 'cC', longs: ['--command', '--session-command'] },
+  script: { shorts: 'c', longs: ['--command'] },
+  flock: { shorts: 'c', longs: ['--command'] },
+};
+
+/** Value options of wrappers that run a program after their own arguments. */
+export const PROGRAM_OPTIONS = {
+  flock: new Set(['-w', '-E', '--timeout', '--wait', '--conflict-exit-code']),
+  chroot: new Set(['--userspec', '--groups']),
+  watch: new Set(['-n', '--interval']),
 };
 
 /** Shell options that take a value (`bash -o pipefail -c '...'`). */
@@ -36,9 +54,10 @@ export const PS_VALUE_OPTIONS = ['executionpolicy', 'ep', 'windowstyle', 'w', 'i
  * @param {string[]} w words
  * @param {number} from first index to look at
  * @param {Set<string>} values value-taking options of the wrapper
+ * @param {boolean} [fold] match option names case-insensitively (the table is then lower-case)
  */
-export function skipOptions(w, from, values) {
+export function skipOptions(w, from, values, fold = false) {
   let i = from;
-  while (i < w.length && w[i].startsWith('-')) i += values.has(w[i]) ? 2 : 1;
+  while (i < w.length && w[i].startsWith('-')) i += values.has(fold ? w[i].toLowerCase() : w[i]) ? 2 : 1;
   return i;
 }
