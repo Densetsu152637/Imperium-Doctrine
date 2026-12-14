@@ -15,11 +15,40 @@ Counts are physical lines of non-test source, including comments and blank lines
 | Nesting depth inside a function | 3 levels | 4 levels |
 | Cyclomatic complexity of a function | 10 | 15 |
 | Parameters of a function | 4 | 6 |
+| Arms of one `match` or `switch` dispatch | none | about 10 ([large dispatch](#large-dispatch)) |
 
 - Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (`complexity` in ESLint, `C901` in Ruff, `gocyclo` and `gocognit` in golangci-lint, `clippy::cognitive_complexity` in Rust).
 - Exempt kinds, the only exceptions to the file and function limits for non-test code: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
 - Test files and inline test modules (Rust `#[cfg(test)] mod tests`, Python doctests, and similar) do not count toward the limits; when a count with inline tests is near a limit, judge it with them excluded. Each test still follows the function limits apart from inline fixture data.
 - Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count ([function structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#function-structure)).
+
+### Large dispatch
+
+A large `match` or `switch` dispatch is a design smell in its own right, not only a length issue. It is a review trigger, even inside a function under 100 lines, when any of these holds:
+
+- it has about 10 or more arms;
+- its arms hold logic rather than a one-line delegation or a value;
+- the same match on a type or kind is repeated in several places.
+
+Preferred fix: dependency injection plus a factory or registry plus a thin caller.
+
+1. Each case becomes its own handler type or function implementing one interface, trait or protocol.
+2. A factory or registry maps the key to its handler; build it once at startup and inject it.
+3. The caller looks up the handler and delegates, handling an unknown key explicitly.
+
+Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)):
+
+- **Rust** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)): an enum with one method per variant in its `impl` for a closed set, or trait objects (`Box<dyn Handler>`) in a `HashMap` registry for an open set.
+- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md)): a handler map, typed as `Record<Kind, Handler>` so a missing key fails type checking.
+- **Python** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md)): a dict dispatch, or a `Protocol` with a registry for handlers that carry state or several operations.
+- **Go** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md)): an interface plus a `map[string]Handler` built in the constructor.
+
+Legitimate exceptions:
+
+- An exhaustive match on a closed sum type where each arm is a one-line delegation or a pure value mapping (such as a Rust enum, where exhaustiveness checking is the point).
+- A parser, lexer or state machine, with a written justification.
+
+When the set of cases is closed and compile-time checking matters, prefer an exhaustive enum over a stringly-keyed registry.
 
 ## Splitting files and modules
 
@@ -88,6 +117,7 @@ A split keeps the public API stable: callers import the same names from the same
   - a change that pushes a file past 800 lines;
   - a change that touches a file already over 800 lines and leaves it over 800, unless it is an exempt kind with its written justification;
   - a new function over the function review trigger (100 lines), or a touched function left over it, unless it is an exempt kind;
+  - a new or touched `match` or `switch` that crosses a [large dispatch](#large-dispatch) threshold, whatever the function's length, unless it is a legitimate exception there;
   - a new cyclic dependency;
   - a new god object or module (several unrelated responsibilities);
   - an interface that leaks implementation types or forces callers to depend on concrete internals.
