@@ -17,8 +17,8 @@ Counts are physical lines of non-test source, including comments and blank lines
 | Parameters of a function | 4 | 6 |
 
 - Rationale: a 400-line file still fits a reader's working memory and one review sitting; past 800 lines a file almost always holds several responsibilities. 50 lines is about one screen, and complexity 10 is McCabe's original threshold, which most linters offer as a rule (`complexity` in ESLint, `C901` in Ruff, `gocyclo` and `gocognit` in golangci-lint, `clippy::cognitive_complexity` in Rust).
-- Exempt kinds, the only exceptions to the file and function limits: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
-- Test files have no file-size limit, but each test still follows the function limits apart from inline fixture data.
+- Exempt kinds, the only exceptions to the file and function limits for non-test code: generated code, large data tables, and a single cohesive state machine (such as a parser whose states read best together) with a written justification in its file header.
+- Test files and inline test modules (Rust `#[cfg(test)] mod tests`, Python doctests, and similar) do not count toward the limits; when a count with inline tests is near a limit, judge it with them excluded. Each test still follows the function limits apart from inline fixture data.
 - Numbers are triggers, not targets: never split a cohesive unit or merge unrelated ones to hit a count ([function structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#function-structure)).
 
 ## Splitting files and modules
@@ -41,7 +41,7 @@ A split keeps the public API stable: callers import the same names from the same
 
 ## Decoupling and interfaces
 
-- At module boundaries depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; inside a module, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
+- At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
 - Pass dependencies in (constructor, function argument or context) instead of reading globals, singletons or environment variables deep in the code; read configuration once at startup and pass it down.
 - No cyclic dependencies between modules or packages. Go and Rust crates reject them at build time; within a crate or package, check with `madge --circular` or ESLint `import/no-cycle` (TypeScript and JavaScript), `import-linter` or `pydeps` (Python), or the project's equivalent. Break a cycle by moving the shared piece into a lower module or by inverting the dependency through an interface.
 - Keep a small, documented public surface and private internals; a caller that reaches into another module's internals is a coupling defect.
@@ -106,12 +106,15 @@ git ls-files | grep -Ev "$skip" | while IFS= read -r f; do
 done | sort -rn
 ```
 
-List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
+List files this branch added or changed that are over the soft limit, with old and new counts (`skip` as above; set `BASE` to the pull request's base branch, such as the parent feature branch of a stacked branch; a renamed file shows an old count of 0); a new count over 800 is acceptance-changing under [Review](#review) unless the file is an exempt kind:
 
 ```sh
-base=$(git merge-base origin/main HEAD)
-git diff --name-only --diff-filter=AM "$base" | grep -Ev "$skip" | while IFS= read -r f; do
-  new=$(wc -l < "$f"); old=$(git show "$base:$f" 2>/dev/null | wc -l)
-  [ "$new" -gt 400 ] && echo "$old -> $new $f"
-done
+if ! base=$(git merge-base "${BASE:-origin/main}" HEAD); then
+  echo "no merge base with ${BASE:-origin/main}; set BASE to the pull request's base branch" >&2
+else
+  git diff --name-only --diff-filter=AMR "$base" | grep -Ev "$skip" | while IFS= read -r f; do
+    new=$(wc -l < "$f"); old=$(git show "$base:$f" 2>/dev/null | wc -l)
+    [ "$new" -gt 400 ] && echo "$old -> $new $f"
+  done
+fi
 ```
