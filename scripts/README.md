@@ -4,7 +4,7 @@ Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks]
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. They include a snapshot of the owner routes of the always-loaded files (`tests/startup-routes.json`), so a compaction cannot drop a trigger route silently; regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` after a deliberate route change.
+`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
 
 ## merge-train
 
