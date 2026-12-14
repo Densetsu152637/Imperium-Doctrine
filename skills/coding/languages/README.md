@@ -53,3 +53,14 @@ Every guide has the same six sections, kept short and checkable:
 | Elixir, Erlang, Gleam | [beam.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/beam.md) |
 | Clojure, ClojureScript | [clojure.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/clojure.md) |
 | Common Lisp, Scheme, Racket | [lisp-family.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/lisp-family.md) |
+| Zig | [zig.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/zig.md) |
+| Nim | [nim.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/nim.md) |
+| D | [d.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/d.md) |
+| Fortran | [fortran.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/fortran.md) |
+| COBOL | [cobol.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/cobol.md) |
+| Ada, SPARK | [ada.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/ada.md) |
+| Visual Basic .NET | [vbnet.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/vbnet.md) |
+| Groovy, Gradle Groovy DSL, Jenkins pipelines | [groovy.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/groovy.md) |
+| Elm | [elm.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/elm.md) |
+| Crystal | [crystal.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/crystal.md) |
+| Solidity | [solidity.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/solidity.md) |
