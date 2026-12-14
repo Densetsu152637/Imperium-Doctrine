@@ -1,6 +1,6 @@
 # Startup routes: compaction mapping (reviewed)
 
-Reviewed before/after mapping of the startup-route entries ([routes test](check-docs/routes.mjs), snapshot [startup-routes.json](startup-routes.json)) for the compaction of the always-loaded files. Before: `9856491` (the startup files there are identical to `2b86584`). After: the compaction head. Keys are normalised trigger texts (index rows) or the first six words of a paragraph or bullet (prose). Status: `same` (key and routes unchanged), `reworded` (routes unchanged, trigger or prose reworded with the same scope), `REMOVED` (justified below). No entry changes its routes.
+Reviewed before/after mapping of the startup-route entries ([routes test](check-docs/routes.mjs), snapshot [startup-routes.json](startup-routes.json)) for the compaction of the always-loaded files. Before: `9856491` (the startup files there are identical to `2b86584`). After: the compaction head. Keys are normalised trigger texts (index rows) or the first six words of a paragraph or bullet (prose). Status: `same` (key and routes unchanged), `reworded` (routes unchanged, trigger or prose reworded with the same scope), `REMOVED` (justified below). No entry changes its routes. Totals: 69 entries before; 51 same, 14 reworded, 4 removed.
 
 Removed entries, each still routed:
 

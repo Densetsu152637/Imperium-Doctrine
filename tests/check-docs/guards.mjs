@@ -225,9 +225,31 @@ export function handle(input, env, opts) {
   const files = { 'scripts/hooks/session-start.mjs': hook, 'personalities/small.md': 'x'.repeat(100) };
   assert.equal(run(files).code, 0, run(files).out);
   const big = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000) });
-  assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,600\n${big.out}`);
+  assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,700\n${big.out}`);
   const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(1500)}\n` });
-  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 23600\)/);
+  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 23700\)/);
+});
+
+test('budgets: root startup text does not depend on the checkout path', () => {
+  // The stand-in names the plugin root twice, as the real workflow and instructions parts do.
+  const hook = `export function handle(input, env) {
+  const root = env.CLAUDE_PLUGIN_ROOT.split(String.fromCharCode(92)).join('/');
+  return { hookSpecificOutput: { additionalContext: 'x'.repeat(24000) + root + ' ' + root } };
+}
+`;
+  const measure = (root) => {
+    mkdirSync(join(root, 'scripts/hooks'), { recursive: true });
+    writeFileSync(join(root, 'scripts/hooks/session-start.mjs'), hook);
+    const r = spawnSync(process.execPath, [script, '--root', root], { encoding: 'utf8' });
+    return /root startup Doctrine text is (\d+) chars/.exec(r.stdout)?.[1];
+  };
+  const base = mkdtempSync(join(tmpdir(), 'check-docs-'));
+  try {
+    const short = measure(join(base, 's'));
+    const long = measure(join(base, 'a-much-longer-checkout-directory-name', 'nested-further'));
+    assert.ok(short, 'measurement reported');
+    assert.equal(long, short, 'same total at a short and a long checkout path');
+  } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
 test('budgets: skill and agent description totals', () => {

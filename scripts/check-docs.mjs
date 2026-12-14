@@ -85,11 +85,14 @@ export const CONFIG = {
   leafIndexHeading: 'Leaf index',
 
   // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
-  budgets: { rootStartup: 23600, leafStartup: 16500, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  budgets: { rootStartup: 23700, leafStartup: 16500, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
   budgetDataDir: 'C:/Users/user/.claude/plugins/data/doctrine-imperium-doctrine',
+  // Plugin root as the hook output names it, so the measurement does not depend on the checkout path; a typical
+  // plugin-cache install path (72 characters).
+  budgetRootDir: 'C:/Users/username/.claude/plugins/cache/imperium-doctrine/doctrine/0.5.3',
   resultTemplate: 'templates/subagent-result.md',
   resultCompactHeading: 'Compact schema',
 
@@ -760,7 +763,8 @@ export function privacyFinding(line) {
 }
 
 /** Root startup: the four SessionStart parts with the largest personality, plus CLAUDE.md and AGENTS.md. The
- *  instructions part is measured for a user CLAUDE.md that does not import the workflow (its longest form). */
+ *  instructions part is measured for a user CLAUDE.md that does not import the workflow (its longest form), and the
+ *  checkout path in the hook output counts as CONFIG.budgetRootDir. */
 async function rootStartup(root, files, chars) {
   const mod = await import(pathToFileURL(join(root, CONFIG.sessionStartHook)).href);
   const base = {
@@ -769,7 +773,10 @@ async function rootStartup(root, files, chars) {
     CLAUDE_CONFIG_DIR: join(root, '.check-docs-no-user-config'),
   };
   const input = { hook_event_name: 'SessionStart', source: 'startup' };
-  const part = (part, env) => mod.handle(input, env, { part })?.hookSpecificOutput?.additionalContext?.length ?? 0;
+  // The hook names the checkout path; count it as the fixed install path instead.
+  const here = toPosix(root).replace(/\/+$/, '');
+  const part = (part, env) => (mod.handle(input, env, { part })?.hookSpecificOutput?.additionalContext ?? '')
+    .split(here).join(CONFIG.budgetRootDir).length;
   const fixed = part('workflow', base) + part('instructions', base) + part('skills', base) + chars('CLAUDE.md') + chars('AGENTS.md');
   const names = files
     .filter((f) => f.startsWith(`${CONFIG.personalitiesDir}/`) && /^[a-z0-9_]+\.md$/.test(f.slice(CONFIG.personalitiesDir.length + 1)))
