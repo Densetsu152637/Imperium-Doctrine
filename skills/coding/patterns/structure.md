@@ -25,7 +25,7 @@ Language-agnostic rules for reuse and structure. Load under the [coding standard
 - Avoid boolean mode flags and long positional argument lists; use separate operations or a typed options group.
 - Handle empty, invalid, and missing values deliberately; do not invent silent defaults that erase domain distinctions.
 - Do not force currying, one-line functions, recursion, or chained expressions when straightforward control flow reads better.
-- Let length follow one idea, not a line count: split when a function holds several ideas, not to hit a number.
+- Let length follow one idea, not a line count: split when a function holds several ideas, not to hit a number. The [maintainability limits](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#limits) are review triggers for that judgement, not targets; coupling, dispatch and readability rules are in the [design and readability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md).
 
 ## Class and module structure
 

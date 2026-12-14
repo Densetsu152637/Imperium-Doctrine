@@ -25,7 +25,7 @@ DOD = data-oriented design
 | SQL                     | Declarative, set-based queries; explicit joins, constraints, and transactions                             |
 | Shell / PowerShell      | Procedural orchestration; small commands/functions, quoted paths, explicit failure handling               |
 
-Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#languages).
+Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Splitting a touched file over the size review trigger is not restyling; the [maintainability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#change-hygiene) requires it. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#languages).
 
 Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md).
 
