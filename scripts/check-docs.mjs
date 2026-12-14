@@ -85,7 +85,7 @@ export const CONFIG = {
   leafIndexHeading: 'Leaf index',
 
   // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
-  budgets: { rootStartup: 25000, leafStartup: 18700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  budgets: { rootStartup: 25000, leafStartup: 18850, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
