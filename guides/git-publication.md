@@ -17,3 +17,7 @@ Moved to skill `doctrine:git-publication`.
 <a id="default-merge"></a>
 
 Moved to skill `doctrine:git-publication`.
+
+<a id="merge-train"></a>
+
+Moved to skill `doctrine:git-publication`.

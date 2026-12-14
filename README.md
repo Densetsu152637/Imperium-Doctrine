@@ -66,9 +66,13 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.5.4
+
+- Merge train and fast CI: ready PRs merge through `scripts/merge-train.mjs` (one combined CI run, bisection of a red train). See `skills/github-actions/ci-speed.md`.
+
 ### 0.5.3
 
-- Pacing and token economy. The agent pool adds a pace budget (remaining percent of the binding window over hours to reset against measured burn) and a writer cap of 4 under a shared build lock; model tiering for cost and local-first small edits; blocked leaves hand back once; small fixes on a large implementer context go to a fresh fixer; draft-PR CI as a build farm; root context kept under about 150k tokens; day shaping by owner presence.
+- Pacing and token economy: a pace budget for the agent pool, a writer cap of 4 under a shared build lock, model tiering, fresh fixers for small fixes on large contexts, draft-PR CI as a build farm, root context kept under about 150k tokens.
 
 ### 0.5.2
 

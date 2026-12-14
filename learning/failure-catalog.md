@@ -10,6 +10,8 @@ Selection and updates are governed by [maintenance guidance](README.md); entry s
 | FAIL-002 | Resource-limited code (interpreters, parsers, validators, servers) undercharges or leaks work; reviews take many rounds | candidate | [FAIL-002](#fail-002-resource-accounting-gaps-found-one-class-per-review-round) | 2026-11-26 |
 | FAIL-003 | Secrecy, taint or authority boundaries leak through side channels and replayed decisions | candidate | [FAIL-003](#fail-003-label-and-authority-leaks-through-indirect-paths) | 2026-11-26 |
 | FAIL-004 | Branches stacked on an unmerged branch conflict everywhere after the base is squash-merged | verified | [FAIL-004](#fail-004-stacked-branches-after-a-squash-merge) | 2026-11-26 |
+| FAIL-005 | A cargo target dir shared across worktrees is mtime-based; the first build in a new worktree reuses stale artifacts | candidate | [FAIL-005](failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts) | 2026-12-14 |
+| FAIL-006 | A self-hosted runner that shares the owner's cargo, rustup and uv homes has its toolchain deleted or switched by CI actions | verified | [FAIL-006](failure-catalog-ci.md#fail-006-self-hosted-runner-mutates-the-owners-toolchain-profile) | 2026-12-14 |
 
 ## Entries
 

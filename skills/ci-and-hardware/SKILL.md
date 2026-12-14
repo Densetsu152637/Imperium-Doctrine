@@ -14,6 +14,7 @@ Local builds and test suites (for example `cargo build`, `cargo test`, `cargo cl
 - Fall back to local runs only when CI is unavailable for the check: no CI configured, CI does not cover it, no remote or push path exists, hosted runs cannot start (outage, quota, billing, disabled Actions), or the user asks for a local run. Record the reason. Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel.
 - Fast, low-load checks that do not build the project (formatters, single-file linters, `actionlint`) may still run locally before committing.
 - Waiting on CI is not a pass: the check stays unverified until the hosted run for that revision completes.
+- When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](${CLAUDE_PLUGIN_ROOT}/skills/github-actions/ci-speed.md). A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](${CLAUDE_PLUGIN_ROOT}/learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
 
 ## Build output
 
