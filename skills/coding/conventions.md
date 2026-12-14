@@ -29,8 +29,6 @@ Prefer local, controlled mutation when it makes an algorithm clearer or more eff
 
 Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md).
 
-Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md).
-
 Function reuse, function and class structure, and paradigm patterns with per-language idioms are in the [pattern guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/README.md).
 
 ## Errors and asynchronous work
