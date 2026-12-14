@@ -2,17 +2,12 @@
 // ...). Each handler either unwraps to the inner command words or ends the analysis with findings.
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool } from './tools.mjs';
+import { FIND_EXEC, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, skipOptions } from './wrapper-options.mjs';
 
 const MAX_DEPTH = 5;
 
-const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'time', 'exec', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call'];
-const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash'];
-const VALUE_WRAPPERS = ['nice', 'ionice', 'xargs', 'timeout', 'wsl', 'stdbuf'];
-const PS_VALUE_OPTIONS = ['executionpolicy', 'ep', 'windowstyle', 'w', 'inputformat', 'outputformat', 'workingdirectory', 'wd', 'configurationname', 'config', 'version', 'psconsolefile'];
-const ENV_VALUE_OPTIONS = ['-u', '-c', '-s', '--unset', '--chdir', '--split-string'];
-const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-c', '-d', '-r', '-t']);
-const WRAPPER_VALUE_FLAGS = new Set(['-n', '-c', '-p', '-i', '-l', '-d', '-s', '-e', '-o', '-u', '--distribution', '--user', '--exec', '-k', '--kill-after']);
-const NO_FLAGS = new Set();
+const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
+const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** Lower-case command name without directory or .exe/.cmd/.bat/.com extension. */
@@ -20,16 +15,6 @@ export function baseName(word) {
   const w = String(word ?? '').replace(/^["']|["']$/g, '');
   const b = w.split(/[\\/]/).pop() ?? '';
   return b.toLowerCase().replace(/\.(exe|cmd|bat|com)$/, '');
-}
-
-/** Index after the leading options of w from `from`; options in flagsWithValue also take the next word. */
-function takeValues(w, from, flagsWithValue) {
-  let i = from;
-  while (i < w.length && w[i].startsWith('-')) {
-    const f = w[i].toLowerCase();
-    i += flagsWithValue.has(f) && !f.includes('=') ? 2 : 1;
-  }
-  return i;
 }
 
 function decodePsEncoded(b64) {
@@ -51,7 +36,7 @@ function powershellScript(w) {
     const name = a.replace(/^[-/]/, '');
     if ('command'.startsWith(name)) return w.slice(k + 1).join(' ');
     if ('encodedcommand'.startsWith(name) || name === 'ec') return decodePsEncoded(w[k + 1]);
-    if (PS_VALUE_OPTIONS.includes(name)) k++;
+    if (name && PS_VALUE_OPTIONS.some((o) => o.startsWith(name))) k++;
     if (name === 'file' || name === 'f') break;
   }
   return null;
@@ -62,32 +47,48 @@ const found = (findings) => ({ findings });
 
 /**
  * Handlers keyed by command name, built once: (w, head, ctx, shell, depth) => { words } | { findings }.
- * `analyzeString(src, ctx, shell, depth)` analyses a nested command string.
+ * `analyzeString(src, ctx, shell, depth)` analyses a nested command string and `analyzeWords(words, ctx, shell, depth)`
+ * a nested command given as words.
  */
-function createHandlers(analyzeString) {
+function createHandlers(analyzeString, analyzeWords) {
   const nested = (src, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1) : []);
+  const nestedWords = (words, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1) : []);
+  /** Unwrap a wrapper whose options come first and whose value-taking options are listed in VALUE_OPTIONS[key]. */
+  const optioned = (key, extra = 0) => (w) => unwrap(w.slice(skipOptions(w, 1, VALUE_OPTIONS[key]) + extra));
 
-  const skip = (w) => unwrap(w.slice(takeValues(w, 1, NO_FLAGS)));
-  const env = (w) => {
+  const skip = optioned('none');
+  const env = (w, head, ctx, shell, depth) => {
     let i = 1;
     while (i < w.length && (w[i].startsWith('-') || ENV_ASSIGN.test(w[i]))) {
-      i += ENV_VALUE_OPTIONS.includes(w[i]) ? 2 : 1;
+      const a = w[i];
+      // env -S "cmd args": the value is a command line.
+      if (a === '-S' || a === '--split-string') return found(nested(w.slice(i + 1).join(' '), ctx, shell, depth));
+      if (a.startsWith('--split-string=')) return found(nested([a.slice('--split-string='.length), ...w.slice(i + 1)].join(' '), ctx, shell, depth));
+      if (a.startsWith('-S') && !a.startsWith('--')) return found(nested([a.slice(2), ...w.slice(i + 1)].join(' '), ctx, shell, depth));
+      i += VALUE_OPTIONS.env.has(a) ? 2 : 1;
     }
-    return unwrap(w.slice(i));
-  };
-  const sudo = (w) => unwrap(w.slice(takeValues(w, 1, SUDO_VALUE_FLAGS)));
-  const valueWrapper = (w, head) => {
-    let i = takeValues(w, 1, WRAPPER_VALUE_FLAGS);
-    if (head === 'timeout') i++;
     return unwrap(w.slice(i));
   };
   const posixShell = (w, head, ctx, shell, depth) => {
     for (let k = 1; k < w.length; k++) {
       const a = w[k];
+      if (SHELL_VALUE_OPTIONS.has(a)) { k++; continue; }
       if (a.startsWith('-') && !a.startsWith('--') && a.includes('c')) {
         return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
       }
-      if (!a.startsWith('-')) break;
+      if (!a.startsWith('-') && !a.startsWith('+')) break;
+    }
+    return found([]);
+  };
+  // su [options] [user] -c 'command' (also --command=... and clustered -lc).
+  const su = (w, head, ctx, shell, depth) => {
+    for (let k = 1; k < w.length; k++) {
+      const a = w[k];
+      if (a === '--command') return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
+      if (a.startsWith('--command=')) return found(nested(a.slice('--command='.length), ctx, 'bash', depth));
+      if (a.startsWith('-') && !a.startsWith('--') && a.includes('c')) {
+        return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
+      }
     }
     return found([]);
   };
@@ -95,6 +96,23 @@ function createHandlers(analyzeString) {
     const k = w.findIndex((a, idx) => idx > 0 && /^\/[ck]$/i.test(a));
     if (k <= 0) return found([]);
     return found(nested(w.slice(k + 1).join(' ').replace(/^"(.*)"$/s, '$1'), ctx, 'bash', depth));
+  };
+  // runas [/options] "command line"
+  const runas = (w, head, ctx, shell, depth) => {
+    const k = w.findIndex((a, idx) => idx > 0 && !a.startsWith('/'));
+    return found(k > 0 ? nested(w.slice(k).join(' '), ctx, 'bash', depth) : []);
+  };
+  // find ... -exec command args ; (or +): each command is analysed as its own command.
+  const find = (w, head, ctx, shell, depth) => {
+    const out = [];
+    for (let k = 1; k < w.length; k++) {
+      if (!FIND_EXEC.has(w[k])) continue;
+      let e = k + 1;
+      while (e < w.length && w[e] !== ';' && w[e] !== '+') e++;
+      out.push(...nestedWords(w.slice(k + 1, e), ctx, shell, depth));
+      k = e;
+    }
+    return found(out);
   };
   const powershell = (w, head, ctx, shell, depth) => {
     const script = powershellScript(w);
@@ -106,11 +124,16 @@ function createHandlers(analyzeString) {
   const handlers = new Map();
   for (const n of SKIP_WORDS) handlers.set(n, skip);
   for (const n of POSIX_SHELLS) handlers.set(n, posixShell);
-  for (const n of VALUE_WRAPPERS) handlers.set(n, valueWrapper);
-  for (const n of ['sudo', 'doas']) handlers.set(n, sudo);
+  for (const n of ['nice', 'ionice', 'xargs', 'stdbuf', 'wsl']) handlers.set(n, optioned(n));
+  handlers.set('timeout', optioned('timeout', 1));
+  for (const n of ['sudo', 'doas']) handlers.set(n, optioned('sudo'));
+  for (const n of ['time', 'exec']) handlers.set(n, optioned(n));
   for (const n of ['powershell', 'pwsh']) handlers.set(n, powershell);
   for (const n of ['eval', 'invoke-expression', 'iex']) handlers.set(n, evalLike);
   handlers.set('env', env);
+    handlers.set('su', su);
+  handlers.set('runas', runas);
+  handlers.set('find', find);
   handlers.set('cmd', cmd);
   handlers.set('git', git);
   return handlers;
@@ -130,9 +153,10 @@ const tool = (w, head) => found(analyzeTool(head, w.slice(1)));
  * @returns {(words: string[], ctx: object, shell: string, depth: number) => object[]} findings for one command's words
  */
 export function createWordAnalyzer(analyzeString) {
-  const handlers = createHandlers(analyzeString);
+  let analyzeWords = null;
+  const handlers = createHandlers(analyzeString, (...a) => analyzeWords(...a));
   const handlerFor = (head) => handlers.get(head) ?? (PYTHON_RE.test(head) ? python : tool);
-  return (words, ctx, shell, depth) => {
+  analyzeWords = (words, ctx, shell, depth) => {
     let w = [...words];
     for (let guard = 0; guard < 16 && w.length; guard++) {
       while (w.length && ENV_ASSIGN.test(w[0])) w.shift();
@@ -144,4 +168,5 @@ export function createWordAnalyzer(analyzeString) {
     }
     return [];
   };
+  return analyzeWords;
 }
