@@ -318,9 +318,17 @@ export async function run(o, deps = {}) {
     for (;;) {
       const runs = jsonLines(tryRun('gh', ['api', `repos/${o.repo}/commits/${sha}/check-runs?per_page=100`, '--paginate', '--jq', '.check_runs[] | {name, status, conclusion}'])) || [];
       // Every workflow run for the head must be complete too, so a partial set of check runs never passes.
-      const wfRuns = jsonLines(tryRun('gh', ['api', `repos/${o.repo}/actions/runs?head_sha=${sha}&per_page=100`, '--paginate', '--jq', '.workflow_runs[] | {name, status, conclusion}'])) || [];
+      const wfRuns = jsonLines(tryRun('gh', ['api', `repos/${o.repo}/actions/runs?head_sha=${sha}&per_page=100`, '--paginate', '--jq', '.workflow_runs[] | {id, name, status, conclusion}'])) || [];
       const c = classify(runs, o.require, wfRuns);
-      if (c.state === 'red') return { state: 'red', failed: c.failed };
+      if (c.state === 'red') {
+        // Early red: stop the head's unfinished workflow runs before bisecting. A failed cancel is only logged.
+        for (const w of wfRuns.filter((x) => x.status !== 'completed' && x.id != null)) {
+          const r = tryRun('gh', ['run', 'cancel', String(w.id), '--repo', o.repo]);
+          if (!r.ok) log(`could not cancel run ${w.id}: ${r.out.split('
+')[0]}`);
+        }
+        return { state: 'red', failed: c.failed };
+      }
       if (c.state === 'stopped') return { state: 'stopped', failed: [], reason: c.reason };
       if (c.state === 'green') {
         // Require the same green picture on two polls so a late-registered job cannot slip past.

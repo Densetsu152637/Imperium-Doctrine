@@ -148,7 +148,7 @@ test('classify: a completed failure is red without waiting for pending runs', ()
 });
 
 // Whole-run stub. `red` lists PRs that make a train red; `stop` makes every train report a cancelled check.
-function runHarness({ red = [], stop = false, failView = false, prs = [1, 2, 3] } = {}) {
+function runHarness({ red = [], stop = false, failView = false, pending = false, prs = [1, 2, 3] } = {}) {
   const st = { base: 'B0', branch: null, fetched: null, contents: {}, shaPrs: {}, parents: {}, branches: new Set(), remote: new Set(), log: [] };
   const info = (n) => JSON.stringify({ number: n, state: 'OPEN', isDraft: false, baseRefName: 'main', headRefOid: `H${n}`, isCrossRepository: false, author: { login: 'o' } });
   const handle = (cmd, a) => {
@@ -194,7 +194,10 @@ function runHarness({ red = [], stop = false, failView = false, prs = [1, 2, 3] 
         const bad = stop ? 'cancelled' : prsIn.some((p) => red.includes(p)) ? 'failure' : 'success';
         return JSON.stringify({ name: 'ci', status: 'completed', conclusion: bad });
       }
-      if (a[0] === 'api' && a[1].includes('/actions/runs')) return '';
+      if (a[0] === 'run' && a[1] === 'cancel') return '';
+      if (a[0] === 'api' && a[1].includes('/actions/runs')) {
+        return pending ? JSON.stringify({ id: 777, name: 'slow', status: 'in_progress', conclusion: null }) : '';
+      }
       if (a[0] === 'api') return st.parents[a[1].split('/').pop()];
     }
     throw new Error(`unexpected ${cmd} ${a.join(' ')}`);
@@ -235,4 +238,11 @@ test('run: an error after preflight lands in summary.error, with cleanup, instea
   assert.match(s.error, /gh pr view exploded/);
   assert.equal(h.st.branches.size, 0);
   assert.equal(h.st.remote.size, 0);
+});
+
+test('run: an early red cancels unfinished workflow runs before bisecting', async () => {
+  const h = runHarness({ red: [1], pending: true, prs: [1] });
+  const s = await h.go();
+  assert.deepEqual(s.culprits.map((c) => c.pr), [1]);
+  assert.ok(h.st.log.includes('gh run cancel 777 --repo o/n'));
 });
