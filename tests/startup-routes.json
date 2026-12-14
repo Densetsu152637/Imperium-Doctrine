@@ -1,0 +1,563 @@
+[
+  {
+    "file": "CLAUDE.md",
+    "kind": "prose",
+    "key": "under claude code, root loads only",
+    "routes": [
+      "guides/host-adapters.md#additional-folders",
+      "guides/host-adapters.md#claude-code",
+      "guides/host-adapters.md#dispatch-and-agents",
+      "guides/host-adapters.md#hardware-lock-and-ci",
+      "guides/host-adapters.md#loading",
+      "guides/host-adapters.md#model-and-effort",
+      "guides/host-adapters.md#telemetry-and-usage",
+      "guides/host-adapters.md#worktrees"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
+    "key": "root is the top-level conversation agent",
+    "routes": [
+      "workflows/AGENTS.root.md",
+      "workflows/AGENTS.root.md#owner-index"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
+    "key": "leaf is every dispatched agent. load",
+    "routes": [
+      "workflows/AGENTS.leaf.md",
+      "workflows/AGENTS.leaf.md#leaf-index"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
+    "key": "after compaction or resume, summaries are",
+    "routes": [
+      "doctrine:recovery#context recovery"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
+    "key": "stop exploration and checks when acceptance",
+    "routes": [
+      "guides/validation.md#shared-validation-rules"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "with agents.md, your brief, your profile",
+    "routes": [
+      "AGENTS.md",
+      "workflows/AGENTS.leaf.md#leaf-index"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "heavy hardware runs: your commands are",
+    "routes": [
+      "guides/validation.md#shared-hardware-tests"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "when inputs, authority or progress are",
+    "routes": [
+      "skills/recovery/stalls.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "when you change files or run",
+    "routes": [
+      "guides/validation.md#shared-validation-rules"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "for owned repository changes, apply commit",
+    "routes": [
+      "doctrine:git-usage"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
+    "key": "return once with status ready for",
+    "routes": [
+      "templates/subagent-result.md#compact-schema"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "external evidence; comparing external options",
+    "routes": [
+      "doctrine:research"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "research for a paper or manuscript (manuscript scope)",
+    "routes": [
+      "doctrine:research#paper documentation"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "incorrect behavior or incidents",
+    "routes": [
+      "doctrine:debugging"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "datasets, statistical claims, numerical analysis",
+    "routes": [
+      "doctrine:data-analysis"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "architecture, interface migrations, design decisions",
+    "routes": [
+      "doctrine:architecture"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "upgrades, migrations, releases, infrastructure, performance, loops",
+    "routes": [
+      "doctrine:operations"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "threats and vulnerabilities",
+    "routes": [
+      "doctrine:security-assessment"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "interactive journeys",
+    "routes": [
+      "doctrine:browser-verification"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "actual images, audio or video",
+    "routes": [
+      "doctrine:media-analysis"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "changing or reviewing code, new functions or modules",
+    "routes": [
+      "doctrine:coding#apply these rules"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "implementation or refactor deliverables; tests; finishing code work",
+    "routes": [
+      "doctrine:coding#documentation alignment",
+      "doctrine:coding#validation and completion"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "docs, specs, reports; first work in a new repo",
+    "routes": [
+      "doctrine:coding#onboarding",
+      "doctrine:coding#writing"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "structure and design of new functions, modules or substantial logic",
+    "routes": [
+      "doctrine:coding#language defaults",
+      "doctrine:coding#pattern guides"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "running checks or reporting results",
+    "routes": [
+      "guides/validation.md#shared-validation-rules"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "builds, tests or lints the project's ci covers",
+    "routes": [
+      "doctrine:ci-and-hardware#ci-first checks",
+      "doctrine:ci-and-hardware#parallel ci with parallel workers"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "extensive tests on shared hardware",
+    "routes": [
+      "doctrine:ci-and-hardware#shared hardware tests"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "edits and commits",
+    "routes": [
+      "doctrine:git-usage#branches and commits",
+      "doctrine:git-usage#commit before ending work",
+      "doctrine:git-usage#scope and preflight"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "working in an assigned worktree",
+    "routes": [
+      "doctrine:worktrees#handoff gate and recovery",
+      "doctrine:worktrees#worker boundary"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "builds writing compiler or bundler output",
+    "routes": [
+      "doctrine:ci-and-hardware#build output"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "pushing",
+    "routes": [
+      "doctrine:git-publication"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "github actions workflows; local rehearsal when assigned",
+    "routes": [
+      "doctrine:github-actions"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "application containers or compose services",
+    "routes": [
+      "doctrine:containers"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "configuration or secrets",
+    "routes": [
+      "doctrine:environment-configuration"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "stalls, missing inputs or limits",
+    "routes": [
+      "skills/recovery/stalls.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "host tool names",
+    "routes": [
+      "CLAUDE.md",
+      "guides/host-adapters.md#claude-code"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "lessons",
+    "routes": []
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "this file owns overall task responsibility",
+    "routes": [
+      "workflows/AGENTS.root.md#owner-index"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "the sessionstart hook injects the user's",
+    "routes": [
+      "personalities/README.md#selection"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "intake of any task",
+    "routes": [
+      "personalities/README.md#selection",
+      "personalities/catalogue.md",
+      "workflows/root-delegation.md#delegation-default"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "implementation intake: look for a plan in the project's plans location (established, else docs/plans/)",
+    "routes": [
+      "doctrine:implementation-planning#pickup"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "substantial vague implementation, explicit multi-component planning, or work a plan document covers",
+    "routes": [
+      "doctrine:implementation-planning",
+      "templates/staged-plan.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "delegating, assigning, redirecting or accepting subagent work (not merely naming a role)",
+    "routes": [
+      "doctrine:dispatch"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "choosing a model or effort",
+    "routes": [
+      "doctrine:dispatch",
+      "guides/host-adapters.md#model-and-effort",
+      "skills/dispatch/model-and-effort.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "a research assignment's model or effort",
+    "routes": [
+      "doctrine:research",
+      "skills/dispatch/model-and-effort.md#model-and-effort-selection",
+      "skills/research/dispatch.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "setting or re-checking the pool cap",
+    "routes": [
+      "doctrine:dispatch",
+      "guides/host-adapters.md#telemetry-and-usage",
+      "local-paths/pool-managers.md",
+      "skills/dispatch/pool.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "scheduling, budgets or the usage gate",
+    "routes": [
+      "skills/dispatch/budgets.md",
+      "skills/dispatch/usage.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "a usage reading (pool cap or checkpoint) at 95% or more of the all-models or root's own model's weekly window",
+    "routes": [
+      "skills/dispatch/usage.md#end-of-week-cleanup"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "writing a brief or instruction manifest; reusing a worker",
+    "routes": [
+      "skills/dispatch/SKILL.md#context-handoff",
+      "skills/dispatch/coordination.md#assignment-and-result-contracts",
+      "skills/dispatch/coordination.md#context-lifecycle",
+      "skills/dispatch/coordination.md#instruction-manifest",
+      "templates/subagent-brief.md#compact-schema"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "stalls, limits, replacement or ownership transfer",
+    "routes": [
+      "doctrine:recovery",
+      "skills/recovery/stalls.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "choosing a profile",
+    "routes": [
+      "guides/host-adapters.md#dispatch-and-agents",
+      "profiles/README.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "looking up failure lessons",
+    "routes": [
+      "learning/README.md#using-lessons",
+      "learning/failure-catalog.md#index"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "before closing non-trivial implementation work, or after writing a plan for it",
+    "routes": [
+      "doctrine:review-gates"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication",
+    "routes": [
+      "doctrine:recovery#context recovery"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "acting on a recalled memory; over 50 memories",
+    "routes": [
+      "doctrine:recovery#persistent memory"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "host tool mapping",
+    "routes": [
+      "CLAUDE.md",
+      "guides/host-adapters.md#claude-code"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "worktree admission, records, integration and cleanup",
+    "routes": [
+      "doctrine:worktrees"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "feature prs; pushes, prs and merges",
+    "routes": [
+      "doctrine:git-publication"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "metrics and numeric budgets",
+    "routes": [
+      "skills/dispatch/usage.md",
+      "skills/dispatch/usage.md#root-timing-and-token-report"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "close-out of substantial tasks or an explicit accounting request",
+    "routes": [
+      "skills/dispatch/usage.md#root-timing-and-token-report"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "close-out of a substantial verified completion, before the final report",
+    "routes": [
+      "doctrine:review-gates#completion celebration"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "shared owners: every entry in the",
+    "routes": [
+      "workflows/AGENTS.leaf.md#leaf-index"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "for any non-trivial task, write the",
+    "routes": [
+      "doctrine:recovery#context recovery"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "apply commit before ending work (doctrine:git-usage)",
+    "routes": [
+      "AGENTS.md#process-cleanup",
+      "doctrine:git-publication",
+      "doctrine:git-usage",
+      "doctrine:review-gates",
+      "doctrine:worktrees",
+      "guides/validation.md#shared-validation-rules"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "report resulting behavior, goal status, relevant",
+    "routes": [
+      "doctrine:coding"
+    ]
+  }
+]

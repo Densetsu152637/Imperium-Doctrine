@@ -1,0 +1,84 @@
+# Startup routes: compaction mapping (reviewed)
+
+Reviewed before/after mapping of the startup-route entries ([routes test](check-docs/routes.mjs), snapshot [startup-routes.json](startup-routes.json)) for the compaction of the always-loaded files. Before: `9856491` (the startup files there are identical to `2b86584`). After: the compaction head. Keys are normalised trigger texts (index rows) or the first six words of a paragraph or bullet (prose). Status: `same` (key and routes unchanged), `reworded` (routes unchanged, trigger or prose reworded with the same scope), `REMOVED` (justified below). No entry changes its routes. Totals: 69 entries before; 51 same, 14 reworded, 4 removed.
+
+Removed entries, each still routed:
+
+- AGENTS.md "Load up front only what your…": the parenthetical links to the owner index and leaf index; both links stay in AGENTS.md's Scope and policy ownership bullets.
+- AGENTS.root.md "Trigger to section table for root…": its "Leaves use the leaf index" link; the Shared owners line still links the leaf index.
+- AGENTS.root.md "Own scope, dependencies…": the link to AGENTS.md execution defaults; AGENTS.md is always loaded.
+- AGENTS.root.md "For a substantial verified completion…": now the owner-index row "Close-out of a substantial verified completion, before the final report" (`doctrine:review-gates`, Completion celebration).
+
+Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-unless cell "The manuscript scope applies"; "new functions, modules or substantial logic" and "on shared hardware" and "when assigned" replace the old Skip-unless cells of those rows.
+
+| File | Kind | Before | After | Routes | Status |
+| --- | --- | --- | --- | --- | --- |
+| CLAUDE.md | prose | under claude code, root loads only | (same) | guides/host-adapters.md#additional-folders, guides/host-adapters.md#claude-code, guides/host-adapters.md#dispatch-and-agents, guides/host-adapters.md#hardware-lock-and-ci, guides/host-adapters.md#loading, guides/host-adapters.md#model-and-effort, guides/host-adapters.md#telemetry-and-usage, guides/host-adapters.md#worktrees | same |
+| AGENTS.md | prose | root is the top-level conversation agent | (same) | workflows/AGENTS.root.md, workflows/AGENTS.root.md#owner-index | same |
+| AGENTS.md | prose | leaf is every dispatched agent. load | (same) | workflows/AGENTS.leaf.md, workflows/AGENTS.leaf.md#leaf-index | same |
+| AGENTS.md | prose | load up front only what your | - | workflows/AGENTS.leaf.md#leaf-index, workflows/AGENTS.root.md#owner-index | REMOVED |
+| AGENTS.md | prose | after compaction or resume, summaries are | (same) | doctrine:recovery#context recovery | same |
+| AGENTS.md | prose | stop exploration and checks when acceptance | (same) | guides/validation.md#shared-validation-rules | same |
+| workflows/AGENTS.leaf.md | prose | with agents.md, your brief, your profile | (same) | AGENTS.md, workflows/AGENTS.leaf.md#leaf-index | same |
+| workflows/AGENTS.leaf.md | prose | heavy hardware runs: your commands are | (same) | guides/validation.md#shared-hardware-tests | same |
+| workflows/AGENTS.leaf.md | prose | when inputs, authority or progress are | (same) | skills/recovery/stalls.md | same |
+| workflows/AGENTS.leaf.md | prose | when you change files or run | (same) | guides/validation.md#shared-validation-rules | same |
+| workflows/AGENTS.leaf.md | prose | for owned repository changes, apply commit | (same) | doctrine:git-usage | same |
+| workflows/AGENTS.leaf.md | prose | return once with status ready for | (same) | templates/subagent-result.md#compact-schema | same |
+| workflows/AGENTS.leaf.md | row | external evidence; comparing external options | (same) | doctrine:research | same |
+| workflows/AGENTS.leaf.md | row | research for a paper or manuscript | research for a paper or manuscript (manuscript scope) | doctrine:research#paper documentation | reworded |
+| workflows/AGENTS.leaf.md | row | incorrect behavior or incidents | (same) | doctrine:debugging | same |
+| workflows/AGENTS.leaf.md | row | datasets, statistical claims, numerical analysis | (same) | doctrine:data-analysis | same |
+| workflows/AGENTS.leaf.md | row | architecture, interface migrations, design decisions | (same) | doctrine:architecture | same |
+| workflows/AGENTS.leaf.md | row | upgrades, migrations, releases, infrastructure, performance, loops | (same) | doctrine:operations | same |
+| workflows/AGENTS.leaf.md | row | threats and vulnerabilities | (same) | doctrine:security-assessment | same |
+| workflows/AGENTS.leaf.md | row | interactive journeys | (same) | doctrine:browser-verification | same |
+| workflows/AGENTS.leaf.md | row | actual images, audio or video | (same) | doctrine:media-analysis | same |
+| workflows/AGENTS.leaf.md | row | changing or reviewing code, new functions or modules | (same) | doctrine:coding#apply these rules | same |
+| workflows/AGENTS.leaf.md | row | implementation or refactor deliverables; tests; finishing code work | (same) | doctrine:coding#documentation alignment, doctrine:coding#validation and completion | same |
+| workflows/AGENTS.leaf.md | row | docs, specs, reports; first work in a new repo | (same) | doctrine:coding#onboarding, doctrine:coding#writing | same |
+| workflows/AGENTS.leaf.md | row | structure and design of non-trivial code | structure and design of new functions, modules or substantial logic | doctrine:coding#language defaults, doctrine:coding#pattern guides | reworded |
+| workflows/AGENTS.leaf.md | row | running checks or reporting results | (same) | guides/validation.md#shared-validation-rules | same |
+| workflows/AGENTS.leaf.md | row | builds, tests or lints the project's ci covers | (same) | doctrine:ci-and-hardware#ci-first checks, doctrine:ci-and-hardware#parallel ci with parallel workers | same |
+| workflows/AGENTS.leaf.md | row | extensive hardware tests | extensive tests on shared hardware | doctrine:ci-and-hardware#shared hardware tests | reworded |
+| workflows/AGENTS.leaf.md | row | edits and commits | (same) | doctrine:git-usage#branches and commits, doctrine:git-usage#commit before ending work, doctrine:git-usage#scope and preflight | same |
+| workflows/AGENTS.leaf.md | row | working in an assigned worktree | (same) | doctrine:worktrees#handoff gate and recovery, doctrine:worktrees#worker boundary | same |
+| workflows/AGENTS.leaf.md | row | builds writing compiler or bundler output | (same) | doctrine:ci-and-hardware#build output | same |
+| workflows/AGENTS.leaf.md | row | pushing | (same) | doctrine:git-publication | same |
+| workflows/AGENTS.leaf.md | row | github actions workflows; local rehearsal | github actions workflows; local rehearsal when assigned | doctrine:github-actions | reworded |
+| workflows/AGENTS.leaf.md | row | application containers or compose services | (same) | doctrine:containers | same |
+| workflows/AGENTS.leaf.md | row | configuration or secrets | (same) | doctrine:environment-configuration | same |
+| workflows/AGENTS.leaf.md | row | stalls, missing inputs or limits | (same) | skills/recovery/stalls.md | same |
+| workflows/AGENTS.leaf.md | row | host tool names | (same) | CLAUDE.md, guides/host-adapters.md#claude-code | same |
+| workflows/AGENTS.leaf.md | row | lessons | (same) |  | same |
+| workflows/AGENTS.root.md | prose | this file owns overall task responsibility | (same) | workflows/AGENTS.root.md#owner-index | same |
+| workflows/AGENTS.root.md | prose | the user's personality selection is injected | the sessionstart hook injects the user's | personalities/README.md#selection | reworded |
+| workflows/AGENTS.root.md | prose | trigger to section table for root; | - | workflows/AGENTS.leaf.md#leaf-index | REMOVED |
+| workflows/AGENTS.root.md | row | intake of any task | (same) | personalities/README.md#selection, personalities/catalogue.md, workflows/root-delegation.md#delegation-default | same |
+| workflows/AGENTS.root.md | row | intake of implementation work: check the project's plans location (established, else docs/plans/) for a plan | implementation intake: look for a plan in the project's plans location (established, else docs/plans/) | doctrine:implementation-planning#pickup | reworded |
+| workflows/AGENTS.root.md | row | substantial vague implementation, explicit multi-component planning, or work a project plan document covers | substantial vague implementation, explicit multi-component planning, or work a plan document covers | doctrine:implementation-planning, templates/staged-plan.md | reworded |
+| workflows/AGENTS.root.md | row | delegating, assigning, redirecting or accepting subagent work (naming a role alone does not need it) | delegating, assigning, redirecting or accepting subagent work (not merely naming a role) | doctrine:dispatch | reworded |
+| workflows/AGENTS.root.md | row | choosing a model or effort | (same) | doctrine:dispatch, guides/host-adapters.md#model-and-effort, skills/dispatch/model-and-effort.md | same |
+| workflows/AGENTS.root.md | row | choosing a research assignment's model or effort | a research assignment's model or effort | doctrine:research, skills/dispatch/model-and-effort.md#model-and-effort-selection, skills/research/dispatch.md | reworded |
+| workflows/AGENTS.root.md | row | setting or re-checking the agent pool cap | setting or re-checking the pool cap | doctrine:dispatch, guides/host-adapters.md#telemetry-and-usage, local-paths/pool-managers.md, skills/dispatch/pool.md | reworded |
+| workflows/AGENTS.root.md | row | scheduling, budgets or the usage gate | (same) | skills/dispatch/budgets.md, skills/dispatch/usage.md | same |
+| workflows/AGENTS.root.md | row | a usage reading (pool cap or checkpoint) shows the all-models weekly window, or root's own model's weekly window, at 95% or more | a usage reading (pool cap or checkpoint) at 95% or more of the all-models or root's own model's weekly window | skills/dispatch/usage.md#end-of-week-cleanup | reworded |
+| workflows/AGENTS.root.md | row | writing a brief or instruction manifest; reusing a worker | (same) | skills/dispatch/SKILL.md#context-handoff, skills/dispatch/coordination.md#assignment-and-result-contracts, skills/dispatch/coordination.md#context-lifecycle, skills/dispatch/coordination.md#instruction-manifest, templates/subagent-brief.md#compact-schema | same |
+| workflows/AGENTS.root.md | row | stalls, limits, replacement or ownership transfer | (same) | doctrine:recovery, skills/recovery/stalls.md | same |
+| workflows/AGENTS.root.md | row | choosing a profile | (same) | guides/host-adapters.md#dispatch-and-agents, profiles/README.md | same |
+| workflows/AGENTS.root.md | row | looking up failure lessons | (same) | learning/README.md#using-lessons, learning/failure-catalog.md#index | same |
+| workflows/AGENTS.root.md | row | before closing non-trivial implementation work, or after writing a plan for it | (same) | doctrine:review-gates | same |
+| workflows/AGENTS.root.md | row | writing the first checkpoint, before handoff or expected context loss, or on recovery before substantive execution, dispatch or publication | first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication | doctrine:recovery#context recovery | reworded |
+| workflows/AGENTS.root.md | row | acting on a recalled memory; over 50 memories | (same) | doctrine:recovery#persistent memory | same |
+| workflows/AGENTS.root.md | row | host tool mapping | (same) | CLAUDE.md, guides/host-adapters.md#claude-code | same |
+| workflows/AGENTS.root.md | row | worktree admission, records, integration and cleanup | (same) | doctrine:worktrees | same |
+| workflows/AGENTS.root.md | row | feature prs; pushes, prs and merges | (same) | doctrine:git-publication | same |
+| workflows/AGENTS.root.md | row | metrics and numeric budgets | (same) | skills/dispatch/usage.md, skills/dispatch/usage.md#root-timing-and-token-report | same |
+| workflows/AGENTS.root.md | row | close-out of a substantial verified completion | close-out of a substantial verified completion, before the final report | doctrine:review-gates#completion celebration | reworded |
+| workflows/AGENTS.root.md | prose | shared owners: every entry in the | (same) | workflows/AGENTS.leaf.md#leaf-index | same |
+| workflows/AGENTS.root.md | prose | for any non-trivial task, write the | (same) | doctrine:recovery#context recovery | same |
+| workflows/AGENTS.root.md | prose | own scope, dependencies, integration, and user | - | AGENTS.md#execution-defaults | REMOVED |
+| workflows/AGENTS.root.md | prose | apply commit before ending work (doctrine:git-usage) | (same) | AGENTS.md#process-cleanup, doctrine:git-publication, doctrine:git-usage, doctrine:review-gates, doctrine:worktrees, guides/validation.md#shared-validation-rules | same |
+| workflows/AGENTS.root.md | prose | report resulting behavior, goal status, relevant | (same) | doctrine:coding | same |
+| workflows/AGENTS.root.md | prose | for a substantial verified completion, a | - | doctrine:review-gates | REMOVED |
+| workflows/AGENTS.root.md | prose | for substantial tasks or an explicit | close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md#root-timing-and-token-report | reworded |

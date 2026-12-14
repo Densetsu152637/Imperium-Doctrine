@@ -8,3 +8,5 @@ This folder holds the shared guides that stay files, validation and host adapter
 - Leaf: [leaf index](../workflows/AGENTS.leaf.md#leaf-index).
 
 Human-facing summary; agents load applicable sections under [shared discovery](../AGENTS.md#context-and-discovery). Resolve placeholders and commands against the consuming project's files.
+
+Maintaining the workflow: companion rules live in [AGENTS.md](../AGENTS.md#scope-and-policy-ownership). The always-loaded files (AGENTS.md, CLAUDE.md, the two role entrances) stay lean: triggers and always-applicable rules only, with rationale in the owning skill.

@@ -8,26 +8,26 @@ Lifecycle values: `in progress | ready for review | accepted | blocked | cancell
 
 ## Compact schema
 
-A result is the fenced `json` block, as the last block of the report, preceded by at most 150 words of prose for a human (deliverables linked rather than copied). The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters. Longer evidence goes in a file named by `details`, which root opens only on need.
+A result is the fenced `json` block, last in the report, after at most 150 words of prose (link deliverables, do not copy them). The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters. Longer evidence goes in a file named by `details`, which root opens only on need.
 
-The prose states the changes and tested revision. For an owned worktree, include the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
+The prose states the changes, the tested revision and, if work stopped early, where writes stopped; for an owned worktree, the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
 
-Fields (all required unless marked optional):
+Fields (required unless optional; see the [example](#example)):
 
 - `schema`: the constant `doctrine-result/1`.
 - `task_id`: the assigned task ID.
 - `status`: `ready for review` or `blocked`.
-- `verdicts`: at least one `{goal, pass, evidence}`, one per assigned goal or check. `pass` is `true` or `false`; `null` means unverified. `evidence` names the check, exit status and decisive output or locator.
+- `verdicts`: one `{goal, pass, evidence}` per assigned goal or check (at least one); `pass` is `true`, `false` or `null` (unverified); `evidence` names the check, exit status and decisive output or locator.
 - `commits`: commit SHAs (7 to 40 hex characters); `[]` for read-only work.
 - `paths`: artifact paths changed or produced.
 - `next_action`: `{action, owner}` with `owner` one of `root`, `leaf`, `user`, `none`.
-- `lessons`: at most 5 `{trigger, lesson, evidence?}` (trigger up to 200 characters, lesson up to 500, evidence up to 300); `[]` when none. Only reusable lessons; these become lesson candidates.
-- `loading` (optional): the loading checkpoint, as one string.
-- `gaps` (optional): later reads, coverage gaps and material limitations.
+- `lessons`: at most 5 `{trigger, lesson, evidence?}` (up to 200, 500 and 300 characters); `[]` when none. Only reusable lessons; these become lesson candidates.
+- `loading` (optional): the loading checkpoint, one string.
+- `gaps` (optional): later reads, coverage gaps, material limitations.
 - `processes` (optional): processes still running, with ID and who stops them.
 - `details` (optional): absolute path of a file holding longer evidence, logs or expanded fields, outside the deliverables; root reads it only when a verdict, gap or acceptance check needs it.
 
-Example:
+## Example
 
 ```json
 {

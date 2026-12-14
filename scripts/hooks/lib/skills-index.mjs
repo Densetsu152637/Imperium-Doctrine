@@ -81,7 +81,7 @@ export function listSkills(env = process.env) {
   return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only, so this index says when each doctrine skill applies. Load one with the Skill tool when its trigger matches.';
+const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only; load a doctrine skill with the Skill tool when its line here matches.';
 
 /** The skills part: { full, pointer } or null when the plugin has no readable skills. */
 export function buildSkillsPart(env = process.env) {
