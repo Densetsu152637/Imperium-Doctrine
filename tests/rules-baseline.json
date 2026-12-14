@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "9e987da",
+  "source": "5ed6004",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -456,6 +456,10 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see CI speed."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Each worktree keeps its own build directory, so concurrent builds never share one and retiring the worktree removes it."
     },
     {
@@ -625,6 +629,594 @@
     {
       "file": "skills/coding/conventions.md",
       "text": "Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly."
+    },
+    {
+      "file": "skills/coding/languages/README.md",
+      "text": "Load when: writing or reviewing code in a language; load only that language's guide."
+    },
+    {
+      "file": "skills/coding/languages/README.md",
+      "text": "Flags and rule names are given only where they are stable; check the tool's documentation for the installed version."
+    },
+    {
+      "file": "skills/coding/languages/ada.md",
+      "text": "Strongly typed procedural and object-oriented design with packages as modules: distinct types and constrained subtypes for domain values, private types for encapsulation, tagged types only where dispatch is needed; tasks and protected objects for concurrency."
+    },
+    {
+      "file": "skills/coding/languages/ada.md",
+      "text": "Suppressing checks (pragma Suppress, -gnatp) removes range and overflow checks; do it only where SPARK proof or analysis covers the code."
+    },
+    {
+      "file": "skills/coding/languages/ada.md",
+      "text": "Tasking: share data only through protected objects."
+    },
+    {
+      "file": "skills/coding/languages/assembly.md",
+      "text": "Inline assembly must declare all outputs, inputs and clobbers (including \"memory\" and flags) accurately, or the compiler miscompiles surrounding code."
+    },
+    {
+      "file": "skills/coding/languages/assembly.md",
+      "text": "Constant-time code for cryptography must avoid secret-dependent branches and memory addresses."
+    },
+    {
+      "file": "skills/coding/languages/assembly.md",
+      "text": "Prefer static analysis of throughput (llvm-mca, uiCA) together with real measurements, because the analysers model but do not run the code."
+    },
+    {
+      "file": "skills/coding/languages/beam.md",
+      "text": "Atoms are not garbage collected; never convert untrusted strings to atoms (String.to_atom, list_to_atom); use String.to_existing_atom or keep strings."
+    },
+    {
+      "file": "skills/coding/languages/beam.md",
+      "text": "Ecto: use parameterised queries (the query DSL does this); never interpolate into fragment."
+    },
+    {
+      "file": "skills/coding/languages/build-systems.md",
+      "text": "Make: mark non-file targets .PHONY; set .DELETE_ON_ERROR; use := for values computed once and = only where deferred expansion is needed; call sub-makes with $(MAKE); generate header dependencies with -MMD -MP; recipes indented with tabs."
+    },
+    {
+      "file": "skills/coding/languages/build-systems.md",
+      "text": "Never download unpinned dependencies at build time; pin versions and hashes."
+    },
+    {
+      "file": "skills/coding/languages/c.md",
+      "text": "Bounds: never use gets; avoid strcpy, strcat and sprintf with untrusted sizes (use snprintf and explicit lengths); check array indices."
+    },
+    {
+      "file": "skills/coding/languages/c.md",
+      "text": "Format strings: never pass untrusted input as the format argument."
+    },
+    {
+      "file": "skills/coding/languages/c.md",
+      "text": "Embedded: static allocation, fixed-width types (uint32_t), volatile only for hardware registers, no recursion or unbounded loops in interrupt handlers."
+    },
+    {
+      "file": "skills/coding/languages/config-formats.md",
+      "text": "JSON: no comments or trailing commas (use JSONC or JSON5 only where the consumer supports them); stable key order for diffs; JSON Schema for validation."
+    },
+    {
+      "file": "skills/coding/languages/config-formats.md",
+      "text": "Load untrusted YAML only with safe loaders (yaml.safe_load and equivalents), because full loaders can construct arbitrary objects."
+    },
+    {
+      "file": "skills/coding/languages/config-formats.md",
+      "text": "Never commit secrets in configuration files; reference them from the environment or a secret store."
+    },
+    {
+      "file": "skills/coding/languages/cpp.md",
+      "text": "Ownership: values first, std::unique_ptr for exclusive ownership, std::shared_ptr only for genuine shared ownership; raw pointers and references are non-owning."
+    },
+    {
+      "file": "skills/coding/languages/cpp.md",
+      "text": "Errors: exceptions or std::expected (C++23) per the project; never mix silently; mark non-throwing functions noexcept, especially move operations."
+    },
+    {
+      "file": "skills/coding/languages/cpp.md",
+      "text": "Dangling: string_view, span and iterators must not outlive their source; references to elements are invalidated by container growth."
+    },
+    {
+      "file": "skills/coding/languages/cpp.md",
+      "text": "Prefer passing by const& (or string_view, span) over by value for large read-only arguments, and by value plus std::move for sink parameters that are stored."
+    },
+    {
+      "file": "skills/coding/languages/cpp.md",
+      "text": "Prefer emplace_back for in-place construction and std::move when transferring ownership; never std::move a return of a local (it blocks copy elision)."
+    },
+    {
+      "file": "skills/coding/languages/csharp.md",
+      "text": "Errors: exceptions for exceptional cases, Try... patterns or result types for expected failures; never catch (Exception) without rethrow or logging at a boundary; use using declarations for IDisposable."
+    },
+    {
+      "file": "skills/coding/languages/csharp.md",
+      "text": "async void loses exceptions; use it only for event handlers."
+    },
+    {
+      "file": "skills/coding/languages/csharp.md",
+      "text": "Build SQL with parameters (or an ORM), never string interpolation; validate deserialised input; avoid BinaryFormatter."
+    },
+    {
+      "file": "skills/coding/languages/csharp.md",
+      "text": "Prefer Dictionary with known capacity, and FrozenDictionary or FrozenSet (.NET 8+) for read-only lookups built once."
+    },
+    {
+      "file": "skills/coding/languages/css.md",
+      "text": "Low, flat specificity: classes over IDs and element chains; no !important except for utilities that must win."
+    },
+    {
+      "file": "skills/coding/languages/css.md",
+      "text": "Never insert untrusted values into style attributes or CSS strings; CSS injection can exfiltrate data through selectors and URLs."
+    },
+    {
+      "file": "skills/coding/languages/css.md",
+      "text": "Hidden content must stay hidden from assistive technology too (display: none or hidden), or visible to it deliberately (a visually-hidden class)."
+    },
+    {
+      "file": "skills/coding/languages/css.md",
+      "text": "Prefer will-change only on elements about to animate, because each promoted layer costs memory."
+    },
+    {
+      "file": "skills/coding/languages/d.md",
+      "text": "Slices share memory; appending to a slice may or may not reallocate, so do not rely on aliasing after append."
+    },
+    {
+      "file": "skills/coding/languages/dart.md",
+      "text": "Sound null safety: avoid ! without a proven invariant; prefer late only with guaranteed initialisation."
+    },
+    {
+      "file": "skills/coding/languages/dart.md",
+      "text": "Errors: throw Exception subclasses for recoverable failures and Error for programmer errors; never catch Error broadly; await every Future (the unawaited_futures lint)."
+    },
+    {
+      "file": "skills/coding/languages/dart.md",
+      "text": "Unawaited futures lose errors; use unawaited only deliberately."
+    },
+    {
+      "file": "skills/coding/languages/dart.md",
+      "text": "Prefer Isolate.run (or compute) for heavy parsing and computation, because the UI isolate must stay responsive."
+    },
+    {
+      "file": "skills/coding/languages/elm.md",
+      "text": "Ports are the only JavaScript boundary; validate data crossing them with decoders."
+    },
+    {
+      "file": "skills/coding/languages/elm.md",
+      "text": "Large lists: render only visible rows and keep derived data in the model rather than recomputing in view."
+    },
+    {
+      "file": "skills/coding/languages/go.md",
+      "text": "Errors: return error last; wrap with fmt.Errorf(\"context: %w\", err); compare with errors.Is and errors.As; never discard errors silently; panic only for programmer errors."
+    },
+    {
+      "file": "skills/coding/languages/go.md",
+      "text": "Data races: run tests with -race; never share maps across goroutines without synchronisation."
+    },
+    {
+      "file": "skills/coding/languages/go.md",
+      "text": "Close response bodies and files with defer after checking the error; do not defer inside long loops."
+    },
+    {
+      "file": "skills/coding/languages/go.md",
+      "text": "JSON-heavy services: decode with json.Decoder from streams; consider code-generated or faster encoders only after profiling."
+    },
+    {
+      "file": "skills/coding/languages/groovy.md",
+      "text": "Jenkins pipelines: never interpolate secrets into shell strings with double quotes; use single-quoted strings and environment variables."
+    },
+    {
+      "file": "skills/coding/languages/haskell.md",
+      "text": "Errors: Maybe, Either or ExceptT for expected failure; exceptions only in IO for exceptional cases; avoid partial functions (head, fromJust, !!)."
+    },
+    {
+      "file": "skills/coding/languages/haskell.md",
+      "text": "Prefer -O2 for production builds and {-# INLINE #} or {-# SPECIALIZE #} only where profiling shows benefit."
+    },
+    {
+      "file": "skills/coding/languages/hdl.md",
+      "text": "VHDL: numeric_std (never std_logic_arith or std_logic_unsigned), rising_edge(clk), records for grouped signals, one entity per file."
+    },
+    {
+      "file": "skills/coding/languages/hdl.md",
+      "text": "Clock domain crossings need synchronisers (two-flop for single bits, handshakes or asynchronous FIFOs for buses); never sample an asynchronous signal directly."
+    },
+    {
+      "file": "skills/coding/languages/hdl.md",
+      "text": "Simulation-only constructs (# delays, initial in ASIC flows) must not be relied upon in synthesisable code."
+    },
+    {
+      "file": "skills/coding/languages/hdl.md",
+      "text": "Prefer resource sharing only where the area saving is measured, because shared resources add multiplexers on the path."
+    },
+    {
+      "file": "skills/coding/languages/hdl.md",
+      "text": "verilator --lint-only -Wall; Verible lint and format checks; vsg for VHDL"
+    },
+    {
+      "file": "skills/coding/languages/html.md",
+      "text": "Accessibility to WCAG 2.2 AA: text alternatives for images, labels for every form control, visible focus, keyboard operation, sufficient contrast, ARIA only where native semantics are missing."
+    },
+    {
+      "file": "skills/coding/languages/html.md",
+      "text": "Escape all untrusted data in templates (rely on the template engine's auto-escaping; never mark input as safe)."
+    },
+    {
+      "file": "skills/coding/languages/html.md",
+      "text": "Use autocomplete attributes correctly on credential fields; never put secrets in markup."
+    },
+    {
+      "file": "skills/coding/languages/java.md",
+      "text": "Target a current LTS (17 or 21+); prefer var only where the type is obvious from the right-hand side."
+    },
+    {
+      "file": "skills/coding/languages/java.md",
+      "text": "Errors: unchecked exceptions for programming errors, checked or result types per the project for recoverable failures; never swallow exceptions; try-with-resources for every AutoCloseable."
+    },
+    {
+      "file": "skills/coding/languages/java.md",
+      "text": "Optional only as a return type; never return null collections (return empty ones)."
+    },
+    {
+      "file": "skills/coding/languages/java.md",
+      "text": "equals and hashCode must be consistent; records do this for you."
+    },
+    {
+      "file": "skills/coding/languages/java.md",
+      "text": "Never deserialise untrusted data with Java serialisation; validate and limit JSON and XML parsing (disable external entities)."
+    },
+    {
+      "file": "skills/coding/languages/julia.md",
+      "text": "Type piracy (extending methods of types you do not own for functions you do not own) changes behaviour globally; avoid it."
+    },
+    {
+      "file": "skills/coding/languages/julia.md",
+      "text": "@inbounds removes bounds checks; use only on proven indices."
+    },
+    {
+      "file": "skills/coding/languages/julia.md",
+      "text": "Prefer type-stable functions (return type depends only on argument types), because instability forces dynamic dispatch and boxing; check with @code_warntype or JET."
+    },
+    {
+      "file": "skills/coding/languages/julia.md",
+      "text": "Prefer @views or view over slicing copies when only reading."
+    },
+    {
+      "file": "skills/coding/languages/kotlin.md",
+      "text": "Model data with data class, closed variants with sealed interfaces and exhaustive when; prefer val and read-only collections; keep side effects at the edges."
+    },
+    {
+      "file": "skills/coding/languages/kotlin.md",
+      "text": "Errors: exceptions for exceptional cases; Result or sealed result types for expected failures; runCatching must not swallow CancellationException."
+    },
+    {
+      "file": "skills/coding/languages/lisp-family.md",
+      "text": "Functional with pure functions over lists, vectors and structures; macros only where a function cannot do the job; CLOS (Common Lisp) or Racket classes for stateful components."
+    },
+    {
+      "file": "skills/coding/languages/lisp-family.md",
+      "text": "Unhygienic Common Lisp macros capture variables; use gensym or a once-only helper."
+    },
+    {
+      "file": "skills/coding/languages/lua.md",
+      "text": "Procedural modules returning tables, with functional helpers; metatable-based objects only for state with behaviour."
+    },
+    {
+      "file": "skills/coding/languages/lua.md",
+      "text": "local for every variable and function; modules return a table and never set globals."
+    },
+    {
+      "file": "skills/coding/languages/lua.md",
+      "text": "Never load or loadstring untrusted code without a restricted environment."
+    },
+    {
+      "file": "skills/coding/languages/lua.md",
+      "text": "OpenResty: use cosockets and shared dictionaries; never block the worker."
+    },
+    {
+      "file": "skills/coding/languages/matlab-octave.md",
+      "text": "Vectorised array programming: functions over whole matrices, small function files, no hidden global state; classes (classdef) for stateful components only."
+    },
+    {
+      "file": "skills/coding/languages/matlab-octave.md",
+      "text": "Octave: keep to the shared syntax when code must run in both (avoid MATLAB-only features or guard them)."
+    },
+    {
+      "file": "skills/coding/languages/matlab-octave.md",
+      "text": "Prefer logical indexing over find when only a mask is needed."
+    },
+    {
+      "file": "skills/coding/languages/nim.md",
+      "text": "Procedural and functional with value types: object types, func for side-effect-free procedures, iterators and templates; ref object only for shared or polymorphic state."
+    },
+    {
+      "file": "skills/coding/languages/nim.md",
+      "text": "Prefer openArray parameters over seq for read-only arguments, because callers pass arrays or slices without copying."
+    },
+    {
+      "file": "skills/coding/languages/nix.md",
+      "text": "Fixed-output derivations must carry correct hashes; never disable sandboxing to make a build pass."
+    },
+    {
+      "file": "skills/coding/languages/nix.md",
+      "text": "Prefer separate derivations for dependencies and the application (for example language-specific dependency builders), because code changes then do not rebuild dependencies."
+    },
+    {
+      "file": "skills/coding/languages/objective-c.md",
+      "text": "Errors: NSError out-parameters with a BOOL or nil return for recoverable failures; exceptions only for programmer errors."
+    },
+    {
+      "file": "skills/coding/languages/objective-c.md",
+      "text": "Format strings: never pass untrusted strings as the format argument of NSLog or stringWithFormat:."
+    },
+    {
+      "file": "skills/coding/languages/objective-c.md",
+      "text": "Prefer caching method implementations (IMP) only in measured hot loops, because dynamic dispatch costs a lookup per message."
+    },
+    {
+      "file": "skills/coding/languages/perl.md",
+      "text": "Never use string eval or two-argument open on input; use the list form of system and exec to avoid the shell."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "Errors: exceptions with specific classes; never suppress errors with @; convert warnings to exceptions in frameworks that support it."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "SQL: prepared statements with PDO or the ORM; never concatenate input."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "Output: escape HTML with the template engine's auto-escaping or htmlspecialchars; never echo raw input."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "Never unserialize untrusted data (object injection); use JSON."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "File includes: never include paths built from input."
+    },
+    {
+      "file": "skills/coding/languages/php.md",
+      "text": "Prefer implode over repeated .= in very large loops only where measured; .= is efficient for moderate building."
+    },
+    {
+      "file": "skills/coding/languages/powershell.md",
+      "text": "Errors: $ErrorActionPreference = 'Stop' or -ErrorAction Stop on calls that must not fail silently; try/catch/finally; check $LASTEXITCODE after native executables."
+    },
+    {
+      "file": "skills/coding/languages/powershell.md",
+      "text": "Never use Invoke-Expression on input; pass arguments as arrays or splatted hashtables."
+    },
+    {
+      "file": "skills/coding/languages/powershell.md",
+      "text": "Store credentials as PSCredential or SecureString from a secret store, never plain text in scripts."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Errors: raise specific exception classes, catch the narrowest type, chain with raise ... from err; never use a bare except:."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Never call eval, exec, pickle.load or yaml.load (without SafeLoader) on untrusted data; use yaml.safe_load and JSON."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "asyncio: keep references to created tasks, await or cancel them, and never call blocking I/O inside a coroutine."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Prefer binding hot attributes and globals to locals in tight loops (append = out.append) only on measured hot paths, because attribute and global lookups cost a dictionary access each time."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Data processing: pandas or Polars with vectorised expressions; Polars lazy frames or DuckDB for larger-than-memory or columnar data; read Parquet with only needed columns; avoid DataFrame.apply and iterrows on large frames."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Numeric: NumPy broadcasting and in-place operations (out=); Numba @njit for loops that do not vectorise."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "Streaming files: iterate the file object line by line or in chunks; csv and json streaming readers; never read() an unbounded file."
+    },
+    {
+      "file": "skills/coding/languages/python.md",
+      "text": "CPU-bound parallelism: multiprocessing or ProcessPoolExecutor with large chunks to amortise pickling; free-threaded CPython builds only after checking that dependencies support them."
+    },
+    {
+      "file": "skills/coding/languages/r.md",
+      "text": "Functional and vectorised: pure functions over vectors and data frames, pipelines (|> or %>%), no global state mutation; S3 classes for simple dispatch, R6 or S7 only for genuine state."
+    },
+    {
+      "file": "skills/coding/languages/r.md",
+      "text": "Prefer vapply and lapply over sapply for type stability, and Rcpp for hot loops that do not vectorise."
+    },
+    {
+      "file": "skills/coding/languages/r.md",
+      "text": "Prefer reading only needed columns (data.table::fread(select = ), arrow::open_dataset) over full loads."
+    },
+    {
+      "file": "skills/coding/languages/ruby.md",
+      "text": "Errors: raise StandardError subclasses; rescue specific classes, never bare rescue Exception; use ensure or block forms (File.open { }) for cleanup."
+    },
+    {
+      "file": "skills/coding/languages/ruby.md",
+      "text": "Never interpolate input into SQL (where(\"name = '#{x}'\")); use placeholders or hash conditions."
+    },
+    {
+      "file": "skills/coding/languages/ruby.md",
+      "text": "Never call eval, send or constantize on untrusted input."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Typing: newtypes for domain values, #[must_use] on results that must not be ignored, #[non_exhaustive] on public enums that may grow."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Integer overflow panics only in debug builds; use checked_, saturating_ or wrapping_ operations where overflow is possible."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Prefer taking impl Into<String> (or String) when the function stores the value, so callers can move instead of cloning, and &str (or impl AsRef<str> for flexible input) when it only reads."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Prefer message passing (channels) or sharding over one Arc<Mutex<T>> shared by many threads; prefer RwLock or atomics only after measuring contention."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Parsing and I/O: BufReader and BufWriter, zero-copy deserialisation with borrowed &str fields in serde, memory-mapped files for large read-only inputs."
+    },
+    {
+      "file": "skills/coding/languages/rust.md",
+      "text": "Numeric: contiguous Vec<f64> or ndarray, struct of arrays for hot fields, explicit SIMD after profiling through std::arch intrinsics or crates such as wide or pulp on stable Rust (std::simd is nightly-only)."
+    },
+    {
+      "file": "skills/coding/languages/scala.md",
+      "text": "Errors: Either or the effect type's error channel; exceptions only for defects."
+    },
+    {
+      "file": "skills/coding/languages/scala.md",
+      "text": "Future starts eagerly and needs an ExecutionContext; never block inside it without blocking."
+    },
+    {
+      "file": "skills/coding/languages/shell.md",
+      "text": "A shebang naming the shell actually required (#!/usr/bin/env bash or #!/bin/sh); POSIX syntax only in sh scripts."
+    },
+    {
+      "file": "skills/coding/languages/shell.md",
+      "text": "Never eval input; never build commands from untrusted strings."
+    },
+    {
+      "file": "skills/coding/languages/shell.md",
+      "text": "Do not parse ls output; use globs or find -print0 with xargs -0 or while IFS= read -r -d ''."
+    },
+    {
+      "file": "skills/coding/languages/solidity.md",
+      "text": "Never use tx.origin for authorisation; use msg.sender with explicit access control."
+    },
+    {
+      "file": "skills/coding/languages/solidity.md",
+      "text": "Prefer calldata over memory for read-only external function array and struct parameters, because it avoids copying."
+    },
+    {
+      "file": "skills/coding/languages/solidity.md",
+      "text": "Prefer mappings over arrays for lookups, and events over storage for data only needed off-chain."
+    },
+    {
+      "file": "skills/coding/languages/solidity.md",
+      "text": "Prefer unchecked blocks only for arithmetic proven not to overflow (for example loop counters bounded by a length), because Solidity 0.8 checks overflow by default."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "ON syntax, never comma joins; qualify columns in multi-table queries."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Constraints in the schema: primary keys, foreign keys, NOT NULL, CHECK and unique constraints; the database enforces invariants, not only the application."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Migrations: versioned, forward-only scripts in the project's migration tool; each one reviewable and reversible by a follow-up migration."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Always bind parameters; never build SQL by concatenating untrusted input."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Identifiers that must vary come from an allow-list."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "NULL semantics: = NULL is never true (use IS NULL); NOT IN with a NULL in the subquery returns no rows (use NOT EXISTS)."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Prefer selecting needed columns over SELECT *, because it reduces I/O and enables index-only scans."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "ETL: bulk load into staging, then set-based merge; disable or defer non-essential indexes during large loads only where safe."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "Oracle: bind variables for plan reuse, MERGE for upserts, FETCH FIRST n ROWS ONLY for limits."
+    },
+    {
+      "file": "skills/coding/languages/sql.md",
+      "text": "BigQuery and Snowflake: cost and speed follow bytes scanned; filter on partition and clustering columns, select only needed columns, avoid SELECT *."
+    },
+    {
+      "file": "skills/coding/languages/swift.md",
+      "text": "Errors: throws with typed error enums for recoverable failures; Result for stored outcomes; fatalError and precondition only for programmer errors; avoid try! outside tests."
+    },
+    {
+      "file": "skills/coding/languages/swift.md",
+      "text": "Data races: never touch UI off the main actor; mark UI types @MainActor."
+    },
+    {
+      "file": "skills/coding/languages/swift.md",
+      "text": "Integer overflow traps at runtime; use &+ only where wrapping is intended."
+    },
+    {
+      "file": "skills/coding/languages/terraform.md",
+      "text": "Prefer adjusting -parallelism only after measuring provider rate limits, because higher values can trigger throttling."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "FP for transformations, modules and components for structure, classes only for meaningful state or lifecycle, per the language defaults."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Never insert untrusted strings with innerHTML, dangerouslySetInnerHTML, eval or new Function; use text APIs or a sanitiser."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Prototype pollution: never merge untrusted objects into plain objects with recursive assign; use Map or Object.create(null) for dictionaries keyed by input."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Node.js: validate paths against traversal, never pass untrusted input to child_process.exec (use execFile with arguments), pin and audit dependencies."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Prefer array.join or template literals over repeated += on very large strings only where measured; modern engines handle moderate concatenation well."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Prefer structural sharing (copying only the changed path) over deep copies of large state, because deep copies cost time proportional to the whole object."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Web frontends: memoise derived data and callbacks only where profiling shows re-render cost (React useMemo, memo); stable keys; virtualise long lists; lazy-load routes and images; keep bundle size budgets."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Node.js servers: reuse HTTP agents and database pools; never use synchronous fs calls in request paths; stream large bodies; move CPU work to worker_threads."
+    },
+    {
+      "file": "skills/coding/languages/vbnet.md",
+      "text": "Parameterise SQL; never concatenate input."
+    },
+    {
+      "file": "skills/coding/languages/vbnet.md",
+      "text": "WinForms and WPF: keep long work off the UI thread with Await; update controls on the UI thread only."
+    },
+    {
+      "file": "skills/coding/languages/webassembly.md",
+      "text": "Hand-written text format (.wat) only for tests and tiny modules."
+    },
+    {
+      "file": "skills/coding/languages/webassembly.md",
+      "text": "Prefer passing numeric data and byte buffers over strings and objects, because strings must be encoded and copied."
+    },
+    {
+      "file": "skills/coding/languages/webassembly.md",
+      "text": "Prefer threads with SharedArrayBuffer only where cross-origin isolation (COOP and COEP headers) is available."
+    },
+    {
+      "file": "skills/coding/languages/zig.md",
+      "text": "Errors: error unions (!T) with try to propagate and catch to handle; errdefer for cleanup on failure, defer for unconditional cleanup; unreachable only for proven invariants."
     },
     {
       "file": "skills/coding/patterns/README.md",
@@ -817,6 +1409,42 @@
     {
       "file": "skills/coding/patterns/structure.md",
       "text": "Keep the public surface minimal; export only what callers need."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Cache locality and data layout: prefer contiguous arrays over linked structures and pointer chasing; prefer struct of arrays over array of structs when a loop reads few fields of many items, because the cache loads only bytes that are used (data-oriented guide)."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Lazy evaluation: prefer lazy iterators or generators when only part of a sequence is consumed; prefer eager materialisation when the sequence is reused, because re-running a lazy chain repeats its work."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Zero-copy: prefer views, slices, borrowed references and memory mapping over copying buffers you only read."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Never block the event loop or request thread with CPU-heavy work or synchronous I/O; offload to a worker or queue."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Eliminate N+1 queries; select only needed columns; paginate with keyset pagination over large offsets."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Process in chunks or streams with bounded memory; prefer columnar formats (Parquet, Arrow) for analytical data and select only needed columns."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Make steps idempotent and incremental (process only new partitions) rather than reprocessing everything."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Denormalise or add materialised views only for measured read paths, with a refresh plan."
+    },
+    {
+      "file": "skills/coding/performance.md",
+      "text": "Improvement pass: constant-factor and micro-optimisations on a hot path with no measurement yet, and idiomatic fast forms; route them to the improvement pass (critic rounds), never present them as defects."
     },
     {
       "file": "skills/containers/SKILL.md",
@@ -1104,6 +1732,10 @@
     },
     {
       "file": "skills/dispatch/pool.md",
+      "text": "Lowering it below the writers already running withholds new writer spawns only; running writers finish."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
       "text": "When a spawn is denied for usage, root tells the user once that the usage gate is closed, keeps the assignment queued, lets running leaves finish, and never works around the denial."
     },
     {
@@ -1208,7 +1840,15 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "CI runs on that head: where the repository supports it, draft and ready PRs get fast PR-time CI (affected-only jobs with fast-fail, see CI speed), and the full run belongs to the base branch and the merge train."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "Each failure goes through a CI fix round: the fix is made under fix routing (by the implementer, or by root for a small mechanical fix), the same critic reviews the fix diff, and only the reviewed head is pushed."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Update a PR's branch only to resolve a real conflict."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -1217,6 +1857,30 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "Local checks do not replace required CI; unavailable checks are unverified, not passed."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A single PR may merge directly under the default merge only when its last green run was a full run (not an affected-only PR run) whose merge base equals the current base head; otherwise it goes through a train of one."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The repository's workflows must run the full checks on push: train/, on hosted runners."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Strict \"require branches to be up to date before merging\" protection must be off for a repository that uses the train, because the train merges PRs whose branches are not at the base head; the train's own base check replaces it."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "\"Required checks pass on the revision being merged\" is satisfied only when the train head contains that PR's exact head (the merge is pinned to it with --match-head-commit), the train was cut from the base head that is still the base at merge time (the script stops with \"base moved\" otherwise), and every check run and workflow run on the train head is complete and green, with any --required check (for example --require \"CI gate\") present and successful."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The script admits only same-repository PRs by the owner (or --allow-author); that checks the PR author and head repository, not who pushed later commits to the branch, so train CI runs on hosted runners only."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Never push to the base to bypass a train, never use --admin, and never force-push; a PR pushed to after the train was cut is not merged from it (the script pins the tested head)."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -1340,11 +2004,63 @@
     },
     {
       "file": "skills/github-actions/SKILL.md",
+      "text": "For affected-only PR jobs, fast-fail ordering, sccache and nextest, the push: train/ trigger for the merge train and self-hosted runner safety, load CI speed."
+    },
+    {
+      "file": "skills/github-actions/SKILL.md",
       "text": "Load local rehearsal and use act for supported jobs only when hosted runs are unavailable."
     },
     {
       "file": "skills/github-actions/SKILL.md",
       "text": "Verify path-filter cases (source, docs-only, lockfile, workflow edits), fork permissions, cache misses/hits, timeouts, and cancellation on GitHub where local execution cannot establish behavior."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "A first job lists changed paths (for example dorny/paths-filter, or git diff --name-only against the merge base) and maps them to affected units: packages, crates, services or doc areas."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Required check names must still report on every PR."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Keep each required job running on every PR and skip its steps inside the job (or make a final always-run gate job, if: always(), the only required name and have it fail on any failure or cancelled need)."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "The affected-only run is a fast approximation; the train's full run is the merge evidence."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "The merge train pushes train/<timestamp> branches, and a workflow without that trigger never runs on them, so the train times out with no checks."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Add push: branches: [main, 'train/'] and keep pull_request for PRs; do not add a path filter to the train trigger."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Train pushes run on hosted runners only, whatever the train's provenance: an actor check proves who pushed, not whose code is in the branch, and the merge train script refuses fork and non-owner PRs by default but --allow-forks exists."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Do not chain jobs that are independent, since that lengthens the critical path."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Never cache secrets."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Send a PR job to a self-hosted runner only when the PR's author is the owner and its head is in the same repository: check github.event.pull_request.user.login (the PR author, not github.actor, who can be whoever last pushed or re-ran) equal to the owner and github.event.pull_request.head.repo.full_name == github.repository."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Never route train/ pushes to a self-hosted runner: they run on hosted runners only."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Set the repository's fork-PR workflow approval to \"Require approval for all external contributors\" (Settings, Actions, General), because GitHub's default covers first-time contributors only; then the approval click is the only thing that stops a returning contributor's workflow edit."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",

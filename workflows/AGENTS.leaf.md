@@ -44,7 +44,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Threats and vulnerabilities | skill `doctrine:security-assessment`, from Scope and threat model | The ceiling section is root only |
 | Interactive journeys | skill `doctrine:browser-verification` | |
 | Actual images, audio or video | skill `doctrine:media-analysis` | Its capability-ceiling section is root only |
-| Changing code, new functions or modules | skill `doctrine:coding` (Apply these rules) | |
+| Changing or reviewing code, new functions or modules | skill `doctrine:coding` (Apply these rules) | |
 | Implementation or refactor deliverables; tests; finishing code work | skill `doctrine:coding` (Documentation alignment; Validation and completion) | |
 | Docs, specs, reports; first work in a new repo | skill `doctrine:coding` (writing; onboarding) | |
 | Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | New functions, modules or substantial logic |

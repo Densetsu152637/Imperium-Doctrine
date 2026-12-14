@@ -27,6 +27,8 @@ DOD = data-oriented design
 
 Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#languages).
 
+Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md).
+
 Function reuse, function and class structure, and paradigm patterns with per-language idioms are in the [pattern guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/README.md).
 
 ## Errors and asynchronous work
