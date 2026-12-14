@@ -158,6 +158,8 @@ export function makeMerger(d) {
         r = tryRun('gh', ['pr', 'merge', String(n), '--repo', o.repo, '--squash', '--match-head-commit', res.heads[n]]);
         if (r.ok || !/Base branch was modified/i.test(r.out) || attempt === 3) break;
         await sleep(5000 * (attempt + 1));
+        const again = remoteBase();
+        if (again !== expected) return stop(n, 'base moved', `${o.base} is ${again} before a retry, expected ${expected}`, rest);
       }
       if (!r.ok) return stop(n, 'merge failed', r.out.split('\n')[0], rest);
       let oid = null;
@@ -169,6 +171,12 @@ export function makeMerger(d) {
       summary.merged.push(n);
       log(`merged PR #${n}`);
       if (!oid) return stop(n, 'base moved', 'merge commit not reported; cannot confirm the base', rest.slice(1));
+      // Our squash must sit directly on the base we tested against: a foreign commit that landed between the check
+      // above and the merge would make the tip equal our merge commit while the combination went untested.
+      const parent = tryRun('gh', ['api', `repos/${o.repo}/commits/${oid}`, '--jq', '.parents[0].sha']);
+      if (!parent.ok || parent.out.trim() !== expected) {
+        return stop(n, 'base moved', `merge commit ${oid} has parent ${parent.ok ? parent.out.trim() : 'unknown'}, expected ${expected}`, rest.slice(1));
+      }
       let now = null;
       for (let t = 0; t < 4; t++) {
         now = remoteBase();

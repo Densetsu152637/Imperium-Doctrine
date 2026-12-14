@@ -70,19 +70,22 @@ test('provenance admits same-repo PRs by the owner or an allowed author only', (
 });
 
 // Stubbed gh and git: `state.base` is the remote base SHA, `state.merges` the merge commits gh will report.
-function harness({ base = 'B0', moveAfter = {}, fail405 = 0 } = {}) {
-  const state = { base, calls: [], n: 0, fail405 };
+function harness({ base = 'B0', moveAfter = {}, fail405 = 0, parents = null, moveOnRetry = null } = {}) {
+  const state = { base, calls: [], n: 0, fail405, parents: parents || {}, expectParent: null };
   const summary = { merged: [], stopped: null };
   const tryRun = (cmd, a) => {
     state.calls.push([cmd, ...a].join(' '));
     if (cmd === 'git' && a[0] === 'ls-remote') return { ok: true, out: `${state.base}\trefs/heads/main` };
     if (cmd === 'gh' && a[1] === 'merge') {
-      if (state.fail405 > 0) { state.fail405--; return { ok: false, out: 'Base branch was modified. Review and try the merge again.' }; }
+      if (state.fail405 > 0) { state.fail405--; if (moveOnRetry) state.base = moveOnRetry; return { ok: false, out: 'Base branch was modified. Review and try the merge again.' }; }
       const pr = a[2];
+      state.parents[`M${pr}`] ??= state.prevBase ?? state.base;
+      state.prevBase = null;
       state.last = `M${pr}`;
       state.base = moveAfter[pr] ?? `M${pr}`;
       return { ok: true, out: '' };
     }
+    if (cmd === 'gh' && a[0] === 'api') return { ok: true, out: state.parents[a[1].split('/').pop()] ?? state.expectParent };
     if (cmd === 'gh' && a[1] === 'view') return { ok: true, out: JSON.stringify({ mergeCommit: { oid: `M${a[2]}` } }) };
     return { ok: false, out: 'unexpected' };
   };
@@ -121,4 +124,20 @@ test('merger retries a transient 405 and then merges', async () => {
   const h3 = harness({ fail405: 9 });
   assert.equal(await h3.mergeAll(train([1])), false);
   assert.equal(h3.summary.stopped.status, 'merge failed');
+});
+
+test('merger stops when a foreign commit landed before our squash (parent is not the tested base)', async () => {
+  // The tip equals our merge commit M1, but M1's parent is FOREIGN, not B0: the combination was never tested.
+  const h = harness({ parents: { M1: 'FOREIGN' } });
+  assert.equal(await h.mergeAll(train([1, 2])), false);
+  assert.deepEqual(h.summary.merged, [1]);
+  assert.equal(h.summary.stopped.status, 'base moved');
+  assert.deepEqual(h.summary.stopped.notMerged, [2]);
+});
+
+test('merger rechecks the base before a 405 retry', async () => {
+  const h = harness({ fail405: 1, moveOnRetry: 'INTRUDER' });
+  assert.equal(await h.mergeAll(train([1])), false);
+  assert.deepEqual(h.summary.merged, []);
+  assert.equal(h.summary.stopped.status, 'base moved');
 });
