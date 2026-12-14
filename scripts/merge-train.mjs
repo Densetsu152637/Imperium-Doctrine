@@ -1,0 +1,298 @@
+#!/usr/bin/env node
+// Merge train for repositories without GitHub's native merge queue (personal-account repositories).
+// No dependencies; shells out to git and gh. See --help.
+//
+// A train merges several ready PR heads into one throwaway branch cut from the base, waits for CI on that one
+// head, then squash-merges each PR. A red train is bisected by halves down to the culprit PR or PRs. The train's
+// combined run is the freshness check, so PR branches are never updated.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HELP = `usage: node scripts/merge-train.mjs --repo <owner/name> --base <branch> --checkout <path> --prs <n,n,...> [options]
+       node scripts/merge-train.mjs --repo <owner/name> --base <branch> --checkout <path> <n> <n> ...
+
+Merges the listed PRs, in order, through a train branch and prints a JSON summary on stdout (progress goes to
+stderr). Exit status: 0 nothing failed, 1 a culprit, a stopped merge or a timeout, 2 usage or preflight error.
+
+  --repo <owner/name>   repository on GitHub (required)
+  --base <branch>       branch the PRs target and the train is cut from (required)
+  --checkout <path>     clean worktree of that repository; the script switches branches in it (required)
+  --prs <list>          comma-separated PR numbers, in merge order (or give them as positional arguments)
+  --remote <name>       git remote of the repository (default origin)
+  --timeout-min <n>     minutes to wait for the checks of one train head (default 90)
+  --poll-sec <n>        first poll interval in seconds; it backs off by 1.5x up to 120 (default 20)
+  --grace-sec <n>       how long to wait for the first check run to appear (default 180)
+  --dry-run             build the train locally to find conflicts; no push, no merge, no remote change
+  --help                this text
+
+Guards: the base branch is never pushed to or force-pushed; only refs/heads/train/* are pushed or deleted;
+--admin is never used; a dirty checkout is refused; a squash merge is pinned to the head that was tested
+(--match-head-commit), so a PR pushed to after the train was cut is not merged; a PR that is not open, is a
+draft or targets another base is dropped before the train is built.`;
+
+export function parseArgs(argv) {
+  const o = { remote: 'origin', timeoutMin: 90, pollSec: 20, graceSec: 180, dryRun: false, prs: [] };
+  const num = (flag, v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) throw new Error(`${flag} needs a positive number`);
+    return n;
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const val = () => {
+      if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
+      return argv[++i];
+    };
+    if (a === '--help' || a === '-h') o.help = true;
+    else if (a === '--repo') o.repo = val();
+    else if (a === '--base') o.base = val();
+    else if (a === '--checkout') o.checkout = val();
+    else if (a === '--remote') o.remote = val();
+    else if (a === '--timeout-min') o.timeoutMin = num(a, val());
+    else if (a === '--poll-sec') o.pollSec = num(a, val());
+    else if (a === '--grace-sec') o.graceSec = num(a, val());
+    else if (a === '--dry-run') o.dryRun = true;
+    else if (a === '--prs') o.prs.push(...val().split(',').filter(Boolean));
+    else if (/^\d+$/.test(a)) o.prs.push(a);
+    else throw new Error(`unknown argument: ${a}`);
+  }
+  o.prs = o.prs.map((p) => {
+    if (!/^\d+$/.test(p)) throw new Error(`not a PR number: ${p}`);
+    return Number(p);
+  });
+  if (new Set(o.prs).size !== o.prs.length) throw new Error('duplicate PR number');
+  if (o.help) return o;
+  if (!o.repo || !/^[\w.-]+\/[\w.-]+$/.test(o.repo)) throw new Error('--repo <owner/name> is required');
+  if (!o.base) throw new Error('--base is required');
+  if (/^(train\/|-)/.test(o.base)) throw new Error('--base must be a real base branch');
+  if (!o.checkout) throw new Error('--checkout is required');
+  if (!o.prs.length) throw new Error('give at least one PR number');
+  return o;
+}
+
+// Splits an ordered list into halves for bisection; the first half is the larger on an odd count.
+export function halves(list) {
+  const mid = Math.ceil(list.length / 2);
+  return [list.slice(0, mid), list.slice(mid)];
+}
+
+// Classifies check runs of one head. Returns { state: 'none'|'pending'|'green'|'red', failed: [names] }.
+// `runs` entries are { name, status, conclusion }; skipped, neutral and success conclusions count as green.
+export function classify(runs) {
+  if (!runs.length) return { state: 'none', failed: [] };
+  if (runs.some((r) => r.status !== 'completed')) return { state: 'pending', failed: [] };
+  const failed = runs.filter((r) => !['success', 'neutral', 'skipped'].includes(r.conclusion)).map((r) => r.name);
+  return failed.length ? { state: 'red', failed } : { state: 'green', failed: [] };
+}
+
+const log = (...a) => console.error('[merge-train]', ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function sh(cmd, args, opts = {}) {
+  return execFileSync(cmd, args, {
+    cwd: opts.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+  }).trim();
+}
+function tryRun(cmd, args, opts) {
+  try {
+    return { ok: true, out: sh(cmd, args, opts) };
+  } catch (e) {
+    return { ok: false, out: String(e.stderr || e.stdout || e.message).trim() };
+  }
+}
+
+export async function run(o) {
+  const git = (...a) => sh('git', a, { cwd: o.checkout });
+  const gitTry = (...a) => tryRun('git', a, { cwd: o.checkout });
+  const gh = (...a) => sh('gh', a);
+  const baseRef = `${o.remote}/${o.base}`;
+  const summary = { repo: o.repo, base: o.base, dryRun: o.dryRun, merged: [], wouldMerge: [], dropped: [], culprits: [], stopped: null, trains: [] };
+
+  // Preflight.
+  if (git('rev-parse', '--is-inside-work-tree') !== 'true') throw new Error('--checkout is not a git worktree');
+  if (git('status', '--porcelain')) throw new Error('refusing to run: the checkout is dirty');
+  const remoteUrl = git('remote', 'get-url', o.remote);
+  if (!remoteUrl.toLowerCase().includes(o.repo.toLowerCase())) {
+    throw new Error(`remote ${o.remote} (${remoteUrl}) does not match --repo ${o.repo}`);
+  }
+  git('fetch', '--quiet', o.remote, o.base);
+
+  // Admit PRs.
+  const admitted = [];
+  for (const n of o.prs) {
+    const info = JSON.parse(gh('pr', 'view', String(n), '--repo', o.repo, '--json', 'number,state,isDraft,baseRefName,headRefOid'));
+    const why = info.state !== 'OPEN' ? `state ${info.state}` : info.isDraft ? 'draft' : info.baseRefName !== o.base ? `targets ${info.baseRefName}` : null;
+    if (why) summary.dropped.push({ pr: n, reason: why });
+    else admitted.push(n);
+  }
+
+  const startRef = git('rev-parse', 'HEAD');
+  const startBranch = gitTry('symbolic-ref', '--short', '-q', 'HEAD').out;
+  let seq = 0;
+
+  const deleteTrain = (name) => {
+    if (!name.startsWith('train/')) throw new Error(`refusing to delete non-train ref ${name}`);
+    gitTry('switch', '--detach', baseRef);
+    gitTry('branch', '-D', name);
+    if (!o.dryRun) gitTry('push', o.remote, '--delete', `refs/heads/${name}`);
+  };
+
+  // Builds, pushes and waits on one train. Returns { state, name, mergedPrs, heads, failed }.
+  async function runTrain(list) {
+    git('fetch', '--quiet', o.remote, o.base);
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
+    const name = `train/${stamp}-${++seq}`;
+    git('switch', '-C', name, baseRef);
+    const mergedPrs = [];
+    const heads = {};
+    for (const n of list) {
+      // Re-read the head: a PR may have moved since admission.
+      const info = JSON.parse(gh('pr', 'view', String(n), '--repo', o.repo, '--json', 'state,isDraft,headRefOid'));
+      if (info.state !== 'OPEN' || info.isDraft) {
+        summary.dropped.push({ pr: n, reason: info.state !== 'OPEN' ? `state ${info.state}` : 'draft' });
+        continue;
+      }
+      git('fetch', '--quiet', o.remote, `refs/pull/${n}/head`);
+      const sha = git('rev-parse', 'FETCH_HEAD');
+      if (sha !== info.headRefOid) {
+        summary.dropped.push({ pr: n, reason: 'head moved while the train was built' });
+        continue;
+      }
+      const m = gitTry('merge', '--no-ff', '--no-edit', '-m', `train: merge PR #${n}`, sha);
+      if (!m.ok) {
+        gitTry('merge', '--abort');
+        if (git('status', '--porcelain')) git('reset', '--hard', 'HEAD');
+        summary.dropped.push({ pr: n, reason: 'merge conflict with the base or an earlier PR in the train' });
+        log(`PR #${n} conflicts; dropped from the train`);
+        continue;
+      }
+      mergedPrs.push(n);
+      heads[n] = sha;
+    }
+    if (!mergedPrs.length) {
+      deleteTrain(name);
+      return { state: 'empty', name, mergedPrs, heads, failed: [] };
+    }
+    const trainHead = git('rev-parse', 'HEAD');
+    summary.trains.push({ branch: name, head: trainHead, prs: mergedPrs });
+    if (o.dryRun) {
+      log(`dry run: train ${name} built locally with PRs ${mergedPrs.join(', ')}; not pushed`);
+      deleteTrain(name);
+      return { state: 'dry', name, mergedPrs, heads, failed: [] };
+    }
+    if (!name.startsWith('train/')) throw new Error('refusing to push a non-train ref');
+    git('push', o.remote, `refs/heads/${name}:refs/heads/${name}`);
+    log(`pushed ${name} at ${trainHead.slice(0, 10)} with PRs ${mergedPrs.join(', ')}`);
+    const res = await waitForChecks(trainHead);
+    deleteTrain(name);
+    return { ...res, name, mergedPrs, heads };
+  }
+
+  async function waitForChecks(sha) {
+    const started = Date.now();
+    let poll = o.pollSec * 1000;
+    let lastKey = null;
+    let stable = 0;
+    for (;;) {
+      const raw = tryRun('gh', ['api', `repos/${o.repo}/commits/${sha}/check-runs?per_page=100`, '--paginate', '--jq', '.check_runs[] | {name, status, conclusion}']);
+      let runs = [];
+      if (raw.ok && raw.out) runs = raw.out.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      const c = classify(runs);
+      if (c.state === 'red') return { state: 'red', failed: c.failed };
+      if (c.state === 'green') {
+        // Require the same green picture on two polls so a late-registered job cannot slip past.
+        const key = JSON.stringify(runs.map((r) => r.name).sort());
+        stable = key === lastKey ? stable + 1 : 1;
+        lastKey = key;
+        if (stable >= 2) return { state: 'green', failed: [] };
+      } else {
+        stable = 0;
+        lastKey = null;
+        if (c.state === 'none' && Date.now() - started > o.graceSec * 1000) return { state: 'nochecks', failed: [] };
+      }
+      if (Date.now() - started > o.timeoutMin * 60 * 1000) return { state: 'timeout', failed: [] };
+      await sleep(poll);
+      poll = Math.min(Math.round(poll * 1.5), 120000);
+    }
+  }
+
+  // Squash-merges a green train's PRs in order; stops at the first failure.
+  function mergeAll(res) {
+    for (const n of res.mergedPrs) {
+      const r = tryRun('gh', ['pr', 'merge', String(n), '--repo', o.repo, '--squash', '--match-head-commit', res.heads[n]]);
+      if (!r.ok) {
+        summary.stopped = { pr: n, reason: r.out.split('\n')[0] };
+        log(`merge of PR #${n} failed: ${summary.stopped.reason}`);
+        return false;
+      }
+      summary.merged.push(n);
+      log(`merged PR #${n}`);
+    }
+    return true;
+  }
+
+  // Runs a list: train, merge on green, bisect on red.
+  async function processList(list) {
+    if (!list.length || summary.stopped) return;
+    const res = await runTrain(list);
+    if (res.state === 'empty') return;
+    if (res.state === 'dry') {
+      summary.wouldMerge.push(...res.mergedPrs);
+      return;
+    }
+    if (res.state === 'green') {
+      mergeAll(res);
+      return;
+    }
+    if (res.state === 'timeout' || res.state === 'nochecks') {
+      summary.stopped = { reason: `train ${res.name}: ${res.state === 'timeout' ? 'checks did not finish in time' : 'no check runs appeared'}; nothing merged from it`, prs: res.mergedPrs };
+      return;
+    }
+    log(`train ${res.name} is red (${res.failed.join(', ')})`);
+    if (res.mergedPrs.length === 1) {
+      summary.culprits.push({ pr: res.mergedPrs[0], failedChecks: res.failed });
+      return;
+    }
+    const [left, right] = halves(res.mergedPrs);
+    await processList(left);
+    await processList(right);
+  }
+
+  try {
+    await processList(admitted);
+  } finally {
+    // Return the checkout to where it started and remove any train branch left by an error.
+    if (startBranch) gitTry('switch', startBranch);
+    else gitTry('switch', '--detach', startRef);
+    for (const b of gitTry('branch', '--list', 'train/*', '--format=%(refname:short)').out.split('\n').filter(Boolean)) {
+      gitTry('branch', '-D', b);
+      if (!o.dryRun) gitTry('push', o.remote, '--delete', `refs/heads/${b}`);
+    }
+  }
+  return summary;
+}
+
+async function main() {
+  let o;
+  try {
+    o = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`error: ${e.message}\n\n${HELP}`);
+    process.exit(2);
+  }
+  if (o.help) {
+    console.log(HELP);
+    return;
+  }
+  let summary;
+  try {
+    summary = await run(o);
+  } catch (e) {
+    console.error(`error: ${e.message}`);
+    process.exit(2);
+  }
+  console.log(JSON.stringify(summary, null, 2));
+  process.exit(summary.culprits.length || summary.stopped ? 1 : 0);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

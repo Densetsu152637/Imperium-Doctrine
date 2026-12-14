@@ -83,6 +83,10 @@ Keep expensive integration tests and full container runs outside the default fas
 - Cache package-manager downloads with a supported setup action or `actions/cache`; custom keys include OS, toolchain version, and lockfile hash; still run the locked install after restoring. Never cache secrets. See [GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 - Cancel obsolete PR runs using a group scoped to workflow, event, and PR/ref, as in the skeleton, so independent PRs/workflows cannot cancel one another. Deployment cancellation needs a separate decision. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 
+## Fast CI for parallel PRs
+
+For affected-only PR jobs, fast-fail ordering, sccache and nextest, the `push: train/**` trigger for the [merge train](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#merge-train) and self-hosted runner safety, load [CI speed](ci-speed.md).
+
 ## Verify before handoff
 
 Run static checks locally, then verify the changed workflow on hosted runners under [CI-first checks](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#ci-first-checks). Root pushes; a leaf commits and reports the hosted checks as pending CI with the commit SHA. Load [local rehearsal](local-rehearsal.md) and use act for supported jobs only when hosted runs are unavailable. Exercise event-dependent conditions with representative payloads (PR/base branches, missing optional fields). Verify path-filter cases (source, docs-only, lockfile, workflow edits), fork permissions, cache misses/hits, timeouts, and cancellation on GitHub where local execution cannot establish behavior. Report unrun hosted checks explicitly under the linked validation guide.

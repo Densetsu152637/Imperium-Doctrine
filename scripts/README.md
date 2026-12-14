@@ -6,6 +6,18 @@ Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks]
 
 `node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`.
 
+## merge-train
+
+`node scripts/merge-train.mjs --repo <owner/name> --base <branch> --checkout <clean worktree> --prs 12,15,18 [--dry-run] [--timeout-min 90]` merges ready PRs through a throwaway train branch, for repositories without GitHub's merge queue (personal accounts). Policy for when to use it: [git publication](../skills/git-publication/SKILL.md#merge-train); CI requirements: [CI speed](../skills/github-actions/ci-speed.md). It needs `git` and an authenticated `gh`.
+
+1. Drops PRs that are not open, are drafts or target another base. Cuts `train/<timestamp>` from `origin/<base>` and merges each PR head with `--no-ff` in the given order; a PR that conflicts is dropped and reported.
+2. Pushes the train branch, then polls the check runs of its head (backoff 20 s up to 120 s) until all complete green on two polls. Red, no check runs within `--grace-sec`, or `--timeout-min` ends the wait.
+3. On green, runs `gh pr merge --squash --match-head-commit <tested head>` for each PR in order, never updating their branches; it stops at the first failed merge.
+4. On red, splits the PR list in halves and runs each half on a new train (the second half after the first half merged), down to single PRs, and reports the culprits. A timeout or missing checks stops the run and merges nothing from that train.
+5. Deletes every train branch it made, locally and on the remote.
+
+It prints a JSON summary (`merged`, `dropped`, `culprits`, `stopped`, `trains`, `wouldMerge` for a dry run) on stdout and progress on stderr; exit 0 means nothing failed, 1 a culprit or stopped run, 2 a usage or preflight error. Hardening: it never pushes to the base, never force-pushes, never uses `--admin`, pushes and deletes only `train/*`, and refuses a dirty checkout. `--dry-run` builds the train locally to find conflicts and changes nothing remote. Its tests: `node --test tests/merge-train`.
+
 ## usage-report
 
 `node scripts/usage-report.mjs <session.jsonl> [--before <ISO>] [--subagents <dir>] [--json] [--agents]` reports token use for one Claude Code root session and the `subagents/agent-*.jsonl` transcripts beside it. It runs locally and only prints; no data leaves the machine.
