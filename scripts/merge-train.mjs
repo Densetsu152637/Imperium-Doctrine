@@ -324,8 +324,7 @@ export async function run(o, deps = {}) {
         // Early red: stop the head's unfinished workflow runs before bisecting. A failed cancel is only logged.
         for (const w of wfRuns.filter((x) => x.status !== 'completed' && x.id != null)) {
           const r = tryRun('gh', ['run', 'cancel', String(w.id), '--repo', o.repo]);
-          if (!r.ok) log(`could not cancel run ${w.id}: ${r.out.split('
-')[0]}`);
+          if (!r.ok) log(`could not cancel run ${w.id}: ${r.out.split('\n')[0]}`);
         }
         return { state: 'red', failed: c.failed };
       }
