@@ -44,10 +44,10 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Threats and vulnerabilities | skill `doctrine:security-assessment`, from Scope and threat model | The ceiling section is root only |
 | Interactive journeys | skill `doctrine:browser-verification` | |
 | Actual images, audio or video | skill `doctrine:media-analysis` | Its capability-ceiling section is root only |
-| Changing code | skill `doctrine:coding` (Apply these rules) | |
+| Changing code, new functions or modules | skill `doctrine:coding` (Apply these rules) | |
 | Implementation or refactor deliverables; tests; finishing code work | skill `doctrine:coding` (Documentation alignment; Validation and completion) | |
 | Docs, specs, reports; first work in a new repo | skill `doctrine:coding` (writing; onboarding) | |
-| Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | The skill's loading rule names it |
+| Structure and design of non-trivial code | skill `doctrine:coding` (pattern guides; language defaults) | New functions, modules or substantial logic |
 | Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) | |
 | Builds, tests or lints the project's CI covers | skill `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) | |
 | Extensive hardware tests | skill `doctrine:ci-and-hardware` (Shared hardware tests) | Shared hardware is involved |

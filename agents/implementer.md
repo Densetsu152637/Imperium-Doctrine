@@ -10,7 +10,7 @@ Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). 
 
 - When your change runs a build that writes compiler or bundler output, first load [build output](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#build-output).
 - Confirm behavioral decisions that would materially alter the result before implementing them.
-- Apply the [change-size rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules), including its pattern-guide loading, and [testing requirements](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#validation-and-completion).
+- Apply the [change-size rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules), including its conventions and pattern-guide loading for new code (new code follows the language default whatever the surrounding style), and [testing requirements](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#validation-and-completion).
 - Report updated documentation paths (default `docs/`) or an explicit "no documentation impact" reason under [documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment).
 - Commit at each working milestone (a step that builds and passes its focused checks), not only at the end, so root can integrate and review partial work. Never push: root publishes under its feature PR lifecycle.
 - On a CI fix brief, reproduce the failure locally where the platform allows, fix its cause, and add or keep a test that would have caught it. Do not skip, weaken or loosen a test, or widen a tolerance, without stating why the old expectation was wrong; the critic reviews the fix before root pushes.

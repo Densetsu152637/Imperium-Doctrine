@@ -2,7 +2,7 @@
 
 Role: shared. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) defaults. Apply [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) alongside. Do not change working code's paradigm merely to follow it, and do not force currying, point-free style, or recursion when plain control flow reads better.
+Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) defaults. Apply [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) alongside. New code follows it even inside files written in another style; do not change working code's paradigm merely to follow it, and do not force currying, point-free style, or recursion when plain control flow reads better.
 
 ## Use when / avoid when
 
@@ -97,7 +97,8 @@ Convert untrusted input into a precise type once at the boundary; downstream cod
 - Model variants as discriminated unions with a literal tag; switch exhaustively with a `never` check.
 - Use `readonly`, `Readonly<T>`, and `as const`; return new values instead of mutating arguments.
 - No `any`: take `unknown` at boundaries, narrow with type guards, and validate untrusted input at runtime with the project's validator; avoid unchecked `as` and `!`.
-- Use `map`/`filter`/`reduce` where clearer; use classes only for meaningful state or lifecycle; handle promises per [errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
+- JavaScript follows the same rules: `const` by default, `let` only for justified local accumulation; `map`, `filter`, `reduce` or `flatMap` over index loops for transformations; pure helpers with side effects and state mutation isolated at the edges (event handlers, I/O); no mutation of arguments; immutable updates (spread or `structuredClone`) for state.
+- Use classes only for meaningful state or lifecycle; handle promises per [errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/): official language reference (narrowing, unions, generics).
 - [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html): conventions for types, imports, and language features.
 - [typescript-eslint rules](https://typescript-eslint.io/rules/): index of type-aware lint rules.
@@ -105,15 +106,17 @@ Convert untrusted input into a precise type once at the boundary; downstream cod
 ### Rust
 
 - Model states with `enum` and exhaustive `match`; avoid wildcard arms where new variants should force a decision.
-- Return `Result<T, E>` and `Option<T>` and propagate with `?`; reserve `unwrap`/`expect` for proven invariants.
-- Use iterator adapters (`map`, `filter`, `fold`, `collect`) when clearer than index loops; bindings are immutable by default, so add `mut` only locally.
+- Return `Result<T, E>` and propagate with `?`, not sentinel values or panics; transform with `map`, `and_then`, `ok_or` and `unwrap_or_else` on `Option` and `Result`.
+- Collect fallible steps with `collect::<Result<Vec<_>, _>>()`; no `unwrap` or `expect` outside tests or proven invariants.
+- Use iterator chains (`map`, `filter`, `fold`, `collect`) over index loops for transformations; bindings are immutable, so add `mut` only for justified local accumulation or performance, where local mutation stays allowed when clearer or faster.
+- Keep functions pure and side effects at the edges.
 - Use newtypes and private fields with constructors that parse input into valid values.
 - [The Rust Programming Language](https://doc.rust-lang.org/book/): official book covering enums, pattern matching, error handling, and iterators.
 
 ### Python
 
 - Use frozen dataclasses (`@dataclass(frozen=True)`) for immutable records and `dataclasses.replace` for copy-on-update.
-- Prefer comprehensions and generator expressions to manual accumulator loops; use `functools` and `itertools` for composition, and `def` over complex `lambda`.
+- Prefer comprehensions and generator expressions to manual accumulator loops, and do not mutate arguments; use `functools` and `itertools` for composition, and `def` over complex `lambda`.
 - Model variants with union types and `match` statements with a final assertion on unexpected cases; keep functions free of module-level mutable state.
 - Parse input into typed objects at the boundary and raise or return an explicit error for invalid input.
 - [Functional Programming HOWTO](https://docs.python.org/3/howto/functional.html): iterators, generators, comprehensions, `itertools`, and `functools`.
