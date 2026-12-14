@@ -1,0 +1,28 @@
+# Language guides
+
+Role: shared. Load when: writing or reviewing code in a language; load only that language's guide.
+
+Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). Each guide applies a language's mainstream community conventions. Project configuration (formatter settings, lint rule sets, style guides, toolchain versions) wins over a guide; a surrounding file's style is not a project convention. The [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) table stays the paradigm summary, and each guide's Paradigm section agrees with it.
+
+## Template
+
+Every guide has the same six sections, kept short and checkable:
+
+1. **Paradigm**: the default paradigm and how to apply it in that language.
+2. **Conventions**: naming, layout, formatter and linter with recommended rule sets, error handling, modules and packages, typing.
+3. **Safety**: pitfalls that cause defects or vulnerabilities.
+4. **Performance**: optimisations a reviewer looks for, each as "prefer X over Y because Z".
+5. **Workloads**: recipes for common workloads with their typical wins.
+6. **Tooling**: commands to enforce the guide in CI.
+
+## Using a guide
+
+- Writing: follow Paradigm and Conventions for new code, check Safety before finishing, and use Performance and Workloads where the code is on a hot path or handles large inputs.
+- Reviewing: check new or changed code against Paradigm, Conventions and Safety, and look for missed Performance and Workloads items. Rank and route performance findings with the [performance review guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/performance.md#review-findings).
+- Tooling: run the project's configured tools; where a project has none, the Tooling section names the usual set. Flags and rule names are given only where they are stable; check the tool's documentation for the installed version.
+- Mixed code (for example SQL inside Python, or shaders inside a C++ engine) uses each language's guide for its part.
+
+## Index
+
+| Language | Guide |
+| -------- | ----- |
