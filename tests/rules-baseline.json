@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "5856dcf",
+  "source": "039b186",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -592,7 +592,7 @@
     },
     {
       "file": "skills/coding/SKILL.md",
-      "text": "Do not grow a file already over its size limit; put a new responsibility in a new module."
+      "text": "Never push a file past its review trigger, and put a new responsibility for a file already over it in a new module."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -1256,15 +1256,15 @@
     },
     {
       "file": "skills/coding/maintainability.md",
-      "text": "Do not make a file over the soft limit larger."
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "text": "When a change must touch an oversized file, add the new code in a new module and call it from there, and extract the code you are already changing when that is cheap."
+      "text": "Keep new and grown files under the soft limit where the code allows, and never push a file past the review trigger."
     },
     {
       "file": "skills/coding/maintainability.md",
       "text": "Splitting existing oversized files you do not otherwise change is refactor work for a refactor task, not a drive-by; existing code is not restyled unless the task touches it materially (language defaults)."
+    },
+    {
+      "file": "skills/coding/maintainability.md",
+      "text": "Improvement-pass findings, never acceptance-changing on size alone: soft-limit crossings (a file passing 400 lines, a function past its soft or review limit) and small edits inside files already over either file limit."
     },
     {
       "file": "skills/coding/maintainability.md",

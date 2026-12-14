@@ -75,13 +75,20 @@ A split keeps the public API stable: callers import the same names from the same
 ## Change hygiene
 
 - A new responsibility goes in a new file or module, not at the bottom of an existing one.
-- Do not make a file over the soft limit larger. When a change must touch an oversized file, add the new code in a new module and call it from there, and extract the code you are already changing when that is cheap.
+- Keep new and grown files under the soft limit where the code allows, and never push a file past the review trigger.
+- In a file already over the review trigger, put a new responsibility or substantial code (about 50 lines or more) in a new module and call it from there; small edits in place are fine. Extract the code you are already changing when that is cheap.
 - Splitting existing oversized files you do not otherwise change is refactor work for a refactor task, not a drive-by; existing code is not restyled unless the task touches it materially ([language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults)). Record it for the refactor backlog instead.
 
 ## Review
 
-- Treat these as acceptance-changing defects in new or changed code: a new file over the review trigger, an existing file grown past the soft limit or grown while already over it, a new function over the review trigger, a new cyclic dependency, a new god object or module (several unrelated responsibilities), and an interface that leaks implementation types or forces callers to depend on concrete internals.
-- Report soft-limit overruns without a review-trigger breach, naming, comment and duplication points as improvements unless they hide a defect.
+- Acceptance-changing defects:
+  - a new file over the file review trigger (800 lines);
+  - a change that pushes a file past 800 lines;
+  - a change that adds a new responsibility, or substantial code (about 50 lines or more), to a file already over 800 lines instead of extracting it into a new module;
+  - a new cyclic dependency;
+  - a new god object or module (several unrelated responsibilities);
+  - an interface that leaks implementation types or forces callers to depend on concrete internals.
+- Improvement-pass findings, never acceptance-changing on size alone: soft-limit crossings (a file passing 400 lines, a function past its soft or review limit) and small edits inside files already over either file limit. Naming, comment and duplication points are improvements too unless they hide a defect.
 - Existing oversized or coupled code that the change does not grow goes to the improvement pass or the refactor backlog, never into the change's acceptance.
 - Each finding names the file and line count or the cycle path, and the smallest split that fixes it.
 
@@ -96,7 +103,7 @@ git ls-files | grep -Ev "$skip" | while IFS= read -r f; do
 done | sort -rn
 ```
 
-List files this branch added or grew while they are over the soft limit, with old and new counts (`skip` as above):
+List files this branch added or grew while they are over the soft limit, with old and new counts (`skip` as above); a new count over 800 is acceptance-relevant under Review:
 
 ```sh
 base=$(git merge-base origin/main HEAD)
