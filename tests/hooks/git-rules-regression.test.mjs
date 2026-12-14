@@ -1,38 +1,144 @@
-// Regression guard for the git guard's analysis. fixtures/git-rules-regression.json holds 2,500 seeded, deny-heavy
-// command lines (git subcommands with abbreviated and obfuscated options, wrappers, nested shells, publish and
-// infrastructure tools, heredocs and noise) with the decision the guard gave for each in a fixed context. The sample
-// was captured from the implementation that was verified identical to the pre-refactor one; any change to a decision
-// fails here. Regenerate only for an intended rule change, and review the diff of decisions.
+// Regression guard for the git guard's analysis (scripts/hooks/lib/git-rules*). Two layers:
+//  1. An isolated table: one command per case with exactly one expected finding ("level:rule" or null), each run in
+//     the context that exposes it. Every deny and ask path, wrapper (env, NAME=, sudo -u, nice -n, timeout, wsl --,
+//     bash/cmd/powershell/eval), parser form (backtick, $( ), &, line continuation, heredoc, comment, here-string)
+//     and the nesting limit (5 levels detected, 6 not) has a case, so removing or weakening one path fails its case.
+//  2. A seeded sample of 1,000 compound lines (fixtures/git-rules-regression.json, from
+//     fixtures/gen-git-rules-regression.mjs) whose recorded top decision (level and rule) must not change. Compound
+//     lines can mask a single weakened rule, so layer 2 guards the interactions and layer 1 the individual rules.
+// Guarantee: a change to a decision in these layers fails here. It does not cover messages (git-guard.test.mjs does)
+// or inputs outside the table and the sample.
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateGitCommand } from '../../scripts/hooks/lib/git-rules.mjs';
 
-const { ctxs, cases } = JSON.parse(readFileSync(new URL('./fixtures/git-rules-regression.json', import.meta.url), 'utf8'));
-
-/** Evaluation context for fixture context `c`: repository queries answer from the fixture, not from git. */
-const contextFor = (c, shell) => ({
+/** Evaluation context: repository queries answer from flags instead of git. */
+const contextFor = (c, shell = 'bash') => ({
   shell,
-  isLeaf: c.isLeaf,
+  isLeaf: !!c.leaf,
   cwd: '/w',
   intakeMessage: c.intake,
-  headIsPushed: () => c.pushed,
-  headIsAncestorOf: () => c.ff,
-  refIsTag: () => c.tag,
+  headIsPushed: () => !!c.pushed,
+  headIsAncestorOf: () => !!c.ff,
+  refIsTag: () => !!c.tag,
+});
+const decisionOf = (cmd, c, shell) => {
+  const r = evaluateGitCommand(cmd, contextFor(c, shell));
+  return r ? `${r.level}:${r.rule}` : null;
+};
+
+const b64 = (s) => Buffer.from(s, 'utf16le').toString('base64');
+const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
+/** `bash -c '...'` wrapped `levels` times around `cmd`. */
+const nestBash = (cmd, levels) => Array.from({ length: levels }).reduce((s) => `bash -c ${quote(s)}`, cmd);
+
+const PUSHED = { pushed: true };
+const PS = { shell: 'powershell' };
+const FORCE = 'deny:force-push';
+const GIT_C = 'git push -f';
+
+/** [command, expected, context flags, shell]. One finding (or none) per case. */
+const ISOLATED = [
+  // push
+  ['git push --forc origin x', FORCE], ['git push --fo origin x', FORCE], ['git push --force-with-lease', FORCE],
+  ['git push -f', FORCE], ['git push -uf origin x', FORCE], ['git push origin +main', FORCE],
+  ['git push --mirror', 'deny:mirror-push'],
+  ['git push --no-verify', 'deny:no-verify'], ['git push --no-veri origin x', 'deny:no-verify'],
+  ['git push origin x', 'deny:leaf-push', { leaf: true }],
+  ['git push origin :b', 'ask:delete-ref'], ['git push -d origin b', 'ask:delete-ref'], ['git push --delete origin b', 'ask:delete-ref'],
+  ['git push --tags', 'ask:publish'], ['git push --follow-tags', 'ask:publish'], ['git push origin tag v1', 'ask:publish'],
+  ['git push origin v1.2.3', 'ask:publish'], ['git push origin refs/tags/x', 'ask:publish'],
+  ['git push origin mytag', 'ask:publish', { tag: true }], ['git push origin mytag', null],
+  ['git push --dry-run --tags', null], ['git push -n --tags', null], ['git push origin main', null], ['git push', null],
+  ['git push origin x', 'deny:intake', { intake: 'I' }], ['git commit -m x', 'deny:intake', { intake: 'I' }],
+  // commit, merge, pull, am
+  ['git commit -n -m x', 'deny:no-verify'], ['git commit -an', 'deny:no-verify'], ['git commit --no-verify', 'deny:no-verify'],
+  ['git commit --no-veri', 'deny:no-verify'], ['git commit -m x', null],
+  ['git commit --amend', 'deny:rewrite-pushed', PUSHED], ['git commit --amen', 'deny:rewrite-pushed', PUSHED], ['git commit --amend', null],
+  ['git merge --no-verify x', 'deny:no-verify'], ['git merge x', null],
+  ['git pull --no-verify', 'deny:no-verify'], ['git pull -n', null], ['git am --no-verify p', 'deny:no-verify'],
+  // rebase, reset, filter
+  ['git rebase --no-verify main', 'deny:no-verify'],
+  ['git rebase -i main', 'deny:rewrite-pushed', PUSHED], ['git rebase main', 'deny:rewrite-pushed', PUSHED], ['git rebase --interactive main', 'deny:rewrite-pushed', PUSHED],
+  ['git rebase main', null, { pushed: true, ff: true }], ['git rebase --continue', null, PUSHED], ['git rebase --abort', null, PUSHED],
+  ['git rebase --skip', null, PUSHED], ['git rebase --quit', null, PUSHED], ['git rebase main', null],
+  ['git reset --hard HEAD~1', 'deny:rewrite-pushed', PUSHED], ['git reset --soft main', 'deny:rewrite-pushed', PUSHED],
+  ['git reset HEAD~1', 'deny:rewrite-pushed', PUSHED], ['git reset --hard main', 'deny:rewrite-pushed', PUSHED], ['git reset --hard main', null, { pushed: true, ff: true }],
+  ['git reset --hard', null, PUSHED], ['git reset file', null, PUSHED], ['git reset --hard HEAD~1', null],
+  ['git filter-repo --path x', 'deny:rewrite-pushed', PUSHED], ['git filter-branch --force', 'deny:rewrite-pushed', PUSHED],
+  ['git filter-repo --analyze', null, PUSHED],
+  // global options
+  ['git -c core.hooksPath=x status', 'deny:hooks-path'], ['git -c CORE.HOOKSPATH=x status', 'deny:hooks-path'],
+  ['git --config-env core.hooksPath=X status', 'deny:hooks-path'], ['git --config-env=core.hooksPath=X status', 'deny:hooks-path'],
+  ['git -c user.name=x status', null], ['git -C ../x push -f', FORCE], ['git --git-dir .git push -f', FORCE],
+  ['git --git-dir=.git push -f', FORCE], ['git --work-tree . push -f', FORCE], ['git --work-tree=. push -f', FORCE],
+  ['git --namespace ns push -f', FORCE], ['git --no-pager push -f', FORCE], ['git status', null],
+  // wrappers and shells
+  ['X=1 git push -f', FORCE], ['A=1 B=2 git push -f', FORCE], ['env X=1 git push -f', FORCE], ['env -u A git push --force', FORCE],
+  ['sudo git push -f', FORCE], ['sudo -u root git push -f', FORCE], ['doas git push -f', FORCE],
+  ['nice -n 5 git push -f', FORCE], ['ionice -c 3 git push -f', FORCE], ['timeout 5 git push -f', FORCE], ['timeout -k 1 5 git push -f', FORCE],
+  ['wsl git push -f', FORCE], ['wsl -- git push -f', FORCE], ['wsl -d Ubuntu git push -f', FORCE], ['xargs git push -f', FORCE],
+  ['stdbuf -o L git push -f', FORCE], ['time git push -f', FORCE], ['exec git push -f', FORCE], ['nohup git push -f', FORCE],
+  ['command git push -f', FORCE], ['! git push -f', FORCE], ['{ git push -f; }', FORCE], ['if git push -f; then true; fi', FORCE],
+  ['bash -c "git push -f"', FORCE], ['sh -lc "git push -f"', FORCE], ['zsh -xc "git push -f"', FORCE], ['bash script.sh', null],
+  ['cmd /c git push -f', FORCE], ['cmd.exe /C "git push -f"', FORCE],
+  ['powershell -Command "git push -f"', FORCE, {}, 'powershell'], ['pwsh -NoProfile -c "git push -f"', FORCE, {}, 'powershell'],
+  [`pwsh -EncodedCommand ${b64(GIT_C)}`, FORCE, {}, 'powershell'], [`powershell -ep bypass -e ${b64(GIT_C)}`, FORCE, {}, 'powershell'],
+  ['powershell -File x.ps1', null, {}, 'powershell'],
+  ['eval "git push -f"', FORCE], ['iex "git push -f"', FORCE, {}, 'powershell'],
+  ['git.exe push -f', FORCE], ['git.cmd push -f', FORCE], ['/usr/bin/git push -f', FORCE], ['"C:/Program Files/Git/cmd/git.exe" push -f', FORCE], ['GIT push -f', FORCE],
+  // nesting limit: five wrappers are analysed, six are not
+  [nestBash(GIT_C, 1), FORCE], [nestBash(GIT_C, 2), FORCE], [nestBash(GIT_C, 4), FORCE], [nestBash(GIT_C, 5), FORCE], [nestBash(GIT_C, 6), null],
+  // parser forms
+  ['echo `git push -f`', FORCE], ['echo "$(git push -f)"', FORCE], ['echo $(git push -f)', FORCE], ['(git push -f)', FORCE],
+  ['true & git push -f', FORCE], ['true && git push -f', FORCE], ['true || git push -f', FORCE], ['true | git push -f', FORCE], ['true; git push -f', FORCE],
+  ['git push \\\n-f', FORCE], ['git push "-f"', FORCE], ["git push '-f'", FORCE], ['git push -f 2>&1', FORCE], ['git push -f > out', FORCE],
+  ['cat <<EOF\ngit push -f\nEOF', null], ['cat <<EOF\nx\nEOF\ngit push -f', FORCE], ['cat <<-"E"\n\tgit push -f\n\tE', null],
+  ["cat <<< 'git push -f'", null], ['echo hi # git push -f', null], ['echo x #;git push -f', null], ['echo hi # c\ngit push -f', FORCE],
+  ["echo 'git push -f'", null], ['echo \; git push -f', FORCE],
+  ["x = @'\ngit push -f\n'@", null, {}, 'powershell'], ["echo @'\n'; git push -f\n'@", null, {}, 'powershell'],
+  ['echo @"\n$(git push -f)\n"@', FORCE, {}, 'powershell'],
+  // publish and infrastructure tools
+  ['npm publish', 'ask:publish'], ['pnpm publish', 'ask:publish'], ['yarn npm publish', 'ask:publish'], ['npm -w x publish', 'ask:publish'],
+  ['npm publish --dry-run', null], ['npm publish --dry-run=false', 'ask:publish'], ['npm run build', null],
+  ['cargo publish', 'ask:publish'], ['cargo publish -n', null], ['cargo -Z x publish', 'ask:publish'], ['cargo build', null],
+  ['twine upload dist/*', 'ask:publish'], ['twine check', null], ['python3.12 -m twine upload x', 'ask:publish'], ['py -m twine upload x', 'ask:publish'],
+  ['python -c x', null],
+  ['gh release create v1', 'ask:publish'], ['gh release edit v1 --draft=false', 'ask:publish'], ['gh release edit v1 --draft false', 'ask:publish'],
+  ['gh -R o/r release create', 'ask:publish'], ['gh release list', null], ['gh pr create', null],
+  ['terraform apply', 'ask:infra-apply'], ['tofu destroy', 'ask:infra-apply'], ['terraform plan', null],
+  ['pulumi up', 'ask:infra-apply'], ['pulumi -s dev update', 'ask:infra-apply'], ['pulumi preview', null],
+  ['kubectl apply -f x', 'ask:infra-apply'], ['kubectl -n ns delete pod x', 'ask:infra-apply'], ['kubectl apply --dry-run=client -f x', null],
+  ['kubectl apply --dry-run=none -f x', 'ask:infra-apply'], ['kubectl get pods', null],
+  ['helm install x y', 'ask:infra-apply'], ['helm -n ns uninstall x', 'ask:infra-apply'], ['helm install --dry-run x', null], ['helm list', null],
+];
+
+describe('git rules: isolated cases', () => {
+  for (const [cmd, expected, flags = {}, shell = 'bash'] of ISOLATED) {
+    const ctxName = Object.keys(flags).join('+');
+    const label = `${JSON.stringify(cmd.length > 60 ? `${cmd.slice(0, 57)}...` : cmd)}${ctxName ? ` [${ctxName}]` : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
+    test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
+  }
 });
 
-test('git rules: seeded sample keeps its recorded decisions', () => {
-  const changed = [];
-  for (const [cmd, shell, ci, expected] of cases) {
-    const got = evaluateGitCommand(cmd, contextFor(ctxs[ci], shell));
-    if (JSON.stringify(got) !== JSON.stringify(expected)) changed.push({ cmd, shell, expected, got });
-  }
-  assert.deepEqual(changed.slice(0, 3), [], `${changed.length} of ${cases.length} decisions changed`);
-});
+describe('git rules: seeded compound sample', () => {
+  const { ctxs, cases } = JSON.parse(readFileSync(new URL('./fixtures/git-rules-regression.json', import.meta.url), 'utf8'));
 
-test('git rules: the sample covers deny, ask and allow decisions', () => {
-  const kinds = new Set(cases.map(([, , , r]) => (r ? `${r.level}:${r.rule}` : 'none')));
-  for (const k of ['none', 'ask:publish', 'ask:infra-apply', 'deny:force-push', 'deny:no-verify', 'deny:hooks-path', 'deny:rewrite-pushed', 'deny:leaf-push', 'deny:intake']) {
-    assert.ok(kinds.has(k), `sample lacks ${k}`);
-  }
+  test('every recorded decision is unchanged', () => {
+    const changed = [];
+    for (const [cmd, shell, ci, expected] of cases) {
+      const c = ctxs[ci];
+      const got = decisionOf(cmd, { leaf: c.isLeaf, pushed: c.pushed, ff: c.ff, tag: c.tag, intake: c.intake }, shell);
+      if (got !== expected) changed.push({ cmd, shell, expected, got });
+    }
+    assert.deepEqual(changed.slice(0, 3), [], `${changed.length} of ${cases.length} decisions changed`);
+  });
+
+  test('the sample covers deny, ask and allow decisions', () => {
+    const kinds = new Set(cases.map((c) => c[3] ?? 'none'));
+    for (const k of ['none', 'ask:publish', 'ask:infra-apply', 'deny:force-push', 'deny:no-verify', 'deny:hooks-path', 'deny:rewrite-pushed', 'deny:leaf-push', 'deny:intake']) {
+      assert.ok(kinds.has(k), `sample lacks ${k}`);
+    }
+  });
 });

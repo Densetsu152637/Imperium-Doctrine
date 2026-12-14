@@ -10,7 +10,7 @@ const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash'];
 const VALUE_WRAPPERS = ['nice', 'ionice', 'xargs', 'timeout', 'wsl', 'stdbuf'];
 const PS_VALUE_OPTIONS = ['executionpolicy', 'ep', 'windowstyle', 'w', 'inputformat', 'outputformat', 'workingdirectory', 'wd', 'configurationname', 'config', 'version', 'psconsolefile'];
 const ENV_VALUE_OPTIONS = ['-u', '-c', '-s', '--unset', '--chdir', '--split-string'];
-const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-c', '-d', '-r', '-t', '-u']);
+const SUDO_VALUE_FLAGS = new Set(['-u', '-g', '-h', '-p', '-c', '-d', '-r', '-t']);
 const WRAPPER_VALUE_FLAGS = new Set(['-n', '-c', '-p', '-i', '-l', '-d', '-s', '-e', '-o', '-u', '--distribution', '--user', '--exec', '-k', '--kill-after']);
 const NO_FLAGS = new Set();
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -79,7 +79,6 @@ function createHandlers(analyzeString) {
   const valueWrapper = (w, head) => {
     let i = takeValues(w, 1, WRAPPER_VALUE_FLAGS);
     if (head === 'timeout') i++;
-    if (head === 'wsl' && w[i] === '--') i++;
     return unwrap(w.slice(i));
   };
   const posixShell = (w, head, ctx, shell, depth) => {
