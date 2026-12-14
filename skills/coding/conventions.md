@@ -18,14 +18,14 @@ DOD = data-oriented design
 | C# / Java               | OOP; cohesive types, interfaces at boundaries, composition                                                |
 | TypeScript / JavaScript | FP; Functional composition for transformations; modules/components; OOP for meaningful state or lifecycle |
 | Python                  | Procedural/functional core; classes for domain state and behavior; idiomatic iteration                    |
-| Rust                    | DOD; Ownership-oriented, structs/enums/traits and functional iterators                                    |
+| Rust                    | FP where possible on a DOD, ownership-first base; `Result`/`Option` combinators and `?`, iterator chains, immutable bindings, side effects at the edges; structs/enums/traits for data |
 | Go                      | Procedural composition; small interfaces, explicit errors and concurrency ownership                       |
 | Kotlin / Swift          | OOP + functional/value-oriented design; idiomatic framework conventions                                   |
 | F# / OCaml / Scala      | FP-first; algebraic modeling and explicit effects; idiomatic interop                                      |
 | SQL                     | Declarative, set-based queries; explicit joins, constraints, and transactions                             |
 | Shell / PowerShell      | Procedural orchestration; small commands/functions, quoted paths, explicit failure handling               |
 
-Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state.
+Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#languages).
 
 Function reuse, function and class structure, and paradigm patterns with per-language idioms are in the [pattern guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/README.md).
 
