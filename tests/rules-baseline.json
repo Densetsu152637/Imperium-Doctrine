@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "1c4555e",
+  "source": "6bae21b",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -616,6 +616,10 @@
     },
     {
       "file": "skills/coding/conventions.md",
+      "text": "FP by default: pure functions, immutable data, injected dependencies; modules/components for structure; classes only where a framework requires them or for resource lifecycles"
+    },
+    {
+      "file": "skills/coding/conventions.md",
       "text": "New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially."
     },
     {
@@ -625,6 +629,10 @@
     {
       "file": "skills/coding/conventions.md",
       "text": "Reuse shared request helpers; do not introduce a second Result/Either framework for routine requests when existing Promise/error composition suffices."
+    },
+    {
+      "file": "skills/coding/conventions.md",
+      "text": "Return expected domain failures that callers must handle as values (a discriminated union, not a library) and throw for programmer errors and at boundaries, as each language guide's paradigm states (for TypeScript and JavaScript, paradigm)."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -1080,7 +1088,7 @@
     },
     {
       "file": "skills/coding/languages/react.md",
-      "text": "Call hooks only at the top level of components and custom hooks, never in conditions, loops or after an early return."
+      "text": "Call hooks only at the top level of components and custom hooks, never in conditions, loops or after an early return. use is exempt: it may be called conditionally or in a loop, but not inside try/catch."
     },
     {
       "file": "skills/coding/languages/react.md",
@@ -1120,6 +1128,10 @@
     },
     {
       "file": "skills/coding/languages/react.md",
+      "text": "React 19 use: read context with use(Context) where a conditional read helps, and a promise with use(promise) inside a <Suspense> boundary only when the promise comes from a cache, loader or server component."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
       "text": "Derive, do not store: compute filtered lists, totals and validity during render."
     },
     {
@@ -1144,7 +1156,7 @@
     },
     {
       "file": "skills/coding/languages/react.md",
-      "text": "Keep exhaustive-deps as an error and fix a warning by moving code (into the effect, out of the component, into a handler), never by omitting a dependency or disabling the rule."
+      "text": "Keep exhaustive-deps as an error and fix a warning by moving code (into the effect, out of the component, into a handler, or non-reactive logic into useEffectEvent on React 19.2), never by omitting a dependency or disabling the rule."
     },
     {
       "file": "skills/coding/languages/react.md",
@@ -1188,7 +1200,7 @@
     },
     {
       "file": "skills/coding/languages/react.md",
-      "text": "Read the latest through a functional update (setCount((c) => c + 1)), the reducer or a ref, never by dropping dependencies."
+      "text": "Read the latest through a functional update (setCount((c) => c + 1)), the reducer, useEffectEvent (React 19.2) for logic called from effects, or a ref, never by dropping dependencies."
     },
     {
       "file": "skills/coding/languages/react.md",

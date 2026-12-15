@@ -2,7 +2,7 @@
 
 Role: shared. Load when: writing or reviewing React components, hooks or other React code (`.jsx`, `.tsx`, or React in `.js` and `.ts`).
 
-Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md), which applies in full; this guide adds the React rules.
+Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md), which applies in full; this guide adds the React rules. Rules marked React 19 apply on React 19 and later.
 
 ## Paradigm
 
@@ -10,7 +10,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 - Function components and hooks only; a class component only for an error boundary, where the project has no error-boundary library.
 - UI is a pure function of props, state and context. Render must be pure: no mutation of props, state or values created outside the render, and no I/O, subscriptions, timers or reads of the clock or randomness during render.
 - Side effects live at the edges: event handlers for user actions, effects only for synchronising with external systems, and pure functions (reducers, async functions with injected dependencies) for everything else.
-- Call hooks only at the top level of components and custom hooks, never in conditions, loops or after an early return.
+- Call hooks only at the top level of components and custom hooks, never in conditions, loops or after an early return. `use` is exempt: it may be called conditionally or in a loop, but not inside `try`/`catch`.
 - Data flows down through props; changes flow up through callbacks or dispatched events.
 
 ## Conventions
@@ -18,6 +18,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 - Naming: `PascalCase` components and their files (`UserCard.tsx`), `useX` hooks (`useUserSearch.ts`), `onX` for callback props and `handleX` for the handlers that implement them.
 - One exported component per file, a named export matching the file name; small private subcomponents may share it.
 - Type props on the parameter (`function UserCard({ user }: UserCardProps)`) with a `type` alias, not through `React.FC`, so generics and defaults stay plain.
+- React 19: `ref` is a plain prop on function components, so new code does not use `forwardRef`; render `<Context value={v}>` as the provider instead of `<Context.Provider>`.
 - Lint with `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y` (see Tooling) on top of the TypeScript and JavaScript rule sets.
 
 ### Component design
@@ -49,6 +50,8 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 
 - Hold state as immutable data and update it with pure reducers `(state, event) => state` (`useReducer` or the project's store) over a discriminated union of events. A reducer does no I/O and reads no clock or randomness, so it is unit-tested without React.
 - Write async work as pure async functions `(deps, input) => Promise<result>`: dependencies (HTTP client, clock, storage, ID source) are parameters and the input carries an `AbortSignal`. They return data or an event, and the hook that called them dispatches it to the reducer. Never call a state setter from inside service modules or arbitrary async code.
+- React 19 Actions fit this pattern: pass `useActionState` an action `(prevState, formData) => Promise<state>` that calls the injected async function and applies the pure reducer to its result; use `<form action>` for submission, `useFormStatus` for pending state in child controls, and `useOptimistic` for optimistic values.
+- React 19 `use`: read context with `use(Context)` where a conditional read helps, and a promise with `use(promise)` inside a `<Suspense>` boundary only when the promise comes from a cache, loader or server component.
 - Model status as one union (`idle`, `loading`, `error` with the error, `success` with the data) rather than separate `isLoading`, `error` and `data` fields that can contradict each other.
 - Derive, do not store: compute filtered lists, totals and validity during render. Never mirror props into state or keep two states in sync with an effect.
 - Colocate state in the lowest component that uses it; lift it to the nearest common parent only when siblings share it. Store IDs, not copies of objects.
@@ -62,7 +65,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 - Use an effect only to synchronise with a system outside React: a subscription, timer, browser API, non-React widget, or a request tied to what is on screen.
 - Every effect that starts something stops it in its cleanup: abort in-flight requests, remove listeners, clear timers, unsubscribe. Effects must handle their background promises; ignore expected cleanup aborts and guard state updates from superseded requests, including updates in `finally`.
 - Event handlers must handle awaited failures; use `void` in JSX only when the invoked handler handles its own rejection.
-- Dependency arrays list every reactive value the effect reads. Keep `exhaustive-deps` as an error and fix a warning by moving code (into the effect, out of the component, into a handler), never by omitting a dependency or disabling the rule.
+- Dependency arrays list every reactive value the effect reads. Keep `exhaustive-deps` as an error and fix a warning by moving code (into the effect, out of the component, into a handler, or non-reactive logic into `useEffectEvent` on React 19.2), never by omitting a dependency or disabling the rule.
 - Effects must survive StrictMode's development remount (setup, cleanup, setup); if running twice breaks one, its cleanup is missing.
 - Do not chain effects that set state to trigger other effects; compute the whole next state in one handler or reducer.
 
@@ -87,7 +90,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 - Use `dangerouslySetInnerHTML` only with HTML passed through a sanitiser (DOMPurify) at the point of use; never with user, URL or API strings directly.
 - URLs from data in `href`, `src` or `action`: parse with `new URL` and allow only expected schemes (`https:`, `http:`, `mailto:`); do not rely on React to block `javascript:` URLs.
 - Keys are stable unique IDs from the data; never array indexes or random values for lists that reorder, insert or delete, because state and DOM attach to the wrong item.
-- Stale closures: a handler or effect sees the values of the render that created it. Read the latest through a functional update (`setCount((c) => c + 1)`), the reducer or a ref, never by dropping dependencies.
+- Stale closures: a handler or effect sees the values of the render that created it. Read the latest through a functional update (`setCount((c) => c + 1)`), the reducer, `useEffectEvent` (React 19.2) for logic called from effects, or a ref, never by dropping dependencies.
 - Races: requests resolve out of order; abort the superseded one and drop responses that are no longer current.
 - Leaks: every listener, interval, timeout, observer and subscription has a matching cleanup.
 - An input stays controlled (`value` with `onChange`) or uncontrolled (`defaultValue` with a ref or form data) for its whole life; initialise controlled values to `''`, not `undefined`.
@@ -110,7 +113,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 
 ## Workloads
 
-- Forms: field values in one reducer or the project's form library; validation as pure functions `(values) => errors` shared with the server; errors shown on blur or submit and linked with `aria-describedby`; double submit blocked by the status union.
+- Forms: field values in one reducer, the project's form library or React 19 Actions; validation as pure functions `(values) => errors` shared with the server; errors shown on blur or submit and linked with `aria-describedby`; double submit blocked by the status union.
 - Data fetching: the hook creates an `AbortController`, calls the pure async function, dispatches `started`, `succeeded` or `failed` events carrying a request ID that the reducer checks, and aborts on cleanup; prefer the project's server-state library, which does this.
 - Long lists: virtualise, key rows by ID, memoise rows with primitive props, and paginate by cursor.
 - Modals: `<dialog>` with `showModal()` or the project's accessible dialog primitive; trap focus, close on Escape, make the background inert, and return focus to the trigger.

@@ -1,6 +1,6 @@
 # Language guide: TypeScript and JavaScript
 
-Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (Node.js, Deno, Bun or framework-free browser code).
+Role: shared. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides (such as react.md) add to it.
 
 ## Paradigm
 
@@ -17,10 +17,10 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 ## Conventions
 
 - Naming: `camelCase` values and functions, `PascalCase` types and classes, `UPPER_CASE` for true constants; kebab-case file names unless the project uses another scheme.
-- Format with Prettier (or Biome); lint with ESLint flat config (`eslint.config.js`) using `@eslint/js` recommended and typescript-eslint `strictTypeChecked` plus `stylisticTypeChecked`.
+- Format with Prettier (or Biome); lint with ESLint flat config (`eslint.config.js`) using `@eslint/js` recommended and typescript-eslint `strictTypeChecked` plus `stylisticTypeChecked`; add the framework's lint plugin where one is used (such as `eslint-plugin-vue` or `eslint-plugin-svelte`).
 - TypeScript: `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` where the codebase allows; `unknown` at boundaries with runtime validation (Zod, Valibot or the project's validator); `satisfies` to check a literal against a type without widening it.
 - Types: prefer type aliases and interfaces that describe data over classes; derive related types (`Pick`, `Omit`, mapped types, `typeof` a const) instead of restating them; brand primitive IDs (`string & { readonly __brand: 'UserId' }`) where mixing them up would be a defect.
-- Errors: when throwing (see Paradigm), throw `Error` subclasses with `cause`; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
+- Errors: return expected domain failures as a `Result` union (see Paradigm); throw `Error` subclasses with `cause` for programmer errors and at boundaries; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
 - Modules: ES modules, named exports, no circular imports; keep side effects out of module top level.
 - JavaScript without TypeScript: JSDoc types checked with `// @ts-check` or `checkJs` where possible.
 
@@ -50,6 +50,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 
 ## Workloads
 
+- Browser frontends: split code by route and lazy-load heavy modules and below-the-fold images; virtualise long lists; enforce bundle-size budgets in CI.
 - Node.js servers: reuse HTTP agents and database pools; never use synchronous `fs` calls in request paths; stream large bodies; move CPU work to `worker_threads`.
 - Data transformation: stream JSON Lines or CSV with streaming parsers; batch database writes.
 - CLIs: minimise top-level imports for fast startup; bundle with esbuild for distribution.
@@ -63,3 +64,4 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Test runner: Vitest, Jest or `node --test`
 - `npm audit` (or the package manager's audit) for dependencies
 - Profiling: Chrome DevTools Performance panel, `node --cpu-prof`
+- Browser frontends: Lighthouse (or Lighthouse CI) and the `web-vitals` library for Core Web Vitals; a bundle analyser for size budgets
