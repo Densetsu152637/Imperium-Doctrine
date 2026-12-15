@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "98eb754",
+  "source": "1c4555e",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -1067,6 +1067,154 @@
       "text": "Prefer reading only needed columns (data.table::fread(select = ), arrow::open_dataset) over full loads."
     },
     {
+      "file": "skills/coding/languages/react.md",
+      "text": "Function components and hooks only; a class component only for an error boundary, where the project has no error-boundary library."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Render must be pure: no mutation of props, state or values created outside the render, and no I/O, subscriptions, timers or reads of the clock or randomness during render."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Side effects live at the edges: event handlers for user actions, effects only for synchronising with external systems, and pure functions (reducers, async functions with injected dependencies) for everything else."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Call hooks only at the top level of components and custom hooks, never in conditions, loops or after an early return."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Pass values or IDs, not whole stores; never spread unknown objects onto DOM elements."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "A component never reaches into its parent or siblings through refs or global DOM queries."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "A hook returns data and callbacks, never JSX."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Extract on the third use (rule of three), or sooner when two copies must change together; until then duplication is cheaper than the wrong abstraction."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Do not add a prop, render prop or context to a shared component for one caller; compose or wrap it in that caller."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Spacing, colour, radius, type scale and breakpoints come from design tokens (CSS custom properties or the theme), never magic numbers."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Do not measure the window or elements in JS to set layout state; use ResizeObserver only when logic, not styling, depends on size."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "No inline style objects for static styles; use style only for runtime values (a drag offset, a progress width), preferably by setting a CSS custom property."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Never call a state setter from inside service modules or arbitrary async code."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Derive, do not store: compute filtered lists, totals and validity during render."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Never mirror props into state or keep two states in sync with an effect."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Colocate state in the lowest component that uses it; lift it to the nearest common parent only when siblings share it."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Use an effect only to synchronise with a system outside React: a subscription, timer, browser API, non-React widget, or a request tied to what is on screen."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Effects must handle their background promises; ignore expected cleanup aborts and guard state updates from superseded requests, including updates in finally."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Event handlers must handle awaited failures; use void in JSX only when the invoked handler handles its own rejection."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Keep exhaustive-deps as an error and fix a warning by moving code (into the effect, out of the component, into a handler), never by omitting a dependency or disabling the rule."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Effects must survive StrictMode's development remount (setup, cleanup, setup); if running twice breaks one, its cleanup is missing."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Do not chain effects that set state to trigger other effects; compute the whole next state in one handler or reducer."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Semantic elements first: <button> for actions, <a href> for navigation, real lists, ordered headings and landmarks; never a clickable <div>."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Every control has an accessible name: a <label> (ids from useId, never hard-coded), aria-label on icon-only buttons, alt on images (empty when decorative)."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "ARIA only fills gaps native elements leave; keep aria-expanded, aria-selected and aria-invalid in sync with state, and announce async results through a live region."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Do not assert on state, hook internals, component instances or class names."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "No snapshot-only tests; a snapshot may supplement behavioural assertions on small, stable output."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Use dangerouslySetInnerHTML only with HTML passed through a sanitiser (DOMPurify) at the point of use; never with user, URL or API strings directly."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "URLs from data in href, src or action: parse with new URL and allow only expected schemes (https:, http:, mailto:); do not rely on React to block javascript: URLs."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Keys are stable unique IDs from the data; never array indexes or random values for lists that reorder, insert or delete, because state and DOM attach to the wrong item."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Read the latest through a functional update (setCount((c) => c + 1)), the reducer or a ref, never by dropping dependencies."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "They do not catch errors in event handlers or async code; handle those explicitly."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Suspense: place each <Suspense> boundary where its fallback makes sense; never create a promise during render without caching it, since a new promise each render suspends forever; use a transition for navigation that should keep the old UI instead of flashing a fallback."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Never mutate state or props in place (state.items.push(x)): React skips the re-render and memoised children go stale."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Everything in the client bundle is public; never put secrets in client-exposed environment variables."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Measure first with the React DevTools Profiler (or <Profiler>); optimise only components measured as slow or re-rendering needlessly."
+    },
+    {
+      "file": "skills/coding/languages/react.md",
+      "text": "Prefer memo, useMemo and useCallback only where a measurement shows the saving or a stable reference is required (a memoised child's prop, an effect dependency), because each adds comparison cost and code."
+    },
+    {
       "file": "skills/coding/languages/ruby.md",
       "text": "Errors: raise StandardError subclasses; rescue specific classes, never bare rescue Exception; use ensure or block forms (File.open { }) for cleanup."
     },
@@ -1196,7 +1344,23 @@
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",
-      "text": "FP for transformations, modules for structure, classes only for meaningful state or lifecycle, per the language defaults."
+      "text": "Immutability by default: const, readonly properties and ReadonlyArray; never mutate inputs in place."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Update with spread or structuredClone, and use toSorted, toReversed, toSpliced and with over sort, reverse, splice and index assignment. let only for a local accumulator where the pure form is clearly worse."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Choose values with ternaries or a switch in a helper that returns per case and ends with a never check."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Domain errors that callers must handle are values: a discriminated-union Result."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module."
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",

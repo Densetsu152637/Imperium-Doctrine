@@ -4,10 +4,15 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (Nod
 
 ## Paradigm
 
-- FP for transformations, modules for structure, classes only for meaningful state or lifecycle, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
+FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) and the [functional rules for TypeScript and JavaScript](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#typescript). New code follows these rules; a deviation needs a stated reason.
+
+- The default unit is a pure function: data in, data out, no hidden state, no `this`. Build behaviour by composing small functions.
+- Immutability by default: `const`, `readonly` properties and `ReadonlyArray`; never mutate inputs in place. Update with spread or `structuredClone`, and use `toSorted`, `toReversed`, `toSpliced` and `with` over `sort`, `reverse`, `splice` and index assignment. `let` only for a local accumulator where the pure form is clearly worse.
+- Expressions over statements: `map`, `filter`, `reduce` and `flatMap` over loops for transformations; a loop is fine on a measured hot path or for early exit. Choose values with ternaries or a `switch` in a helper that returns per case and ends with a `never` check.
+- No module-level mutable state or singletons. Pass dependencies (I/O, clock, randomness, config) as parameters or a deps object, keeping I/O at the edges so the core is testable without mocking globals.
+- Domain errors that callers must handle are values: a discriminated-union `Result`. Throw for programmer errors and at boundaries (I/O, parsing, framework callbacks).
+- Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module.
 - In a host whose loader refuses `$` unless it is passed a named function declaration, as Claude Code plugin hooks modules do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
-- Apply the [functional rules for TypeScript and JavaScript](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#typescript): `const` by default, discriminated unions with exhaustive checks, `readonly`, no `any`, immutable updates.
-- Keep I/O (network, file system, clock, randomness, environment) at the edges and pass it into pure functions as parameters, so the core is testable without mocks of globals.
 
 ## Conventions
 
@@ -15,7 +20,7 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (Nod
 - Format with Prettier (or Biome); lint with ESLint flat config (`eslint.config.js`) using `@eslint/js` recommended and typescript-eslint `strictTypeChecked` plus `stylisticTypeChecked`.
 - TypeScript: `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` where the codebase allows; `unknown` at boundaries with runtime validation (Zod, Valibot or the project's validator); `satisfies` to check a literal against a type without widening it.
 - Types: prefer type aliases and interfaces that describe data over classes; derive related types (`Pick`, `Omit`, mapped types, `typeof` a const) instead of restating them; brand primitive IDs (`string & { readonly __brand: 'UserId' }`) where mixing them up would be a defect.
-- Errors: throw `Error` subclasses with `cause`; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
+- Errors: when throwing (see Paradigm), throw `Error` subclasses with `cause`; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
 - Modules: ES modules, named exports, no circular imports; keep side effects out of module top level.
 - JavaScript without TypeScript: JSDoc types checked with `// @ts-check` or `checkJs` where possible.
 
@@ -53,7 +58,7 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (Nod
 ## Tooling
 
 - `prettier --check .` (or `biome check`)
-- `eslint .` with type-aware rules
+- `eslint .` with type-aware rules and `prefer-const`, plus `eslint-plugin-functional` (`no-let`, `immutable-data`, `no-this-expressions`, and `prefer-readonly-type` or its successor `prefer-immutable-types`; rule names vary by version), tuned per project
 - `tsc --noEmit` for type checking
 - Test runner: Vitest, Jest or `node --test`
 - `npm audit` (or the package manager's audit) for dependencies

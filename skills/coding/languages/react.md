@@ -6,6 +6,7 @@ Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/langua
 
 ## Paradigm
 
+- The FP stance of the TypeScript and JavaScript guide applies: pure functions, immutable data, dependencies passed in, no module-level mutable state. Components and hooks are its edge, where React state and effects live.
 - Function components and hooks only; a class component only for an error boundary, where the project has no error-boundary library.
 - UI is a pure function of props, state and context. Render must be pure: no mutation of props, state or values created outside the render, and no I/O, subscriptions, timers or reads of the clock or randomness during render.
 - Side effects live at the edges: event handlers for user actions, effects only for synchronising with external systems, and pure functions (reducers, async functions with injected dependencies) for everything else.
