@@ -124,6 +124,7 @@ export function fit(entries, max = MAX_CHARS) {
   return list.map((e) => e.text).filter(Boolean).join('\n\n');
 }
 
+/** SessionStart input from root: returns additionalContext (workflow, skills and instructions parts, fitted to the budget) or null. opts.part restricts the output to one part. */
 export function handle(input, env = process.env, opts = {}) {
   if (isSubagent(input)) return null;
   const ev = str(input.hook_event_name);

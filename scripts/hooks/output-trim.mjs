@@ -46,6 +46,7 @@ function pruneOld(root, now) {
   }
 }
 
+/** PostToolUse input for a Bash-like tool: returns an updated tool response with oversize stdout/stderr squeezed (full text saved to a file), or null when under the threshold, disabled or the shape is unexpected. */
 export function handle(input, env = process.env) {
   if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return null;
   if (!TOOLS.has(str(input.tool_name))) return null;

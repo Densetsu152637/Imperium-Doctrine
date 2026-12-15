@@ -52,6 +52,7 @@ function handleSubagentStop(input, env) {
   return { decision: 'block', reason: `DOCTRINE-DENY:result-gate: ${gateReason(v.errors, schemaId(loadSchema(env)))}` };
 }
 
+/** PreToolUse (SubagentHandback) or SubagentStop input from a workflow leaf: returns a deny or block decision object while the result block is invalid (at most MAX_BLOCKS times), else null. */
 export function handle(input, env = process.env) {
   const ev = str(input.hook_event_name);
   if (ev === 'PreToolUse') return handlePreToolUse(input, env);

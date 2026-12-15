@@ -51,6 +51,7 @@ export function parseInput(text) {
   }
 }
 
+/** The value when it is a string, else an empty string. */
 export function str(v) {
   return typeof v === 'string' ? v : '';
 }
@@ -60,29 +61,40 @@ export function isSubagent(input) {
   return typeof input?.agent_id === 'string' && input.agent_id.trim() !== '';
 }
 
+/** The plugin root: CLAUDE_PLUGIN_ROOT, else the repository root two levels above scripts/. */
 export function pluginRoot(env = process.env) {
   if (env.CLAUDE_PLUGIN_ROOT) return env.CLAUDE_PLUGIN_ROOT;
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 }
 
-export function dataDir(env = process.env) {
-  if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA;
-  return path.join(os.homedir(), '.claude', 'plugins', 'data', PLUGIN_DIR_ID);
+/** The user's home folder; the one place hooks read it, so path logic elsewhere stays free of OS lookups. */
+export function homeDir() {
+  return os.homedir();
 }
 
+/** The plugin data directory: CLAUDE_PLUGIN_DATA, else the default under the user's Claude folder. */
+export function dataDir(env = process.env) {
+  if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA;
+  return path.join(homeDir(), '.claude', 'plugins', 'data', PLUGIN_DIR_ID);
+}
+
+/** Path of the lesson candidates file in the data directory. */
 export function candidatesPath(env = process.env) {
   return path.join(dataDir(env), 'lesson-candidates.jsonl');
 }
 
+/** Path of the result schema: DOCTRINE_RESULT_SCHEMA, else the template under the plugin root. */
 export function resultSchemaPath(env = process.env) {
   return env.DOCTRINE_RESULT_SCHEMA || path.join(pluginRoot(env), 'templates', 'subagent-result.schema.json');
 }
 
+/** A file-name-safe segment from any value: unsafe characters become "_", at most 120 characters, never empty or dots only. */
 export function safeSegment(s) {
   const seg = String(s ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
   return seg === '' || /^\.+$/.test(seg) ? '_' : seg;
 }
 
+/** Parse a JSON file (BOM tolerated). Returns the value, or null when it is missing or invalid. */
 export function readJsonFile(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -91,6 +103,7 @@ export function readJsonFile(file) {
   }
 }
 
+/** Append one JSON line to a file, creating its folder. May throw on IO errors. */
 export function appendJsonl(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(obj) + '\n', 'utf8');
@@ -114,6 +127,7 @@ export function trace(hook, input, info, env = process.env) {
   }
 }
 
+/** A PreToolUse hook output carrying a permission decision ("allow", "deny" or "ask") and its reason. */
 export function preToolDecision(decision, reason) {
   return {
     hookSpecificOutput: {

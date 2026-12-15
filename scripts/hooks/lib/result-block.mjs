@@ -35,11 +35,13 @@ export function fencedJsonBlocks(text) {
   return blocks;
 }
 
+/** The result schema object, or null when it cannot be read. */
 export function loadSchema(env = process.env) {
   const schema = readJsonFile(resultSchemaPath(env));
   return schema && typeof schema === 'object' ? schema : null;
 }
 
+/** The schema id the result block must carry: the schema's own const, else the default id. */
 export function schemaId(schema) {
   const c = schema?.properties?.schema?.const;
   return typeof c === 'string' && c ? c : RESULT_SCHEMA_ID;
@@ -95,6 +97,7 @@ export function validateResultText(text, env = process.env) {
   return { ok: v.valid && !proseErrors.length, blockValid: v.valid, value: r.value, errors: [...v.errors.slice(0, 12), ...proseErrors], schemaLoaded: true };
 }
 
+/** The message that tells a leaf how to fix its result block, listing the validation errors. */
 export function gateReason(errors, id = RESULT_SCHEMA_ID) {
   return (
     `Your final report must end with a fenced json result block ("schema": "${id}") that matches the result template, after at most ${PROSE_CAP_CHARS} characters of prose. ` +
@@ -128,6 +131,7 @@ function readHead(file, bytes = 262144) {
   }
 }
 
+/** Likely transcript paths of the subagent behind a hook input, most specific first. */
 export function subagentTranscriptCandidates(input) {
   const out = [];
   if (str(input.agent_transcript_path)) out.push(input.agent_transcript_path);
@@ -173,6 +177,7 @@ function statePath(input, env) {
   return path.join(dataDir(env), 'state', safeSegment(input.session_id), `${safeSegment(input.agent_id)}.json`);
 }
 
+/** The gate state of one subagent (denial counters, handback flag); {} when none is stored. */
 export function readState(input, env = process.env) {
   const s = readJsonFile(statePath(input, env));
   return s && typeof s === 'object' ? s : {};
@@ -190,6 +195,7 @@ export function writeState(input, state, env = process.env) {
   }
 }
 
+/** Record in gate-misses.jsonl that a leaf finished without a valid result block. Never throws. */
 export function logGateMiss(input, via, errors, env = process.env) {
   try {
     appendJsonl(path.join(dataDir(env), 'gate-misses.jsonl'), {

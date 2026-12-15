@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pluginRoot, str } from './hook-io.mjs';
+import { homeDir, pluginRoot, str } from './hook-io.mjs';
 
 export const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 
@@ -24,19 +24,19 @@ function readText(file) {
 export function workflowRoot(env = process.env) {
   let dir = str(env.CLAUDE_PLUGIN_OPTION_WORKFLOWDIR).trim();
   if (!dir) return { dir: fwd(pluginRoot(env)), custom: false };
-  if (dir === '~' || dir.startsWith('~/') || dir.startsWith('~\\')) dir = path.join(os.homedir(), dir.slice(1));
+  if (dir === '~' || dir.startsWith('~/') || dir.startsWith('~\\')) dir = path.join(homeDir(), dir.slice(1));
   return { dir: fwd(path.resolve(dir)), custom: true };
 }
 
 /** The user's Claude config directory (holds CLAUDE.md). */
 export function userClaudeDir(env = process.env) {
-  return env.CLAUDE_CONFIG_DIR ? env.CLAUDE_CONFIG_DIR : path.join(os.homedir(), '.claude');
+  return env.CLAUDE_CONFIG_DIR ? env.CLAUDE_CONFIG_DIR : path.join(homeDir(), '.claude');
 }
 
 /** The path an `@` import line names: `\ ` is an escaped space, `~/` is home, relative paths resolve from dir. */
 export function importPath(spec, dir) {
   let p = spec.trim().replace(/\\ /g, ' ');
-  if (p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(2));
+  if (p.startsWith('~/') || p.startsWith('~\\')) p = path.join(homeDir(), p.slice(2));
   return path.resolve(dir, p);
 }
 
@@ -113,6 +113,7 @@ export function userImportsWorkflow(root, env = process.env) {
 const HOW = { compact: 'compacted', resume: 'resumed', fork: 'forked' };
 const HOW_ANY = { ...HOW, clear: 'cleared' };
 
+/** The loader preamble for a session start source and workflow root, with recovery notes when the context was compacted, resumed or forked. */
 export function directive(source, root) {
   const resumed = Object.hasOwn(HOW, source);
   const lines = [

@@ -90,6 +90,7 @@ export function skillRoles(env = process.env) {
   return roles;
 }
 
+/** PreToolUse (Skill) input from a subagent: returns a deny decision object when the requested Doctrine skill is root only, else null; fails open on an unreadable index. */
 export function handle(input, env = process.env) {
   if (str(input.hook_event_name) !== 'PreToolUse' || str(input.tool_name) !== 'Skill') return null;
   if (!isSubagent(input)) return null;

@@ -25,6 +25,7 @@ function stateRoot(env) {
   return str(env.CLAUDE_PLUGIN_DATA).trim() ? path.join(dataDir(env), 'state') : null;
 }
 
+/** Path of the intake marker for a session, or null without a data dir or session id. */
 export function markerPath(sessionId, env = process.env) {
   const root = stateRoot(env);
   if (!root || !str(sessionId).trim()) return null;
@@ -56,6 +57,7 @@ export function unknownReason(sessionId, env = process.env) {
   return str(sessionId).trim() ? 'state dir unwritable' : 'missing session_id';
 }
 
+/** Write the intake marker and prune old session state. Returns false when there is no data dir or session id. */
 export function markIntake(sessionId, env = process.env) {
   const file = markerPath(sessionId, env);
   if (!file) return false;
@@ -65,6 +67,7 @@ export function markIntake(sessionId, env = process.env) {
   return true;
 }
 
+/** Remove the intake marker so intake must be redone. Never throws. */
 export function clearIntake(sessionId, env = process.env) {
   const file = markerPath(sessionId, env);
   if (!file) return;
@@ -96,6 +99,7 @@ export function denyBody(env = process.env) {
   return `Root intake is not done. Read ${delegationPath(env)} (the Delegation default section) first, then load the intake skills the work triggers; edits, writes, commits and pushes are allowed after that read.`;
 }
 
+/** The full deny reason, with the DOCTRINE-DENY:intake prefix. */
 export function denyMessage(env = process.env) {
   return `DOCTRINE-DENY:intake: ${denyBody(env)}`;
 }

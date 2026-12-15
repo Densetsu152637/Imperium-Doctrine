@@ -30,6 +30,7 @@ export function buildStartPart(agentType, env = process.env) {
   return `[Imperium Doctrine leaf entrance] You run as agent ${agentType}, a leaf. The entrance is too large to inject here: read ${dir}/${LEAF_FILE} before any other work.`;
 }
 
+/** SubagentStart input for a Doctrine agent type: returns additionalContext carrying the leaf entrance, or null for other agents and events. */
 export function handle(input, env = process.env) {
   if (str(input.hook_event_name) !== 'SubagentStart') return null;
   const agentType = str(input.agent_type);

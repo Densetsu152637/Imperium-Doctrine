@@ -4,6 +4,7 @@
 import { isMain, isSubagent, runHook, str } from './lib/hook-io.mjs';
 import { captureLessons, extractResult, loadSchema, schemaId } from './lib/result-block.mjs';
 
+/** PostToolUse input for a subagent SubagentHandback: appends the result block's lessons to the candidates file. Always returns null. */
 export function handle(input, env = process.env) {
   if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return null;
   if (str(input.tool_name) !== 'SubagentHandback' || !isSubagent(input)) return null;

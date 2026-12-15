@@ -20,6 +20,7 @@ function readTarget(input) {
   return str(input.tool_name) === 'Grep' ? str(ti.path) : str(ti.file_path);
 }
 
+/** Gate for root intake. mode "post" (PostToolUse Read|Grep): mark intake done when root-delegation.md is read. mode "pre" (PreToolUse Edit|Write|NotebookEdit): deny until intake is done. Returns a PreToolUse decision object or null (allow); subagents and unknown state allow. */
 export function handle(input, env = process.env, mode = 'pre') {
   if (isSubagent(input)) return null;
   const tool = str(input.tool_name);
