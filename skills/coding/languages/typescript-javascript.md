@@ -1,6 +1,6 @@
 # Language guide: TypeScript and JavaScript
 
-Role: shared. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides (such as react.md) add to it.
+Role: shared. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it.
 
 ## Paradigm
 
@@ -10,7 +10,8 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Immutability by default: `const`, `readonly` properties and `ReadonlyArray`; never mutate inputs in place. Update with spread or `structuredClone`, and use `toSorted`, `toReversed`, `toSpliced` and `with` over `sort`, `reverse`, `splice` and index assignment. `let` only for a local accumulator where the pure form is clearly worse.
 - Expressions over statements: `map`, `filter`, `reduce` and `flatMap` over loops for transformations; a loop is fine on a measured hot path or for early exit. Choose values with ternaries or a `switch` in a helper that returns per case and ends with a `never` check.
 - No module-level mutable state or singletons. Pass dependencies (I/O, clock, randomness, config) as parameters or a deps object, keeping I/O at the edges so the core is testable without mocking globals.
-- Domain errors that callers must handle are values: a discriminated-union `Result`. Throw for programmer errors and at boundaries (I/O, parsing, framework callbacks).
+- Errors are values: every fallible operation, sync or async, returns a `Result<T, E>` (a discriminated union, or the project's `Result` or `Either` type) or another monadic value. Compose with `map`, `flatMap`, `andThen` and `match`, never `try`/`catch` chains. Programmer errors and invariant violations are Results too, or the project's assert helper at the edge; there is no separate throw path.
+- `throw` appears only inside async code, where it becomes a rejected Promise; the boundary that awaits it converts it with a `toResult(promise)` helper, so callers never see an exception. Synchronous code never throws; wrap third-party code that throws synchronously at the edge in a `tryCatch(() => ...)` helper that returns a Result.
 - Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module.
 - In a host whose loader refuses `$` unless it is passed a named function declaration, as Claude Code plugin hooks modules do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
 
@@ -20,7 +21,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Format with Prettier (or Biome); lint with ESLint flat config (`eslint.config.js`) using `@eslint/js` recommended and typescript-eslint `strictTypeChecked` plus `stylisticTypeChecked`; add the framework's lint plugin where one is used (such as `eslint-plugin-vue` or `eslint-plugin-svelte`).
 - TypeScript: `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` where the codebase allows; `unknown` at boundaries with runtime validation (Zod, Valibot or the project's validator); `satisfies` to check a literal against a type without widening it.
 - Types: prefer type aliases and interfaces that describe data over classes; derive related types (`Pick`, `Omit`, mapped types, `typeof` a const) instead of restating them; brand primitive IDs (`string & { readonly __brand: 'UserId' }`) where mixing them up would be a defect.
-- Errors: return expected domain failures as a `Result` union (see Paradigm); throw `Error` subclasses with `cause` for programmer errors and at boundaries; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
+- Errors: Results per Paradigm; a typed library (neverthrow, Effect) is optional and a hand-rolled union is fine. Error values and rejections are `Error` subclasses with `cause`; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup.
 - Modules: ES modules, named exports, no circular imports; keep side effects out of module top level.
 - JavaScript without TypeScript: JSDoc types checked with `// @ts-check` or `checkJs` where possible.
 
@@ -59,7 +60,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 ## Tooling
 
 - `prettier --check .` (or `biome check`)
-- `eslint .` with type-aware rules and `prefer-const`, plus `eslint-plugin-functional` (`no-let`, `immutable-data`, `no-this-expressions`, and `prefer-readonly-type` or its successor `prefer-immutable-types`; rule names vary by version), tuned per project
+- `eslint .` with type-aware rules, `prefer-const` and `no-throw-literal`, plus `eslint-plugin-functional` (`no-throw-statements` with its async allowance, `allowToRejectPromises` or `allowInAsyncFunctions` by version; `no-let`; `immutable-data`; `no-this-expressions`; `prefer-readonly-type` or its successor `prefer-immutable-types`), tuned per project. Exempt framework-required mutation such as ref writes through the rule's ignore patterns (for example `.current`), and framework-required or lifecycle classes from `no-this-expressions` per file or with an inline justification
 - `tsc --noEmit` for type checking
 - Test runner: Vitest, Jest or `node --test`
 - `npm audit` (or the package manager's audit) for dependencies
