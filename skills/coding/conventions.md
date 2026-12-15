@@ -46,4 +46,4 @@ Where the project localizes, put user-facing strings in its message or resource 
 
 Inspect and use shared helpers and preserve connector rejections.
 
-React effects must handle their background promises and cancel in-flight work on cleanup. Ignore expected cleanup aborts; guard state updates from superseded requests, including updates in `finally`. Event handlers must handle awaited connector failures; use `void` in JSX only when the invoked handler handles its own rejection. Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly.
+React effect cleanup, cancellation and event-handler failure rules live in the [React guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/react.md#effects). Verify helper paths and APIs exist; do not assume every project contains a given helper or copy missing helpers blindly.

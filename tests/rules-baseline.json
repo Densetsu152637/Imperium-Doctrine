@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "b386fc3",
+  "source": "98eb754",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -335,6 +335,14 @@
       "text": "The command has already run, so this only changes what the model sees."
     },
     {
+      "file": "hooks/git-guard-limits.md",
+      "text": "It cannot analyse every command, and a command it did not analyse must not pass as if it had been checked, so for a Bash or PowerShell command it received it fails closed."
+    },
+    {
+      "file": "hooks/git-guard-limits.md",
+      "text": "nesting limit: more than 5 levels of nested shells and wrappers that run a command line (bash -c, eval, env -S, sudo -s, su -c, find -exec, cmd /c, powershell -Command, ...). $( ) and backticks do not count."
+    },
+    {
       "file": "hooks/intake-gate.md",
       "text": "Three pieces close that, all root only (a non-empty agent_id is never gated):"
     },
@@ -620,15 +628,7 @@
     },
     {
       "file": "skills/coding/conventions.md",
-      "text": "React effects must handle their background promises and cancel in-flight work on cleanup."
-    },
-    {
-      "file": "skills/coding/conventions.md",
-      "text": "Event handlers must handle awaited connector failures; use void in JSX only when the invoked handler handles its own rejection."
-    },
-    {
-      "file": "skills/coding/conventions.md",
-      "text": "Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly."
+      "text": "Verify helper paths and APIs exist; do not assume every project contains a given helper or copy missing helpers blindly."
     },
     {
       "file": "skills/coding/design.md",
@@ -661,6 +661,10 @@
     {
       "file": "skills/coding/languages/README.md",
       "text": "Load when: writing or reviewing code in a language; load only that language's guide."
+    },
+    {
+      "file": "skills/coding/languages/README.md",
+      "text": "A React file (.jsx or .tsx, or a React component or hook in .js or .ts) loads both react.md and typescript-javascript.md; plain .js or .ts loads only typescript-javascript.md."
     },
     {
       "file": "skills/coding/languages/README.md",
@@ -1192,11 +1196,11 @@
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",
-      "text": "FP for transformations, modules and components for structure, classes only for meaningful state or lifecycle, per the language defaults."
+      "text": "FP for transformations, modules for structure, classes only for meaningful state or lifecycle, per the language defaults."
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",
-      "text": "Never insert untrusted strings with innerHTML, dangerouslySetInnerHTML, eval or new Function; use text APIs or a sanitiser."
+      "text": "Never pass untrusted strings to eval, new Function or HTML sinks such as innerHTML; use text APIs or a sanitiser."
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",
@@ -1213,10 +1217,6 @@
     {
       "file": "skills/coding/languages/typescript-javascript.md",
       "text": "Prefer structural sharing (copying only the changed path) over deep copies of large state, because deep copies cost time proportional to the whole object."
-    },
-    {
-      "file": "skills/coding/languages/typescript-javascript.md",
-      "text": "Web frontends: memoise derived data and callbacks only where profiling shows re-render cost (React useMemo, memo); stable keys; virtualise long lists; lazy-load routes and images; keep bundle size budgets."
     },
     {
       "file": "skills/coding/languages/typescript-javascript.md",

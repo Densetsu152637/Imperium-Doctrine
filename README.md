@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.5.5
+
+- React guide `skills/coding/languages/react.md`, loaded with the now framework-free TypeScript and JavaScript guide.
+
 ### 0.5.4
 
 - Merge train and fast CI: ready PRs merge through `scripts/merge-train.mjs` (one combined CI run, bisection of a red train). See `skills/github-actions/ci-speed.md`.

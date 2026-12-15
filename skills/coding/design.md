@@ -19,7 +19,7 @@ A per-call lookup is a review finding unless the key truly varies per call, such
 Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md)):
 
 - **Rust** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)): inject `Box<dyn Trait>` or a generic `T: Trait`; prefer generics for static dispatch on hot paths.
-- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md)): pass the handler object or function.
+- **TypeScript and JavaScript** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md); React also loads the [React guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/react.md)): pass the handler object or function; in React, provide it through a prop or context.
 - **Python** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md)): inject the `Protocol` instance.
 - **Go** ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md)): inject the interface value.
 
