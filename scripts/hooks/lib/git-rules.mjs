@@ -8,7 +8,7 @@ import { createWordAnalyzer, baseName } from './git-rules/wrappers.mjs';
 export { headIsAncestorOf, headIsPushed, refIsTag } from './git-rules/git-state.mjs';
 export { baseName };
 
-const MAX_COMMAND_CHARS = 200000;
+const MAX_COMMAND_CHARS = 1000000;
 
 // Resolved once: the analyser holds the handler table and recurses into nested command strings through analyzeString.
 const analyzeWords = createWordAnalyzer((src, ctx, shell, depth) => analyzeString(src, ctx, shell, depth));

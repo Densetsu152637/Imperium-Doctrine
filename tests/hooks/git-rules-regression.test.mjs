@@ -243,7 +243,10 @@ const ISOLATED = [
   ["flock --command 'git push -f' /tmp/l", FORCE], ["flock /tmp/l --command='git push -f'", FORCE], ["flock /tmp/l --command 'git push -f'", FORCE],
   // fail closed: past the unwrap-step limit (16), the nesting limit (5) or the size limit the command is denied
   ['nohup '.repeat(15) + GIT_C, FORCE], ['nohup '.repeat(16) + GIT_C, LIMIT], ['nohup '.repeat(16) + 'echo hi', LIMIT], ['nohup '.repeat(15) + 'echo hi', null],
-  [nestBash('echo hi', 5), null], [nestBash('echo hi', 6), LIMIT], [`echo ${'x'.repeat(200001)}`, LIMIT],
+  [nestBash('echo hi', 5), null], [nestBash('echo hi', 6), LIMIT], [`echo ${'x'.repeat(1000001)}`, LIMIT],
+  [`cat <<'EOF'
+${'a'.repeat(500000)}
+EOF`, null], [`git commit -m ${'a'.repeat(500000)}`, null],
   // nesting limit: five wrappers are analysed, six are not
   [nestBash(GIT_C, 1), FORCE], [nestBash(GIT_C, 2), FORCE], [nestBash(GIT_C, 4), FORCE], [nestBash(GIT_C, 5), FORCE], [nestBash(GIT_C, 6), LIMIT],
   // parser forms
