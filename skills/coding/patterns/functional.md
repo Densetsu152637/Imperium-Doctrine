@@ -39,11 +39,11 @@ Model alternatives as sum types and combinations as product types.
 
 ### Option/Result for expected failure
 
-Return absence and expected errors as values; reserve exceptions for bugs and unrecoverable faults.
+Return absence and errors as values; use exceptions only where the language guide permits them (for TypeScript and JavaScript, only inside async code, converted to a Result where awaited).
 
-- Use when callers can reasonably recover or branch. Avoid when the project already has an error strategy; follow it ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
+- Use for every fallible operation. Where a project already returns a `Result` type, use it; where it throws, convert at its existing boundaries and return Results from new code ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
 - Make functions total: every input yields a value of the declared type.
-- Do not add a second `Result`/`Either` framework when existing error composition suffices.
+- Do not add a second `Result` or `Either` library beside the project's own.
 
 ### Pipelines and composition
 

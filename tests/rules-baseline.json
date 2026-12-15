@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "a036d3a",
+  "source": "94feeb0",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -628,7 +628,7 @@
     },
     {
       "file": "skills/coding/conventions.md",
-      "text": "Reuse shared request helpers; do not introduce a second Result/Either framework for routine requests when existing Promise/error composition suffices."
+      "text": "Reuse shared request helpers; do not introduce a second Result or Either library beside the project's own."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -1520,7 +1520,11 @@
     },
     {
       "file": "skills/coding/patterns/functional.md",
-      "text": "Do not add a second Result/Either framework when existing error composition suffices."
+      "text": "Return absence and errors as values; use exceptions only where the language guide permits them (for TypeScript and JavaScript, only inside async code, converted to a Result where awaited)."
+    },
+    {
+      "file": "skills/coding/patterns/functional.md",
+      "text": "Do not add a second Result or Either library beside the project's own."
     },
     {
       "file": "skills/coding/patterns/functional.md",
