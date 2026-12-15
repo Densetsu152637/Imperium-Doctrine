@@ -2,7 +2,7 @@
 
 The plugin's hooks are in `hooks.json`; the scripts are plain Node (no dependencies) under `scripts/hooks/`, run in exec form as `node ${CLAUDE_PLUGIN_ROOT}/scripts/hooks/<name>.mjs`.
 
-**These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear, prefixed reason when a rule is hit. It is not a security boundary. Every script fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug never blocks work.
+**These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear, prefixed reason when a rule is hit. It is not a security boundary. Every script except the git guard fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug never blocks work. The git guard fails closed for a command it received (see `analysis-error` and `analysis-limit` below): a command it cannot analyse safely is denied, not allowed unchecked. Input that is not a Bash or PowerShell command, and unreadable hook input, still end in exit 0 with no output.
 
 A subagent is recognised by a non-empty `agent_id` in the hook input. The main session (root) has none, so leaf-only rules never apply to it.
 
@@ -21,6 +21,8 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
 | | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
+| | | `analysis-limit` (deny): the command is past a guard limit: more than 5 levels of nested shells or wrappers (`bash -c`, `eval`, `env -S`, `sudo -s`, `find -exec`, ... ), more than 16 wrappers chained before the command (`nohup nohup ...`), or longer than 200,000 characters. The reason names the limit | everyone |
+| | | `analysis-error` (deny): the analysis threw, including a stack overflow on pathologically nested text. The reason is "git-guard could not analyse this command safely" plus the error | everyone |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
