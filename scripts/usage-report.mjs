@@ -162,6 +162,7 @@ export function analyse(records, { cutoff, mainChain = false, stats }) {
 
 // ---- Statistics -----------------------------------------------------------
 const sum = (xs, k) => xs.reduce((n, x) => n + (k ? x[k] : x), 0);
+/** Median of a list of numbers; 0 for an empty list. */
 export function median(xs) {
   if (!xs.length) return 0;
   const s = [...xs].sort((p, q) => p - q), h = s.length >> 1;
@@ -236,6 +237,7 @@ const n = (x) => Math.round(x).toLocaleString('en-US');
 const M = (x) => `${(x / 1e6).toFixed(x >= 1e9 ? 0 : 2)}M`;
 const line = (t) => `turns ${n(t.turns)}; cache read ${M(t.cacheRead)}, write ${M(t.cacheWrite)}, output ${M(t.output)}, input ${n(t.input)}; ${M(t.units)} units`;
 
+/** Render a report object as plain text; listAgents adds one line per agent. */
 export function formatText(r, { listAgents = false } = {}) {
   const o = [];
   const rr = r.root;

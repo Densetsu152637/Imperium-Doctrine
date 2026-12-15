@@ -16,6 +16,7 @@ export function halves(list) {
 //            problem, never red, never bisected
 // `runs` and `wfRuns` entries are { name, status, conclusion }.
 export const INFRA = ['cancelled', 'action_required', 'stale', 'timed_out', 'startup_failure'];
+/** Classify check runs into a state (see the table above); `required` names checks that must be reported, `wfRuns` are workflow runs. */
 export function classify(runs, required = [], wfRuns = []) {
   if (!runs.length && !wfRuns.length) return { state: 'none', failed: [] };
   // A completed failure is red at once, even while other runs are still going.

@@ -79,6 +79,7 @@ export function optionEnv(config) {
   return out;
 }
 
+/** Rebuild the Doctrine startup text from the newest installed plugin for a session id. Returns the text to inject, or a message naming why nothing was loaded. */
 export async function refresh(sessionId, env = process.env) {
   const config = configDir(env);
   const doctrine = installedDoctrine(config);

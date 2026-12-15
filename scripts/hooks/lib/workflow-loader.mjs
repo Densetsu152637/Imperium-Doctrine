@@ -113,6 +113,7 @@ export function userImportsWorkflow(root, env = process.env) {
 const HOW = { compact: 'compacted', resume: 'resumed', fork: 'forked' };
 const HOW_ANY = { ...HOW, clear: 'cleared' };
 
+/** The loader preamble for a session start source and workflow root, with recovery notes when the context was compacted, resumed or forked. */
 export function directive(source, root) {
   const resumed = Object.hasOwn(HOW, source);
   const lines = [

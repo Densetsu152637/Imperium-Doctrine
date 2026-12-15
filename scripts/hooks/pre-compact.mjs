@@ -14,6 +14,7 @@ const RULES =
   'open decisions and findings, and the user\'s instructions and constraints, in full. Reduce each finished task to one line ' +
   '(outcome and locator). Drop tool output, diffs and logs of finished work.';
 
+/** Path of the context ledger for a session id. */
 export function ledgerPath(sessionId, env = process.env) {
   return path.join(dataDir(env), 'context', `${safeSegment(sessionId)}.md`);
 }
@@ -28,6 +29,7 @@ export function latestLedger(env = process.env, now = Date.now()) {
   }
 }
 
+/** Compaction instructions for a PreCompact input: the fixed rules plus the session's context ledger when one exists, capped at MAX_CHARS. Returns text. */
 export function build(input, env = process.env) {
   let ledger = '';
   let source = 'none';
