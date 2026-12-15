@@ -16,7 +16,7 @@ DOD = data-oriented design
 | C++                     | OOP/DOD with value semantics, RAII, composition, and generic algorithms and templates                     |
 | C                       | DOD; Procedural/structured; explicit data ownership, lifetimes, and cleanup                               |
 | C# / Java               | OOP; cohesive types, interfaces at boundaries, composition                                                |
-| TypeScript / JavaScript | FP; Functional composition for transformations; modules/components; OOP for meaningful state or lifecycle |
+| TypeScript / JavaScript | FP by default: pure functions, immutable data, injected dependencies, `Result` values over exceptions; modules/components for structure; classes only where a framework requires them or for resource lifecycles |
 | Python                  | Procedural/functional core; classes for domain state and behavior; idiomatic iteration                    |
 | Rust                    | FP where possible on a DOD, ownership-first base; `Result`/`Option` combinators and `?`, iterator chains, immutable bindings, side effects at the edges; structs/enums/traits for data |
 | Go                      | Procedural composition; small interfaces, explicit errors and concurrency ownership                       |
@@ -36,7 +36,7 @@ Function reuse, function and class structure, and paradigm patterns with per-lan
 - Use the existing error strategy. Catch only to recover, add context, clean up, or present a safe error; do not swallow errors or expose tokens, raw sensitive responses, or stack traces in user-facing messages.
 - Await or explicitly handle every asynchronous operation; a `void` prefix does not itself handle a rejected promise. Own cancellation, loading state, and cleanup.
 - Prevent stale or cancelled requests from overwriting current state, including error and loading state; use cancellation plus a current-request/lifecycle guard where cancellation alone cannot guarantee this.
-- Validate HTTP status, decoding, and application-level success per the endpoint contract. Reuse shared request helpers; do not introduce a second `Result`/`Either` framework for routine requests when existing Promise/error composition suffices.
+- Validate HTTP status, decoding, and application-level success per the endpoint contract. Reuse shared request helpers; do not introduce a second `Result` or `Either` library beside the project's own. Error values versus exceptions follow each language guide's Errors rules. In TypeScript and JavaScript every fallible operation returns a `Result` (the project's type, else a hand-rolled union), and `throw` appears only inside async code, converted to a Result where it is awaited ([paradigm](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md#paradigm)); Rust is Result-native ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)).
 
 ### User-facing text
 
@@ -46,4 +46,4 @@ Where the project localizes, put user-facing strings in its message or resource 
 
 Inspect and use shared helpers and preserve connector rejections.
 
-React effects must handle their background promises and cancel in-flight work on cleanup. Ignore expected cleanup aborts; guard state updates from superseded requests, including updates in `finally`. Event handlers must handle awaited connector failures; use `void` in JSX only when the invoked handler handles its own rejection. Verify these helper paths/APIs exist; do not assume every project contains this web-app or copy missing helpers blindly.
+React effect cleanup, cancellation and event-handler failure rules live in the [React guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/react.md#effects). Verify helper paths and APIs exist; do not assume every project contains a given helper or copy missing helpers blindly.

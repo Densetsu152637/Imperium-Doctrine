@@ -39,11 +39,11 @@ Model alternatives as sum types and combinations as product types.
 
 ### Option/Result for expected failure
 
-Return absence and expected errors as values; reserve exceptions for bugs and unrecoverable faults.
+Return absence and errors as values; use exceptions only where the language guide permits them (for TypeScript and JavaScript, only inside async code, converted to a Result where awaited).
 
-- Use when callers can reasonably recover or branch. Avoid when the project already has an error strategy; follow it ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
+- Results are the default for every fallible operation where the language guide makes them so (TypeScript and JavaScript, Rust); elsewhere follow the language guide's Errors rules and the project's existing strategy ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)).
 - Make functions total: every input yields a value of the declared type.
-- Do not add a second `Result`/`Either` framework when existing error composition suffices.
+- Do not add a second `Result` or `Either` library beside the project's own.
 
 ### Pipelines and composition
 
@@ -95,10 +95,11 @@ Convert untrusted input into a precise type once at the boundary; downstream cod
 
 - Enable `strict` (with `noUncheckedIndexedAccess` where allowed); never weaken it to silence an error.
 - Model variants as discriminated unions with a literal tag; switch exhaustively with a `never` check.
+- Return `Result` values for fallible operations; `throw` only inside async code, per the [TypeScript and JavaScript guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md#paradigm).
 - Use `readonly`, `Readonly<T>`, and `as const`; return new values instead of mutating arguments.
 - No `any`: take `unknown` at boundaries, narrow with type guards, and validate untrusted input at runtime with the project's validator; avoid unchecked `as` and `!`.
 - JavaScript follows the same rules: `const` by default, `let` only for justified local accumulation; `map`, `filter`, `reduce` or `flatMap` over index loops for transformations; pure helpers with side effects and state mutation isolated at the edges (event handlers, I/O); no mutation of arguments; immutable updates (spread or `structuredClone`) for state.
-- Use classes only for meaningful state or lifecycle; handle promises per [errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
+- Use classes only where a framework or API requires them, or for genuine resource lifecycles; handle promises per [errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/): official language reference (narrowing, unions, generics).
 - [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html): conventions for types, imports, and language features.
 - [typescript-eslint rules](https://typescript-eslint.io/rules/): index of type-aware lint rules.

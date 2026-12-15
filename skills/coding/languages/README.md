@@ -1,6 +1,6 @@
 # Language guides
 
-Role: shared. Load when: writing or reviewing code in a language; load only that language's guide.
+Role: shared. Load when: writing or reviewing code in a language; load only that language's guide. A React file (`.jsx` or `.tsx`, or a React component or hook in `.js` or `.ts`) loads both react.md and typescript-javascript.md; plain `.js` or `.ts` loads only typescript-javascript.md.
 
 Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). Each guide applies a language's mainstream community conventions. Project configuration (formatter settings, lint rule sets, style guides, toolchain versions) wins over a guide; a surrounding file's style is not a project convention. The [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) table stays the paradigm summary, and each guide's Paradigm section agrees with it.
 
@@ -28,6 +28,7 @@ Every guide has the same six sections, kept short and checkable (a guide may add
 | -------- | ----- |
 | Python | [python.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/python.md) |
 | TypeScript, JavaScript | [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md) |
+| React (JSX, TSX) | [react.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/react.md), loaded with typescript-javascript.md |
 | Rust | [rust.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md) |
 | Go | [go.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/go.md) |
 | C | [c.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/c.md) |
