@@ -2,7 +2,7 @@
 //  1. An isolated table: one command per case with exactly one expected finding ("level:rule" or null), each run in
 //     the context that exposes it. Every deny and ask path, wrapper (env, NAME=, sudo -u, nice -n, timeout, wsl --,
 //     bash/cmd/powershell/eval), parser form (backtick, $( ), &, line continuation, heredoc, comment, here-string)
-//     and the nesting limit (5 levels detected, 6 not) has a case, so removing or weakening one path fails its case.
+//     and the fail-closed limits (nesting 5 levels, 16 unwrap steps, size: past them the command is denied as analysis-limit) have cases, so removing or weakening one path fails its case.
 //  2. A seeded sample of 1,000 compound lines (fixtures/git-rules-regression.json, from
 //     fixtures/gen-git-rules-regression.mjs) whose recorded top decision (level and rule) must not change. Compound
 //     lines can mask a single weakened rule, so layer 2 guards the interactions and layer 1 the individual rules.
@@ -38,6 +38,7 @@ const nestBash = (cmd, levels) => Array.from({ length: levels }).reduce((s) => `
 const PUSHED = { pushed: true };
 const PS = { shell: 'powershell' };
 const FORCE = 'deny:force-push';
+const LIMIT = 'deny:analysis-limit';
 const GIT_C = 'git push -f';
 
 /** [command, expected, context flags, shell]. One finding (or none) per case. */
@@ -159,7 +160,7 @@ const ISOLATED = [
   ['find . -exec echo {} + -exec git push -f \;', FORCE], ['find . -exec echo -exec git push -f \;', null],
   ['powershell -ex bypass -Command "git push -f"', FORCE, {}, 'powershell'], ['powershell -wind Hidden -Command "git push -f"', FORCE, {}, 'powershell'],
   ['pwsh -settingsfile x -c "git push -f"', FORCE, {}, 'powershell'], ['pwsh -custompipename x -c "git push -f"', FORCE, {}, 'powershell'],
-  [nestBash('find . -exec git push -f \;', 4), FORCE], [nestBash('find . -exec git push -f \;', 5), null],
+  [nestBash('find . -exec git push -f \;', 4), FORCE], [nestBash('find . -exec git push -f \;', 5), LIMIT],
   // fix-r1: optional-argument long options, case-insensitive wsl options, and wrappers that run a command line
   ["xargs --eof git push -f", FORCE],
   ["sudo -s bash -lc 'git push -f'", FORCE], ["doas -s bash -lc 'git push -f'", FORCE],
@@ -240,8 +241,14 @@ const ISOLATED = [
   ["cmd /c^echo hi", null],
   ["xargs -I X git push -f", FORCE], ['pwsh -c "&{git push --no-verify}"', 'deny:no-verify', {}, 'powershell'],
   ["flock --command 'git push -f' /tmp/l", FORCE], ["flock /tmp/l --command='git push -f'", FORCE], ["flock /tmp/l --command 'git push -f'", FORCE],
+  // fail closed: past the unwrap-step limit (16), the nesting limit (5) or the size limit the command is denied
+  ['nohup '.repeat(15) + GIT_C, FORCE], ['nohup '.repeat(16) + GIT_C, LIMIT], ['nohup '.repeat(16) + 'echo hi', LIMIT], ['nohup '.repeat(15) + 'echo hi', null],
+  [nestBash('echo hi', 5), null], [nestBash('echo hi', 6), LIMIT], [`echo ${'x'.repeat(1000001)}`, LIMIT],
+  [`cat <<'EOF'
+${'a'.repeat(500000)}
+EOF`, null], [`git commit -m ${'a'.repeat(500000)}`, null],
   // nesting limit: five wrappers are analysed, six are not
-  [nestBash(GIT_C, 1), FORCE], [nestBash(GIT_C, 2), FORCE], [nestBash(GIT_C, 4), FORCE], [nestBash(GIT_C, 5), FORCE], [nestBash(GIT_C, 6), null],
+  [nestBash(GIT_C, 1), FORCE], [nestBash(GIT_C, 2), FORCE], [nestBash(GIT_C, 4), FORCE], [nestBash(GIT_C, 5), FORCE], [nestBash(GIT_C, 6), LIMIT],
   // parser forms
   ['echo `git push -f`', FORCE], ['echo "$(git push -f)"', FORCE], ['echo $(git push -f)', FORCE], ['(git push -f)', FORCE],
   ['true & git push -f', FORCE], ['true && git push -f', FORCE], ['true || git push -f', FORCE], ['true | git push -f', FORCE], ['true; git push -f', FORCE],
@@ -275,15 +282,14 @@ describe('git rules: isolated cases', () => {
 });
 
 describe('git rules: recursion cost', () => {
-  // Each wrapper level costs one unit of work: a long sudo -s / doas -i chain must finish fast and never throw (a throw
-  // makes the hook emit no decision). The chain beyond 16 unwrap steps is not analysed, same as plain `sudo sudo ...`
-  // (an owner decision recorded as a pinned null).
+  // Each wrapper level costs one unit of work: a long sudo -s / doas -i chain must finish fast and never throw. Past the
+  // unwrap-step limit the guard fails closed, so the chain is denied with the limit reason.
   for (const wrapper of ['sudo -s ', 'doas -i ', 'sudo ']) {
     test(`${wrapper.trim()} x200 finishes under 200 ms without throwing`, () => {
       const started = Date.now();
       const got = decisionOf(`${wrapper.repeat(200)}git push -f`, {});
       assert.ok(Date.now() - started < 200);
-      assert.equal(got, null);
+      assert.equal(got, LIMIT);
     });
   }
 });
