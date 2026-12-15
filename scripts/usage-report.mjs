@@ -62,58 +62,60 @@ function count(x, stats) {
   return 0;
 }
 
-/** Analyse one transcript's records. `mainChain` drops sidechain records (root). */
-export function analyse(records, { cutoff, mainChain = false, stats }) {
-  const turns = new Map();
-  const toolNames = new Map();
-  const a = {
+/** A fresh per-transcript accumulator. */
+function emptyAnalysis() {
+  return {
     firstTimestamp: null, brief: '', profile: null, taskId: null, compactions: 0,
     firstTurn: { skillListing: 0, deferredTools: 0, instructions: 0 },
     tools: {}, toolResultChars: {}, skillCalls: 0, entranceOpens: 0, handback: null, models: {},
   };
-  let seenAssistant = false;
-  for (const r of records) {
-    if (mainChain && r.isSidechain) continue;
-    if (typeof r.timestamp === 'string' && !a.firstTimestamp) a.firstTimestamp = r.timestamp;
-    if (cutoff && typeof r.timestamp !== 'string') {
-      // A content record of unknown time cannot be placed against the cutoff: count it, skip it.
-      if (TIMED.has(r.type)) stats.unknown.missingTimestamp++;
-      continue;
-    }
-    if (!before(r, cutoff)) continue;
-    if (r.type === 'system' && r.subtype === 'compact_boundary') a.compactions++;
-    if (r.type === 'attachment' && !seenAssistant) {
-      const t = r.attachment?.type;
-      const key = t === 'skill_listing' ? 'skillListing' : t === 'deferred_tools_delta' ? 'deferredTools' : t === 'instructions' ? 'instructions' : null;
-      if (key) a.firstTurn[key] += attachmentSize(r.attachment);
-    }
-    if (r.type === 'user' && r.message) {
-      const c = r.message.content;
-      if (!a.brief && !r.isMeta && typeof c === 'string') a.brief = c;
-      if (Array.isArray(c)) for (const b of c) {
-        if (b?.type !== 'tool_result') continue;
-        const name = toolNames.get(b.tool_use_id) || 'unknown';
-        a.toolResultChars[name] = (a.toolResultChars[name] || 0) + textLength(b.content);
-      }
-    }
-    if (r.type !== 'assistant') continue;
-    seenAssistant = true;
-    const m = r.message;
-    const u = m?.usage;
-    if (!m || !u || typeof u !== 'object') { stats.unknown.assistantWithoutUsage++; continue; }
-    const id = m.id || r.uuid;
-    if (!m.id) stats.unknown.assistantWithoutId++;
-    // Streamed blocks of one message repeat its usage; the last record carries the final count.
-    turns.set(id, { model: m.model || 'unknown', input: count(u.input_tokens, stats), cacheRead: count(u.cache_read_input_tokens, stats), cacheWrite: count(u.cache_creation_input_tokens, stats), output: count(u.output_tokens, stats) });
-    for (const b of Array.isArray(m.content) ? m.content : []) {
-      if (b?.type !== 'tool_use') continue;
-      toolNames.set(b.id, b.name);
-      a.tools[b.name] = (a.tools[b.name] || 0) + 1;
-      if (b.name === 'Skill') a.skillCalls++;
-      if (ENTRANCE.test(JSON.stringify(b.input ?? ''))) a.entranceOpens++;
-      if (b.name === 'SubagentHandback' && typeof b.input?.message === 'string') a.handback = b.input.message.length;
-    }
+}
+
+/** Before the first assistant turn, size the skill listing, deferred tool list and instructions the model saw. */
+function noteFirstTurnAttachment(a, attachment) {
+  const t = attachment?.type;
+  const key = t === 'skill_listing' ? 'skillListing' : t === 'deferred_tools_delta' ? 'deferredTools' : t === 'instructions' ? 'instructions' : null;
+  if (key) a.firstTurn[key] += attachmentSize(attachment);
+}
+
+/** Take the brief from the first plain user message and add each tool result's size to its tool. */
+function noteUserRecord(a, r, toolNames) {
+  const c = r.message.content;
+  if (!a.brief && !r.isMeta && typeof c === 'string') a.brief = c;
+  if (!Array.isArray(c)) return;
+  for (const b of c) {
+    if (b?.type !== 'tool_result') continue;
+    const name = toolNames.get(b.tool_use_id) || 'unknown';
+    a.toolResultChars[name] = (a.toolResultChars[name] || 0) + textLength(b.content);
   }
+}
+
+/** Count the tool calls of one assistant message and remember their names for result sizing. */
+function noteToolUses(a, m, toolNames) {
+  for (const b of Array.isArray(m.content) ? m.content : []) {
+    if (b?.type !== 'tool_use') continue;
+    toolNames.set(b.id, b.name);
+    a.tools[b.name] = (a.tools[b.name] || 0) + 1;
+    if (b.name === 'Skill') a.skillCalls++;
+    if (ENTRANCE.test(JSON.stringify(b.input ?? ''))) a.entranceOpens++;
+    if (b.name === 'SubagentHandback' && typeof b.input?.message === 'string') a.handback = b.input.message.length;
+  }
+}
+
+/** Record one assistant message's usage under its id and count its tool calls; counts unknown shapes in `stats`. */
+function noteAssistantRecord(a, r, turns, toolNames, stats) {
+  const m = r.message;
+  const u = m?.usage;
+  if (!m || !u || typeof u !== 'object') { stats.unknown.assistantWithoutUsage++; return; }
+  const id = m.id || r.uuid;
+  if (!m.id) stats.unknown.assistantWithoutId++;
+  // Streamed blocks of one message repeat its usage; the last record carries the final count.
+  turns.set(id, { model: m.model || 'unknown', input: count(u.input_tokens, stats), cacheRead: count(u.cache_read_input_tokens, stats), cacheWrite: count(u.cache_creation_input_tokens, stats), output: count(u.output_tokens, stats) });
+  noteToolUses(a, m, toolNames);
+}
+
+/** Derive profile, task id, brief size, token sums, context statistics and the dominant model from the collected turns. */
+function summariseAnalysis(a, turns) {
   const tag = /Profile:\s*([\w-]+)/.exec(a.brief);
   a.profile = tag ? tag[1].toLowerCase() : null;
   const task = /Task(?: ID)?:\s*`?([\w./-]*\w)/.exec(a.brief);
@@ -131,6 +133,31 @@ export function analyse(records, { cutoff, mainChain = false, stats }) {
   for (const t of list) a.models[t.model] = (a.models[t.model] || 0) + units(t);
   a.model = Object.entries(a.models).sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
   return a;
+}
+
+/** Analyse one transcript's records. `mainChain` drops sidechain records (root). */
+export function analyse(records, { cutoff, mainChain = false, stats }) {
+  const turns = new Map();
+  const toolNames = new Map();
+  const a = emptyAnalysis();
+  let seenAssistant = false;
+  for (const r of records) {
+    if (mainChain && r.isSidechain) continue;
+    if (typeof r.timestamp === 'string' && !a.firstTimestamp) a.firstTimestamp = r.timestamp;
+    if (cutoff && typeof r.timestamp !== 'string') {
+      // A content record of unknown time cannot be placed against the cutoff: count it, skip it.
+      if (TIMED.has(r.type)) stats.unknown.missingTimestamp++;
+      continue;
+    }
+    if (!before(r, cutoff)) continue;
+    if (r.type === 'system' && r.subtype === 'compact_boundary') a.compactions++;
+    if (r.type === 'attachment' && !seenAssistant) noteFirstTurnAttachment(a, r.attachment);
+    if (r.type === 'user' && r.message) noteUserRecord(a, r, toolNames);
+    if (r.type !== 'assistant') continue;
+    seenAssistant = true;
+    noteAssistantRecord(a, r, turns, toolNames, stats);
+  }
+  return summariseAnalysis(a, turns);
 }
 
 // ---- Statistics -----------------------------------------------------------
