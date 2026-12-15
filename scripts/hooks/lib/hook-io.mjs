@@ -67,10 +67,15 @@ export function pluginRoot(env = process.env) {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 }
 
+/** The user's home folder; the one place hooks read it, so path logic elsewhere stays free of OS lookups. */
+export function homeDir() {
+  return os.homedir();
+}
+
 /** The plugin data directory: CLAUDE_PLUGIN_DATA, else the default under the user's Claude folder. */
 export function dataDir(env = process.env) {
   if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA;
-  return path.join(os.homedir(), '.claude', 'plugins', 'data', PLUGIN_DIR_ID);
+  return path.join(homeDir(), '.claude', 'plugins', 'data', PLUGIN_DIR_ID);
 }
 
 /** Path of the lesson candidates file in the data directory. */
