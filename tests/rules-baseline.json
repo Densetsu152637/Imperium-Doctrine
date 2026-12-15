@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "94feeb0",
+  "source": "4bcb7d7",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -632,7 +632,7 @@
     },
     {
       "file": "skills/coding/conventions.md",
-      "text": "Prefer Result or other monadic values over exception handling for fallible operations, reusing the project's Result type where it has one (a hand-rolled union otherwise, not a second library); in TypeScript and JavaScript, throw only inside async code and convert the rejection to a Result where it is awaited (paradigm)."
+      "text": "In TypeScript and JavaScript every fallible operation returns a Result (the project's type, else a hand-rolled union), and throw appears only inside async code, converted to a Result where it is awaited (paradigm); Rust is Result-native (guide)."
     },
     {
       "file": "skills/coding/conventions.md",
