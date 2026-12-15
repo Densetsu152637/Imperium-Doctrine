@@ -5,6 +5,7 @@ Role: shared. Load when: writing or reviewing TypeScript or JavaScript code (bro
 ## Paradigm
 
 - FP for transformations, modules and components for structure, classes only for meaningful state or lifecycle, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
+- In a host whose loader refuses `$` unless it is passed a named function declaration, as Claude Code plugin hooks modules do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
 - Apply the [functional rules for TypeScript and JavaScript](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#typescript): `const` by default, discriminated unions with exhaustive checks, `readonly`, no `any`, immutable updates.
 
 ## Conventions

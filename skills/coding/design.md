@@ -25,6 +25,10 @@ Language notes (idioms and pitfalls are in each [language guide](${CLAUDE_PLUGIN
 
 When the set of cases is closed and compile-time checking matters, prefer an exhaustive enum over a stringly-keyed registry.
 
+### Hosted-loader exception
+
+In a host whose loader refuses `$` (the plugin API object) unless it is passed a named function declaration, as Claude Code plugin hooks modules do, handlers cannot be injected or resolved by a factory. Command and action dispatch there stays a `switch` of one-line delegations to named function declarations: each arm is a single call, with no logic, and the arms hold no inline functions. This form is allowed at any arm count; the review does not flag it as a [large dispatch](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#large-dispatch). Any logic in an arm moves into the named function; a dispatch outside such a host still follows the fix above.
+
 ## Decoupling and interfaces
 
 - At I/O and substitution boundaries (storage, network, clock, external services, or a second real implementation) depend on a narrow interface, trait or protocol that names only the operations the caller uses, not on a concrete type; elsewhere, concrete types are fine ([interfaces at real boundaries](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md#class-and-module-structure)).
