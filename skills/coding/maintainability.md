@@ -36,6 +36,7 @@ Legitimate exceptions:
 
 - An exhaustive match on a closed sum type where each arm is a one-line delegation or a pure value mapping (such as a Rust enum, where exhaustiveness checking is the point).
 - A parser, lexer or state machine, with a written justification.
+- A hosted-loader switch: in a module whose host loader forbids injected handlers ([Claude Code plugin hooks modules](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)), a `switch` of one-line delegations to named functions, with no logic in any arm. Review does not flag it.
 
 ## Splitting files and modules
 
