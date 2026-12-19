@@ -74,12 +74,13 @@ export function proseLength(text, open, close) {
   return lines.filter((_, i) => i < open || i > close).join('\n').trim().length;
 }
 
-function proseError(n) {
-  return `the prose outside the result block is ${n} characters (cap ${PROSE_CAP_CHARS}, about 150 words); shorten it and move longer evidence to a file named in the block's optional "details" field`;
+function proseError(n, cap) {
+  return `the prose outside the result block is ${n} characters (cap ${cap}${cap === PROSE_CAP_CHARS ? ', about 150 words' : ''}); shorten it and move longer evidence to a file named in the block's optional "details" field`;
 }
 
-/** Validate message text. Returns { ok, blockValid?, errors, value?, schemaLoaded }. */
-export function validateResultText(text, env = process.env) {
+/** Validate message text (opts.proseCap: the prose cap, default PROSE_CAP_CHARS). Returns { ok, blockValid?, errors, value?, schemaLoaded }. */
+export function validateResultText(text, env = process.env, opts = {}) {
+  const cap = opts.proseCap ?? PROSE_CAP_CHARS;
   const schema = loadSchema(env);
   const id = schemaId(schema);
   const r = extractResult(text, id);
@@ -91,7 +92,7 @@ export function validateResultText(text, env = process.env) {
     };
   }
   const prose = proseLength(text, r.open, r.close);
-  const proseErrors = prose > PROSE_CAP_CHARS ? [proseError(prose)] : [];
+  const proseErrors = prose > cap ? [proseError(prose, cap)] : [];
   if (!schema) return { ok: !proseErrors.length, blockValid: true, value: r.value, errors: proseErrors, schemaLoaded: false };
   const v = validate(schema, r.value);
   return { ok: v.valid && !proseErrors.length, blockValid: v.valid, value: r.value, errors: [...v.errors.slice(0, 12), ...proseErrors], schemaLoaded: true };

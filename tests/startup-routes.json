@@ -94,7 +94,8 @@
     "kind": "prose",
     "key": "return once with status ready for",
     "routes": [
-      "templates/subagent-result.md#compact-schema"
+      "templates/subagent-result.md#compact-schema",
+      "templates/subagent-result.md#pointer-hand-back"
     ]
   },
   {

@@ -34,3 +34,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 - Transcripts are the host's format and may change; unparsable or non-object lines, non-numeric usage fields, content records without a string timestamp when a cutoff applies (they are skipped), and assistant records without usage or id are counted under "Unknown shapes" instead of failing.
 
 Its tests run over a synthetic two-agent fixture: `node --test tests/usage-report`.
+
+## inbox
+
+`node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json]` is root's rollup of the session's report inbox (`${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/`): one line per leaf task (newest round) with status, pass counts and next owner, indented `open:` lines for false or null verdicts, blocked tasks and invalid files, and `*` on files changed since the last look (`--since` shows only those; `--peek` keeps the mark). The SessionStart hook prints the exact command with the session id. Details: [hooks/report-inbox.md](../hooks/report-inbox.md). Its tests: `node --test tests/hooks` (`inbox-script.test.mjs`).

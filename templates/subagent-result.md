@@ -8,7 +8,7 @@ Lifecycle values: `in progress | ready for review | accepted | blocked | cancell
 
 ## Compact schema
 
-A result is the fenced `json` block, last in the report, after at most 150 words of prose (link deliverables, do not copy them). The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters. Longer evidence goes in a file named by `details`, which root opens only on need.
+A result is the fenced `json` block, last in the report, after the prose (link deliverables, do not copy them). The block must match [`subagent-result.schema.json`](subagent-result.schema.json) (id `doctrine-result/1`); a host hook validates it. Logs go in a `details` file, which root opens only on need.
 
 The prose states the changes, the tested revision and, if work stopped early, where writes stopped; for an owned worktree, the handoff gate (`doctrine:worktrees`) evidence and, if retained, its path, cleanup owner and condition.
 
@@ -49,6 +49,16 @@ Fields (required unless optional; see the [example](#example)):
   "processes": []
 }
 ```
+
+## Pointer hand-back
+
+Root's context receives only the final hand-back message, so the report lives in a file and the message points at it.
+
+- Pointer task ID: the task ID with whitespace runs made one space, `|` made `/`, cut to 120 characters (ending `...`); the file name and the line use this form.
+- Result file: one per task ID and round, `<inbox>/<task-id>.r<N>.md` directly in the inbox, where `<inbox>` is the session's report inbox the host names, `<task-id>` is the pointer task ID with every character outside `A-Za-z0-9._-` replaced by `_` (`N4/fix` becomes `N4_fix`), and `N` starts at 1 and takes the next unused number when the same task hands back again. It holds the whole report: prose of at most 6,000 characters, then the block last.
+- Pointer (`doctrine-ref/1`): the whole hand-back is one line of at most 400 characters, `RESULT <task_id> | <status> | <passed>/<total> pass | <absolute file path>`. Append ` | open: <excerpt>` (at most 120 characters: the first false or null verdict's goal with `(false)` or `(null)`, else `blocked: <next action>`) exactly when a verdict is false or null or the status is `blocked`. Task ID, status and counts must match the file.
+- Example: `RESULT N4 | ready for review | 1/2 pass | <inbox>/N4.r1.md | open: Links resolve (null)`.
+- Fallbacks: a leaf that cannot write the file, or a host without an inbox, takes the report inline, with at most 150 words (1,200 characters) of prose. A leaf that cannot make its file valid prefixes the line with `INVALID `; the host records the task as INVALID, and root never accepts it. An assigned record still holds state notes; the result file is the hand-back.
 
 ## Expanded schema
 

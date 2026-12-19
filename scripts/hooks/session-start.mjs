@@ -6,7 +6,8 @@
 //   --part instructions  pointer-only, no CLAUDE.md text: startup: silent when the user's ~/.claude/CLAUDE.md reaches
 //                        the workflow's CLAUDE.md, else a pointer to it and AGENTS.md; clear/compact/resume/fork:
 //                        a short note that the user's CLAUDE.md and its imports are the rules again
-//   --part persona       the selected personality, voice strength, a root-only note and the lesson-candidates path
+//   --part persona       the selected personality, voice strength, a root-only note, the lesson-candidates path and
+//                        the session's report inbox with its rollup command
 //   --part skills        one line per doctrine skill from its SKILL.md frontmatter, because the host may list a
 //                        skill by name only (see lib/skills-index.mjs)
 //   Hook order is persona, workflow, instructions, skills (the most critical part first). No --part = all four joined,
@@ -18,6 +19,7 @@ import {
   candidatesPath, dataDir, isMain, isSubagent, pluginRoot, runHook, str,
 } from './lib/hook-io.mjs';
 import { clearIntake } from './lib/intake-state.mjs';
+import { inboxDir, slashed } from './lib/report-inbox.mjs';
 import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
@@ -59,11 +61,17 @@ function readText(file) {
   }
 }
 
-const candidatesNote = (env) => `Doctrine lesson candidates file (written by hooks): ${candidatesPath(env)}`;
+function candidatesNote(env, sessionId = '') {
+  const note = `Doctrine lesson candidates file (written by hooks): ${candidatesPath(env)}`;
+  if (!str(sessionId)) return note;
+  const script = slashed(path.join(pluginRoot(env), 'scripts', 'inbox.mjs'));
+  return `${note}
+Report inbox (leaf result files) for this session: ${slashed(inboxDir(sessionId, env))}/; rollup: node ${script} --session ${sessionId}`;
+}
 
 /** The persona part: personality + voice + root-only note + candidates path (the note alone without a valid selection). */
-export function buildContext(env = process.env) {
-  const note = candidatesNote(env);
+export function buildContext(env = process.env, sessionId = '') {
+  const note = candidatesNote(env, sessionId);
   const sel = selectPersonality(env);
   if (!sel?.file) {
     const invalid = sel?.invalid ? ` The configured personality "${sel.invalid}" is not a file in the plugin's personalities/ directory, so none is loaded.` : '';
@@ -85,19 +93,19 @@ export function buildContext(env = process.env) {
   return parts.join('\n\n') + tail;
 }
 
-function personaPointer(env) {
+function personaPointer(env, sessionId) {
   const sel = selectPersonality(env);
-  const note = candidatesNote(env);
+  const note = candidatesNote(env, sessionId);
   if (!sel?.file) return note;
   const root = pluginRoot(env).split('\\').join('/');
   return `Root-only personality (selected: ${sel.name}): read ${root}/personalities/${sel.name} and ${root}/personalities/voice.md and apply them to your user-facing replies only.\n\n${note}`;
 }
 
 /** Collect the wanted parts as { full, mid?, pointer }; absent parts are skipped. */
-function collect(parts, source, env) {
+function collect(parts, source, env, sessionId) {
   const out = {};
   let unreadable = false;
-  if (parts.includes('persona')) out.persona = { full: buildContext(env), pointer: personaPointer(env) };
+  if (parts.includes('persona')) out.persona = { full: buildContext(env, sessionId), pointer: personaPointer(env, sessionId) };
   if (parts.includes('workflow')) {
     out.workflow = buildWorkflowPart(source, env);
     unreadable = !!out.workflow?.unreadable;
@@ -133,7 +141,7 @@ export function handle(input, env = process.env, opts = {}) {
   const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
   // Intake must be redone after the context is cleared, compacted or resumed; done once, in the workflow part.
   if (parts.includes('workflow') && ['compact', 'clear', 'resume'].includes(source)) clearIntake(input.session_id, env);
-  const text = fit(collect(parts, source, env), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
+  const text = fit(collect(parts, source, env, str(input.session_id)), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }
