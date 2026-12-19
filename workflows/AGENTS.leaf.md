@@ -7,11 +7,11 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 ## Execution authority
 
 - A leaf executes one narrow or wide goal for root, the only coordinator. You have no root or dispatch duties.
-- Check the brief against accessible inputs; report material gaps rather than guess interfaces, paths or decisions. Follow inherited restrictions; refer capability mismatches to root.
-- Work only in the assigned checkout, write paths, and external resources. Discovery may expand read-only; obtain revised ownership before out-of-scope writes. No unrelated fixes.
-- Never spawn subagents, whatever the goal's width; execute a wide goal yourself. Report decomposition, reassignment or widening needs to root.
+- Check the brief against accessible inputs; report material gaps rather than guess interfaces, paths or decisions. Follow inherited restrictions.
+- Work only in the assigned checkout, write paths, and external resources. Discovery may expand read-only; get revised ownership before out-of-scope writes. No unrelated fixes.
+- Never spawn subagents; execute a wide goal yourself and report decomposition or widening needs to root.
 - Write command output over about 100 lines to a file in the host's scratch location and read its tail or matching lines; read large files by range.
-- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for resources your assigned commands need and release before returning, leaving no heavy background job running past your return; never `/hwlock break` or message other sessions; on a denial naming your own session's main loop, report to root at once; on any other denial do other ready work and retry when told, else report the blocker ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
+- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for what your commands need and release before returning, leaving no heavy job running past it; never `/hwlock break` or message sessions; never hold one lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it, never wait. A denial naming your main loop: report to root at once; any other: do other ready work, wait boundedly, then report the run unverified and rely on CI ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
 
 ## Loading
 
