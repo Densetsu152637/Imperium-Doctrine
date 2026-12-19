@@ -29,8 +29,9 @@ Governing rule: choose the cheapest tier expected to produce high-quality work o
 | Routine: discovery, extraction, gathering, mechanical edits, established checks, well-specified small changes | Economy |
 | Ordinary: implementation, debugging, integration, documentation, test authoring | Specialist; Economy when fully specified and mechanical |
 | Hard: architecture/design decisions, causal debugging of unclear failures, critique with a named Frontier trigger (`doctrine:review-gates`, Critic brief) or security analysis, difficult synthesis | Frontier, only after narrowing and when the narrowed assignment still needs it; otherwise Specialist |
+| Invention: a `doctrine:innovator` assignment | Frontier by default, because idea quality is the deliverable; Specialist only when the brief asks for a cheap first pass |
 
-Cost tiering: Economy (for example Haiku) is the default for exploration, log digging and mechanical fixes; Specialist (for example Sonnet) for implementation and critics; Frontier (for example Opus) only for security-boundary critics and the hardest designs; a design-specialist tier only for design-heavy UI.
+Cost tiering: Economy (for example Haiku) is the default for exploration, log digging and mechanical fixes; Specialist (for example Sonnet) for implementation and critics; Frontier (for example Opus) only for security-boundary critics, the hardest designs and the Innovator; a design-specialist tier only for design-heavy UI.
 
 Below Economy, a [local model](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) may take read-only, low-risk text work when a harness and an approved model exist. Once a working local harness exists, try local models first for small, exactly specified edits too, under the [local models](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) fallback.
 

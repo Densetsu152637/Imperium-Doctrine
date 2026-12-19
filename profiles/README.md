@@ -25,9 +25,12 @@ Each domain profile pre-binds one workflow (or modality set) to a recurring assi
 | Reproduce and establish a failure's cause | [Debugger](../agents/debugger.md) | skill `doctrine:debugging` | Reproduction, evidenced cause, proposed repair |
 | Analyse data and statistical claims | [Analyst](../agents/analyst.md) | skill `doctrine:data-analysis` | Reproducible answer with uncertainty |
 | Design options and decide on an architecture | [Architect](../agents/architect.md) | skill `doctrine:architecture` | Decision record and migration plan |
+| Invent new approaches for an open problem beyond the obvious options | [Innovator](../agents/innovator.md) | skill `doctrine:research` (prior art) | Proposals tiered Strong, Medium, Weak, with novelty labels and cheapest tests |
 | Review threats and vulnerabilities | [Auditor](../agents/auditor.md) | skill `doctrine:security-assessment` | Substantiated findings and coverage |
 | Drive real user journeys | [Navigator](../agents/navigator.md) | skill `doctrine:browser-verification` | Per-journey verdicts with evidence |
 | Inspect actual visual, audio, or video media | [Inspector](../agents/inspector.md) | skill `doctrine:media-analysis` | Per-artifact verdicts with coverage |
 | Probe hardware, rank and benchmark local models | [Model scout](../agents/model-scout.md) | [local models](../skills/dispatch/local-models.md) | Ranked choice, benchmarks, download proposals |
+
+Follow an Innovator with a critic, which may re-tier its ideas, and optionally an architect to decide among the Strong ones; it never certifies its own ideas.
 
 Add a profile only for a recurring distinct responsibility.

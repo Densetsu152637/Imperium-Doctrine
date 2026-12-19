@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "808635e",
+  "source": "e475e09",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -121,6 +121,26 @@
     {
       "file": "agents/implementer.md",
       "text": "Do not skip, weaken or loosen a test, or widen a tolerance, without stating why the old expectation was wrong; the critic reviews the fix before root pushes."
+    },
+    {
+      "file": "agents/innovator.md",
+      "text": "Load skill doctrine:research (core only) for prior art."
+    },
+    {
+      "file": "agents/innovator.md",
+      "text": "Keep every candidate; do not narrow."
+    },
+    {
+      "file": "agents/innovator.md",
+      "text": "Claim novel only after a prior-art search, naming what was searched."
+    },
+    {
+      "file": "agents/innovator.md",
+      "text": "Never self-certify: tiers are your own judgement and the critic may re-tier them."
+    },
+    {
+      "file": "agents/innovator.md",
+      "text": "Propose only; implement nothing unless the brief says so."
     },
     {
       "file": "agents/inspector.md",
@@ -417,6 +437,10 @@
     {
       "file": "personalities/voice.md",
       "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
+    },
+    {
+      "file": "profiles/README.md",
+      "text": "Follow an Innovator with a critic, which may re-tier its ideas, and optionally an architect to decide among the Strong ones; it never certifies its own ideas."
     },
     {
       "file": "profiles/README.md",
@@ -1948,7 +1972,11 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "Cost tiering: Economy (for example Haiku) is the default for exploration, log digging and mechanical fixes; Specialist (for example Sonnet) for implementation and critics; Frontier (for example Opus) only for security-boundary critics and the hardest designs; a design-specialist tier only for design-heavy UI."
+      "text": "Frontier by default, because idea quality is the deliverable; Specialist only when the brief asks for a cheap first pass"
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Cost tiering: Economy (for example Haiku) is the default for exploration, log digging and mechanical fixes; Specialist (for example Sonnet) for implementation and critics; Frontier (for example Opus) only for security-boundary critics, the hardest designs and the Innovator; a design-specialist tier only for design-heavy UI."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",

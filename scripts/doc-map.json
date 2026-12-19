@@ -52,6 +52,7 @@
     { "path": "profiles/AGENTS.documenter.md", "kind": "agent", "target": "doctrine:documenter", "status": "done" },
     { "path": "profiles/AGENTS.explorer.md", "kind": "agent", "target": "doctrine:explorer", "status": "done" },
     { "path": "profiles/AGENTS.implementer.md", "kind": "agent", "target": "doctrine:implementer", "status": "done" },
+    { "path": "profiles/AGENTS.innovator.md", "kind": "agent", "target": "doctrine:innovator", "status": "done" },
     { "path": "profiles/AGENTS.inspector.md", "kind": "agent", "target": "doctrine:inspector", "status": "done" },
     { "path": "profiles/AGENTS.navigator.md", "kind": "agent", "target": "doctrine:navigator", "status": "done" },
     { "path": "profiles/AGENTS.researcher.md", "kind": "agent", "target": "doctrine:researcher", "status": "done" },
