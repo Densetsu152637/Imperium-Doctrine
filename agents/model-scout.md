@@ -4,7 +4,7 @@ description: "Doctrine leaf: probes local hardware, ranks local models for a tas
 ---
 # Subagent Profile: Model Scout
 
-Role: leaf. Load when: you run as agent `doctrine:model-scout`; root reads this file when it executes the model-scout work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:model-scout`; root reads this file when it executes the model-scout work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). For model cards and external benchmarks, also load skill `doctrine:research`.
 

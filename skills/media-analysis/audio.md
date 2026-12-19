@@ -1,6 +1,6 @@
 # Agent Instructions: Audio Workflow
 
-Role: shared. Load when: the task inspects or listens to actual audio.
+Role: shared. Lane: core. Load when: the task inspects or listens to actual audio.
 
 ## Specialized capability ceiling
 

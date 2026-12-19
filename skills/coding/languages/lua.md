@@ -1,6 +1,6 @@
 # Language guide: Lua
 
-Role: shared. Load when: writing or reviewing Lua or LuaJIT code (embedded scripting, game engines, Neovim, OpenResty).
+Role: shared. Lane: core. Load when: writing or reviewing Lua or LuaJIT code (embedded scripting, game engines, Neovim, OpenResty).
 
 ## Paradigm
 

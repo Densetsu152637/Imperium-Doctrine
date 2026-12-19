@@ -1,6 +1,6 @@
 # Language guide: F#
 
-Role: shared. Load when: writing or reviewing F# code.
+Role: shared. Lane: core. Load when: writing or reviewing F# code.
 
 ## Paradigm
 

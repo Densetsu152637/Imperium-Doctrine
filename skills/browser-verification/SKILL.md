@@ -5,7 +5,7 @@ description: "Use when verifying a website or interactive app through real user 
 
 # Agent Instructions: Browser and Interactive Verification Workflow
 
-Role: shared. Load when: the task verifies a website or interactive application through user journeys.
+Role: shared. Lane: core. Load when: the task verifies a website or interactive application through user journeys.
 
 ## Scope and inputs
 

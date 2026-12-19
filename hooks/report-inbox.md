@@ -1,6 +1,6 @@
 # Report inbox
 
-Role: shared. Details for the report inbox that `result-gate.mjs`, `lesson-capture.mjs`, `subagent-start.mjs`, `session-start.mjs` and `scripts/inbox.mjs` share, listed in [the hooks README](README.md).
+Role: shared. Lane: claude. Details for the report inbox that `result-gate.mjs`, `lesson-capture.mjs`, `subagent-start.mjs`, `session-start.mjs` and `scripts/inbox.mjs` share, listed in [the hooks README](README.md).
 
 ## Why
 

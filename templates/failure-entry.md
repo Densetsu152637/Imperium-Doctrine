@@ -1,6 +1,6 @@
 # Failure catalog entry
 
-Role: root. Load when: writing or updating a failure-catalog entry.
+Role: root. Lane: core. Load when: writing or updating a failure-catalog entry.
 
 This file owns failure-entry fields. Use them under [catalog maintenance](../learning/README.md#maintaining-lessons).
 

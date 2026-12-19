@@ -5,7 +5,7 @@ description: "Use when the task covers threats, vulnerabilities, security review
 
 # Agent Instructions: Security Review Workflow
 
-Role: shared. Load when: the task covers threats, vulnerabilities or security review.
+Role: shared. Lane: core. Load when: the task covers threats, vulnerabilities or security review.
 
 ## Specialized capability ceiling
 

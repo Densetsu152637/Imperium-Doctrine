@@ -1,6 +1,6 @@
 # Language guide: MATLAB and Octave
 
-Role: shared. Load when: writing or reviewing MATLAB or GNU Octave code.
+Role: shared. Lane: core. Load when: writing or reviewing MATLAB or GNU Octave code.
 
 ## Paradigm
 

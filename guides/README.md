@@ -1,6 +1,6 @@
 # Shared guidance
 
-Role: shared. Load when: a human wants the guide overview; agents use the owner indexes instead.
+Role: shared. Lane: core. Load when: a human wants the guide overview; agents use the owner indexes instead.
 
 This folder holds the shared guides that stay files, validation and host adapters, plus stubs at the old paths of guides that moved into skills: coding standards, conventions and pattern guides (`doctrine:coding`), Git usage (`doctrine:git-usage`), environment configuration (`doctrine:environment-configuration`), build output (`doctrine:ci-and-hardware`), containers, worktrees, publication, GitHub Actions, coordination, recovery and usage accounting. Which guide section applies to which trigger lives only in the two indexes:
 

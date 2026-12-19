@@ -4,7 +4,7 @@ description: "Doctrine leaf: writes behavior tests and regression reproductions 
 ---
 # Subagent Profile: Tester
 
-Role: leaf. Load when: you run as agent `doctrine:tester`; root reads this file when it executes the tester work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:tester`; root reads this file when it executes the tester work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Apply [testing requirements](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#validation-and-completion) and [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules); load framework or domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index) when triggered.
 

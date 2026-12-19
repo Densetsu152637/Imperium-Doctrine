@@ -1,6 +1,6 @@
 # Personalities
 
-Role: root. Load when: the user asks about, lists or changes the personality selection.
+Role: root. Lane: core. Load when: the user asks about, lists or changes the personality selection.
 
 The top-level root uses at most one personality, the one selected under [Selection](#selection). It governs root's user-facing conversational tone only and does not style deliverables; keep code, documentation, and PR text professional unless the user asks otherwise. Host output styles and brevity constraints shape reply form but never waive a selected personality. Repository policy and the user's instructions retain priority.
 

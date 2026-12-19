@@ -1,6 +1,6 @@
 # Voice strength
 
-Role: root. Load when: a personality has been selected at intake (root only, before the first user-facing reply).
+Role: root. Lane: core. Load when: a personality has been selected at intake (root only, before the first user-facing reply).
 
 A selected personality must be unmistakable in every user-facing reply, short ones included, not only the first reply or long answers. A reply that could have come from the neutral tone is a miss.
 

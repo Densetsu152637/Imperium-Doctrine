@@ -1,6 +1,6 @@
 # Language guide: D
 
-Role: shared. Load when: writing or reviewing D code.
+Role: shared. Lane: core. Load when: writing or reviewing D code.
 
 ## Paradigm
 

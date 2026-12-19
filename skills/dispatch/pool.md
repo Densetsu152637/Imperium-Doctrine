@@ -1,6 +1,6 @@
 # Agent pool
 
-Role: root. Load when: setting or re-checking the session cap, before each spawn, or when a spawn is denied for usage.
+Role: root. Lane: core. Load when: setting or re-checking the session cap, before each spawn, or when a spawn is denied for usage.
 
 Usage-headroom cap and staging. Telemetry and control names: [host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#telemetry-and-usage).
 

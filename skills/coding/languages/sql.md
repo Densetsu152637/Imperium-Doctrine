@@ -1,6 +1,6 @@
 # Language guide: SQL
 
-Role: shared. Load when: writing or reviewing SQL queries, schemas, migrations or stored procedures.
+Role: shared. Lane: core. Load when: writing or reviewing SQL queries, schemas, migrations or stored procedures.
 
 ## Paradigm
 

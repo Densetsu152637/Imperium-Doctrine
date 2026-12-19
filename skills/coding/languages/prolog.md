@@ -1,6 +1,6 @@
 # Language guide: Prolog
 
-Role: shared. Load when: writing or reviewing Prolog code.
+Role: shared. Lane: core. Load when: writing or reviewing Prolog code.
 
 ## Paradigm
 

@@ -1,6 +1,6 @@
 # Language guide: Perl
 
-Role: shared. Load when: writing or reviewing Perl code.
+Role: shared. Lane: core. Load when: writing or reviewing Perl code.
 
 ## Paradigm
 

@@ -1,6 +1,6 @@
 # Language guide: Solidity
 
-Role: shared. Load when: writing or reviewing Solidity smart contracts.
+Role: shared. Lane: core. Load when: writing or reviewing Solidity smart contracts.
 
 ## Paradigm
 

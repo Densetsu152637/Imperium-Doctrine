@@ -1,5 +1,5 @@
 # Subagent Profile: Innovator
 
-Role: leaf. Load when: a link points here; read [agent `doctrine:innovator`](../agents/innovator.md) instead.
+Role: leaf. Lane: core. Load when: a link points here; read [agent `doctrine:innovator`](../agents/innovator.md) instead.
 
 Moved to agent `doctrine:innovator` ([agents/innovator.md](../agents/innovator.md)). Root dispatches it as `subagent_type: "doctrine:innovator"`; the agent body is this profile.

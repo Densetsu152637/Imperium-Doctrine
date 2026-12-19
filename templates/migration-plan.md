@@ -1,6 +1,6 @@
 # Migration plan
 
-Role: shared. Load when: planning a codemod or migration at scale under [migrations](../skills/operations/migrations.md).
+Role: shared. Lane: core. Load when: planning a codemod or migration at scale under [migrations](../skills/operations/migrations.md).
 
 ```text
 Change: old form -> new form; reason; design record, if any:

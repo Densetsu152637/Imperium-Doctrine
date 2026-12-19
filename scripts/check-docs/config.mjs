@@ -14,7 +14,8 @@ export const CONFIG = {
   descriptionWarn: 400,
   // Skill folders are exempt: SKILL.md uses frontmatter and supporting files load through it.
   roleDirs: ['workflows', 'guides', 'templates', 'profiles'],
-  roleLine: /^Role: (root|leaf|shared)\. Load when: .+/,
+  // The Lane tag is optional until every file carries one; a tagged line keeps its role word first.
+  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium)\.)? Load when: .+/,
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
   optionalMissingPrefixes: ['local-paths/'],
@@ -53,7 +54,7 @@ export const CONFIG = {
   leafIndexHeading: 'Leaf index',
 
   // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
-  budgets: { rootStartup: 23700, leafStartup: 16500, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  budgets: { rootStartup: 23700, leafStartup: 16530, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
@@ -68,6 +69,30 @@ export const CONFIG = {
   rulesBaseline: 'tests/rules-baseline.json',
   ruleEntrances: ['CLAUDE.md', 'AGENTS.md'],
   normative: /\b(never|must|only|always|do not)\b/i,
+
+  // Lanes (rules 14 and 15). A file's lane is the Lane tag of its Role line, else the first matching path default
+  // (a trailing slash matches a directory); files with neither are not lane-checked. Core text must not name host
+  // tokens or link host-lane files, except in a "(Claude lane)" or "(Imperium lane)" section; the host entries
+  // are the only link targets that are allowed.
+  lanes: {
+    values: ['core', 'claude', 'imperium'],
+    pathDefaults: [
+      ['AGENTS.md', 'core'], ['CLAUDE.md', 'claude'], ['IMPERIUM.md', 'imperium'],
+      ['agents/', 'core'], ['guides/', 'core'], ['profiles/', 'core'], ['skills/', 'core'], ['templates/', 'core'], ['workflows/', 'core'],
+      ['commands/', 'claude'], ['hooks/', 'claude'], ['scripts/', 'claude'], ['.claude-plugin/', 'claude'],
+    ],
+    hostEntries: ['CLAUDE.md', 'IMPERIUM.md'],
+    hostTokens: [
+      { text: 'subagent_type' }, { text: 'SendMessage' }, { text: 'SubagentHandback' }, { text: 'TaskStop' }, { text: 'mcp__' },
+      { text: 'hardware_lock' }, { text: '/hwlock' }, { text: 'Skill tool', ignoreCase: true }, { text: 'plugin hook', ignoreCase: true },
+      { text: '${CLAUDE_PLUGIN_ROOT}' }, { text: 'spawn_agent' }, { text: 'context_load' }, { text: 'respond_permission' }, { text: 'wait_for_turn' },
+    ],
+    sectionSuffix: /\((?:Claude|Imperium) lane\)\s*$/,
+    baseline: 'tests/lanes-baseline.json',
+    // Rule 15 (floor markers) stays off until the Lane B entry exists (slice S2).
+    floorMarkersActive: false,
+    floorEntry: 'IMPERIUM.md',
+  },
 
   // Eval coverage: a skill is covered by evals/<name>-skill/prompt.md or exempted in this README section.
   evalsReadme: 'evals/README.md',

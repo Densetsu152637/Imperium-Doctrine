@@ -1,6 +1,6 @@
 # Validation
 
-Role: shared. Load when: validating work or planning checks and CI.
+Role: shared. Lane: core. Load when: validating work or planning checks and CI.
 
 This guide owns common validation evidence. Discover applicable methods through the [leaf index](../workflows/AGENTS.leaf.md#leaf-index). Load skill `doctrine:containers` (Compose validation sequence) only for container/Compose work; it owns identity, readiness and the Compose check sequence.
 

@@ -1,6 +1,6 @@
 # Agent Instructions: Root
 
-Role: root. Load when: you are the top-level root agent, at intake.
+Role: root. Lane: core. Load when: you are the top-level root agent, at intake.
 
 ## Root responsibilities
 

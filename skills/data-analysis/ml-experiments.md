@@ -1,6 +1,6 @@
 # ML experiments
 
-Role: shared. Load when: training, fine-tuning or evaluating a machine-learning model.
+Role: shared. Lane: core. Load when: training, fine-tuning or evaluating a machine-learning model.
 
 The [data analysis workflow](${CLAUDE_PLUGIN_ROOT}/skills/data-analysis/SKILL.md) applies; this file adds the rules for training runs.
 

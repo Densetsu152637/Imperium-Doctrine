@@ -5,7 +5,7 @@ description: "Use when designing or reviewing substantial architecture, interfac
 
 # Agent Instructions: Architecture and Design Review Workflow
 
-Role: shared. Load when: the task involves substantial design, interface boundaries, migrations or design review.
+Role: shared. Lane: core. Load when: the task involves substantial design, interface boundaries, migrations or design review.
 
 ## Scope and inputs
 

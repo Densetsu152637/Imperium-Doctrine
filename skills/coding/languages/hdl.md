@@ -1,6 +1,6 @@
 # Language guide: Verilog, SystemVerilog and VHDL
 
-Role: shared. Load when: writing or reviewing hardware description code or its testbenches.
+Role: shared. Lane: core. Load when: writing or reviewing hardware description code or its testbenches.
 
 ## Paradigm
 

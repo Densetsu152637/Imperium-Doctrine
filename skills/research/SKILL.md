@@ -5,7 +5,7 @@ description: Use when a task needs external evidence, source verification, compa
 
 # Agent Instructions: Research Workflow
 
-Role: shared. Load when: the task needs external evidence or a comparison of external options.
+Role: shared. Lane: core. Load when: the task needs external evidence or a comparison of external options.
 
 ## Scope and documentation
 

@@ -1,6 +1,6 @@
 # Long-running loops
 
-Role: shared. Load when: running repeated fix-and-check, retry or polling iterations.
+Role: shared. Lane: core. Load when: running repeated fix-and-check, retry or polling iterations.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules).
 

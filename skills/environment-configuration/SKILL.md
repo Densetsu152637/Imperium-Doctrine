@@ -5,7 +5,7 @@ description: "Use when changing config, env files or secrets: wiring, config out
 
 # Environment configuration and secrets
 
-Role: shared. Load when: changing configuration, environment files or secrets.
+Role: shared. Lane: core. Load when: changing configuration, environment files or secrets.
 
 This guide owns environment wiring, sensitive configuration output, and secret handling. Load Compose discovery and project identity (skill `doctrine:containers`) before inspecting or changing container configuration.
 

@@ -1,6 +1,6 @@
 # Language guide: Dart
 
-Role: shared. Load when: writing or reviewing Dart or Flutter code.
+Role: shared. Lane: core. Load when: writing or reviewing Dart or Flutter code.
 
 ## Paradigm
 

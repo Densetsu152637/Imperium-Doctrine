@@ -5,7 +5,7 @@ description: "Use when upgrading dependencies, migrating code at scale, releasin
 
 # Operations
 
-Role: shared. Load when: the task upgrades dependencies, migrates code at scale, releases, applies infrastructure, tunes performance or runs a long loop.
+Role: shared. Lane: core. Load when: the task upgrades dependencies, migrates code at scale, releases, applies infrastructure, tunes performance or runs a long loop.
 
 Load only the file that matches the work; a task spanning two loads both.
 

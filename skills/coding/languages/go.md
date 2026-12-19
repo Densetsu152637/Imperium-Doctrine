@@ -1,6 +1,6 @@
 # Language guide: Go
 
-Role: shared. Load when: writing or reviewing Go code.
+Role: shared. Lane: core. Load when: writing or reviewing Go code.
 
 ## Paradigm
 

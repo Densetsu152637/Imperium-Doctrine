@@ -4,7 +4,7 @@ description: "Doctrine leaf: read-only discovery of relevant code and evidence; 
 ---
 # Subagent Profile: Explorer
 
-Role: leaf. Load when: you run as agent `doctrine:explorer`; root reads this file when it executes the explorer work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:explorer`; root reads this file when it executes the explorer work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). For relevant external evidence, also load skill `doctrine:research`.
 

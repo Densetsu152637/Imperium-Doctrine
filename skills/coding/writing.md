@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Load when: the deliverable is documentation, a specification or a report rather than code.
+Role: shared. Lane: core. Load when: the deliverable is documentation, a specification or a report rather than code.
 
 [Documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 

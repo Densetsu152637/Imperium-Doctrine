@@ -5,7 +5,7 @@ skills: [debugging]
 ---
 # Subagent Profile: Debugger
 
-Role: leaf. Load when: you run as agent `doctrine:debugger`; root reads this file when it executes the debugger work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:debugger`; root reads this file when it executes the debugger work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:debugging`.
 

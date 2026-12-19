@@ -1,6 +1,6 @@
 # Language guide: Terraform and OpenTofu (HCL)
 
-Role: shared. Load when: writing or reviewing Terraform or OpenTofu configuration.
+Role: shared. Lane: core. Load when: writing or reviewing Terraform or OpenTofu configuration.
 
 ## Paradigm
 

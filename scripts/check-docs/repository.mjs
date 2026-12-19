@@ -8,6 +8,7 @@ import { checkStartupBudgets } from './budgets.mjs';
 import { CONFIG } from './config.mjs';
 import { checkDocMap } from './docmap.mjs';
 import { checkEvals } from './evals.mjs';
+import { checkFloorMarkers, checkLanePurity } from './lanes.mjs';
 import { roleOf } from './markdown.mjs';
 import { checkPrivacy } from './privacy.mjs';
 import { checkRules } from './rules.mjs';
@@ -16,7 +17,7 @@ import { checkRoleRefs, checkSkillDescriptions, collectSkills, pendingSkills } f
 /** A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently. */
 function checkPluginInputs(repo) {
   if (!repo.has('.claude-plugin/plugin.json')) return;
-  for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.sessionStartHook, CONFIG.evalsReadme]) {
+  for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.lanes.baseline, CONFIG.sessionStartHook, CONFIG.evalsReadme]) {
     if (!repo.has(f)) repo.add('error', f, 1, 'missing: a plugin checkout needs this file for the docs checker\'s repository rules');
   }
 }
@@ -53,4 +54,6 @@ export async function checkRepository(base) {
   checkRules(repo);
   checkEvals(repo);
   checkPrivacy(repo);
+  checkLanePurity(repo);
+  checkFloorMarkers(repo);
 }

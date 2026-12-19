@@ -5,7 +5,7 @@ description: Root only. Plan pickup at intake, dependency-graph plan documents, 
 
 # Root implementation planning
 
-Role: root. Load when: substantial vague implementation prompts, explicit multi-component planning (including planning-only work), or intake for implementation work in a project whose plan document covers the request ([pickup](#pickup)).
+Role: root. Lane: core. Load when: substantial vague implementation prompts, explicit multi-component planning (including planning-only work), or intake for implementation work in a project whose plan document covers the request ([pickup](#pickup)).
 Workers receive their node excerpt and the plan document path; they do not load this file.
 
 ## Implementation planning

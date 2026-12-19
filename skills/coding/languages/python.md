@@ -1,6 +1,6 @@
 # Language guide: Python
 
-Role: shared. Load when: writing or reviewing Python code.
+Role: shared. Lane: core. Load when: writing or reviewing Python code.
 
 ## Paradigm
 

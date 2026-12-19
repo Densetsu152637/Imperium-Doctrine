@@ -1,6 +1,6 @@
 # Subagent assignment brief
 
-Role: root. Load when: writing a brief for a subagent.
+Role: root. Lane: core. Load when: writing a brief for a subagent.
 
 Assignment fields under the [coordination contract](../skills/dispatch/coordination.md#assignment-and-result-contracts). Combine fields in prose; omit inapplicable fields, not required constraints. The recipient need not read the template.
 

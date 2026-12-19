@@ -1,6 +1,6 @@
 # Critic rounds
 
-Role: shared. Load when: a critic's brief resubmits a revised artifact for a delta review or a CI fix round, requests an improvement pass, or reviews tiered Innovator output; root's review gates own triage and adoption.
+Role: shared. Lane: core. Load when: a critic's brief resubmits a revised artifact for a delta review or a CI fix round, requests an improvement pass, or reviews tiered Innovator output; root's review gates own triage and adoption.
 
 ## Delta rounds
 

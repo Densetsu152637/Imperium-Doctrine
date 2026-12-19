@@ -1,6 +1,6 @@
 # Infrastructure as code
 
-Role: shared. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions.
+Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules); secrets follow [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling).
 

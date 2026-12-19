@@ -1,6 +1,6 @@
 # Language guide: Scala
 
-Role: shared. Load when: writing or reviewing Scala code.
+Role: shared. Lane: core. Load when: writing or reviewing Scala code.
 
 ## Paradigm
 

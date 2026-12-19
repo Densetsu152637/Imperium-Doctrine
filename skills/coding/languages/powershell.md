@@ -1,6 +1,6 @@
 # Language guide: PowerShell
 
-Role: shared. Load when: writing or reviewing PowerShell scripts or modules.
+Role: shared. Lane: core. Load when: writing or reviewing PowerShell scripts or modules.
 
 ## Paradigm
 

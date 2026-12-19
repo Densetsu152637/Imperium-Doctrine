@@ -1,6 +1,6 @@
 # Host adapters
 
-Role: shared. Load when: mapping a host-neutral term to a host tool or control.
+Role: shared. Lane: core. Load when: mapping a host-neutral term to a host tool or control.
 
 Load this section to map host-neutral terms (dispatch, fresh context, effort, worktrees, cancellation, celebration) to tools. Adapters change no policy, authority, or priority; host system instructions and user settings take precedence. A control absent from the live tool list is unavailable.
 

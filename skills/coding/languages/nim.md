@@ -1,6 +1,6 @@
 # Language guide: Nim
 
-Role: shared. Load when: writing or reviewing Nim code.
+Role: shared. Lane: core. Load when: writing or reviewing Nim code.
 
 ## Paradigm
 

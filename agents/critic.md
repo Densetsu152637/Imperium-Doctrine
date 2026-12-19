@@ -4,7 +4,7 @@ description: "Doctrine leaf: independently challenges an artifact for defects th
 ---
 # Subagent Profile: Critic
 
-Role: leaf. Load when: you run as agent `doctrine:critic`; root reads this file when it executes the critic work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:critic`; root reads this file when it executes the critic work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load the review's domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index), with their eligibility and evidence methods, and list new ones in the loading checkpoint.
 

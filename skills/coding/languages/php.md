@@ -1,6 +1,6 @@
 # Language guide: PHP
 
-Role: shared. Load when: writing or reviewing PHP code.
+Role: shared. Lane: core. Load when: writing or reviewing PHP code.
 
 ## Paradigm
 

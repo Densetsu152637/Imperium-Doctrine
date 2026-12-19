@@ -1,6 +1,6 @@
 # Language guide: C
 
-Role: shared. Load when: writing or reviewing C code.
+Role: shared. Lane: core. Load when: writing or reviewing C code.
 
 ## Paradigm
 

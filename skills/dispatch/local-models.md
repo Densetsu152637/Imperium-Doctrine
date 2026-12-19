@@ -1,6 +1,6 @@
 # Local models
 
-Role: root. Load when: a local model might serve a leaf assignment, or the user asks to set one up.
+Role: root. Lane: claude. Load when: a local model might serve a leaf assignment, or the user asks to set one up.
 
 A local tier exists only when both hold: an MCP harness that runs local models is connected, and the user's [local models file](${CLAUDE_PLUGIN_ROOT}/local-paths/local-models.md) names an approved model. Without either, there is no local tier and hosted tiers apply as usual. Imperium is one such harness: its `mcp-serve` tools `recommend_models`, `download_model` and `start_session` (with a local model) cover selection, download and runs; any harness with equivalent tools works.
 

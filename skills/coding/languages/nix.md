@@ -1,6 +1,6 @@
 # Language guide: Nix
 
-Role: shared. Load when: writing or reviewing Nix expressions, flakes, NixOS modules or Home Manager configuration.
+Role: shared. Lane: core. Load when: writing or reviewing Nix expressions, flakes, NixOS modules or Home Manager configuration.
 
 ## Paradigm
 

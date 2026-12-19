@@ -1,6 +1,6 @@
 # Language guide: Clojure
 
-Role: shared. Load when: writing or reviewing Clojure or ClojureScript code.
+Role: shared. Lane: core. Load when: writing or reviewing Clojure or ClojureScript code.
 
 ## Paradigm
 

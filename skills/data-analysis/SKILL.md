@@ -5,7 +5,7 @@ description: "Use when a task involves datasets, statistical claims, numerical a
 
 # Agent Instructions: Data Analysis Workflow
 
-Role: shared. Load when: the task involves datasets, statistical claims or numerical analysis.
+Role: shared. Lane: core. Load when: the task involves datasets, statistical claims or numerical analysis.
 
 ## Scope and inputs
 

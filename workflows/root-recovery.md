@@ -1,6 +1,6 @@
 # Root context recovery
 
-Role: root. Load when: a link points here; invoke skill `doctrine:recovery` instead.
+Role: root. Lane: core. Load when: a link points here; invoke skill `doctrine:recovery` instead.
 
 ## Context recovery
 

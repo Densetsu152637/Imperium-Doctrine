@@ -1,6 +1,6 @@
 # Language guide: Haskell
 
-Role: shared. Load when: writing or reviewing Haskell code.
+Role: shared. Lane: core. Load when: writing or reviewing Haskell code.
 
 ## Paradigm
 

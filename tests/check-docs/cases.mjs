@@ -111,6 +111,7 @@ test('plugin manifests', () => {
   const inputs = {
     'scripts/doc-map.json': '{"entries":[]}',
     'tests/rules-baseline.json': '{"rules":[]}',
+    'tests/lanes-baseline.json': '{"entries":[]}',
     'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
     'evals/README.md': '# Evals\n\n## Skill coverage exemptions\n',
   };

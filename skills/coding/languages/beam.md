@@ -1,6 +1,6 @@
 # Language guide: Elixir, Erlang and Gleam
 
-Role: shared. Load when: writing or reviewing code for the BEAM virtual machine (Elixir, Erlang or Gleam).
+Role: shared. Lane: core. Load when: writing or reviewing code for the BEAM virtual machine (Elixir, Erlang or Gleam).
 
 ## Paradigm
 

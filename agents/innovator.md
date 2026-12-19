@@ -5,7 +5,7 @@ skills: [research]
 ---
 # Subagent Profile: Innovator
 
-Role: leaf. Load when: you run as agent `doctrine:innovator`; root reads this file when it executes the innovator work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:innovator`; root reads this file when it executes the innovator work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:research` (core only) for prior art.
 

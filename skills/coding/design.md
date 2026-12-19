@@ -1,6 +1,6 @@
 # Design and readability guide
 
-Role: shared. Load when: creating files or modules, adding substantial code, or reviewing code for coupling, dispatch, readability and documentation.
+Role: shared. Lane: core. Load when: creating files or modules, adding substantial code, or reviewing code for coupling, dispatch, readability and documentation.
 
 Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules), with the [maintainability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md), which holds the size limits, change hygiene and the [review classification](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#review) for these rules. [Function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) holds the design rules both build on.
 

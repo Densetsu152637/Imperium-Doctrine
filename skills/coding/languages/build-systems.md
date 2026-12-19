@@ -1,6 +1,6 @@
 # Language guide: Make and CMake
 
-Role: shared. Load when: writing or reviewing Makefiles or CMake build scripts.
+Role: shared. Lane: core. Load when: writing or reviewing Makefiles or CMake build scripts.
 
 ## Paradigm
 

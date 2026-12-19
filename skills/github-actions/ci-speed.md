@@ -1,6 +1,6 @@
 # Fast CI for many parallel PRs
 
-Role: shared. Load when: designing or changing CI so that PR-time runs are fast, setting up a merge train, or working with self-hosted runners; the merge steps are in [git publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#merge-train).
+Role: shared. Lane: core. Load when: designing or changing CI so that PR-time runs are fast, setting up a merge train, or working with self-hosted runners; the merge steps are in [git publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#merge-train).
 
 With dozens of parallel PRs, each merge into the base makes every other PR stale, and rerunning full CI on each saturates the runners for hours. The design below keeps PR-time runs small and runs the full suite once per train.
 

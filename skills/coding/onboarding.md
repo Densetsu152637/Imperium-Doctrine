@@ -1,6 +1,6 @@
 # Onboarding to a repository
 
-Role: shared. Load when: doing first work in a repository whose build, test and conventions are not yet known in this task.
+Role: shared. Lane: core. Load when: doing first work in a repository whose build, test and conventions are not yet known in this task.
 
 - Read the project instructions (`CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING`), the README, the package or build manifests and the CI workflow files before changing anything; CI shows the commands the project actually trusts.
 - Run the baseline checks (build, lint, tests) on the unchanged revision, or the subset CI runs, and record preexisting failures with their output, so later failures are judged against them.

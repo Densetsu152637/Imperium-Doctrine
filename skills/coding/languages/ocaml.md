@@ -1,6 +1,6 @@
 # Language guide: OCaml
 
-Role: shared. Load when: writing or reviewing OCaml or ReasonML code.
+Role: shared. Lane: core. Load when: writing or reviewing OCaml or ReasonML code.
 
 ## Paradigm
 

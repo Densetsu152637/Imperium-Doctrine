@@ -1,6 +1,6 @@
 # Subagent coordination
 
-Role: root. Load when: a link points here; invoke skill `doctrine:dispatch` instead.
+Role: root. Lane: core. Load when: a link points here; invoke skill `doctrine:dispatch` instead.
 
 ## Assignment and result contracts
 

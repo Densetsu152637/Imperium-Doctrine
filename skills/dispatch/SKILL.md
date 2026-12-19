@@ -5,7 +5,7 @@ description: "Root only. Delegating, assigning, redirecting or accepting subagen
 
 # Root dispatch
 
-Role: root. Load when: before dispatch, redirection or acceptance of subagent work.
+Role: root. Lane: core. Load when: before dispatch, redirection or acceptance of subagent work.
 Leaves do not load this. Research selection additionally requires the dispatch policy in skill `doctrine:research`; other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) and [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults).
 
 This file holds delegation, context handoff, dispatch and acceptance, and root's context economy. Open a supporting file when its trigger applies; the [owner index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#owner-index) names the same files:
