@@ -17,11 +17,11 @@ For open problems whose obvious options are known or failing, research direction
 4. Keep every candidate; do not narrow. Tier each Strong, Medium or Weak on expected impact, plausibility of mechanism, cost to test and fit with constraints, with a one-line reason.
    - Strong: mechanism, why it might work, what it would take, cheapest falsifying experiment, risks, novelty.
    - Medium: mechanism, cheapest test, novelty.
-   - Weak: one line, kept so it is neither lost nor regenerated.
+   - Weak: one line: the idea, its tier reason and its novelty label.
 5. Novelty is `novel`, `recombination` or `known elsewhere` (cited). Claim novel only after a prior-art search, naming what was searched.
 6. Never self-certify: tiers are your own judgement and the critic may re-tier them.
 
 - Label speculation apart from cited fact.
 - Propose only; implement nothing unless the brief says so.
 - Stay within the brief's constraints; flag any idea needing one lifted.
-- Write the proposal list (problem, known approaches, then tiers Strong, Medium, Weak) to the assigned record, else the `details` file. Return through the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return): counts per tier, Strong idea names, `next_action` a critic review by root.
+- Write the proposal list (problem, known approaches, tiers Strong, Medium, Weak) to the assigned record, else a scratch file listed in `paths`. Return through the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return): counts per tier, Strong names, `next_action` a critic review by root.
