@@ -66,7 +66,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### Unreleased
+### 0.7.0
 
 - Report inbox: a leaf writes its full report to `<task-id>.r<N>.md` in the session's inbox and hands back one pointer line (`RESULT <task> | <status> | <passed>/<total> pass | <file>[ | open: ...]`), so root's context gets about 200 bytes per hand-back. The result gate checks the file (fail closed; a pointer that stays bad is recorded and marked INVALID, which root never accepts), a valid inline report is saved and swapped for its pointer, lesson capture reads the file, and `scripts/inbox.mjs` rolls up tasks, open items and changes since the last look.
 

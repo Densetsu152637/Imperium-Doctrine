@@ -17,7 +17,8 @@ import {
   captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, schemaId, validateResultText, writeState,
 } from './lib/result-block.mjs';
 import {
-  checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, saveReport, slashed, writeInvalidStub,
+  checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
+  writeInvalidStub,
 } from './lib/report-inbox.mjs';
 
 export const MAX_BLOCKS = 1;
@@ -33,9 +34,17 @@ function inlineReason(input, errors, env) {
   return gateReason(errors, schemaId(loadSchema(env))) + hint;
 }
 
+/** The path of this agent's INVALID stub, or null (state.stub holds it once written). */
+const stubPath = (state) => (typeof state.stub === 'string' && state.stub ? state.stub : null);
+
+function newStub(input, message, errors, env) {
+  const r = writeInvalidStub(input, message, errors, env);
+  return r.ok ? r.value : null;
+}
+
 /** Let a pointer without a valid result file through, visibly: an INVALID stub in the inbox and a gate-miss entry. */
 function giveUp(input, message, state, errors, env) {
-  const stub = state.stub || writeInvalidStub(input, message, errors, env).ok;
+  const stub = stubPath(state) ?? newStub(input, message, errors, env);
   writeState(input, { ...state, stub, handback: true, valid: false }, env);
   logGateMiss(input, 'pointer', errors, env);
   return null;
@@ -46,12 +55,14 @@ function handlePointer(input, message, env) {
   if (isMarkedInvalid(message)) return giveUp(input, message, state, ['the leaf marked its hand-back INVALID'], env);
   const c = checkPointer(input, message, env);
   if (c.ok) {
-    writeState(input, { ...state, handback: true, valid: true }, env);
+    // A pointer that passes after an INVALID stub was written supersedes it, so the stub no longer shadows the result.
+    if (stubPath(state)) retireStub(stubPath(state), c.value.pointer.file);
+    writeState(input, { ...state, stub: null, handback: true, valid: true }, env);
     return null;
   }
   const n = state.pointerDenials ?? 0;
   if (n >= POINTER_MAX_DENIALS + MARK_MAX_DENIALS) return giveUp(input, message, state, [c.error], env);
-  const stub = state.stub || (n >= POINTER_MAX_DENIALS && writeInvalidStub(input, message, [c.error], env).ok);
+  const stub = stubPath(state) ?? (n >= POINTER_MAX_DENIALS ? newStub(input, message, [c.error], env) : null);
   if (!writeState(input, { ...state, stub, pointerDenials: n + 1 }, env)) return giveUp(input, message, { ...state, stub }, [c.error], env);
   if (n >= POINTER_MAX_DENIALS) {
     return deny(`Your pointer still fails (${c.error}), so the task is now recorded as INVALID in the inbox. Resend the full report inline, or the same line prefixed with "INVALID ".`);

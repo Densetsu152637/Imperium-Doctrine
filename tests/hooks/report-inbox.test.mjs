@@ -99,6 +99,24 @@ describe('report inbox suite', () => {
       assert.equal(readJsonl(path.join(env.CLAUDE_PLUGIN_DATA, 'lesson-candidates.jsonl')).length, 0);
     });
 
+    test('a stub written after 4 failures is retired when the leaf fixes its file in place (critic probe)', () => {
+      const a = agent();
+      const good = validResult({ task_id: 'T1' });
+      const file = writeResult(a, validResult({ task_id: 'T1', status: 'done' }));
+      const line = formatPointer(good, file);
+      for (let i = 0; i <= POINTER_MAX_DENIALS; i++) assert.equal(decisionOf(handback(a, line)), 'deny', `try ${i + 1}`);
+      const view = () => rollup({ ...parseArgs(['--session', a.session_id], env).value, peek: true }, env);
+      assert.equal(view().tasks[0].round, 2);
+      assert.ok(view().tasks[0].invalid, 'stub shows as INVALID while the file is bad');
+      writeResult(a, good);
+      assert.equal(handback(a, line).stdout, '');
+      const t = view().tasks;
+      assert.equal(t.length, 1);
+      assert.equal(t[0].round, 1);
+      assert.equal(t[0].invalid, undefined, 'the rollup shows r1 as valid');
+      assert.ok(fs.existsSync(path.join(inbox(a), 'T1.r2.md.superseded')));
+    });
+
     test('a valid file still passes after an INVALID stub took round 1', () => {
       const a = agent();
       handback(a, `INVALID RESULT N3 | ready for review | 1/1 pass | ${path.join(inbox(a), 'N3.r1.md')}`);

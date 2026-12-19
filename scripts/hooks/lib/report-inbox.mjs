@@ -189,6 +189,23 @@ export function writeInvalidStub(input, message, errors, env = process.env) {
   }
 }
 
+/**
+ * Retire an INVALID stub once a valid pointer supersedes it: rename it to `<name>.superseded`, which the rollup
+ * skips. Nothing happens when the valid file is the stub's own path (the leaf overwrote it) or the file no longer
+ * starts as a stub. Result of the new path, or null when nothing was renamed.
+ */
+export function retireStub(stub, validFile) {
+  const fold = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  if (fold(stub) === fold(validFile)) return ok(null);
+  try {
+    if (!fs.readFileSync(stub, 'utf8').startsWith('INVALID hand-back')) return ok(null);
+    fs.renameSync(stub, `${stub}.superseded`);
+    return ok(`${stub}.superseded`);
+  } catch (e) {
+    return e?.code === 'ENOENT' ? ok(null) : err(String(e?.message ?? e));
+  }
+}
+
 /** The instruction a leaf gets when its pointer fails. */
 export function pointerReason(error, dir) {
   return (
