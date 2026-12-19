@@ -1,6 +1,6 @@
 # Language guide: Crystal
 
-Role: shared. Load when: writing or reviewing Crystal code.
+Role: shared. Lane: core. Load when: writing or reviewing Crystal code.
 
 ## Paradigm
 

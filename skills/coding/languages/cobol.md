@@ -1,6 +1,6 @@
 # Language guide: COBOL
 
-Role: shared. Load when: writing or reviewing COBOL code.
+Role: shared. Lane: core. Load when: writing or reviewing COBOL code.
 
 ## Paradigm
 

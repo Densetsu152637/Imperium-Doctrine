@@ -1,6 +1,6 @@
 # Migrations at scale
 
-Role: shared. Load when: executing a codemod or mechanical change across many files or packages.
+Role: shared. Lane: core. Load when: executing a codemod or mechanical change across many files or packages.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). Design questions (compatibility classes, expand/migrate/contract, schema changes) belong to [architecture](${CLAUDE_PLUGIN_ROOT}/skills/architecture/SKILL.md#contracts-and-persistence); write the plan with the [migration plan template](${CLAUDE_PLUGIN_ROOT}/templates/migration-plan.md).
 

@@ -5,7 +5,7 @@ description: "Root only. Pushes, pull requests and merges: starting-on-main auth
 
 # Git publication
 
-Role: root. Load when: starting feature work that ends in a pull request, pushing, opening or merging pull requests, and the root session-end push. Leaves commit and report the SHA instead.
+Role: root. Lane: core. Load when: starting feature work that ends in a pull request, pushing, opening or merging pull requests, and the root session-end push. Leaves commit and report the SHA instead.
 
 Establish starting-branch evidence during local preflight; switching branches later grants no starting-main authority.
 

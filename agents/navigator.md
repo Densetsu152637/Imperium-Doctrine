@@ -5,7 +5,7 @@ skills: [browser-verification]
 ---
 # Subagent Profile: Navigator
 
-Role: leaf. Load when: you run as agent `doctrine:navigator`; root reads this file when it executes the navigator work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:navigator`; root reads this file when it executes the navigator work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:browser-verification`.
 

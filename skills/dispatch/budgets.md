@@ -1,6 +1,6 @@
 # Budgets and scheduling
 
-Role: root. Load when: setting allowances, concurrency, scheduling, stop conditions or checkpoints before dispatch, and when redirecting running work at a checkpoint.
+Role: root. Lane: core. Load when: setting allowances, concurrency, scheduling, stop conditions or checkpoints before dispatch, and when redirecting running work at a checkpoint.
 
 - Before dispatch set any applicable concurrency limit, effort/time allowance, stop condition, retry allowance and checkpoint. Honor user and host limits; a preset adds no token/cost caps. Configure documented host controls (concurrency, turn/tool limits, timeouts, cancellation); do not invent APIs. Without them, allowances are monitored checkpoints; tell each leaf its limits and checkpoint.
 - Concurrency is bounded by the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md): start ready independent leaves up to the free slots, within any user or host limit. Root serializes exclusive resources (a shared service stack, ports, databases, timing or performance measurements, single-use evaluation sets); across sessions, apply [shared hardware tests](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-hardware-tests). Secure shared hardware before dispatching the leaf that needs it, not after: a leaf parked on a lock loses its prompt cache and pays to re-read its context when it resumes.

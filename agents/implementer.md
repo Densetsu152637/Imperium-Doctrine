@@ -4,7 +4,7 @@ description: "Doctrine leaf: implements an agreed change in the assigned checkou
 ---
 # Subagent Profile: Implementer
 
-Role: leaf. Load when: you run as agent `doctrine:implementer`; root reads this file when it executes the implementer work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:implementer`; root reads this file when it executes the implementer work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Apply [coding standards](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md) to code changes and the relevant artifact guide to other deliverables.
 

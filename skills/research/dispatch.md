@@ -1,6 +1,6 @@
 # Research dispatch policy
 
-Role: root. Load when: selecting a research assignment's ceiling, model or effort.
+Role: root. Lane: core. Load when: selecting a research assignment's ceiling, model or effort.
 
 Workers need only the methods core.
 

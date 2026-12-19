@@ -1,6 +1,6 @@
 # Language guide: Ada and SPARK
 
-Role: shared. Load when: writing or reviewing Ada or SPARK code.
+Role: shared. Lane: core. Load when: writing or reviewing Ada or SPARK code.
 
 ## Paradigm
 

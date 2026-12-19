@@ -1,6 +1,6 @@
 # Language guide: Groovy
 
-Role: shared. Load when: writing or reviewing Groovy code, including Gradle Groovy DSL and Jenkins pipelines.
+Role: shared. Lane: core. Load when: writing or reviewing Groovy code, including Gradle Groovy DSL and Jenkins pipelines.
 
 ## Paradigm
 

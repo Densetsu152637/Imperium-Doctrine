@@ -1,6 +1,6 @@
 # Pattern guides
 
-Role: shared. Load when: designing, implementing or reviewing the structure of non-trivial code.
+Role: shared. Lane: core. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
 Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when designing, implementing, or reviewing the structure of non-trivial code. Existing project/framework conventions win; the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) give each language's default paradigm. Pair [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) with the paradigm guide that fits the code; mixed code (for example an object-oriented shell around a data-oriented core) uses each guide for its part.
 

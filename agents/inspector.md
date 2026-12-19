@@ -5,7 +5,7 @@ skills: [media-analysis]
 ---
 # Subagent Profile: Inspector
 
-Role: leaf. Load when: you run as agent `doctrine:inspector`; root reads this file when it executes the inspector work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:inspector`; root reads this file when it executes the inspector work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:media-analysis` for the modality(ies) assigned: vision, audio and/or video.
 

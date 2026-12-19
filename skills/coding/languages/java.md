@@ -1,6 +1,6 @@
 # Language guide: Java
 
-Role: shared. Load when: writing or reviewing Java code.
+Role: shared. Lane: core. Load when: writing or reviewing Java code.
 
 ## Paradigm
 

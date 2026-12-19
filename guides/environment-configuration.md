@@ -1,6 +1,6 @@
 # Environment configuration and secrets
 
-Role: shared. Load when: a link points here; invoke skill `doctrine:environment-configuration` instead.
+Role: shared. Lane: core. Load when: a link points here; invoke skill `doctrine:environment-configuration` instead.
 
 ## Environment wiring
 

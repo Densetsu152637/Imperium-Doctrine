@@ -1,6 +1,6 @@
 # Dependency-graph plan
 
-Role: root. Load when: writing or restructuring a plan document.
+Role: root. Lane: core. Load when: writing or restructuring a plan document.
 
 Owns the dependency-graph plan document skeleton for [root implementation planning](SKILL.md#plan-document). Keep it concise; link related docs instead of copying them.
 

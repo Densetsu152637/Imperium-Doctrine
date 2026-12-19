@@ -5,7 +5,7 @@ description: "Use when writing or changing code: change-size rule, docs alignmen
 
 # Coding standards
 
-Role: shared. Load when: changing code or code-adjacent artifacts.
+Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts.
 
 ## Apply these rules
 

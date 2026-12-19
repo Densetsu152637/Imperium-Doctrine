@@ -1,6 +1,6 @@
 # Language guide: Elm
 
-Role: shared. Load when: writing or reviewing Elm code.
+Role: shared. Lane: core. Load when: writing or reviewing Elm code.
 
 ## Paradigm
 

@@ -1,6 +1,6 @@
 # Compose-first container usage
 
-Role: shared. Load when: a link points here; invoke skill `doctrine:containers` instead.
+Role: shared. Lane: core. Load when: a link points here; invoke skill `doctrine:containers` instead.
 
 ## Discovery and project identity
 

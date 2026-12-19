@@ -1,6 +1,6 @@
 # Language guide: Swift
 
-Role: shared. Load when: writing or reviewing Swift code.
+Role: shared. Lane: core. Load when: writing or reviewing Swift code.
 
 ## Paradigm
 

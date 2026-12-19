@@ -1,6 +1,6 @@
 # Language guide: Rust
 
-Role: shared. Load when: writing or reviewing Rust code.
+Role: shared. Lane: core. Load when: writing or reviewing Rust code.
 
 ## Paradigm
 

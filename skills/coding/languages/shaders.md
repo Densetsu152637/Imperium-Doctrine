@@ -1,6 +1,6 @@
 # Language guide: shader languages (GLSL, HLSL, WGSL, Metal Shading Language)
 
-Role: shared. Load when: writing or reviewing GPU shaders.
+Role: shared. Lane: core. Load when: writing or reviewing GPU shaders.
 
 ## Paradigm
 

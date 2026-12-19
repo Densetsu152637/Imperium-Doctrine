@@ -1,6 +1,6 @@
 # Research paper documentation
 
-Role: shared. Load when: research is undertaken to write or maintain a research paper or manuscript.
+Role: shared. Lane: core. Load when: research is undertaken to write or maintain a research paper or manuscript.
 
 Also load when refactoring a research implementation that has a maintained paper. Ordinary lookups, software comparisons, and papers used only as sources do not trigger these persistent artifacts.
 

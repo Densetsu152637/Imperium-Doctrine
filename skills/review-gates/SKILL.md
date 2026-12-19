@@ -5,7 +5,7 @@ description: "Root only. Review gates before closing non-trivial work or after w
 
 # Root review
 
-Role: root. Load when: before closing non-trivial implementation or refactor work, and after writing or revising a plan for it ([AGENTS.root.md](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) triggers).
+Role: root. Lane: core. Load when: before closing non-trivial implementation or refactor work, and after writing or revising a plan for it ([AGENTS.root.md](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#root-responsibilities) triggers).
 Workers do not load this file; critics get the [critic profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.critic.md) plus their brief.
 The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md); triage and adoption stay here.
 

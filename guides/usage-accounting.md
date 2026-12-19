@@ -1,6 +1,6 @@
 # Usage accounting
 
-Role: root. Load when: a link points here; invoke skill `doctrine:dispatch` instead.
+Role: root. Lane: core. Load when: a link points here; invoke skill `doctrine:dispatch` instead.
 
 Moved to skill `doctrine:dispatch` ([usage accounting](../skills/dispatch/usage.md)).
 

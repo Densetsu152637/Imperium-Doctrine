@@ -1,6 +1,6 @@
 # Root delegation
 
-Role: root. Load when: at task intake.
+Role: root. Lane: core. Load when: at task intake.
 
 ## Delegation default
 

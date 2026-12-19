@@ -1,6 +1,6 @@
 # Language guide: Visual Basic .NET
 
-Role: shared. Load when: writing or reviewing Visual Basic .NET code.
+Role: shared. Lane: core. Load when: writing or reviewing Visual Basic .NET code.
 
 ## Paradigm
 

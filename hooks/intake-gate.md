@@ -1,6 +1,6 @@
 # Intake gate
 
-Role: shared. Details for the hooks `prompt-reminder.mjs`, `intake-gate.mjs` and the `intake` rule of `git-guard.mjs` listed in [the hooks README](README.md).
+Role: shared. Lane: claude. Details for the hooks `prompt-reminder.mjs`, `intake-gate.mjs` and the `intake` rule of `git-guard.mjs` listed in [the hooks README](README.md).
 
 Incident 2026-12-09: a root session made a 15-file change in another repository with no intake, because nothing enforced it or restated it per prompt. Three pieces close that, all root only (a non-empty `agent_id` is never gated):
 

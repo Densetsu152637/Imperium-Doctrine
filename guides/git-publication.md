@@ -1,6 +1,6 @@
 # Git publication
 
-Role: shared. Load when: a link points here; invoke skill `doctrine:git-publication` instead.
+Role: shared. Lane: core. Load when: a link points here; invoke skill `doctrine:git-publication` instead.
 
 ## Starting-on-main authorization
 

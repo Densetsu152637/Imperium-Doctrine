@@ -1,6 +1,6 @@
 # Language guide: Bash and POSIX shell
 
-Role: shared. Load when: writing or reviewing Bash, POSIX `sh`, or zsh scripts.
+Role: shared. Lane: core. Load when: writing or reviewing Bash, POSIX `sh`, or zsh scripts.
 
 ## Paradigm
 

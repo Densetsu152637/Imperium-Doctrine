@@ -1,6 +1,6 @@
 # Language guide: HTML
 
-Role: shared. Load when: writing or reviewing HTML or HTML templates.
+Role: shared. Lane: core. Load when: writing or reviewing HTML or HTML templates.
 
 ## Paradigm
 

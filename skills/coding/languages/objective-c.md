@@ -1,6 +1,6 @@
 # Language guide: Objective-C
 
-Role: shared. Load when: writing or reviewing Objective-C or Objective-C++ code.
+Role: shared. Lane: core. Load when: writing or reviewing Objective-C or Objective-C++ code.
 
 ## Paradigm
 

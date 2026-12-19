@@ -1,6 +1,6 @@
 # Usage accounting
 
-Role: root. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, at the close of a substantial task (cost review), or when a usage reading shows a binding weekly window at 95% or more (end-of-week cleanup).
+Role: root. Lane: core. Load when: metrics, aggregation or numeric budgets are requested, for the timing and token report on substantial tasks, at the close of a substantial task (cost review), or when a usage reading shows a binding weekly window at 95% or more (end-of-week cleanup).
 
 - Use actual exposed telemetry; state scope (prompt, goal, session or leaf), source and checkpoint. Never label goal usage as session usage.
 - Include tool/wait time without summing concurrent durations. Aggregate each leaf's record once; do not add cumulative snapshots or recount cached/reasoning tokens.

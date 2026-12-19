@@ -1,6 +1,6 @@
 # Language guide: assembly (x86-64 and ARM64)
 
-Role: shared. Load when: writing or reviewing assembly code or inline assembly.
+Role: shared. Lane: core. Load when: writing or reviewing assembly code or inline assembly.
 
 ## Paradigm
 

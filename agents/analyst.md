@@ -5,7 +5,7 @@ skills: [data-analysis]
 ---
 # Subagent Profile: Analyst
 
-Role: leaf. Load when: you run as agent `doctrine:analyst`; root reads this file when it executes the analyst work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:analyst`; root reads this file when it executes the analyst work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:data-analysis`.
 

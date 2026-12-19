@@ -4,7 +4,7 @@ description: "Doctrine leaf: runs assigned acceptance checks without repairing; 
 ---
 # Subagent Profile: Validator
 
-Role: leaf. Load when: you run as agent `doctrine:validator`; root reads this file when it executes the validator work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:validator`; root reads this file when it executes the validator work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) and [validation guide](${CLAUDE_PLUGIN_ROOT}/guides/validation.md). Select and load criterion-specific owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index), including media inspection and interactive verification when required, and list newly applicable owners in the loading checkpoint.
 

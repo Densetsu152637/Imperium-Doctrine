@@ -1,6 +1,6 @@
 # Root review
 
-Role: root. Load when: a link points here; invoke skill `doctrine:review-gates` instead.
+Role: root. Lane: core. Load when: a link points here; invoke skill `doctrine:review-gates` instead.
 
 ## Gates
 

@@ -116,3 +116,16 @@ describe('skill-guard', () => {
     }
   });
 });
+
+describe('skill-guard roleOf with a Lane tag', () => {
+  const skill = (line) => `---\nname: x\ndescription: d\n---\n# X\n\n${line}\n`;
+  for (const lane of ['core', 'claude', 'imperium']) {
+    test(`Lane: ${lane} keeps the role word`, () => {
+      assert.equal(roleOf(skill(`Role: root. Lane: ${lane}. Load when: x.`)), 'root');
+      assert.equal(roleOf(skill(`Role: shared. Lane: ${lane}. Load when: x.`)), 'shared');
+    });
+  }
+  test('an untagged line still parses', () => {
+    assert.equal(roleOf(skill('Role: root. Load when: x.')), 'root');
+  });
+});

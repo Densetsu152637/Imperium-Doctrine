@@ -1,6 +1,6 @@
 # Model and effort
 
-Role: root. Load when: choosing a leaf's model or effort, passing each leaf the preset and ceiling, or when a ceiling drops.
+Role: root. Lane: core. Load when: choosing a leaf's model or effort, passing each leaf the preset and ceiling, or when a ceiling drops.
 
 ## Capability ceilings
 

@@ -1,6 +1,6 @@
 # Git guard limits
 
-Role: shared. Details for the fail-closed behaviour of `git-guard.mjs` listed in [the hooks README](README.md).
+Role: shared. Lane: claude. Details for the fail-closed behaviour of `git-guard.mjs` listed in [the hooks README](README.md).
 
 The git guard analyses command text by unwrapping shells and wrappers. It cannot analyse every command, and a command it did not analyse must not pass as if it had been checked, so for a Bash or PowerShell command it received it fails closed. Both denials carry the prefix `DOCTRINE-DENY:` and apply to everyone, root and subagents.
 

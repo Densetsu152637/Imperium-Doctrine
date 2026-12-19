@@ -1,6 +1,6 @@
 # Subagent stalls and recovery
 
-Role: shared. Load when: a dispatched agent's inputs, authority or progress are insufficient (missing inputs, limits, repeated failure), and when root handles a stalled or failed leaf (replacement, ownership transfer).
+Role: shared. Lane: core. Load when: a dispatched agent's inputs, authority or progress are insufficient (missing inputs, limits, repeated failure), and when root handles a stalled or failed leaf (replacement, ownership transfer).
 
 ## Stalls and recovery
 

@@ -5,7 +5,7 @@ description: "Root only. Checkpoints and recovery after compaction, persistent m
 
 # Root context recovery
 
-Role: root. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, on recovery before substantive execution, dispatch or publication, and when a recalled persistent memory is about to drive a decision or the memory index needs pruning.
+Role: root. Lane: core. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, on recovery before substantive execution, dispatch or publication, and when a recalled persistent memory is about to drive a decision or the memory index needs pruning.
 
 ## Context recovery
 

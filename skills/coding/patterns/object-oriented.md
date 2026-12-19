@@ -1,6 +1,6 @@
 # Pattern guide: object-oriented design
 
-Role: shared. Load when: designing, implementing or reviewing the structure of non-trivial code.
+Role: shared. Lane: core. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
 Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) defaults. Apply [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) alongside. Do not change working code's paradigm merely to follow it.
 

@@ -1,6 +1,6 @@
 # Subagent stalls and recovery
 
-Role: shared. Load when: a link points here; read [stalls and recovery](../skills/recovery/stalls.md) instead.
+Role: shared. Lane: core. Load when: a link points here; read [stalls and recovery](../skills/recovery/stalls.md) instead.
 
 ## Stalls and recovery
 

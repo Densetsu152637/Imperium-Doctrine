@@ -1,6 +1,6 @@
 # Maintainability guide
 
-Role: shared. Load when: creating files or modules, adding substantial code, or reviewing code for size, splitting and change hygiene.
+Role: shared. Lane: core. Load when: creating files or modules, adding substantial code, or reviewing code for size, splitting and change hygiene.
 
 Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide sets checkable limits, splitting and change-hygiene rules and the review classification; the [design and readability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md) holds the decoupling, dispatch, readability and documentation rules, and [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) holds the design rules both build on. Project configuration (lint thresholds, layout conventions) wins over these numbers; a surrounding file's size or style is not a project convention.
 

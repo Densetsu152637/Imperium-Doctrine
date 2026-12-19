@@ -1,6 +1,6 @@
 # Language guide: YAML, JSON and TOML
 
-Role: shared. Load when: writing or reviewing YAML, JSON or TOML configuration or data files.
+Role: shared. Lane: core. Load when: writing or reviewing YAML, JSON or TOML configuration or data files.
 
 ## Paradigm
 

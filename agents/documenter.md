@@ -4,7 +4,7 @@ description: "Doctrine leaf: writes or updates project docs from the final imple
 ---
 # Subagent Profile: Documenter
 
-Role: leaf. Load when: you run as agent `doctrine:documenter`; root reads this file when it executes the documenter work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:documenter`; root reads this file when it executes the documenter work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Apply [documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment) and the relevant artifact guide.
 

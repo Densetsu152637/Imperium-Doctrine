@@ -1,6 +1,6 @@
 # Language guide: Common Lisp, Scheme and Racket
 
-Role: shared. Load when: writing or reviewing Common Lisp, Scheme (R7RS, Chez, Guile, Chicken) or Racket code.
+Role: shared. Lane: core. Load when: writing or reviewing Common Lisp, Scheme (R7RS, Chez, Guile, Chicken) or Racket code.
 
 ## Paradigm
 

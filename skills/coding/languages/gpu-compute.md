@@ -1,6 +1,6 @@
 # Language guide: CUDA, HIP and OpenCL
 
-Role: shared. Load when: writing or reviewing GPU compute kernels or their host code (CUDA, HIP or OpenCL).
+Role: shared. Lane: core. Load when: writing or reviewing GPU compute kernels or their host code (CUDA, HIP or OpenCL).
 
 ## Paradigm
 

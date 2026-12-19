@@ -5,7 +5,7 @@ description: "Use when investigating incorrect behavior, regressions, exceptions
 
 # Agent Instructions: Debugging and Incident Investigation Workflow
 
-Role: shared. Load when: the task concerns incorrect behavior, regressions or incidents.
+Role: shared. Lane: core. Load when: the task concerns incorrect behavior, regressions or incidents.
 
 ## Scope and inputs
 

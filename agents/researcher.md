@@ -5,7 +5,7 @@ skills: [research]
 ---
 # Subagent Profile: Researcher
 
-Role: leaf. Load when: you run as agent `doctrine:researcher`; root reads this file when it executes the researcher work directly.
+Role: leaf. Lane: core. Load when: you run as agent `doctrine:researcher`; root reads this file when it executes the researcher work directly.
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load skill `doctrine:research` (core only; research dispatch is root-only).
 

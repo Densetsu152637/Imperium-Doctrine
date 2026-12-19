@@ -1,6 +1,6 @@
 # Context flush and output trim
 
-Role: shared. Details for the hooks `pre-compact.mjs` and `output-trim.mjs` listed in [the hooks README](README.md).
+Role: shared. Lane: claude. Details for the hooks `pre-compact.mjs` and `output-trim.mjs` listed in [the hooks README](README.md).
 
 ## Context flush
 

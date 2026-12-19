@@ -1,6 +1,6 @@
 # Release
 
-Role: shared. Load when: versioning, tagging or publishing a package or artifact.
+Role: shared. Lane: core. Load when: versioning, tagging or publishing a package or artifact.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). A leaf prepares the release and reports. Root runs a tag push or publish only after the user authorizes it (gate 5); the [git guard](${CLAUDE_PLUGIN_ROOT}/hooks/README.md#rules) denies subagents the commands listed under its `publish` rule and does not prompt root, so root checks the authorization itself for every publish command.
 

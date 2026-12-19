@@ -1,6 +1,6 @@
 # Performance work
 
-Role: shared. Load when: improving speed, memory or throughput, or claiming a performance gain.
+Role: shared. Lane: core. Load when: improving speed, memory or throughput, or claiming a performance gain.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules).
 

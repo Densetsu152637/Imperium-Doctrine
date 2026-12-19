@@ -1,6 +1,6 @@
 # Coding conventions
 
-Role: shared. Load when: selecting language, design or async defaults under the coding-standards loading rule.
+Role: shared. Lane: core. Load when: selecting language, design or async defaults under the coding-standards loading rule.
 
 Use the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) to select relevant sections. Existing project/framework conventions take precedence; this reference supplies defaults where they are missing.
 

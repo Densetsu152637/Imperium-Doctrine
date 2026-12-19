@@ -1,6 +1,6 @@
 # Language guide: Fortran
 
-Role: shared. Load when: writing or reviewing Fortran code.
+Role: shared. Lane: core. Load when: writing or reviewing Fortran code.
 
 ## Paradigm
 

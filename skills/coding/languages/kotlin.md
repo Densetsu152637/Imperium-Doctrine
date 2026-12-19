@@ -1,6 +1,6 @@
 # Language guide: Kotlin
 
-Role: shared. Load when: writing or reviewing Kotlin code (JVM, Android or Multiplatform).
+Role: shared. Lane: core. Load when: writing or reviewing Kotlin code (JVM, Android or Multiplatform).
 
 ## Paradigm
 

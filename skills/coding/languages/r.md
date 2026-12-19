@@ -1,6 +1,6 @@
 # Language guide: R
 
-Role: shared. Load when: writing or reviewing R code.
+Role: shared. Lane: core. Load when: writing or reviewing R code.
 
 ## Paradigm
 

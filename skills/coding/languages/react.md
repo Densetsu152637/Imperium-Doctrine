@@ -1,6 +1,6 @@
 # Language guide: React (JSX and TSX)
 
-Role: shared. Load when: writing or reviewing React components, hooks or other React code (`.jsx`, `.tsx`, or React in `.js` and `.ts`).
+Role: shared. Lane: core. Load when: writing or reviewing React components, hooks or other React code (`.jsx`, `.tsx`, or React in `.js` and `.ts`).
 
 Load with: [typescript-javascript.md](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md), which applies in full; this guide adds the React rules. Rules marked React 19 apply on React 19 and later.
 

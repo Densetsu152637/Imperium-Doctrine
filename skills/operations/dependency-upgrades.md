@@ -1,6 +1,6 @@
 # Dependency upgrades
 
-Role: shared. Load when: upgrading libraries, toolchains, base images or lockfiles.
+Role: shared. Lane: core. Load when: upgrading libraries, toolchains, base images or lockfiles.
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules).
 

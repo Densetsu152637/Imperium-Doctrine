@@ -1,6 +1,6 @@
 # Language guide: Julia
 
-Role: shared. Load when: writing or reviewing Julia code.
+Role: shared. Lane: core. Load when: writing or reviewing Julia code.
 
 ## Paradigm
 

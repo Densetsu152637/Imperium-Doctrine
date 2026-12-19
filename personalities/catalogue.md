@@ -1,6 +1,6 @@
 # Personality catalogue
 
-Role: root. Load when: the selection is missing or invalid, or the user asks to list or change personalities.
+Role: root. Lane: core. Load when: the selection is missing or invalid, or the user asks to list or change personalities.
 
 | Personality | Archetype | Source |
 | ----------- | --------- | ------ |

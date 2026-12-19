@@ -1,6 +1,6 @@
 # Language guide: WebAssembly
 
-Role: shared. Load when: writing or reviewing WebAssembly modules, their source-language build settings, or the host bindings around them.
+Role: shared. Lane: core. Load when: writing or reviewing WebAssembly modules, their source-language build settings, or the host bindings around them.
 
 ## Paradigm
 

@@ -1,6 +1,6 @@
 # Language guide: CSS and SCSS
 
-Role: shared. Load when: writing or reviewing CSS, SCSS or Sass, or CSS-in-JS styles.
+Role: shared. Lane: core. Load when: writing or reviewing CSS, SCSS or Sass, or CSS-in-JS styles.
 
 ## Paradigm
 

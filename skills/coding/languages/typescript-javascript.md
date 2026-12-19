@@ -1,6 +1,6 @@
 # Language guide: TypeScript and JavaScript
 
-Role: shared. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it.
+Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it.
 
 ## Paradigm
 

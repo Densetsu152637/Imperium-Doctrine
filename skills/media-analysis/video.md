@@ -1,6 +1,6 @@
 # Agent Instructions: Video Digestion Workflow
 
-Role: shared. Load when: the task digests moving-image or video content.
+Role: shared. Lane: core. Load when: the task digests moving-image or video content.
 
 ## Scope and modality dispatch
 

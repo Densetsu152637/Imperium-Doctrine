@@ -5,7 +5,7 @@ description: "Use when editing files or running Git mutations: preflight, branch
 
 # Git usage
 
-Role: shared. Load when: editing files or running Git mutations; read-only work needs none.
+Role: shared. Lane: core. Load when: editing files or running Git mutations; read-only work needs none.
 
 ## Scope and preflight
 
