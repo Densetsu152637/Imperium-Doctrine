@@ -86,5 +86,6 @@ Root's context is the session's coordination memory; spend it on decisions, not 
 
 ### Hand-back intake
 
-- A leaf's report is its prose (at most 150 words) and its `doctrine-result/1` block ([result schema](${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.md#compact-schema)). Read the block's verdicts and evidence locators first; open the optional `details` file only when a verdict, gap or acceptance check needs what it holds.
+- A leaf hands back one [pointer line](${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.md#pointer-hand-back): task ID, status, pass count, result file, and an `open:` excerpt when a verdict is false or null or the leaf is blocked. The pointer is the report. Open the result file only when a decision needs it: a false or null verdict, `blocked`, gaps or processes that bear on acceptance, or a task on the critical path to a merge. In the file, read the block's verdicts and evidence locators first; open its `details` file only when a verdict, gap or acceptance check needs it.
+- For the state of all leaves, run the inbox rollup (host adapter, Report inbox) instead of rereading hand-backs; checkpoints and the context ledger name the inbox rather than copy results.
 - Acceptance still checks the artifact itself (step 4 of [dispatch and acceptance](#dispatch-and-acceptance)); a short report never replaces that check.

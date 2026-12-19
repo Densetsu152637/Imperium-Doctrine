@@ -13,7 +13,7 @@ The ledger holds, in this order:
 
 1. **Standing user instructions and constraints**, verbatim. First, so that truncation never cuts them.
 2. **Live tasks.** For each: id, goal, state, locators (branches, SHAs, PR URLs, agent ids, file paths), open decisions and findings. Keep what a fresh reader needs to continue without the earlier messages.
-3. **Finished tasks.** One line each: id, outcome, locator. No logs, diffs or reports. Last, so that truncation drops them first.
+3. **Finished tasks.** One line each: id, outcome, locator. No logs, diffs or reports; leaf results stay in the report inbox `${CLAUDE_PLUGIN_DATA}/inbox/${CLAUDE_SESSION_ID}/`, so name it once instead of copying them. Last, so that truncation drops them first.
 
 Honour the user's notes: a task they name to drop goes in finished (or out if they say so); one they name to keep stays live. Keep the whole ledger under about 1,500 characters; the compaction hook includes it in the summary instructions up to about 2,000.
 

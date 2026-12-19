@@ -8,6 +8,10 @@ import {
 } from './helpers.mjs';
 import { PROSE_CAP_CHARS } from '../../scripts/hooks/lib/result-block.mjs';
 
+const POINTER_ASK = /Hand back the one-line pointer, not the full report/;
+/** The exact pointer line a pointer request tells the leaf to resend. */
+const suggestedPointer = (r) => /exactly this message: (.+)$/.exec(reasonOf(r))[1];
+
 describe('result-gate suite', () => {
   let tmp;
   let env;
@@ -35,10 +39,12 @@ describe('result-gate suite', () => {
   const missPath = () => path.join(env.CLAUDE_PLUGIN_DATA, 'gate-misses.jsonl');
 
   describe('result-gate: SubagentHandback (primary)', () => {
-    test('valid block passes silently', () => {
+    test('a valid inline report is not a gate failure: it is saved and the pointer line is requested', () => {
       const r = handback(agent(), reportWith(validResult()));
       assert.equal(r.status, 0);
-      assert.equal(r.stdout, '');
+      assert.equal(decisionOf(r), 'deny');
+      assert.match(reasonOf(r), POINTER_ASK);
+      assert.doesNotMatch(reasonOf(r), /Problems:/);
     });
 
     test('missing block is denied once with the error list, then allowed on the second attempt', () => {
@@ -83,7 +89,7 @@ describe('result-gate suite', () => {
 
     test('the last block with the schema id wins; other json blocks are ignored', () => {
       const msg = '```json\n{"unrelated": true}\n```\n' + reportWith(validResult()) + '\n```json\n{"another": 1}\n```\n';
-      assert.equal(handback(agent(), msg).stdout, '');
+      assert.match(reasonOf(handback(agent(), msg)), POINTER_ASK);
     });
 
     test('each agent has its own deny budget', () => {
@@ -209,7 +215,8 @@ describe('result-gate suite', () => {
 
     test('fallback only applies when no handback was recorded', () => {
       const a = agent();
-      assert.equal(handback(a, reportWith(validResult())).stdout, '');
+      const asked = handback(a, reportWith(validResult()));
+      assert.equal(handback(a, suggestedPointer(asked)).stdout, '');
       assert.equal(stop(a, 'plain closing remark').stdout, '');
     });
 
@@ -253,7 +260,7 @@ describe('result-gate suite', () => {
 
     test('prose at the cap passes; the block and its fences do not count', () => {
       const big = validResult({ gaps: ['g'.repeat(5000)] });
-      assert.equal(handback(agent(), reportWith(big, atCap)).stdout, '');
+      assert.match(reasonOf(handback(agent(), reportWith(big, atCap))), POINTER_ASK);
     });
 
     test('prose over the cap is denied once with its length, then allowed and logged', () => {

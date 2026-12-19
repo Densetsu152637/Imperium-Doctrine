@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "7264dfe",
+  "source": "3157702",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -365,6 +365,38 @@
     {
       "file": "hooks/intake-gate.md",
       "text": "Three pieces close that, all root only (a non-empty agent_id is never gated):"
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "Claude Code injects only a subagent's final hand-back message into root's context (the SubagentHandback message, or the last assistant message when the leaf ends without one)."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "Doctrine dispatches leaves only as doctrine: agents (host adapter, Generic agent types), so this reaches every leaf without root copying a path into each brief; a path in the brief template would need root to know its own session id, which the host does not give it in plain context."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "The line must be a single line of at most 400 characters matching RESULT <task_id> | <status> | <passed>/<total> pass | <file>[ | open: <excerpt>], the excerpt at most 120 characters."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "The file must be an absolute path inside this session's inbox, named <safeSegment(task_id)>.r<N>.md, at most 64 KiB, and hold a valid doctrine-result/1 block as its last fenced json block after at most 6,000 characters of prose."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "Task ID, status and pass counts must match the block, and open: must be present exactly when a verdict is false or null or the status is blocked."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "Fail closed: a bad pointer (missing, unreadable or invalid file included) is denied with the problem, the inbox path and the line format, up to POINTER_MAX_DENIALS (3) times per agent; only then is it allowed, and logged to gate-misses.jsonl with via: \"pointer\", so a leaf is never stuck unable to return."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json] prints one line per task (its newest round): * <task> r<N> | <status> | <passed>/<total> pass[, k false][, k null] | next: <owner>: <action> | <file>, then indented open: lines for each false or null verdict, a blocked status or an invalid file. * marks files changed since the last look, kept in <inbox>/.last-look and moved on each run unless --peek; --since shows only those, --open only tasks with open items."
+    },
+    {
+      "file": "hooks/report-inbox.md",
+      "text": "Inbox files live in plugin data, are never committed and are not cleaned automatically yet; delete old session folders by hand."
     },
     {
       "file": "learning/README.md",
@@ -1880,7 +1912,11 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "Read the block's verdicts and evidence locators first; open the optional details file only when a verdict, gap or acceptance check needs what it holds."
+      "text": "Open the result file only when a decision needs it: a false or null verdict, blocked, gaps or processes that bear on acceptance, or a task on the critical path to a merge."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "In the file, read the block's verdicts and evidence locators first; open its details file only when a verdict, gap or acceptance check needs it."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -2920,15 +2956,15 @@
     },
     {
       "file": "templates/subagent-result.md",
-      "text": "A result is the fenced json block, last in the report, after at most 150 words of prose (link deliverables, do not copy them)."
+      "text": "A result is the fenced json block, last in the report, after the prose (link deliverables, do not copy them; caps in pointer hand-back)."
     },
     {
       "file": "templates/subagent-result.md",
-      "text": "The block must match subagent-result.schema.json (id doctrine-result/1); a plugin hook validates it and re-prompts once when it is missing or invalid, or when the prose (all text outside the block) exceeds 1,200 characters."
+      "text": "The block must match subagent-result.schema.json (id doctrine-result/1); a host hook validates it."
     },
     {
       "file": "templates/subagent-result.md",
-      "text": "Longer evidence goes in a file named by details, which root opens only on need."
+      "text": "Logs go in a details file, which root opens only on need."
     },
     {
       "file": "templates/subagent-result.md",
@@ -2941,6 +2977,14 @@
     {
       "file": "templates/subagent-result.md",
       "text": "details (optional): absolute path of a file holding longer evidence, logs or expanded fields, outside the deliverables; root reads it only when a verdict, gap or acceptance check needs it."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "Root's context receives only the final hand-back message, so the report lives in a file and the message points at it."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "Task ID, status and counts must match the file."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -2988,7 +3032,11 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Return once with status ready for review (or blocked; only root records accepted), inline or in the assigned record."
+      "text": "Return once with status ready for review (or blocked; only root records accepted)."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "Hand back only its one-line pointer: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, plus | open: <first false or null goal> only for a false or null verdict or blocked."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
