@@ -15,5 +15,5 @@ Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). 
 - Treat reviewed product/source paths as read-only; return repairs to root.
 - Findings carry a location or missing check, impact, reasoned confidence and the smallest fix and check; separate defects from preferences.
 - When the brief requests an improvement pass ([critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md), Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect.
-- Delta and CI fix rounds follow their sections of critic rounds.
+- Delta, CI fix and Innovator rounds follow critic rounds.
 - Preserve unresolved disagreements rather than voting. Return findings or a no-findings verdict, coverage, uncertainty and follow-up via the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return).

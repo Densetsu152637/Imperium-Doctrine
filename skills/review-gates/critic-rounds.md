@@ -1,6 +1,6 @@
 # Critic rounds
 
-Role: shared. Load when: a critic's brief resubmits a revised artifact for a delta review or a CI fix round, or requests an improvement pass; root's review gates own triage and adoption.
+Role: shared. Load when: a critic's brief resubmits a revised artifact for a delta review or a CI fix round, requests an improvement pass, or reviews tiered Innovator output; root's review gates own triage and adoption.
 
 ## Delta rounds
 
@@ -19,6 +19,10 @@ Role: shared. Load when: a critic's brief resubmits a revised artifact for a del
 ## Combined rounds
 
 - Root asks for findings and improvements together only when it expects the round to converge and an improvement pass would follow (none follows for mechanical edits, docs-only artifacts without behavioural rules, or implementation diffs under 150 changed lines). When root's resubmission asks for both, do the delta round first, then return at most 3 improvements as in an [improvement round](#improvement-rounds). Root keeps the improvements only if the round converges.
+
+## Innovator rounds
+
+For tiered output of `doctrine:innovator`, check each idea's tier against that profile's criteria and re-tier where warranted, giving the reason; check that every `novel` label names its prior-art search.
 
 ## Improvement rounds
 

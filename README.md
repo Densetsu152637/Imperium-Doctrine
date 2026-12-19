@@ -6,7 +6,7 @@ A Claude Code workflow and plugin for coding agents. It defines how a root agent
 
 Point your host at this repository from a personal, user-level instruction file so the workflow applies in every project. Use absolute paths. Keep the personal file minimal and leave policy in this repository.
 
-In the examples below, `<path-to-repo>` is wherever you cloned this repository (for example `D:/Git Repositories/Imperium-Doctrine`).
+The examples use `D:/Git Repositories/Imperium-Doctrine`; substitute the path of your clone.
 
 ### Claude Code (CLI and desktop app)
 
@@ -26,7 +26,7 @@ Install the `doctrine` plugin, which ships the enforcement hooks (git guards, le
 /plugin install doctrine --marketplace Densetsu152637/Imperium-Doctrine
 ```
 
-Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine`, then `claude plugin install doctrine@imperium-doctrine`. Run `claude plugin update doctrine` after pulling new versions so the installed copy matches your checkout.
+Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine`, then `claude plugin install doctrine@imperium-doctrine`. Run `claude plugin update doctrine` after pulling so the installed copy matches your checkout.
 
 ### Link-reference alternative
 
@@ -40,7 +40,7 @@ Read [AGENT-INSTRUCTIONS](D:/Git Repositories/Imperium-Doctrine/AGENTS.md) and a
 Resolve companion links relative to the instruction file that contains them.
 ```
 
-Links are followed lazily rather than imported, so the agent opens `AGENTS.md` and then each companion only when needed. The "Resolve companion links" line matters: without it the agent may resolve the relative links in `AGENTS.md` against your personal file's directory and fail to find them.
+Links load lazily: the agent opens `AGENTS.md`, then each companion only when needed. The "Resolve companion links" line stops the agent resolving the relative links in `AGENTS.md` against your personal file's directory.
 
 ### Local paths
 
@@ -65,6 +65,10 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`scripts/`](scripts/README.md): the docs checker, the session usage report and the hook scripts.
 
 ## Changelog
+
+### 0.6.0
+
+- Innovator agent `doctrine:innovator`: invents approaches beyond the obvious options, tiers every idea Strong, Medium or Weak, and hands them to a critic.
 
 ### 0.5.5
 
