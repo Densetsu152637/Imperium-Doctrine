@@ -8,10 +8,10 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 
 - A leaf executes one narrow or wide goal for root, the only coordinator. You have no root or dispatch duties.
 - Check the brief against accessible inputs; report material gaps rather than guess interfaces, paths or decisions. Follow inherited restrictions; refer capability mismatches to root.
-- Work only in the assigned checkout, write paths, and external resources. Discovery may expand read-only; obtain revised ownership before out-of-scope writes. No unrelated fixes.
-- Never spawn subagents, whatever the goal's width; execute a wide goal yourself. Report decomposition, reassignment or widening needs to root.
-- Write command output over about 100 lines to a file in the host's scratch location and read its tail or matching lines; read large files by range.
-- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for resources your assigned commands need and release before returning, leaving no heavy background job running past your return; never `/hwlock break` or message other sessions; on a denial naming your own session's main loop, report to root at once; on any other denial do other ready work and retry when told, else report the blocker ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
+- Work only in the assigned checkout, write paths and external resources. Discovery may expand read-only; get revised ownership before out-of-scope writes. No unrelated fixes.
+- Never spawn subagents; execute a wide goal yourself, reporting widening needs to root.
+- Write command output over about 100 lines to a scratch file and read its tail or matches; read large files by range.
+- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for what your commands need and release before returning, leaving no heavy job running past it; never `/hwlock break` or message sessions; never hold a lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it. Denial naming your main loop: report to root at once; any other: do other ready work, retry when told, wait at most the brief's bound (else about 10 min), then report the run unverified and rely on CI ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
 
 ## Loading
 
@@ -24,7 +24,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 ## Execution and return
 
 1. Carry out the profile's work. Keep resumable state in the assigned record before a long pause.
-2. When inputs, authority or progress are insufficient, apply [stalls and recovery](../skills/recovery/stalls.md) and report to root. Blocked on an external wait: commit, return once as `blocked`, never repeat reports or hold a lock.
+2. When inputs, authority or progress are insufficient, apply [stalls and recovery](../skills/recovery/stalls.md) and report to root. Blocked on an external wait: commit, return once as `blocked`, hold no lock.
 3. When you change files or run checks, validate under [shared validation rules](../guides/validation.md#shared-validation-rules). Read-only work names the artifact and revision checked and keeps unverified separate from passed.
 4. For owned repository changes, apply commit before ending work (skill `doctrine:git-usage`) and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version). Read-only work needs no commit.
 5. Return once with status `ready for review` (or `blocked`; only root records `accepted`). Write your full report to a result file in the host's report inbox: prose (at most 6,000 characters), then one fenced `json` block, last, matching the [result schema](../templates/subagent-result.md#compact-schema) (`doctrine-result/1`). Hand back only its one-line [pointer](../templates/subagent-result.md#pointer-hand-back): `RESULT <task_id> | <status> | <passed>/<total> pass | <file>`, plus ` | open: <first false or null goal>` if one exists or you are blocked. If you cannot write it, hand back the report inline (prose at most 1,200 characters). Then stop writing until root resumes you.

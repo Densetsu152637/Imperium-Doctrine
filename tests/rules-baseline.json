@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "110a7e0",
+  "source": "302731d",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -293,6 +293,10 @@
     {
       "file": "guides/host-adapters.md",
       "text": "Before dispatching a leaf whose work needs locked hardware (builds, test suites, GPU runs), root takes the lock itself with acquire and shareWithSubagents: true, or queues for it and dispatches when it is reserved, so the leaf never sits waiting on the lock with a warm context going cold."
+    },
+    {
+      "file": "guides/host-adapters.md",
+      "text": "A subagent never holds one lease while waiting on another; a refusal naming its own agent means it holds the lease, so it releases or runs inside it and never waits (the mod should refuse, not queue, a request blocked only by its own holder: upstream)."
     },
     {
       "file": "guides/host-adapters.md",
@@ -625,6 +629,22 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Leaves never message other sessions and never use /hwlock break."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Never hold one lease while waiting on another: release what you hold, then acquire every resource the run needs in one call."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "A denial or queue naming your own agent means you hold the lease: release it or run inside it, never wait on it."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "On a denial from another holder, do other ready work, then wait with a bounded timeout (the brief's, else about 10 minutes); if still queued, report the build or test as unverified, state that CI is the check of record, and never abandon it silently or report it passed."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Context: the owner's standing rule is that builds and tests skip the lock, but the mod may still lock them and a leaf never bypasses it; the leaf behaviour is a bounded wait, then the run reported unverified, then CI."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -3008,27 +3028,23 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Work only in the assigned checkout, write paths, and external resources."
+      "text": "Work only in the assigned checkout, write paths and external resources."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Discovery may expand read-only; obtain revised ownership before out-of-scope writes."
+      "text": "Discovery may expand read-only; get revised ownership before out-of-scope writes."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Never spawn subagents, whatever the goal's width; execute a wide goal yourself."
+      "text": "Never spawn subagents; execute a wide goal yourself, reporting widening needs to root."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Heavy hardware runs: your commands are locked per agent automatically; call hardware_lock only for resources your assigned commands need and release before returning, leaving no heavy background job running past your return; never /hwlock break or message other sessions; on a denial naming your own session's main loop, report to root at once; on any other denial do other ready work and retry when told, else report the blocker (shared hardware tests)."
+      "text": "Heavy hardware runs: your commands are locked per agent automatically; call hardware_lock only for what your commands need and release before returning, leaving no heavy job running past it; never /hwlock break or message sessions; never hold a lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
       "text": "When root reuses you, read only new or changed sections."
-    },
-    {
-      "file": "workflows/AGENTS.leaf.md",
-      "text": "Blocked on an external wait: commit, return once as blocked, never repeat reports or hold a lock."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
