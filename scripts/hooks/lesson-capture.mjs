@@ -5,11 +5,12 @@
 // fails open.
 import { isMain, isSubagent, runHook, str } from './lib/hook-io.mjs';
 import { captureLessons, extractResult, loadSchema, schemaId } from './lib/result-block.mjs';
-import { checkPointer, looksLikePointer } from './lib/report-inbox.mjs';
+import { checkPointer, isMarkedInvalid, looksLikePointer } from './lib/report-inbox.mjs';
 
 /** The result value behind a hand-back message (inline block or pointer file), or null. */
 function resultOf(input, message, env) {
   if (looksLikePointer(message)) {
+    if (isMarkedInvalid(message)) return null;
     const c = checkPointer(input, message, env);
     return c.ok ? c.value.result : null;
   }

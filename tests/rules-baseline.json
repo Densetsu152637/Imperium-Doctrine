@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "3157702",
+  "source": "d31ff7d",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -380,15 +380,15 @@
     },
     {
       "file": "hooks/report-inbox.md",
-      "text": "The file must be an absolute path inside this session's inbox, named <safeSegment(task_id)>.r<N>.md, at most 64 KiB, and hold a valid doctrine-result/1 block as its last fenced json block after at most 6,000 characters of prose."
+      "text": "The file must be an absolute path directly in this session's inbox (no subfolder, which the rollup would not list), named <safeSegment(task_id)>.r<N>.md, at most 64 KiB, and hold a valid doctrine-result/1 block as its last fenced json block after at most 6,000 characters of prose."
     },
     {
       "file": "hooks/report-inbox.md",
-      "text": "Task ID, status and pass counts must match the block, and open: must be present exactly when a verdict is false or null or the status is blocked."
+      "text": "Task ID (in pointer form), status and pass counts must match the block, and open: must be present exactly when a verdict is false or null or the status is blocked."
     },
     {
       "file": "hooks/report-inbox.md",
-      "text": "Fail closed: a bad pointer (missing, unreadable or invalid file included) is denied with the problem, the inbox path and the line format, up to POINTER_MAX_DENIALS (3) times per agent; only then is it allowed, and logged to gate-misses.jsonl with via: \"pointer\", so a leaf is never stuck unable to return."
+      "text": "After MARK_MAX_DENIALS (2) more denials the line passes anyway, still recorded; every give-up is logged to gate-misses.jsonl with via: \"pointer\", so a leaf is never stuck unable to return."
     },
     {
       "file": "hooks/report-inbox.md",
@@ -1920,6 +1920,10 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
+      "text": "Never accept a task whose hand-back starts with INVALID or that the inbox rollup shows as INVALID: its claims have no valid result file behind them."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
       "text": "Acceptance still checks the artifact itself (step 4 of dispatch and acceptance); a short report never replaces that check."
     },
     {
@@ -2956,7 +2960,7 @@
     },
     {
       "file": "templates/subagent-result.md",
-      "text": "A result is the fenced json block, last in the report, after the prose (link deliverables, do not copy them; caps in pointer hand-back)."
+      "text": "A result is the fenced json block, last in the report, after the prose (link deliverables, do not copy them)."
     },
     {
       "file": "templates/subagent-result.md",
@@ -2985,6 +2989,10 @@
     {
       "file": "templates/subagent-result.md",
       "text": "Task ID, status and counts must match the file."
+    },
+    {
+      "file": "templates/subagent-result.md",
+      "text": "A leaf that cannot make its file valid prefixes the line with INVALID ; the host records the task as INVALID, and root never accepts it."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -3036,7 +3044,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Hand back only its one-line pointer: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, plus | open: <first false or null goal> only for a false or null verdict or blocked."
+      "text": "Hand back only its one-line pointer: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, plus | open: <first false or null goal> if one exists or you are blocked."
     },
     {
       "file": "workflows/AGENTS.leaf.md",

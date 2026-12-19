@@ -7,6 +7,8 @@ import { validateResultText } from './result-block.mjs';
 
 /** Longest pointer line accepted (the path alone is often 100 to 150 characters). */
 export const POINTER_MAX_CHARS = 400;
+/** Longest task ID in a pointer line; longer IDs are cut (see pointerTaskId). */
+export const TASK_MAX_CHARS = 120;
 /** Longest `open:` excerpt. */
 export const OPEN_MAX_CHARS = 120;
 /** Prose cap inside a result file: root opens it only on need, so it may hold more evidence than a hand-back. */
@@ -16,6 +18,7 @@ export const FILE_MAX_BYTES = 65536;
 
 const POINTER_RE = /^RESULT (\S(?:.*?\S)?) \| (ready for review|blocked) \| (\d+)\/(\d+) pass \| (\S(?:.*?\S)?)(?: \| open: (\S.*))?$/;
 const FENCE_RE = /^\s*`{3,}/m;
+const INVALID_RE = /^\s*INVALID\s+/;
 
 const ok = (value) => ({ ok: true, value });
 const err = (error) => ({ ok: false, error });
@@ -54,6 +57,12 @@ const oneLine = (s, max) => {
   return t.length > max ? `${t.slice(0, max - 3).trimEnd()}...` : t;
 };
 
+/** A task ID as a pointer line carries it: whitespace runs become one space, `|` becomes `/`, at most
+ *  TASK_MAX_CHARS characters. The pointer, the file name and the consistency check all use this form. */
+export function pointerTaskId(taskId) {
+  return oneLine(taskId, TASK_MAX_CHARS);
+}
+
 /** The `open:` excerpt: the first verdict not passed, else (blocked) the next action. */
 export function openExcerpt(result) {
   const first = (result?.verdicts ?? []).find((v) => v?.pass !== true);
@@ -64,13 +73,18 @@ export function openExcerpt(result) {
 /** The pointer line for a result value stored at file. */
 export function formatPointer(result, file) {
   const c = countVerdicts(result);
-  const head = `RESULT ${oneLine(result.task_id, 120)} | ${result.status} | ${c.passed}/${c.total} pass | ${slashed(file)}`;
+  const head = `RESULT ${pointerTaskId(result.task_id)} | ${result.status} | ${c.passed}/${c.total} pass | ${slashed(file)}`;
   return c.open ? `${head} | open: ${openExcerpt(result)}` : head;
 }
 
-/** True when the message is meant as a pointer: it starts with "RESULT " and holds no fenced block. */
+/** True when the message is meant as a pointer: it starts with "RESULT " (or "INVALID RESULT ") and holds no fenced block. */
 export function looksLikePointer(message) {
-  return /^\s*RESULT\s/.test(str(message)) && !FENCE_RE.test(str(message));
+  return /^\s*(?:INVALID\s+)?RESULT\s/.test(str(message)) && !FENCE_RE.test(str(message));
+}
+
+/** True when a pointer carries the INVALID marker: the leaf gave up on a valid result file. */
+export function isMarkedInvalid(message) {
+  return INVALID_RE.test(str(message));
 }
 
 /** Parse a pointer line: Result of { taskId, status, passed, total, file, open }. */
@@ -85,10 +99,10 @@ export function parsePointer(message) {
   return ok({ taskId, status, passed: Number(passed), total: Number(total), file, open: open ?? null });
 }
 
-function isInside(dir, file) {
+/** True when file sits directly in dir (no subfolder), as the rollup lists files. */
+function isDirectChild(dir, file) {
   const fold = (p) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
-  const rel = path.relative(fold(dir), fold(file));
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  return path.dirname(fold(file)) === fold(dir);
 }
 
 function readText(file) {
@@ -112,7 +126,7 @@ export function readResultFile(file, env = process.env) {
 function consistency(p, result) {
   const c = countVerdicts(result);
   const errors = [
-    result.task_id !== p.taskId && `task id "${p.taskId}" differs from the file's "${result.task_id}"`,
+    pointerTaskId(result.task_id) !== p.taskId && `task id "${p.taskId}" differs from the file's "${pointerTaskId(result.task_id)}"`,
     result.status !== p.status && `status "${p.status}" differs from the file's "${result.status}"`,
     (c.passed !== p.passed || c.total !== p.total) && `"${p.passed}/${p.total} pass" differs from the file's ${c.passed}/${c.total}`,
     c.open && !p.open && 'an "| open: <excerpt>" part is required when a verdict is false or null or the status is blocked',
@@ -127,7 +141,7 @@ export function checkPointer(input, message, env = process.env) {
   if (!p.ok) return p;
   const dir = inboxDir(input.session_id, env);
   const file = p.value.file;
-  if (!path.isAbsolute(file) || !isInside(dir, file)) return err(`the file must be an absolute path inside the session inbox ${slashed(dir)}/`);
+  if (!path.isAbsolute(file) || !isDirectChild(dir, file)) return err(`the file must be an absolute path directly in the session inbox ${slashed(dir)}/ (no subfolder)`);
   const base = path.basename(file);
   const want = new RegExp(`^${safeSegment(p.value.taskId).replace(/[.]/g, '\\.')}\\.r[1-9][0-9]*\\.md$`);
   if (!want.test(base)) return err(`the file name must be ${resultFileName(p.value.taskId, 'N')} (N the round, from 1)`);
@@ -142,8 +156,33 @@ export function saveReport(input, text, result, env = process.env) {
   try {
     const dir = inboxDir(input.session_id, env);
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, resultFileName(result.task_id, nextRound(dir, result.task_id)));
+    const id = pointerTaskId(result.task_id);
+    const file = path.join(dir, resultFileName(id, nextRound(dir, id)));
     fs.writeFileSync(file, `${str(text).trim()}\n`, { encoding: 'utf8', flag: 'wx' });
+    return ok(file);
+  } catch (e) {
+    return err(String(e?.message ?? e));
+  }
+}
+
+/**
+ * Record a hand-back the gate let through without a valid result file: a stub at the task's next round (or
+ * invalid-<agent_id> when the line names no task) that holds no result block, so the rollup shows it as INVALID.
+ * Result of the stub path.
+ */
+export function writeInvalidStub(input, message, errors, env = process.env) {
+  try {
+    const dir = inboxDir(input.session_id, env);
+    fs.mkdirSync(dir, { recursive: true });
+    const parsed = parsePointer(str(message).replace(INVALID_RE, ''));
+    const id = parsed.ok ? parsed.value.taskId : `invalid-${safeSegment(input.agent_id)}`;
+    const file = path.join(dir, resultFileName(id, nextRound(dir, id)));
+    const body = [
+      `INVALID hand-back from agent ${str(input.agent_id)}: no valid result file. Do not accept this task.`,
+      `Problems: ${errors.join('; ')}`,
+      `Hand-back as sent: ${oneLine(message, 600)}`,
+    ].join('\n\n');
+    fs.writeFileSync(file, `${body}\n`, { encoding: 'utf8', flag: 'wx' });
     return ok(file);
   } catch (e) {
     return err(String(e?.message ?? e));

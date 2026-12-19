@@ -3,7 +3,9 @@
 // Primary: PreToolUse(SubagentHandback). The expected hand-back is a pointer line (doctrine-ref/1) naming the leaf's
 // result file in the session's report inbox; the gate checks that the file exists inside the inbox, holds a valid
 // result block and agrees with the line, and denies a bad pointer up to POINTER_MAX_DENIALS times (fail closed: the
-// reason tells the leaf how to fix it). A full inline report is checked as before; a valid one is saved to the inbox
+// reason tells the leaf how to fix it). After that it records the task as INVALID (a stub result file the rollup shows)
+// and asks up to MARK_MAX_DENIALS more times for the line prefixed "INVALID ", so root sees the failure; a line that
+// carries the marker passes at once and records the stub. A full inline report is checked as before; a valid one is saved to the inbox
 // and denied once with the exact pointer line to resend, so root receives one line instead of the report.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
 // The inline prose cap is PROSE_CAP_CHARS; a result file may hold FILE_PROSE_CAP_CHARS.
@@ -15,11 +17,14 @@ import {
   captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, schemaId, validateResultText, writeState,
 } from './lib/result-block.mjs';
 import {
-  checkPointer, formatPointer, inboxDir, looksLikePointer, pointerReason, saveReport, slashed,
+  checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, saveReport, slashed, writeInvalidStub,
 } from './lib/report-inbox.mjs';
 
 export const MAX_BLOCKS = 1;
 export const POINTER_MAX_DENIALS = 3;
+export const MARK_MAX_DENIALS = 2;
+
+const GIVE_UP = 'If you cannot produce a valid result file, hand back the full report inline instead (the gate saves it for you), or this line prefixed with "INVALID " so root sees the task failed.';
 
 const deny = (text) => preToolDecision('deny', `DOCTRINE-DENY:result-gate: ${text}`);
 
@@ -28,21 +33,31 @@ function inlineReason(input, errors, env) {
   return gateReason(errors, schemaId(loadSchema(env))) + hint;
 }
 
+/** Let a pointer without a valid result file through, visibly: an INVALID stub in the inbox and a gate-miss entry. */
+function giveUp(input, message, state, errors, env) {
+  const stub = state.stub || writeInvalidStub(input, message, errors, env).ok;
+  writeState(input, { ...state, stub, handback: true, valid: false }, env);
+  logGateMiss(input, 'pointer', errors, env);
+  return null;
+}
+
 function handlePointer(input, message, env) {
   const state = readState(input, env);
+  if (isMarkedInvalid(message)) return giveUp(input, message, state, ['the leaf marked its hand-back INVALID'], env);
   const c = checkPointer(input, message, env);
   if (c.ok) {
     writeState(input, { ...state, handback: true, valid: true }, env);
     return null;
   }
   const n = state.pointerDenials ?? 0;
+  if (n >= POINTER_MAX_DENIALS + MARK_MAX_DENIALS) return giveUp(input, message, state, [c.error], env);
+  const stub = state.stub || (n >= POINTER_MAX_DENIALS && writeInvalidStub(input, message, [c.error], env).ok);
+  if (!writeState(input, { ...state, stub, pointerDenials: n + 1 }, env)) return giveUp(input, message, { ...state, stub }, [c.error], env);
   if (n >= POINTER_MAX_DENIALS) {
-    writeState(input, { ...state, handback: true, valid: false }, env);
-    logGateMiss(input, 'pointer', [c.error], env);
-    return null;
+    return deny(`Your pointer still fails (${c.error}), so the task is now recorded as INVALID in the inbox. Resend the full report inline, or the same line prefixed with "INVALID ".`);
   }
-  if (!writeState(input, { ...state, pointerDenials: n + 1 }, env)) return null;
-  return deny(pointerReason(c.error, inboxDir(input.session_id, env)));
+  const reason = pointerReason(c.error, inboxDir(input.session_id, env));
+  return deny(n + 1 === POINTER_MAX_DENIALS ? `${reason} ${GIVE_UP}` : reason);
 }
 
 /** True when a valid block has what a pointer line needs (a schema-less check may pass a bare block). */
@@ -91,11 +106,12 @@ function handlePreToolUse(input, env) {
 
 /** The final message of a leaf that ended without a hand-back, validated as a pointer or an inline report. */
 function stopVerdict(input, message, env) {
+  if (looksLikePointer(message) && isMarkedInvalid(message)) return { ok: false, pointer: true, marked: true, errors: ['the leaf marked its final message INVALID'] };
   if (looksLikePointer(message)) {
     const c = checkPointer(input, message, env);
     return c.ok
       ? { ok: true, value: c.value.result, lessons: true }
-      : { ok: false, errors: [c.error], reason: pointerReason(c.error, inboxDir(input.session_id, env)) };
+      : { ok: false, pointer: true, errors: [c.error], reason: `${pointerReason(c.error, inboxDir(input.session_id, env))} ${GIVE_UP}` };
   }
   const v = validateResultText(message, env);
   // A valid block's lessons are kept even when only the prose cap failed; the inbox keeps only a fully valid report.
@@ -111,7 +127,8 @@ function handleSubagentStop(input, env) {
   const v = stopVerdict(input, str(input.last_assistant_message), env);
   if (v.lessons) captureLessons(input, v.value, env);
   if (v.ok) return null;
-  if (input.stop_hook_active === true || (state.stopBlocks ?? 0) >= MAX_BLOCKS) {
+  if (v.marked || input.stop_hook_active === true || (state.stopBlocks ?? 0) >= MAX_BLOCKS) {
+    if (v.pointer) writeInvalidStub(input, str(input.last_assistant_message), v.errors, env);
     logGateMiss(input, 'subagent-stop', v.errors, env);
     return null;
   }

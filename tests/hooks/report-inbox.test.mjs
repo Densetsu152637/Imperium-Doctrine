@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import {
   REPO_ROOT, SCHEMA_FIXTURE, decisionOf, makeTmp, readJsonl, reasonOf, reportWith, rmTmp, runHookScript, validResult,
 } from './helpers.mjs';
-import { POINTER_MAX_DENIALS } from '../../scripts/hooks/result-gate.mjs';
+import { MARK_MAX_DENIALS, POINTER_MAX_DENIALS } from '../../scripts/hooks/result-gate.mjs';
 import { formatPointer, parsePointer } from '../../scripts/hooks/lib/report-inbox.mjs';
+import { parseArgs, rollup } from '../../scripts/inbox.mjs';
 
 describe('report inbox suite', () => {
   let tmp;
@@ -60,7 +61,7 @@ describe('report inbox suite', () => {
       assert.equal(handback(a, line).stdout, '');
     });
 
-    test('a missing file is denied with the inbox path, fails closed for each try, then passes and is logged', () => {
+    test('a missing file is denied with the inbox path, then recorded as INVALID, and the hand-back must carry the marker', () => {
       const a = agent();
       const line = `RESULT N3 | ready for review | 1/1 pass | ${path.join(inbox(a), 'N3.r1.md')}`;
       for (let i = 0; i < POINTER_MAX_DENIALS; i++) {
@@ -69,9 +70,44 @@ describe('report inbox suite', () => {
         assert.match(reasonOf(r), /cannot be read/);
         assert.ok(reasonOf(r).includes(inbox(a).split('\\').join('/')));
       }
-      assert.equal(handback(a, line).stdout, '');
+      assert.match(reasonOf(handback(a, line)), /recorded as INVALID.*prefixed with "INVALID "/);
+      const view = () => rollup({ ...parseArgs(['--session', a.session_id], env).value, peek: true }, env);
+      assert.equal(view().tasks.length, 1);
+      assert.ok(view().tasks[0].invalid, 'the rollup shows the task as INVALID after the 4th try');
+      assert.match(view().tasks[0].invalid, /no fenced json block/);
+      assert.equal(handback(a, `INVALID ${line}`).stdout, '');
       assert.equal(misses().length, 1);
       assert.equal(misses()[0].via, 'pointer');
+      assert.equal(view().tasks.length, 1, 'one stub only');
+    });
+
+    test('a leaf that never adds the marker is let through after the extra denials, still recorded as INVALID', () => {
+      const a = agent();
+      const line = `RESULT N3 | ready for review | 1/1 pass | ${path.join(inbox(a), 'N3.r1.md')}`;
+      for (let i = 0; i < POINTER_MAX_DENIALS + MARK_MAX_DENIALS; i++) assert.equal(decisionOf(handback(a, line)), 'deny');
+      assert.equal(handback(a, line).stdout, '');
+      const r = rollup({ ...parseArgs(['--session', a.session_id], env).value, peek: true }, env);
+      assert.ok(r.tasks[0].invalid);
+    });
+
+    test('a hand-back marked INVALID passes at once, records a stub and captures no lessons', () => {
+      const a = agent();
+      const line = `INVALID RESULT N3 | ready for review | 1/1 pass | ${path.join(inbox(a), 'N3.r1.md')}`;
+      assert.equal(handback(a, line).stdout, '');
+      assert.ok(fs.readFileSync(path.join(inbox(a), 'N3.r1.md'), 'utf8').startsWith('INVALID hand-back'));
+      runHookScript('lesson-capture', { hook_event_name: 'PostToolUse', tool_name: 'SubagentHandback', tool_input: { message: line }, ...a }, env);
+      assert.equal(readJsonl(path.join(env.CLAUDE_PLUGIN_DATA, 'lesson-candidates.jsonl')).length, 0);
+    });
+
+    test('a valid file still passes after an INVALID stub took round 1', () => {
+      const a = agent();
+      handback(a, `INVALID RESULT N3 | ready for review | 1/1 pass | ${path.join(inbox(a), 'N3.r1.md')}`);
+      const b = { ...a, agent_id: `${a.agent_id}-again` };
+      const result = validResult();
+      assert.equal(handback(b, formatPointer(result, writeResult(b, result, { name: 'N3.r2.md' }))).stdout, '');
+      const r = rollup({ ...parseArgs(['--session', a.session_id], env).value, peek: true }, env);
+      assert.equal(r.tasks[0].round, 2);
+      assert.equal(r.tasks[0].invalid, undefined);
     });
 
     test('a file with an invalid result block is denied with the schema errors', () => {
@@ -89,8 +125,37 @@ describe('report inbox suite', () => {
       const other = writeResult(a, result, { dir: path.join(env.CLAUDE_PLUGIN_DATA, 'inbox', 'another-session') });
       const r = handback(a, formatPointer(result, other));
       assert.equal(decisionOf(r), 'deny');
-      assert.match(reasonOf(r), /inside the session inbox/);
+      assert.match(reasonOf(r), /directly in the session inbox/);
     });
+
+    test('a file in a subfolder of the inbox, or reached through "..", is denied', () => {
+      const a = agent();
+      const result = validResult();
+      const sub = writeResult(a, result, { dir: path.join(inbox(a), 'sub') });
+      assert.match(reasonOf(handback(a, formatPointer(result, sub))), /no subfolder/);
+      const b = agent();
+      writeResult(b, result);
+      const dotted = `${inbox(b)}${path.sep}sub${path.sep}..${path.sep}..${path.sep}${b.session_id}${path.sep}N3.r1.md`;
+      assert.equal(handback(b, formatPointer(result, dotted)).stdout, '', 'a ".." that resolves back into the inbox is the same file');
+      const c = agent();
+      const elsewhere = writeResult(c, result, { dir: path.join(env.CLAUDE_PLUGIN_DATA, 'inbox', 'other') });
+      const escaping = `${inbox(c)}${path.sep}..${path.sep}other${path.sep}N3.r1.md`;
+      assert.ok(fs.existsSync(elsewhere));
+      assert.match(reasonOf(handback(c, formatPointer(result, escaping))), /directly in the session inbox/);
+    });
+
+    for (const [label, taskId] of [['a "|"', 'N3 | fix'], ['runs of spaces', 'N3   fix\t r2'], ['over 120 characters', `N3/${'x'.repeat(150)}`]]) {
+      test(`the suggested pointer round-trips for a task id with ${label}`, () => {
+        const a = agent();
+        const result = validResult({ task_id: taskId });
+        const first = handback(a, reportWith(result));
+        assert.equal(decisionOf(first), 'deny');
+        const line = /exactly this message: (.+)$/.exec(reasonOf(first))[1];
+        assert.ok(line.length <= 400, `${line.length}`);
+        const again = handback(a, line);
+        assert.equal(again.stdout, '', reasonOf(again));
+      });
+    }
 
     test('a file name that does not match the task id and round is denied', () => {
       const a = agent();
