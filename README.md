@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.7.1 (unreleased)
+
+- DCT-LOCKFIX: leaves never hold one hardware lease while waiting on another, treat a denial naming their own agent as holding the lease (release or run inside it, never wait), and on a queue from another holder wait with a bounded timeout, then report the run unverified and rely on CI. Text only: the hardware-lock mod is unchanged; its build and test classification and re-entrancy fix are tracked upstream.
+
 ### 0.7.0
 
 - Report inbox: a leaf writes its full report to `<task-id>.r<N>.md` in the session's inbox and hands back one pointer line (`RESULT <task> | <status> | <passed>/<total> pass | <file>[ | open: ...]`), so root's context gets about 200 bytes per hand-back. The result gate checks the file (fail closed; a pointer that stays bad is recorded and marked INVALID, which root never accepts), a valid inline report is saved and swapped for its pointer, lesson capture reads the file, and `scripts/inbox.mjs` rolls up tasks, open items and changes since the last look.

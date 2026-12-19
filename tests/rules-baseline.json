@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "2b65d3d",
+  "source": "302731d",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -644,7 +644,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "The owner's standing rule (builds and tests skip the lock, Rust writers run in parallel, the disk check stays) overrides the mod's automatic classification: a lease the mod forced on a build or test never justifies skipping it."
+      "text": "Context: the owner's standing rule is that builds and tests skip the lock, but the mod may still lock them and a leaf never bypasses it; the leaf behaviour is a bounded wait, then the run reported unverified, then CI."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -3028,7 +3028,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Work only in the assigned checkout, write paths, and external resources."
+      "text": "Work only in the assigned checkout, write paths and external resources."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -3036,19 +3036,15 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Never spawn subagents; execute a wide goal yourself and report decomposition or widening needs to root."
+      "text": "Never spawn subagents; execute a wide goal yourself, reporting widening needs to root."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Heavy hardware runs: your commands are locked per agent automatically; call hardware_lock only for what your commands need and release before returning, leaving no heavy job running past it; never /hwlock break or message sessions; never hold one lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it, never wait."
+      "text": "Heavy hardware runs: your commands are locked per agent automatically; call hardware_lock only for what your commands need and release before returning, leaving no heavy job running past it; never /hwlock break or message sessions; never hold a lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
       "text": "When root reuses you, read only new or changed sections."
-    },
-    {
-      "file": "workflows/AGENTS.leaf.md",
-      "text": "Blocked on an external wait: commit, return once as blocked, never repeat reports or hold a lock."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
