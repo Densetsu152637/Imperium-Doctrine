@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "b49df27",
+  "source": "110a7e0",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -380,7 +380,7 @@
     },
     {
       "file": "hooks/report-inbox.md",
-      "text": "The file must be an absolute path directly in this session's inbox (no subfolder, which the rollup would not list), named <safeSegment(task_id)>.r<N>.md, at most 64 KiB, and hold a valid doctrine-result/1 block as its last fenced json block after at most 6,000 characters of prose."
+      "text": "The file must be an absolute path directly in this session's inbox (no subfolder, which the rollup would not list, and no . or .. segment on any OS, since Windows resolves them lexically and POSIX through the real folders), named <safeSegment(task_id)>.r<N>.md, at most 64 KiB, and hold a valid doctrine-result/1 block as its last fenced json block after at most 6,000 characters of prose."
     },
     {
       "file": "hooks/report-inbox.md",

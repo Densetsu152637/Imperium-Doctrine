@@ -154,12 +154,14 @@ describe('report inbox suite', () => {
       const b = agent();
       writeResult(b, result);
       const dotted = `${inbox(b)}${path.sep}sub${path.sep}..${path.sep}..${path.sep}${b.session_id}${path.sep}N3.r1.md`;
-      assert.equal(handback(b, formatPointer(result, dotted)).stdout, '', 'a ".." that resolves back into the inbox is the same file');
+      assert.match(reasonOf(handback(b, formatPointer(result, dotted))), /must not contain "\." or "\.\." segments/, 'a ".." is denied on every OS, even one that resolves back into the inbox');
+      assert.match(reasonOf(handback(b, formatPointer(result, `${inbox(b)}${path.sep}.${path.sep}N3.r1.md`))), /segments/);
+      assert.match(reasonOf(handback(b, `RESULT N3 | ready for review | 1/1 pass | ${inbox(b)}\\..\\${b.session_id}\\N3.r1.md`)), /segments/, 'backslash segments too, on every OS');
       const c = agent();
       const elsewhere = writeResult(c, result, { dir: path.join(env.CLAUDE_PLUGIN_DATA, 'inbox', 'other') });
       const escaping = `${inbox(c)}${path.sep}..${path.sep}other${path.sep}N3.r1.md`;
       assert.ok(fs.existsSync(elsewhere));
-      assert.match(reasonOf(handback(c, formatPointer(result, escaping))), /directly in the session inbox/);
+      assert.match(reasonOf(handback(c, formatPointer(result, escaping))), /segments/);
     });
 
     for (const [label, taskId] of [['a "|"', 'N3 | fix'], ['runs of spaces', 'N3   fix\t r2'], ['over 120 characters', `N3/${'x'.repeat(150)}`]]) {

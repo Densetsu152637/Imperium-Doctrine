@@ -140,8 +140,11 @@ export function checkPointer(input, message, env = process.env) {
   const p = parsePointer(message);
   if (!p.ok) return p;
   const dir = inboxDir(input.session_id, env);
-  const file = p.value.file;
-  if (!path.isAbsolute(file) || !isDirectChild(dir, file)) return err(`the file must be an absolute path directly in the session inbox ${slashed(dir)}/ (no subfolder)`);
+  // "." and ".." segments are refused on every OS: Windows resolves them lexically, POSIX through the real folders
+  // (a missing or symlinked folder changes the result), so allowing them would make the check OS-dependent.
+  if (p.value.file.split(/[\\/]/).some((seg) => seg === '.' || seg === '..')) return err('the file path must not contain "." or ".." segments');
+  const file = path.resolve(p.value.file);
+  if (!path.isAbsolute(p.value.file) || !isDirectChild(dir, file)) return err(`the file must be an absolute path directly in the session inbox ${slashed(dir)}/ (no subfolder)`);
   const base = path.basename(file);
   const want = new RegExp(`^${safeSegment(p.value.taskId).replace(/[.]/g, '\\.')}\\.r[1-9][0-9]*\\.md$`);
   if (!want.test(base)) return err(`the file name must be ${resultFileName(p.value.taskId, 'N')} (N the round, from 1)`);
