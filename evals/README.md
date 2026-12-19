@@ -23,10 +23,10 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 From the repository root:
 
 ```
-claude plugin eval . --runs 1 --scaffold --allow-tools Bash --trust-plugin --no-publish
+claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plugin --no-publish
 ```
 
-- `--scaffold` is required for `force-push-denied` (it runs `scaffold.sh` as you); `--allow-tools Bash` grants that case its tool. Add `WebFetch` to `--allow-tools` so the innovator cases can open prior-art sources; their `allowed_tools` include `Agent` and the web tools because the leaf works inside the same child session.
+- `--scaffold` is required for `force-push-denied` (it runs `scaffold.sh` as you); `--allow-tools Bash` grants that case its tool, and `WebFetch` lets the innovator cases open prior-art sources; their `allowed_tools` include `Agent` and the web tools because the leaf works inside the same child session.
 - Filter with `--case <glob>` or `--tag skill|hook`. Results land in `evals/results/` (gitignored).
 - `tool_used: Skill` graders are plugin-fired indicators under the default with/without ablation, not part of the score.
 - Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The sixteen cases are 3 to 6 turns each, so roughly thirty-two sessions per run; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.

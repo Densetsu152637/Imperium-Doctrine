@@ -66,7 +66,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### Unreleased
+### 0.6.0
 
 - Innovator agent `doctrine:innovator`: invents approaches beyond the obvious options, tiers every idea Strong, Medium or Weak, and hands them to a critic.
 
