@@ -20,13 +20,13 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask-level) | leaves denied by `leaf-push` |
 | | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
-| | | `leaf-push`: `git push` except one feature-branch push, see [limits](git-guard-limits.md#leaf-pushes-and-pull-requests) | subagents only |
+| | | `leaf-push`: `git push` except one feature-branch push, see [limits](git-guard-limits.md#leaf-pushes-and-pull-requests); always denied for a subagent: `git subtree push`, `git send-pack` and `git http-push` (`--force` or a `+refspec` on the last two is also `force-push`, `--mirror` is `mirror-push`) | subagents only |
 | | | `leaf-pr`: `gh pr merge`, `gh pr ready`, non-draft `gh pr create` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
 | `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf hands back a pointer line to a valid result file in the [report inbox](report-inbox.md), or an inline report ending with a valid `doctrine-result/1` block after at most 1,200 characters of prose | workflow leaves only |
-| `skill-guard.mjs` | PreToolUse `Skill` | `root-only-skill`: a doctrine skill whose `SKILL.md` role-gate line says `Role: root` (today `implementation-planning`, `review-gates`, `recovery`, `git-publication`, `dispatch`), see [Skill guard](#skill-guard) | subagents only, critic included |
+| `skill-guard.mjs` | PreToolUse `Skill` | `root-only-skill`: a doctrine skill whose `SKILL.md` role-gate line says `Role: root` (today `implementation-planning`, `review-gates`, `recovery`, `git-publication`, `dispatch`, `pursue`), see [Skill guard](#skill-guard) | subagents only, critic included |
 | `subagent-start.mjs` | SubagentStart `^doctrine:` | none: injects the leaf entrance, see [Leaf start](#leaf-start) | Doctrine plugin agents |
 | `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` (read through a pointer's file) to the candidates file | subagents |
 | `prompt-reminder.mjs` | UserPromptSubmit | none: restates the intake rule per prompt, see [Intake gate](intake-gate.md) | main session |
@@ -37,7 +37,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 
 Allowed on purpose: see [limits](git-guard-limits.md#allowed-on-purpose).
 
-Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and backticks (also inside double quotes), comments skipped, bash heredoc bodies (`<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"`) and PowerShell here-strings (`@'` or `@"` at the start of a word and followed by a line break, up to a line starting `'@` or `"@`; mid-word `a@'` is an ordinary quote) treated as data (only `$( )` in a double-quoted here-string still runs), git long options resolved like git does (unique prefixes such as `--amen` or `--no-veri`; `--forc` and other prefixes of `--force*` count as force), and `bash|sh -c`, `cmd /c`, `powershell|pwsh -Command|-EncodedCommand`, `eval`, `iex`, `env`, `command`, `sudo`, `xargs`, `git.exe` and full git paths unwrapped. Global git options `-C`, `-c`, `--git-dir` and `--work-tree` are skipped (and `-C`/`--git-dir` decide which repository the pushed-HEAD check inspects).
+Command text handling (quoting, separators, PowerShell script blocks and assignments, heredocs and shells fed a script on stdin, unwrapped wrappers): see [git guard command text handling](git-guard-limits.md#command-text-handling).
 
 ## Result gate and lessons
 

@@ -3,7 +3,8 @@
 // tools, heredocs, noise) with the decision the CURRENT git guard gives for each ("level:rule" or null) in a fixed
 // context. Regenerate only for an intended rule change:
 //   node tests/hooks/fixtures/gen-git-rules-regression.mjs
-// and review the diff of the decisions. The test never runs this generator; it replays the committed fixture.
+// and review the diff of the decisions. The test never runs this generator; it replays the committed fixture. The
+// file's `probes` section (hand-written bypass probes, REVIEW-2) is not generated; the generator keeps it unchanged.
 import fs from 'node:fs';
 import { evaluateGitCommand } from '../../../scripts/hooks/lib/git-rules.mjs';
 
@@ -106,5 +107,11 @@ for (let t = 0; t < CASES; t++) {
   cases.push([cmd, shell, ci, r ? r.level + ':' + r.rule : null]);
 }
 const out = new URL('./git-rules-regression.json', import.meta.url);
-fs.writeFileSync(out, JSON.stringify({ ctxs: CTXS, cases }) + String.fromCharCode(10));
+// The hand-written bypass probes (`probes`: [command, expected, context flags, shell]) are kept as they are, one per line.
+const probes = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')).probes : undefined;
+const NL = String.fromCharCode(10);
+const probeText = probes
+  ? `,${NL}"probes":{"about":${JSON.stringify(probes.about)},"cases":[${NL}${probes.cases.map((c) => JSON.stringify(c)).join(`,${NL}`)}${NL}]}`
+  : '';
+fs.writeFileSync(out, JSON.stringify({ ctxs: CTXS, cases }).slice(0, -1) + probeText + '}' + NL);
 console.log('wrote ' + cases.length + ' cases');

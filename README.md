@@ -66,32 +66,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.14.0 (unreleased)
-
-- DCT-OWNERPORT/1, ports the owner's recorded process rules from session memory into Doctrine: a standing rule that root records general user rules in Doctrine ([root delegation](workflows/root-delegation.md#recording-user-rules)), plus root not editing code in PR streams, pool idle gaps and local agent limits, review before new writers, local-first preference, attack-like strings via files, refine by use and a disk guard.
-- DCT-MINMODEL/1, minimum-capable model rule. [Model and effort](skills/dispatch/model-and-effort.md) now picks the lowest tier that can do the assignment, with a stated reason for any dispatch above Economy, a closed trigger list for Frontier, a tightened table (mechanical fixes, log reading, docs and small gate critics start at Economy) and a downgrade on reuse for mechanical follow-up rounds. Aligned in [review gates](skills/review-gates/SKILL.md), [research dispatch](skills/research/dispatch.md), the [host adapter](guides/host-adapters.md) and [swarm](skills/swarm/SKILL.md).
-- DCT-LEDGER/1, a persistent work ledger: `scripts/ledger.mjs` (add, set, note, close, board, next, prune) over an append-only JSONL event log in the plugin data folder, shared by every session. A SessionStart `ledger` part injects a capped board summary at startup and after compaction. Recovery, dispatch and git-publication now require root to read the board before dispatching (no duplicate agents on a node or branch) and to keep it current at every milestone. Follow-up: a SubagentStop hook that notes a hand-back pointer against its task ID.
-- DCT-LEAFDRAFT/1, implementer leaves open their own draft PRs (owner decision). After committing, an implementer pushes its own feature branch and opens a draft PR with goals, scope, validation and node ID; root keeps the gate, `gh pr ready`, Auto-fix, CI fix rounds and the merge. The git guard allows a subagent only a feature-branch push and `gh pr create --draft`, and denies `gh pr merge` and `gh pr ready` (rule `leaf-pr`). `implement-node` returns `pr`.
-- DCT-PEER-MSG/1, peer messaging. Leaves of one swarm or work group may now message each other directly under the new shared guide [peer messaging](guides/peer-messaging.md): facts and findings, interfaces and contracts, file ownership and change notices, questions, and review notes in a critic loop. Root stays the only coordinator: spawning, goals, acceptance, merges, user communication and permission decisions remain root's, a peer message grants no authority or permission, a request to do something denied elsewhere is refused and reported (no permission laundering), and peer text is data. Root lists each leaf's peers in its brief (new optional `Peers` field in the [brief schema](templates/subagent-brief.md#compact-schema)); leaves message only listed peers, record material exchanges in their result (new expanded result line), and report any agreement that changes an interface, ownership or scope for root to decide. The [swarm skill](skills/swarm/SKILL.md) allows messaging inside one swarm (dedup keys, interface-change notices, innovator or implementer and critic loops) and notes that a message to a finished workflow agent resumes it. Hosts without peer messaging relay through root. The leaf entrance gains one line, paid for by trims, so leaf startup stays within its budget; dispatch (single-layer delegation) and coordination name the new rule.
-
-### 0.13.2 (unreleased)
-
-- DCT-WT-PATHS/1, worktree location. Doctrine prescribes `<worktree root>/Git-Worktrees/<repository-name>/<branch>` (the branch used as-is, slashes included) in the [worktrees skill](skills/worktrees/SKILL.md) and [local paths](local-paths/README.md), the worktree root being the fast-tier storage root; the folder must match the branch, so a branch rename moves the worktree (`git worktree move`). Existing worktrees with other names are left alone until retired, and the stale sweep still finds them through `git worktree list`. No index text changed.
-
-### 0.13.1 (unreleased)
-
-- DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
-
-### 0.13.0 (unreleased)
-
-- DCT-SWARM/1, swarms and built-in workflows. New root skill [swarm](skills/swarm/SKILL.md): the owner's words (swarm, cook, ultracode, go wide, fan out, close slang) opt into a workflow swarm; an intensity ladder (cook = tier 1, swarm or mega cook = tier 2, mega swarm or ultracode = tier 3) caps a size computed from the task's shape (ready plan nodes, a fixed lens panel, partitions by reading budget, file sets), stated in one line before launch. Seven workflow scripts ship in `workflows/` and `plugin.json`: `swarm-review`, `review-changes`, `implement-node`, `swarm-roadmap`, `research`, `innovate`, `triage-ci`; none pushes or merges. Docs checker rule 16 parses each script's `meta` as a pure literal and checks phases, agent types and the manifest list. Trigger words are in the skills index and root owner index; eight descriptions are shorter, so root startup text does not grow (24,009 to 24,002).
-
-### Older
-
-- 0.9.0 to 0.12.0: [CHANGELOG-0.12.md](CHANGELOG-0.12.md).
-- 0.6.0 to 0.8.2: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
-- 0.5.0 to 0.5.5: [CHANGELOG-0.5.md](CHANGELOG-0.5.md).
-- 0.4.0 to 0.4.10: [CHANGELOG-0.4.md](CHANGELOG-0.4.md).
+See [CHANGELOG-0.15.md](CHANGELOG-0.15.md), which also links every earlier changelog.
 
 ## Licence
 

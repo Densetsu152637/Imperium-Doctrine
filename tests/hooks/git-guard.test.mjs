@@ -325,8 +325,8 @@ describe('git-guard suite', () => {
       'echo "git push --force"',
       "echo 'git push -f' > note.txt",
       'grep -rn "git push --force" .',
-      'cat <<\'EOF\'\ngit push --force\nEOF',
-      'git commit -m "$(cat <<\'EOF\'\nmention --no-verify and git push -f in text\nEOF\n)"',
+      'cat <<\'EOF\'\nnpm publish --force\nEOF',
+      'git commit -m "$(cat <<\'EOF\'\nmention npm publish and git commit -n in text\nEOF\n)"',
       'git log -n 5',
       'git tag -n',
       'git status',
@@ -379,9 +379,9 @@ describe('git-guard suite', () => {
     test('apostrophe inside a here-string then a plain push is still allowed for root', () => {
       expectAllow(`${hs("fix: don't skip hooks")}; git push origin HEAD`, ps);
     });
-    test('body mentioning commit -n or (git push -f) is data', () => {
+    test('body mentioning commit -n or (npm publish) is data', () => {
       expectAllow(hs("fix: don't use git commit -n"), ps);
-      expectAllow(hs('fix: revert (git push -f) advice\nand --no-verify talk'), ps);
+      expectAllow(hs('fix: revert (npm publish) advice\nand skip-hooks talk'), ps);
       expectAllow(hs("line one\n  '@ is not a terminator when indented"), ps);
     });
     test('here-string with CRLF line endings', () => {
@@ -389,7 +389,7 @@ describe('git-guard suite', () => {
       expectDeny(`${hs("don't").replace(/\n/g, '\r\n')}; git push -f`, 'force-push', ps);
     });
     test('double-quoted here-string: body is data, but $( ) subexpressions run', () => {
-      expectAllow('git commit -m @"\nsay git push -f, don\'t\n"@', ps);
+      expectAllow('git commit -m @"\nsay npm publish, don\'t\n"@', ps);
       expectDeny('git commit -m @"\n$(git push -f)\n"@', 'force-push', ps);
     });
     test('@\' without a line break is an ordinary quote, not a here-string', () => {
@@ -409,12 +409,19 @@ describe('git-guard suite', () => {
     });
 
     const bash = [
-      ['git commit -F - <<EOF\nuse git push -f and don\'t\nEOF', null],
-      ['git commit -F - <<-EOF\n\tuse git push -f\n\tEOF\n', null],
-      ["git commit -F - <<'EOF'\nuse git push -f; don't (x\nEOF", null],
-      ['git commit -F - <<"EOF"\nuse git push -f\nEOF', null],
-      ['cat <<A <<B\ngit push -f\nA\ngit push -f\nB\n', null],
-      ['git commit -m "$(cat <<\'EOF\'\nit\'s (git push -f) and )\nEOF\n)"', null],
+      // A heredoc body is data: commands in it do not run (npm publish would ask), whatever quotes it holds.
+      ['git commit -F - <<EOF\nuse npm publish and don\'t\nEOF', null],
+      ['git commit -F - <<-EOF\n\tuse npm publish\n\tEOF\n', null],
+      ["git commit -F - <<'EOF'\nuse npm publish; don't (x\nEOF", null],
+      ['git commit -F - <<"EOF"\nuse npm publish\nEOF', null],
+      ['cat <<A <<B\nnpm publish\nA\nnpm publish\nB\n', null],
+      ['git commit -m "$(cat <<\'EOF\'\nit\'s (npm publish) and )\nEOF\n)"', null],
+      // Data backstop: data naming a git push or --no-verify fails closed (analysis-limit).
+      ['git commit -F - <<EOF\nuse git push -f and don\'t\nEOF', 'analysis-limit'],
+      ["git commit -F - <<'EOF'\nuse git push -f; don't (x\nEOF", 'analysis-limit'],
+      ['cat <<A <<B\ngit push -f\nA\ngit push -f\nB\n', 'analysis-limit'],
+      ['git commit -m "$(cat <<\'EOF\'\nmention --no-verify in text\nEOF\n)"', 'analysis-limit'],
+      ["cat <<'EOF'\ngit push --force\nEOF", 'analysis-limit'],
       ['cat <<EOF && git push -f\nbody\nEOF', 'force-push'],
       ["cat <<'EOF'\nbody\nEOF\ngit push --force", 'force-push'],
       ['git commit -F - <<EOF\ndon\'t\nEOF\n; git push -f', 'force-push'],

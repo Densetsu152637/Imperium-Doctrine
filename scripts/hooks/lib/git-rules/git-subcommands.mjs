@@ -99,6 +99,25 @@ function config({ rest, ctx }) {
   return hit && !reads ? [leafPushDeny('git config may not write remote, url, alias or core.sshCommand for a subagent.')] : [];
 }
 
+/**
+ * git send-pack / git http-push: low-level pushes. For a leaf each is a push; --force / +refspec is a force push and
+ * --mirror a mirror push.
+ */
+const lowLevelPush = (name) => ({ rest, ctx }) => {
+  const out = [];
+  if (rest.some((a) => a === '--force' || a === '-f' || /^\+./.test(a))) out.push(D('force-push', `Force pushes (${name} --force, +refspec) are blocked. Use a normal push, or ask the user.`));
+  if (rest.includes('--mirror')) out.push(D('mirror-push', `Mirror pushes (${name} --mirror) overwrite every remote ref and are blocked. Push named branches, or ask the user.`));
+  if (ctx.isLeaf) out.push(leafPushDeny(`${name} is a low-level push and is not allowed.`));
+  return out;
+};
+
+/** git subtree push: a push of a subtree split; for a leaf it is a push. The subtree command is the first non-option word. */
+function subtree({ rest, ctx }) {
+  let k = 0;
+  while (k < rest.length && rest[k].startsWith('-')) k += ['-P', '--prefix', '-m', '--message'].includes(rest[k]) ? 2 : 1;
+  return ctx.isLeaf && rest[k] === 'push' ? [leafPushDeny('git subtree push is not allowed.')] : [];
+}
+
 /** git commit: --no-verify / -n, and --amend of a commit already on a remote branch. */
 function commit({ rest, pushed }) {
   const out = [];
@@ -167,6 +186,9 @@ const SUBCOMMANDS = new Map([
   ['reset', reset],
   ['filter-branch', filterHistory],
   ['filter-repo', filterHistory],
+  ['send-pack', lowLevelPush('git send-pack')],
+  ['http-push', lowLevelPush('git http-push')],
+  ['subtree', subtree],
 ]);
 
 /**
@@ -177,7 +199,12 @@ const SUBCOMMANDS = new Map([
  * @returns {{ level: 'deny' | 'ask', rule: string, message: string }[]}
  */
 export function analyzeGit(args, ctx) {
-  const { globals, sub, rest } = parseGitGlobals(args);
+  const parsed = parseGitGlobals(args);
+  const { globals } = parsed;
+  // The parser keeps a backslash before an ordinary character (Windows paths); bash drops it (`pu\sh`, `--for\ce`).
+  // A subcommand or option never holds one, so it is dropped there; option values (`--repo=C:\x`) keep theirs.
+  const sub = parsed.sub && parsed.sub.replace(/\\/g, '');
+  const rest = parsed.rest.map((a) => (a.startsWith('-') && !a.includes('=') ? a.replace(/\\/g, '') : a));
   const out = [];
   if (globals.configKeys.some((k) => k.toLowerCase() === 'core.hookspath')) {
     out.push(D('hooks-path', 'Overriding core.hooksPath bypasses repository hooks. Run git without -c core.hooksPath.'));
