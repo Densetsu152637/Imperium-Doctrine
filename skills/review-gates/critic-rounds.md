@@ -6,7 +6,8 @@ Role: shared. Lane: core. Load when: a critic's brief resubmits a revised artifa
 
 - Root resubmits the revised artifact to the same critic by reuse. Check the revision against your earlier findings and report each as resolved, still open (with what remains) or superseded, then any new finding that could change acceptance, in the same form as a first round.
 - Where root rebutted a finding, maintain it with evidence or withdraw it; root reports a maintained acceptance-changing finding to the user with both positions.
-- Each accepted finding arrives with its defect class (set at root's triage). For each class, confirm in the revision that every instance is closed, checking the whole diff for the same pattern and not only the cited lines. Report a class as closed, or list each instance still open as a finding of that class.
+- Each accepted finding arrives with its defect class (set at root's triage). For each class, confirm in the revised artifact under review (the diff and the unchanged text it touches or relies on) that every instance is closed, checking for the same pattern and not only the cited lines. Report a class as closed, or list each instance still open as a finding of that class.
+- Every finding in a round's list names its defect class: an accepted finding keeps its ledger class, and a new finding names the class it belongs to or a new class.
 - Preferences are not acceptance-changing findings; hold them for the improvement pass.
 
 ## CI fix rounds
