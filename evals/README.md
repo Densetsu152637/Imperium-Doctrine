@@ -46,7 +46,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 | Skill | Reason |
 | ----- | ------ |
 | `architecture` | Existing skill without a trigger case yet; preloaded by the architect agent |
-| `browser-verification` | Existing skill without a trigger case yet; its journeys need a running app the runner cannot provide |
+| `browser-verification` | Existing skill; trigger case not yet written (a trigger case only checks that the skill loads, so it needs no running app) |
 | `ci-and-hardware` | Existing skill; trigger case not yet written |
 | `containers` | Existing skill; trigger case not yet written |
 | `data-analysis` | Existing skill without a trigger case yet; preloaded by the analyst agent |

@@ -5,6 +5,8 @@ description: "Application containers and Compose services: discovery, lifecycle,
 
 # Compose-first container usage
 
+Role: shared. Lane: core. Load when: running or changing application containers or Compose services.
+
 This guide owns Compose discovery, project identity, command semantics, and container lifecycle. Configuration/secrets belong to [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md); common validation evidence belongs to [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md).
 
 ## Discovery and project identity
