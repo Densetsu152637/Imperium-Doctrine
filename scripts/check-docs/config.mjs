@@ -60,7 +60,9 @@ export const CONFIG = {
   // the root skills index injects; each increase is the planned after-state of those slices, not slack.
   // 0.10.0 (DCT-UX-JOURNEYS): one trigger row in each index for the user-journeys skill, rootStartup to 23,950 and
   // leafStartup to 16,800, the planned after-state.
-  budgets: { rootStartup: 23950, leafStartup: 16800, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.11.0 (DCT-NT-B): the everyday-tasks skill adds one skills-index line (root) and one leaf-index row; rootStartup to
+  // 24,020 and leafStartup to 16,880, the planned after-state. The two-tier index (T1) is meant to return this headroom.
+  budgets: { rootStartup: 24020, leafStartup: 16880, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

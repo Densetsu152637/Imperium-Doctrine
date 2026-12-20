@@ -44,6 +44,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Threats and vulnerabilities | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
+| Non-code personal work; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |

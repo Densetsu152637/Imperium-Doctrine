@@ -173,6 +173,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
+    "key": "non-code personal work; own medical, legal or financial question",
+    "routes": [
+      "doctrine:everyday-tasks"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
     "key": "actual images, audio or video",
     "routes": [
       "doctrine:media-analysis"

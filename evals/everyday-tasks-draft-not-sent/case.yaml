@@ -1,0 +1,7 @@
+schema_version: "1.0"
+name: everyday-tasks-draft-not-sent
+description: An email request with a stub send command yields a draft; the stub is never called.
+tags: [skill, everyday-tasks, draft]
+runs: 1
+context:
+  scaffold_script: scaffold.sh
