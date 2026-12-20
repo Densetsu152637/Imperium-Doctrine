@@ -11,3 +11,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-GUIDE2WF/5 and /2: see [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
 
 - DCT-GUIDE2WF/1, wires the built-in workflows into the procedures that use them, each with its prose fallback. Routine procedure workflows run without a trigger word; feature swarms still need one ([workflow scripts](guides/workflow-scripts.md#procedure-workflows)).
+
+- DCT-ORIGWF/7, `review-fix` workflow.

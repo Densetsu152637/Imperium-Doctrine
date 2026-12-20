@@ -48,6 +48,7 @@
     { "path": "workflows/innovate.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/research.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/review-changes.js", "kind": "reference", "target": null, "status": "done" },
+    { "path": "workflows/review-fix.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/swarm-review.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/swarm-roadmap.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/fix-round.js", "kind": "reference", "target": null, "status": "done" },
