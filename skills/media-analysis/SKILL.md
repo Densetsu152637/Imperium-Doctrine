@@ -5,6 +5,8 @@ description: "Use when a task inspects actual images, rendered pages or screens,
 
 # Media Analysis
 
+Role: shared. Lane: core. Load when: inspecting actual images, rendered screens, audio or video.
+
 Pick the file that matches the media under inspection and load only that one. Each file keeps its own capability ceiling (root only; leaves skip) and repair allowance.
 
 - [Vision](vision.md): actual images, PDFs, slides and rendered UI.

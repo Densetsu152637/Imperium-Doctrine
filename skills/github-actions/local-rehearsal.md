@@ -1,5 +1,7 @@
 # Run GitHub Actions locally
 
+Role: shared. Lane: core. Load when: rehearsing a GitHub Actions workflow locally with act.
+
 Workflow authoring and hosted gates remain in [GitHub Actions](SKILL.md); local success does not establish hosted behavior, except as the narrowly conditioned [local act fallback](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#pull-requests-and-merge-rules) merge gate, whose conditions that owner defines. For act-only rehearsal, this owner covers tool-managed runner containers; no application Compose procedures apply. Load [container usage](../containers/SKILL.md) only when managing application container or Compose services relevant to the rehearsal.
 
 ## Run workflows locally with act

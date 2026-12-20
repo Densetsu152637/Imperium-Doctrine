@@ -54,7 +54,11 @@ export const CONFIG = {
   leafIndexHeading: 'Leaf index',
 
   // Startup and listing budgets, in characters. Guards against growth, set just above the planned after-state.
-  budgets: { rootStartup: 23700, leafStartup: 16530, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.8.1 (DCT-COVERAGE slice A): leafStartup 16,530 to 16,680 and rootStartup 23,700 to 23,850. Leaf startup measured
+  // 16,530 of 16,530 and root 23,644 of 23,700, so no row or description could grow. The coverage slices add about
+  // 106 characters of leaf-index row words (each in one row) and about 100 characters of skill descriptions, which
+  // the root skills index injects; each increase is the planned after-state of those slices, not slack.
+  budgets: { rootStartup: 23850, leafStartup: 16680, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

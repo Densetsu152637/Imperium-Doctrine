@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: reviewing code for performance, optimising a hot path, or writing code for a performance-sensitive workload.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide is cross-language; each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md) lists that language's specific wins. Measurement and tuning work itself (benchmarks, load tests, regressions) also follows skill `doctrine:operations`.
+Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide is cross-language; each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md) lists that language's specific wins. Measurement and tuning work itself (benchmarks, load tests, profiling, regressions) also follows skill `doctrine:operations` ([performance procedure](../operations/performance.md)).
 
 ## Principles
 

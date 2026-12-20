@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.8.1
+
+- DCT-COVERAGE/slice-a, hygiene and budgets. `.gitattributes` forces LF for `*.md`, `*.mjs`, `*.json`, `*.toml`, `*.yml` and `*.sh`, so the docs checker's byte and character budgets no longer depend on `core.autocrlf` (a Windows checkout reported `hooks/README.md` and `react.md` over 16,000 bytes). Startup budgets raised by the planned after-state of the coverage slices: leaf 16,530 to 16,680 (it was full) and root 23,700 to 23,850; this slice itself changes no startup text (measured before and after: root 23,644, leaf 16,530). Role lines added to the five SKILL.md files without one and to `local-rehearsal.md` (the two failure catalogues stay without one: shared files link them and they link root-only files, so either role fails the role-link rule); the `browser-verification` eval exemption reason is corrected. [Operations performance](skills/operations/performance.md) gains a profiling procedure and links [coding performance](skills/coding/performance.md), which links it back. Contributor note: new core links are relative, never `${CLAUDE_PLUGIN_ROOT}`.
+
 ### 0.8.0 (unreleased)
 
 - DCT-OVERRIDES/1, owner standing rules as general Doctrine. Merge: green required CI plus a converged critic gate on that head is the user's merge approval. Agent pool: keep it at its cap while ready work exists (waiting on CI holds no slot), and by default one code-writing leaf per repository (read-only leaves do not count; the user can override). Local models: GPU and VRAM leases acquired before and released after each local agent, in the user's designated environment, and root vets and answers each permission request itself within the brief's envelope. Acceptance and the leaf entrance: every claimed file must be in the reported commit (`git show --stat`). Release autonomy for 0.x.y bumps and tags (never 1.0, deploys, production or registry publishes, or launches without the user). Open PRs land before new feature work. Security relaxations are told to the user with a veto. Result-first errors and fail-closed guards in coding conventions.

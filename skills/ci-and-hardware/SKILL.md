@@ -5,6 +5,8 @@ description: "Use when building, testing or linting: CI-first checks, build outp
 
 # CI and shared hardware
 
+Role: shared. Lane: core. Load when: building, testing or linting, or running checks on shared hardware.
+
 ## CI-first checks
 
 Local builds and test suites (for example `cargo build`, `cargo test`, `cargo clippy`) can take long and saturate the user's disk and CPU, so CI is the default place to run them.

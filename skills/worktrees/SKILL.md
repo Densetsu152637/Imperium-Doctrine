@@ -5,6 +5,8 @@ description: "Git worktrees for parallel writers: admission, records, worker bou
 
 # Git worktrees and integration
 
+Role: shared. Lane: core. Load when: creating, working in, merging or removing a git worktree.
+
 Apply [local Git preflight](${CLAUDE_PLUGIN_ROOT}/skills/git-usage/SKILL.md#scope-and-preflight) before edits or Git mutations.
 
 ## Parallel work and worktrees

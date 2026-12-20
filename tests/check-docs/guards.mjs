@@ -210,7 +210,7 @@ test('budgets: leaf startup text', () => {
   const fill = (n) => `# T\n\n${'x'.repeat(n)}\n`;
   const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(8000), 'AGENTS.md': fill(8000) };
   assert.equal(run(files).code, 0);
-  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(600)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 16530\)/);
+  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(800)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 16680\)/);
 });
 
 test('budgets: root startup text uses the largest personality', () => {
@@ -225,9 +225,9 @@ export function handle(input, env, opts) {
   const files = { 'scripts/hooks/session-start.mjs': hook, 'personalities/small.md': 'x'.repeat(100) };
   assert.equal(run(files).code, 0, run(files).out);
   const big = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000) });
-  assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,700\n${big.out}`);
-  const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(1500)}\n` });
-  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 23700\)/);
+  assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,850\n${big.out}`);
+  const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(1700)}\n` });
+  assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget 23850\)/);
 });
 
 test('budgets: root startup text does not depend on the checkout path', () => {
