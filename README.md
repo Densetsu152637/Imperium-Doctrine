@@ -70,7 +70,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
 
-- DCT-ATTACK: held, not in this release. The threat-model step, its attack-first critic brief and the `threat-model-gate` eval wait for blind-falsifier check K3 (a fresh auditor on the original brief; the rule is dropped if coverage is under half), which has not been run. Design and reinstatement notes: commit 79a3599 and the hold commit.
+- DCT-ATTACK: a threat model (auditor, or architect prototype) before single-leaf Frontier-trigger work; its items become acceptance checks, and the critic attacks them first. Eval `threat-model-gate`. Provisional: it ships before its blind-falsifier check (K3: a fresh auditor given only the original brief, compared with the round 1 to 3 classes) has run, and is dropped if coverage is under half. Follow-ups: K3 table in the PR (root); evals next run; `implement-node` workflow skips the step.
 
 ### 0.13.0 (unreleased)
 
