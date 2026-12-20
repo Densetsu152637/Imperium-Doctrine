@@ -21,6 +21,7 @@ For open problems whose obvious options are known or failing, research direction
 5. Novelty is `novel`, `recombination` or `known elsewhere` (cited). Claim novel only after a prior-art search, naming what was searched.
 6. Never self-certify: tiers are your own judgement and the critic may re-tier them.
 
+- In an [innovation loop](../skills/review-gates/critic-rounds.md#innovation-loop), revise per the critic's findings.
 - Label speculation apart from cited fact.
 - Propose only; implement nothing unless the brief says so.
 - Stay within the brief's constraints; flag any idea needing one lifted.
