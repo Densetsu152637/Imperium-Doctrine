@@ -40,7 +40,7 @@ export function contractProblems(contract, { name, source, root }) {
   need(typeof contract.description === 'string' && contract.description.length > 0 && !contract.description.includes('\n'), 'description must be one non-empty line');
   need(Array.isArray(contract.tiers) && contract.tiers.length > 0 && contract.tiers.every((t) => TIERS.includes(t)), 'tiers must list 1, 2 or 3');
   const parsed = source ? metaOf(source) : null;
-  if (parsed && !parsed.ok) out.push(`meta is not a pure literal: ${parsed.problem}`);
+  if (parsed && !parsed.ok) out.push(`meta is not a pure literal, so the script is not run: ${parsed.problem}`);
   const meta = parsed?.ok ? parsed.value : null;
   if (meta && Array.isArray(meta.phases)) {
     const titles = meta.phases.map((p) => p.title);
@@ -99,18 +99,27 @@ export function fixtureProblems(fixture, contract) {
   return out;
 }
 
-/**
- * Run every tier of an orchestration under its fixture. The contract's source is checked to be the library script of
- * this name before it is read: a contract that points anywhere else is refused, and its file is never executed.
- */
-export async function runOrchestration(root, name) {
+/** The contract, fixture and script text of an orchestration. A contract whose source is not the library script is refused unread. */
+export function loadOrchestration(root, name) {
   const dir = join(root, 'orchestrations', name);
   const contract = readJson(join(dir, 'contract.json'));
   const fixture = readJson(join(dir, 'fixture.json'));
   if (contract.source !== `workflows/${name}.js`) {
     throw new Error(`source ${JSON.stringify(contract.source)} must be workflows/${name}.js, so the file is not read or run`);
   }
-  const source = readFileSync(join(root, contract.source), 'utf8');
+  return { contract, fixture, source: readFileSync(join(root, contract.source), 'utf8') };
+}
+
+/**
+ * Run every tier of an orchestration under its fixture. The contract's source is checked to be the library script of
+ * this name before it is read: a contract that points anywhere else is refused, and its file is never executed.
+ */
+export async function runOrchestration(root, name) {
+  return runLoaded(root, loadOrchestration(root, name));
+}
+
+/** Run every tier of an orchestration that is already loaded, then observe the child runs of each capped tier. */
+export async function runLoaded(root, { contract, fixture, source }) {
   // The meta literal is parsed before anything runs: a non-literal meta (a call, an assignment, a variable) is refused
   // here, so no script code executes just to be reported as a problem afterwards.
   const meta = metaOf(source);
@@ -118,15 +127,42 @@ export async function runOrchestration(root, name) {
   const runs = {};
   for (const tier of contract.tiers) {
     runs[tier] = await runWorkflow({ source, args: { ...fixture.args, tier }, tier, fixture });
+    if (contract.maxAgents?.[tier] !== undefined) await observeChildren(root, contract, runs[tier], tier);
   }
   return { contract, fixture, source, runs };
 }
 
 /**
- * The agent allowance of each child run a tier made: the child's input field named by `childBudget`, read per resolved
- * child call. Returns a Result; a child with no declared field, or with no positive allowance, is a problem.
+ * Run each resolved child workflow call of a run, as the child's own script under the child's own fixture, given the
+ * tier and the allowance field the parent passed. The agents it actually calls are counted, so a child that spends more
+ * than its allowance is seen, whatever the parent declared. The outcome of each call is kept on `run.observed`, a Map
+ * from the call to { agents, problem }; it never throws.
  */
-function childAllowances(contract, run, tier) {
+export async function observeChildren(root, contract, run, tier) {
+  run.observed = new Map();
+  for (const child of run.children) {
+    if (!child.resolved) continue;
+    const bare = bareName(child.name);
+    const field = contract.childBudget?.[bare];
+    const outcome = await settle(async () => {
+      const loaded = loadOrchestration(root, bare);
+      const args = { ...loaded.fixture.args, tier: child.input?.tier ?? tier, ...(field ? { [field]: child.input?.[field] } : {}) };
+      const childRun = await runWorkflow({ source: loaded.source, args, tier: args.tier, fixture: loaded.fixture });
+      if (childRun.error !== null) return { agents: 0, problem: `the child run stopped with an error: ${childRun.error}` };
+      if (childRun.children.length > 0) return { agents: 0, problem: 'the child calls child workflows of its own, which are not counted' };
+      if (childRun.missing.length > 0) return { agents: 0, problem: `the child fixture has no ${childRun.missing.join(', ')}` };
+      return { agents: childRun.trace.length, problem: null };
+    });
+    run.observed.set(child, outcome.ok ? outcome.value : { agents: 0, problem: outcome.problem });
+  }
+}
+
+/**
+ * The agents the child runs of a tier made, as observed by `observeChildren`, against the allowance each was given
+ * (the input field named by `childBudget`). Returns the observed total and the problems: a child with no declared
+ * field, no positive allowance, no observed run, or more agents than its allowance.
+ */
+function childAgents(contract, run, tier) {
   let total = 0;
   const problems = [];
   for (const child of run.children) {
@@ -135,7 +171,11 @@ function childAllowances(contract, run, tier) {
     if (!field) { problems.push(`tier ${tier}: child ${child.name} has no childBudget, so its agents are not counted`); continue; }
     const allowance = child.input?.[field];
     if (!Number.isInteger(allowance) || allowance < 1) { problems.push(`tier ${tier}: child ${child.name} is given no ${field}, so its agents are not capped`); continue; }
-    total += allowance;
+    const seen = run.observed?.get(child);
+    if (!seen) { problems.push(`tier ${tier}: child ${child.name} was not run, so its agents are not counted`); continue; }
+    if (seen.problem) { problems.push(`tier ${tier}: child ${child.name}: ${seen.problem}`); continue; }
+    if (seen.agents > allowance) problems.push(`tier ${tier}: child ${child.name} made ${seen.agents} agents, its ${field} was ${allowance}`);
+    total += seen.agents;
   }
   return { total, problems };
 }
@@ -166,7 +206,7 @@ export function traceProblems(contract, runs) {
     }
     const cap = contract.maxAgents?.[tier];
     if (cap !== undefined) {
-      const { total: inChildren, problems } = childAllowances(contract, run, tier);
+      const { total: inChildren, problems } = childAgents(contract, run, tier);
       out.push(...problems);
       const total = direct.length + inChildren;
       if (total > cap) out.push(`tier ${tier}: ${total} agents (${direct.length} direct, ${inChildren} in child workflows), the cap is ${cap}`);
@@ -186,6 +226,19 @@ export function traceProblems(contract, runs) {
 }
 
 /**
+ * Phases the contract lists that the script never enters: a declared stage with no `phase('<title>')` call and no agent
+ * call placed there with a `phase: '<title>'` option. A phase may hold no agent call (review-changes' Report), so the
+ * source is read, not the trace. A phase the script enters that is not in the contract is reported too.
+ */
+export function phaseProblems(contract, source) {
+  const entered = [...source.matchAll(/(?:^\s*phase\(\s*|\bphase:\s*)(['"])(.*?)\1/gm)].map((match) => match[2]);
+  return [
+    ...contract.phases.filter((phase) => !entered.includes(phase)).map((phase) => `phase ${phase} is declared but the script never enters it (no phase('${phase}') call or phase: option)`),
+    ...[...new Set(entered)].filter((phase) => !contract.phases.includes(phase)).map((phase) => `the script enters phase ${phase}, which is not a contract phase`),
+  ];
+}
+
+/**
  * Full check of one orchestration: contract, fixture, invariants and the golden trace (or write it). Never throws: a
  * failure anywhere in the check is returned as a problem that names the orchestration, so the CLI moves on to the next.
  */
@@ -196,8 +249,15 @@ export async function checkOrchestration(root, name, { write = false } = {}) {
 
 async function checkRun(root, name, { write }) {
   const dir = join(root, 'orchestrations', name);
-  const { contract, fixture, source, runs } = await runOrchestration(root, name);
-  const problems = [...contractProblems(contract, { name, source, root }), ...fixtureProblems(fixture, contract), ...traceProblems(contract, runs)];
+  const loaded = loadOrchestration(root, name);
+  const { contract, fixture, source } = loaded;
+  // The contract and the fixture are validated before any script runs: an invalid one is reported as it is, and its
+  // script is never executed (a missing tiers field would otherwise surface as a stop inside the run).
+  const early = contractProblems(contract, { name, source, root });
+  if (early.length === 0) early.push(...fixtureProblems(fixture, contract));
+  if (early.length > 0) return { name, written: false, problems: early };
+  const { runs } = await runLoaded(root, loaded);
+  const problems = [...traceProblems(contract, runs), ...phaseProblems(contract, source)];
   const traces = Object.fromEntries(Object.entries(runs).map(([tier, run]) => [tier, run.trace]));
   const goldenPath = join(dir, 'trace.golden.json');
   if (write) {

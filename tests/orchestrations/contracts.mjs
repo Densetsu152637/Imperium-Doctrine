@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkOrchestration, contractProblems, fixtureProblems, listOrchestrations, metaOf, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { checkOrchestration, contractProblems, fixtureProblems, listOrchestrations, metaOf, observeChildren, phaseProblems, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
 import { parseLiteral } from '../../scripts/check-docs/workflow-scripts.mjs';
 import { valueProblems } from '../../scripts/orchestrations/schema.mjs';
 import { runWorkflow } from '../../scripts/orchestrations/trace.mjs';
@@ -68,11 +68,77 @@ export function headerArgs(source) {
 }
 
 /**
- * The tier-1 agent counts a header block states: each "tier 1 ... N agent(s)" clause within one sentence, in order. The
- * count is the number before "agent", so "at most 3 agents", "caps the whole run at 3 agents" and "is 1 agent" all read.
+ * The families a header type column names: string, number, boolean, [] (an array) and {} (an object). A bracketed or
+ * braced group counts once, whatever it holds, so "[{ name, root }] or [root, ...]" is one family, an array.
+ */
+export function headerTypeFamilies(type) {
+  const flat = [];
+  let depth = 0;
+  for (const ch of type) {
+    if ('[{'.includes(ch)) {
+      if (depth === 0) flat.push(ch === '[' ? ' [] ' : ' {} ');
+      depth++;
+    } else if (']}'.includes(ch)) {
+      depth--;
+    } else if (depth === 0) {
+      flat.push(ch);
+    }
+  }
+  return [...new Set(flat.join('').match(/\bstring\b|\bnumber\b|\bboolean\b|\[\]|\{\}/g) ?? [])].sort();
+}
+
+/**
+ * The args block of a script's header as { name, type, optional } entries, as a Result. The type is the column before the
+ * first run of two spaces; an arg is optional when its text (continuation lines included) says "optional" or "default".
+ */
+export function headerArgSpecs(source) {
+  const lines = source.split('\n');
+  const start = lines.findIndex((l) => /^ \* args \(/.test(l));
+  if (start < 0) return { ok: false, problem: 'no `args (` block in the header' };
+  const specs = [];
+  for (let i = start + 1; i < lines.length && !/^ \* returns/.test(lines[i]); i++) {
+    const entry = lines[i].match(/^ \* {3}([A-Za-z]\w*) +(.*)$/);
+    if (entry) {
+      const [type, ...rest] = entry[2].split(/\s{2,}/);
+      specs.push({ name: entry[1], type: type.trim(), text: rest.join(' ') });
+    } else if (specs.length > 0 && /^ \* {4,}\S/.test(lines[i])) {
+      specs[specs.length - 1].text += ` ${lines[i].replace(/^ \*\s+/, '')}`;
+    }
+  }
+  return { ok: true, value: specs.map(({ name, type, text }) => ({ name, type, optional: /\b(optional|default)\b/i.test(text) })) };
+}
+
+/** Where a header's args block and a contract's args schema disagree: type family, the element type of [string], and required. */
+export function headerArgProblems(specs, args) {
+  const out = [];
+  const required = new Set(args.required ?? []);
+  const named = (kind) => ({ integer: 'number', array: '[]', object: '{}' })[kind] ?? kind;
+  for (const { name, type, optional } of specs) {
+    const schema = args.properties[name];
+    if (!schema) continue;
+    const kinds = (Array.isArray(schema.type) ? schema.type : [schema.type]).filter((kind) => kind !== 'null').map(named).sort();
+    const families = headerTypeFamilies(type);
+    if (JSON.stringify(kinds) !== JSON.stringify(families)) out.push(`${name}: the header type "${type}" is ${families.join('|')}, the contract's is ${kinds.join('|')}`);
+    const element = type.match(/^\[(string|number|boolean)\]$/)?.[1];
+    if (element && named(schema.items?.type) !== element) out.push(`${name}: the header lists ${element} elements, the contract's items are ${schema.items?.type}`);
+    if (optional === required.has(name)) out.push(`${name}: the header says ${optional ? 'optional' : 'required'}, the contract ${required.has(name) ? 'requires' : 'does not require'} it`);
+  }
+  return out;
+}
+
+/**
+ * The tier-1 agent counts a header block states, in order, in three wordings: "tier 1 ... N agent(s)" within one
+ * sentence ("at most 3 agents", "caps the whole run at 3 agents", "is 1 agent"); "tier 1 default N" (an agent budget
+ * default); and a lens panel, "tier 1: N" ... "plus one judge", which is N lenses and the judge, so N + 1 agents.
  */
 export function statedTier1Counts(block) {
-  return [...block.matchAll(/tier 1\b[^.;\n]*?\b(\d+) agents?\b/gi)].map((match) => Number(match[1]));
+  const at = (pattern, count) => [...block.matchAll(pattern)].map((match) => [match.index, count(match)]);
+  const found = [
+    ...at(/tier 1\b[^.;\n]*?\b(\d+) agents?\b/gi, (m) => Number(m[1])),
+    ...at(/tier 1 default (\d+)\b/gi, (m) => Number(m[1])),
+    ...at(/tier 1: (\d+)\b[^.]*?\bplus one judge\b/gi, (m) => Number(m[1]) + 1),
+  ];
+  return found.sort((x, y) => x[0] - y[0]).map(([, count]) => count);
 }
 
 /** The text of a script's header returns block, as a Result. */
@@ -141,7 +207,7 @@ for (const name of orchestrations) {
     assert.equal(contract.source, `workflows/${name}.js`);
   });
 
-  test(`${name}: the header comment names the contract's args and the top-level keys of its returns`, () => {
+  test(`${name}: the header comment names the contract's args (types, required) and the top-level keys of its returns`, () => {
     const dir = join(root, 'orchestrations', name);
     const contract = readJson(join(dir, 'contract.json'));
     const source = readFileSync(join(root, contract.source), 'utf8');
@@ -156,6 +222,9 @@ for (const name of orchestrations) {
     for (const key of contract.returns.required) {
       assert.ok(keys.value.includes(key), `returns: required ${key} is not in the header`);
     }
+    const specs = headerArgSpecs(source);
+    assert.ok(specs.ok, specs.problem);
+    assert.deepEqual(headerArgProblems(specs.value, contract.args), [], 'args: the header and the contract agree on type and required');
   });
 
 
@@ -198,6 +267,7 @@ for (const name of orchestrations) {
         assert.deepEqual(run.result[field], value, `return.${field}`);
       }
       // The same invariants as the full run: the tier cap, agentType, phases and role phases hold on an early return too.
+      await observeChildren(root, contract, run, failure.tier);
       assert.deepEqual(traceProblems(contract, { [failure.tier]: run }), []);
     });
   }
@@ -262,11 +332,13 @@ test('every contract declares its pinned tier-1 cap, read-only effects and no pu
   }
 });
 
-test('statedTier1Counts reads every "tier 1 ... N agent(s)" clause, in any wording, and only tier-1 counts', () => {
+test('statedTier1Counts reads every tier-1 clause (N agents, default N, lenses plus one judge) and only tier-1 counts', () => {
   assert.deepEqual(statedTier1Counts(' * Tier 1 caps the whole run at 3 agents. Commits only;'), [3]);
   assert.deepEqual(statedTier1Counts(' * tier 1 is 1 agent (classify and route, unverified)'), [1]);
   assert.deepEqual(statedTier1Counts(' * tier 1 delivers 1 node in at most 3 agents; tier 3 gives each node 5 critic rounds'), [3]);
-  assert.deepEqual(statedTier1Counts(' * tier 1 default 3: implementer, critic, fixer, no verifier;'), []);
+  assert.deepEqual(statedTier1Counts(' * tier 1 default 3: implementer, critic, fixer, no verifier;'), [3]);
+  assert.deepEqual(statedTier1Counts(' * a panel of lenses (tier 1: 2, tier 2: 5, tier 3: 6; explicit lenses win) plus one judge.'), [3]);
+  assert.deepEqual(statedTier1Counts(' * lenses (tier 1: 2, tier 2: 5) and a synthesis.'), [], 'a lens count with no judge is not an agent count');
   assert.deepEqual(statedTier1Counts(' * tier 3 repeats the check (at most 3 rounds)'), []);
 });
 
@@ -409,4 +481,102 @@ test('an agent call in a phase its role does not run in is reported, and so is a
   const noPhase = await runWorkflow({ source: unphased, args: {}, tier: 1, fixture });
   const noPhaseProblems = traceProblems(contract, { 1: noPhase });
   assert.ok(noPhaseProblems.some((p) => /B has no phase, but the script declares phases/.test(p)), noPhaseProblems.join('\n'));
+});
+
+// The in-workflow failure branches (a failed reviewer, scout, classifier, researcher, lens, judge or synthesizer) end in
+// a result shape of their own. Each orchestration holds at least one failure case, so those branches are run and pinned.
+test('every orchestration has a failure case, and swarm-review, triage-ci, research and innovate trace their in-script failure branches', () => {
+  const wanted = {
+    'swarm-review': ['reviewer-failed', 'scout-failed', 'tier-1-reviewer-failed'],
+    'triage-ci': ['classify-failed'],
+    research: ['synthesis-failed', 'tier-1-researcher-failed'],
+    innovate: ['lens-failed', 'judge-failed'],
+  };
+  for (const name of orchestrations) {
+    const failures = readJson(join(root, 'orchestrations', name, 'fixture.json')).failures ?? {};
+    assert.ok(Object.keys(failures).length > 0, `${name} has no failure case`);
+    for (const key of wanted[name] ?? []) assert.ok(failures[key], `${name} has no ${key} failure case`);
+  }
+});
+
+test('headerTypeFamilies reads the families of a type column, one per group, and headerArgProblems compares them with the contract', () => {
+  assert.deepEqual(headerTypeFamilies('string'), ['string']);
+  assert.deepEqual(headerTypeFamilies('[string]'), ['[]']);
+  assert.deepEqual(headerTypeFamilies('[{ name, root, ref? }] or [root, ...]'), ['[]']);
+  assert.deepEqual(headerTypeFamilies('string | { scriptPath }'), ['string', '{}']);
+  assert.deepEqual(headerTypeFamilies('{ name: n, default: n }'), ['{}']);
+  const args = { type: 'object', properties: { id: { type: 'string' }, n: { type: 'integer' }, list: { type: 'array', items: { type: 'string' } } }, required: ['id'] };
+  const spec = (name, type, optional) => ({ name, type, optional });
+  assert.deepEqual(headerArgProblems([spec('id', 'string', false), spec('n', 'number', true), spec('list', '[string]', true)], args), []);
+  const wrongType = headerArgProblems([spec('n', 'string', true)], args);
+  assert.ok(wrongType.some((p) => /n: the header type "string" is string, the contract's is number/.test(p)), wrongType.join('\n'));
+  const wrongItems = headerArgProblems([spec('list', '[number]', true)], args);
+  assert.ok(wrongItems.some((p) => /list: the header lists number elements, the contract's items are string/.test(p)), wrongItems.join('\n'));
+  const optionalButRequired = headerArgProblems([spec('id', 'string', true)], args);
+  assert.ok(optionalButRequired.some((p) => /id: the header says optional, the contract requires it/.test(p)), optionalButRequired.join('\n'));
+  const requiredButOptional = headerArgProblems([spec('n', 'number', false)], args);
+  assert.ok(requiredButOptional.some((p) => /n: the header says required, the contract does not require it/.test(p)), requiredButOptional.join('\n'));
+});
+
+test('headerArgSpecs reads the type column and the optional marker, continuation lines included', () => {
+  const source = [
+    'export const meta = {}',
+    '/*',
+    ' * args (object):',
+    ' *   id     string     the id',
+    ' *   limit  number     how many',
+    ' *                     (default 3)',
+    ' *   kinds  [string]   optional list',
+    ' *',
+    ' * returns { id }',
+    ' */',
+  ].join('\n');
+  assert.deepEqual(headerArgSpecs(source), {
+    ok: true,
+    value: [
+      { name: 'id', type: 'string', optional: false },
+      { name: 'limit', type: 'number', optional: true },
+      { name: 'kinds', type: '[string]', optional: true },
+    ],
+  });
+  assert.equal(headerArgSpecs('no block').ok, false);
+});
+
+test('a header whose type or optional marker differs from the contract fails the check on a copy of the library', () => {
+  const library = copyLibrary();
+  try {
+    const contract = readJson(join(library, 'orchestrations', 'research', 'contract.json'));
+    const source = editCopy(library, 'workflows/research.js', ' *   depth       number     optional:', ' *   depth       string     optional:');
+    const specs = headerArgSpecs(source);
+    assert.ok(specs.ok, specs.problem);
+    assert.ok(headerArgProblems(specs.value, contract.args).some((p) => /depth: the header type "string" is string, the contract's is number/.test(p)));
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
+});
+
+test('phaseProblems reports a contract phase the script never enters, and a phase it enters that the contract lacks', () => {
+  const source = ["export const meta = {}", "phase('One')", "await agent('p', { label: 'a', phase: 'Two' })", "phase('Four')"].join('\n');
+  assert.deepEqual(phaseProblems({ phases: ['One', 'Two', 'Four'] }, source), []);
+  const problems = phaseProblems({ phases: ['One', 'Two', 'Three'] }, source);
+  assert.ok(problems.some((p) => /phase Three is declared but the script never enters it/.test(p)), problems.join('\n'));
+  assert.ok(problems.some((p) => /the script enters phase Four, which is not a contract phase/.test(p)), problems.join('\n'));
+});
+
+test('a contract that is invalid is reported before any script runs: a missing tiers field and an unlisted tier never execute the script', async () => {
+  const library = copyLibrary();
+  try {
+    editCopy(library, 'workflows/triage-ci.js', "const a = Array.isArray(args) ? { checks: args } : (args || {})", "globalThis.__orchestrationsEarlyRan = true\nconst a = Array.isArray(args) ? { checks: args } : (args || {})");
+    editCopy(library, 'orchestrations/triage-ci/contract.json', '"tiers": [1, 2, 3],', '"tiers": [1, 2, 7],');
+    const bad = await checkOrchestration(library, 'triage-ci');
+    assert.ok(bad.problems.some((p) => /tiers must list 1, 2 or 3/.test(p)), bad.problems.join('\n'));
+    assert.equal(globalThis.__orchestrationsEarlyRan, undefined, 'the script was not run for an invalid contract');
+    editCopy(library, 'orchestrations/triage-ci/contract.json', '"tiers": [1, 2, 7],', '');
+    const missing = await checkOrchestration(library, 'triage-ci');
+    assert.ok(missing.problems.some((p) => /tiers must list 1, 2 or 3/.test(p)), missing.problems.join('\n'));
+    assert.ok(!missing.problems.some((p) => /not iterable|the check stopped/.test(p)), missing.problems.join('\n'));
+    assert.equal(globalThis.__orchestrationsEarlyRan, undefined, 'the script was not run for a contract with no tiers');
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
 });

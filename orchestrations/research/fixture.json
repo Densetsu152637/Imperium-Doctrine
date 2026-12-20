@@ -98,5 +98,17 @@
       "gaps": ["No measured comparison of lock timeouts across hosts"]
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "synthesis-failed": {
+      "tier": 2,
+      "agents": { "synthesize": null },
+      "expect": { "labels": ["sweep:1","sweep:2","sweep:3","sweep:4","sweep:5","read:Advisory locks survey","read:Lessons from shared worktrees","read:Lock file reference","read:Lockfile implementation","read:Stale lock after crash","read:Worktree guide","completeness:1","gap:1.1","read:Windows file locking","synthesize"], "return": {"answer":null,"confidence":"low","claims":[],"gaps":["synthesis agent failed"]} }
+    },
+    "tier-1-researcher-failed": {
+      "tier": 1,
+      "agents": { "sweep+read": null },
+      "expect": { "labels": ["sweep+read"], "return": {"answer":null,"confidence":"low","gaps":["research agent failed"],"coverage":{"modalities":["primary sources and official documentation","academic papers and preprints"],"failedModalities":["primary sources and official documentation","academic papers and preprints"],"sources":0,"read":0,"dropped":0}} }
+    }
+  }
 }

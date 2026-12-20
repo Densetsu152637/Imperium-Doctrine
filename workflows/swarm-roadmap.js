@@ -17,7 +17,7 @@ export const meta = {
  * on the branch of a single converged input. Commits only; root pushes, opens PRs and merges.
  *
  * args (object; a string is read as the plan path):
- *   plan        string     absolute path of the plan document with the node table
+ *   plan        string     absolute path of the plan document with the node table (optional when `nodes` is given)
  *   nodes       [{ id, title, repo, root, status, deps, gated, acceptance, brief }]   optional: skip the Plan read
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             optional writers per repo (Doctrine default 1 each; the owner may set more)

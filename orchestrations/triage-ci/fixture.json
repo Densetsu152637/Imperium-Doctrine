@@ -110,5 +110,12 @@
       ]
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "classify-failed": {
+      "tier": 2,
+      "agents": { "classify:lint": null },
+      "expect": { "labels": ["classify:lint","classify:unit","verify:unit","route"], "return": {"failed":["lint"]} }
+    }
+  }
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkOrchestration, listOrchestrations, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { checkOrchestration, listOrchestrations, observeChildren, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
 import { formatGolden, runWorkflow } from '../../scripts/orchestrations/trace.mjs';
 import { copyLibrary, editCopy } from './library.mjs';
 
@@ -156,11 +156,13 @@ test('a child workflow run whose allowance, added to the plan read, exceeds the 
   const { fixture, source } = await runOrchestration(root, 'swarm-roadmap');
   // The real script gives its child 3 - 1 = 2 agents beside the plan read, so the run fits the cap of 3.
   const fits = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  await observeChildren(root, contract, fits, 1);
   assert.deepEqual(traceProblems(contract, { 1: fits }), []);
   // Without the plan read's agent the same script would give the child all 3: 1 + 3 = 4 is over the cap.
   const over = source.replace('agentBudget: 3 - planAgents', 'agentBudget: 3');
   assert.notEqual(over, source, 'the test must change the real budget');
   const run = await runWorkflow({ source: over, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  await observeChildren(root, contract, run, 1);
   const problems = traceProblems(contract, { 1: run });
   assert.ok(problems.some((p) => /4 agents \(1 direct, 3 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
 });
@@ -205,4 +207,38 @@ test('a branch that throws synchronously is a rejection of that branch: its sibl
   assert.match(run.error ?? '', /sync boom/);
   assert.deepEqual(run.trace.map((event) => event.label), ['B'], 'the later sibling started, so its agent is counted');
   assert.deepEqual(run.missing, []);
+});
+
+test('a child that makes more agents than its allowance is seen by running it, not by reading the allowance', async () => {
+  const library = copyLibrary();
+  try {
+    const clean = await checkOrchestration(library, 'swarm-roadmap');
+    assert.deepEqual(clean.problems, []);
+    // implement-node ignores its agentBudget: at tier 1 it now spends 4 agents (a verifier joins) while the parent still
+    // declares an allowance of 2 beside the plan read.
+    editCopy(library, 'workflows/implement-node.js', 'const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)', 'const BUDGET = Infinity');
+    const { problems } = await checkOrchestration(library, 'swarm-roadmap');
+    assert.ok(problems.some((p) => /child implement-node made 4 agents, its agentBudget was 2/.test(p)), problems.join('\n'));
+    assert.ok(problems.some((p) => /tier 1: 5 agents \(1 direct, 4 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
+});
+
+test('a child whose run stops, or that was never run, is a problem rather than a zero count', async () => {
+  const contract = JSON.parse(readFileSync(join(root, 'orchestrations', 'swarm-roadmap', 'contract.json'), 'utf8'));
+  const { fixture, source } = await runOrchestration(root, 'swarm-roadmap');
+  const run = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  const library = copyLibrary();
+  try {
+    editCopy(library, 'workflows/implement-node.js', 'const a = args || {}', "const a = args || {}\nthrow new Error('child boom')");
+    await observeChildren(library, contract, run, 1);
+    const problems = traceProblems(contract, { 1: run });
+    assert.ok(problems.some((p) => /child implement-node: the child run stopped with an error: child boom/.test(p)), problems.join('\n'));
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
+  const unobserved = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  const missing = traceProblems(contract, { 1: unobserved });
+  assert.ok(missing.some((p) => /child implement-node was not run, so its agents are not counted/.test(p)), missing.join('\n'));
 });

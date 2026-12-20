@@ -154,5 +154,22 @@
       ]
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "reviewer-failed": {
+      "tier": 2,
+      "agents": { "review:alpha-01": null },
+      "expect": { "labels": ["scout:alpha","audit:alpha-02","review:alpha-02","verify-correctness:alpha-02","verify-security:alpha-02","arbiter:alpha-02","review:alpha-01","complete:alpha:1","verify-correctness:alpha-X1","verify-security:alpha-X1","scout:beta","review:beta-01","complete:beta:1","synthesize"], "return": {"perPartition":[{"id":"alpha-01","repo":"alpha","coverage":"review agent failed","raw":0,"confirmed":0},{"id":"alpha-02","repo":"alpha","coverage":"read src/auth fully (3100 lines)","raw":2,"confirmed":2},{"id":"beta-01","repo":"beta","coverage":"read src fully (2500 lines)","raw":0,"confirmed":0}]} }
+    },
+    "scout-failed": {
+      "tier": 2,
+      "agents": { "scout:alpha": null },
+      "expect": { "labels": ["scout:alpha","scout:beta","review:beta-01","complete:beta:1"], "return": {"coverage":{"partitions":1,"reviewed":1,"failed":[],"skipped":["alpha: scout failed"]},"findings":[],"synthesis":null} }
+    },
+    "tier-1-reviewer-failed": {
+      "tier": 1,
+      "agents": { "review:alpha-01": null },
+      "expect": { "labels": ["review:alpha-01","review:beta-01"], "return": {"coverage":{"partitions":2,"reviewed":1,"failed":["alpha-01"],"skipped":[]},"findings":[],"synthesis":null} }
+    }
+  }
 }

@@ -47,7 +47,8 @@
       "report": { "type": "string", "description": "absolute path for the synthesizer's Markdown report" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
       "noBuilds": { "type": "boolean", "description": "reviewers do not build, default true" }
-    }
+    },
+    "required": ["repos"]
   },
   "argsShorthand": "a string or a string array is read as repo roots",
   "returns": {

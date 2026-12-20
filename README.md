@@ -73,7 +73,7 @@ The top-level root can use one conversational personality. Select it with the `p
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
-- WF-DCT/SPEC, host-neutral contracts and golden traces for the library: [orchestrations](orchestrations/README.md) (a contract, fixture and golden trace per script) and the Node harness `scripts/workflow-trace.mjs`, which fails when a prompt or call changes. Runs in the Docs workflow. The script headers of review-changes and swarm-roadmap gained the early-return `error` key; no behaviour or prompt changed, and the version is unchanged.
+- WF-DCT/SPEC, host-neutral contracts and golden traces for the library: [orchestrations](orchestrations/README.md) (a contract, fixture and golden trace per script) and the Node harness `scripts/workflow-trace.mjs`, which fails when a prompt or call changes. Runs in the Docs workflow. The script headers of review-changes and swarm-roadmap gained the early-return `error` key, and swarm-roadmap marks `plan` optional when `nodes` is given; no behaviour or prompt changed, and the version is unchanged.
 
 ### 0.13.0 (unreleased)
 
@@ -107,13 +107,9 @@ The top-level root can use one conversational personality. Select it with the `p
 
 - DCT-COVERAGE/slice-g, backlog evals. Trigger cases for the nine shared skills that had none (`architecture`, `browser-verification`, `ci-and-hardware`, `containers`, `data-analysis`, `github-actions`, `media-analysis`, `security-assessment`, `worktrees`) and three near-miss negatives (`containers`, `worktrees`, `security-assessment`); the exemption table drops to the four root-only skills. The eval README now requires every `*-skill` case to run in both host listing conditions (descriptions shown, and names only, where the SessionStart skills index carries the triggers), as the gate for the two-tier index. New `tests/check-docs/eval-cases.mjs` parses every case in CI. The cases were not run: the `claude` CLI on the build machine is not logged in (the T1 gate text is in the eval README) (the gate text for T1 is in the eval README), so the first run (and its cost) is still to be recorded.
 
-### 0.8.1
-
-- DCT-COVERAGE/slice-a, hygiene and budgets. `.gitattributes` forces LF for `*.md`, `*.mjs`, `*.json`, `*.toml`, `*.yml` and `*.sh`, so the docs checker's byte and character budgets no longer depend on `core.autocrlf` (a Windows checkout reported `hooks/README.md` and `react.md` over 16,000 bytes). Startup budgets raised by the planned after-state of the coverage slices: leaf 16,530 to 16,680 (it was full) and root 23,700 to 23,850; this slice itself changes no startup text (measured before and after: root 23,644, leaf 16,530). Role lines added to the five SKILL.md files without one and to `local-rehearsal.md` (the two failure catalogues stay without one: shared files link them and they link root-only files, so either role fails the role-link rule); the `browser-verification` eval exemption reason is corrected. [Operations performance](skills/operations/performance.md) gains a profiling procedure and links [coding performance](skills/coding/performance.md), which links it back. Contributor note: new core links are relative, never `${CLAUDE_PLUGIN_ROOT}`.
-
 ### Older
 
-- 0.6.0 to 0.8.0: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
+- 0.6.0 to 0.8.1: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
 - 0.5.0 to 0.5.5: [CHANGELOG-0.5.md](CHANGELOG-0.5.md).
 - 0.4.0 to 0.4.10: [CHANGELOG-0.4.md](CHANGELOG-0.4.md).
 

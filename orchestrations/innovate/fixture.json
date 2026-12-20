@@ -45,5 +45,17 @@
       "next": ["Prototype content-hash keys on one target", "Measure the hit rate on two checkouts"]
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "lens-failed": {
+      "tier": 2,
+      "agents": { "ideate:inversion": null },
+      "expect": { "labels": ["ideate:cross-domain analogy","ideate:failure-mode first","ideate:first principles","ideate:inversion","ideate:minimal viable","judge"], "return": {"failedLenses":["inversion"]} }
+    },
+    "judge-failed": {
+      "tier": 2,
+      "agents": { "judge": null },
+      "expect": { "labels": ["ideate:cross-domain analogy","ideate:failure-mode first","ideate:first principles","ideate:inversion","ideate:minimal viable","judge"], "return": {"synthesis":null,"next":[],"failedLenses":[]} }
+    }
+  }
 }
