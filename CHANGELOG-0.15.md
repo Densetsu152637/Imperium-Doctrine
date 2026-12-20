@@ -9,3 +9,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-GUIDE2WF/7, new built-in workflow [debug-failure](workflows/debug-failure.js): locate, one debugger per hypothesis family with a ledger (default one, up to three), a refuting critic, an optional regression proof on the old and the repaired revision and an optional incident record draft; proposes the smallest repair, edits nothing, returns `pushed: false`. [Debugging](skills/debugging/SKILL.md) points to it script-first with the prose steps as fallback.
 
 - DCT-GUIDE2WF/5 and /2: see [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
+
+- DCT-GUIDE2WF/1, wires the built-in workflows into the procedures that use them, each with its prose fallback. Routine procedure workflows run without a trigger word; feature swarms still need one ([workflow scripts](guides/workflow-scripts.md#procedure-workflows)).

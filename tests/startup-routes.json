@@ -398,6 +398,14 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
+    "key": "red ci, gate or node delivery: triage-ci, review-changes, implement-node",
+    "routes": [
+      "doctrine:git-publication"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
     "key": "choosing a model or effort",
     "routes": [
       "doctrine:dispatch",

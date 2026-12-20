@@ -30,7 +30,9 @@ export const MAX_CHARS = 9500;
 // Precautionary combined size for the four parts. The host caps each entry at 10,000 characters and has no
 // confirmed total cap. (Entries missing on resume were the host skipping text identical to an entry already in the
 // resumed transcript, not a size cap.)
-export const TOTAL_BUDGET = 20000;
+// 20,100 (Unreleased, DCT-GUIDE2WF/1): the owner-index row and the two saved-workflow lines add about 260 characters
+// to the measured combined total at the 120-character install path; the host has no confirmed total cap.
+export const TOTAL_BUDGET = 20100;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
 const PARTS = ['persona', 'ledger', 'workflow', 'instructions', 'skills'];
 
