@@ -19,11 +19,24 @@ test('the pre-implementation threat model names its trigger, both options and wh
     '(a) a `doctrine:auditor` threat model',
     '(b) a `doctrine:architect` smallest prototype',
     'The items the step returns become the implementer\'s acceptance checks and the tester\'s cases',
+    // The implementer's ceiling is a permission, not a rule (roadmap design text: "may treat the list as a ceiling").
+    'The implementer may treat the list as a ceiling, and the critic treats it as a floor',
   ]) {
     assert.ok(b.includes(phrase), `threat-model bullet lacks the directive "${phrase}"`);
   }
   assert.ok(!/do not become|does not become|never become|not become acceptance/i.test(b), 'threat-model bullet reverses the items rule');
+  assert.ok(!/ceiling for the implementer and a floor/.test(b), 'threat-model bullet still states the ceiling as a mandatory rule');
   assert.ok(gates.includes('goes straight to the implementation gate, after the pre-implementation threat model'), 'plan gate does not point to the step');
+});
+
+test('the threat-model bullet is marked provisional with its drop condition, and the README says the same', () => {
+  const b = bullet('Pre-implementation threat model:');
+  // The rule ships before its blind-falsifier check (K3) is recorded; the skill and the README must agree on that status.
+  assert.ok(/Provisional: .*K3/.test(b), 'threat-model bullet lacks the provisional status naming K3');
+  assert.ok(/the rule is dropped if that check's coverage is under half/.test(b), 'threat-model bullet lacks the drop condition');
+  const readme = readFileSync(join(root, 'README.md'), 'utf8');
+  const entry = readme.split('\n').find((l) => l.includes('DCT-ATTACK: a threat model')) ?? '';
+  assert.ok(entry.includes('Provisional:') && entry.includes('dropped if coverage is under half'), 'README DCT-ATTACK entry does not carry the provisional status and drop condition');
 });
 
 test('the critic brief for a Frontier-trigger task carries the items, says to attack them first, and treats the list as a floor', () => {
@@ -46,7 +59,10 @@ test('the critic brief bullet names the threat-model exception to its carries-on
   const b = bullet('The brief carries only');
   assert.ok(b, 'critic brief scope bullet missing');
   assert.ok(
-    b.includes('plus, on a Frontier-trigger task with a threat-model or prototype step, that step\'s items (see Attack first below)'),
+    b.includes('plus, on a Frontier-trigger task with a threat-model or prototype step, that step\'s items (see the Attack first bullet below)'),
     'critic brief scope bullet does not name the threat-model items exception',
   );
+  // The reference must point at a bullet that exists, so a reader can follow it (R3-6).
+  assert.ok(bullet('Attack first on a Frontier-trigger task:'), 'the Attack first bullet the scope bullet points to is missing');
+  assert.ok(!gates.includes('see Attack first below'), 'a dangling "see Attack first below" reference remains');
 });
