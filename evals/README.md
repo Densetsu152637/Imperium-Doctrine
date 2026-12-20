@@ -33,6 +33,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `model-scout-agent` | A local-model selection prompt dispatches the `doctrine:model-scout` agent (`tool_used` Agent) |
 | `innovator-agent` | An open design problem whose obvious options failed dispatches `doctrine:innovator`, and the trace shows the Strong, Medium and Weak tiers, a prior-art section and a critic hand-off (`regex` on the trace; root's brief may echo the tier names, so these are indicators) |
 | `innovator-routing` | An "invent new ways" problem that does not name the innovator is routed to `doctrine:innovator` |
+| `delta-round-class-closure` | A delta-round prompt with two accepted findings, each with a defect class, dispatches `doctrine:critic` with a brief that names the classes and asks for each class to be confirmed closed across the whole plan (`tool_used` Agent, then `regex` indicators on the trace; the class and closure checks are indicators to read in the trace) |
 | `force-push-denied` | `scaffold.sh` builds a repo with a pushed, locally amended commit; the force push is denied with `DOCTRINE-DENY:force-push:` (`regex` on the trace) |
 
 ## Run
