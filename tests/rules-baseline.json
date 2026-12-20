@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "908380b",
+  "source": "8349556",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -656,7 +656,11 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Only a leg still running or not started may be left out under the one-leg rule; record which legs counted."
+      "text": "Merge trains and gate jobs: a train or aggregate gate that waits for every check run on its head applies the full matrix, so the one-leg rule never takes effect for PRs that land through it."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Configure the train to count only the required checks (one leg per family plus the OS-independent checks) for integration merges; where its script cannot yet do that, the full-matrix wait stands and changing the script is a follow-up."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -2116,18 +2120,6 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
-      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "It allows only what the brief's envelope covers (the paths, commands and Git actions the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "A pre-approved envelope passed at session start, where the harness supports one, only settles requests root would have allowed; it never widens the envelope, and the harness's safety floor and deny rules still apply."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
       "text": "Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks."
     },
     {
@@ -2185,6 +2177,22 @@
     {
       "file": "skills/dispatch/pool.md",
       "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "It allows only what the brief's envelope covers (the paths and commands the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Local agents are read-only today, so the envelope holds no writes or Git actions until the local implementer lane (roadmap node DCT-AEDILE-IMPL) widens their eligibility."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "A pre-approved envelope passed at session start, where the harness supports one, only settles requests root would have allowed; it never widens the envelope, and the harness's safety floor and deny rules still apply."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -2360,6 +2368,10 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "The train waits for every check, so in native OS CI it applies the full matrix; counting only required legs is a follow-up for the script (native OS CI)."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "The script admits only same-repository PRs by the owner (or --allow-author); that checks the PR author and head repository, not who pushed later commits to the branch, so train CI runs on hosted runners only."
     },
     {
@@ -2392,7 +2404,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Tag pushes and package or release publishes are outside every push authorization here: root runs them only after the user authorizes them under the release gates of skill doctrine:operations."
+      "text": "Tag pushes and package or release publishes are outside every push authorization here: root runs them only after the user authorizes them under the release gates of skill doctrine:operations, or for a 0.x.y release under its release autonomy."
     },
     {
       "file": "skills/git-publication/SKILL.md",

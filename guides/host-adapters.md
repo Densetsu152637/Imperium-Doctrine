@@ -76,7 +76,7 @@ Managed worktrees (where available; verify against the live tool list). Policy, 
 
 ### Local-model agents (Claude lane)
 
-Policy: skill `doctrine:dispatch`, local models. With the Imperium MCP, root calls `mcp__hardware-lock__hardware_lock` `acquire` for `gpu` and `vram` before `mcp__imperium__start_session` (whose `environment` is the one the user designates), and `release` after the session ends or is stopped. It answers the session's permission requests with `mcp__imperium__respond_permission` after vetting each one.
+Policy: skill `doctrine:dispatch`, agent pool (local agent leases, environment and permissions). With the Imperium MCP, root calls `mcp__hardware-lock__hardware_lock` `acquire` for `gpu` and `vram` before `mcp__imperium__start_session` (whose `environment` is the one the user designates), and `release` after the session ends or is stopped. It answers the session's permission requests with `mcp__imperium__respond_permission` after vetting each one.
 
 ### Additional folders
 
