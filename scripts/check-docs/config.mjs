@@ -108,6 +108,9 @@ export const CONFIG = {
     floorEntry: 'IMPERIUM.md',
   },
 
+  // Swarm trigger lexicon (rule 17): orchestrations/triggers.json must agree with skills/swarm/SKILL.md.
+  swarmLexicon: 'orchestrations/triggers.json',
+
   // Built-in workflow scripts (rule 16): workflows/*.js, listed in plugin.json `workflows`.
   workflowScriptsDir: 'workflows',
 

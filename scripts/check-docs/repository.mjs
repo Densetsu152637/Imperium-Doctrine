@@ -13,6 +13,7 @@ import { roleOf } from './markdown.mjs';
 import { checkPrivacy } from './privacy.mjs';
 import { checkRules } from './rules.mjs';
 import { checkRoleRefs, checkSkillDescriptions, collectSkills, pendingSkills } from './skills.mjs';
+import { checkSwarmLexicon } from './swarm-lexicon.mjs';
 import { checkWorkflowScripts } from './workflow-scripts.mjs';
 
 /** A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently. */
@@ -58,4 +59,5 @@ export async function checkRepository(base) {
   checkLanePurity(repo);
   checkFloorMarkers(repo);
   checkWorkflowScripts(repo);
+  checkSwarmLexicon(repo);
 }
