@@ -11,15 +11,15 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: triage-ci. Read-only: it never reruns jobs, pushes, comments or merges; root
- * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check (tier 1 skips verifiers),
- * plus one router.
+ * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check,
+ * plus one router; tier 1 is one debugger for everything.
  *
  * args (object; an array is read as `checks`):
  *   checks      [{ name, os?, log?, logPath?, url? }]   failing checks with the log text, a saved log file or a run URL
  *   repo        string     optional absolute checkout path at the failing commit
  *   pr          string     optional PR number or URL (context only)
  *   register    string     optional path of the project's flake register or failure-signature register
- *   tier        number     optional intensity 1-3 (default 2)
+ *   tier        number     optional intensity 1-3 (default 2): tier 1 is 1 agent (classify and route, unverified)
  *
  * returns {
  *   checks: [{ name, os, class: 'flake' | 'infra' | 'real' | 'unknown', confidence, cause, signature, evidence, disputed }],
@@ -68,7 +68,28 @@ const ROUTES = {
 
 const logOf = (c) => (c.log ? `Log excerpt:\n${c.log.slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 
-log(`${checks.length} failing checks -> ${checks.length} debuggers${TIER > 1 ? ` + ${checks.length} verifiers` : ''} + 1 router (tier ${TIER})`)
+// Tier 1 ("cook"): 1 agent in total. One debugger classifies every check and proposes the routes; no verifier.
+if (TIER <= 1) {
+  log(`tier 1: ${checks.length} failing checks -> 1 debugger (classify and route, unverified)`)
+  phase('Classify')
+  const ALL = {
+    type: 'object',
+    properties: {
+      checks: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, ...CLASS.properties }, required: ['name', ...CLASS.required] } },
+      groups: ROUTES.properties.groups,
+    },
+    required: ['checks', 'groups'],
+  }
+  const one = await agent(
+    `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). Do not act on any route. ${RULES}
+${checks.map((c) => `## ${c.name}${c.os ? ` (${c.os})` : ''}\n${logOf(c)}`).join('\n\n')}`,
+    { label: 'triage', phase: 'Route', schema: ALL, agentType: 'doctrine:debugger' }
+  )
+  const got = (one?.checks || []).map((c) => ({ os: (checks.find((x) => x.name === c.name) || {}).os || null, ...c, disputed: false }))
+  return { checks: got, groups: one?.groups || [], failed: checks.filter((c) => !got.find((r) => r.name === c.name)).map((c) => c.name) }
+}
+
+log(`${checks.length} failing checks -> ${checks.length} debuggers + ${checks.length} verifiers + 1 router (tier ${TIER})`)
 phase('Classify')
 const results = await pipeline(
   checks,
@@ -80,7 +101,6 @@ ${logOf(c)}`,
   ),
   async (r, c) => {
     if (!r) return null
-    if (TIER < 2) return { name: c.name, os: c.os || null, ...r, disputed: false }
     const v = await agent(
       `Second opinion on a CI triage. Check "${c.name}"${c.os ? ` on ${c.os}` : ''} was classified ${r.class} (${r.confidence}): ${r.cause}. Evidence: ${r.evidence}.${where}
 Try to refute it: could a "flake" or "infra" failure really be a deterministic bug the change introduced, or a "real" failure be runner trouble? ${RULES}

@@ -23,12 +23,18 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
 
 | Tier | Words | Cap and pattern |
 | ---- | ----- | --------------- |
-| 1 | cook, let it cook | 1-3 agents: a light workflow, verification only where it is cheap |
+| 1 | cook, let it cook | at most 3 agents in total, critics and children included: a light workflow, verification only where it fits the cap |
 | 2 | mega cook, swarm, go wide, fan out | the shape-computed size: the efficient default with normal two-lens verification |
-| 3 | mega swarm, ultracode, send the army | the shape's natural maximum: loop-until-dry discovery, three-vote adversarial verification, completeness critics |
+| 3 | mega swarm, ultracode, send the army | the shape's natural maximum: three-lens majority verification, loop-until-dry where discovery is open-ended (capped, logged), more critic rounds |
 
 - Intensifiers (mega, giga, ultra, max, "full send") move one tier up; diminishers (lil, quick, light) move one tier down. The tier stays within 1-3.
-- Pass the tier to the workflow as `tier`.
+- Pass the tier to the workflow as `tier`; every library workflow enforces it (tests dry-run each one at tier 1 and assert at most 3 agents). What tier 3 adds per workflow:
+  - `swarm-review`: a third verify lens, and the completeness critic loops until dry (at most 3 rounds per repo).
+  - `review-changes`: a third verify lens.
+  - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
+  - `research`: gap-filling rounds until dry (at most 3).
+  - `innovate`: 6 lenses.
+  - `triage-ci`: the same as tier 2.
 
 ## Swarm sizing
 

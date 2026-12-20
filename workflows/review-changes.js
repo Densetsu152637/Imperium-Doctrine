@@ -19,8 +19,8 @@ export const meta = {
  *   brief       string     optional: what the change is meant to do (the acceptance the critics judge against)
  *   dimensions  [string]   optional: override the scout's dimensions
  *   batch       number     optional: findings per verifier batch (default 12)
- *   tier        number     optional intensity 1-3 (default 2): tier 1 runs at most 2 dimensions and one verify lens;
- *                          tier 3 adds a third lens and the majority decides
+ *   tier        number     optional intensity 1-3 (default 2): tier 1 is 2 agents (one all-dimension critic, one
+ *                          verifier, no scout); tier 3 adds a third verify lens and the majority decides
  *
  * returns {
  *   range, dimensions: [string], securityBoundary: boolean,
@@ -68,13 +68,35 @@ const VERDICTS = {
   required: ['verdicts'],
 }
 
+// Tier 1 ("cook"): 2 agents in total. One critic covers every dimension (no scout), one verifier refutes its findings.
+if (TIER <= 1) {
+  log('tier 1: 1 critic over all dimensions + 1 verifier (no scout, no arbiter)')
+  phase('Find')
+  const one = await agent(
+    `Critic gate on ${range} in ${where}${input.brief ? `. Intended behaviour: ${input.brief}` : ''}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. ${RULES} Prefix ids with D1-.`,
+    { label: 'find:all', phase: 'Find', schema: FINDINGS, agentType: 'doctrine:critic' }
+  )
+  if (!one) return { range, dimensions: ['all'], securityBoundary: null, verdict: 'incomplete', findings: [], rejected: 0, coverage: { files: null, failedDimensions: ['all'], unverifiedBatches: 0 } }
+  phase('Verify')
+  const v = one.findings.length ? await agent(
+    `Independent verifier for the critic gate on ${range} in ${where} (read-only). For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.
+${JSON.stringify(one.findings, null, 1)}`,
+    { label: 'verify', phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+  ) : null
+  const vm = Object.fromEntries((v?.verdicts || []).map((x) => [x.id, x]))
+  phase('Report')
+  const findings = one.findings.filter((f) => !v || vm[f.id]?.real).map((f) => ({ ...f, dimension: 'all', severity: vm[f.id]?.severity || f.severity, verify: vm[f.id]?.reason || 'unverified (verifier failed)' }))
+  const failed = one.findings.length && !v ? 1 : 0
+  return { range, dimensions: ['all'], securityBoundary: null, verdict: failed ? 'incomplete' : findings.length ? 'findings' : 'no-findings', findings, rejected: one.findings.length - findings.length, coverage: { files: null, failedDimensions: [], unverifiedBatches: failed } }
+}
+
 phase('Scope')
 const scope = await agent(
   `Map the change ${range} in ${where} (read-only). Count changed files, summarise what the change does${input.brief ? ` against this intent: ${input.brief}` : ''}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. ${RULES}`,
   { label: 'scope', phase: 'Scope', schema: SCOPE, agentType: 'doctrine:explorer' }
 )
 if (!scope) return { range, verdict: 'incomplete', findings: [], error: 'scope agent failed; the gate did not run' }
-const dims = (input.dimensions ? input.dimensions.map((name) => ({ name, focus: name })) : scope.dimensions).slice(0, TIER <= 1 ? 2 : 6)
+const dims = (input.dimensions ? input.dimensions.map((name) => ({ name, focus: name })) : scope.dimensions).slice(0, 6)
 if (scope.securityBoundary && !dims.some((d) => /secur/i.test(d.name))) dims.push({ name: 'security', focus: 'the security boundary this diff touches' })
 log(`${scope.files} changed files -> ${dims.length} dimension critics${scope.securityBoundary ? ' (security by an auditor)' : ''}`)
 
@@ -104,7 +126,7 @@ ${JSON.stringify(b, null, 1)}`,
   { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
 )
 const judged = await pipeline(batches, async (b) => {
-  const names = ['correctness and reachability', scope.securityBoundary ? 'security and exploitability' : 'impact and severity', 'does it reproduce end to end'].slice(0, TIER <= 1 ? 1 : TIER >= 3 ? 3 : 2)
+  const names = ['correctness and reachability', scope.securityBoundary ? 'security and exploitability' : 'impact and severity', 'does it reproduce end to end'].slice(0, TIER >= 3 ? 3 : 2)
   const votes = await parallel(names.map((l) => () => lens(b, l)))
   if (votes.length !== 2) {
     const maps = votes.map((v) => Object.fromEntries((v?.verdicts || []).map((z) => [z.id, z])))

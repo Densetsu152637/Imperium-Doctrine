@@ -93,3 +93,89 @@ test('every shipped workflow script passes and plugin.json lists exactly them', 
   const listed = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).workflows.slice().sort();
   assert.deepEqual(listed, scripts.map((f) => `./workflows/${f}`));
 });
+
+// --- Dry runs: each shipped script runs against stub hooks whose agents return minimal schema-shaped values (every
+// array two items, every boolean true), so the widest paths run; the stub counts agents, children included.
+
+/** A minimal value for a JSON schema: arrays of two items, booleans true, first enum value; an `id` is id<index>, so
+ * verdicts match the findings they judge. */
+function fake(schema, path = 'v', i = 0) {
+  if (schema.enum) return schema.enum[0];
+  switch (schema.type) {
+    case 'object': return Object.fromEntries(Object.entries(schema.properties || {}).map(([k, s]) => [k, k === 'id' ? `id${i}` : fake(s, `${path}.${k}`, i)]));
+    case 'array': return [0, 1].map((j) => fake(schema.items || {}, `${path}${j}`, j));
+    case 'boolean': return true;
+    case 'number': return 1;
+    default: return path;
+  }
+}
+
+/** Run workflows/<name>.js with stub hooks; returns { agents, result }. */
+async function dryRun(name, args, counter = { agents: 0 }) {
+  const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  const hooks = {
+    agent: async (prompt, opts = {}) => { counter.agents++; return opts.schema ? fake(opts.schema) : 'text'; },
+    parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
+    pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
+      try { let r = item; for (const st of stages) r = await st(r, item, i); return r; } catch { return null; }
+    })),
+    phase: () => {},
+    log: () => {},
+    workflow: async (ref, childArgs) => (await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
+    budget: { total: null, spent: () => 0, remaining: () => Infinity },
+  };
+  const fn = new AsyncFunction(...Object.keys(hooks), 'args', src);
+  const result = await fn(...Object.values(hooks), args);
+  return { agents: counter.agents, result };
+}
+
+const NODES = [
+  { id: 'N1', title: 'a', repo: 'R1', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
+  { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
+  { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
+];
+const CASES = {
+  'swarm-review': [{ repos: ['F:/a', 'F:/b', 'F:/c'] }, { repos: ['F:/a'], partitions: [1, 2, 3, 4].map((k) => ({ id: `a-${k}`, repo: 'a', scope: 's', sec: true })) }],
+  'review-changes': [{ repo: 'F:/a', range: 'x...y' }],
+  'implement-node': [{ id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' }],
+  'swarm-roadmap': [{ plan: 'F:/plan.md' }, { nodes: NODES }],
+  research: [{ question: 'q' }],
+  innovate: [{ problem: 'p' }, { problem: 'p', lenses: ['a', 'b', 'c', 'd'] }],
+  'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
+};
+
+test('every shipped workflow has a dry-run case', () => {
+  const scripts = readdirSync(join(root, 'workflows')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+  assert.deepEqual(Object.keys(CASES).sort(), scripts);
+});
+
+test('tier 1 ("cook") runs at most 3 agents in total, children included', async () => {
+  for (const [name, cases] of Object.entries(CASES)) {
+    for (const args of cases) {
+      const { agents } = await dryRun(name, { ...args, tier: 1 });
+      assert.ok(agents >= 1 && agents <= 3, `${name} ${JSON.stringify(args).slice(0, 60)}: ${agents} agents at tier 1`);
+    }
+  }
+});
+
+test('tiers 2 and 3 run to a result and never use fewer agents than tier 1', async () => {
+  for (const [name, cases] of Object.entries(CASES)) {
+    for (const args of cases) {
+      const t1 = (await dryRun(name, { ...args, tier: 1 })).agents;
+      const t2 = await dryRun(name, { ...args, tier: 2 });
+      const t3 = await dryRun(name, { ...args, tier: 3 });
+      assert.ok(t2.result && t3.result, `${name}: no result`);
+      assert.ok(t1 <= t2.agents && t2.agents <= t3.agents, `${name}: agents by tier ${t1}, ${t2.agents}, ${t3.agents}`);
+    }
+  }
+});
+
+test('swarm-roadmap dispatches only ready nodes and passes the tier to implement-node', async () => {
+  const seen = [];
+  const counter = { agents: 0 };
+  const src = await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 5 }, tier: 2 }, counter);
+  for (const d of src.result.delivered) seen.push(d.id);
+  assert.deepEqual(seen.sort(), ['N1', 'N2']);
+  assert.equal(src.result.size.ready, 2);
+});

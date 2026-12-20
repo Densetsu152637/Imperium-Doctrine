@@ -10,8 +10,8 @@ export const meta = {
 }
 
 /*
- * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic and 1 verifier
- * per round; rounds stop at convergence or `maxRounds`. Commits only; never pushes, opens PRs or merges.
+ * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
+ * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. Commits only; never pushes, opens PRs or merges.
  *
  * args (object):
  *   id          string     node id, e.g. "DCT-SWARM/1"
@@ -25,17 +25,24 @@ export const meta = {
  *   noBuilds    boolean    optional: the machine is CPU-bound; skip builds and heavy tests and rely on CI
  *   tier        number     optional intensity 1-3 (default 2): critic rounds 1, 3 or 5 unless maxRounds is set
  *   maxRounds   number     optional critic rounds
+ *   agentBudget number     optional cap on agents in total (tier 1 default 3: implementer, critic, fixer, no verifier;
+ *                          a fix made with the last agent is reported unconverged because it is not re-reviewed)
  *
  * returns {
  *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, acceptance: [{ check, pass }],
  *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], pushed: false,
+ *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: false,
  * }
  */
 
 const a = args || {}
 const id = a.id || 'node'
-const MAX = a.maxRounds || (a.tier >= 3 ? 5 : a.tier <= 1 ? 1 : 3)
+const TIER = a.tier || 2
+const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
+// Agent budget: tier 1 is at most 3 agents in total (implementer, critic, one fixer; no separate verifier).
+const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
+let spent = 0
+const left = () => BUDGET - spent
 const base = a.base || 'origin/main'
 const SEV = ['critical', 'high', 'medium', 'low']
 const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
@@ -61,7 +68,7 @@ const VERDICTS = {
   required: ['verdicts'],
 }
 
-log(`${id}: 1 node -> 1 implementer, then up to ${MAX} critic rounds (1 critic + 1 verifier each)`)
+log(`${id}: tier ${TIER}: 1 node -> 1 implementer, then up to ${MAX} critic round(s)${BUDGET < Infinity ? `, at most ${BUDGET} agents in total` : ' (1 critic + 1 verifier + 1 fixer each)'}`)
 
 phase('Implement')
 const where = a.worktree
@@ -69,6 +76,7 @@ const where = a.worktree
   : a.repo
     ? `Create a worktree of ${a.repo} for branch ${a.branch || `a new branch named for ${id}`} from ${base} under the Doctrine worktree rules (the project's worktree location) and work only there.`
     : `You run in a fresh worktree: create branch ${a.branch || `a new branch named for ${id}`} from ${base} in it.`
+spent++
 let head = await agent(
   `Implement plan node ${id}.
 ${where}
@@ -85,7 +93,11 @@ if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.
 const rounds = []
 let open = []
 let converged = false
+let fixedUnreviewed = false
 for (let round = 1; round <= MAX; round++) {
+  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent before critic round ${round}; the last fix is not re-reviewed`); break }
+  spent++
+  fixedUnreviewed = false
   const review = await agent(
     `Critic gate, round ${round}, for plan node ${id}: review branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.
 Brief:
@@ -95,8 +107,11 @@ ${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => 
     { label: `critic:${id}:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic' }
   )
   if (!review) { log(`${id}: critic round ${round} failed; stopping unconverged`); break }
-  let confirmed = []
-  if (review.findings.length) {
+  // Without a verifier (budget) every finding counts as confirmed.
+  let confirmed = review.findings
+  // The verifier runs only when the budget still leaves room for a fixer after it.
+  if (review.findings.length && left() >= 2) {
+    spent++
     const v = await agent(
       `Refuting verifier for the critic findings on branch ${head.branch} (head ${head.commit}) in ${head.worktree} (read-only). For EACH finding, open the code and try to refute it: is it real, reachable and in this node's scope? Default real=false when the evidence does not hold.
 ${JSON.stringify(review.findings, null, 1)}`,
@@ -109,7 +124,9 @@ ${JSON.stringify(review.findings, null, 1)}`,
   rounds.push({ round, raw: review.findings.length, confirmed: confirmed.map(({ id: fid, severity, title, location, fix }) => ({ id: fid, severity, title, location, fix })) })
   open = confirmed
   if (!confirmed.length) { converged = true; break }
-  if (round === MAX) { log(`${id}: ${confirmed.length} finding(s) still open after ${MAX} rounds`); break }
+  if (round === MAX && !(TIER <= 1 && left() >= 1)) { log(`${id}: ${confirmed.length} finding(s) still open after ${MAX} rounds`); break }
+  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent; ${confirmed.length} finding(s) left open`); break }
+  spent++
   const fixed = await agent(
     `Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
 Findings:
@@ -119,6 +136,7 @@ Return the same worktree and branch, the new head SHA, a summary and the accepta
   )
   if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
   head = fixed
+  fixedUnreviewed = true
 }
 
 const failing = (head.acceptance || []).filter((c) => !c.pass)
@@ -132,5 +150,6 @@ return {
   acceptance: head.acceptance,
   rounds,
   open,
+  fixedUnreviewed,
   pushed: false,
 }

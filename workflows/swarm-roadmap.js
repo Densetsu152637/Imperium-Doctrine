@@ -22,11 +22,13 @@ export const meta = {
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             optional writers per repo (Doctrine default 1 each; the owner may set more)
  *   maxWriters  number     optional writers at once across repos (Doctrine pool default 4)
- *   tier        number     optional intensity 1-3 (default 2): tier 1 delivers 1 node; tier 3 gives each node 5 critic rounds
+ *   tier        number     optional intensity 1-3 (default 2): tier 1 delivers 1 node in at most 3 agents; tier 3 gives each node 5 critic rounds
  *   only        [string]   optional node ids to restrict dispatch to (the whole table still decides readiness)
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   base        string     optional base ref (default "origin/main")
+ *   implementNode string | { scriptPath }   optional child workflow (default: name 'doctrine:implement-node', then
+ *                          'implement-node'; that name resolution is untested on a live host)
  *
  * returns {
  *   size: { ready, dispatched, cap }, delivered: [implement-node result], failed: [id],
@@ -98,15 +100,22 @@ const repos = [...new Set(initial.map((n) => n.repo))]
 const cap = Math.min(totalCap, maxWriters, repos.reduce((s, r) => s + Math.min(capFor(r), initial.filter((n) => n.repo === r).length), 0))
 log(`tier ${TIER}: ${initial.length} ready node(s) across ${repos.length} repo(s) -> up to ${cap} concurrent implement-node run(s); ${blocked.length} blocked, ${nodes.filter((n) => n.status === 'pending' && !blockReason(n) && !readyBase(n)).length} waiting on inputs`)
 
+// Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against implement-node's
+// agent budget.
+const planAgents = a.nodes ? 0 : 1
+// The child workflow's registered name is unverified on a live host: `doctrine:implement-node` is tried first, then
+// the bare name on any error (logged). `implementNode` (a name or { scriptPath }) overrides both.
 const runNode = async (n, from) => {
   const input = {
     id: n.id, brief: n.brief, acceptance: n.acceptance, base: from,
     branch: `node/${n.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     ...(a.repos?.[n.repo] ? { repo: a.repos[n.repo] } : n.root ? { repo: n.root } : {}),
-    noBuilds: !!a.noBuilds, maxRounds: TIER >= 3 ? 5 : 3,
+    noBuilds: !!a.noBuilds, tier: TIER,
+    ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
   }
+  if (a.implementNode) return workflow(a.implementNode, input)
   try { return await workflow('doctrine:implement-node', input) } catch (e) {
-    if (!/unknown|not found/i.test(String(e?.message))) throw e
+    log(`workflow('doctrine:implement-node') failed (${e?.message || e}); trying 'implement-node'`)
     return workflow('implement-node', input)
   }
 }

@@ -21,8 +21,10 @@ export const meta = {
  *   rules       string                                  optional extra review rules (paradigm reference, house rules)
  *   known       [string]                                optional in-flight defects to mark "known", not re-report
  *   report      string                                  optional absolute path for the synthesizer's Markdown report
- *   tier        number                                  optional intensity 1-3 (default 2): tier 1 caps at 3 partitions, one
- *                                                       verify lens, no completeness critic; tier 3 uses three lenses (majority)
+ *   tier        number                                  optional intensity 1-3 (default 2). Tier 1: at most 3 agents (2 critics,
+ *                                                       unverified findings, 1 synthesizer; scopes beyond 2 logged as not
+ *                                                       reviewed). Tier 3: three verify lenses (majority) and completeness
+ *                                                       loop-until-dry (at most 3 rounds per repo)
  *   noBuilds    boolean                                 default true: reviewers do not build (the machine may be CPU-bound)
  *
  * returns {
@@ -93,7 +95,7 @@ const NODES = {
 }
 
 const scout = (repo) => agent(
-  `Scout for a swarm review of ${repo.name} at ${repo.root}${repo.ref ? ` @ ${repo.ref}` : ''} (read-only). Size the reviewable code (source, tests, specs; skip vendored, generated and lock files) and cut it into partitions of about ${BUDGET} lines each, one reviewer's reading budget${TIER <= 1 ? ' (at most 3 partitions: merge or sample the rest and list what you left out)' : ''}, along module boundaries so each partition is coherent. Mark sec=true for partitions that hold a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning). Ids are ${repo.name}-01, -02, ... List anything you skipped and why. ${RULES}`,
+  `Scout for a swarm review of ${repo.name} at ${repo.root}${repo.ref ? ` @ ${repo.ref}` : ''} (read-only). Size the reviewable code (source, tests, specs; skip vendored, generated and lock files) and cut it into partitions of about ${BUDGET} lines each, one reviewer's reading budget, along module boundaries so each partition is coherent. Mark sec=true for partitions that hold a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning). Ids are ${repo.name}-01, -02, ... List anything you skipped and why. ${RULES}`,
   { label: `scout:${repo.name}`, phase: 'Scout', schema: PARTS, agentType: 'doctrine:explorer' }
 )
 
@@ -124,13 +126,13 @@ ${JSON.stringify(disputed, null, 1)}`,
   { label: `arbiter:${u.id}`, phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
 )
 
-// Lenses verify the whole partition batch at once (not one agent per finding). Tier 1: one lens decides. Tier 2: two
-// lenses must agree, an arbiter settles disagreement. Tier 3: a third lens joins and the majority decides.
+// Lenses verify the whole partition batch at once (not one agent per finding). Tier 2: two lenses must agree, an
+// arbiter settles disagreement. Tier 3: a third lens joins and the majority decides.
 const LENSES = (u) => [
   'correctness and reachability',
   u.sec ? 'security and exploitability' : 'impact and severity',
   'does it reproduce from the code path end to end',
-].slice(0, TIER <= 1 ? 1 : TIER >= 3 ? 3 : 2)
+].slice(0, TIER >= 3 ? 3 : 2)
 const decide = async (u, findings) => {
   if (!findings.length) return []
   const votes = await parallel(LENSES(u).map((l) => () => verify(u, findings, l)))
@@ -171,18 +173,56 @@ const reviewPartition = async (u) => {
 }
 
 const skipped = []
+// Completeness: one critic per repo; at tier 3 it repeats until a round confirms nothing new (loop-until-dry, at most
+// 3 rounds, the cap logged).
 const completeRepo = async (repo, parts) => {
   const confirmed = parts.flatMap((p) => p.confirmed.map((f) => `${f.id} ${f.severity} ${f.location} ${f.title}`))
-  const extra = await agent(
-    `Completeness critic for the swarm review of ${repo.name} (checkout ${repo.root}, read-only). The partitions below were reviewed in isolation. Find what they structurally could not see: defects in cross-partition interactions (protocol vs client, API vs consumers, config vs readers, spec vs implementation), areas their coverage notes admit skipping, and gaps between the confirmed findings. Do not repeat confirmed findings. ${RULES}
-Prefix ids with ${repo.name}-X.
+  const found = []
+  const ROUNDS = TIER >= 3 ? 3 : 1
+  for (let round = 1; round <= ROUNDS; round++) {
+    const extra = await agent(
+      `Completeness critic (round ${round}) for the swarm review of ${repo.name} (checkout ${repo.root}, read-only). The partitions below were reviewed in isolation. Find what they structurally could not see: defects in cross-partition interactions (protocol vs client, API vs consumers, config vs readers, spec vs implementation), areas their coverage notes admit skipping, and gaps between the confirmed findings. Do not repeat confirmed findings. ${RULES}
+Prefix ids with ${repo.name}-X${round}.
 Coverage:
 ${parts.map((p) => `${p.id}: ${p.coverage}`).join('\n')}
 Already confirmed:
-${confirmed.join('\n') || '(none)'}`,
-    { label: `complete:${repo.name}`, phase: 'Complete', schema: REVIEW, agentType: 'doctrine:critic' }
-  )
-  return { repo: repo.name, confirmed: await decide({ id: `${repo.name}-X`, repo: repo.name, root: repo.root, sec: true }, extra?.findings || []) }
+${[...confirmed, ...found.map((f) => `${f.id} ${f.severity} ${f.location} ${f.title}`)].join('\n') || '(none)'}`,
+      { label: `complete:${repo.name}:${round}`, phase: 'Complete', schema: REVIEW, agentType: 'doctrine:critic' }
+    )
+    const fresh = await decide({ id: `${repo.name}-X${round}`, repo: repo.name, root: repo.root, sec: true }, extra?.findings || [])
+    found.push(...fresh)
+    if (!fresh.length) break
+    if (round === ROUNDS && ROUNDS > 1) log(`${repo.name}: completeness still finding defects after ${ROUNDS} rounds (cap); re-run to continue`)
+  }
+  return { repo: repo.name, confirmed: found }
+}
+
+// Tier 1 ("cook"): at most 3 agents in total. Up to 2 critics (one per partition or repo, the rest logged as not
+// reviewed) with no separate verifier, auditor, scout or completeness pass, then 1 synthesizer when there are findings.
+if (TIER <= 1) {
+  const all = given.length
+    ? given.map((p) => ({ ...p, root: p.root || (repos.find((r) => r.name === p.repo) || {}).root }))
+    : repos.map((r) => ({ id: `${r.name}-01`, repo: r.name, root: r.root, sec: false, scope: 'the whole repository: prioritise security boundaries and recently changed code, and say what you did not read' }))
+  const units = all.slice(0, 2)
+  const dropped = all.slice(2).map((u) => u.id)
+  log(`tier 1: ${all.length} scope(s) -> ${units.length} critic(s) + at most 1 synthesizer, findings unverified${dropped.length ? `; not reviewed (tier-1 cap): ${dropped.join(', ')}` : ''}`)
+  phase('Review')
+  const res = await parallel(units.map((u) => () => review(u)))
+  const parts = units.map((u, k) => ({ id: u.id, repo: u.repo, coverage: res[k]?.coverage || 'review agent failed', raw: (res[k]?.findings || []).length, confirmed: (res[k]?.findings || []).map((f) => ({ ...f, verify: 'unverified (tier 1)' })) }))
+  const findings = parts.flatMap((p) => p.confirmed.map((f) => ({ ...f, repo: p.repo })))
+  phase('Synthesize')
+  const synthesis = findings.length ? await agent(
+    `Group these unverified swarm-review findings into PR-sized fix nodes under the Doctrine implementation-planning rule (one node = one PR with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
+${JSON.stringify(findings, null, 1)}`,
+    { label: 'synthesize', phase: 'Synthesize', schema: NODES, agentType: 'doctrine:architect' }
+  ) : null
+  return {
+    coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: dropped.map((d) => `${d}: tier-1 cap`) },
+    perPartition: parts.map((p) => ({ id: p.id, repo: p.repo, coverage: p.coverage, raw: p.raw, confirmed: p.confirmed.length })),
+    completeness: [],
+    findings,
+    synthesis,
+  }
 }
 
 // Per repo, with no barrier between repos: partitions (given or scouted) -> review+verify pipeline -> completeness.
@@ -199,7 +239,7 @@ const perRepo = await pipeline(
     return s.partitions.map((p) => ({ ...p, repo: repo.name, root: repo.root }))
   },
   async (units, repo) => ({ repo, units, parts: (await pipeline(units, reviewPartition)).filter(Boolean) }),
-  async (r) => ({ ...r, completeness: r.parts.length && TIER > 1 ? await completeRepo(r.repo, r.parts) : null })
+  async (r) => ({ ...r, completeness: r.parts.length ? await completeRepo(r.repo, r.parts) : null })
 )
 
 const done = perRepo.filter(Boolean)

@@ -10,7 +10,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: innovate. Proposes only; edits, pushes and merges nothing. Swarm size: a fixed
- * panel of N lenses (tier 1: 3, tier 2: 5, tier 3: 6; explicit `lenses` win) plus one judge. No duplicates: each
+ * panel of N lenses (tier 1: 2, tier 2: 5, tier 3: 6; explicit `lenses` win above tier 1) plus one judge. No duplicates: each
  * innovator sees the other lenses and stays in its own.
  *
  * args (object; a string is read as the problem):
@@ -37,8 +37,11 @@ const DEFAULT_LENSES = [
   { name: 'failure-mode first', lean: 'start from how current approaches fail and design around those failures' },
   { name: 'user and operator', lean: 'start from the people who build, run or depend on the result' },
 ]
-const size = TIER <= 1 ? 3 : TIER >= 3 ? 6 : 5
-const lenses = (a.lenses || DEFAULT_LENSES.slice(0, size)).map((l) => (typeof l === 'string' ? { name: l, lean: l } : l))
+const size = TIER <= 1 ? 2 : TIER >= 3 ? 6 : 5
+const asked = (a.lenses || DEFAULT_LENSES.slice(0, size)).map((l) => (typeof l === 'string' ? { name: l, lean: l } : l))
+// Tier 1 is at most 3 agents in total: 2 lenses plus the judge, even when more lenses were given.
+const lenses = TIER <= 1 ? asked.slice(0, 2) : asked
+if (lenses.length < asked.length) log(`tier 1 cap: lenses not run: ${asked.slice(2).map((l) => l.name).join(', ')}`)
 const PER = a.ideas || 4
 const ctx = a.context ? `\nContext: ${a.context}` : ''
 

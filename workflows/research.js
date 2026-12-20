@@ -21,7 +21,8 @@ export const meta = {
  *   modalities  [string]   optional search angles (default: primary sources and official docs, academic papers,
  *                          code and repositories, issue trackers and changelogs, practitioner reports)
  *   depth       number     optional: sources to deep-read (default 12; tier 1: 4, tier 3: 24)
- *   tier        number     optional intensity 1-3 (default 2): tier 1 runs 2 modalities and no completeness check;
+ *   tier        number     optional intensity 1-3 (default 2): tier 1 is 2 agents (one researcher sweeps 2 modalities
+ *                          and reads its own sources, one synthesizer) with no completeness check;
  *                          tier 3 repeats the completeness check until it finds no gap (at most 3 rounds)
  *   report      string     optional absolute path for the synthesizer's Markdown report
  *
@@ -84,6 +85,37 @@ Source: ${s.title} <${s.url}>
 Extract the claims that bear on the question, each with a short supporting quote (under 15 words) and its strength; give the source date. ${RULES}`,
   { label: `read:${s.title.slice(0, 40)}`, phase: 'Read', schema: CLAIMS, agentType: 'doctrine:researcher' }
 )
+
+// Tier 1 ("cook"): 2 agents in total. One researcher sweeps the first two modalities and deep-reads its best sources
+// itself; one synthesizer writes the cited answer. No completeness check.
+if (TIER <= 1) {
+  log(`tier 1: 1 researcher (sweep + read, ${MODALITIES.join(' and ')}, up to ${DEPTH} sources) + 1 synthesizer; no completeness check`)
+  phase('Sweep')
+  const LEDGER = {
+    type: 'object',
+    properties: { sources: { type: 'array', items: { type: 'object', properties: { url: { type: 'string' }, date: { type: 'string' }, claims: CLAIMS.properties.claims }, required: ['url', 'date', 'claims'] } } },
+    required: ['sources'],
+  }
+  const swept1 = await agent(
+    `Research question: ${question}${ctx}
+Search by these angles: ${MODALITIES.join('; ')}. Deep-read the ${DEPTH} most relevant sources and, for each, extract the claims that bear on the question with a short supporting quote (under 15 words), a strength and the source date. ${RULES}`,
+    { label: 'sweep+read', phase: 'Read', schema: LEDGER, agentType: 'doctrine:researcher' }
+  )
+  const ledger1 = swept1?.sources || []
+  phase('Synthesize')
+  const final1 = ledger1.length ? await agent(
+    `Synthesize the research on "${question}"${ctx}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain (no completeness check ran). Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Ledger:
+${JSON.stringify(ledger1, null, 1)}`,
+    { label: 'synthesize', phase: 'Synthesize', schema: FINAL, agentType: 'doctrine:researcher' }
+  ) : null
+  return {
+    question,
+    ...(final1 || { answer: null, confidence: 'low', claims: [], gaps: [swept1 ? 'no sources found' : 'research agent failed'] }),
+    coverage: { modalities: MODALITIES, failedModalities: swept1 ? [] : MODALITIES, sources: ledger1.length, read: ledger1.length, dropped: 0 },
+  }
+}
 
 log(`Research: ${MODALITIES.length} modalities -> ${MODALITIES.length} researchers; up to ${DEPTH} deep reads`)
 phase('Sweep')
