@@ -24,16 +24,16 @@ Pick from available models/roles using the user's tier mapping or the [host adap
 
 Governing rule: pick the lowest tier that can do the narrowed assignment to its acceptance checks, in this order: local model, Economy, Specialist, Frontier. Start at the bottom and move up only for a named reason this assignment needs: a capability the lower tier lacks, or evidence that it failed this kind of task. Importance, size, root's own model, habit, "to be safe" and the preset ceiling are never reasons. The [ceiling](#capability-ceilings) is a maximum, never a target. Set the resulting model explicitly on every dispatch wherever the host exposes a model control, because an omitted model may silently inherit root's.
 
-Burden of proof: every dispatch above Economy states in one line of the brief or routing checkpoint the specific reason the tier below cannot do it. Frontier also needs a named trigger from this closed list: a security boundary, concurrency, persistence or migration, an irreversible operation, invention, or a lower-tier attempt that already failed. A dispatch above Economy without that stated reason is a defect.
+Burden of proof: every dispatch above Economy states in one line of the brief or routing checkpoint the specific reason the tier below cannot do it. Frontier also needs a named trigger from this closed list: a security boundary, a public interface, concurrency, persistence or migration, an irreversible operation, invention, or a lower-tier attempt that already failed. A dispatch above Economy without that stated reason is a defect.
 
 | Assignment | Tier |
 | ---------- | ---- |
 | Routine: discovery, scouting, extraction, gathering, log reading, mechanical CI fixes (fmt, lint, version renumbering, snapshot re-bless), merge resolutions without semantic conflicts, docs edits, gate critics on small non-boundary diffs, established checks, well-specified small changes | Economy |
 | Ordinary: implementation, debugging, integration, test authoring, ordinary critics | Economy; Specialist only when Economy cannot meet the acceptance checks, and the brief says why |
-| Hard: architecture or design decisions, causal debugging of unclear failures, security analysis, difficult synthesis | Specialist; Frontier only with a named trigger from the closed list, after narrowing, when the narrowed assignment still needs it |
-| Invention: a `doctrine:innovator` assignment | Frontier by default, because idea quality is the deliverable; Specialist when the brief asks for a first pass |
+| Hard: architecture or design decisions, causal debugging of unclear failures, security analysis, difficult synthesis | Economy first; Specialist when Economy cannot meet the acceptance checks and the brief says why; Frontier only with a named trigger from the closed list, after narrowing |
+| Invention: a `doctrine:innovator` assignment | Economy or Specialist by the rules above; Frontier only when the brief names the invention trigger and a first pass is not enough |
 
-Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named trigger and for the Innovator; a design-specialist tier only for design-heavy UI.
+Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI.
 
 Below Economy, a [local model](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) may take read-only, low-risk text work when a harness and an approved model exist. Once a working local harness exists, try local models first for small, exactly specified edits too, under the [local models](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/local-models.md) fallback.
 

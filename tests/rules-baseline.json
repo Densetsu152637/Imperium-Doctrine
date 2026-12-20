@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "05a86c3",
+  "source": "f3a475a",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -256,7 +256,7 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Pass the lowest tier that can do the assignment (haiku first), not root's tier or the ceiling. fork ignores it and always runs on root's model."
+      "text": "Pass the lowest tier that can do the assignment (after any local model; haiku is Economy), not root's tier or the ceiling. fork ignores it and always runs on root's model."
     },
     {
       "file": "guides/host-adapters.md",
@@ -2164,6 +2164,10 @@
     },
     {
       "file": "skills/dispatch/budgets.md",
+      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier exists) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
+    },
+    {
+      "file": "skills/dispatch/budgets.md",
       "text": "Accounting is needed only for numeric budgets or required metrics."
     },
     {
@@ -2256,11 +2260,15 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "Specialist; Frontier only with a named trigger from the closed list, after narrowing, when the narrowed assignment still needs it"
+      "text": "Economy first; Specialist when Economy cannot meet the acceptance checks and the brief says why; Frontier only with a named trigger from the closed list, after narrowing"
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named trigger and for the Innovator; a design-specialist tier only for design-heavy UI."
+      "text": "Economy or Specialist by the rules above; Frontier only when the brief names the invention trigger and a first pass is not enough"
+    },
+    {
+      "file": "skills/dispatch/model-and-effort.md",
+      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -3036,7 +3044,7 @@
     },
     {
       "file": "skills/research/dispatch.md",
-      "text": "Select the lowest capable tier: Economy for retrieval, lookup, verification and comparison; Specialist only when the brief states why Economy cannot do the analysis or synthesis; Frontier only for difficult, conflicting or consequential analysis and synthesis, with the named trigger."
+      "text": "Select the lowest capable tier: Economy for retrieval, lookup, verification and comparison; Specialist only when the brief states why Economy cannot do the analysis or synthesis; Frontier only on a named trigger from the closed list in model and effort selection."
     },
     {
       "file": "skills/research/paper.md",
@@ -3096,7 +3104,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a lower-tier critic already missed an accepted defect, and the brief names that trigger."
+      "text": "Frontier only on a trigger from the closed list in model and effort selection, which the brief names."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3260,7 +3268,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Model per stage follows the minimum-capable rule: Economy for scouting, partitioning and other mechanical stages, higher only for a stage that names why Economy cannot do it."
+      "text": "Model per stage follows the minimum-capable rule: Economy for scouting, partitioning and other mechanical stages, higher only for a stage that names why Economy cannot do it, and Frontier also needs a closed-list trigger."
     },
     {
       "file": "skills/swarm/SKILL.md",
