@@ -444,12 +444,37 @@ describe('session-start workflow loader', () => {
       const dirs = fs.readdirSync(path.join(REPO_ROOT, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
       assert.ok(dirs.length >= 15);
       assert.ok(c.length <= CAP * 0.75, `skills index ${c.length} chars is near the cap; shorten descriptions before it turns into a pointer`);
-      assert.equal(c.split('\n').length, dirs.length + 1, 'one line per skill directory plus the header');
+      const scripts = fs.readdirSync(path.join(REPO_ROOT, 'workflows')).filter((f) => f.endsWith('.js'));
+      assert.equal(c.split('\n').length, dirs.length + 1 + (scripts.length ? 1 : 0), 'one line per skill directory, the header, then one workflow line');
       for (const d of dirs) {
         const raw = fs.readFileSync(path.join(REPO_ROOT, 'skills', d.name, 'SKILL.md'), 'utf8');
         const desc = /^description:\s*"?(.*?)"?\s*$/m.exec(raw)[1];
         assert.ok(c.includes(`- doctrine:${d.name}: ${desc}`), d.name);
       }
+    });
+
+    test('the real repository names every saved workflow by its meta name, so none ships unreachable', () => {
+      const c = ctx(run('skills', {}, { CLAUDE_PLUGIN_ROOT: REPO_ROOT }));
+      const scripts = fs.readdirSync(path.join(REPO_ROOT, 'workflows')).filter((f) => f.endsWith('.js'));
+      assert.ok(scripts.length >= 7);
+      for (const f of scripts) {
+        const name = /export const meta = \{[\s\S]*?\n\s*name:\s*'([^']+)'/.exec(fs.readFileSync(path.join(REPO_ROOT, 'workflows', f), 'utf8'))[1];
+        assert.equal(name, f.replace(/\.js$/, ''), f);
+        assert.match(c.split('\n').at(-1), new RegExp(`(: |, )${name}[,.]`), name);
+      }
+    });
+
+    test('workflows are listed after the skills, from each script meta, and a file without a meta is skipped', () => {
+      fs.mkdirSync(path.join(plugin, 'workflows'), { recursive: true });
+      fs.writeFileSync(path.join(plugin, 'workflows', 'beta.js'), "export const meta = {\n  name: 'beta',\n  description: 'Beta.',\n  whenToUse: 'Run it.',\n  phases: [{ title: 'One', detail: 'x' }],\n}\n\nexport default async function () {}\n");
+      fs.writeFileSync(path.join(plugin, 'workflows', 'alpha.js'), "export const meta = {\n  name: 'alpha',\n  description: 'Alpha.',\n  whenToUse: 'First one.',\n  phases: [],\n}\n");
+      fs.writeFileSync(path.join(plugin, 'workflows', 'helper.js'), 'export const notMeta = 1;\n');
+      skill('one', '---\nname: one\ndescription: The only skill.\n---');
+      const lines = ctx(run('skills')).split('\n').slice(1);
+      assert.deepEqual(lines, [
+        '- doctrine:one: The only skill.',
+        'Workflows (run by name): alpha, beta.',
+      ]);
     });
   });
 

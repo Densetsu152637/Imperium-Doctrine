@@ -81,6 +81,31 @@ export function listSkills(env = process.env) {
   return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The plugin's saved workflow names, sorted: each workflows/*.js `export const meta` is a pure literal whose `name`
+ * is read here (the meta closes with a `}` at line start). Files without a meta name are skipped. */
+export function listWorkflows(env = process.env) {
+  const dir = path.join(pluginRoot(env), 'workflows');
+  let files;
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+  } catch {
+    return [];
+  }
+  const names = [];
+  for (const f of files) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, f), 'utf8');
+    } catch {
+      continue;
+    }
+    const m = /export const meta = \{([\s\S]*?)\n\}/.exec(text);
+    const name = m && /\bname:\s*'([^']+)'/.exec(m[1]);
+    if (name) names.push(name[1]);
+  }
+  return names.sort((x, y) => x.localeCompare(y));
+}
+
 const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only; load a doctrine skill with the Skill tool when its line here matches.';
 
 /** The skills part: { full, pointer } or null when the plugin has no readable skills. */
@@ -88,6 +113,9 @@ export function buildSkillsPart(env = process.env) {
   const skills = listSkills(env);
   if (skills.length === 0) return null;
   const lines = skills.map((s) => `- doctrine:${s.name}${s.description ? `: ${s.description}` : ''}`);
+  const workflows = listWorkflows(env);
+  // Names only: each workflow's trigger lives in the root owner index. A feature swarm needs a trigger word (guides/workflow-scripts.md).
+  if (workflows.length) lines.push(`Workflows (run by name): ${workflows.join(', ')}.`);
   const dir = `${fwd(pluginRoot(env))}/skills`;
   return {
     full: `${HEAD}\n${lines.join('\n')}`,

@@ -16,6 +16,7 @@ A swarm runs one task as a scripted fan-out of Doctrine specialists: scout, part
 - Not a trigger: the word in its ordinary sense with no task to fan out ("cook dinner recipe ideas", "a swarm of bees", "what is a fan-out query"). Answer normally.
 - The opt-in covers that task only; it is not standing permission for later tasks. A host-level standing mode (such as ultracode switched on for the session) stays standing until it is switched off.
 - Owner decisions, the [dispatch](../dispatch/SKILL.md) budgets and usage gate, and the permission rules still apply; a swarm never pushes, merges or publishes. Root does that afterwards under `doctrine:git-publication`.
+- Procedure workflows are not swarm opt-ins. `review-changes`, `implement-node` and `triage-ci` run as their owners' routine procedures, without a trigger word, under the owner's standing opt-in; the `tier` argument still applies. The other library workflows are feature swarms and need a trigger word or an explicit request.
 
 ## Intensity ladder
 
@@ -92,4 +93,4 @@ Where the host has no workflow runner, run the same policy by hand: root dispatc
 
 ## Mechanics (Claude lane)
 
-Under Claude Code the library runs through the Workflow tool or as `/doctrine:<name>`; arguments, examples and the host's opt-in rules are in [workflow scripts](../../guides/workflow-scripts.md). The lease is the `hardware_lock` tool (`acquire` with cpu, ram and disk, plus gpu and vram for local models; `release` after; a refusal queues the agent), and its `status` action is the pre-launch load check. Workflow agents that build, test or run local models take their own lease the same way.
+Under Claude Code the library runs through the Workflow tool or as `/doctrine:<name>`; arguments, examples and the host's opt-in rules are in [workflow scripts](../../guides/workflow-scripts.md), whose [procedure workflows](../../guides/workflow-scripts.md#procedure-workflows) section sets the standing opt-in, tiers and nesting. The lease is the `hardware_lock` tool (`acquire` with cpu, ram and disk, plus gpu and vram for local models; `release` after; a refusal queues the agent), and its `status` action is the pre-launch load check. Workflow agents that build, test or run local models take their own lease the same way.

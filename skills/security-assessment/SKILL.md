@@ -28,6 +28,8 @@ Assigned reviewers use the [auditor profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 3. Treat scanner findings as leads: verify affected versions, configuration, reachability, prerequisites, and mitigations; record false positives. Do not claim exploitability from a package name or severity label alone.
 4. Substantiate each finding with source/behavior locators, attacker prerequisites, attack path, impact, severity rationale, confidence, and the smallest repair and verification. Label unconfirmed candidates; avoid reproducing secrets or unnecessary exploit data.
 
+For a whole-repository audit, the [`swarm-review` workflow](../../workflows/swarm-review.js) partitions the code, runs critics and auditors per partition, verifies in two lenses and proposes fix nodes. It is a feature swarm, so run it only when the owner opts in; without a workflow runner, apply steps 1-4 to each partition by hand.
+
 ## Agent tooling
 
 Before a third-party plugin, skill, hook or MCP server is installed or enabled, review it as code that runs with the user's credentials. Installing or enabling needs user approval; the review informs that decision and grants nothing.

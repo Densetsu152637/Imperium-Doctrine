@@ -390,6 +390,14 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
+    "key": "routine procedure with a saved workflow (red ci, gates, node delivery)",
+    "routes": [
+      "doctrine:swarm#script first"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
     "key": "choosing a model or effort",
     "routes": [
       "doctrine:dispatch",
