@@ -115,14 +115,14 @@ async function dryRun(name, args, counter = { agents: 0 }) {
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {
-    agent: async (prompt, opts = {}) => { counter.agents++; return opts.schema ? fake(opts.schema) : 'text'; },
+    agent: async (prompt, opts = {}) => { counter.agents++; counter.opts?.push(opts); return opts.schema ? fake(opts.schema) : 'text'; },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
       try { let r = item; for (const st of stages) r = await st(r, item, i); return r; } catch { return null; }
     })),
     phase: () => {},
     log: () => {},
-    workflow: async (ref, childArgs) => (await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
+    workflow: async (ref, childArgs) => (counter.children?.push(childArgs), await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
   const fn = new AsyncFunction(...Object.keys(hooks), 'args', src);
@@ -135,9 +135,16 @@ const NODES = [
   { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
   { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
 ];
+const FINDINGS = [
+  { id: 'F1', repo: 'R1', location: 'src/a.js:3', title: 't1' },
+  { id: 'F2', repo: 'R1', location: 'src/b.js:9', title: 't2' },
+  { id: 'F3', repo: 'R2', location: 'lib/c.js:1', title: 't3' },
+  { id: 'F4', repo: 'R1', location: 'docs/x.md:1', title: 't4' },
+];
 const CASES = {
   'swarm-review': [{ repos: ['F:/a', 'F:/b', 'F:/c'] }, { repos: ['F:/a'], partitions: [1, 2, 3, 4].map((k) => ({ id: `a-${k}`, repo: 'a', scope: 's', sec: true })) }],
   'review-changes': [{ repo: 'F:/a', range: 'x...y' }],
+  'review-fix': [{ findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' } }],
   'implement-node': [{ id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' }],
   'swarm-roadmap': [{ plan: 'F:/plan.md' }, { nodes: NODES }],
   research: [{ question: 'q' }],
@@ -178,4 +185,43 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   for (const d of src.result.delivered) seen.push(d.id);
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
+});
+
+test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
+  const repos = { R1: 'F:/r1', R2: 'F:/r2' };
+  const { result } = await dryRun('review-fix', { findings: FINDINGS, repos, ownedElsewhere: ['src/b.js', { path: 'docs', owner: 'other PR' }], writers: { default: 2 } });
+  assert.deepEqual(result.skipped.map((s) => s.id).sort(), ['F2', 'F4']);
+  assert.ok(result.skipped.every((s) => /owned elsewhere/.test(s.reason)));
+  const ids = [...result.nodes.flatMap((n) => n.findings), ...result.skipped.map((s) => s.id), ...result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  assert.equal(result.pushed, false);
+  assert.equal(result.nodes.length, 2);
+});
+
+test('review-fix tier 1 runs one group and hands the rest to root, still covering every id once', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('review-fix', { findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' }, tier: 1 }, counter);
+  assert.equal(result.nodes.length, 1);
+  assert.equal(result.verified, false);
+  assert.ok(result.remaining.length >= 1);
+  const ids = [...result.nodes.flatMap((n) => n.findings), ...result.skipped.map((s) => s.id), ...result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  assert.ok(counter.agents <= 3);
+});
+
+test('review-fix skips findings for repos outside the map and passes model to every agent and child', async () => {
+  const counter = { agents: 0, opts: [], children: [] };
+  const { result } = await dryRun('review-fix', { reportPaths: ['F:/report.md'], repos: { R1: 'F:/r1' } }, counter);
+  assert.ok(result.skipped.length >= 1 && result.skipped.every((s) => /repos map/.test(s.reason) || /owned/.test(s.reason) || /location/.test(s.reason)));
+  assert.ok(counter.opts.length >= 1 && counter.opts.every((o) => o.model && o.effort), 'explorer passes model and effort');
+  const run = await dryRun('review-fix', { findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' }, ceiling: 'economy' }, counter);
+  assert.ok(run.result.nodes.length >= 1);
+  assert.ok(counter.children.length >= 1 && counter.children.every((c) => c.model === 'haiku' && c.effort), 'children get the ceiling-capped model');
+});
+
+test('review-fix passes model on every agent() call', () => {
+  const src = readFileSync(join(root, 'workflows', 'review-fix.js'), 'utf8');
+  const calls = src.split(/await agent\(/).slice(1);
+  assert.ok(calls.length >= 1);
+  for (const c of calls) assert.match(c.slice(0, 1500), /model:/);
 });

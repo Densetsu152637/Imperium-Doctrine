@@ -72,6 +72,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ### 0.13.1 (unreleased)
 
+- DCT-ORIGWF/7, `review-fix` workflow.
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
 
 ### 0.13.0 (unreleased)

@@ -34,6 +34,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
+  - `review-fix`: tier 1 runs one group; tier 3 gives each node 5 critic rounds.
   - `triage-ci`: the same as tier 2.
 
 ## Swarm sizing
@@ -42,7 +43,7 @@ The size comes from the task's shape, never from a fixed number. Before launchin
 
 - Dependency work (a roadmap or plan): width = the ready nodes (pending, every input done, not gated, acceptance written), capped by the writers per repository ([agent pool](../dispatch/pool.md)), the tier and the hardware lock. Never spawn for a blocked node. Re-plan as nodes finish (a dynamic wave, not one blast). Workflow: `swarm-roadmap`.
 - Exploration or innovation: a small fixed panel of N directions, each with an explicitly different lens (default 4-6; tier 1: 3), named in the pre-launch line, plus one judge or synthesis step; no duplicate lenses. Workflow: `innovate` (a related iterative pattern: [innovation loop](../review-gates/critic-rounds.md#innovation-loop)), or `research` for external evidence.
-- Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding. Workflow: `swarm-review`, or `review-changes` for one diff.
+- Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding. Workflow: `swarm-review`, or `review-changes` for one diff. To fix the confirmed findings afterwards: run `workflow review-fix` (if no runner or not permitted, dispatch one implementer per file-ownership group under `doctrine:implement-node` by hand); root still accepts or rejects each finding first and publishes the commits.
 - Bulk transform: one agent per independent file set, each with worktree isolation.
 - Loop-until-dry only where discovery is open-ended, and only at tier 3 (or when the owner asks). Log anything a cap drops.
 
@@ -82,6 +83,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
+| [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
