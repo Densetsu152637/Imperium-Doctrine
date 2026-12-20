@@ -18,6 +18,7 @@
   "workflows": [
     "./workflows/debug-failure.js",
     "./workflows/fix-round.js",
+    "./workflows/capture-rule.js",
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
     "./workflows/research.js",

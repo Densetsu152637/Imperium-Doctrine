@@ -35,6 +35,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
+  - `capture-rule`: 5 critic rounds in the edit child, and the diff audit runs (tier 1 leaves it undone).
   - `triage-ci`: the same as tier 2.
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
@@ -97,6 +98,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
 | [debug-failure](../../workflows/debug-failure.js) | per hypothesis family | Reproduce a failure, test hypotheses with a ledger, refute the leading cause, prove it on the old and repaired revision and propose the smallest repair |
 | [fix-round](../../workflows/fix-round.js) | one failing check or conflict | Classify, fix in the PR worktree, gate the fix diff with a critic; returns the reviewed commit, never pushes |
+| [capture-rule](../../workflows/capture-rule.js) | one owner rule | Locate the owner file, classify, edit through implement-node without removing any rule not named in replaces, pick the next free version slot, return the memory line for root to write |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
