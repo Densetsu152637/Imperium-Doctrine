@@ -32,6 +32,8 @@ export const meta = {
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
  *   noBuilds       boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   ceiling        'economy' | 'specialist' | 'frontier'   optional model ceiling (default 'specialist')
+ *   branchPrefix   string     optional branch prefix (default 'fix/review'); each group's branch is <prefix>-<groupId>, so give
+ *                  a new prefix on a second run for the same repo to avoid a branch and worktree collision
  *   tier           number     optional intensity 1-3 (default 2): tier 1 runs one group in at most 3 agents and lists the
  *                  rest as remaining; tier 3 gives each node 5 critic rounds
  *
@@ -39,7 +41,7 @@ export const meta = {
  *   nodes: [{ id, repo, findings: [findingId], commit, status, branch, worktree }],
  *   skipped: [{ id (a finding id), reason }],
  *   handedToRoot: [{ id (a finding id), reason }],
- *   remaining: [groupId], verified: boolean (false at tier 1 or when any group did not run), pushed: false,
+ *   remaining: [groupId], verified: boolean (false at tier 1, or when any group did not run or did not converge), pushed: false,
  * }
  * Every input finding id appears exactly once across nodes[].findings, skipped and handedToRoot.
  */
@@ -100,7 +102,9 @@ const ownerOf = (repo, path) => {
 // Ownership unit: one repo and the first path segment (a file at the repo root is its own unit). Findings in one unit
 // land in one group, so no two writers share a directory tree.
 const keep = []
+let unnamed = 0
 for (const f of input) {
+  if (!f.id) { skipped.push({ id: `(no id #${++unnamed})`, reason: 'no finding id' }); continue }
   if (seen.has(f.id)) { log(`duplicate finding id ${f.id} ignored`); continue }
   seen.add(f.id)
   const path = f.location ? norm(String(f.location).split(':')[0]) : ''
@@ -142,7 +146,7 @@ const runGroup = async (g) => {
   const specialist = at('specialist')
   const child = {
     id: `review-fix/${g.id}`, brief: briefOf(g), acceptance: acceptanceOf(g),
-    repo: rootOf(g.repo), branch: `fix/review-${g.id}`,
+    repo: rootOf(g.repo), branch: `${a.branchPrefix || 'fix/review'}-${g.id}`,
     noBuilds: !!a.noBuilds, tier: TIER,
     model: MODEL[specialist], criticModel: MODEL[specialist], effort: EFFORT[specialist], ceiling: a.ceiling || 'specialist',
     ...(TIER <= 1 ? { agentBudget: 3 - explorerAgents } : {}),
@@ -172,9 +176,14 @@ for (;;) {
 }
 
 phase('Collect')
-const nodes = toRun.map((g) => {
+// Groups never dispatched (a writer cap of 0 leaves them queued) are not failed nodes: they go to root as not started.
+for (const g of queue) {
+  remaining.push(g)
+  for (const f of g.findings) handedToRoot.push({ id: f.id, reason: `not started: writer cap; group ${g.id} not dispatched` })
+}
+const nodes = toRun.filter((g) => results.has(g.id)).map((g) => {
   const r = results.get(g.id) || { status: 'failed' }
   if (r.status !== 'converged') log(`${g.id}: ${r.status}; root decides on its findings`)
   return { id: g.id, repo: g.repo, findings: g.findings.map((f) => f.id), commit: r.commit || null, status: r.status || 'failed', branch: r.branch || null, worktree: r.worktree || null }
 })
-return { nodes, skipped, handedToRoot, remaining: remaining.map((g) => g.id), verified: TIER > 1 && !remaining.length, pushed: false }
+return { nodes, skipped, handedToRoot, remaining: remaining.map((g) => g.id), verified: TIER > 1 && !remaining.length && nodes.every((n) => n.status === 'converged'), pushed: false }

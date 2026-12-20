@@ -122,7 +122,7 @@ async function dryRun(name, args, counter = { agents: 0 }) {
     })),
     phase: () => {},
     log: () => {},
-    workflow: async (ref, childArgs) => (counter.children?.push(childArgs), await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
+    workflow: async (ref, childArgs) => (counter.children?.push(childArgs), counter.failChildren && name === 'review-fix' ? (() => { throw new Error('child failed'); })() : 0, await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
   const fn = new AsyncFunction(...Object.keys(hooks), 'args', src);
@@ -224,4 +224,25 @@ test('review-fix passes model on every agent() call', () => {
   const calls = src.split(/await agent\(/).slice(1);
   assert.ok(calls.length >= 1);
   for (const c of calls) assert.match(c.slice(0, 1500), /model:/);
+});
+
+test('review-fix: a writer cap of 0 or a failing child never reports verified, and leftovers go to root', async () => {
+  const repos = { R1: 'F:/r1', R2: 'F:/r2' };
+  const capped = await dryRun('review-fix', { findings: FINDINGS, repos, writers: { R1: 0, default: 1 } });
+  assert.equal(capped.result.verified, false);
+  assert.ok(capped.result.remaining.length >= 1);
+  assert.ok(capped.result.handedToRoot.some((h) => /not started/.test(h.reason)));
+  assert.ok(capped.result.nodes.every((n) => n.status !== 'failed'));
+  const ids = [...capped.result.nodes.flatMap((n) => n.findings), ...capped.result.skipped.map((s) => s.id), ...capped.result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  const failed = await dryRun('review-fix', { findings: FINDINGS, repos }, { agents: 0, failChildren: true });
+  assert.equal(failed.result.verified, false);
+  assert.ok(failed.result.nodes.length >= 1 && failed.result.nodes.every((n) => n.status === 'failed'));
+});
+
+test('review-fix skips id-less findings with a reason and honours branchPrefix', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('review-fix', { findings: [...FINDINGS.slice(0, 1), { repo: 'R1', location: 'src/z.js:1', title: 'x' }, { repo: 'R1', location: 'src/y.js:1', title: 'y' }], repos: { R1: 'F:/r1' }, branchPrefix: 'fix/run2' }, counter);
+  assert.equal(result.skipped.filter((s) => s.reason === 'no finding id').length, 2);
+  assert.ok(counter.children.every((c) => c.branch.startsWith('fix/run2-')));
 });
