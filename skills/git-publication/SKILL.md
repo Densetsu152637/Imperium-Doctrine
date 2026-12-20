@@ -36,6 +36,10 @@ When finishing a session with repository work, root must push all commits reacha
 
 A merge of the base branch that resolves no conflicts needs no critic round; a conflict resolution does. Root does not run `gh pr update-branch` or merge the base into a green PR to refresh it: the [merge train](#merge-train)'s combined run is the freshness check. Update a PR's branch only to resolve a real conflict. Work that ends in no PR (a direct push, or results kept local) skips steps 1, 4 and 5 but keeps the gate.
 
+## Publish check
+
+Before a push, and before `gh pr create` or `gh pr ready`, run the plugin's `scripts/publish-check.mjs` (usage in `scripts/README.md`, section publish-check). It reads only: it reports a dirty tree, a head past the reviewed head, claimed paths missing from the commit (or changed but unclaimed), a pointer that disagrees with its result file, and missing PR body fields, and `ready` is true only when all pass. Push only when `ready` is true; the push, `gh pr create`, `gh pr ready`, bind and monitor stay with root. If the script is unavailable, do the same checks by hand with `git status`, `git log origin..HEAD`, `git show --stat` and a read of the result file.
+
 ## Multi-repository changes
 
 Applies when one change spans several repositories (for example a library and its consumers, or a plugin and the repository that pins its version).
