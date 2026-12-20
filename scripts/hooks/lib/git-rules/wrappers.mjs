@@ -31,12 +31,21 @@ const LEAF_SENSITIVE_ENV = /^(GIT_\w*|EDITOR|VISUAL|PAGER|SSH_ASKPASS|HOME|XDG_C
  */
 const LEAF_ASSIGN_DENY = /^(GIT_\w*|EDITOR|VISUAL|PAGER|SSH_ASKPASS)=/i;
 const leafAssignDenied = (word) => LEAF_GIT_ENV.test(word) || LEAF_ASSIGN_DENY.test(word);
-/** A PowerShell environment-drive word: `$env:X`, `${env:X}`, `env:X`, `Env:\X`, `env:/X`, matched without case. */
-const ENV_DRIVE = /^\$?\{?env:/i;
-/** A bare drive word (`env:`, `Env:\`, `env:/`), as in `New-Item -Path env: -Name X`. */
-const BARE_ENV_DRIVE = /^\$?env:[\\/]?$/i;
+/**
+ * A PowerShell environment path, which item cmdlets write through: `env:X`, `Env:\X`, `env:/X` or the provider form
+ * `Microsoft.PowerShell.Core\Environment::X`, matched without case. (`$env:X` variables are handled apart: a read is fine.)
+ */
+const ENV_PREFIX = String.raw`(?:env:[\\/]?|(?:Microsoft\.PowerShell\.Core\\)?Environment::)`;
+const ENV_DRIVE = new RegExp(`^${ENV_PREFIX}`, 'i');
+/** A bare drive word (`env:`, `Env:\`, `env:/`, `Environment::`), as in `New-Item -Path env: -Name X`. */
+const BARE_ENV_DRIVE = new RegExp(`^${ENV_PREFIX}$`, 'i');
 /** The variable a word names or assigns: the drive prefix and braces dropped, then backslashes and quotes (bash drops them). */
-const envName = (word) => String(word).replace(/^\$?\{?env:[\\/]?/i, '').replace(/\}/g, '').replace(/[\\'"]/g, '').split('=')[0];
+const envName = (word) => String(word).replace(/^\$?\{?/, '').replace(new RegExp(`^${ENV_PREFIX}`, 'i'), '').replace(/\}/g, '').replace(/[\\'"]/g, '').split('=')[0];
+/** A `$env:X` or `${env:X}` variable in a word, with the assignment operator that follows it in the same word, if any. */
+const ENV_VARIABLE = /\$\{?env:([^=}\s]+)\}?([+\-*/]?=)?/i;
+const ASSIGN_OP = /^[+\-*/]?=$/;
+/** Commands that change the current location (into the env: drive, items there are variables). */
+const LOCATION_COMMANDS = new Set(['set-location', 'sl', 'cd', 'chdir', 'push-location', 'pushd']);
 const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
 /**
  * For a subagent, a command that exports a sensitive variable into the rest of the command line: `export`,
@@ -46,8 +55,15 @@ const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
 function leafExportFinding(w, head) {
   const args = w.slice(1);
   const deny = (what) => [D('leaf-push', `A subagent may not ${what} (git reads it as a command or a setting). Run git without it.`)];
+  // `$env:X` / `${env:X}` only as an assignment target (`$env:X = v`, `$env:X+=v`, `$a = $env:X = v`); reading is fine.
+  const assignsVariable = w.some((x, i) => {
+    const m = ENV_VARIABLE.exec(x);
+    return m && LEAF_SENSITIVE_ENV.test(envName(m[1])) && (!!m[2] || ASSIGN_OP.test(w[i + 1] ?? ''));
+  });
+  if (assignsVariable) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through $env:');
   if (w.some((x) => ENV_DRIVE.test(x) && LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
   if (w.some((x) => BARE_ENV_DRIVE.test(x)) && w.some((x) => LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
+  if (LOCATION_COMMANDS.has(head) && args.some((a) => BARE_ENV_DRIVE.test(a.replace(/^-\w+:?/, '')))) return deny('change location into the env: drive');
   const exporting = head === 'export' || (['declare', 'typeset', 'local'].includes(head) && args.some((a) => /^-[A-Za-z]*x/.test(a)));
   if (exporting && args.some((a) => !a.startsWith('-') && LEAF_SENSITIVE_ENV.test(envName(a)))) return deny(`${head} GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS`);
   if (head === 'set' && args.some((a) => /^-[A-Za-z]*a/.test(a) || a === 'allexport')) return deny('turn on allexport (set -a)');

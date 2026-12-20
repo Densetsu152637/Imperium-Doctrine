@@ -975,6 +975,28 @@ describe('git-guard suite', () => {
     for (const c of ["EDITOR=x bash -c 'git commit'", 'export EDITOR=x; git commit']) test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
   });
 
+  // Round 6 (R6-1, R6-2): $env: variables are denied only as assignment targets; provider paths and changing location
+  // into env: are denied.
+  describe('git guard: PowerShell environment reads and writes (leaf)', () => {
+    const ps = { isLeaf: true, protectedBranches: new Set(), shell: 'powershell' };
+    for (const c of ['$env:HOME', 'Write-Output $env:EDITOR', 'Join-Path $env:HOME x', 'if ($env:GIT_DIR) { echo y }', '$x = $env:EDITOR', 'Write-Output ${env:PAGER}', 'Set-Location C:/x', 'cd ..']) {
+      test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    }
+    for (const c of [
+      "$env:GIT_EDITOR='x'",
+      "${env:EDITOR} = 'x'",
+      '$env:PAGER += "x"',
+      "$a = $env:GIT_EDITOR = 'x'",
+      String.raw`Set-Item -Path Microsoft.PowerShell.Core\Environment::GIT_EDITOR -Value x; git commit`,
+      'Set-Item Environment::EDITOR x',
+      'Set-Location env:; Set-Item GIT_EDITOR x; git commit',
+      'Push-Location env:; New-Item -Name EDITOR -Value x; Pop-Location; git commit',
+      'cd Env:\\',
+      'sl -Path:env:',
+      'pushd Environment::',
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+  });
+
   describe('git guard: escaped, expanded and aliased words (root)', () => {
     // Root's force and hook rules read escapes the way bash does.
     for (const [c, rule] of [
