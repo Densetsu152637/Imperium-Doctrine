@@ -1,6 +1,8 @@
 ---
 name: tester
 description: "Doctrine leaf: writes behavior tests and regression reproductions in assigned test paths; returns tests, run results and coverage gaps."
+tier: economy
+model: haiku
 ---
 # Subagent Profile: Tester
 

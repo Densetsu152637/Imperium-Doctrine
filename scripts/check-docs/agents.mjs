@@ -10,6 +10,7 @@ function checkAgentHead(repo, f, fm, raw, end) {
   if (!fm.name) repo.add('error', f, 1, 'agent `name` missing');
   else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name)) repo.add('error', f, 1, `agent name "${fm.name}" is not kebab-case`);
   else if (fm.name !== stem) repo.add('error', f, 1, `agent name "${fm.name}" does not equal file stem "${stem}"`);
+  if (!CONFIG.agentTiers.includes(fm.tier)) repo.add('error', f, 1, `agent \`tier\` must be one of ${CONFIG.agentTiers.join(', ')} (got ${fm.tier ? `"${fm.tier}"` : 'none'}); frontier and a missing tier are not allowed as a default`);
   const di = raw.findIndex((l, i) => i > 0 && i < end && /^description:/.test(l));
   const d = fm.description ?? '';
   if (!d) { repo.add('error', f, 1, 'agent `description` missing or empty'); return 0; }

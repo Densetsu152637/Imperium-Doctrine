@@ -1,6 +1,8 @@
 ---
 name: explorer
 description: "Doctrine leaf: read-only discovery of relevant code and evidence; returns a focused map of symbols, call sites, contracts and locators."
+tier: economy
+model: haiku
 ---
 # Subagent Profile: Explorer
 

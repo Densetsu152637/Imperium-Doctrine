@@ -1,6 +1,8 @@
 ---
 name: auditor
 description: "Doctrine leaf: reviews threats and vulnerabilities in an authorized scope; returns substantiated findings, coverage and residual risk."
+tier: specialist
+model: sonnet
 skills: [security-assessment]
 ---
 # Subagent Profile: Auditor

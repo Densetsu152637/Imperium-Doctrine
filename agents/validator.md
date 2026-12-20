@@ -1,6 +1,8 @@
 ---
 name: validator
 description: "Doctrine leaf: runs assigned acceptance checks without repairing; returns a verdict per criterion with reproducible procedures."
+tier: economy
+model: haiku
 ---
 # Subagent Profile: Validator
 

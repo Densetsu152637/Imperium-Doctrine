@@ -1,6 +1,8 @@
 ---
 name: inspector
 description: "Doctrine leaf: inspects actual images, audio or video; returns per-artifact or per-range verdicts with locators and coverage."
+tier: economy
+model: haiku
 skills: [media-analysis]
 ---
 # Subagent Profile: Inspector

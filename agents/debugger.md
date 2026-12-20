@@ -1,6 +1,8 @@
 ---
 name: debugger
 description: "Doctrine leaf: reproduces a failure and establishes its cause with evidence; returns reproduction, causal chain and proposed repair."
+tier: specialist
+model: sonnet
 skills: [debugging]
 ---
 # Subagent Profile: Debugger

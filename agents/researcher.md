@@ -1,6 +1,8 @@
 ---
 name: researcher
 description: "Doctrine leaf: gathers and assesses external evidence for a subquestion; returns a cited evidence ledger with confidence and gaps."
+tier: specialist
+model: sonnet
 skills: [research]
 ---
 # Subagent Profile: Researcher

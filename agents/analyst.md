@@ -1,6 +1,8 @@
 ---
 name: analyst
 description: "Doctrine leaf: analyses datasets and statistical claims reproducibly; returns the answer, calculation paths, uncertainty and limitations."
+tier: specialist
+model: sonnet
 skills: [data-analysis]
 ---
 # Subagent Profile: Analyst

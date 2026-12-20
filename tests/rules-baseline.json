@@ -260,7 +260,7 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Tier mapping, unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
+      "text": "Claude tier map (tier: to model:, read by scripts/agent-models.mjs), unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
     },
     {
       "file": "guides/host-adapters.md",

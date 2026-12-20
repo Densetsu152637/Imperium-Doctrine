@@ -176,11 +176,20 @@ test('roles: a leaf profile and a Role-less file of a non-root skill link no roo
 // ---- agents -----------------------------------------------------------
 
 const agent = (fm, bodyText = 'Role: leaf. Load when: dispatched as this agent.\n\nDo the work.\n') => `---\n${fm}\n---\n# Agent\n\n${bodyText}`;
-const okFm = 'name: implementer\ndescription: "Doctrine leaf: implements an assigned change; returns a doctrine-result block."';
+const okFm = 'name: implementer\ntier: specialist\ndescription: "Doctrine leaf: implements an assigned change; returns a doctrine-result block."';
 
 test('agents: a valid agent passes; skills may preload shared skills', () => {
   const r = run({ 'skills/s/SKILL.md': skill('s', 'Use when s.'), 'agents/implementer.md': agent(`${okFm}\nskills: [s]`) });
   assert.equal(r.code, 0, r.out);
+});
+
+test('agents: the default tier is economy or specialist, never frontier or missing', () => {
+  const one = (fm) => run({ 'agents/implementer.md': agent(fm) });
+  for (const tier of ['economy', 'specialist']) assert.equal(one(okFm.replace('tier: specialist', `tier: ${tier}`)).code, 0, tier);
+  const frontier = one(okFm.replace('tier: specialist', 'tier: frontier'));
+  assert.notEqual(frontier.code, 0);
+  assert.match(frontier.out, /`tier` must be one of economy, specialist \(got "frontier"\); frontier and a missing tier are not allowed as a default/);
+  assert.match(one(okFm.replace('tier: specialist\n', '')).out, /\(got none\)/);
 });
 
 test('agents: frontmatter rules', () => {
@@ -191,7 +200,7 @@ test('agents: frontmatter rules', () => {
   assert.match(one(`name: implementer\ndescription: "Doctrine leaf: ${'x'.repeat(200)}"`), /max 200/);
   assert.match(one('name: implementer\ndescription: "Implements changes; returns x."'), /must start "Doctrine leaf:"/);
   assert.match(one(`${okFm}\ntools: Read`), /key `tools` is not allowed/);
-  assert.match(one(`${okFm}\nmodel: opus`), /key `model` is not allowed/);
+  assert.match(one(`${okFm}\neffort: high`), /key `effort` is not allowed/);
   assert.match(one('name: implementer'), /description` missing/);
 });
 
