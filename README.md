@@ -52,7 +52,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Repository layout
 
-- [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections.
+- [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections; the built-in workflow scripts (`*.js`, [workflow scripts](guides/workflow-scripts.md)) run swarms.
 - [`agents/`](agents): the plugin agents, one per assignment profile (explorer, implementer, tester, documenter, critic, and the domain profiles), dispatched as `doctrine:<profile>`; each body is the profile and each domain profile preloads its skill.
 - [`profiles/`](profiles/README.md): the profile catalogue root uses to choose an agent; the old profile files are stubs that point to `agents/`.
 - [`skills/`](skills): the procedure skills, loaded with the Skill tool on trigger: the domain workflows, operations, coding standards with conventions, per-language guides, a performance review guide, maintainability and design guides, pattern guides, writing and onboarding (`doctrine:coding`), Git usage, environment configuration, CI and shared hardware (including build output), containers, GitHub Actions, worktrees, and the root-only skills.
@@ -66,9 +66,13 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.12.1 (unreleased)
+### 0.13.1 (unreleased)
 
-- REVIEW-2 fixes. Git guard: PowerShell script blocks, assignments (typed, chained), continuations, `<# #>`, `-Command:` and `| iex` are analysed or denied; a shell reading its script on stdin (heredoc, here-string, `/dev/stdin`-like paths, `source`, compound commands) has the body analysed, while a pipe or process substitution into it is `analysis-limit`; every bash arithmetic context treats `<<` as a shift; `$( )` in unquoted heredocs and `${...}`, and `$'...'` escapes, are analysed; `subtree push`, `send-pack` and `http-push` are leaf pushes. A data backstop denies heredoc, here-string or arithmetic text naming a git push or `--no-verify` (`analysis-limit`; pass such messages through a file); prose passes. Details in [git guard limits](hooks/git-guard-limits.md); probes in `tests/hooks/fixtures/git-rules-regression.json` (`probes`). PreCompact gives a subagent the generic focus text only and uses `context/latest.md` only when it names the session. Output-trim pruning skips a bad entry. CI runs the merge-train tests. The hooks README lists `pursue` as root-only.
+- REVIEW-2 fixes. Git guard: PowerShell script blocks, assignments (typed, chained), continuations, `<# #>`, `-Command:` and `| iex` are analysed or denied; a shell reading its script on stdin (heredoc, here-string, `/dev/stdin`-like paths, `source`, compound commands) has the body analysed, while a pipe or process substitution into it is `analysis-limit`; every bash arithmetic context treats `<<` as a shift; `$( )` in unquoted heredocs and `${...}`, and `$'...'` escapes, are analysed; `subtree push`, `send-pack` and `http-push` are leaf pushes. A data backstop denies heredoc, here-string or arithmetic text naming a git push or `--no-verify` (`analysis-limit`; pass such messages through a file); prose passes. Details in [git guard limits](hooks/git-guard-limits.md); probes in `tests/hooks/fixtures/git-rules-regression.json` (`probes`). PreCompact gives a subagent the generic focus text only and uses `context/latest.md` only when it names the session. Output-trim pruning skips a bad entry. CI runs the merge-train tests. The hooks README lists `pursue` as root-only. Rounds 6 and 7: a command name built at run time, wholly or in part (`$GIT`, `$(which git)`, `gi$(echo t)`, a backtick substitution), is `analysis-limit` when its words would be a git finding or include push or `--no-verify`; PowerShell comparisons are not heads; dashed git commands (`git-push`) are their subcommand.
+
+### 0.13.0 (unreleased)
+
+- DCT-SWARM/1, swarms and built-in workflows. New root skill [swarm](skills/swarm/SKILL.md): the owner's words (swarm, cook, ultracode, go wide, fan out, close slang) opt into a workflow swarm; an intensity ladder (cook = tier 1, swarm or mega cook = tier 2, mega swarm or ultracode = tier 3) caps a size computed from the task's shape (ready plan nodes, a fixed lens panel, partitions by reading budget, file sets), stated in one line before launch. Seven workflow scripts ship in `workflows/` and `plugin.json`: `swarm-review`, `review-changes`, `implement-node`, `swarm-roadmap`, `research`, `innovate`, `triage-ci`; none pushes or merges. Docs checker rule 16 parses each script's `meta` as a pure literal and checks phases, agent types and the manifest list. Trigger words are in the skills index and root owner index; eight descriptions are shorter, so root startup text does not grow (24,009 to 24,002).
 
 ### 0.12.0 (unreleased)
 
@@ -94,17 +98,9 @@ The top-level root can use one conversational personality. Select it with the `p
 
 - DCT-PURSUE/p1-p3, pursued goals (plan slices P1 and P3; P2, the ledger, waits on DCT-OVERRIDES). New root-only skill `doctrine:pursue`. [Goal file](skills/pursue/goal-file.md) (`doctrine-goal/1`): goal text plus boolean checks, each a command with an optional `expect` and timeout; `pursue goal check` says `done` only when every check passes, else `not done: <failing ids>`; a timed-out check is false (`timeout`); `goal close` needs a `done` run on the unchanged file. [Failure signatures](skills/pursue/signatures.md) (`doctrine-signatures/1`): an exact-match CI failure is shown as one `classified:` line while its owning PR is open and expires when it merges or closes (then a `re-check:` flag). New PostToolUse hook `pursue-ci.mjs` applies the register to CI logs root fetched (never subagents' runs), hides only the matched failure (a new failure in the same block stays visible), and stops hiding when a signature was not re-checked within 24 hours or its PR state is unreadable; on any mismatch or error it prints nothing, so the failure reaches the model. It never denies or approves; `output-trim.mjs` skips what it classifies. Mechanics in [hooks/pursue.md](hooks/pursue.md); replays in `tests/pursue/`, run in CI. Five skill descriptions are shorter, so root startup text does not grow.
 
-### 0.8.2 (unreleased)
-
-- DCT-COVERAGE/slice-g, backlog evals. Trigger cases for the nine shared skills that had none (`architecture`, `browser-verification`, `ci-and-hardware`, `containers`, `data-analysis`, `github-actions`, `media-analysis`, `security-assessment`, `worktrees`) and three near-miss negatives (`containers`, `worktrees`, `security-assessment`); the exemption table drops to the four root-only skills. The eval README now requires every `*-skill` case to run in both host listing conditions (descriptions shown, and names only, where the SessionStart skills index carries the triggers), as the gate for the two-tier index. New `tests/check-docs/eval-cases.mjs` parses every case in CI. The cases were not run: the `claude` CLI on the build machine is not logged in (the T1 gate text is in the eval README) (the gate text for T1 is in the eval README), so the first run (and its cost) is still to be recorded.
-
-### 0.8.1
-
-- DCT-COVERAGE/slice-a, hygiene and budgets. `.gitattributes` forces LF for `*.md`, `*.mjs`, `*.json`, `*.toml`, `*.yml` and `*.sh`, so the docs checker's byte and character budgets no longer depend on `core.autocrlf` (a Windows checkout reported `hooks/README.md` and `react.md` over 16,000 bytes). Startup budgets raised by the planned after-state of the coverage slices: leaf 16,530 to 16,680 (it was full) and root 23,700 to 23,850; this slice itself changes no startup text (measured before and after: root 23,644, leaf 16,530). Role lines added to the five SKILL.md files without one and to `local-rehearsal.md` (the two failure catalogues stay without one: shared files link them and they link root-only files, so either role fails the role-link rule); the `browser-verification` eval exemption reason is corrected. [Operations performance](skills/operations/performance.md) gains a profiling procedure and links [coding performance](skills/coding/performance.md), which links it back. Contributor note: new core links are relative, never `${CLAUDE_PLUGIN_ROOT}`.
-
 ### Older
 
-- 0.6.0 to 0.8.0: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
+- 0.6.0 to 0.8.2: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
 - 0.5.0 to 0.5.5: [CHANGELOG-0.5.md](CHANGELOG-0.5.md).
 - 0.4.0 to 0.4.10: [CHANGELOG-0.4.md](CHANGELOG-0.4.md).
 

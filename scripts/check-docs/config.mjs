@@ -62,7 +62,9 @@ export const CONFIG = {
   // leafStartup to 16,800, the planned after-state.
   // 0.11.0 (DCT-NT-B): the everyday-tasks skill adds one skills-index line (root) and one leaf-index row; rootStartup to
   // 24,020 and leafStartup to 16,880, the planned after-state. The two-tier index (T1) is meant to return this headroom.
-  budgets: { rootStartup: 24020, leafStartup: 16880, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.13.0 (DCT-SWARM/1): the swarm skill's index line and owner-index row are paid for by eight shorter skill
+  // descriptions (root measured 24,009 before, 24,002 after); rootStartup lowered to 24,010 so the net delta stays <= 0.
+  budgets: { rootStartup: 24010, leafStartup: 16880, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
@@ -101,6 +103,9 @@ export const CONFIG = {
     floorMarkersActive: false,
     floorEntry: 'IMPERIUM.md',
   },
+
+  // Built-in workflow scripts (rule 16): workflows/*.js, listed in plugin.json `workflows`.
+  workflowScriptsDir: 'workflows',
 
   // Eval coverage: a skill is covered by evals/<name>-skill/prompt.md or exempted in this README section.
   evalsReadme: 'evals/README.md',

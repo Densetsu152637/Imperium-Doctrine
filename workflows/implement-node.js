@@ -1,0 +1,155 @@
+export const meta = {
+  name: 'implement-node',
+  description: 'Doctrine node delivery: one implementer in its own worktree, then the critic loop (find, refute, fix) until convergence; returns the branch and commit, never pushes',
+  whenToUse: 'One PR-sized plan node with written acceptance checks: implement, gate and fix it to a reviewed commit that root then publishes.',
+  phases: [
+    { title: 'Implement', detail: 'one implementer in a fresh worktree commits the node' },
+    { title: 'Review', detail: 'critic on the branch, then a refuting verifier on its findings' },
+    { title: 'Fix', detail: 'the implementer fixes confirmed findings in the same worktree' },
+  ],
+}
+
+/*
+ * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
+ * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. Commits only; never pushes, opens PRs or merges.
+ *
+ * args (object):
+ *   id          string     node id, e.g. "DCT-SWARM/1"
+ *   brief       string     the node's goal and scope (what to build, owned paths, interfaces)
+ *   acceptance  [string]   boolean acceptance checks, each verifiable by a named command or observation
+ *   repo        string     optional absolute path of the main checkout (default: the session's repository)
+ *   base        string     optional base ref (default "origin/main")
+ *   branch      string     branch to create, e.g. "feat/swarm-workflows"
+ *   worktree    string     optional absolute path of an existing worktree to work in (else a fresh one is made)
+ *   checks      [string]   optional focused check commands the implementer must run green before each commit
+ *   noBuilds    boolean    optional: the machine is CPU-bound; skip builds and heavy tests and rely on CI
+ *   tier        number     optional intensity 1-3 (default 2): critic rounds 1, 3 or 5 unless maxRounds is set
+ *   maxRounds   number     optional critic rounds
+ *   agentBudget number     optional cap on agents in total (tier 1 default 3: implementer, critic, fixer, no verifier;
+ *                          a fix made with the last agent is reported unconverged because it is not re-reviewed)
+ *
+ * returns {
+ *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, acceptance: [{ check, pass }],
+ *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
+ *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: false,
+ * }
+ */
+
+const a = args || {}
+const id = a.id || 'node'
+const TIER = a.tier || 2
+const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
+// Agent budget: tier 1 is at most 3 agents in total (implementer, critic, one fixer; no separate verifier).
+const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
+let spent = 0
+const left = () => BUDGET - spent
+const base = a.base || 'origin/main'
+const SEV = ['critical', 'high', 'medium', 'low']
+const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
+const HW = a.noBuilds
+  ? 'The machine is CPU-bound: do not run builds or full test suites; run only cheap focused checks and rely on CI.'
+  : 'Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+const checks = (a.checks || []).length ? ` Run these checks green before each commit: ${a.checks.join('; ')}.` : ''
+const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone; never push, open a PR or merge. ${HW}${checks}`
+
+const DONE = {
+  type: 'object',
+  properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, summary: { type: 'string' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } } },
+  required: ['worktree', 'branch', 'commit', 'summary', 'acceptance'],
+}
+const FINDINGS = {
+  type: 'object',
+  properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix'] } } },
+  required: ['findings'],
+}
+const VERDICTS = {
+  type: 'object',
+  properties: { verdicts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, real: { type: 'boolean' }, reason: { type: 'string' } }, required: ['id', 'real', 'reason'] } } },
+  required: ['verdicts'],
+}
+
+log(`${id}: tier ${TIER}: 1 node -> 1 implementer, then up to ${MAX} critic round(s)${BUDGET < Infinity ? `, at most ${BUDGET} agents in total` : ' (1 critic + 1 verifier + 1 fixer each)'}`)
+
+phase('Implement')
+const where = a.worktree
+  ? `Work in the existing worktree ${a.worktree}.`
+  : a.repo
+    ? `Create a worktree of ${a.repo} for branch ${a.branch || `a new branch named for ${id}`} from ${base} under the Doctrine worktree rules (the project's worktree location) and work only there.`
+    : `You run in a fresh worktree: create branch ${a.branch || `a new branch named for ${id}`} from ${base} in it.`
+spent++
+let head = await agent(
+  `Implement plan node ${id}.
+${where}
+Brief:
+${a.brief || '(no brief given: stop and report blocked)'}
+Acceptance checks:
+${acceptance}
+${RULES}
+Return the absolute worktree path, the branch, the head commit SHA, a short summary and each acceptance check with pass true or false.`,
+  { label: `implement:${id}`, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+)
+if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, rounds: [], open: [], pushed: false }
+
+const rounds = []
+let open = []
+let converged = false
+let fixedUnreviewed = false
+for (let round = 1; round <= MAX; round++) {
+  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent before critic round ${round}; the last fix is not re-reviewed`); break }
+  spent++
+  fixedUnreviewed = false
+  const review = await agent(
+    `Critic gate, round ${round}, for plan node ${id}: review branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.
+Brief:
+${a.brief || ''}
+Acceptance checks:
+${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => r.confirmed.map((f) => f.title)).join('; ')}` : ''}`,
+    { label: `critic:${id}:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic' }
+  )
+  if (!review) { log(`${id}: critic round ${round} failed; stopping unconverged`); break }
+  // Without a verifier (budget) every finding counts as confirmed.
+  let confirmed = review.findings
+  // The verifier runs only when the budget still leaves room for a fixer after it.
+  if (review.findings.length && left() >= 2) {
+    spent++
+    const v = await agent(
+      `Refuting verifier for the critic findings on branch ${head.branch} (head ${head.commit}) in ${head.worktree} (read-only). For EACH finding, open the code and try to refute it: is it real, reachable and in this node's scope? Default real=false when the evidence does not hold.
+${JSON.stringify(review.findings, null, 1)}`,
+      { label: `verify:${id}:r${round}`, phase: 'Review', schema: VERDICTS, agentType: 'doctrine:critic' }
+    )
+    const real = new Set((v?.verdicts || []).filter((x) => x.real).map((x) => x.id))
+    // A failed verifier keeps every finding: unverified findings are fixed, not silently dropped.
+    confirmed = review.findings.filter((f) => !v || real.has(f.id))
+  }
+  rounds.push({ round, raw: review.findings.length, confirmed: confirmed.map(({ id: fid, severity, title, location, fix }) => ({ id: fid, severity, title, location, fix })) })
+  open = confirmed
+  if (!confirmed.length) { converged = true; break }
+  if (round === MAX && !(TIER <= 1 && left() >= 1)) { log(`${id}: ${confirmed.length} finding(s) still open after ${MAX} rounds`); break }
+  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent; ${confirmed.length} finding(s) left open`); break }
+  spent++
+  const fixed = await agent(
+    `Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
+Findings:
+${JSON.stringify(confirmed, null, 1)}
+Return the same worktree and branch, the new head SHA, a summary and the acceptance checks with pass true or false.`,
+    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer' }
+  )
+  if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
+  head = fixed
+  fixedUnreviewed = true
+}
+
+const failing = (head.acceptance || []).filter((c) => !c.pass)
+if (failing.length) log(`${id}: acceptance checks not passing: ${failing.map((c) => c.check).join('; ')}`)
+return {
+  id,
+  status: converged && !failing.length ? 'converged' : 'unconverged',
+  branch: head.branch,
+  worktree: head.worktree,
+  commit: head.commit,
+  acceptance: head.acceptance,
+  rounds,
+  open,
+  fixedUnreviewed,
+  pushed: false,
+}

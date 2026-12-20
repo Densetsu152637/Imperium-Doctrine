@@ -1,0 +1,95 @@
+---
+name: swarm
+description: "Root only. Use when the owner says swarm, cook, ultracode, go wide, fan out or similar slang: run an efficient workflow swarm."
+---
+
+# Swarm
+
+Role: root. Lane: core. Load when: the owner opts into a swarm with a trigger word (swarm, cook, let it cook, ultracode, go wide, fan out, send the army, or close slang) for a task.
+
+A swarm runs one task as a scripted fan-out of Doctrine specialists: scout, partition, specialists by role, verification, synthesis. This skill decides whether the owner opted in, how big the swarm is, and how it runs; the built-in [workflow library](#workflow-library) holds the scripts. The owner's standing instruction is that these words opt in, so a trigger in any session runs this skill.
+
+## Opt-in
+
+- Clear opt-in: a trigger word, or close slang for it ("cook this", "let it cook on the review", "swarm the roadmap", "fan out on the CI failures", "send the army at this bug", "go full send", "ultracode it"), aimed at a task. Run the matching workflow for that task without asking.
+- Borderline (the word could be ordinary speech, or the task is unclear): ask one line first, for example "Swarm this (tier 2, about 6 agents)?".
+- Not a trigger: the word in its ordinary sense with no task to fan out ("cook dinner recipe ideas", "a swarm of bees", "what is a fan-out query"). Answer normally.
+- The opt-in covers that task only; it is not standing permission for later tasks. A host-level standing mode (such as ultracode switched on for the session) stays standing until it is switched off.
+- Owner decisions, the [dispatch](../dispatch/SKILL.md) budgets and usage gate, and the permission rules still apply; a swarm never pushes, merges or publishes. Root does that afterwards under `doctrine:git-publication`.
+
+## Intensity ladder
+
+The words set a tier, and the tier caps the size. The task's shape ([swarm sizing](#swarm-sizing)) still decides the actual number, so a swarm is never bigger than the shape needs.
+
+| Tier | Words | Cap and pattern |
+| ---- | ----- | --------------- |
+| 1 | cook, let it cook | at most 3 agents in total, critics and children included: a light workflow, verification only where it fits the cap |
+| 2 | mega cook, swarm, go wide, fan out | the shape-computed size: the efficient default with normal two-lens verification |
+| 3 | mega swarm, ultracode, send the army | the shape's natural maximum: three-lens majority verification, loop-until-dry where discovery is open-ended (capped, logged), more critic rounds |
+
+- Intensifiers (mega, giga, ultra, max, "full send") move one tier up; diminishers (lil, quick, light) move one tier down. The tier stays within 1-3.
+- Pass the tier to the workflow as `tier`; every library workflow enforces it (tests dry-run each one at tier 1 and assert at most 3 agents). What tier 3 adds per workflow:
+  - `swarm-review`: a third verify lens, and the completeness critic loops until dry (at most 3 rounds per repo).
+  - `review-changes`: a third verify lens.
+  - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
+  - `research`: gap-filling rounds until dry (at most 3).
+  - `innovate`: 6 lenses.
+  - `triage-ci`: the same as tier 2.
+
+## Swarm sizing
+
+The size comes from the task's shape, never from a fixed number. Before launching, state the tier and the computed size with its reason in one line, for example "mega cook → tier 2: 5 ready nodes across 3 repos → 5 implementers".
+
+- Dependency work (a roadmap or plan): width = the ready nodes (pending, every input done, not gated, acceptance written), capped by the writers per repository ([agent pool](../dispatch/pool.md)), the tier and the hardware lock. Never spawn for a blocked node. Re-plan as nodes finish (a dynamic wave, not one blast). Workflow: `swarm-roadmap`.
+- Exploration or innovation: a small fixed panel of N directions, each with an explicitly different lens (default 4-6; tier 1: 3), named in the pre-launch line, plus one judge or synthesis step; no duplicate lenses. Workflow: `innovate`, or `research` for external evidence.
+- Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding. Workflow: `swarm-review`, or `review-changes` for one diff.
+- Bulk transform: one agent per independent file set, each with worktree isolation.
+- Loop-until-dry only where discovery is open-ended, and only at tier 3 (or when the owner asks). Log anything a cap drops.
+
+## Machine load
+
+A swarm must not overload the owner's machine; three swarms at once (about 35 agents with builds) did.
+
+- At most one swarm runs at a time. A second opt-in queues behind the running swarm, or root folds it into that swarm.
+- Agents that build, test or run local models count against the normal [agent pool](../dispatch/pool.md) cap, including its writer cap, and each takes a hardware lock lease (CPU, RAM and disk; GPU and VRAM for local models) for the run. On refusal it queues and retries when told; it never bypasses the lock or the queue. No unbounded parallel builds.
+- Read-only agents (review, scouting, research) may go wider, but stay within the workflow's concurrency cap and the machine's CPU headroom.
+- Before launch, check the machine's load (the lock status and current CPU use) and lower the width when headroom is short. The pre-launch line states the planned concurrency, for example "swarm → tier 2: 12 partitions → 12 critics, at most 6 at once, no builds (CPU at 70%)".
+
+## Efficient-swarm policy
+
+1. Scout inline first: list the files, read the plan's node table or scope the diff, so the workflow gets a real work list. Hand an open-ended scope to a scout agent only when listing it inline would cost more than a scout.
+2. Partition by reading budget, along module boundaries, so each agent's scope fits one context.
+3. Specialists by role, as Doctrine agent types: `doctrine:critic` or `doctrine:auditor` for review, `doctrine:implementer` with worktree isolation for writes, `doctrine:explorer` for scouting, `doctrine:researcher` for evidence, `doctrine:debugger` for failures, `doctrine:innovator` for ideas, `doctrine:architect` for synthesis into plans.
+4. Auditors on security boundaries: untrusted input, permissions, sandboxing, IPC or network surfaces, secrets, process spawning.
+5. Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree.
+6. A completeness critic per repository looks for cross-partition gaps (protocol versus client, spec versus implementation), verified the same way.
+7. Synthesize into PR-sized nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, with boolean acceptance checks.
+8. Pipeline by default: each item flows through its stages without waiting for the others. Use a barrier only for a cross-item need: deduplication before expensive verification, an early exit on zero results, or grouping by shared cause.
+9. Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as [machine load](#machine-load) requires.
+10. Honest coverage: every workflow returns what it covered, what failed and what it skipped. Never cap silently, and never report a partial run as complete.
+
+After a run, root reads the result, triages the findings or nodes under `doctrine:review-gates`, and publishes any commits itself.
+
+## Workflow library
+
+Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never push or merge.
+
+| Workflow | Shape | Use |
+| -------- | ----- | --- |
+| [swarm-review](../../workflows/swarm-review.js) | review or audit | Whole-repo or multi-repo review: scout partitions, critics plus auditors, two-lens verify, completeness, fix nodes |
+| [review-changes](../../workflows/review-changes.js) | review | The critic gate on one diff range: dimensions, find, dedupe, adversarial verify, verdict |
+| [implement-node](../../workflows/implement-node.js) | one node | One implementer in a worktree, then the critic loop until convergence; returns the commit |
+| [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
+| [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
+| [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
+| [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
+
+No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
+
+## Other hosts
+
+Where the host has no workflow runner, run the same policy by hand: root dispatches the scout, partition and verifier leaves in parallel under `doctrine:dispatch` (pool cap, briefs, result contracts), keeps the per-item flow without barriers where the host allows, and applies the same sizing line, verification and coverage rules. The script header comments are the contract for ports.
+
+## Mechanics (Claude lane)
+
+Under Claude Code the library runs through the Workflow tool or as `/doctrine:<name>`; arguments, examples and the host's opt-in rules are in [workflow scripts](../../guides/workflow-scripts.md). The lease is the `hardware_lock` tool (`acquire` with cpu, ram and disk, plus gpu and vram for local models; `release` after; a refusal queues the agent), and its `status` action is the pre-launch load check. Workflow agents that build, test or run local models take their own lease the same way.

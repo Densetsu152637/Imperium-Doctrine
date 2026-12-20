@@ -4,6 +4,7 @@
 # check-docs measures do not depend on core.autocrlf.
 *.md text eol=lf
 *.mjs text eol=lf
+*.js text eol=lf
 *.json text eol=lf
 *.toml text eol=lf
 *.yml text eol=lf
