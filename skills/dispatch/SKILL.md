@@ -22,6 +22,7 @@ This file holds delegation, context handoff, dispatch and acceptance, and root's
 ## Single-layer delegation
 
 - Root is the only coordinator. Every subagent is a [leaf](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth. User no-subagent instructions and host limits take precedence; disclose affected work.
+- Peers are not coordinators. Leaves of one swarm or work group that share an interface, files or a review loop may message each other directly under [peer messaging](../../guides/peer-messaging.md): facts, contracts, ownership and change notices, questions and review notes. Root lists each leaf's peers in its brief and keeps every decision: spawning, goals, acceptance, merges, user communication and permissions. No leaf directs another, and root decides any agreement a leaf reports that changes an interface, ownership or scope.
 
 ### Goal widths
 
