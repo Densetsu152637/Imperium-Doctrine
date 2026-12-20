@@ -1,0 +1,23 @@
+{
+  "description": "Shared-block replays (critic round 1, F1): a matched failure and a new one printed in the same block with no blank line between them. Only the matched failure may be hidden; every NEW marker must reach the model. Probes from the critic: tsc, vitest and a pytest summary.",
+  "register": [
+    { "id": "S1", "repo": "example-owner/Imperium-AI", "match": { "logPattern": "src/a.ts(10,5): error TS2322: Type 'x' is not assignable" }, "owner": { "pr": 5, "label": "waits on #5" }, "added": "2026-12-20", "state": "live" },
+    { "id": "S2", "repo": "example-owner/Imperium-AI", "match": { "test": "forced_colors_snapshot", "fileLine": "desktop/ui/theme.test.ts:88" }, "owner": { "pr": 5, "label": "waits on #5" }, "added": "2026-12-20", "state": "live" }
+  ],
+  "tsc": [
+    "src/a.ts(10,5): error TS2322: Type 'x' is not assignable",
+    "src/NEW.ts(3,1): error TS2304: Cannot find name 'NEWFAILURE'",
+    "##[error]Process completed with exit code 2."
+  ],
+  "vitest": [
+    " FAIL  desktop/ui/theme.test.ts > forced_colors_snapshot",
+    "AssertionError at desktop/ui/theme.test.ts:88:5",
+    " FAIL  desktop/ui/other.test.ts > NEW_REGRESSION",
+    "AssertionError at desktop/ui/other.test.ts:12:3"
+  ],
+  "pytest": [
+    "FAILED tests/x.py::forced_colors_snapshot - desktop/ui/theme.test.ts:88",
+    "FAILED tests/y.py::test_new - AssertionError NEWFAIL",
+    "=== 2 failed, 10 passed ==="
+  ]
+}

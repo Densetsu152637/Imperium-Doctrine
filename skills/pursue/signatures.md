@@ -14,20 +14,37 @@ A signature ties one exact CI failure to the open PR that fixes it, so the failu
 
 - `id` is unique in the register; `repo` is the repository that holds the owning PR; `owner.pr` is its number and `owner.label` the one line shown instead of the failure.
 - `match` is either `test` plus `fileLine` (a `path:line`), or `logPattern` (one whole log line, at least 8 characters). There is no regex, so a broad pattern cannot swallow new failures.
-- `state` is `live` or `expired`; an expired entry also records the date and whether its PR merged or closed.
+- `state` is `live` or `expired`; an expired entry also records the date and whether its PR merged or closed. `checked` is when the owning PR was last read as open; `unreadable` records a failed read.
+
+## Scope
+
+Only CI job logs that root fetched are classified. A subagent's output and root's own local runs are never touched, so the agent fixing the owning PR, or a regression with the same signature, always sees the raw failure.
 
 ## Matching
 
 - A failure log is split into blocks: runs of non-blank lines, after removing each line's job and step prefix and timestamp. A match must fall within one block.
 - `test` plus `fileLine` matches when the block contains the test name as a whole word and the `path:line` as a whole path (at its start or after a directory separator) not followed by another digit. Another line number, a longer test name or a different path does not match.
 - `logPattern` matches only a block line equal to it after trimming. The pattern inside a longer, different line does not match.
-- A block matching a live entry is replaced by `classified: <label> (<id>; <n> line(s) hidden)`. The unfiltered output is kept, and its location is shown once at the end.
-- A block matching only an expired entry keeps its full text under `re-check: owning PR #<n> merged|closed (<id>)`.
+
+## What is hidden
+
+Only the matched failure is ever hidden; a new failure printed beside it always reaches the model.
+
+- A block is replaced whole by `classified: <label> (<id>; <n> line(s) hidden)` only when it holds nothing but that failure: at most 30 lines, no other line carrying a failure mark (failed, error, panic, assertion, traceback, `##[error]` and the like), and no source location other than the entry's own.
+- Otherwise a `logPattern` match replaces just its equal lines, and a `test` plus `fileLine` match hides nothing.
+- The unfiltered output is kept, and its location is shown once at the end.
+- A match on an entry that may not hide keeps its full text under `re-check: <reason> (<id>); shown in full`.
 - Every other block reaches the model unchanged.
 
-## Expiry
+## Expiry and staleness
 
-When the owning PR merges or closes, every live entry it owns becomes `expired`. An entry whose PR state cannot be read stays live and is reported as unknown. Remove a signature when its failure is gone.
+Expiry never depends on memory. An entry hides only while its owning PR was read as open within the last 24 hours. Re-checking it (`sig expire` in the host mechanics) has three outcomes:
+
+- If the PR has merged or closed, the entry becomes `expired`.
+- If the PR is still open, the entry's `checked` time is renewed.
+- If the PR state cannot be read, the entry is marked `unreadable`.
+
+An expired entry, an unreadable one, and one not re-checked within 24 hours all stop hiding: their matches reach the model with a `re-check:` flag. Remove a signature when its failure is gone.
 
 ## Failing open
 

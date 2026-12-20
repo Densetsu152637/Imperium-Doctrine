@@ -32,7 +32,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the root workflow, a pointer-only instructions note and a skills index in four hook outputs, see [Session start loader](#session-start-loader) | main session |
 | `pre-compact.mjs` | PreCompact `manual\|auto` | none: prints compaction instructions, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims oversized command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
-| `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: hides CI failures that match a [signature](pursue.md) | everyone |
+| `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
 Allowed on purpose: plain `git push`, `git push -u origin x` and `--dry-run` for root, `git commit -m "... --no-verify ..."`, `echo "git push --force"`, `git rebase --continue`, `git reset --hard` (no ref) or on an unpushed HEAD, `git log -n 5`.
 

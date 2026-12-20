@@ -12,10 +12,10 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 | `goal check <id>` or `goal check --file <path>` `[--cwd <dir>]` | Runs every check in order, prints `true` or `false` per check with its reason and time, then `done` or `not done: <ids>`; records the run |
 | `goal status <id>` or `--file <path>` | Prints the last recorded run and whether the goal file changed since |
 | `goal close <id>` or `--file <path>` | Closes only when the last run said `done` and the file hash is unchanged; else prints `refused: <reason>` |
-| `sig add --id <id> --repo <owner/name> --pr <n> [--label "<text>"]` with `--test <name> --file-line <path:line>` or `--log-pattern "<line>"` | Appends a live signature; the label defaults to `waits on #<n>` |
+| `sig add --id <id> --repo <owner/name> --pr <n> [--label "<text>"]` with `--test <name> --file-line <path:line>` or `--log-pattern "<line>"` | Appends a live signature stamped `checked` now; the label defaults to `waits on #<n>` |
 | `sig match [--file <log>]` | Prints the log (stdin without `--file`) as the hook would show it |
-| `sig expire [--states <json>]` | Expires live entries whose PR is merged or closed. PR states come from `gh pr view <n> -R <repo> --json state` (the user's existing `gh` login, 30 s timeout), or from a file mapping `"<repo>#<pr>"` to a state |
-| `sig list` | One line per signature |
+| `sig expire [--states <json>]` | Re-checks every live entry: a merged or closed PR expires it, an open one renews its `checked` time, an unreadable state marks it `unreadable` (exit 1). PR states come from `gh pr view <n> -R <repo> --json state` (the user's existing `gh` login, 30 s timeout), or from a file mapping `"<repo>#<pr>"` to a state |
+| `sig list` | One line per signature, with whether it hides now or why it is shown |
 
 Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in `--cwd` or the current folder. At its timeout the whole process tree is killed (`taskkill /T /F` on Windows, the process group elsewhere). The first 64 KiB of stdout are judged.
 
@@ -29,12 +29,12 @@ Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 
 ## CI classification hook
 
-`pursue-ci.mjs` runs on PostToolUse for `Bash` and `PowerShell`, in the main session and in subagents. It reads the register and applies the signature rules to stdout and stderr. When a block matches, it returns `hookSpecificOutput.updatedToolOutput`: the original response with each matched block replaced by its `classified:` line (or prefixed by a `re-check:` line for an expired entry). stdout then ends with `[pursue: <n> failure(s) classified (<ids>); unfiltered output: <path>]`. The result is then trimmed under the `trimChars` option, as `output-trim.mjs` would trim it.
+`pursue-ci.mjs` runs on PostToolUse for `Bash` and `PowerShell`, for root only: a subagent's input (non-empty `agent_id`) is skipped, and so is any command other than a CI job log fetch (`gh run view ... --log` or `--log-failed`, or `gh api .../logs`). It reads the register and applies the signature rules to stdout and stderr (`scripts/pursue/classify.mjs`). A live entry hides only when it was checked within the last 24 hours (`STALE_AFTER_HOURS`) and is not marked `unreadable`. When something matches, it returns `hookSpecificOutput.updatedToolOutput`: the original response with each matched failure replaced by its `classified:` line, a whole block only when the block holds nothing else (or a `re-check:` line above the text for an entry that may not hide). stdout then ends with `[pursue: <n> failure(s) classified (<ids>); unfiltered output: <path>]`. The result is then trimmed under the `trimChars` option, as `output-trim.mjs` would trim it.
 
 - `output-trim.mjs` skips a response that this hook classifies, so the two never both rewrite one response. Both hooks read the same register; if it changes between their reads, the worst case is raw or trimmed raw output, never a hidden failure.
-- No register, an empty one or no match: no output. A malformed or unreadable register, an invalid entry, an unexpected `tool_response` shape, a save error or any exception: no output, so the model sees the raw failure (fail open toward the model). Under `DOCTRINE_HOOK_TRACE=1` the reason goes to the trace file.
+- No register, an empty one or no match: no output. A malformed or unreadable register, an invalid entry, an unexpected `tool_response` shape or any exception: no output, so the model sees the raw failure (fail open toward the model). A save error shows the raw output, trimmed. Under `DOCTRINE_HOOK_TRACE=1` the reason goes to the trace file.
 - The hook only changes what the model sees. It never denies, blocks, asks or emits a permission decision.
 
 ## Tests
 
-`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-error`, `sig-near-miss`). Fixtures are under `tests/pursue/replay/`.
+`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-shared-block`, `sig-scope`, `sig-stale`, `sig-error`, `sig-near-miss`). Fixtures are under `tests/pursue/replay/`.

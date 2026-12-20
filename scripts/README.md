@@ -50,4 +50,4 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 
 ## pursue
 
-`node scripts/pursue.mjs goal init|check|status|close ...` and `sig add|match|expire|list ...` manage pursued goals (a goal file whose checks must all pass) and the CI failure-signature register; library modules are under `scripts/pursue/` (`goal.mjs`, `run.mjs`, `signatures.mjs`, `ci-filter.mjs`, one CLI module per command group). The `pursue-ci.mjs` hook applies the register to command output. Details: [hooks/pursue.md](../hooks/pursue.md). Its tests: `node tests/pursue/index.js [<case>...]`.
+`node scripts/pursue.mjs goal init|check|status|close ...` and `sig add|match|expire|list ...` manage pursued goals (a goal file whose checks must all pass) and the CI failure-signature register; library modules are under `scripts/pursue/` (`goal.mjs`, `run.mjs`, `signatures.mjs`, `classify.mjs`, `ci-filter.mjs`, one CLI module per command group). The `pursue-ci.mjs` hook applies the register to command output. Details: [hooks/pursue.md](../hooks/pursue.md). Its tests: `node tests/pursue/index.js [<case>...]`.

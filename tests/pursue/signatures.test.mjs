@@ -6,6 +6,7 @@ import path from 'node:path';
 import { cli, fixture, hook, makeTmp, replay, rmTmp } from './helpers.mjs';
 
 const FIX = fixture('sig.json');
+const SHARED = fixture('sig-shared.json');
 const PREFIX = 'test-linux\tRun tests\t2026-12-20T10:00:00.1234567Z ';
 
 /** A `gh run view --log-failed` style log of blocks separated by prefixed blank lines. */
@@ -20,8 +21,10 @@ function withRegister(entries, fn) {
   const dir = makeTmp();
   try {
     if (entries !== null) {
+      // Fixture entries without a `checked` time count as just re-checked; staleness is tested explicitly.
+      const fresh = entries.map((e) => ('checked' in e ? e : { ...e, checked: new Date().toISOString() }));
       fs.mkdirSync(path.join(dir, 'pursue'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'pursue', 'signatures.jsonl'), entries.map((e) => JSON.stringify(e)).join('\n') + '\n');
+      fs.writeFileSync(path.join(dir, 'pursue', 'signatures.jsonl'), fresh.map((e) => JSON.stringify(e)).join('\n') + '\n');
     }
     return fn(dir);
   } finally {
@@ -74,8 +77,58 @@ export const CASES = [
     assert.equal((out.match(/^classified: /gm) ?? []).length, 0);
     for (const id of ['SIG-570-a', 'SIG-570-b', 'SIG-570-c']) assert.match(out, new RegExp(`^re-check: owning PR #570 merged \\(${id}\\)`, 'm'));
     for (const u of UNIQUE) assert.ok(out.includes(u), `${u} did not reach the model`);
-    assert.equal(cli(['sig', 'expire', '--states', states], dir).out, 'no change');
+    assert.equal(cli(['sig', 'expire', '--states', states], dir).out, 'no live signatures');
   })),
+
+  replay('sig-shared-block', () => withRegister(SHARED.register, (dir) => {
+    const cases = [['tsc', 'NEWFAILURE'], ['vitest', 'NEW_REGRESSION'], ['pytest', 'NEWFAIL']];
+    for (const [name, marker] of cases) {
+      const r = hook('pursue-ci', postToolUse(ghLog([SHARED[name]])), dir);
+      const out = shown(r) ?? SHARED[name].join('\n');
+      assert.ok(out.includes(marker), `${name}: the new failure ${marker} was hidden`);
+      for (const line of SHARED[name].slice(1)) assert.ok(out.includes(line), `${name}: "${line}" was hidden`);
+    }
+    const tsc = shown(hook('pursue-ci', postToolUse(ghLog([SHARED.tsc])), dir));
+    assert.match(tsc, /^classified: waits on #5 \(S1; 1 line\(s\) hidden\)$/m, 'tsc: only the signed line is classified');
+    assert.ok(!tsc.includes("Type 'x' is not assignable"), 'tsc: the signed error itself is classified');
+  })),
+
+  replay('sig-scope', () => withRegister(FIX.register, (dir) => {
+    const log = ghLog(FIX.failures);
+    const leaf = hook('pursue-ci', { ...postToolUse(log), agent_id: 'leaf-1', agent_type: 'doctrine:implementer' }, dir);
+    assert.equal(leaf.stdout, '', 'a subagent run is never classified');
+    const local = hook('pursue-ci', { ...postToolUse(log), tool_input: { command: 'npm test -- desktop/ui/theme.test.ts' } }, dir);
+    assert.equal(local.stdout, '', 'a local test run is never classified');
+    const filler = Array.from({ length: 400 }, (_, i) => `filler line ${i}`);
+    const long = { ...postToolUse(ghLog([...FIX.failures, filler])), agent_id: 'leaf-1' };
+    assert.ok(shown(hook('output-trim', long, dir)).includes('[trimmed '), 'output-trim still trims a subagent run');
+    assert.ok(shown(hook('pursue-ci', { ...postToolUse(log), tool_input: { command: 'gh api repos/o/r/actions/jobs/7/logs' } }, dir)), 'gh api job logs are in scope');
+  })),
+
+  replay('sig-stale', () => {
+    const log = ghLog(FIX.failures);
+    const old = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+    withRegister(FIX.register.map((e) => ({ ...e, checked: old })), (dir) => {
+      const out = shown(hook('pursue-ci', postToolUse(log), dir));
+      assert.equal((out.match(/^classified: /gm) ?? []).length, 0, 'a stale signature must not hide');
+      assert.match(out, /^re-check: not re-checked since .*run pursue sig expire \(SIG-570-a\); shown in full$/m);
+      for (const u of UNIQUE) assert.ok(out.includes(u), `${u} did not reach the model`);
+      const states = path.join(dir, 'states.json');
+      fs.writeFileSync(states, JSON.stringify({ other: 'OPEN' }));
+      const unknown = cli(['sig', 'expire', '--states', states], dir);
+      assert.equal(unknown.code, 1);
+      assert.equal(unknown.out.split('\n').filter((l) => /^unknown SIG-570-[abc]: no state for .*stops hiding/.test(l)).length, 3);
+      const unread = shown(hook('pursue-ci', postToolUse(log), dir));
+      assert.equal((unread.match(/^classified: /gm) ?? []).length, 0, 'an unreadable PR state must not hide');
+      assert.match(unread, /^re-check: owning PR #570 state unknown \(no state for .*\) \(SIG-570-b\); shown in full$/m);
+      fs.writeFileSync(states, JSON.stringify({ [`${FIX.repo}#570`]: 'OPEN' }));
+      const open = cli(['sig', 'expire', '--states', states], dir);
+      assert.equal(open.code, 0, open.out);
+      assert.equal(open.out, 're-checked 3 live signature(s): owning PR open');
+      const back = shown(hook('pursue-ci', postToolUse(log), dir));
+      assert.equal((back.match(/^classified: /gm) ?? []).length, 3, 'a fresh, readable signature hides again');
+    });
+  }),
 
   replay('sig-error', () => {
     const log = ghLog(FIX.failures);
@@ -99,6 +152,13 @@ export const CASES = [
       assert.equal(r.stdout, '');
       const unwritable = hook('pursue-ci', { ...postToolUse(log), session_id: 'x' }, dir, { CLAUDE_PLUGIN_DATA: path.join(dir, 'pursue', 'signatures.jsonl', 'nested') });
       assert.equal(unwritable.stdout, '');
+    });
+    withRegister(FIX.register, (dir) => {
+      fs.writeFileSync(path.join(dir, 'pursue', 'ci-output'), 'a file where the output folder should be');
+      const filler = Array.from({ length: 400 }, (_, i) => `filler line ${i}`);
+      const out = shown(hook('pursue-ci', postToolUse(ghLog([...FIX.failures, filler])), dir));
+      assert.ok(out.includes('[trimmed ') && out.includes('UNIQUE-A'), 'a save error shows the raw output, trimmed');
+      assert.ok(!/^classified: /m.test(out));
     });
   }),
 
