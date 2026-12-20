@@ -16,6 +16,7 @@
     "git-guard"
   ],
   "workflows": [
+    "./workflows/capture-rule.js",
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
     "./workflows/research.js",

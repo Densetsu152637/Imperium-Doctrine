@@ -20,6 +20,7 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier` | cited answer, confidence, claims, gaps, coverage |
 | `innovate` | `problem`, optional `context`, `lenses`, `ideas`, `tier` | lenses, tiered ideas, synthesis, next steps |
+| `capture-rule` | `rule`, `repo`, optional `memoryIndex`, `base`, `ceiling`, `replaces`, `branch`, `tier` | class, target paths, branch, commit, version slot, replaced locators, contradictions, memory line; `pushed: false` |
 | `triage-ci` | `checks` (name, os, log or logPath or url), optional `repo`, `pr`, `register`, `tier` | classified checks, cause groups with proposed routes |
 
 The full contract of each script (every arg, the return shape) is its header comment. `swarm-roadmap` runs its child as `workflow('doctrine:implement-node')`, then the bare name on any error; that name resolution is untested on a live host, so pass `implementNode` (a name or `{ scriptPath }`) when it fails. Every script takes `tier` (default 2); tier 1 caps a run at 3 agents.
