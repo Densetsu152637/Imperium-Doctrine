@@ -56,6 +56,7 @@ const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
 let spent = 0
 const left = () => BUDGET - spent
 const base = a.base || 'origin/main'
+// Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: haiku everywhere by default, raised by args.
 // Minimum model per stage: scout and verify on haiku; implement, fix and close take `model`; the critic `criticModel`.
 const MODEL = a.model || 'haiku'
 const CRITIC_MODEL = a.criticModel || 'haiku'
