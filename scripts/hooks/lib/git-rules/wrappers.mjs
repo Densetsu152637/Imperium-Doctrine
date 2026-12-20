@@ -24,8 +24,19 @@ const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|COMMON_DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|
  * in a subagent's command could change what git runs.
  */
 const LEAF_SENSITIVE_ENV = /^(GIT_\w*|EDITOR|VISUAL|PAGER|SSH_ASKPASS|HOME|XDG_CONFIG_HOME)$/i;
-const ENV_DRIVE = /^\$?env:/i;
-const envName = (word) => String(word).replace(ENV_DRIVE, '').split('=')[0];
+/**
+ * Principle: a subagent's assignment of these names is denied wherever it stands (before any command, behind `env`,
+ * alone), instead of tracking which command it reaches: a nested shell, `eval`, `find -exec` or a heredoc script can
+ * hand it to a git process the guard never links back to the assignment.
+ */
+const LEAF_ASSIGN_DENY = /^(GIT_\w*|EDITOR|VISUAL|PAGER|SSH_ASKPASS)=/i;
+const leafAssignDenied = (word) => LEAF_GIT_ENV.test(word) || LEAF_ASSIGN_DENY.test(word);
+/** A PowerShell environment-drive word: `$env:X`, `${env:X}`, `env:X`, `Env:\X`, `env:/X`, matched without case. */
+const ENV_DRIVE = /^\$?\{?env:/i;
+/** A bare drive word (`env:`, `Env:\`, `env:/`), as in `New-Item -Path env: -Name X`. */
+const BARE_ENV_DRIVE = /^\$?env:[\\/]?$/i;
+/** The variable a word names or assigns: the drive prefix and braces dropped, then backslashes and quotes (bash drops them). */
+const envName = (word) => String(word).replace(/^\$?\{?env:[\\/]?/i, '').replace(/\}/g, '').replace(/[\\'"]/g, '').split('=')[0];
 const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
 /**
  * For a subagent, a command that exports a sensitive variable into the rest of the command line: `export`,
@@ -35,8 +46,9 @@ const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
 function leafExportFinding(w, head) {
   const args = w.slice(1);
   const deny = (what) => [D('leaf-push', `A subagent may not ${what} (git reads it as a command or a setting). Run git without it.`)];
-  if (w.some((x) => ENV_DRIVE.test(x) &&LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
-  const exporting = head === 'export' || ((head === 'declare' || head === 'typeset') && args.some((a) => /^-[A-Za-z]*x/.test(a)));
+  if (w.some((x) => ENV_DRIVE.test(x) && LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
+  if (w.some((x) => BARE_ENV_DRIVE.test(x)) && w.some((x) => LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
+  const exporting = head === 'export' || (['declare', 'typeset', 'local'].includes(head) && args.some((a) => /^-[A-Za-z]*x/.test(a)));
   if (exporting && args.some((a) => !a.startsWith('-') && LEAF_SENSITIVE_ENV.test(envName(a)))) return deny(`${head} GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS`);
   if (head === 'set' && args.some((a) => /^-[A-Za-z]*a/.test(a) || a === 'allexport')) return deny('turn on allexport (set -a)');
   return null;
@@ -210,7 +222,7 @@ function createHandlers(analyzeString, analyzeWords) {
     let i = 1;
     while (i < w.length && (w[i].startsWith('-') || ENV_ASSIGN.test(w[i]))) {
       const a = w[i];
-      if (ctx.isLeaf && ENV_ASSIGN.test(a) && LEAF_GIT_ENV.test(a)) return found([leafEnvDeny(a)]);
+      if (ctx.isLeaf && ENV_ASSIGN.test(a) && leafAssignDenied(a)) return found([leafEnvDeny(a)]);
       // env -S "cmd args": the value is a command line.
       if (a === '--split-string') return found(nested(w.slice(i + 1).join(' '), ctx, shell, depth));
       if (a.startsWith('--split-string=')) return found(nested([a.slice('--split-string='.length), ...w.slice(i + 1)].join(' '), ctx, shell, depth));
@@ -421,7 +433,7 @@ export function createWordAnalyzer(analyzeString) {
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
       const shifted = [];
       while (w.length && ENV_ASSIGN.test(w[0])) {
-        if (ctx.isLeaf && LEAF_GIT_ENV.test(w[0])) return [...extra, leafEnvDeny(w[0])];
+        if (ctx.isLeaf && leafAssignDenied(w[0])) return [...extra, leafEnvDeny(w[0])];
         shifted.push(w.shift());
         assigned = true;
       }
@@ -464,7 +476,10 @@ export function createWordAnalyzer(analyzeString) {
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);
       if (!step.words) return [...extra, ...step.findings];
       // Words a wrapper consumed (`env A=1`, `sudo A=1`) may hold assignments for the command it runs.
-      if (w.slice(0, Math.max(0, w.length - step.words.length)).some((x) => ENV_ASSIGN.test(x))) assigned = true;
+      const consumed = w.slice(0, Math.max(0, w.length - step.words.length));
+      const sensitive = ctx.isLeaf && consumed.find((x) => ENV_ASSIGN.test(x) && leafAssignDenied(x));
+      if (sensitive) return [...extra, leafEnvDeny(sensitive)];
+      if (consumed.some((x) => ENV_ASSIGN.test(x))) assigned = true;
       w = step.words;
     }
     // Out of steps with words left: the command was not reached, so the guard fails closed.

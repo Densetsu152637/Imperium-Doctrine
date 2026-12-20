@@ -936,6 +936,45 @@ describe('git-guard suite', () => {
     }
   });
 
+  // Round 5 (R5-1 to R5-4): a sensitive name is denied wherever a subagent assigns it, in every spelling.
+  describe('git guard: sensitive variables assigned anywhere (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    for (const c of [
+      "EDITOR=x bash -c 'git commit'",
+      'EDITOR=x sh -c "git commit"',
+      "VISUAL=x eval 'git commit'",
+      String.raw`EDITOR=x find . -exec git commit \;`,
+      "EDITOR=x bash <<'EOF'\ngit commit\nEOF",
+      'PAGER=x bash -c "git log"',
+      'SSH_ASKPASS=x bash -c "git fetch"',
+      'GIT_TRACE=1 bash -c "git status"',
+      'sudo EDITOR=x bash -c "git commit"',
+      'env VISUAL=x bash -c "git commit"',
+      'EDITOR=x npm test',
+      String.raw`export E\DITOR=x; git commit`,
+      String.raw`export GIT_E\DITOR=x; git commit`,
+      'export "EDITOR"=x; git commit',
+      "export 'GIT_EDITOR'=x; git commit",
+      'f(){ local -x GIT_EDITOR=x; git commit; }; f',
+      'local -x EDITOR=x',
+      'local -rx VISUAL=x',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      "${env:GIT_EDITOR}='x'",
+      String.raw`Set-Item Env:\GIT_EDITOR x`,
+      'Set-Content env:/GIT_EDITOR x',
+      'New-Item -Path env: -Name GIT_EDITOR -Value x',
+      String.raw`New-Item -Path Env:\ -Name editor -Value x`,
+      'ni env:/ -Name VISUAL -Value x',
+      '$ENV:git_editor = "x"',
+      '${ENV:Pager} = "x"',
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    for (const c of ['FOO=bar npm test', 'CI=1 bash -c "npm test"', 'local x=1', 'local -r y=2', 'export FOO=1']) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    for (const c of ["$env:FOO='x'", 'New-Item -Path env: -Name FOO -Value x', '${env:FOO} = 1']) test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    for (const c of ["EDITOR=x bash -c 'git commit'", 'export EDITOR=x; git commit']) test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+  });
+
   describe('git guard: escaped, expanded and aliased words (root)', () => {
     // Root's force and hook rules read escapes the way bash does.
     for (const [c, rule] of [
