@@ -13,25 +13,37 @@ function resolveCommit(run, repo, ref) {
 }
 
 /**
- * Choose the base to cut from: the freshly fetched `<remote>/<base>`, else (fetch failed or skipped) the local
- * `<base>`, else the existing remote-tracking `<remote>/<base>`. Returns { ok, record } or { ok: false, error }.
+ * Choose the base to cut from. A successful fetch cuts from the freshly fetched `<remote>/<base>`. A skipped fetch
+ * prefers the existing remote-tracking `<remote>/<base>` and only then the local `<base>`, which may be behind it. A
+ * failed (offline) fetch falls back to the local `<base>` first, then `<remote>/<base>`, and records why.
+ * Returns { ok, record } or { ok: false, error }.
  */
 export function chooseBase(run, { repo, base = 'main', remote = 'origin', fetch = true }) {
-  let fetchError = fetch ? null : 'fetch skipped (--no-fetch)';
-  if (fetch) {
-    const f = run('git', ['-C', repo, 'fetch', '--quiet', remote, base]);
-    if (!f.ok) fetchError = `fetch failed: ${firstLine(f.out) || `exit ${f.status}`}`;
-  }
   const remoteRef = `${remote}/${base}`;
-  const candidates = fetchError ? [base, remoteRef] : [remoteRef];
+  let reason = null;
+  let candidates;
+  if (!fetch) {
+    reason = 'fetch skipped (--no-fetch)';
+    candidates = [remoteRef, base];
+  } else {
+    // The explicit forced refspec writes the remote-tracking ref even when the clone's configured refspec does not
+    // cover this branch (a single-branch clone); a plain `git fetch <remote> <base>` would update FETCH_HEAD alone.
+    const f = run('git', ['-C', repo, 'fetch', '--quiet', remote, `+refs/heads/${base}:refs/remotes/${remoteRef}`]);
+    if (f.ok) {
+      candidates = [remoteRef];
+    } else {
+      reason = `fetch failed: ${firstLine(f.out) || `exit ${f.status}`}`;
+      candidates = [base, remoteRef];
+    }
+  }
   for (const ref of candidates) {
     const sha = resolveCommit(run, repo, ref);
     if (sha) {
-      return { ok: true, record: { base, base_ref: ref, base_sha: sha, fetched: !fetchError, fallback_reason: fetchError } };
+      return { ok: true, record: { base, base_ref: ref, base_sha: sha, fetched: fetch && !reason, fallback_reason: reason } };
     }
   }
   const tried = candidates.join(' or ');
-  return { ok: false, error: fetchError ? `${fetchError}; and ${tried} does not resolve` : `${tried} does not resolve after the fetch` };
+  return { ok: false, error: reason ? `${reason}; and ${tried} does not resolve` : `${tried} does not resolve after the fetch` };
 }
 
 /**

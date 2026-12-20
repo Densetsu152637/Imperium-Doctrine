@@ -70,6 +70,39 @@ describe('admit', () => {
     assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
   });
 
+  test('--no-fetch prefers the remote-tracking base over a local base that is behind it', () => {
+    // The clone's local main is moved back to c1 while origin/main stays at c2: a skipped fetch must not cut from the stale local branch.
+    const stale = path.join(root, 'no-fetch-checkout');
+    git(root, 'clone', '-q', remote, stale);
+    git(stale, 'update-ref', 'refs/heads/main', c1);
+    assert.equal(git(stale, 'rev-parse', 'main'), c1);
+    const wt = path.join(root, 'wt-no-fetch');
+    const r = admit(runGit, { repo: stale, branch: 'node/no-fetch', path: wt, base: 'main', remote: 'origin', fetch: false });
+    assert.equal(r.ok, true);
+    assert.equal(r.record.base_ref, 'origin/main');
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(r.record.fetched, false);
+    assert.equal(r.record.fallback_reason, 'fetch skipped (--no-fetch)');
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
+  test('a single-branch clone that does not track the base still resolves the fetched remote base', () => {
+    // The remote gains a feature branch at c2; the clone tracks only that branch, so a plain `git fetch origin main`
+    // would update FETCH_HEAD alone and leave refs/remotes/origin/main missing.
+    git(other, 'push', '-q', 'origin', 'main:refs/heads/feature');
+    const single = path.join(root, 'single-branch-checkout');
+    git(root, 'clone', '-q', '--single-branch', '--branch', 'feature', remote, single);
+    assert.throws(() => git(single, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'));
+    const wt = path.join(root, 'wt-single-branch');
+    const r = admit(runGit, { repo: single, branch: 'node/single-branch', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.record.base_ref, 'origin/main');
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(r.record.fetched, true);
+    assert.equal(git(single, 'rev-parse', 'refs/remotes/origin/main'), c2);
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
   test('dry run decides the base without creating a worktree', () => {
     const wt = path.join(root, 'wt-dry');
     const r = admit(runGit, { repo, branch: 'node/dry', path: wt, base: 'main', remote: 'origin', dryRun: true });
