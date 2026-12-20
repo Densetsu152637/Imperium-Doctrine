@@ -1,28 +1,40 @@
-# CI for OS-native applications
+# CI merge gates and OS-native CI
 
-Role: shared. Lane: core. Load when: deciding which CI legs must be green to merge or release in a project whose CI builds, tests or packages an OS-native application once per operating system.
+Role: shared. Lane: core. Load when: deciding which CI checks must be green to merge or release, or how root catches a failure after a merge, in a project with an integration branch or CI that builds, tests or packages an application once per operating system.
 
-Native builds multiply CI cost by the number of operating systems, and one slow or unavailable runner (often macOS) can hold every PR. These rules say which legs each merge kind needs, so integration stays fast and nothing reaches a release untested on every OS. A project's own branch protection or explicit user instruction wins where it is stricter.
+Slow jobs (native builds per operating system, bundles, browsers) multiply CI cost, and one slow or unavailable runner (often macOS) can hold every PR. The rule is: only the standardised tests gate a merge into the integration branch; every other job runs after the merge as information, and the post-merge catch below makes sure its failures are still found and fixed. A project's own branch protection or explicit user instruction wins where it is stricter, and a project may override these defaults in its own instructions (the post-merge catch stays on unless the project turns it off).
 
 ## Terms
 
-- **OS-specific job family:** the jobs that run the same check once per operating system (for example build, test, package or installer on Windows, Linux and macOS). Each OS run is a leg.
-- **OS-independent checks:** checks whose result does not depend on the OS they run on (formatting, lint, docs, schema or link checks, pure unit tests run once).
+- **Standardised tests:** the unit and integration test suites (for example a Rust or web unit-test run) plus lint and format checks, on one OS, normally a hosted Linux runner. Where a project names its required checks, those are the standardised tests.
+- **Post-merge jobs:** every other job: bundles and release builds, end-to-end browser runs, resource-limit jobs, and the legs on the other operating systems.
 - **Integration branch:** the branch feature PRs merge into before a release (for example `experimental` or `develop`). A project without one treats its default branch as the integration branch for PRs and as the release branch for releases.
 - **Release branch:** the branch releases are cut and tagged from (for example `main`).
 
-## Required legs per merge kind
+## Required checks per merge kind
 
 | Merge kind | Must be green on the exact head being merged |
 | ---------- | -------------------------------------------- |
-| PR into the integration branch | Every OS-independent check, plus at least one leg of each OS-specific job family |
-| PR that changes a security boundary (any target branch) | Every OS-independent check and every native OS leg, or the recorded fallback below |
-| Integration branch into the release branch, and every release tag | The full matrix: every leg of every job |
+| PR into the integration branch | The standardised tests (one OS) |
+| PR that changes a security boundary (any target branch) | The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge) |
+| Integration branch into the release branch, and every release tag | The full matrix: every leg of every job, macOS included |
 
-- Leg outcomes: a leg is **red** when its job ran and finished failing; it is **unavailable** when it was cancelled, timed out waiting for a runner, found no runner, or was skipped by configuration. Unavailable is not red.
-- Under the one-leg rule for integration PRs, the other legs of a family run as information: neither a red nor an unavailable extra leg blocks the merge once one leg of that family is green. Record which legs counted and report any red extra leg as a defect to fix. Security-boundary PRs and release merges keep their stricter rules: there a red leg blocks, and an unavailable one needs the recorded fallback (security) or a rerun (release).
-- Merge trains and gate jobs: a train or aggregate gate that waits for every check run on its head applies the full matrix, so the one-leg rule never takes effect for PRs that land through it. Configure the train to count only the required checks (one leg per family plus the OS-independent checks) for integration merges; where its script cannot yet do that, the full-matrix wait stands and changing the script is a follow-up.
-- A leg left out at PR time is not waived: a defect it finds later is fixed before the integration branch merges into the release branch.
+- Post-merge jobs never block a merge into the integration branch, whether red, unavailable or not yet run. They run on the integration branch after the merge and are caught under [post-merge catch](#post-merge-catch). Record which checks counted.
+- Leg outcomes: a leg is **red** when its job ran and finished failing; it is **unavailable** when it was cancelled, timed out waiting for a runner, found no runner, or was skipped by configuration. Unavailable is not red. For release merges and tags a red leg blocks and an unavailable one needs a rerun.
+- Merge trains and gate jobs: a train or aggregate gate that waits for every check run on its head would wait for post-merge jobs too. Configure it to count only the required checks (the standardised tests) for integration merges; where its script cannot yet do that, the full wait stands and changing the script is a follow-up.
+- A post-merge job a PR skipped is not waived: a defect it finds is fixed before the integration branch merges into the release branch.
 - Security boundaries include authentication and authorization, permission and approval checks, sandboxing, guards and deny rules, secret handling, update and signing paths, and input validation at trust boundaries. When in doubt, treat the change as one.
-- Security fallback: when one OS's runners cannot run the job for a recorded cause outside the revision (outage, queue timeout, quota), the PR may merge with every other native OS leg green plus a local run of that job family's checks on the exact revision. Record the revision, the unavailable OS, the cause and each local result in the PR, and report that the leg is unverified on hosted CI. The full-matrix gate before a release still needs that OS green.
+- Security fallback: when one OS's runners cannot run the tests for a recorded cause outside the revision (outage, queue timeout, quota), the PR may merge with the other OS green plus a local run of the unavailable OS's tests on the exact revision. Record the revision, the unavailable OS, the cause and each local result in the PR, and report that the leg is unverified on hosted CI. The full-matrix gate before a release still needs that OS green.
 - Release gates (CI green on the exact SHA that is tagged) are in [release](../operations/release.md).
+
+## Post-merge catch
+
+<a id="post-merge-catch"></a>Mandatory by default, because merging on the standardised tests alone relies on the post-merge jobs being watched. Root watches every build and post-merge run on the integration branch, and every release-branch run, until each run for a merged change has finished; the watch does not end at the merge. A scheduled or push-triggered run counts as watched only when root reads its result.
+
+On a failure caused by a merged change, in the same turn root:
+
+1. Opens a fix-forward task for it (a CI fix round (`doctrine:review-gates`)), or reverts the change when the failure blocks other work or a fix cannot land soon.
+2. Records the failure: the run, the culprit change, the cause and the fix or revert task.
+3. Merges no further PR that touches the failing area until the integration branch is green there again. PRs elsewhere may continue.
+
+A failure with no clear culprit (a flake, infrastructure, an unavailable runner) is recorded and rerun, not fixed forward. When the integration branch cannot be watched (no runs, no access to results), the standardised-tests-only rule does not apply: gate merges on the full matrix until it can be.

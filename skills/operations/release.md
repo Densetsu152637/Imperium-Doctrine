@@ -9,7 +9,7 @@ Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKIL
 Release gates, each checked and recorded before publishing:
 
 1. The release commit is on a clean, up-to-date default branch (or the project's release branch).
-2. CI is green on the exact SHA that will be tagged.
+2. CI is green on the exact SHA that will be tagged: the full matrix, every leg of every job, not only the standardised tests that gate integration merges ([CI merge gates](../ci-and-hardware/native-os-ci.md)).
 3. Version, changelog entry and tag agree: the manifest version, the changelog heading and the planned tag name carry the same version, and version-pin tests (if any) match.
 4. A dry-run publish (`npm publish --dry-run`, `cargo publish --dry-run`, `twine check`, a draft release or the ecosystem's equivalent) succeeds and lists the intended files only.
 5. The user authorizes the irreversible publish, given the version, target registry and artifact list.

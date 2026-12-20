@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.9.2 (unreleased)
+
+- DCT-CI-LIGHT/1, lighter CI merge rule. Only the standardised tests (unit and integration suites plus lint and format, on one OS, normally hosted Linux) gate a merge into the integration branch; bundles, release builds, e2e browsers, resource-limit jobs and the other OSes run after the merge as information. Security-boundary PRs need the standardised tests green on both Windows and Linux plus a hand-merge; integration-to-release merges and release tags still need the full matrix. New mandatory, project-overridable [post-merge catch](skills/ci-and-hardware/native-os-ci.md#post-merge-catch): root watches every post-merge run on the integration branch and, on a failure from a merged change, opens a fix-forward task or reverts, records it, and merges no PR touching the failing area until green, in the same turn. [Native OS CI](skills/ci-and-hardware/native-os-ci.md) becomes CI merge gates (same path); the 0.8.0 one-leg-per-family rule is replaced.
+
 ### 0.9.1 (unreleased)
 
 - DCT-TRIM/1, eager retirement of merged worktrees and their build outputs. New [eager retirement](skills/worktrees/retirement.md): the step that records a merge or an accepted result also retires the worktree (clean apart from build output, head merged, a merged PR head or pushed; `git worktree remove` without force, then the branch), run from outside the worktree; merge-on-green watchers perform the step instead of printing it; a backstop sweep at session start and milestones retires every eligible worktree without asking and reports dirty or unpushed ones, never deleting them; live worktrees prune build output only when their disk is under 15% free; the main checkout's outputs are never touched unasked; every removal records what went and the space freed. New `scripts/retire.mjs` (one worktree or a sweep) and `merge-train --retire`, tests in `tests/retire/` (CI). Lesson FAIL-007: removal fails with "Permission denied" while a shell's current directory is inside the worktree.
