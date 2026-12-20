@@ -33,6 +33,7 @@ export const meta = {
  * returns {
  *   size: { ready, dispatched, cap }, delivered: [implement-node result], failed: [id],
  *   readyAfterMerge: [id], blocked: [{ id, reason }], skippedByCap: [id],
+ *   error: string (set only on the early return when the plan read failed),
  * }
  */
 

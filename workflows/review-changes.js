@@ -27,6 +27,7 @@ export const meta = {
  *   verdict: 'no-findings' | 'findings' | 'incomplete' (a dimension or verify batch failed: re-run before trusting it),
  *   findings: [{ id, dimension, severity, title, location, evidence, fix, verify }],
  *   rejected: number, coverage: { files: number, failedDimensions: [string], unverifiedBatches: number },
+ *   error: string (set only on the early return when the scope agent failed and the gate did not run),
  * }
  */
 

@@ -119,6 +119,14 @@
       "agents": { "find:all": null },
       "expect": { "labels": ["find:all"], "return": { "range": "origin/main...HEAD", "verdict": "incomplete", "findings": [] } }
     },
+    "verifier-failed": {
+      "tier": 1,
+      "agents": { "verify": null },
+      "expect": {
+        "labels": ["find:all", "verify"],
+        "return": { "range": "origin/main...HEAD", "verdict": "incomplete", "coverage": { "files": null, "failedDimensions": [], "unverifiedBatches": 1 } }
+      }
+    },
     "scope-failed": {
       "tier": 2,
       "agents": { "scope": null },

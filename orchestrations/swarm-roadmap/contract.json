@@ -25,9 +25,11 @@
             "gated": { "type": "boolean" },
             "gate": { "type": "string" },
             "acceptance": { "type": "array", "items": { "type": "string" } },
+            "gated": { "type": "boolean", "description": "true when the node needs an owner decision, review or external event first" },
+            "gate": { "type": "string", "description": "the gate text; read only when gated is true" },
             "brief": { "type": "string" }
           },
-          "required": ["id", "repo", "status", "deps", "acceptance"]
+          "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance", "brief"]
         },
         "description": "optional; when given, the plan read is skipped"
       },
