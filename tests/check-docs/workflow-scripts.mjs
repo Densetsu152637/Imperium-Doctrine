@@ -115,7 +115,7 @@ async function dryRun(name, args, counter = { agents: 0 }) {
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {
-    agent: async (prompt, opts = {}) => { counter.agents++; return opts.schema ? fake(opts.schema) : 'text'; },
+    agent: async (prompt, opts = {}) => { counter.agents++; counter.calls?.push({ prompt, opts }); return opts.schema ? fake(opts.schema) : 'text'; },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
       try { let r = item; for (const st of stages) r = await st(r, item, i); return r; } catch { return null; }
@@ -178,4 +178,51 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   for (const d of src.result.delivered) seen.push(d.id);
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
+});
+
+test('implement-node close stage: PR draft and lesson candidates at tier 2, no change without close', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
+  const plain = await dryRun('implement-node', args);
+  assert.equal('close' in plain.result, false);
+  const closed = await dryRun('implement-node', { ...args, close: true });
+  const c = closed.result.close;
+  assert.equal(c.ran, true);
+  assert.deepEqual(Object.keys(c.pr).sort(), ['body', 'title']);
+  assert.ok(Array.isArray(c.docs) && Array.isArray(c.lessonCandidates) && c.lessonCandidates.length > 0);
+  assert.equal(closed.agents, plain.agents + 2);
+  assert.equal(closed.result.pushed, false);
+});
+
+test('implement-node close stage is skipped at tier 1 unless agentBudget is raised', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 1, close: true };
+  const skipped = await dryRun('implement-node', args);
+  assert.equal(skipped.agents <= 3, true);
+  assert.equal(skipped.result.close.ran, false);
+  assert.match(skipped.result.close.skipped, /needs 2/);
+  const raised = await dryRun('implement-node', { ...args, agentBudget: 7 });
+  assert.equal(raised.result.close.ran, true);
+  assert.ok(raised.agents <= 7);
+});
+
+test('implement-node and swarm-roadmap set an explicit minimum model on every agent', async () => {
+  const run = async (name, args) => {
+    const counter = { agents: 0, calls: [] };
+    await dryRun(name, args, counter);
+    return counter.calls;
+  };
+  const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2, close: true };
+  const byType = (calls, t) => calls.filter((c) => c.opts.agentType === `doctrine:${t}`);
+  const low = await run('implement-node', base);
+  assert.ok(low.length > 0 && low.every((c) => c.opts.model === 'haiku'), 'default is haiku for every call');
+  const high = await run('implement-node', { ...base, model: 'sonnet', criticModel: 'opus' });
+  assert.ok(byType(high, 'implementer').every((c) => c.opts.model === 'sonnet'));
+  assert.ok(byType(high, 'documenter').every((c) => c.opts.model === 'sonnet'));
+  assert.ok(byType(high, 'explorer').every((c) => c.opts.model === 'haiku'));
+  const critics = high.filter((c) => /^critic:/.test(c.opts.label));
+  const verifiers = high.filter((c) => /^verify:/.test(c.opts.label));
+  assert.ok(critics.length && critics.every((c) => c.opts.model === 'opus'));
+  assert.ok(verifiers.length && verifiers.every((c) => c.opts.model === 'haiku'));
+  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 });
+  assert.ok(roadmap.every((c) => c.opts.model), 'every agent has a model');
+  assert.ok(roadmap.some((c) => c.opts.model === 'sonnet') && roadmap.some((c) => c.opts.model === 'opus'));
 });
