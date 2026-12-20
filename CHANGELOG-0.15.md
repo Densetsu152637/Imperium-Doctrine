@@ -15,3 +15,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-ORIGWF/7, `review-fix` workflow.
 
 - DCT-ORIGWF/8: `pr-backlog-sweep`.
+
+- DCT-ORIGWF/16, `validate-queue` workflow.
