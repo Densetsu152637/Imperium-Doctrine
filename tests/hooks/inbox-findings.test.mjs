@@ -133,4 +133,33 @@ describe('inbox --findings', () => {
     assert.equal(code, 0);
     assert.match(out, /M r1 \(json form, 3 findings\)/);
   });
+
+  test('a locator on a prose heading line is captured and the path stays out of the title', () => {
+    const [f] = proseItems('## F1: Stale count at scripts/roadmap.md:40');
+    assert.equal(f.id, 'F1');
+    assert.equal(f.locator, 'scripts/roadmap.md:40');
+    assert.equal(f.title, 'Stale count at scripts/roadmap.md:40');
+  });
+
+  test('a truncated result block that names the schema is shown as a warning beside the prose findings', () => {
+    put('T.r1.md', [
+      '## F1: Missing guard',
+      '```json',
+      '{"schema":"doctrine-result/1","task_id":"T",',
+      '```',
+    ].join('\n'));
+    const out = run('--session', 'sess-1', '--findings', 'T');
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /T r1 \(prose form, 1 finding\)/);
+    assert.match(out.stdout, /warning: the fenced json block at line \d+ that mentions "doctrine-result\/1" is not valid JSON/);
+    const json = JSON.parse(run('--session', 'sess-1', '--findings', 'T', '--json').stdout);
+    assert.match(json.warning, /not valid JSON/);
+  });
+
+  test('a task ID with a whitespace run finds the file written under its safe name', () => {
+    put('A__B_1.r1.md', reportWith(jsonFindings({ task_id: 'A  B/1' })));
+    const r = run('--session', 'sess-1', '--findings', 'A  B/1');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /A B\/1 r1 \(json form, 3 findings\)/);
+  });
 });

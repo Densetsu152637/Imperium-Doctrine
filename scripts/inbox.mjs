@@ -12,7 +12,8 @@
 // --json     print the rollup (or the findings) as JSON
 // --findings the findings of the task's latest round: the block's findings array, else its false or null verdicts
 //            (ids V<n>); a file with no result block lists its prose headings or list items starting F<n>, D<n> or
-//            R<n>. Ids are printed, nothing is accepted: root decides.
+//            R<n>; a result block that names the schema but is not valid JSON is printed as a warning line.
+//            Ids are printed, nothing is accepted: root decides.
 // --pointer  the leaf's pointer line; checked against the latest round file (counts, status, task, file name).
 // Exit 0 on success (also for an empty or missing inbox), 1 when a findings lookup fails or the pointer does not
 // match, 2 on a usage error.
@@ -192,7 +193,7 @@ export function proseItems(text) {
       const id = m[1] ?? m[2];
       seen.add(id);
       const title = line.slice(m[0].length).replace(/\*\*/g, '').replace(/^[\s:.)\-]+/, '');
-      current = { id, title, locator: null };
+      current = { id, title, locator: LOCATOR_RE.exec(line)?.[1] ?? null };
       items.push(current);
     } else if (m) {
       current = null;
@@ -204,11 +205,12 @@ export function proseItems(text) {
   return items.map((f) => finding(f.id, 'prose', f.title, { locator: f.locator }));
 }
 
-/** The findings of one result file's text: Result of { form: 'json' | 'prose', items }. */
+/** The findings of one result file's text: Result of { form: 'json' | 'prose', items, warning }. A result block that
+ *  names the schema but is not valid JSON is reported as a warning beside the prose findings, not hidden. */
 export function findingsOf(text, env = process.env) {
   const block = extractResult(text, schemaId(loadSchema(env)));
-  if (block.found) return ok({ form: 'json', items: blockItems(block.value) });
-  return ok({ form: 'prose', items: proseItems(text) });
+  if (block.found) return ok({ form: 'json', items: blockItems(block.value), warning: null });
+  return ok({ form: 'prose', items: proseItems(text), warning: block.malformed });
 }
 
 /** Check a pointer line against the latest round file: { ok, errors }. */
@@ -226,7 +228,8 @@ export function pointerProblems(line, file, env = process.env) {
 
 /** The findings of a task's latest round (and its pointer check): Result of the report object. */
 export function findingsReport(opts, env = process.env) {
-  const seg = safeSegment(pointerTaskId(opts.findings));
+  // The file name is safeSegment(the raw task ID) (resultFileName), so match on that, not on the one-line pointer form.
+  const seg = safeSegment(opts.findings);
   const e = latestRounds(opts.dir).find((x) => x.seg === seg);
   if (!e) return err(`no result file for task "${pointerTaskId(opts.findings)}" in ${slashed(opts.dir)}/`);
   const text = readText(e.file);
@@ -234,7 +237,10 @@ export function findingsReport(opts, env = process.env) {
   const f = findingsOf(text.value, env);
   if (!f.ok) return f;
   const pointer = opts.pointer === null ? null : pointerProblems(opts.pointer, e.file, env);
-  return ok({ task: pointerTaskId(opts.findings), round: e.round, file: slashed(e.file), form: f.value.form, findings: f.value.items, pointer });
+  return ok({
+    task: pointerTaskId(opts.findings), round: e.round, file: slashed(e.file), form: f.value.form, findings: f.value.items,
+    warning: f.value.warning, pointer,
+  });
 }
 
 const formatFinding = (f) => `  ${f.id} | ${f.severity ? `${f.severity} | ` : ''}${f.title}${f.locator ? ` | at ${f.locator}` : ''}`;
@@ -244,8 +250,9 @@ export function formatFindings(r) {
   const n = r.findings.length;
   const head = `${r.task} r${r.round} (${r.form} form, ${n} finding${n === 1 ? '' : 's'}): ${r.file}`;
   const body = n ? r.findings.map(formatFinding) : ['  none'];
+  const warning = r.warning ? [`warning: ${r.warning}`] : [];
   const pointer = r.pointer === null ? [] : r.pointer.ok ? ['pointer: matches the file'] : r.pointer.errors.map((e) => `pointer: ${e}`);
-  return [head, ...body, ...pointer].join('\n');
+  return [head, ...body, ...warning, ...pointer].join('\n');
 }
 
 /** CLI entry: returns the exit code. */
