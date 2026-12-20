@@ -116,11 +116,11 @@
     },
     {
       "file": "agents/implementer.md",
-      "text": "Never push: root publishes under its feature PR lifecycle."
+      "text": "Never merge, mark ready or push elsewhere (skill doctrine:git-usage, Leaf push and draft PR)."
     },
     {
       "file": "agents/implementer.md",
-      "text": "Do not skip, weaken or loosen a test, or widen a tolerance, without stating why the old expectation was wrong; the critic reviews the fix before root pushes."
+      "text": "Do not skip, weaken or loosen a test, or widen a tolerance, without stating why the old expectation was wrong; the critic reviews the fix before root pushes it to a ready PR."
     },
     {
       "file": "agents/innovator.md",
@@ -339,6 +339,14 @@
       "text": "Once acceptance passes, do not repeat checks for reassurance; never omit required CI/review gates to save tokens."
     },
     {
+      "file": "guides/workflow-scripts.md",
+      "text": "The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges."
+    },
+    {
+      "file": "guides/workflow-scripts.md",
+      "text": "Document args and the return shape in a header comment; return structured results with honest coverage; never merge, mark a PR ready or rerun CI; only a script that runs an implementer pushes, and only that implementer's own feature branch as a draft PR."
+    },
+    {
       "file": "hooks/context-flush.md",
       "text": "The plugin cannot edit or delete earlier messages; it can only steer /compact. /doctrine:flush (commands/flush.md) has the agent write a context ledger to ${CLAUDE_PLUGIN_DATA}/context/<session_id>.md (live tasks with locators, finished tasks as one line each, standing user instructions verbatim) and asks the user to run /compact."
     },
@@ -365,6 +373,10 @@
     {
       "file": "hooks/git-guard-limits.md",
       "text": "nesting limit: more than 5 levels of nested shells and wrappers that run a command line (bash -c, eval, env -S, sudo -s, su -c, find -exec, cmd /c, powershell -Command, ...). $( ) and backticks do not count."
+    },
+    {
+      "file": "hooks/git-guard-limits.md",
+      "text": "A subagent may git push [-u] <remote> <refspec> only when all of these hold; anything else, or any form the guard cannot read, is denied as leaf-push:"
     },
     {
       "file": "hooks/intake-gate.md",
@@ -608,7 +620,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Only root pushes during parallel work."
+      "text": "During parallel work only root pushes an integrated revision."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -2348,11 +2360,19 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Leaves never push, whatever their starting branch or assignment; a hook denies git push inside subagents."
+      "text": "A leaf commits and reports the SHA; only an implementer also pushes its own feature branch and opens its draft PR (doctrine:git-usage, Leaf push and draft PR)."
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "A leaf commits and returns its result, and root pushes the accepted work once root records it accepted and root's review gates have passed or do not apply."
+      "text": "Leaves never push to main, the default branch or the integration branch, whatever their starting branch or assignment; a hook denies it inside subagents."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "An implementer leaf pushes only its own feature branch, under the feature PR lifecycle; any other leaf commits and returns its result."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Root pushes accepted work to main once root records it accepted and root's review gates have passed or do not apply."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2364,7 +2384,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Leaves never push: they return committed results for root to review, integrate and push (see starting-on-main authorization)."
+      "text": "Leaves never push to main or the integration branch: an implementer pushes its own feature branch and opens its draft PR, and every other leaf returns committed results for root to review, integrate and push (see starting-on-main authorization)."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2392,7 +2412,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "The implementer commits at each working milestone in its worktree and never pushes."
+      "text": "The implementer commits at each working milestone in its worktree and, while the PR is a draft, pushes each milestone and each gate fix to its own feature branch; it never pushes anywhere else, never marks the PR ready and never merges."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2405,6 +2425,10 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "Update a PR's branch only to resolve a real conflict."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Work that ends in no PR (a direct push, or results kept local) skips steps 1, 4 and 5 but keeps the gate; its implementers then do not push."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2536,7 +2560,7 @@
     },
     {
       "file": "skills/git-usage/SKILL.md",
-      "text": "Leaves never push: they commit locally and report the SHA to root; PR merges follow the git-publication skill, and committing on unrelated branches remains separately authorized."
+      "text": "Leaves commit locally and report the SHA to root; only an implementer also pushes, under leaf push and draft PR."
     },
     {
       "file": "skills/git-usage/SKILL.md",
@@ -2545,6 +2569,14 @@
     {
       "file": "skills/git-usage/SKILL.md",
       "text": "Do not bypass hooks or permissions, change Git configuration to force a commit, or claim finalization succeeded."
+    },
+    {
+      "file": "skills/git-usage/SKILL.md",
+      "text": "Only an implementer leaf pushes, and only once its work is committed."
+    },
+    {
+      "file": "skills/git-usage/SKILL.md",
+      "text": "Never: the default branch, main, master, experimental or the integration branch; a force flag or + refspec; --all, --mirror, --tags or --delete or a : deletion refspec; tags; another agent's branch; gh pr merge; gh pr ready."
     },
     {
       "file": "skills/github-actions/SKILL.md",
@@ -3091,6 +3123,18 @@
       "text": "A no-findings verdict applies only to the inspected scope; it does not establish the system is secure."
     },
     {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Owner decisions, the dispatch budgets and usage gate, and the permission rules still apply; a swarm never merges, marks a PR ready or publishes."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Its implementers push only their own feature branches and open draft PRs; root runs the gate, readiness and the merge afterwards under doctrine:git-publication."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node (and swarm-roadmap through it) pushes, and only each implementer's own feature branch as a draft PR."
+    },
+    {
       "file": "skills/worktrees/SKILL.md",
       "text": "Read-only reviewers and planners may share a stable checkout; planners can return inline drafts to one integration writer."
     },
@@ -3220,14 +3264,6 @@
     },
     {
       "file": "skills/worktrees/retirement.md",
-      "text": "\"Without asking\" waives only Doctrine's own approval, never the host's."
-    },
-    {
-      "file": "skills/worktrees/retirement.md",
-      "text": "Never work around the block."
-    },
-    {
-      "file": "skills/worktrees/retirement.md",
       "text": "A watcher that only prints the removal command is incomplete."
     },
     {
@@ -3237,6 +3273,14 @@
     {
       "file": "skills/worktrees/retirement.md",
       "text": "\"Without asking\" waives only Doctrine's own approval, never the host's."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "\"Without asking\" waives only Doctrine's own approval, never the host's."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never work around the block."
     },
     {
       "file": "skills/worktrees/retirement.md",
@@ -3381,10 +3425,6 @@
     {
       "file": "workflows/AGENTS.leaf.md",
       "text": "Only those two sections"
-    },
-    {
-      "file": "workflows/AGENTS.leaf.md",
-      "text": "Never: leaves do not push; report the commit SHA to root, which publishes (doctrine:git-publication)"
     },
     {
       "file": "workflows/AGENTS.leaf.md",

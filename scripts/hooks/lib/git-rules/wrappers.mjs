@@ -199,7 +199,7 @@ const python = (w) => {
   const m = w.indexOf('-m');
   return m > 0 && w[m + 1] ? unwrap(w.slice(m + 1)) : found([]);
 };
-const tool = (w, head) => found(analyzeTool(head, w.slice(1)));
+const tool = (w, head, ctx) => found(analyzeTool(head, w.slice(1), ctx));
 
 /**
  * The command-word analyser, with its handler table built once.

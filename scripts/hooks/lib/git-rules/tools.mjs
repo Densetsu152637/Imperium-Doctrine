@@ -1,6 +1,6 @@
 // Publish and infrastructure commands other than git (hooks/README.md rules `publish` and `infra-apply`). TOOLS maps
 // a command name to its handler, built once at module load.
-import { infraAsk, publishAsk } from './findings.mjs';
+import { D, infraAsk, publishAsk } from './findings.mjs';
 
 /** First positional word (lower-cased) and the words after it; options in valueFlags take the next word. */
 function verbOf(args, valueFlags = new Set()) {
@@ -44,9 +44,25 @@ function twine(head, args) {
   return verbOf(args).verb === 'upload' ? [publishAsk('twine upload')] : [];
 }
 
-/** gh release create, and gh release edit that clears --draft. */
-function gh(head, args) {
+/** Whether a gh command line asks for a draft: --draft, -d or --draft=true, and not --draft=false. */
+const wantsDraft = (args) => args.some((a, i) => /^--draft(=(true|1))?$/i.test(a) && !/^(false|0)$/i.test(args[i + 1] ?? '') || a === '-d');
+
+/** gh pr for a subagent: merge and ready are root's; create only as a draft. */
+function leafPr(verb, rest) {
+  if (verb === 'merge') return [D('leaf-pr', 'A subagent never merges a pull request. Report it to root, which merges under the default merge rule.')];
+  if (verb === 'ready') return [D('leaf-pr', 'A subagent never marks a pull request ready. Root does that after the critic gate; leave the PR a draft.')];
+  if (verb === 'create' && !wantsDraft(rest)) return [D('leaf-pr', 'A subagent opens its pull request as a draft only: add --draft to gh pr create.')];
+  return [];
+}
+
+/** gh release create, gh release edit that clears --draft, and (subagents) gh pr merge, ready and non-draft create. */
+function gh(head, args, ctx = {}) {
   const { verb, rest } = verbOf(args, GH_VALUE);
+  if (ctx.isLeaf && verb === 'pr') {
+    const pr = verbOf(rest, GH_VALUE);
+    const found = leafPr(pr.verb, pr.rest);
+    if (found.length) return found;
+  }
   const sub = verb === 'release' ? verbOf(rest, GH_VALUE) : { verb: null, rest: [] };
   if (sub.verb === 'create') return [publishAsk('gh release create')];
   const undraft = sub.rest.some((a, i) => /^--draft=(false|0)$/i.test(a) || (a === '--draft' && /^(false|0)$/i.test(sub.rest[i + 1] ?? '')));
@@ -93,8 +109,9 @@ const TOOLS = new Map([
  * Findings for a publish or infrastructure command other than git.
  * @param {string} head command name (lower-case base name)
  * @param {string[]} args its arguments
+ * @param {{ isLeaf?: boolean }} [ctx] the evaluation context
  * @returns {{ level: string, rule: string, message: string }[]}
  */
-export function analyzeTool(head, args) {
-  return TOOLS.get(head)?.(head, args) ?? [];
+export function analyzeTool(head, args, ctx = {}) {
+  return TOOLS.get(head)?.(head, args, ctx) ?? [];
 }

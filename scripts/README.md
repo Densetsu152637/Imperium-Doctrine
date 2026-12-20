@@ -1,6 +1,6 @@
 # Scripts
 
-Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md).
+Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
 ## check-docs
 

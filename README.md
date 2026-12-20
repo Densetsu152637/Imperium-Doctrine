@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.15.0 (unreleased)
+
+- DCT-LEAFDRAFT/1, implementer leaves open their own draft PRs (owner decision). After committing, an implementer pushes its own feature branch and opens a draft PR with goals, scope, validation and node ID; root keeps the gate, `gh pr ready`, Auto-fix, CI fix rounds and the merge. The git guard allows a subagent only a feature-branch push and `gh pr create --draft`, and denies `gh pr merge` and `gh pr ready` (rule `leaf-pr`). `implement-node` returns `pr`.
+
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).

@@ -20,7 +20,8 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask-level) | leaves denied by `leaf-push` |
 | | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
-| | | `leaf-push`: every `git push`, including `--dry-run` | subagents only |
+| | | `leaf-push`: `git push` except one feature-branch push, see [limits](git-guard-limits.md#leaf-pushes-and-pull-requests) | subagents only |
+| | | `leaf-pr`: `gh pr merge`, `gh pr ready`, non-draft `gh pr create` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
@@ -34,7 +35,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims oversized command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
-Allowed on purpose: plain `git push`, `git push -u origin x` and `--dry-run` for root, `git commit -m "... --no-verify ..."`, `echo "git push --force"`, `git rebase --continue`, `git reset --hard` (no ref) or on an unpushed HEAD, `git log -n 5`.
+Allowed on purpose: see [limits](git-guard-limits.md#allowed-on-purpose).
 
 Command text handling: quote-aware, split on `&& || ; | & newline $( ) ` and backticks (also inside double quotes), comments skipped, bash heredoc bodies (`<<EOF`, `<<-EOF`, `<<'EOF'`, `<<"EOF"`) and PowerShell here-strings (`@'` or `@"` at the start of a word and followed by a line break, up to a line starting `'@` or `"@`; mid-word `a@'` is an ordinary quote) treated as data (only `$( )` in a double-quoted here-string still runs), git long options resolved like git does (unique prefixes such as `--amen` or `--no-veri`; `--forc` and other prefixes of `--force*` count as force), and `bash|sh -c`, `cmd /c`, `powershell|pwsh -Command|-EncodedCommand`, `eval`, `iex`, `env`, `command`, `sudo`, `xargs`, `git.exe` and full git paths unwrapped. Global git options `-C`, `-c`, `--git-dir` and `--work-tree` are skipped (and `-C`/`--git-dir` decide which repository the pushed-HEAD check inspects).
 

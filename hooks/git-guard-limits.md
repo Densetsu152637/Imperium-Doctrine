@@ -12,3 +12,17 @@ The git guard analyses command text by unwrapping shells and wrappers. It cannot
 - **`analysis-error`**: the analysis threw, including a stack overflow on pathologically nested text. The reason reads "git-guard could not analyse this command safely" plus the error name and message.
 
 What still fails open: hook input that cannot be read or is over the 8 MiB stdin cap, a hook module that fails to load (the hook then produces no decision), input that is not a Bash or PowerShell command, an unknown intake state (logged), a hook that hits the host's timeout, and every other hook (they enforce policy on agent identity or paths, have no analyser to fail, and blocking all work on a hook bug is the worse failure). Tests: `tests/hooks/git-guard-fail-closed.test.mjs` and the limit rows of `tests/hooks/git-rules-regression.test.mjs`.
+
+## Leaf pushes and pull requests
+
+A subagent may `git push [-u] <remote> <refspec>` only when all of these hold; anything else, or any form the guard cannot read, is denied as `leaf-push`:
+
+- The remote is a plain configured name (no URL) and there is exactly one refspec: `HEAD:refs/heads/<branch>`, `<src>:<branch>` or `<branch>`. `HEAD` alone is refused because its destination is not explicit.
+- The destination is not `main`, `master`, `experimental`, the default branch (`refs/remotes/<remote>/HEAD`, else `init.defaultBranch`) or a name in the comma-separated `DOCTRINE_INTEGRATION_BRANCH`, compared without case, and is not a tag, glob, `refs/` path other than `refs/heads/`, or `..` path.
+- No force flag or `+refspec`, `--all`, `--mirror`, `--tags`, `--follow-tags`, `--delete`, `--prune`, `-o`, `--repo`, deletion refspec or `--no-verify`. Only `-u`, `-n`, `-q`, `-v` and `--set-upstream`, `--dry-run`, `--quiet`, `--verbose`, `--porcelain` and `--progress` pass.
+
+For `gh`, a subagent's `pr create` needs `--draft` (or `-d`); `pr merge` and `pr ready` are denied as `leaf-pr`. `gh api` is not analysed, so a merge through the API is outside this guard.
+
+## Allowed on purpose
+
+plain `git push`, `git push -u origin x` and `--dry-run` for root (a subagent: a feature-branch push and `gh pr create --draft`), `git commit -m "... --no-verify ..."`, `echo "git push --force"`, `git rebase --continue`, `git reset --hard` (no ref) or on an unpushed HEAD, `git log -n 5`.

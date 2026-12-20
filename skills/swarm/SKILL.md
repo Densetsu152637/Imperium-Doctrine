@@ -15,7 +15,7 @@ A swarm runs one task as a scripted fan-out of Doctrine specialists: scout, part
 - Borderline (the word could be ordinary speech, or the task is unclear): ask one line first, for example "Swarm this (tier 2, about 6 agents)?".
 - Not a trigger: the word in its ordinary sense with no task to fan out ("cook dinner recipe ideas", "a swarm of bees", "what is a fan-out query"). Answer normally.
 - The opt-in covers that task only; it is not standing permission for later tasks. A host-level standing mode (such as ultracode switched on for the session) stays standing until it is switched off.
-- Owner decisions, the [dispatch](../dispatch/SKILL.md) budgets and usage gate, and the permission rules still apply; a swarm never pushes, merges or publishes. Root does that afterwards under `doctrine:git-publication`.
+- Owner decisions, the [dispatch](../dispatch/SKILL.md) budgets and usage gate, and the permission rules still apply; a swarm never merges, marks a PR ready or publishes. Its implementers push only their own feature branches and open draft PRs; root runs the gate, readiness and the merge afterwards under `doctrine:git-publication`.
 
 ## Intensity ladder
 
@@ -72,7 +72,7 @@ After a run, root reads the result, triages the findings or nodes under `doctrin
 
 ## Workflow library
 
-Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never push or merge.
+Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only `implement-node` (and `swarm-roadmap` through it) pushes, and only each implementer's own feature branch as a draft PR.
 
 | Workflow | Shape | Use |
 | -------- | ----- | --- |

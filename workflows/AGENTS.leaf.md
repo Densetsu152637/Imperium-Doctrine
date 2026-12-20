@@ -56,7 +56,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Edits and commits | `doctrine:git-usage` (Scope and preflight; Branches and commits; Commit before ending work) |
 | Working in an assigned worktree | `doctrine:worktrees` (Worker boundary, Handoff gate and recovery). Only those two sections |
 | Builds writing compiler or bundler output | `doctrine:ci-and-hardware` (Build output) |
-| Pushing | Never: leaves do not push; report the commit SHA to root, which publishes (`doctrine:git-publication`) |
+| Pushing | Implementer: own branch, draft PR (`doctrine:git-usage`, Leaf push and draft PR); others report the SHA |
 | GitHub Actions workflows; local rehearsal when assigned | `doctrine:github-actions` |
 | Application containers or Compose services | `doctrine:containers` |
 | Configuration or secrets | `doctrine:environment-configuration` |

@@ -8,7 +8,7 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 
 - Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
 - Opt-in: the host runs workflows when the user asks, types `ultracode`, or sets `/effort ultracode`. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
-- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the no-push, no-merge rule in every prompt rather than relying on the hooks alone.
+- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
 - One swarm at a time. Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
 - A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
 
@@ -16,7 +16,7 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 | ------ | --------- | ------- |
 | `swarm-review` | `repos`, optional `partitions`, `budget`, `known`, `report`, `tier` | coverage, per-partition counts, confirmed findings, PR-sized fix nodes |
 | `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier` | verdict (`no-findings`, `findings`, `incomplete`), confirmed findings |
-| `implement-node` | `id`, `brief`, `acceptance`, `branch`, optional `repo`, `worktree`, `checks`, `noBuilds`, `tier` | status, branch, worktree, commit, rounds, open findings; `pushed: false` |
+| `implement-node` | `id`, `brief`, `acceptance`, `branch`, optional `repo`, `worktree`, `checks`, `noBuilds`, `tier` | status, branch, worktree, commit, `pr` (draft PR URL), rounds, open findings, `pushed` |
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier` | cited answer, confidence, claims, gaps, coverage |
 | `innovate` | `problem`, optional `context`, `lenses`, `ideas`, `tier` | lenses, tiered ideas, synthesis, next steps |
@@ -29,5 +29,5 @@ The full contract of each script (every arg, the return shape) is its header com
 - Begin with `export const meta = { name, description, whenToUse, phases }` as a pure literal: no variables, calls, spreads or template interpolation. `name` equals the file stem; `phases` lists every title used by `phase()` calls and `phase:` agent options, and nothing else.
 - Plain JavaScript with the script API only: `agent`, `parallel`, `pipeline`, `phase`, `log`, `workflow`, `args`, `budget`. No `import`, `require`, `Date.now()`, `Math.random()` or argless `new Date()` (they break resume).
 - Every `agentType` is a `doctrine:<agent>` literal (or a ternary of two) with a file in `agents/`.
-- Document args and the return shape in a header comment; return structured results with honest coverage; never push, merge or rerun CI.
+- Document args and the return shape in a header comment; return structured results with honest coverage; never merge, mark a PR ready or rerun CI; only a script that runs an implementer pushes, and only that implementer's own feature branch as a draft PR.
 - Add the script to `plugin.json` `workflows` and a `reference` entry to `scripts/doc-map.json`. `node scripts/check-docs.mjs` enforces all of this (rule 16).

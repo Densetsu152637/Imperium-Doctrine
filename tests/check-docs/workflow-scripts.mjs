@@ -88,7 +88,10 @@ test('every shipped workflow script passes and plugin.json lists exactly them', 
     const src = readFileSync(join(root, 'workflows', f), 'utf8');
     assert.deepEqual(workflowProblems(`workflows/${f}`, src, agents), [], f);
     assert.match(src, /\* args\b[\s\S]*\* returns\b/, `${f}: header comment documents args and returns`);
-    assert.doesNotMatch(src, /git push|gh pr merge/, `${f}: never pushes or merges`);
+    assert.doesNotMatch(src, /gh pr merge|gh pr ready|--force/, `${f}: never merges, marks ready or forces`);
+    // Only the implementer script tells an agent to push (its own feature branch) and open a draft PR.
+    if (f === 'implement-node.js') assert.match(src, /gh pr create --draft/, `${f}: the implementer opens a draft PR`);
+    else assert.doesNotMatch(src, /git push|gh pr create/, `${f}: does not push or open PRs itself`);
   }
   const listed = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8')).workflows.slice().sort();
   assert.deepEqual(listed, scripts.map((f) => `./workflows/${f}`));

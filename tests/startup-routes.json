@@ -278,7 +278,7 @@
     "kind": "row",
     "key": "pushing",
     "routes": [
-      "doctrine:git-publication"
+      "doctrine:git-usage"
     ]
   },
   {
