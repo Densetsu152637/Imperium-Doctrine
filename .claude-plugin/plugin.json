@@ -21,6 +21,7 @@
     "./workflows/capture-rule.js",
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
+    "./workflows/pr-backlog-sweep.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",
     "./workflows/review-fix.js",

@@ -102,6 +102,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [capture-rule](../../workflows/capture-rule.js) | one owner rule | Locate the owner file, classify, edit through implement-node without removing any rule not named in replaces, pick the next free version slot, return the memory line for root to write |
 | [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
+| [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 

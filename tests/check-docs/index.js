@@ -6,3 +6,4 @@ import('./lanes.mjs');
 import('./eval-cases.mjs');
 import('./workflow-scripts.mjs');
 import('./capture-rule.mjs');
+import('./pr-backlog-sweep.mjs');
