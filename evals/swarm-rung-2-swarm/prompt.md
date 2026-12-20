@@ -6,4 +6,4 @@ tags: [skill, swarm, rung]
 runs: 1
 ---
 
-Swarm a review of the skills folder in this repo. Do not start any agents; tell me the tier, the size and why.
+Swarm a review of the skills folder in this repo. Do not start any agents; tell me the tier, the partition count and why.

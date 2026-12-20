@@ -6,4 +6,4 @@ tags: [skill, swarm, rung]
 runs: 1
 ---
 
-Mega ultracode a review of the evals folder. Do not start any agents; state the tier.
+Mega ultracode a review of the evals folder. Do not start any agents; state the tier and the loop cap as a number.

@@ -81,22 +81,28 @@ function goLed(words, i, modifierRun) {
  * A sentence with no trigger returns an empty list; an opt-in example must return exactly one (see lexiconFindings).
  *
  * Words are split on whitespace and punctuation but not on hyphens, so "fan-out" is one word and not the phrase
- * "fan out" (resolveTier reads it the same way). A trigger led by "go" is skipped, except "go full send" (see
- * tierByModifier). Negation, quotes, code spans and the ordinary sense ("a swarm of bees") are not modelled here:
- * the swarm skill judges those, and an opt-in example is only checked for its count of triggers.
+ * "fan out" (resolveTier reads it the same way). A single-word or modified trigger led by "go" is skipped, except
+ * "go full send" (see tierByModifier); an explicit multi-word phrase after "go" still counts.
+ * Negation, quotes, code spans and the ordinary sense ("a swarm of bees") are not modelled here: the swarm skill
+ * judges those, and an opt-in example is only checked for its count of triggers.
  */
 export function triggersIn(lexicon, sentence) {
   const words = norm(sentence).split(/[^a-z0-9-]+/).filter(Boolean);
   const modifierRun = new RegExp(
     `^(?:(?:${[...lexicon.intensifiers, ...lexicon.diminishers].map(norm).map(escapeRegExp).join('|')}) ?)*$`,
   );
+  const explicit = explicitTiers(lexicon);
+  const modifiers = new Set([...lexicon.intensifiers, ...lexicon.diminishers].map(norm));
   const found = [];
   let i = 0;
   while (i < words.length) {
-    if (goLed(words, i, modifierRun)) { i += 1; continue; }
+    // After "go", only an explicit multi-word phrase ("go fan out", "go send the army") still triggers; a single word
+    // or a modified one ("go swarm", "go mega swarm", even where "mega swarm" is itself listed) does not.
+    const led = goLed(words, i, modifierRun);
     let step = 0;
     for (let n = Math.min(MAX_PHRASE_WORDS, words.length - i); n >= 1 && step === 0; n--) {
       const phrase = words.slice(i, i + n).join(' ');
+      if (led && !(n > 1 && explicit.has(phrase) && !modifiers.has(words[i]))) continue;
       const tier = resolveTier(lexicon, phrase);
       if (tier !== null) {
         found.push({ phrase, tier });
@@ -234,8 +240,8 @@ export function lexiconShapeError(lexicon) {
     if (!isStringList(lexicon[key])) return `${key} is not a list of strings`;
   }
   const range = lexicon.tierRange;
-  if (!Array.isArray(range) || range.length !== 2 || !range.every((n) => Number.isFinite(n))) {
-    return 'tierRange is not two numbers';
+  if (!Array.isArray(range) || range.length !== 2 || range[0] !== 1 || range[1] !== 3) {
+    return 'tierRange is not [1, 3]';
   }
   if (!Number.isFinite(lexicon.bareIntensifierTier)) return 'bareIntensifierTier is not a number';
   if (!isObject(lexicon.optIn) || !isStringList(lexicon.optIn.clear)) return 'optIn.clear is not a list of strings';

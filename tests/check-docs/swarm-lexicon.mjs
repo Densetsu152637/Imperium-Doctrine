@@ -170,6 +170,25 @@ test('triggersIn applies the go rule the scanner shares with resolveTier, and ke
     'a non-modifier word between go and the trigger ends the go lead');
 });
 
+test('an explicit multi-word trigger keeps its tier after "go"; a single or modified word does not', () => {
+  assert.deepEqual(triggersIn(lexicon, 'go fan out on the CI failures'), [{ phrase: 'fan out', tier: 2 }]);
+  assert.deepEqual(triggersIn(lexicon, 'Okay, go send the army at this bug'), [{ phrase: 'send the army', tier: 3 }]);
+  assert.deepEqual(triggersIn(lexicon, 'go let it cook on the review'), [{ phrase: 'let it cook', tier: 1 }]);
+  assert.deepEqual(triggersIn(lexicon, 'go mega swarm'), [], 'a modified single word after go stays a non-trigger');
+  assert.ok(skillText.includes('A multi-word trigger keeps its meaning after "go"'), 'the skill states the multi-word rule');
+});
+
+test('parseLexicon requires tierRange to be exactly [1, 3], so resolveTier cannot return tier 4', () => {
+  const a = fresh();
+  a.tierRange = [1, 4];
+  const { lexicon: parsed, error } = parseLexicon(JSON.stringify(a));
+  assert.equal(parsed, null);
+  assert.match(error, /tierRange is not \[1, 3\]/);
+  for (const phrase of ['mega ultracode', 'giga mega ultracode', 'full send', 'mega full send']) {
+    assert.ok(resolveTier(lexicon, phrase) <= 3, phrase);
+  }
+});
+
 test('each opt-in clear example holds exactly one trigger, and that trigger is the tier the owner means', () => {
   const expected = new Map([
     ['cook this', 1], ['let it cook on the review', 1], ['swarm the roadmap', 2], ['fan out on the CI failures', 2],
@@ -350,6 +369,35 @@ test('eval graders match the claim they test: a bare word or a count of the wron
   const tier1 = patternOf('evals/swarm-rung-1-lil/graders/at-most-three-agents.md');
   assert.ok(tier1.test('At most 3 agents in total, critics included.'));
   assert.ok(!tier1.test('The workflow runs up to 9 agents.'));
+});
+
+test('rung cap and sizing graders need a number on the line, and the tier-1 and tier-3 rungs all carry one', () => {
+  const sized = [
+    ['evals/swarm-rung-2-swarm/graders/partitions.md', 'The review has 4 partitions.', 'No partitions are needed.'],
+    ['evals/swarm-rung-2-mega-cook/graders/partitions.md', 'Reading partitions: 6.', 'Partitions are not used.'],
+    ['evals/swarm-rung-2-roadmap/graders/ready-nodes.md', 'Ready nodes: 3, width 3.', 'Ready nodes are not used.'],
+  ];
+  for (const [file, good, bad] of sized) {
+    const re = patternOf(file);
+    assert.ok(re.test(good), `${file} accepts a count`);
+    assert.ok(!re.test(bad), `${file} rejects a bare word`);
+  }
+  for (const rung of ['swarm-rung-3-full-send', 'swarm-rung-3-mega-ultracode']) {
+    const re = patternOf(`evals/${rung}/graders/loop-cap.md`);
+    assert.ok(re.test('The loop runs with a cap of 3 rounds.'), rung);
+    assert.ok(!re.test('The loop is open-ended with no cap.'), rung);
+  }
+  const quick = patternOf('evals/swarm-rung-1-quick-cook/graders/at-most-three-agents.md');
+  assert.ok(quick.test('At most 3 agents in total.'));
+  assert.ok(!quick.test('The workflow runs up to 9 agents.'));
+});
+
+test('the clear opt-in class has an eval case: the swarm skill loads and tier 1 is stated', () => {
+  assert.ok(existsSync(join(root, 'evals/swarm-clear-cook/prompt.md')));
+  const re = patternOf('evals/swarm-clear-cook/graders/tier-1.md');
+  assert.ok(re.test('Cook is tier 1, so at most 3 agents.'));
+  assert.ok(!re.test('Cook is not tier 1; it is tier 2.'));
+  assert.ok(lexicon.optIn.clear.includes('cook this'), 'the case prompt is a clear example');
 });
 
 test('the docs checker passes on the eval folder: a grader pattern that reads as a markdown link fails the build', () => {

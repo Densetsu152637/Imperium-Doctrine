@@ -28,7 +28,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
 | 2 | mega cook, swarm, go wide, fan out | the shape-computed size: the efficient default with normal two-lens verification |
 | 3 | mega swarm, ultracode, send the army | the shape's natural maximum: three-lens majority verification, loop-until-dry where discovery is open-ended (capped, logged), more critic rounds |
 
-- Intensifiers (mega, giga, ultra, max, "full send") move one tier up; diminishers (lil, quick, light) move one tier down. The tier stays within 1-3. A bare "full send" with no base word ("go full send") takes tier 2 as its base, so it runs at tier 3. Only a bare "full send" drops a leading "go": "go swarm" and "go cook" are deliberate non-triggers (no tier), so the owner opts in with "swarm" or "go wide" instead.
+- Intensifiers (mega, giga, ultra, max, "full send") move one tier up; diminishers (lil, quick, light) move one tier down. The tier stays within 1-3. A bare "full send" with no base word ("go full send") takes tier 2 as its base, so it runs at tier 3. Only a bare "full send" drops a leading "go": "go swarm" and "go cook" are deliberate non-triggers (no tier), so the owner opts in with "swarm" or "go wide" instead. A multi-word trigger keeps its meaning after "go" ("go fan out", "go send the army").
 - Pass the tier to the workflow as `tier`; every library workflow enforces it (tests dry-run each one at tier 1 and assert at most 3 agents). What tier 3 adds per workflow:
   - `swarm-review`: a third verify lens, and the completeness critic loops until dry (at most 3 rounds per repo).
   - `review-changes`: a third verify lens.

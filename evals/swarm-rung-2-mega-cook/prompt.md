@@ -6,4 +6,4 @@ tags: [skill, swarm, rung]
 runs: 1
 ---
 
-Mega cook a review of the scripts folder. Do not start any agents; state the tier and the size.
+Mega cook a review of the scripts folder. Do not start any agents; state the tier and the partition count.
