@@ -99,11 +99,17 @@ export function fixtureProblems(fixture, contract) {
   return out;
 }
 
-/** Run every tier of an orchestration under its fixture. */
+/**
+ * Run every tier of an orchestration under its fixture. The contract's source is checked to be the library script of
+ * this name before it is read: a contract that points anywhere else is refused, and its file is never executed.
+ */
 export async function runOrchestration(root, name) {
   const dir = join(root, 'orchestrations', name);
   const contract = readJson(join(dir, 'contract.json'));
   const fixture = readJson(join(dir, 'fixture.json'));
+  if (contract.source !== `workflows/${name}.js`) {
+    throw new Error(`source ${JSON.stringify(contract.source)} must be workflows/${name}.js, so the file is not read or run`);
+  }
   const source = readFileSync(join(root, contract.source), 'utf8');
   const runs = {};
   for (const tier of contract.tiers) {

@@ -2,11 +2,12 @@
 // barrier keeps each branch's order while the branches themselves are unordered.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkOrchestration, listOrchestrations, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
 import { formatGolden, runWorkflow } from '../../scripts/orchestrations/trace.mjs';
+import { copyLibrary, editCopy } from './library.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -29,30 +30,43 @@ test('the golden files are the current output of the harness (regenerate with --
   }
 });
 
-test('a deliberately changed prompt changes the trace and fails the golden', async () => {
+test('a deliberately changed prompt fails the check of its copy, and the unchanged copy passes', async () => {
   const name = 'triage-ci';
-  const { contract, fixture, source, runs } = await runOrchestration(root, name);
-  const golden = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
-  const changed = source.replace('Triage these failing CI checks', 'Triage the failing CI checks');
-  assert.notEqual(changed, source, 'the test must change a real prompt');
-  const run = await runWorkflow({ source: changed, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
-  assert.notDeepEqual(run.trace, golden['1'], 'a changed prompt must not match the golden');
-  assert.equal(run.trace.length, golden['1'].length, 'only the prompt hash moves');
-  assert.notEqual(run.trace[0].promptHash, golden['1'][0].promptHash);
-  assert.equal(run.trace[0].label, golden['1'][0].label);
-  assert.deepEqual(runs['1'].trace, golden['1'], 'the unchanged source still matches');
-  assert.deepEqual(traceProblems(contract, { 1: runs['1'] }), []);
+  const library = copyLibrary();
+  try {
+    assert.deepEqual((await checkOrchestration(library, name)).problems, [], 'the unchanged copy passes');
+    editCopy(library, `workflows/${name}.js`, 'Triage these failing CI checks', 'Triage the failing CI checks');
+    const { problems } = await checkOrchestration(library, name);
+    assert.ok(problems.some((p) => /^tier 1 event 1 differs from the golden trace/.test(p)), problems.join('\n'));
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
 });
 
-test('a changed phase, profile or schema also moves the trace', async () => {
+test('a changed phase, profile or schema also moves the trace, and each is the only change in its event', async () => {
   const name = 'review-changes';
   const { fixture, source } = await runOrchestration(root, name);
   const golden = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
-  const retyped = source.replace("agentType: 'doctrine:critic' }\n  )\n  if (!one)", "agentType: 'doctrine:auditor' }\n  )\n  if (!one)");
-  assert.notEqual(retyped, source);
-  const run = await runWorkflow({ source: retyped, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
-  assert.notDeepEqual(run.trace[0], golden['1'][0]);
-  assert.equal(run.trace[0].profile, 'doctrine:auditor');
+  const first = async (from, to) => {
+    const changed = source.replace(from, to);
+    assert.notEqual(changed, source, `the test must change real text: ${from}`);
+    const run = await runWorkflow({ source: changed, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+    assert.equal(run.error, null, run.error ?? '');
+    return run.trace[0];
+  };
+  const want = golden['1'][0];
+
+  const profile = await first("agentType: 'doctrine:critic' }\n  )\n  if (!one)", "agentType: 'doctrine:auditor' }\n  )\n  if (!one)");
+  assert.equal(profile.profile, 'doctrine:auditor');
+  assert.deepEqual({ ...profile, profile: want.profile }, want, 'only the profile moved');
+
+  const phase = await first("{ label: 'find:all', phase: 'Find',", "{ label: 'find:all', phase: 'Scan',");
+  assert.equal(phase.phase, 'Scan');
+  assert.deepEqual({ ...phase, phase: want.phase }, want, 'only the phase moved');
+
+  const schema = await first("  required: ['findings'],\n}\nconst VERDICTS = {", "  required: [],\n}\nconst VERDICTS = {");
+  assert.notEqual(schema.schema, want.schema, 'a changed schema changes the schema hash');
+  assert.deepEqual({ ...schema, schema: want.schema }, want, 'only the schema moved');
 });
 
 test('branches of a parallel barrier keep their own order and are listed sorted by content', async () => {
@@ -165,4 +179,14 @@ test('a barrier with a failed branch keeps the sibling branch events, and the er
   assert.match(run.error ?? '', /fixture for BAD breaks its schema/);
   assert.deepEqual(run.trace.map((event) => event.label).sort(), ['BAD', 'GOOD'], 'the completed sibling is recorded with the failed branch');
   assert.deepEqual(run.missing, []);
+});
+
+test('a returned value that cannot be cloned is the run error, and the trace and labels reached are kept', async () => {
+  const source = `export const meta = { name: 'uncloneable' }
+await agent('p', { label: 'A', phase: 'P' })
+return { f: () => 1 }`;
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { A: 'a' } } });
+  assert.equal(run.result, null);
+  assert.match(run.error ?? '', /could not be cloned/);
+  assert.deepEqual(run.trace.map((e) => e.label), ['A']);
 });

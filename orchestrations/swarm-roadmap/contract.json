@@ -22,8 +22,6 @@
             "root": { "type": "string" },
             "status": { "type": "string", "enum": ["done", "in-progress", "pending", "blocked"] },
             "deps": { "type": "array", "items": { "type": "string" } },
-            "gated": { "type": "boolean" },
-            "gate": { "type": "string" },
             "acceptance": { "type": "array", "items": { "type": "string" } },
             "gated": { "type": "boolean", "description": "true when the node needs an owner decision, review or external event first" },
             "gate": { "type": "string", "description": "the gate text; read only when gated is true" },

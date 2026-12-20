@@ -2,17 +2,57 @@
 // matches the library in plugin.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contractProblems, fixtureProblems, listOrchestrations, metaOf, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { checkOrchestration, contractProblems, fixtureProblems, listOrchestrations, metaOf, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
 import { parseLiteral } from '../../scripts/check-docs/workflow-scripts.mjs';
 import { valueProblems } from '../../scripts/orchestrations/schema.mjs';
 import { runWorkflow } from '../../scripts/orchestrations/trace.mjs';
+import { copyLibrary, editCopy } from './library.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const orchestrations = listOrchestrations(root);
+
+/**
+ * The keys written twice in one JSON object. JSON.parse keeps the last of two equal keys without a word, so a second
+ * definition silently replaces the first. The text must already be valid JSON.
+ */
+export function duplicateKeys(text) {
+  const duplicates = [];
+  const scopes = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let end = i + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      end += 1;
+      const top = scopes[scopes.length - 1];
+      if (top?.object && top.expectKey) {
+        const key = JSON.parse(text.slice(i, end));
+        if (top.keys.has(key)) duplicates.push(key);
+        top.keys.add(key);
+        top.expectKey = false;
+      }
+      i = end;
+    } else if (ch === '{') {
+      scopes.push({ object: true, expectKey: true, keys: new Set() });
+      i++;
+    } else if (ch === '[') {
+      scopes.push({ object: false, expectKey: false, keys: null });
+      i++;
+    } else if (ch === '}' || ch === ']') {
+      scopes.pop();
+      i++;
+    } else {
+      if (ch === ',' && scopes[scopes.length - 1]?.object) scopes[scopes.length - 1].expectKey = true;
+      i++;
+    }
+  }
+  return duplicates;
+}
 
 /** The argument names in a script's header comment (the `args (...)` block, three-space entries only), as a Result. */
 export function headerArgs(source) {
@@ -235,4 +275,68 @@ test('headerReturnKeys reads the top-level shape only: prose in quotes or parent
   const keys = headerReturnKeys(source);
   assert.deepEqual(keys, { ok: true, value: ['range', 'verdict', 'findings', 'rejected', 'coverage'] });
   assert.equal(headerReturnKeys('no block').ok, false);
+});
+
+test('duplicateKeys reports a key written twice in one object, and not the same key in a nested or sibling object', () => {
+  assert.deepEqual(duplicateKeys('{"a":1,"a":2}'), ['a']);
+  assert.deepEqual(duplicateKeys('{"x":{"a":1},"a":[{"a":1}],"b":"a"}'), []);
+  assert.deepEqual(duplicateKeys('{"n":{"gated":{"type":"boolean"},"gate":1},"gated":2,"gated":3}'), ['gated']);
+});
+
+test('no contract or fixture repeats a key in one object: JSON.parse would keep the last definition and drop the rest', () => {
+  for (const name of orchestrations) {
+    for (const file of ['contract.json', 'fixture.json']) {
+      const text = readFileSync(join(root, 'orchestrations', name, file), 'utf8');
+      assert.deepEqual(duplicateKeys(text), [], `${name}/${file}`);
+    }
+  }
+});
+
+// The header's tier-1 cap, where a header states one in words ("tier 1 ... at most N agents"), must equal the contract's
+// tier-1 cap. Headers that state no such cap are not compared; the contract's maxAgents is still checked by the trace.
+for (const name of orchestrations) {
+  test(`${name}: a tier-1 "at most N agents" in the header is the contract's tier-1 cap`, () => {
+    const contract = readJson(join(root, 'orchestrations', name, 'contract.json'));
+    const source = readFileSync(join(root, contract.source), 'utf8');
+    const start = source.search(/^ \* args \(/m);
+    const end = source.indexOf(' * returns {');
+    assert.ok(start >= 0 && end > start, `${name}: the header has an args block before returns`);
+    const block = source.slice(start, end);
+    const stated = block.match(/tier 1[^.;\n]*?at most (\d+) agents?/i);
+    if (stated) {
+      assert.equal(Number(stated[1]), contract.maxAgents['1'], `${name}: the header says tier 1 is at most ${stated[1]} agents, the contract caps it at ${contract.maxAgents['1']}`);
+    }
+  });
+}
+
+test('swarm-roadmap: each child allowance a tier-1 run gives is within the child contract\'s tier-1 cap (declared, not observed)', async () => {
+  const contract = readJson(join(root, 'orchestrations', 'swarm-roadmap', 'contract.json'));
+  const { fixture, source } = await runOrchestration(root, 'swarm-roadmap');
+  const run = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  const resolved = run.children.filter((child) => child.resolved);
+  assert.ok(resolved.length > 0, 'the tier-1 run calls a child workflow');
+  for (const child of resolved) {
+    const bare = child.name.replace(/^doctrine:/, '');
+    const field = contract.childBudget[bare];
+    const childContract = readJson(join(root, 'orchestrations', bare, 'contract.json'));
+    const allowance = child.input[field];
+    assert.ok(
+      Number.isInteger(allowance) && allowance >= 1 && allowance <= childContract.maxAgents['1'],
+      `${bare}: the allowance ${allowance} is not within its tier-1 cap ${childContract.maxAgents['1']}`,
+    );
+  }
+});
+
+test('a contract whose source is outside the library is refused before its file is read or run', async () => {
+  const library = copyLibrary();
+  try {
+    writeFileSync(join(library, 'evil.js'), "export const meta = { name: 'evil' }\nglobalThis.__orchestrationsEvilRan = true\nreturn {}\n");
+    editCopy(library, 'orchestrations/triage-ci/contract.json', '"source": "workflows/triage-ci.js"', '"source": "evil.js"');
+    const { problems } = await checkOrchestration(library, 'triage-ci');
+    assert.ok(problems.some((p) => /must be workflows\/triage-ci\.js, so the file is not read or run/.test(p)), problems.join('\n'));
+    assert.ok(!problems.some((p) => /ENOENT/.test(p)), problems.join('\n'));
+    assert.equal(globalThis.__orchestrationsEvilRan, undefined, 'the file outside the library was not executed');
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
 });

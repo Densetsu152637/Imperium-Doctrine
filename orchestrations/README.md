@@ -21,11 +21,11 @@ orchestrations/
 - `name`, `source` (`workflows/<name>.js`), `description` (one line).
 - `tiers`: the intensity tiers checked (a subset of 1, 2, 3).
 - `phases`: the script's `meta.phases` titles, in order. Checked against the script.
-- `roles`: each role to a Doctrine profile (`doctrine:<name>`, with an `agents/<name>.md` file) and the phases it runs in. A child workflow is not a role.
-- `args` and `returns`: object schemas in the orchestration subset (below). `args` mirrors the script's header comment: the test checks the argument names, and the top-level keys of `returns` (read as a shape, not as words in prose), against it. A key the header omits must be listed as an early-return-only exception in the test.
+- `roles`: each role to a Doctrine profile (`doctrine:<name>`, with an `agents/<name>.md` file) and the phases it runs in. A child workflow is not a role. The header names no roles, so it is not compared with them. The check covers roles in two places: the profile's `agents/` file and the role's phases are checked against the contract (`contractProblems`), and every agent call's `agentType` must be a role of the contract (`traceProblems`).
+- `args` and `returns`: object schemas in the orchestration subset (below). `args` mirrors the script's header comment: the test checks the argument names, and the top-level keys of `returns` (read as a shape, not as words in prose), against it. The header must list every top-level return key, early-return keys included.
 - `tierRules`: one line per tier, stating the pattern the tier runs.
-- `maxAgents`: a cap on the agent calls a tier may make. Every library script states "tier 1 is at most 3 agents", so each contract caps tier 1 at 3.
-- `childBudget`: for each child workflow the script calls, the input field that gives one child run its agent allowance (for example `"implement-node": "agentBudget"`). The check adds each resolved child run's allowance to the agent calls the script makes directly, so a child given more than the cap's remainder is reported. A child with no entry, or an input field that is not a positive count, is a problem when the tier has a cap.
+- `maxAgents`: a cap on the agent calls a tier may make. Every library script states "tier 1 is at most 3 agents", so each contract caps tier 1 at 3. A header that states a tier-1 cap in words ("tier 1 ... at most N agents") must state the contract's cap, and the test fails when the two differ.
+- `childBudget`: for each child workflow the script calls, the input field that gives one child run its agent allowance (for example `"implement-node": "agentBudget"`). The check adds each resolved child run's allowance to the agent calls the script makes directly, so a child given more than the cap's remainder is reported. A child with no entry, or an input field that is not a positive count, is a problem when the tier has a cap. The allowance is declared, not observed: the harness does not run child workflows, so a child's own agent calls are not counted. A test checks each tier-1 allowance against the child contract's own tier-1 cap.
 - `effects`: `writes` (`none`, `report` or `worktree`), and `pushes`, `merges`, `opensPrs`, which must all be `false`.
 
 ### The schema subset
@@ -76,7 +76,7 @@ Within a `parallel` or `pipeline` barrier the branches run concurrently. Each br
 - the fixture holds every label and child workflow the run asked for;
 - the return value conforms to `returns` (when the script finished without an error);
 - each agent call names an `agentType` that is a role of the contract, and each phase is a contract phase;
-- a tier with a `maxAgents` cap makes no more agent calls than that cap, counting the agent calls the script makes directly and the allowance of each child run (`childBudget`).
+- a tier with a `maxAgents` cap has no more agent calls than that cap, counted as the agent calls the script makes directly plus the allowance declared for each child run (`childBudget`). The child's own calls are not counted, because the harness does not run child workflows; the declared allowance is checked against the child's own cap, not observed.
 
 The harness's own code returns errors as values: a script error, a missing fixture or a broken schema is a problem on the run, not an exception that stops the CLI.
 

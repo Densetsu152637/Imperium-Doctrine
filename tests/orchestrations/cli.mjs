@@ -1,16 +1,14 @@
 // The check's failure paths: a script that throws is a problem that names the labels it reached, the CLI prints a FAIL
-// line and a summary and exits 1, and the usage errors exit 2. The failing cases run in a temporary copy of the
-// library, so the repository's own orchestrations are never changed.
+// line and a summary and exits 1, a changed prompt fails its golden, and the usage errors exit 2. The failing cases run
+// in a temporary copy of the library, so the repository's own orchestrations are never changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { checkOrchestration } from '../../scripts/orchestrations/contracts.mjs';
+import { copyLibrary, editCopy, root } from './library.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BROKEN = 'broken';
 const brokenContract = {
   name: BROKEN,
@@ -37,8 +35,7 @@ return { findings: found.findings }
 
 /** A temporary copy of the library with one broken orchestration added. The caller removes it. */
 function tempLibrary() {
-  const dir = mkdtempSync(join(tmpdir(), 'orchestrations-'));
-  for (const part of ['scripts', 'agents', 'workflows']) cpSync(join(root, part), join(dir, part), { recursive: true });
+  const dir = copyLibrary();
   mkdirSync(join(dir, 'orchestrations', BROKEN), { recursive: true });
   writeFileSync(join(dir, 'orchestrations', BROKEN, 'contract.json'), JSON.stringify(brokenContract));
   writeFileSync(join(dir, 'orchestrations', BROKEN, 'fixture.json'), JSON.stringify({ args: {}, agents: {}, workflows: {} }));
@@ -79,6 +76,24 @@ test('--write does not write a golden for a script that fails its check, and exi
     assert.equal(run.status, 1, run.stderr);
     assert.match(run.stdout, /0 of 1 orchestration\(s\) written/);
     assert.equal(existsSync(join(library, 'orchestrations', BROKEN, 'trace.golden.json')), false);
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
+});
+
+test('the CLI passes an unchanged copy of a real orchestration, then fails the same copy once one prompt changes', () => {
+  const name = 'triage-ci';
+  const library = copyLibrary();
+  try {
+    const clean = cli(library, [name]);
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    assert.match(clean.stdout, /^ok triage-ci$/m);
+    editCopy(library, `workflows/${name}.js`, 'Triage these failing CI checks', 'Triage the failing CI checks');
+    const run = cli(library, [name]);
+    assert.equal(run.status, 1, run.stderr);
+    assert.match(run.stdout, /^FAIL triage-ci$/m);
+    assert.match(run.stdout, /tier 1 event 1 differs from the golden trace/);
+    assert.match(run.stdout, /0 of 1 orchestration\(s\) pass/);
   } finally {
     rmSync(library, { recursive: true, force: true });
   }

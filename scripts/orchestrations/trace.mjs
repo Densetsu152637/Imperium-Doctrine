@@ -152,12 +152,14 @@ export async function runWorkflow({ source, args, tier, fixture }) {
 
   const body = bodyOf(source)
   if (!body.ok) return { result: null, trace, logs, missing, children, childEvents, error: body.problem }
+  // The return value is cloned inside the settled call, so a value that cannot be cloned is the run's error (the trace
+  // and the labels it reached are kept), not a throw out of runWorkflow.
   const outcome = await settle(async () => {
     const fn = new AsyncFunction(...HOST, body.value)
-    return fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null))
+    return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null)))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
-  return { result: clone(outcome.value), trace, logs, missing, children, childEvents, error: null }
+  return { result: outcome.value, trace, logs, missing, children, childEvents, error: null }
 }
 
 /** Golden file text: one event per line, tiers in ascending order, fields in EVENT_FIELDS order. */
