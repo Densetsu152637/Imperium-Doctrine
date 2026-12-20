@@ -69,6 +69,7 @@ The top-level root can use one conversational personality. Select it with the `p
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
+- DCT-DEFECTCLASS, a defect-class ledger in [review gates](skills/review-gates/SKILL.md#triage): triage labels each accepted critic finding with its defect class, the [fix routing](skills/review-gates/SKILL.md#fix-routing) brief closes every instance of that class in the diff, and [critic rounds](skills/review-gates/critic-rounds.md#delta-rounds) asks the next critic to confirm each class is closed.
 
 ### 0.13.0 (unreleased)
 
