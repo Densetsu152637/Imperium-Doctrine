@@ -19,6 +19,8 @@ Assigned investigators use the [debugger profile](${CLAUDE_PLUGIN_ROOT}/profiles
 
 ## Investigation
 
+Script-first: the [debug-failure workflow](../../workflows/debug-failure.js) runs this section and the next as locate, investigate (one debugger per hypothesis family, each with a ledger), refute, prove on the old and repaired revision, and incident record stages, and returns a repair proposal with `pushed: false`; mitigation of a live system, the decision to repair and declaring the symptom resolved stay with root. Without a workflow runtime, follow the steps below.
+
 1. Reproduce with the smallest representative case. If reproduction is unavailable, preserve evidence and label conclusions provisional.
 2. Maintain a compact hypothesis ledger: candidate cause, supporting/contradicting evidence, discriminating check, and result.
 3. Change one relevant factor at a time where practical. Preserve the failing evidence before changes and isolate mutable test resources under [Git usage](${CLAUDE_PLUGIN_ROOT}/guides/git-worktrees.md#parallel-work-and-worktrees).

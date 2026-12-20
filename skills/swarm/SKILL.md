@@ -35,6 +35,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
   - `triage-ci`: the same as tier 2.
+  - `debug-failure`: a second, independent refuting critic.
 
 ## Swarm sizing
 
@@ -82,6 +83,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
+| [debug-failure](../../workflows/debug-failure.js) | per hypothesis family | Reproduce a failure, test hypotheses with a ledger, refute the leading cause, prove it on the old and repaired revision and propose the smallest repair |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
