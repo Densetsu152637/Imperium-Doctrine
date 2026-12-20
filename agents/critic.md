@@ -1,6 +1,8 @@
 ---
 name: critic
 description: "Doctrine leaf: independently challenges an artifact for defects that could change acceptance; returns findings or a no-findings verdict."
+tier: specialist
+model: sonnet
 ---
 # Subagent Profile: Critic
 

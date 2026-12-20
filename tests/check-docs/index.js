@@ -9,3 +9,4 @@ import('./capture-rule.mjs');
 import('./pr-backlog-sweep.mjs');
 import('./ledger-contract.mjs');
 import('./threat-model-gate.mjs');
+import('./agent-models.mjs');

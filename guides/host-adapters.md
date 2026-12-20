@@ -32,7 +32,7 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 | Routing checkpoint / progress | Inline text; the desktop app's task list (`update_plan`) tracks root progress. |
 | Wait for a free agent-pool slot | Completion notifications from `Agent`; do not poll. |
 | Completion celebration | None available; skip it. |
-| Report inbox | `${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/` (fallback `~/.claude/plugins/data/doctrine-imperium-doctrine/inbox/<session_id>/`). The SubagentStart hook names it to every `doctrine:` leaf; the SessionStart persona part names it to root with the rollup command `node <plugin root>/scripts/inbox.mjs --session <id>` (`--open`, `--since`, `--peek`, `--json`; `--findings <task-id> [--pointer <line>]` lists one task's findings and checks its pointer). The result gate checks a pointer's file (inside the inbox, named for its task, valid block, matching line) and denies a bad one up to three times, then writes an INVALID stub the rollup shows and asks for the `INVALID ` prefix; a valid inline report is saved there and denied once with the exact pointer to resend. Lesson capture reads the file. See [hooks/report-inbox.md](../hooks/report-inbox.md). |
+| Report inbox | `${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/` (fallback `~/.claude/plugins/data/doctrine-imperium-doctrine/inbox/<session_id>/`). SubagentStart names it to every `doctrine:` leaf; SessionStart names it to root with the rollup command `node <plugin root>/scripts/inbox.mjs --session <id>` (`--open`, `--since`, `--peek`, `--json`, `--findings`). The result gate checks a pointer's file (inside the inbox, named for its task, valid block, matching line) and denies a bad one up to three times, then writes an INVALID stub the rollup shows and asks for the `INVALID ` prefix; a valid inline report is saved there and denied once with the exact pointer to resend. Lesson capture reads the file. See [hooks/report-inbox.md](../hooks/report-inbox.md). |
 | Context flush | `/doctrine:flush` (`commands/flush.md`) writes the session ledger to `${CLAUDE_PLUGIN_DATA}/context/<session_id>.md`; the user then runs `/compact` (a plugin cannot compact or edit earlier messages), and the PreCompact hook `pre-compact.mjs` prints the ledger as compaction instructions. The PostToolUse hook `output-trim.mjs` trims oversized Bash and PowerShell output to head and tail, saving the full text under `${CLAUDE_PLUGIN_DATA}/tool-output/` (option `trimChars`). See hooks/README.md. |
 
 ### Model and effort
@@ -40,9 +40,10 @@ Load this section to map host-neutral terms (dispatch, fresh context, effort, wo
 | Workflow term | Claude Code control |
 | ------------- | ------------------- |
 | Model selection | `Agent` `model` parameter (`haiku`, `sonnet`, `opus`, `fable`). Always pass it: an omitted `model` falls back to the agent definition's model, else inherits root's, which is how leaves end up on root's tier. Pass the lowest tier that can do the assignment (after any local model; `haiku` is Economy), not root's tier or the ceiling. `fork` ignores it and always runs on root's model. |
+| Imperium tier | economy → Basic, specialist → Standard, frontier → Frontier (reads `tier:`; pending). |
 | Effort | `Agent` `effort` parameter; this workflow's effort defaults (skill `doctrine:dispatch`, model and effort) are the explicit instruction that permits setting it. |
 
-Tier mapping, unless the user supplies another: Economy `haiku`, Specialist `sonnet`, Frontier `opus`; map other aliases only from documented capability.
+Claude tier map (`scripts/agent-models.mjs` derives `model:`), unless the user supplies another: Economy `haiku`, Specialist `sonnet`, Frontier `opus`; map other aliases only from documented capability.
 
 ### Worktrees
 

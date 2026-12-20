@@ -47,7 +47,7 @@ test('lane tag: a tagged Role line keeps its role word for root-only and leaf ch
   const leafIdx = '# Leaf\n\nRole: leaf. Lane: core. Load when: x.\n\n## Leaf index\n\n| Trigger | Load |\n| --- | --- |\n| a | `doctrine:r` |\n';
   const r = run({ 'skills/r/SKILL.md': rootSkill, 'workflows/AGENTS.leaf.md': leafIdx });
   assert.match(r.out, /names root-only skill `doctrine:r` outside a "Never" row/, 'a tagged root skill is still root-only');
-  const agent = '---\nname: implementer\ndescription: "Doctrine leaf: does work."\n---\n# A\n\nRole: leaf. Lane: core. Load when: x.\n';
+  const agent = '---\nname: implementer\ntier: specialist\nmodel: sonnet\ndescription: "Doctrine leaf: does work."\n---\n# A\n\nRole: leaf. Lane: core. Load when: x.\n';
   assert.equal(run({ 'agents/implementer.md': agent }).code, 0, 'a tagged agent body passes the Role: leaf. check');
   const wrong = run({ 'agents/implementer.md': agent.replace('Role: leaf.', 'Role: root.') });
   assert.match(wrong.out, /must carry `Role: leaf\.`/);

@@ -1,6 +1,8 @@
 ---
 name: architect
 description: "Doctrine leaf: compares design alternatives and decides an architecture without implementing; returns a decision record and migration plan."
+tier: specialist
+model: sonnet
 skills: [architecture]
 ---
 # Subagent Profile: Architect

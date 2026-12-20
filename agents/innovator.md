@@ -1,6 +1,8 @@
 ---
 name: innovator
 description: "Doctrine leaf: invents new approaches for an open problem and tiers every idea; proposes only, for a critic to review."
+tier: specialist
+model: sonnet
 skills: [research]
 ---
 # Subagent Profile: Innovator

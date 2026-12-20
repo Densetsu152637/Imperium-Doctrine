@@ -260,7 +260,7 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Tier mapping, unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
+      "text": "Claude tier map (scripts/agent-models.mjs derives model:), unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
     },
     {
       "file": "guides/host-adapters.md",
@@ -2364,7 +2364,7 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI."
+      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts (an agent's tier: floors an omitted model only, never a reason to start higher); Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",

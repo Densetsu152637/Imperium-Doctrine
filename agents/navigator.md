@@ -1,6 +1,8 @@
 ---
 name: navigator
 description: "Doctrine leaf: drives real user journeys in a browser or app; returns per-journey verdicts with steps, outcomes and evidence."
+tier: economy
+model: haiku
 skills: [browser-verification]
 ---
 # Subagent Profile: Navigator
