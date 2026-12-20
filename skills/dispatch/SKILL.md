@@ -22,6 +22,7 @@ This file holds delegation, context handoff, dispatch and acceptance, and root's
 ## Single-layer delegation
 
 - Root is the only coordinator. Every subagent is a [leaf](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md) that executes its own goal and never spawns children; no manager or coordinating subagent exists at any depth. User no-subagent instructions and host limits take precedence; disclose affected work.
+- Peers are not coordinators. Leaves of one swarm or work group that share an interface, files or a review loop may message each other directly under [peer messaging](../../guides/peer-messaging.md): facts, contracts, ownership and change notices, questions and review notes. Root lists each leaf's peers in its brief and keeps every decision: spawning, goals, acceptance, merges, user communication and permissions. No leaf directs another, and root decides any agreement a leaf reports that changes an interface, ownership or scope.
 
 ### Goal widths
 
@@ -55,6 +56,7 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
+- Before spawning anything for a node, run `node scripts/ledger.mjs board` (the work ledger) for an existing item, branch, worktree or PR for it. If one exists, resume, reassign or close it; never start a second agent on the same node or branch, and check the remote for pushes by other sessions (cloud or local) first. Then `ledger add` or `set` it as running with its locators and agent ids.
 1. Discover context ([shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
 2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect, and so is a dispatch through a generic agent type that loads no profile); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
 3. Apply [failure lessons](${CLAUDE_PLUGIN_ROOT}/learning/README.md#using-lessons), [model selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection), the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) cap and the [budgets](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/budgets.md).

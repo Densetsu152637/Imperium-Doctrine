@@ -353,7 +353,7 @@ describe('git-guard suite', () => {
   });
 
   describe('git guard: leaf-only push denial', () => {
-    for (const c of ['git push', 'git push -u origin feat/x', 'git push --dry-run', 'git push origin main', 'bash -c "git push"', 'cd x && git push']) {
+    for (const c of ['git push', 'git push --dry-run', 'git push origin main', 'bash -c "git push"', 'cd x && git push']) {
       test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', { isLeaf: true }));
       test(`root allowed: ${c}`, () => expectAllow(c));
     }
@@ -553,6 +553,109 @@ describe('git-guard suite', () => {
     });
   });
 
+  describe('git guard: a leaf may push its own feature branch', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set(['develop']) };
+    for (const c of [
+      'git push -u origin HEAD:refs/heads/feat/x',
+      'git push origin HEAD:feat/x',
+      'git push origin feat/x',
+      'git push origin refs/heads/feat/x',
+      'git push --set-upstream origin feat/x:feat/x',
+      'git push --dry-run origin feat/x',
+      'git -C /w push origin HEAD:refs/heads/node-1',
+      'cd /w && git push -u origin HEAD:refs/heads/feat/x',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    for (const c of [
+      'git push origin main',
+      'git push origin HEAD:main',
+      'git push origin HEAD:refs/heads/main',
+      'git push origin HEAD:refs/heads/MASTER',
+      'git push origin HEAD:experimental',
+      'git push origin HEAD:develop',
+      'git push origin HEAD',
+      'git push origin',
+      'git push',
+      'git push origin feat/x other',
+      'git push origin feat/x:a:b',
+      'git push --all origin',
+      'git push --tags origin feat/x',
+      'git push --follow-tags origin feat/x',
+      'git push --delete origin feat/x',
+      'git push -d origin feat/x',
+      'git push origin :feat/x',
+      'git push origin HEAD:refs/tags/v1.0.0',
+      'git push origin HEAD:refs/for/main',
+      'git push origin v1.2.3',
+      'git push origin tag v1',
+      'git push --prune origin feat/x',
+      'git push --repo=https://example.invalid/x.git feat/x',
+      'git push https://example.invalid/x.git feat/x',
+      'git push -o ci.skip origin feat/x',
+      'git push origin refs/heads/*:refs/heads/*',
+      'git push origin HEAD:refs/heads/../main',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    // Bypasses found by the critic: ref-namespace shorthands, malformed names, other remotes and injected git config.
+    for (const c of [
+      'git push origin HEAD:heads/main', 'git push origin heads/main', 'git push origin HEAD:heads/develop', 'git push origin HEAD:tags/x',
+      'git push origin HEAD:remotes/origin/x', 'git push origin HEAD:refs/heads/refs/heads/main', 'git push origin HEAD:Heads/Main',
+      'git push origin HEAD:refs/heads//main', 'git push origin HEAD:refs/heads/./main', 'git push origin HEAD:main/', 'git push origin HEAD:./main',
+      'git push origin HEAD:-main', 'git push origin HEAD:x.lock', 'git push origin HEAD:a/.b', 'git push origin HEAD:a.',
+      'git push evil HEAD:feat/x', 'git push . HEAD:feat/x', 'git push .. HEAD:feat/x',
+      'git -c remote.origin.url=https://x.invalid/r push origin feat/x', 'git -c url.https://x.invalid/.pushInsteadOf=o push origin feat/x',
+      'git --config-env=remote.origin.url=V push origin feat/x',
+      'GIT_CONFIG_COUNT=1 git push origin feat/x', 'env GIT_CONFIG_COUNT=1 git push origin feat/x', 'GIT_DIR=/x git push origin feat/x',
+      'GIT_SSH_COMMAND=x git push origin feat/x',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    test('DOCTRINE_PUSH_REMOTES adds a remote', () => {
+      process.env.DOCTRINE_PUSH_REMOTES = 'fork';
+      try { expectAllow('git push fork feat/x', leaf); } finally { delete process.env.DOCTRINE_PUSH_REMOTES; }
+    });
+    for (const c of ['git push --force origin feat/x', 'git push origin +feat/x', 'git push --no-verify origin feat/x', 'git push --mirror origin']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, null, leaf));
+    }
+    test('the default branch is read from the repository', () => {
+      git(pushedRepo, 'symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/pushed`);
+      const ctx = { isLeaf: true, cwd: pushedRepo };
+      const head = 'pushed';
+      expectDeny(`git push origin HEAD:refs/heads/${head}`, 'leaf-push', ctx);
+      expectAllow('git push origin HEAD:refs/heads/some-feature', ctx);
+    });
+    test('DOCTRINE_INTEGRATION_BRANCH is protected', () => {
+      process.env.DOCTRINE_INTEGRATION_BRANCH = 'next, train';
+      try {
+        expectDeny('git push origin HEAD:refs/heads/Train', 'leaf-push', { isLeaf: true, cwd: tmp });
+        expectAllow('git push origin HEAD:refs/heads/feat-y', { isLeaf: true, cwd: tmp });
+      } finally {
+        delete process.env.DOCTRINE_INTEGRATION_BRANCH;
+      }
+    });
+    test('root is unaffected', () => {
+      expectAllow('git push origin HEAD:refs/heads/main');
+    });
+  });
+
+  describe('git guard: gh pr for a leaf', () => {
+    for (const c of ['gh pr create --draft --title t --body b', 'gh pr create -d -t t', 'gh pr create --base main --draft --fill', 'gh pr list', 'gh pr view 3', 'gh pr checks 3', 'gh pr comment 3 -b x']) {
+      test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true }));
+    }
+    for (const c of [
+      'gh pr create --recover --draft', 'gh pr create -wb --draft', 'gh pr create -fb --draft', 'gh pr create -eb --draft', 'gh pr create -ft --draft',
+      'gh pr create --draft --draft', 'gh pr create -d --draft', 'gh pr create --draft --web', 'gh pr create --draft -w', 'gh -R o/r pr create --draft',
+      'gh pr create --draft --repo o/r', 'gh pr create --draft --unknown', 'gh pr create --draft extra',
+      'gh alias set m "pr merge"', 'gh api -X PUT repos/o/r/pulls/1/merge', 'gh api graphql -f query=x', 'gh api -XPUT repos/o/r/pulls/3/merge', 'gh api repos/o/r/merges -fbase=main -fhead=feat/x', 'gh api -XPOST repos/o/r/x', 'gh api -H x -XPATCH repos/o/r/pulls/3', 'gh api repos/o/r/x -Fbase=main', 'gh api --method=DELETE repos/o/r/x', 'gh api -XGETX repos/o/r/x', 'gh api repos/o/r/x -H "X-HTTP-Method-Override: PUT"', 'gh api repos/o/r/x --hostname evil.invalid', 'gh api repos/o/r/x repos/o/r/y', 'gh api', 'gh -Ro/r pr create --draft', 'gh api repos/o/r/pulls/1 --input f',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-pr', { isLeaf: true }));
+    for (const c of ['gh api repos/o/r/pulls/1', 'gh api -X GET repos/o/r/issues', 'gh api -XGET repos/o/r/issues', 'gh api repos/o/r/pulls --paginate -q .[].number', 'gh api -H "Accept: application/json" repos/o/r', 'gh pr create -d -b x -B main --head feat/x']) test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true }));
+    for (const c of ['git remote add evil https://x.invalid/r', 'git remote set-url --push origin https://x.invalid/r', 'git remote rename origin o', 'git config remote.origin.pushurl https://x.invalid/r', 'git config url.https://x.invalid/.pushInsteadOf o', 'git config alias.p push', 'git config core.sshCommand x', 'git config include.path ../x', 'git config includeIf.gitdir:/a/.path ../x']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', { isLeaf: true }));
+      test(`root allowed: ${c}`, () => expectAllow(c));
+    }
+    for (const c of ['git remote -v', 'git remote show origin', 'git remote get-url origin', 'git config --get remote.origin.url', 'git config user.name']) test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true }));
+    for (const c of ['gh pr create --title t --body --draft', 'gh pr create -b --draft', 'gh pr create --draft --draft=false', 'gh pr create --draft=false --draft', 'gh pr create --draft=0', 'gh pr create --title t', 'gh pr create', 'gh pr create --draft=false', 'gh pr merge 3', 'gh pr merge 3 --squash', 'gh pr ready 3', 'gh pr ready', 'gh -R o/r pr merge 3', 'gh pr --repo o/r ready 3', 'bash -c "gh pr merge 3"', 'cd x && gh pr ready']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-pr', { isLeaf: true }));
+    }
+    for (const c of ['gh pr create', 'gh pr merge 3', 'gh pr ready 3']) test(`root allowed: ${c}`, () => expectAllow(c));
+  });
+
   describe('git guard: publish and infrastructure are denied for a leaf', () => {
     test('a leaf tag push is denied by leaf-push', () => expectDeny('git push --tags', 'leaf-push', { isLeaf: true }));
   });
@@ -603,6 +706,14 @@ describe('git-guard suite', () => {
     test('root plain push is allowed, leaf plain push is denied', () => {
       assert.equal(run('git push').stdout, '');
       assert.equal(decisionOf(run('git push', { agent_id: 'a1' })), 'deny');
+    });
+    test('a leaf feature-branch push and draft PR pass the hook, main and merge do not', () => {
+      const leaf = { agent_id: 'a1', agent_type: 'doctrine:implementer' };
+      assert.equal(run('git push -u origin HEAD:refs/heads/feat/x', leaf).stdout, '');
+      assert.equal(run('gh pr create --draft --title t', leaf).stdout, '');
+      assert.match(reasonOf(run('git push origin HEAD:refs/heads/main', leaf)), /^DOCTRINE-DENY:leaf-push: /);
+      assert.match(reasonOf(run('gh pr merge 3', leaf)), /^DOCTRINE-DENY:leaf-pr: /);
+      assert.match(reasonOf(run('gh pr ready 3', leaf)), /^DOCTRINE-DENY:leaf-pr: /);
     });
     test('other tools and bad shapes are ignored', () => {
       assert.equal(run('git push -f', {}, 'Read').stdout, '');

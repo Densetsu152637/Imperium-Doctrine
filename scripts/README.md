@@ -1,6 +1,6 @@
 # Scripts
 
-Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md).
+Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
 ## check-docs
 
@@ -47,6 +47,10 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 ## inbox
 
 `node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json]` is root's rollup of the session's report inbox (`${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/`): one line per leaf task (newest round) with status, pass counts and next owner, indented `open:` lines for false or null verdicts, blocked tasks and invalid files, and `*` on files changed since the last look (`--since` shows only those; `--peek` keeps the mark). The SessionStart hook prints the exact command with the session id. Details: [hooks/report-inbox.md](../hooks/report-inbox.md). Its tests: `node --test tests/hooks` (`inbox-script.test.mjs`).
+
+## ledger
+
+`node scripts/ledger.mjs add|set|note|close|board|next|prune` is the persistent work ledger: tasks (id, repo, kind, title, state, locators, next action and owner, blockers) shared by every session on the machine, in `${CLAUDE_PLUGIN_DATA}/ledger/`. `events.jsonl` is an append-only log (create, update, note, close; appends take a lock directory, so concurrent sessions are safe) and `board.json` the folded cache. `add <id> repo=r title=t [kind= state= owner= next= branch= worktree= pr= agents=a;b reports= blockers=x;y]`, `set <id> key=value...`, `note <id> text`, `close <id> merged|dropped [text]`. `board [--repo r] [--state s] [--mine] [--all] [--json]` prints at most 40 rows; `next` ranks root-owned, unblocked items (ci, in-review, queued, running); `prune` moves items closed more than 14 days ago to `archive.jsonl`. The session id comes from `--session` or `CLAUDE_SESSION_ID`. Errors are messages with exit 1 (usage: 2); values that look like secrets are refused. Library: `scripts/ledger/`. Its tests: `node --test tests/ledger`. The SessionStart `ledger` part injects a summary of at most 1,500 characters. Not yet done: a SubagentStop hook that notes a result pointer against its task ID.
 
 ## pursue
 

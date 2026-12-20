@@ -9,6 +9,7 @@ Add to the details file:
 ```text
 Base/input revision; patch/artifact and evidence/log paths:
 Interface impacts and integration order:
+Peer exchanges (with whom, what was shared or agreed); agreements awaiting root's decision:
 Assumptions, unresolved disagreements, coverage limits:
 Failed approaches; retry count:
 Requested root decision:

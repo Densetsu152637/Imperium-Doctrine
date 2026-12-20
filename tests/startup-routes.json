@@ -60,6 +60,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
+    "key": "never spawn subagents; execute a wide",
+    "routes": [
+      "guides/peer-messaging.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
     "key": "heavy hardware runs: your commands are",
     "routes": [
       "guides/validation.md#shared-hardware-tests"
@@ -278,7 +286,7 @@
     "kind": "row",
     "key": "pushing",
     "routes": [
-      "doctrine:git-publication"
+      "doctrine:git-usage"
     ]
   },
   {

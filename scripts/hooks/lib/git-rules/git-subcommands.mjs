@@ -4,12 +4,12 @@ import { A, D, publishAsk } from './findings.mjs';
 import {
   AM_SPEC, COMMIT_SPEC, MERGE_SPEC, PULL_SPEC, PUSH_SPEC, REBASE_SPEC, RESET_SPEC, hasLong, scanOptions,
 } from './specs.mjs';
-import { headIsAncestorOf, headIsPushed, parseGitGlobals, refIsTag } from './git-state.mjs';
+import { headIsAncestorOf, headIsPushed, parseGitGlobals, protectedBranchNames, refIsTag } from './git-state.mjs';
 
 /**
  * What a handler receives: `rest` (arguments after the subcommand), `sub`, and the repository queries bound to this
  * command (`pushed()`, `ffTo(target)`, `isTag(name)`), plus `ctx` (isLeaf, cwd and the injected overrides).
- * @typedef {{ rest: string[], sub: string, ctx: object, pushed: () => boolean, ffTo: (target: string) => boolean, isTag: (name: string) => boolean }} GitCall
+ * @typedef {{ rest: string[], sub: string, ctx: object, globals: object, pushed: () => boolean, ffTo: (target: string) => boolean, isTag: (name: string) => boolean }} GitCall
  */
 
 const rewriteDeny = (what) => D('rewrite-pushed', `${what} would rewrite history that is already on a remote branch (git branch -r --contains HEAD is non-empty). Add a new commit instead, or ask the user.`);
@@ -22,15 +22,58 @@ function isTagSource(p, isTag) {
   return /^v?\d+(\.\d+)+([-+][0-9A-Za-z.-]+)?$/.test(src) || isTag(src);
 }
 
+const LEAF_PUSH_FIXED = new Set(['main', 'master', 'experimental']);
+const LEAF_PUSH_SHORTS = new Set(['u', 'n', 'q', 'v']);
+const LEAF_PUSH_LONGS = new Set(['set-upstream', 'dry-run', 'quiet', 'verbose', 'porcelain', 'progress']);
+const leafPushDeny = (why) => D('leaf-push', `A subagent may only push its own feature branch with an explicit destination, for example git push -u origin HEAD:refs/heads/<branch>. ${why} Report the commit SHA to root instead.`);
+
+/**
+ * Whether a subagent's push is allowed: exactly `<remote> <refspec>` with plain options, one explicit destination
+ * branch that is not main, master, experimental, the default or the integration branch, and nothing that forces,
+ * deletes, mirrors or publishes tags. Returns null when allowed, else the reason. Anything not understood is refused.
+ */
+function leafPushRefusal(o, globals, ctx, isTag) {
+  const badLong = o.longs.find((l) => !LEAF_PUSH_LONGS.has(l));
+  if (badLong) return `The option --${badLong} is not allowed.`;
+  const badShort = [...o.shorts].find((c) => !LEAF_PUSH_SHORTS.has(c));
+  if (badShort) return `The option -${badShort} is not allowed.`;
+  if (o.positionals.length !== 2) return 'Name the remote and one refspec.';
+  const [remote, spec] = o.positionals;
+  const remotes = new Set(['origin', ...String(process.env.DOCTRINE_PUSH_REMOTES ?? '').split(',').map((s) => s.trim()).filter(Boolean)]);
+  if (!remotes.has(remote)) return 'The remote must be origin (or listed in DOCTRINE_PUSH_REMOTES).';
+  if (globals.configKeys.length) return 'git -c and --config-env are not allowed on a push.';
+  if (spec.startsWith('+') || spec.startsWith(':')) return 'Force and deletion refspecs are not allowed.';
+  if (isTagSource(spec, isTag)) return 'Tag pushes are not allowed.';
+  const parts = spec.split(':');
+  if (parts.length > 2) return 'The refspec is not understood.';
+  const dst = parts.length === 2 ? parts[1] : parts[0];
+  if (!dst || dst === 'HEAD') return 'Give the destination branch explicitly (HEAD:refs/heads/<branch>), not HEAD alone.';
+  if (parts.length === 2 && !/^(HEAD|[A-Za-z0-9_][A-Za-z0-9._\/-]*)$/.test(parts[0])) return 'The refspec source is not a plain ref.';
+  const branch = dst.startsWith('refs/heads/') ? dst.slice('refs/heads/'.length) : dst;
+  // Allowlist: every segment starts with a letter or digit, so //, /., a leading . or -, and a trailing / fail; a first
+  // segment git would read as a ref namespace (heads/main resolves to refs/heads/main) is refused.
+  const segments = branch.split('/');
+  const plain = segments.every((s) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(s) && !s.endsWith('.lock') && !s.endsWith('.') && !s.includes('..'));
+  if (!plain || /^(refs|heads|tags|remotes|notes)$/i.test(segments[0])) return 'The destination must be a plain branch name.';
+  const lower = branch.toLowerCase();
+  if (LEAF_PUSH_FIXED.has(lower)) return `Pushing to ${branch} is not allowed.`;
+  const guarded = ctx.protectedBranches ?? protectedBranchNames(globals, ctx.cwd, remote);
+  if (guarded.has(lower)) return `${branch} is the default or integration branch.`;
+  return null;
+}
+
 /** git push: force, mirror, --no-verify, leaf pushes, remote deletes and tag publication. */
-function push({ rest, ctx, isTag }) {
+function push({ rest, ctx, isTag, globals }) {
   const out = [];
   const o = scanOptions(rest, PUSH_SPEC);
   const force = o.rawLongs.some((k) => k.length >= 2 && ('force'.startsWith(k) || k.startsWith('force'))) || o.shorts.has('f') || o.positionals.some((p) => p.startsWith('+'));
   if (force) out.push(D('force-push', 'Force pushes (-f, --force, --force-with-lease, --force-if-includes, +refspec) are blocked. Use a normal push, or ask the user.'));
   if (hasLong(o, 'mirror')) out.push(D('mirror-push', 'git push --mirror can delete or overwrite remote refs and is blocked.'));
   if (hasLong(o, 'no-verify')) out.push(D('no-verify', '--no-verify skips the repository hooks and is blocked. Fix the hook failure instead.'));
-  if (ctx.isLeaf) out.push(D('leaf-push', 'Workflow subagents never push. Commit in your worktree and report the SHA to root, which publishes.'));
+  if (ctx.isLeaf) {
+    const why = leafPushRefusal(o, globals, ctx, isTag);
+    if (why) out.push(leafPushDeny(why));
+  }
   const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
   if (del) out.push(A('delete-ref', 'This push deletes a remote branch or tag. Only root deletes remote refs; report the ref instead.'));
   // Tag pushes: --tags, --follow-tags, `tag <name>`, or a refspec source after the remote that is refs/tags/*,
@@ -38,6 +81,22 @@ function push({ rest, ctx, isTag }) {
   const tags = hasLong(o, 'tags') || hasLong(o, 'follow-tags') || o.positionals.includes('tag') || o.positionals.slice(1).some((p) => isTagSource(p, isTag));
   if (tags && !hasLong(o, 'dry-run') && !o.shorts.has('n')) out.push(publishAsk('This tag push'));
   return out;
+}
+
+const REMOTE_READ = new Set(['show', 'get-url']);
+/** git remote for a subagent: only listing and reading; add, set-url, rename and remove could retarget a push. */
+function remote({ rest, ctx }) {
+  if (!ctx.isLeaf) return [];
+  const words = rest.filter((a) => !a.startsWith('-'));
+  return words.length && !REMOTE_READ.has(words[0]) ? [leafPushDeny('git remote may only list or read for a subagent.')] : [];
+}
+
+/** git config for a subagent: no writes to remote.*, url.*, alias.* or core.sshCommand/hooksPath. */
+function config({ rest, ctx }) {
+  if (!ctx.isLeaf) return [];
+  const reads = rest.some((a) => /^--(get|get-all|get-regexp|list|get-urlmatch)$/.test(a) || a === '-l');
+  const hit = rest.some((a) => /^(remote|url|alias|include|core\.(sshcommand|hookspath|fsmonitor))/i.test(a));
+  return hit && !reads ? [leafPushDeny('git config may not write remote, url, alias or core.sshCommand for a subagent.')] : [];
 }
 
 /** git commit: --no-verify / -n, and --amend of a commit already on a remote branch. */
@@ -98,6 +157,8 @@ function filterHistory({ rest, sub, pushed }) {
 /** Subcommand name to handler: (call) => findings. */
 const SUBCOMMANDS = new Map([
   ['push', push],
+  ['remote', remote],
+  ['config', config],
   ['commit', commit],
   ['merge', merge],
   ['pull', pullOrAm],
@@ -126,6 +187,7 @@ export function analyzeGit(args, ctx) {
     rest,
     sub,
     ctx,
+    globals,
     pushed: () => (ctx.headIsPushed ?? headIsPushed)(globals, ctx.cwd),
     ffTo: (target) => (ctx.headIsAncestorOf ?? headIsAncestorOf)(globals, ctx.cwd, target),
     isTag: (name) => (ctx.refIsTag ?? refIsTag)(globals, ctx.cwd, name),

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'implement-node',
-  description: 'Doctrine node delivery: one implementer in its own worktree, then the critic loop (find, refute, fix) until convergence; returns the branch and commit, never pushes',
-  whenToUse: 'One PR-sized plan node with written acceptance checks: implement, gate and fix it to a reviewed commit that root then publishes.',
+  description: 'Doctrine node delivery: one implementer in its own worktree, then the critic loop (find, refute, fix) until convergence; the implementer pushes its own branch and opens a draft PR, returns the branch, commit and PR URL, never merges or marks ready',
+  whenToUse: 'One PR-sized plan node with written acceptance checks: implement, gate and fix it to a reviewed commit on a draft PR that root then marks ready and merges.',
   phases: [
     { title: 'Implement', detail: 'one implementer in a fresh worktree commits the node' },
     { title: 'Review', detail: 'critic on the branch, then a refuting verifier on its findings' },
@@ -11,7 +11,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
- * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. Commits only; never pushes, opens PRs or merges.
+ * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. The implementer commits, pushes its own feature branch and opens a draft PR (its last step); it and the fixer never push the default or integration branch, force, push tags, mark ready or merge: root runs the gate, marks the PR ready, turns on Auto-fix and merges.
  *
  * args (object):
  *   id          string     node id, e.g. "DCT-SWARM/1"
@@ -29,9 +29,9 @@ export const meta = {
  *                          a fix made with the last agent is reported unconverged because it is not re-reviewed)
  *
  * returns {
- *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, acceptance: [{ check, pass }],
+ *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr (the draft PR URL), acceptance: [{ check, pass }],
  *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: false,
+ *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (a draft PR was opened, so the branch is on origin; the PR URL is the evidence),
  * }
  */
 
@@ -50,12 +50,12 @@ const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds or full test suites; run only cheap focused checks and rely on CI.'
   : 'Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 const checks = (a.checks || []).length ? ` Run these checks green before each commit: ${a.checks.join('; ')}.` : ''
-const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone; never push, open a PR or merge. ${HW}${checks}`
+const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${checks}`
 
 const DONE = {
   type: 'object',
-  properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, summary: { type: 'string' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } } },
-  required: ['worktree', 'branch', 'commit', 'summary', 'acceptance'],
+  properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, pr: { type: 'string' }, summary: { type: 'string' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } } },
+  required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance'],
 }
 const FINDINGS = {
   type: 'object',
@@ -85,10 +85,10 @@ ${a.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
 ${acceptance}
 ${RULES}
-Return the absolute worktree path, the branch, the head commit SHA, a short summary and each acceptance check with pass true or false.`,
+Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`,
   { label: `implement:${id}`, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
 )
-if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, rounds: [], open: [], pushed: false }
+if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, pr: null, rounds: [], open: [], pushed: false }
 
 const rounds = []
 let open = []
@@ -131,7 +131,7 @@ ${JSON.stringify(review.findings, null, 1)}`,
     `Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
 Findings:
 ${JSON.stringify(confirmed, null, 1)}
-Return the same worktree and branch, the new head SHA, a summary and the acceptance checks with pass true or false.`,
+Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,
     { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer' }
   )
   if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
@@ -147,9 +147,10 @@ return {
   branch: head.branch,
   worktree: head.worktree,
   commit: head.commit,
+  pr: head.pr || null,
   acceptance: head.acceptance,
   rounds,
   open,
   fixedUnreviewed,
-  pushed: false,
+  pushed: Boolean(head.pr),
 }

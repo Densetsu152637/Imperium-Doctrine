@@ -90,3 +90,28 @@ export function headIsPushed(globals, cwd) {
     return false;
   }
 }
+
+/**
+ * Branch names a leaf may never push to besides the fixed list: the default branch (`refs/remotes/<remote>/HEAD`, else
+ * `init.defaultBranch`) and the comma-separated `DOCTRINE_INTEGRATION_BRANCH` environment variable. Returns lower-case
+ * names. A failed query contributes nothing; the fixed list in the push rule still applies.
+ */
+export function protectedBranchNames(globals, cwd, remote, env = process.env) {
+  const names = new Set(String(env.DOCTRINE_INTEGRATION_BRANCH ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+  let dir = cwd || process.cwd();
+  for (const d of globals.dirs) if (d) dir = path.resolve(dir, d);
+  const base = globals.gitDir ? ['--git-dir', globals.gitDir] : [];
+  const query = (args) => {
+    try {
+      const r = spawnSync('git', [...base, ...args], { cwd: dir, encoding: 'utf8', timeout: 5000, windowsHide: true });
+      return r.status === 0 ? String(r.stdout ?? '').trim() : '';
+    } catch {
+      return '';
+    }
+  };
+  const head = query(['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]);
+  if (head.startsWith(`${remote}/`)) names.add(head.slice(remote.length + 1).toLowerCase());
+  const init = query(['config', 'init.defaultBranch']);
+  if (init) names.add(init.toLowerCase());
+  return names;
+}
