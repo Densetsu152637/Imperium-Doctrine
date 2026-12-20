@@ -38,6 +38,7 @@ export function makeMerger(d) {
         if (!oid) await sleep(2000);
       }
       summary.merged.push(n);
+      summary.mergedHeads = { ...summary.mergedHeads, [n]: res.heads[n] };
       log(`merged PR #${n}`);
       if (!oid) return stop(n, 'base moved', 'merge commit not reported; cannot confirm the base', rest.slice(1));
       // Our squash must sit directly on the base we tested against: a foreign commit that landed between the check

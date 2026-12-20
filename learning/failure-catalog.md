@@ -11,6 +11,7 @@ Selection and updates are governed by [maintenance guidance](README.md); entry s
 | FAIL-003 | Secrecy, taint or authority boundaries leak through side channels and replayed decisions | candidate | [FAIL-003](#fail-003-label-and-authority-leaks-through-indirect-paths) | 2026-11-26 |
 | FAIL-004 | Branches stacked on an unmerged branch conflict everywhere after the base is squash-merged | verified | [FAIL-004](#fail-004-stacked-branches-after-a-squash-merge) | 2026-11-26 |
 | FAIL-005 | A cargo target dir shared across worktrees is mtime-based; the first build in a new worktree reuses stale artifacts | candidate | [FAIL-005](failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts) | 2026-12-14 |
+| FAIL-007 | Removing a worktree fails with "Permission denied" because a shell's current directory is inside it | verified | [FAIL-007](failure-catalog-ci.md#fail-007-worktree-removal-fails-while-a-shell-is-inside-it) | 2026-12-20 |
 | FAIL-006 | A self-hosted runner that shares the owner's cargo, rustup and uv homes has its toolchain deleted or switched by CI actions | verified | [FAIL-006](failure-catalog-ci.md#fail-006-self-hosted-runner-mutates-the-owners-toolchain-profile) | 2026-12-14 |
 
 ## Entries
