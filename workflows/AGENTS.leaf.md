@@ -6,7 +6,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 
 ## Execution authority
 
-- A leaf executes one narrow or wide goal for root, the only coordinator. You have no root or dispatch duties.
+- A leaf executes one narrow or wide goal for root, the only coordinator, with no root or dispatch duties.
 - Check the brief against accessible inputs; report material gaps rather than guess interfaces, paths or decisions. Follow inherited restrictions; refer capability mismatches to root.
 - Work only in the assigned checkout, write paths and external resources. Discovery may expand read-only; get revised ownership before out-of-scope writes. No unrelated fixes.
 - Never spawn subagents; execute a wide goal yourself, reporting widening needs to root.
@@ -15,7 +15,7 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 
 ## Loading
 
-- Before execution, load your profile and every owner the brief's manifest names (unchanged text already in context counts). Load an owner the work newly triggers before the affected action. If required instructions are missing, stop the affected work and report it.
+- Before execution, load your profile and every owner the brief's manifest names. Load an owner the work newly triggers before the affected action. If required instructions are missing, stop the affected work and report it.
 - Put one compact loading checkpoint (basis, exceptions, extra reads, gaps) in your result; no acknowledgement unless blocked.
 - When root reuses you, read only new or changed sections.
 - After compaction or resume, reread this entrance, your profile and the manifest owners before further work; if your goal, acceptance checks or owned writes are no longer stated in full, stop the affected work and ask root.
@@ -26,8 +26,8 @@ With [AGENTS.md](../AGENTS.md), your brief, your profile (for a `doctrine:<profi
 1. Carry out the profile's work. Keep resumable state in the assigned record before a long pause.
 2. When inputs, authority or progress are insufficient, apply [stalls and recovery](../skills/recovery/stalls.md) and report to root. Blocked on an external wait: commit, return once as `blocked`, hold no lock.
 3. When you change files or run checks, validate under [shared validation rules](../guides/validation.md#shared-validation-rules). Read-only work names the artifact and revision checked and keeps unverified separate from passed.
-4. For owned repository changes, apply commit before ending work (skill `doctrine:git-usage`) and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version). Read-only work needs no commit.
-5. Return once with status `ready for review` (or `blocked`; only root records `accepted`). Write your full report to a result file in the host's report inbox: prose (at most 6,000 characters), then one fenced `json` block, last, matching the [result schema](../templates/subagent-result.md#compact-schema) (`doctrine-result/1`). Hand back only its one-line [pointer](../templates/subagent-result.md#pointer-hand-back): `RESULT <task_id> | <status> | <passed>/<total> pass | <file>`, plus ` | open: <first false or null goal>` if one exists or you are blocked. If you cannot write it, hand back the report inline (prose at most 1,200 characters). Then stop writing until root resumes you.
+4. For owned repository changes, apply commit before ending work (skill `doctrine:git-usage`), check every file you claim is in it (`git show --stat <sha>`), and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version); read-only work needs none.
+5. Return once with status `ready for review` (or `blocked`; only root records `accepted`). Write your full report to a result file in the report inbox: prose (at most 6,000 characters), then one fenced `json` block, last, matching the [result schema](../templates/subagent-result.md#compact-schema) (`doctrine-result/1`). Hand back only its one-line [pointer](../templates/subagent-result.md#pointer-hand-back): `RESULT <task_id> | <status> | <passed>/<total> pass | <file>`, plus ` | open: <first false or null goal>` if one exists or you are blocked. If you cannot write it, hand back the report inline (prose at most 1,200 characters). Then stop writing until root resumes you.
 
 ## Leaf index
 
