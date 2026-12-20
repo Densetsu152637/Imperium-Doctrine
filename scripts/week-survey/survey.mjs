@@ -15,7 +15,8 @@ export const MEMORY_PRUNE_AT = 50;
 const MEMORY_MAX_BYTES = 1024 * 1024;
 const RECORD_MAX_BYTES = 64 * 1024;
 const PROCESS_MAX = 100;
-const SIZE_MAX_ENTRIES = 200000;
+// Entries walked for worktree sizes in one run, shared by all worktrees of all repositories.
+export const SIZE_BUDGET_ENTRIES = 200000;
 
 export const ok = (value) => ({ ok: true, value });
 export const err = (error) => ({ ok: false, error: String(error).slice(0, 300) });
@@ -96,8 +97,8 @@ export function integrationRef(run, repo, remote) {
 
 /**
  * Local branches with commits no remote has (unpushed), and branches with commits the integration ref lacks
- * (unreviewed: no review gate has landed them yet; review records live outside git, so this is the best git-only
- * signal).
+ * (aheadOfIntegration). Git cannot say whether a branch was reviewed: squash or rebase merges leave a merged branch
+ * ahead, so review status comes from root's records, not from this list.
  */
 export function branchReport(run, repo, remote, max) {
   const integ = integrationRef(run, repo, remote);
@@ -105,7 +106,7 @@ export function branchReport(run, repo, remote, max) {
   const heads = gitLines(run, repo, ['for-each-ref', '--format=%(refname:short)%09%(objectname)', 'refs/heads']);
   if (!heads.ok) return heads;
   const unpushed = [];
-  const unreviewed = [];
+  const aheadOfIntegration = [];
   for (const line of heads.value) {
     const [branch, sha] = line.split('\t');
     if (!branch || !sha || branch === integ.value.split('/').slice(1).join('/')) continue;
@@ -114,19 +115,24 @@ export function branchReport(run, repo, remote, max) {
     if (notRemote.value > 0) unpushed.push({ branch, commits: notRemote.value });
     const ahead = gitCount(run, repo, ['rev-list', '--count', `${integ.value}..${sha}`]);
     if (!ahead.ok) return ahead;
-    if (ahead.value > 0) unreviewed.push({ branch, commits: ahead.value });
+    if (ahead.value > 0) aheadOfIntegration.push({ branch, commits: ahead.value });
   }
   return ok({
     integration: integ.value,
     localBranches: heads.value.length,
     unpushed: bounded(unpushed, max),
-    unreviewed: bounded(unreviewed, max),
+    aheadOfIntegration: bounded(aheadOfIntegration, max),
   });
 }
 
-/** The retire step's sweep, dry-run and offline: it reports what it would remove and removes nothing. */
-export function sweepReport(repo, max, cwd) {
-  const r = retireMain(['--sweep', '--checkout', repo, '--dry-run', '--no-fetch', '--no-gh'], runCommand, cwd);
+/** The retire step's sweep, dry-run and offline: it reports what it would remove and removes nothing. Never throws. */
+export function sweepReport(repo, max, cwd, run = runCommand, remote = 'origin') {
+  let r;
+  try {
+    r = retireMain(['--sweep', '--checkout', repo, '--dry-run', '--no-fetch', '--no-gh', '--remote', remote], run, cwd);
+  } catch (e) {
+    return err(`retire sweep failed: ${e?.message ?? e}`);
+  }
   if (r.code === 2) return err(r.out);
   let value;
   try {
@@ -146,7 +152,7 @@ export function sweepReport(repo, max, cwd) {
 }
 
 /** Total size of a tree without following links; stops after maxEntries and says so. */
-export function boundedSize(root, maxEntries = SIZE_MAX_ENTRIES) {
+export function boundedSize(root, maxEntries = SIZE_BUDGET_ENTRIES) {
   let bytes = 0;
   let entries = 0;
   const stack = [root];
@@ -175,21 +181,31 @@ export function boundedSize(root, maxEntries = SIZE_MAX_ENTRIES) {
   return { bytes, entries, truncated: false };
 }
 
-/** Each worktree of the repository with its size; a missing directory is reported as missing, not skipped. */
-export function worktreeReport(run, repo, max) {
+/**
+ * Each worktree of the repository with its size; a missing directory is reported as missing, not skipped. `sizing.left`
+ * is the entry budget shared by every row of the run: a row reached after it is spent is listed unsized (sized: false).
+ */
+export function worktreeReport(run, repo, max, sizing = { left: SIZE_BUDGET_ENTRIES }) {
   const list = listWorktrees(run, repo);
   if (!list.ok) return err(list.error);
   const rows = list.value.map((w) => {
     const base = { path: w.path, branch: w.branch, primary: w.primary, locked: w.locked };
-    if (!w.path || !fs.existsSync(w.path)) return { ...base, missing: true, bytes: 0, entries: 0, truncated: false };
-    return { ...base, missing: false, ...boundedSize(w.path) };
+    if (!w.path || !fs.existsSync(w.path)) return { ...base, missing: true, sized: false, bytes: 0, entries: 0, truncated: false };
+    if (sizing.left <= 0) return { ...base, missing: false, sized: false, bytes: null, entries: 0, truncated: true };
+    const s = boundedSize(w.path, sizing.left);
+    sizing.left -= s.entries;
+    return { ...base, missing: false, sized: true, ...s };
   });
-  const total = rows.reduce((n, r) => n + r.bytes, 0);
-  return ok({ bytesTotal: total, ...bounded(rows, max) });
+  const bytesTotal = rows.reduce((n, r) => n + (r.bytes ?? 0), 0);
+  const entriesVisited = rows.reduce((n, r) => n + r.entries, 0);
+  return ok({ bytesTotal, entriesVisited, ...bounded(rows, max) });
 }
 
-/** Whether a process id is alive; signal 0 sends nothing. EPERM means it exists but is not ours: alive. */
-export function defaultIsAlive(pid) {
+/**
+ * Whether a process id exists; signal 0 sends nothing. EPERM means it exists but is not ours. A pid can be reused, so
+ * this is existence only, not the identity of the process that root started.
+ */
+export function defaultPidExists(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -199,10 +215,11 @@ export function defaultIsAlive(pid) {
 }
 
 /**
- * The processes root recorded starting ({ "processes": [{ "pid", "purpose" }] } or a bare array), each with whether it
- * is still alive. Nothing is stopped here: stopping is root's step under process cleanup.
+ * The processes root recorded starting ({ "processes": [{ "pid", "purpose" }] } or a bare array), each with whether its
+ * pid exists. Nothing is stopped here: stopping is root's step under process cleanup. Only the first PROCESS_MAX entries
+ * are evaluated; `truncated` says when the record held more.
  */
-export function processReport(file, max, isAlive = defaultIsAlive) {
+export function processReport(file, max, pidExists = defaultPidExists) {
   const text = readBounded(file, RECORD_MAX_BYTES);
   if (!text.ok) return text;
   let data;
@@ -213,11 +230,18 @@ export function processReport(file, max, isAlive = defaultIsAlive) {
   }
   const list = Array.isArray(data) ? data : data?.processes;
   if (!Array.isArray(list)) return err('process record must be an array or { "processes": [...] }');
-  const entries = list.slice(0, PROCESS_MAX).map((e) => {
-    if (!Number.isInteger(e?.pid) || e.pid <= 0) return { pid: e?.pid ?? null, purpose: e?.purpose ?? null, valid: false, alive: null };
-    return { pid: e.pid, purpose: typeof e.purpose === 'string' ? e.purpose.slice(0, 200) : null, valid: true, alive: isAlive(e.pid) };
+  const considered = list.slice(0, PROCESS_MAX).map((e) => {
+    if (!Number.isInteger(e?.pid) || e.pid <= 0) return { pid: e?.pid ?? null, purpose: e?.purpose ?? null, valid: false, pidExists: null };
+    return { pid: e.pid, purpose: typeof e.purpose === 'string' ? e.purpose.slice(0, 200) : null, valid: true, pidExists: pidExists(e.pid) };
   });
-  return ok({ alive: entries.filter((e) => e.alive === true).length, ...bounded(entries, max), total: list.length });
+  return ok({
+    pidsExisting: considered.filter((e) => e.pidExists === true).length,
+    total: list.length,
+    evaluated: considered.length,
+    truncated: list.length > considered.length,
+    itemsTruncated: considered.length > max,
+    items: considered.slice(0, max),
+  });
 }
 
 /** The memory index (MEMORY.md): one entry per `- [` line; pruning is due above MEMORY_PRUNE_AT entries. */
@@ -240,18 +264,28 @@ export function diskReport(paths) {
   });
 }
 
-/** Run every section and build the report. `deps` may inject `run` (git), `cwd` and `isAlive` (tests use them). */
+/** Run one section; a throw from it (for example an injected runner) becomes a Result error. */
+export function guard(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    return err(e?.message ?? e);
+  }
+}
+
+/** Run every section and build the report. `deps` may inject `run` (git), `cwd` and `pidExists` (tests use them). */
 export function survey(opts, deps = {}) {
   const run = deps.run ?? runCommand;
   const cwd = deps.cwd ?? process.cwd();
+  const sizing = { left: SIZE_BUDGET_ENTRIES };
   const repositories = opts.repos.map((repo) => ({
     path: repo,
-    branches: section(branchReport(run, repo, opts.remote, opts.max)),
-    retireSweep: section(sweepReport(repo, opts.max, cwd)),
-    worktrees: section(worktreeReport(run, repo, opts.max)),
+    branches: section(guard(() => branchReport(run, repo, opts.remote, opts.max))),
+    retireSweep: section(guard(() => sweepReport(repo, opts.max, cwd, run, opts.remote))),
+    worktrees: section(guard(() => worktreeReport(run, repo, opts.max, sizing))),
   }));
-  const processes = opts.processRecord ? section(processReport(opts.processRecord, opts.max, deps.isAlive)) : { status: 'not-given' };
-  const memoryIndex = opts.memoryIndex ? { path: opts.memoryIndex, ...section(memoryReport(opts.memoryIndex)) } : { status: 'not-given' };
+  const processes = opts.processRecord ? section(guard(() => processReport(opts.processRecord, opts.max, deps.pidExists))) : { status: 'not-given' };
+  const memoryIndex = opts.memoryIndex ? { path: opts.memoryIndex, ...section(guard(() => memoryReport(opts.memoryIndex))) } : { status: 'not-given' };
   const drives = opts.drives ?? [...new Set(opts.repos.map((r) => path.parse(r).root))];
   const disk = diskReport(drives);
   const sections = [

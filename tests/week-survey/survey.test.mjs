@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { main, USAGE } from '../../scripts/week-survey.mjs';
-import { boundedSize, branchReport, defaultIsAlive, diskReport, memoryReport, processReport, readBounded, survey, worktreeReport } from '../../scripts/week-survey/survey.mjs';
+import { boundedSize, branchReport, defaultPidExists, diskReport, memoryReport, processReport, readBounded, survey, sweepReport, worktreeReport } from '../../scripts/week-survey/survey.mjs';
 import { runCommand } from '../../scripts/retire.mjs';
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1' };
@@ -60,19 +60,20 @@ before(() => {
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('branch classification', () => {
-  test('unpushed means no remote has the commits; unreviewed means the integration ref lacks them', () => {
+  test('unpushed means no remote has the commits; aheadOfIntegration means the integration ref lacks them', () => {
     const r = branchReport(runCommand, repo, 'origin', 50);
     assert.equal(r.ok, true);
     assert.equal(r.value.integration, 'origin/main');
     assert.deepEqual(r.value.unpushed.items, [{ branch: 'local-only', commits: 1 }]);
-    assert.deepEqual(r.value.unreviewed.items.map((x) => x.branch).sort(), ['local-only', 'pushed']);
+    assert.deepEqual(r.value.aheadOfIntegration.items.map((x) => x.branch).sort(), ['local-only', 'pushed']);
+    assert.equal(r.value.unreviewed, undefined);
   });
 
   test('lists are bounded and say so', () => {
     const r = branchReport(runCommand, repo, 'origin', 1);
-    assert.equal(r.value.unreviewed.total, 2);
-    assert.equal(r.value.unreviewed.items.length, 1);
-    assert.equal(r.value.unreviewed.truncated, true);
+    assert.equal(r.value.aheadOfIntegration.total, 2);
+    assert.equal(r.value.aheadOfIntegration.items.length, 1);
+    assert.equal(r.value.aheadOfIntegration.truncated, true);
   });
 
   test('an integration ref that does not resolve is a Result error, not a throw', () => {
@@ -110,29 +111,29 @@ describe('memory index', () => {
 });
 
 describe('processes root started', () => {
-  test('reports each recorded pid as alive or not, using the injected check', () => {
+  test('reports whether each recorded pid exists, using the injected check', () => {
     const rec = path.join(root, 'procs.json');
     write(rec, JSON.stringify({ processes: [{ pid: 101, purpose: 'dev server' }, { pid: 202, purpose: 'watcher' }] }));
-    const alive = new Set([101]);
-    const r = processReport(rec, 50, (pid) => alive.has(pid));
-    assert.equal(r.value.alive, 1);
-    assert.deepEqual(r.value.items.map((e) => [e.pid, e.alive]), [[101, true], [202, false]]);
+    const existing = new Set([101]);
+    const r = processReport(rec, 50, (pid) => existing.has(pid));
+    assert.equal(r.value.pidsExisting, 1);
+    assert.deepEqual(r.value.items.map((e) => [e.pid, e.pidExists]), [[101, true], [202, false]]);
   });
 
   test('an invalid entry is marked, not counted alive, and a bad file is an error', () => {
     const rec = path.join(root, 'bad-entry.json');
     write(rec, JSON.stringify([{ pid: 'x' }, { pid: 0 }]));
     const r = processReport(rec, 50, () => true);
-    assert.equal(r.value.alive, 0);
+    assert.equal(r.value.pidsExisting, 0);
     assert.ok(r.value.items.every((e) => e.valid === false));
     const notJson = path.join(root, 'notjson.json');
     write(notJson, '{');
     assert.equal(processReport(notJson, 50).ok, false);
   });
 
-  test('the default check sees this process as alive and a non-existent pid as not', () => {
-    assert.equal(defaultIsAlive(process.pid), true);
-    assert.equal(defaultIsAlive(4000000), false);
+  test('the default check sees this process as existing and a non-existent pid as not', () => {
+    assert.equal(defaultPidExists(process.pid), true);
+    assert.equal(defaultPidExists(4000000), false);
   });
 });
 
@@ -221,5 +222,76 @@ describe('usage and failures', () => {
     assert.equal(failed, true);
     assert.equal(report.repositories[0].branches.status, 'error');
     assert.equal(report.repositories[0].worktrees.status, 'error');
+  });
+});
+
+describe('review of round 1 findings', () => {
+  test('F1: the pointer command with all three flags evaluates the memory and process sections', () => {
+    const rec = path.join(root, 'procs-f1.json');
+    write(rec, JSON.stringify({ processes: [{ pid: process.pid, purpose: 'this test' }] }));
+    const r = cli(['--repo', repo, '--memory-index', memory, '--process-record', rec]);
+    assert.equal(r.report.processes.status, 'ok');
+    assert.equal(r.report.processes.pidsExisting, 1);
+    assert.equal(r.report.memoryIndex.status, 'ok');
+    assert.equal(r.report.memoryIndex.entries, 2);
+  });
+
+  test('F2: one walk budget is shared by every worktree, and rows past it are listed unsized', () => {
+    const many = path.join(root, 'many');
+    fs.mkdirSync(many);
+    const mrepo = path.join(many, 'repo');
+    fs.mkdirSync(mrepo);
+    git(mrepo, 'init', '-q', '-b', 'main');
+    write(path.join(mrepo, 'f.txt'), 'f');
+    git(mrepo, 'add', '-A');
+    git(mrepo, 'commit', '-q', '-m', 'init');
+    for (let i = 0; i < 30; i++) git(mrepo, 'worktree', 'add', '-q', '-b', `wt${i}`, path.join(many, `wt${i}`), 'main');
+    const r = worktreeReport(runCommand, mrepo, 10, { left: 60 });
+    assert.equal(r.ok, true);
+    assert.ok(r.value.entriesVisited <= 60, `visited ${r.value.entriesVisited}`);
+    assert.ok(r.value.items.some((x) => x.sized === false), 'a row past the budget must be unsized');
+    assert.equal(r.value.total, 31);
+    assert.equal(r.value.items.length, 10);
+    assert.equal(r.value.truncated, true);
+  });
+
+  test('F3: the sweep and branches use the same remote when it is not origin', () => {
+    const calls = [];
+    const recording = (cmd, args, opts) => { calls.push(args.join(' ')); return runCommand(cmd, args, opts); };
+    git(repo, 'update-ref', 'refs/remotes/upstream/main', 'main');
+    const { report } = survey({ repos: [repo], drives: [root], remote: 'upstream', processRecord: null, memoryIndex: null, max: 5 }, { run: recording, cwd: repo });
+    git(repo, 'update-ref', '-d', 'refs/remotes/upstream/main');
+    assert.equal(report.repositories[0].branches.status, 'ok');
+    assert.equal(report.repositories[0].branches.integration, 'upstream/main');
+    assert.ok(calls.some((c) => c.includes('refs/remotes/upstream/HEAD')), 'branches or sweep must read the upstream HEAD');
+    assert.ok(!calls.some((c) => /origin/.test(c)), 'no call may name origin');
+  });
+
+  test('F4: a record of 150 entries is truncated and says how many were evaluated', () => {
+    const rec = path.join(root, 'many-procs.json');
+    write(rec, JSON.stringify(Array.from({ length: 150 }, (_, i) => ({ pid: 1000 + i, purpose: 'p' }))));
+    const r = processReport(rec, 50, () => false);
+    assert.equal(r.value.total, 150);
+    assert.equal(r.value.evaluated, 100);
+    assert.equal(r.value.truncated, true);
+    assert.equal(r.value.items.length, 50);
+    assert.equal(r.value.itemsTruncated, true);
+  });
+
+  test('F5: a sweep whose git output names no worktree is a Result error, not a throw', () => {
+    const empty = () => ({ ok: true, out: '' });
+    const r = sweepReport(repo, 5, repo, empty, 'origin');
+    assert.equal(r.ok, false);
+    assert.match(r.error, /retire sweep/);
+  });
+});
+
+describe('no section throws', () => {
+  test('a runner that throws becomes section errors, and the report still prints', () => {
+    const thrower = () => { throw new Error('boom'); };
+    const { failed, report } = survey({ repos: [repo], drives: [root], remote: 'origin', processRecord: null, memoryIndex: null, max: 5 }, { run: thrower, cwd: repo });
+    assert.equal(failed, true);
+    assert.equal(report.repositories[0].branches.status, 'error');
+    assert.match(report.repositories[0].branches.error, /boom/);
   });
 });

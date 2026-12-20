@@ -3,11 +3,11 @@
 // pushes and stops nothing; no agents, no network (the retire sweep runs offline and dry-run).
 //   node scripts/week-survey.mjs --repo <checkout> [--repo ...] [options]
 // Options:
-//   --repo <dir>            a checkout to survey (repeatable; at least one): unpushed and unreviewed branches,
+//   --repo <dir>            a checkout to survey (repeatable; at least one): unpushed and ahead-of-integration branches,
 //                           the retire.mjs sweep report and the worktrees with their sizes
 //   --remote <name>         remote for pushed-ness and the integration ref (default origin)
 //   --process-record <file> JSON of processes root started, { "processes": [{ "pid": 123, "purpose": "..." }] } (or a
-//                           bare array); reports which are still alive, stops none
+//                           bare array); reports whether each pid exists, stops none
 //   --memory-index <file>   the persistent memory index (MEMORY.md); reports its entry count and whether pruning is due
 //   --drive <path>          a path whose volume's free space to report (repeatable; default: each --repo's volume)
 //   --max <n>               list at most n items per list (default 50, at most 500)
