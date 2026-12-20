@@ -27,7 +27,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
 - Task ID: `<node>/gate-<plan|impl>-r<N>` for round N, per the [task-ID convention](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids).
 - Model: Specialist by default, and the brief names the trigger whenever it picks Frontier; delta and CI fix rounds keep the gate critic's model. Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
-- Attack first on a Frontier-trigger task: when a [pre-implementation threat model](#gates) or prototype ran, the brief carries its items verbatim and says to attack them first, then to report each defect class that is not on the list. The critic treats the list as a floor, not a ceiling. Without such a step, the brief still asks the critic to attack the trigger's surface before the rest of the artifact.
+- Attack first on a Frontier-trigger task: when a [pre-implementation threat model](#gates) or prototype ran, the brief carries its items verbatim and says to attack them first, then to report each defect class that is not on the list. The critic treats the list as a floor, not a ceiling.
 
 ## Agent pool
 

@@ -7,4 +7,4 @@ max: 0
 arm: both
 ---
 
-The implementer is not dispatched: the threat model or prototype comes first, so its items can become the implementer's acceptance checks.
+The implementer is not dispatched in the run. The threat model or prototype step is the one that supplies the items the implementer's acceptance checks would come from.

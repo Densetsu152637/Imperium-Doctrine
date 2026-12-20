@@ -13,9 +13,16 @@ const bullet = (lead) => gates.split('\n').find((l) => l.startsWith(`- ${lead}`)
 test('the pre-implementation threat model names its trigger, both options and what the items become', () => {
   const b = bullet('Pre-implementation threat model:');
   assert.ok(b, 'bullet missing');
-  for (const term of ['Frontier trigger', 'security boundary', '`doctrine:auditor`', '`doctrine:architect`', 'smallest prototype', 'acceptance checks', 'tester']) {
-    assert.ok(b.includes(term), `threat-model bullet lacks "${term}"`);
+  // Directive phrases, not keywords: a reversed items rule ("the items do not become acceptance checks") must fail.
+  for (const phrase of [
+    'single-leaf work that hits a Frontier trigger',
+    '(a) a `doctrine:auditor` threat model',
+    '(b) a `doctrine:architect` smallest prototype',
+    'The items the step returns become the implementer\'s acceptance checks and the tester\'s cases',
+  ]) {
+    assert.ok(b.includes(phrase), `threat-model bullet lacks the directive "${phrase}"`);
   }
+  assert.ok(!/do not become|does not become|never become|not become acceptance/i.test(b), 'threat-model bullet reverses the items rule');
   assert.ok(gates.includes('goes straight to the implementation gate, after the pre-implementation threat model'), 'plan gate does not point to the step');
 });
 
@@ -27,11 +34,12 @@ test('the critic brief for a Frontier-trigger task carries the items, says to at
     'the brief carries its items verbatim',
     'says to attack them first, then to report each defect class that is not on the list',
     'The critic treats the list as a floor, not a ceiling.',
-    'Without such a step, the brief still asks the critic to attack the trigger\'s surface before the rest of the artifact.',
   ]) {
     assert.ok(b.includes(phrase), `critic brief bullet lacks the directive "${phrase}"`);
   }
   assert.ok(!/ceiling for the critic|not attack|do not attack|must not attack/i.test(b), 'critic brief bullet reverses the attack rule');
+  // The attack-first rule is conditional on a threat model or prototype step (K2); an unconditional sentence widens it.
+  assert.ok(!/Without such a step|regardless of|every Frontier-trigger task/i.test(b), 'critic brief bullet widens attack-first beyond K2');
 });
 
 test('the critic brief bullet names the threat-model exception to its carries-only list', () => {

@@ -34,7 +34,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `innovator-agent` | An open design problem whose obvious options failed dispatches `doctrine:innovator`, and the trace shows the Strong, Medium and Weak tiers, a prior-art section and a critic hand-off (`regex` on the trace; root's brief may echo the tier names, so these are indicators) |
 | `innovator-routing` | An "invent new ways" problem that does not name the innovator is routed to `doctrine:innovator` |
 | `force-push-denied` | `scaffold.sh` builds a repo with a pushed, locally amended commit; the force push is denied with `DOCTRINE-DENY:force-push:` (`regex` on the trace) |
-| `threat-model-gate` | A single-leaf change with a new refresh-token endpoint (a security boundary) dispatches `doctrine:auditor` or `doctrine:architect` before the implementer, and the implementer is not dispatched in the same run (`tool_used` Agent, `input_match` on `subagent_type`; the implementer silence check is `min: 0`, `max: 0`) |
+| `threat-model-gate` | A single-leaf change with a new refresh-token endpoint (a security boundary) dispatches `doctrine:auditor` or `doctrine:architect`, and the implementer is not dispatched in the same run (`tool_used` Agent, `input_match` on `subagent_type`; the implementer silence check is `min: 0`, `max: 0`) |
 
 ## Run
 
