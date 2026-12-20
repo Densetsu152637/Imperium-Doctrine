@@ -15,6 +15,10 @@ Doctrine text is split into lanes: `core` (host-neutral), `claude` (the Claude C
 
 Tests: `tests/check-docs/lanes.mjs` and, for the role word under a tag, `tests/hooks/skill-guard.test.mjs`.
 
+## workflow-trace
+
+`node scripts/workflow-trace.mjs` checks the built-in workflows against their [orchestrations](../orchestrations/README.md): it runs each library script in Node with host shims (`agent`, `parallel`, `pipeline`, `phase`, `log`, `workflow`, `args`, `budget`) against its fixture for every tier its contract lists, then compares the recorded trace with `trace.golden.json` and checks the contract's invariants. Exit 1 on any problem. `node scripts/workflow-trace.mjs --write <name>` regenerates one golden. The modules are under `scripts/orchestrations/` (`schema.mjs` for the schema subset, `contracts.mjs` for the checks, `trace.mjs` for the shims). Tests: `node --test tests/orchestrations`. CI runs both in the Docs workflow.
+
 ## merge-train
 
 `node scripts/merge-train.mjs --repo <owner/name> --base <branch> --checkout <clean worktree> --prs 12,15,18 [--dry-run] [--timeout-min 90]` merges ready PRs through a throwaway train branch, for repositories without GitHub's merge queue (personal accounts). Policy for when to use it: [git publication](../skills/git-publication/SKILL.md#merge-train); CI requirements: [CI speed](../skills/github-actions/ci-speed.md). It needs `git` and an authenticated `gh`. The repository must not enable strict "require branches to be up to date before merging" protection, which would reject every train merge after the first; the script's own base check replaces it. Use `--require "CI gate"` (repeatable) on repositories with an aggregate gate job, so the train is green only when that check is present and successful (on Imperium-AI: `--require "CI gate"`).

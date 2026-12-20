@@ -25,6 +25,10 @@ jobs:
         run: node scripts/check-docs.mjs
       - name: Test docs checker
         run: node --test tests/check-docs
+      - name: Test orchestration contracts and traces
+        run: node --test tests/orchestrations
+      - name: Check workflow golden traces
+        run: node scripts/workflow-trace.mjs
       - name: Test usage report
         run: node --test tests/usage-report
       - name: Test hooks
