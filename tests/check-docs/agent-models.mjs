@@ -3,13 +3,15 @@
 // The repo test reads the real agents/*.md files; the fixture tests pin each rule the script enforces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readTierMap, syncAgentModels } from '../../scripts/agent-models.mjs';
+import { parseArgs, readTierMap, syncAgentModels } from '../../scripts/agent-models.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const script = join(root, 'scripts/agent-models.mjs');
 const MAP_LINE = 'Claude tier map: Economy `haiku`, Specialist `sonnet`, Frontier `opus`;\n';
 
 const agent = (name, tier, model) => [
@@ -52,8 +54,37 @@ test('the shipped agents never default to frontier or opus', () => {
 test('the economy agents are the haiku ones; the specialist agents are the sonnet ones', () => {
   const economy = ['explorer', 'validator', 'documenter', 'inspector', 'navigator', 'tester', 'model-scout'];
   const specialist = ['implementer', 'critic', 'debugger', 'researcher', 'analyst', 'architect', 'auditor', 'innovator'];
-  for (const f of economy) assert.match(readFileSync(join(root, 'agents', `${f}.md`), 'utf8'), /^tier: economy\nmodel: haiku$/m, f);
-  for (const f of specialist) assert.match(readFileSync(join(root, 'agents', `${f}.md`), 'utf8'), /^tier: specialist\nmodel: sonnet$/m, f);
+  // Each line is checked on its own, so the order of tier and model in the frontmatter does not matter.
+  for (const f of economy) {
+    const text = readFileSync(join(root, 'agents', `${f}.md`), 'utf8');
+    assert.match(text, /^tier: economy$/m, f);
+    assert.match(text, /^model: haiku$/m, f);
+  }
+  for (const f of specialist) {
+    const text = readFileSync(join(root, 'agents', `${f}.md`), 'utf8');
+    assert.match(text, /^tier: specialist$/m, f);
+    assert.match(text, /^model: sonnet$/m, f);
+  }
+});
+
+test('parseArgs: --check and --write together, an unknown flag, or --root without a value are usage errors', () => {
+  assert.match(parseArgs(['--check', '--write']).error, /cannot be combined/);
+  assert.match(parseArgs(['--nope']).error, /unknown argument "--nope"/);
+  assert.match(parseArgs(['--root']).error, /needs a directory/);
+  assert.match(parseArgs(['--root', '--write']).error, /needs a directory/);
+  assert.deepEqual(parseArgs([]), { write: false, root: resolve(root) });
+  assert.deepEqual(parseArgs(['--write', '--root', '/x']).write, true);
+});
+
+test('the CLI exits 2 with usage for --check --write, and for a root it cannot read', () => {
+  const cli = (args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  const both = cli(['--check', '--write']);
+  assert.equal(both.status, 2);
+  assert.match(both.stderr, /cannot be combined[\s\S]*usage: node scripts\/agent-models\.mjs/);
+  const missing = cli(['--root', join(tmpdir(), 'agent-models-does-not-exist')]);
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /cannot read [\s\S]*usage: node/);
+  assert.equal(cli(['--check']).status, 0, 'the shipped tree is in step');
 });
 
 test('a model that disagrees with its tier is reported, and --write fixes it', () => {

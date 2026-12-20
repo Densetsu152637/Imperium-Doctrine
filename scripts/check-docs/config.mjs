@@ -46,7 +46,7 @@ export const CONFIG = {
   // Plugin agents (agents/*.md).
   agentsDir: 'agents',
   agentKeys: ['name', 'description', 'tier', 'model', 'skills'],
-  // Every agent's canonical default `tier:` is a safety floor: economy or specialist, never frontier, never missing.
+  // Every agent's canonical `tier:` is a minimum-tier default: economy or specialist, never frontier, never missing.
   // The Claude `model:` line is derived from it (scripts/agent-models.mjs).
   agentTiers: ['economy', 'specialist'],
   agentDescriptionMax: 200,

@@ -70,15 +70,42 @@ export function syncAgentModels(root, { write = false } = {}) {
   return { problems, changed };
 }
 
+const USAGE = 'usage: node scripts/agent-models.mjs [--check | --write] [--root <dir>]';
+
+/** Parses the CLI flags; returns { write, root } or { error } for usage errors (exit 2). */
+export function parseArgs(args, defaultRoot = DEFAULT_ROOT) {
+  let check = false;
+  let write = false;
+  let root = defaultRoot;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--check') check = true;
+    else if (a === '--write') write = true;
+    else if (a === '--root') {
+      if (!args[i + 1] || args[i + 1].startsWith('--')) return { error: '--root needs a directory' };
+      root = resolve(args[++i]);
+    } else return { error: `unknown argument "${a}"` };
+  }
+  if (check && write) return { error: '--check and --write cannot be combined' };
+  return { write, root };
+}
+
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const args = process.argv.slice(2);
-  const write = args.includes('--write');
-  const rootArg = args.indexOf('--root');
-  const root = rootArg >= 0 ? resolve(args[rootArg + 1]) : DEFAULT_ROOT;
-  const { problems, changed } = syncAgentModels(root, { write });
-  for (const c of changed) console.log(`updated ${c}`);
-  for (const p of problems) console.error(p);
-  if (problems.length) process.exit(1);
-  console.log(write ? `agent models in step (${changed.length} updated)` : 'agent models in step with tiers');
+  const parsed = parseArgs(process.argv.slice(2));
+  if (parsed.error) {
+    console.error(`${parsed.error}\n${USAGE}`);
+    process.exit(2);
+  }
+  let result;
+  try {
+    result = syncAgentModels(parsed.root, { write: parsed.write });
+  } catch (e) {
+    console.error(`agent-models: cannot read ${parsed.root}: ${e.message}\n${USAGE}`);
+    process.exit(2);
+  }
+  for (const c of result.changed) console.log(`updated ${c}`);
+  for (const p of result.problems) console.error(p);
+  if (result.problems.length) process.exit(1);
+  console.log(parsed.write ? `agent models in step (${result.changed.length} updated)` : 'agent models in step with tiers');
 }
