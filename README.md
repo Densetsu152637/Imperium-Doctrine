@@ -68,6 +68,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ### 0.13.1 (unreleased)
 
+- DCT-GUIDE2WF/7, new built-in workflow [debug-failure](workflows/debug-failure.js): locate, one debugger per hypothesis family with a ledger (default one, up to three), a refuting critic, an optional regression proof on the old and the repaired revision and an optional incident record draft; proposes the smallest repair, edits nothing, returns `pushed: false`. [Debugging](skills/debugging/SKILL.md) points to it script-first with the prose steps as fallback.
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
 
 ### 0.13.0 (unreleased)
