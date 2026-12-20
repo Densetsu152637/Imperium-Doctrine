@@ -259,7 +259,7 @@ describe('documented admission fetch', () => {
   // The skill and the scripts README document the hand-run form of admission's fetch. A plain `git fetch <remote> <base>`
   // updates FETCH_HEAD alone in a single-branch clone, so the documented command must be the forced refspec base.mjs uses.
   const FETCH = 'git -C "<repository>" fetch --quiet <remote> "+refs/heads/<base>:refs/remotes/<remote>/<base>"';
-  for (const doc of ['skills/worktrees/SKILL.md', 'scripts/README.md']) {
+  for (const doc of ['skills/worktrees/SKILL.md', 'scripts/fresh-base/README.md']) {
     test(`${doc} documents the forced-refspec fetch`, () => {
       const text = fs.readFileSync(new URL(`../../${doc}`, import.meta.url), 'utf8');
       assert.ok(text.includes(FETCH), `${doc} must document: ${FETCH}`);
