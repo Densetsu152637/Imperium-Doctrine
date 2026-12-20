@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.12.1 (unreleased)
+
+- REVIEW-2 fixes. Git guard: in PowerShell, `{ }` separate commands (script blocks of `try`, `ForEach-Object`, `%`, `Start-Job`, `. { }`, `function`) and an assignment (`$x = git ...`) is analysed as its command; `<# #>` comments are skipped; `Invoke-Expression -Command` is unwrapped. A shell that reads its script on stdin (`bash <<'EOF'`, `sh -s`, `sh <<<`, `pwsh` with no script) has the heredoc or here-string body analysed as its script, and a pipe into such a shell is denied as `analysis-limit`. Bash expands `$( )` in an unquoted heredoc and inside `${...}`, and `$'...'` escapes are decoded; both are now analysed. `git subtree push` and `git send-pack` count as leaf pushes (`send-pack --force` or `+ref` as force). The bypass probes are regression cases in `tests/hooks/fixtures/git-rules-regression.json` (`probes`). PreCompact gives a subagent the generic focus text only and uses `context/latest.md` only when it names the session. Output-trim pruning skips a bad entry instead of stopping. CI runs the merge-train tests. The hooks README lists `pursue` as root-only.
+
 ### 0.12.0 (unreleased)
 
 - DCT-PR-NODES/1, a plan node is one pull request. [Implementation planning](skills/implementation-planning/SKILL.md) defines a node as one PR-sized, independently mergeable unit (one branch, implementer, gate and PR; roughly a few hundred to 1,500 changed lines), with sub-steps as a body checklist, optional edge-free feature or epic groups for rollups, status mapped to PR state and a PR column. Dispatch and the feature PR lifecycle run one implementer and one PR per node; the plan gate also checks that nodes are PR-sized and groups carry no edges. Adds a migration note for existing plans. No index text changed.

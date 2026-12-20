@@ -6,6 +6,7 @@
 //  2. A seeded sample of 1,000 compound lines (fixtures/git-rules-regression.json, from
 //     fixtures/gen-git-rules-regression.mjs) whose recorded top decision (level and rule) must not change. Compound
 //     lines can mask a single weakened rule, so layer 2 guards the interactions and layer 1 the individual rules.
+//  3. The same file's `probes` section: hand-written REVIEW-2 bypass probes, each with its expected decision.
 // Not analysed (documented follow-up): Start-Process, parallel, ssh and docker exec (the command runs elsewhere or
 // through a launcher the guard does not model).
 // Guarantee: a change to a decision in these layers fails here. It does not cover messages (git-guard.test.mjs does)
@@ -277,6 +278,17 @@ describe('git rules: isolated cases', () => {
   for (const [cmd, expected, flags = {}, shell = 'bash'] of ISOLATED) {
     const ctxName = Object.keys(flags).join('+');
     const label = `${JSON.stringify(cmd.length > 60 ? `${cmd.slice(0, 57)}...` : cmd)}${ctxName ? ` [${ctxName}]` : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
+    test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
+  }
+});
+
+describe('git rules: REVIEW-2 bypass probes (probes section of fixtures/git-rules-regression.json)', () => {
+  // PowerShell assignments, script blocks and block comments, shells fed a script on stdin (heredoc, here-string,
+  // pipe), Invoke-Expression -Command, subtree push / send-pack for leaves, ${...$( )}, function bodies and ANSI-C
+  // escapes, each with an allowed counterpart.
+  const { cases } = JSON.parse(readFileSync(new URL('./fixtures/git-rules-regression.json', import.meta.url), 'utf8')).probes;
+  for (const [cmd, expected, flags, shell] of cases) {
+    const label = `${JSON.stringify(cmd)}${flags.leaf ? ' [leaf]' : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
     test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
   }
 });

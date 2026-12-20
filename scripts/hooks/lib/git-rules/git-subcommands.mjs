@@ -40,6 +40,23 @@ function push({ rest, ctx, isTag }) {
   return out;
 }
 
+const leafPushDeny = (what) => D('leaf-push', `Workflow subagents never push (${what} pushes to a remote). Commit in your worktree and report the SHA to root, which publishes.`);
+
+/** git send-pack: a low-level push; for a leaf it is a push, and --force / +refspec is a force push. */
+function sendPack({ rest, ctx }) {
+  const out = [];
+  if (rest.some((a) => a === '--force' || a === '-f' || /^\+./.test(a))) out.push(D('force-push', 'Force pushes (send-pack --force, +refspec) are blocked. Use a normal push, or ask the user.'));
+  if (ctx.isLeaf) out.push(leafPushDeny('git send-pack'));
+  return out;
+}
+
+/** git subtree push: a push of a subtree split; for a leaf it is a push. The subtree command is the first non-option word. */
+function subtree({ rest, ctx }) {
+  let k = 0;
+  while (k < rest.length && rest[k].startsWith('-')) k += ['-P', '--prefix', '-m', '--message'].includes(rest[k]) ? 2 : 1;
+  return ctx.isLeaf && rest[k] === 'push' ? [leafPushDeny('git subtree push')] : [];
+}
+
 /** git commit: --no-verify / -n, and --amend of a commit already on a remote branch. */
 function commit({ rest, pushed }) {
   const out = [];
@@ -106,6 +123,8 @@ const SUBCOMMANDS = new Map([
   ['reset', reset],
   ['filter-branch', filterHistory],
   ['filter-repo', filterHistory],
+  ['send-pack', sendPack],
+  ['subtree', subtree],
 ]);
 
 /**

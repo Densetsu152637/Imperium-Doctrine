@@ -2,7 +2,7 @@
 // list. The rules live in git-rules/: specs (option tables), git-state (repository queries), git-subcommands,
 // tools (publish and infrastructure commands) and wrappers (shells and command wrappers).
 import { limitDeny } from './git-rules/findings.mjs';
-import { parseShell } from './shell-parse.mjs';
+import { parseCommands } from './shell-parse.mjs';
 import { createWordAnalyzer, baseName } from './git-rules/wrappers.mjs';
 
 export { headIsAncestorOf, headIsPushed, refIsTag } from './git-rules/git-state.mjs';
@@ -13,11 +13,9 @@ const MAX_COMMAND_CHARS = 1000000;
 // Resolved once: the analyser holds the handler table and recurses into nested command strings through analyzeString.
 const analyzeWords = createWordAnalyzer((src, ctx, shell, depth) => analyzeString(src, ctx, shell, depth));
 
-function analyzeString(src, ctx, shell, depth) {
-  const out = [];
-  for (const words of parseShell(src, { shell })) out.push(...analyzeWords(words, ctx, shell, depth));
-  return out;
-}
+/** Findings for every simple command of `src`; each command's stdin (heredoc, here-string, pipe) goes with it. */
+const analyzeString = (src, ctx, shell, depth) =>
+  parseCommands(src, { shell }).flatMap(({ words, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped }));
 
 /**
  * Evaluate a shell command line.

@@ -94,6 +94,23 @@ describe('output-trim', () => {
     } finally { rmTmp(d); }
   });
 
+  test('a stray file in tool-output does not stop pruning of later session folders', () => {
+    const d = makeTmp();
+    try {
+      const root = path.join(d, 'tool-output');
+      fs.mkdirSync(root, { recursive: true });
+      fs.writeFileSync(path.join(root, '0-stray-file'), 'x');
+      const old = path.join(root, 'z-old-session', 'old.txt');
+      fs.mkdirSync(path.dirname(old), { recursive: true });
+      fs.writeFileSync(old, 'x');
+      const t = new Date(Date.now() - 8 * 24 * 3600 * 1000);
+      fs.utimesSync(old, t, t);
+      trim({ ...SHAPE, stdout: big(20000) }, { CLAUDE_PLUGIN_DATA: d });
+      assert.equal(fs.existsSync(old), false);
+      assert.equal(fs.existsSync(path.join(root, '0-stray-file')), true);
+    } finally { rmTmp(d); }
+  });
+
   test('fails open when the data directory cannot be written', () => {
     const d = makeTmp();
     try {
@@ -162,11 +179,35 @@ describe('flush fallbacks and small thresholds', () => {
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
       const a = path.join(d, 'context', 'latest.md');
-      fs.writeFileSync(a, 'LATEST-LEDGER');
+      fs.writeFileSync(a, 'Session: nope\nLATEST-LEDGER');
       assert.match(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /LATEST-LEDGER/);
       const stale = new Date(Date.now() - 2 * 3600000);
       fs.utimesSync(a, stale, stale);
       assert.doesNotMatch(pc({ session_id: 'nope' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /LATEST-LEDGER/);
+    } finally { rmTmp(d); }
+  });
+
+  test('latest.md that does not name this session is not used (another session wrote it)', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'context', 'latest.md'), 'Session: sess-a\nA-LEDGER');
+      assert.doesNotMatch(pc({ session_id: 'sess-b' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /A-LEDGER/);
+      assert.doesNotMatch(pc({}, { CLAUDE_PLUGIN_DATA: d }).stdout, /A-LEDGER/);
+    } finally { rmTmp(d); }
+  });
+
+  test('a subagent (agent_id set) gets the generic text, never root\'s ledger', () => {
+    const d = makeTmp();
+    try {
+      fs.mkdirSync(path.join(d, 'context'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'context', 'root.md'), 'ROOT-LEDGER');
+      fs.writeFileSync(path.join(d, 'context', 'latest.md'), 'root ROOT-LATEST');
+      const r = pc({ session_id: 'root', agent_id: 'agent-1' }, { CLAUDE_PLUGIN_DATA: d });
+      assert.equal(r.status, 0);
+      assert.match(r.stdout, /live tasks/);
+      assert.doesNotMatch(r.stdout, /ROOT-LEDGER|ROOT-LATEST|Ledger written/);
+      assert.match(pc({ session_id: 'root' }, { CLAUDE_PLUGIN_DATA: d }).stdout, /ROOT-LEDGER/);
     } finally { rmTmp(d); }
   });
 
@@ -219,8 +260,8 @@ describe('ledger label and source trace', () => {
     try {
       fs.mkdirSync(path.join(d, 'context'), { recursive: true });
       assert.doesNotMatch(pc('s1', d).stdout, /Ledger written/);
-      fs.writeFileSync(path.join(d, 'context', 'latest.md'), 'LAT');
-      assert.match(pc('s1', d).stdout, /Ledger written \S+Z:\nLAT/);
+      fs.writeFileSync(path.join(d, 'context', 'latest.md'), 'LAT s1');
+      assert.match(pc('s1', d).stdout, /Ledger written \S+Z:\nLAT s1/);
       fs.writeFileSync(path.join(d, 'context', 's1.md'), 'OWN');
       assert.match(pc('s1', d).stdout, /Ledger written \S+Z:\nOWN/);
       assert.deepEqual(trc(d).map((e) => e.ledger), ['none', 'latest', 'own']);

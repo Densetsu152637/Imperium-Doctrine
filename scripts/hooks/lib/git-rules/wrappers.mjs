@@ -13,7 +13,7 @@ const MAX_UNWRAP_STEPS = 16;
 const depthLimit = () => [limitDeny(`the command nests shells or wrappers more than ${MAX_DEPTH} levels deep (nesting limit)`)];
 const stepLimit = () => [limitDeny(`the command chains more than ${MAX_UNWRAP_STEPS} wrappers before the command (unwrap-step limit)`)];
 
-const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
+const SKIP_WORDS = ['{', '}', '!', '.', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -33,33 +33,61 @@ function decodePsEncoded(b64) {
 }
 
 /**
- * The script of a `powershell`/`pwsh` command line (-Command text, -EncodedCommand payload or the first non-option
- * words), or null.
+ * What a `powershell`/`pwsh` command line runs: `{ script }` (-Command text, -EncodedCommand payload or the first
+ * non-option words), `{ file: true }` (-File) or `{ stdin: true }` (`-Command -`, or no script: PowerShell then reads
+ * its commands from a redirected stdin).
  */
 function powershellScript(w) {
   for (let k = 1; k < w.length; k++) {
     const a = w[k].toLowerCase();
-    if (!a.startsWith('-') && !a.startsWith('/')) return w.slice(k).join(' ');
+    if (!a.startsWith('-') && !a.startsWith('/')) return { script: w.slice(k).join(' ') };
     const name = a.replace(/^[-/]/, '');
-    if ('command'.startsWith(name)) return w.slice(k + 1).join(' ');
-    if ('encodedcommand'.startsWith(name) || name === 'ec') return decodePsEncoded(w[k + 1]);
+    if (name && 'command'.startsWith(name)) {
+      const script = w.slice(k + 1).join(' ');
+      return script.trim() === '-' || !script.trim() ? { stdin: true } : { script };
+    }
+    if ('encodedcommand'.startsWith(name) || name === 'ec') return { script: decodePsEncoded(w[k + 1]) };
     if (name && PS_VALUE_OPTIONS.some((o) => o.startsWith(name))) k++;
-    if (name === 'file' || name === 'f') break;
+    if (name === 'file' || name === 'f') return { file: true };
   }
-  return null;
+  return { stdin: true };
+}
+
+const PS_ASSIGN = /^([^=]*?)(?:[-+*/%]|\?\?)?=(.*)$/s;
+/** A word of the target of a PowerShell assignment: `$x`, `[int]$x`, `$a,`, `,`, `$h.Key`. */
+const PS_TARGET = /^(\[[^\]]*\])*\$|^,/;
+
+/**
+ * The command words of a PowerShell assignment statement (`$x = git push`, `$r=git push`, `[int]$n += cmd`,
+ * `$a, $b = cmd`): the words after the assignment operator, or `w` itself when it is not an assignment.
+ */
+function stripPsAssignment(w) {
+  if (!PS_TARGET.test(w[0] ?? '')) return w;
+  for (let k = 0; k < w.length; k++) {
+    const m = PS_ASSIGN.exec(w[k]);
+    if (m && (m[1] === '' || PS_TARGET.test(m[1]))) return [m[2], ...w.slice(k + 1)].filter((x) => x !== '');
+    if (k > 0 && !PS_TARGET.test(w[k]) && !w[k].endsWith(',')) return w;
+  }
+  return w;
 }
 
 const unwrap = (words) => ({ words });
 const found = (findings) => ({ findings });
+/** What a command reads: heredoc and here-string bodies (`stdin`) and whether a pipe feeds it (`piped`). */
+const NO_IO = { stdin: [], piped: false };
+const pipedShell = () => [limitDeny('a script piped into a shell on stdin is not analysed (pipe into a shell)')];
 
 /**
- * Handlers keyed by command name, built once: (w, head, ctx, shell, depth) => { words } | { findings }.
+ * Handlers keyed by command name, built once: (w, head, ctx, shell, depth, io) => { words } | { findings }.
  * `analyzeString(src, ctx, shell, depth)` analyses a nested command string and `analyzeWords(words, ctx, shell, depth)`
  * a nested command given as words.
  */
 function createHandlers(analyzeString, analyzeWords) {
   const nested = (src, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1) : depthLimit());
   const nestedWords = (words, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1) : depthLimit());
+  // A shell that reads its script on stdin: a pipe is denied (its text is not known), heredoc and here-string bodies
+  // are analysed as the script, in the shell's own dialect.
+  const stdinScript = (io, ctx, dialect, depth) => (io.piped ? pipedShell() : io.stdin.flatMap((h) => nested(h.text, ctx, dialect, depth)));
   /** Unwrap a wrapper whose options come first and whose value-taking options are listed in VALUE_OPTIONS[key]. */
   const optioned = (key, extra = 0) => (w) => unwrap(w.slice(skipOptions(w, 1, VALUE_OPTIONS[key], CASE_FOLDED.has(key)) + extra));
 
@@ -78,16 +106,20 @@ function createHandlers(analyzeString, analyzeWords) {
     }
     return unwrap(w.slice(i));
   };
-  const posixShell = (w, head, ctx, shell, depth) => {
+  // sh -c 'line' runs the line; sh FILE runs a script file (not analysed); sh, sh -s and sh - read the script on stdin.
+  const posixShell = (w, head, ctx, shell, depth, io) => {
+    let fromStdin = true;
     for (let k = 1; k < w.length; k++) {
       const a = w[k];
       if (SHELL_VALUE_OPTIONS.has(a)) { k++; continue; }
       if (a.startsWith('-') && !a.startsWith('--') && a.includes('c')) {
         return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
       }
-      if (!a.startsWith('-') && !a.startsWith('+')) break;
+      if (/^-[^-]*s/.test(a)) break;
+      if (a === '--' || a === '-') { fromStdin = k + 1 >= w.length; break; }
+      if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = false; break; }
     }
-    return found([]);
+    return found(fromStdin ? stdinScript(io, ctx, 'bash', depth) : []);
   };
   // su/script/flock: a command line given as the value of -c (also clustered, `--command=...`, `--command ...`).
   const commandOption = (key) => (w, head, ctx, shell, depth) => {
@@ -164,11 +196,18 @@ function createHandlers(analyzeString, analyzeWords) {
     }
     return found(out);
   };
-  const powershell = (w, head, ctx, shell, depth) => {
-    const script = powershellScript(w);
-    return found(script ? nested(script, ctx, 'powershell', depth) : []);
+  const powershell = (w, head, ctx, shell, depth, io) => {
+    const run = powershellScript(w);
+    if (run.script !== undefined) return found(nested(run.script, ctx, 'powershell', depth));
+    return found(run.stdin ? stdinScript(io, ctx, 'powershell', depth) : []);
   };
-  const evalLike = (w, head, ctx, shell, depth) => found(nested(w.slice(1).join(' '), ctx, shell, depth));
+  // eval / Invoke-Expression [-Command] 'line' (the parameter name may be any prefix of -Command).
+  const evalLike = (w, head, ctx, shell, depth) => {
+    const named = head !== 'eval' && w[1] !== undefined && /^-c/i.test(w[1]) && '-command'.startsWith(w[1].toLowerCase().replace(/:$/, ''));
+    return found(nested(w.slice(named ? 2 : 1).join(' '), ctx, shell, depth));
+  };
+  // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
+  const fn = (w) => unwrap(w.slice(2));
   const git = (w, head, ctx) => found(analyzeGit(w.slice(1), ctx));
 
   const handlers = new Map();
@@ -189,6 +228,7 @@ function createHandlers(analyzeString, analyzeWords) {
   handlers.set('runas', runas);
   handlers.set('find', find);
   handlers.set('cmd', cmd);
+  handlers.set('function', fn);
   handlers.set('git', git);
   return handlers;
 }
@@ -204,14 +244,15 @@ const tool = (w, head) => found(analyzeTool(head, w.slice(1)));
 /**
  * The command-word analyser, with its handler table built once.
  * @param {(src: string, ctx: object, shell: string, depth: number) => object[]} analyzeString nested-string analyser
- * @returns {(words: string[], ctx: object, shell: string, depth: number) => object[]} findings for one command's words
+ * @returns {(words: string[], ctx: object, shell: string, depth: number, io?: { stdin: { text: string }[], piped: boolean }) => object[]}
+ *   findings for one command's words; `io` is what the command reads on stdin
  */
 export function createWordAnalyzer(analyzeString) {
   let analyzeWords = null;
   const handlers = createHandlers(analyzeString, (...a) => analyzeWords(...a));
   const handlerFor = (head) => handlers.get(head) ?? (PYTHON_RE.test(head) ? python : tool);
-  analyzeWords = (words, ctx, shell, depth) => {
-    let w = [...words];
+  analyzeWords = (words, ctx, shell, depth, io = NO_IO) => {
+    let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
       while (w.length && ENV_ASSIGN.test(w[0])) w.shift();
       if (!w.length) break;
@@ -222,7 +263,7 @@ export function createWordAnalyzer(analyzeString) {
         if (last > 1 && w[last].length > 1 && w[last].endsWith('}')) w[last] = w[last].slice(0, -1);
       }
       const head = baseName(w[0]);
-      const step = handlerFor(head)(w, head, ctx, shell, depth);
+      const step = handlerFor(head)(w, head, ctx, shell, depth, io);
       if (!step.words) return step.findings;
       w = step.words;
     }

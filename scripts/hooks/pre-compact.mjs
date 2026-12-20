@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // PreCompact (manual and auto): print compaction instructions on stdout (the host adds them to the summary prompt).
-// Uses the session's context ledger (${CLAUDE_PLUGIN_DATA}/context/<session_id>.md) when present, else generic text.
+// Uses the session's context ledger (${CLAUDE_PLUGIN_DATA}/context/<session_id>.md) when present, else context/latest.md
+// when it names this session, else generic text. A subagent (agent_id set) shares root's session id, so it gets the
+// generic text only, never root's ledger.
 // Never blocks: any error ends in exit 0 with no output.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,11 +21,16 @@ export function ledgerPath(sessionId, env = process.env) {
   return path.join(dataDir(env), 'context', `${safeSegment(sessionId)}.md`);
 }
 
-/** context/latest.md (written when the session id was unknown) if modified within the last hour. Never another session's file. */
-export function latestLedger(env = process.env, now = Date.now()) {
+/**
+ * context/latest.md (written when the session id was unresolved) if modified within the last hour and its text names
+ * `sessionId`, so a concurrent session's fallback ledger is never used. Returns the path or null.
+ */
+export function latestLedger(sessionId, env = process.env, now = Date.now()) {
   const p = path.join(dataDir(env), 'context', 'latest.md');
+  if (!str(sessionId)) return null;
   try {
-    return now - fs.statSync(p).mtimeMs <= FALLBACK_MS ? p : null;
+    if (now - fs.statSync(p).mtimeMs > FALLBACK_MS) return null;
+    return fs.readFileSync(p, 'utf8').includes(sessionId) ? p : null;
   } catch {
     return null;
   }
@@ -34,9 +41,13 @@ export function build(input, env = process.env) {
   let ledger = '';
   let source = 'none';
   try {
+    if (str(input?.agent_id)) {
+      trace('pre-compact', input, { ledger: 'subagent' }, env);
+      return RULES;
+    }
     const own = str(input?.session_id) ? ledgerPath(input.session_id, env) : null;
     const hasOwn = own && fs.existsSync(own);
-    const file = hasOwn ? own : latestLedger(env);
+    const file = hasOwn ? own : latestLedger(input?.session_id, env);
     if (file) {
       ledger = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trim();
       if (ledger) {

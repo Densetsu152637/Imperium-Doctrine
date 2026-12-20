@@ -1,8 +1,11 @@
 // Quote-aware command splitter for Bash and PowerShell command lines (best-effort, not a full shell parser).
-// parseShell(src, { shell }) returns simple commands as arrays of unquoted words. Separators are
-// `&& || ; | & newline ( )`, `$(...)` and backtick substitutions (also inside double quotes).
-// Heredoc bodies and comments are skipped. Backslash is an escape only before shell-special characters
-// (so Windows paths survive); in PowerShell, backtick is the escape character instead.
+// parseShell(src, { shell }) returns simple commands as arrays of unquoted words; parseCommands(src, { shell }) also
+// returns what each command reads on stdin (heredoc and here-string bodies) and whether a pipe feeds it, so a shell
+// that reads its script from stdin can be analysed. Separators are `&& || ; | & newline ( )`, `$(...)` and backtick
+// substitutions (also inside double quotes and `${...}`, and in the body of a heredoc with an unquoted delimiter); in
+// PowerShell `{` and `}` also separate, so the commands of a script block are analysed. Comments (`#`, PowerShell
+// `<# #>`) are skipped. Backslash is an escape only before shell-special characters (so Windows paths survive); in
+// PowerShell, backtick is the escape character instead.
 //
 // Structure: a scanner state `st` ({ text, n, ps, i, cmds, heredocs }) is threaded through small readers, one per
 // quoting form, and `scanList` walks a command list. `scanList` hands each character to CHAR_HANDLERS, a table built
@@ -10,18 +13,72 @@
 
 const BASH_ESCAPABLE = new Set([' ', '\t', '"', "'", '\\', '$', '`', ';', '&', '|', '(', ')', '<', '>', '#', '!', '*', '?', '[', ']', '{', '}', '~', '\n']);
 
-/** Skip the bodies of the heredocs opened on the previous line, up to each delimiter line. */
+/**
+ * Read the bodies of the heredocs opened on the previous line, up to each delimiter line, into their stdin holders.
+ * A body whose delimiter is unquoted is expanded by bash, so its substitutions are scanned as commands.
+ */
 function readHeredocBodies(st) {
   const { text, n } = st;
   for (const h of st.heredocs.splice(0)) {
+    const lines = [];
     while (st.i < n) {
       let j = text.indexOf('\n', st.i);
       if (j < 0) j = n;
       const line = text.slice(st.i, j).replace(/\r$/, '');
       st.i = Math.min(j + 1, n);
       if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) break;
+      lines.push(h.strip ? line.replace(/^\t+/, '') : line);
+    }
+    h.holder.text = lines.join('\n');
+    if (!h.quoted && !st.ps) scanSubstitutions(st, h.holder.text);
+  }
+}
+
+/** Scan `body` (expanded text: heredoc body) for `$( )`, backtick and `${ }` substitutions; their commands join st.cmds. */
+function scanSubstitutions(st, body) {
+  const sub = { ...st, text: body, n: body.length, i: 0, heredocs: [] };
+  while (sub.i < sub.n) {
+    const c = body[sub.i];
+    if (c === '\\') {
+      sub.i += 2;
+    } else if (c === '$' && body[sub.i + 1] === '(') {
+      sub.i += 2;
+      scanList(sub, ')');
+    } else if (c === '$' && body[sub.i + 1] === '{') {
+      sub.i += 2;
+      readParamExpansion(sub);
+    } else if (c === '`') {
+      sub.i++;
+      scanList(sub, '`');
+    } else {
+      sub.i++;
     }
   }
+}
+
+/**
+ * Bash `${...}` (after `${`): returns the raw text up to the matching `}`. Quotes are honoured and the substitutions
+ * inside (`${x:-$(cmd)}`) are scanned as commands.
+ */
+function readParamExpansion(st) {
+  const { text, n } = st;
+  const start = st.i;
+  let depth = 1;
+  while (st.i < n) {
+    const c = text[st.i];
+    if (c === '}' && --depth === 0) {
+      st.i++;
+      break;
+    }
+    if (c === '\\') st.i += 2;
+    else if (c === "'") { st.i++; readSingle(st); }
+    else if (c === '"') { st.i++; readDouble(st); }
+    else if (c === '`') { st.i++; scanList(st, '`'); }
+    else if (c === '$' && text[st.i + 1] === '(') { st.i += 2; scanList(st, ')'); }
+    else if (c === '$' && text[st.i + 1] === '{') { st.i += 2; depth++; }
+    else st.i++;
+  }
+  return `\${${text.slice(start, st.i)}`;
 }
 
 /** Body of a double-quoted string (opening quote consumed); command substitutions inside are scanned. */
@@ -119,15 +176,37 @@ function readHereString(st, q) {
   return s;
 }
 
-/** Body of a bash $'...' string (opening quote consumed). */
+const ANSI_C_SIMPLE = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+/** Numeric ANSI-C escapes: letter after the backslash to [pattern of its digits, radix]; octal has no letter. */
+const ANSI_C_NUMERIC = { x: [/^[0-9A-Fa-f]{1,2}/, 16], u: [/^[0-9A-Fa-f]{1,4}/, 16], U: [/^[0-9A-Fa-f]{1,8}/, 16] };
+
+/** Decode one escape of a bash $'...' string at st.i (the backslash); returns the decoded text and advances st.i. */
+function readAnsiCEscape(st) {
+  const { text } = st;
+  const e = text[st.i + 1];
+  const numeric = ANSI_C_NUMERIC[e];
+  const digits = numeric ? numeric[0].exec(text.slice(st.i + 2, st.i + 10)) : /^[0-7]{1,3}/.exec(text.slice(st.i + 1, st.i + 4));
+  if (digits) {
+    st.i += (numeric ? 2 : 1) + digits[0].length;
+    const code = Number.parseInt(digits[0], numeric ? numeric[1] : 8);
+    return code <= 0x10ffff ? String.fromCodePoint(code) : '';
+  }
+  if (e === 'c' && st.i + 2 < st.n) {
+    st.i += 3;
+    return String.fromCharCode(text.charCodeAt(st.i - 1) & 0x1f);
+  }
+  st.i += 2;
+  return ANSI_C_SIMPLE[e] ?? e;
+}
+
+/** Body of a bash $'...' string (opening quote consumed), with its backslash escapes decoded. */
 function readAnsiC(st) {
   const { text, n } = st;
   let s = '';
   while (st.i < n) {
     const c = text[st.i];
     if (c === '\\' && st.i + 1 < n) {
-      s += text[st.i + 1];
-      st.i += 2;
+      s += readAnsiCEscape(st);
       continue;
     }
     if (c === "'") {
@@ -140,43 +219,58 @@ function readAnsiC(st) {
   return s;
 }
 
-/** The delimiter word after `<<` or `<<-`, with quotes and backslashes removed. */
+/** The delimiter word after `<<` or `<<-`, with quotes and backslashes removed; `quoted` when any part was quoted. */
 function readHeredocDelimiter(st) {
   const { text, n } = st;
   while (text[st.i] === ' ' || text[st.i] === '\t') st.i++;
   let d = '';
+  let quoted = false;
   while (st.i < n && !/[\s;&|()<>]/.test(text[st.i])) {
     const c = text[st.i];
     if (c === "'" || c === '"') {
       const q = c;
+      quoted = true;
       st.i++;
       while (st.i < n && text[st.i] !== q) d += text[st.i++];
       st.i++;
     } else if (c === '\\') {
+      quoted = true;
       st.i++;
     } else {
       d += c;
       st.i++;
     }
   }
-  return d;
+  return { delim: d, quoted };
 }
 
-/** The current word of a command list: `cur` is null between words; redirect targets are dropped via `dropNext`. */
-const newFrame = () => ({ words: [], cur: null, dropNext: false, paren: 0 });
+/**
+ * The current command of a command list: `cur` is the word being read (null between words); redirect targets are
+ * dropped via `dropNext`, and a here-string target (`stdinNext`) goes to `stdin`. `stdin` holds { text } holders for
+ * what the command reads on stdin (heredoc holders are filled when their body is read); `piped` marks a command fed by
+ * `|`. Both stay pending across empty commands (`a |\n b`, `<<EOF cmd`) until a command has words.
+ */
+const newFrame = () => ({ words: [], cur: null, dropNext: false, stdinNext: false, stdin: [], piped: false, paren: 0 });
 
 function endWord(f) {
   if (f.cur === null) return;
-  if (f.dropNext) f.dropNext = false;
-  else f.words.push(f.cur);
+  if (f.stdinNext) f.stdin.push({ text: f.cur });
+  else if (!f.dropNext) f.words.push(f.cur);
+  f.dropNext = false;
+  f.stdinNext = false;
   f.cur = null;
 }
 
 function endCmd(st, f) {
   endWord(f);
-  if (f.words.length) st.cmds.push(f.words);
+  if (f.words.length) {
+    st.cmds.push({ words: f.words, stdin: f.stdin, piped: f.piped });
+    f.stdin = [];
+    f.piped = false;
+  }
   f.words = [];
   f.dropNext = false;
+  f.stdinNext = false;
 }
 
 const append = (f, s) => { f.cur = (f.cur ?? '') + s; };
@@ -218,10 +312,20 @@ function onAmpersand(st, f) {
   return true;
 }
 
-/** `|`, `||`, `|&`: pipeline or list separators. */
+/** `|`, `||`, `|&`: pipeline or list separators; a pipe feeds the next command. */
 function onPipe(st, f) {
   endCmd(st, f);
-  st.i += st.text[st.i + 1] === '|' || st.text[st.i + 1] === '&' ? 2 : 1;
+  const orList = st.text[st.i + 1] === '|';
+  st.i += orList || st.text[st.i + 1] === '&' ? 2 : 1;
+  f.piped = !orList;
+  return true;
+}
+
+/** PowerShell `{` and `}`: script-block bounds, so the block's commands are analysed on their own. */
+function onBrace(st, f) {
+  if (!st.ps) return false;
+  endCmd(st, f);
+  st.i++;
   return true;
 }
 
@@ -239,22 +343,33 @@ function onCloseParen(st, f) {
   return true;
 }
 
-/** `<` and `>`: here-strings (`<<<`), heredocs (`<<`, `<<-`) and plain redirections; the target word is dropped. */
+/**
+ * `<` and `>`: PowerShell block comments (`<# #>`), here-strings (`<<<`), heredocs (`<<`, `<<-`) and plain
+ * redirections. A here-string or heredoc body becomes the command's stdin; other redirect targets are dropped.
+ */
 function onRedirect(st, f, c) {
   const { text } = st;
-  if (c === '<' && text.startsWith('<<<', st.i)) {
+  if (st.ps && c === '<' && text[st.i + 1] === '#') {
+    endWord(f);
+    const end = text.indexOf('#>', st.i + 2);
+    st.i = end < 0 ? st.n : end + 2;
+  } else if (c === '<' && text.startsWith('<<<', st.i)) {
     dropFdWord(f);
     endWord(f);
     st.i += 3;
-    f.dropNext = true;
+    f.stdinNext = true;
   } else if (c === '<' && text.startsWith('<<', st.i)) {
     dropFdWord(f);
     endWord(f);
     st.i += 2;
     const strip = text[st.i] === '-';
     if (strip) st.i++;
-    const delim = readHeredocDelimiter(st);
-    if (delim) st.heredocs.push({ delim, strip });
+    const { delim, quoted } = readHeredocDelimiter(st);
+    if (delim) {
+      const holder = { text: '' };
+      f.stdin.push(holder);
+      st.heredocs.push({ delim, strip, quoted, holder });
+    }
   } else {
     dropFdWord(f);
     endWord(f);
@@ -315,6 +430,9 @@ function onDollar(st, f, c) {
   } else if (nx === "'" && !st.ps) {
     st.i += 2;
     append(f, readAnsiC(st));
+  } else if (nx === '{' && !st.ps) {
+    st.i += 2;
+    append(f, readParamExpansion(st));
   } else if (nx === '{') {
     const j = text.indexOf('}', st.i);
     const end = j < 0 ? n : j + 1;
@@ -367,6 +485,7 @@ const CHAR_HANDLERS = new Map([
   ['$', onDollar],
   ['\\', onBackslash],
   ['#', onHash],
+  ['{', onBrace], ['}', onBrace],
 ]);
 
 /** Walk one command list until its terminator (a backtick or `)` for a substitution) or the end of the text. */
@@ -388,14 +507,23 @@ function scanList(st, term) {
 }
 
 /**
- * Split a command line into simple commands.
+ * Split a command line into simple commands, with what each reads on stdin.
  * @param {string} src the command line
  * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
- * @returns {string[][]} each command as its unquoted words
+ * @returns {{ words: string[], stdin: { text: string }[], piped: boolean }[]} each command's unquoted words, the
+ *   heredoc and here-string bodies it reads, and whether a pipe feeds it
  */
-export function parseShell(src, opts = {}) {
+export function parseCommands(src, opts = {}) {
   const text = String(src ?? '');
   const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [] };
   scanList(st, null);
   return st.cmds;
 }
+
+/**
+ * Split a command line into simple commands.
+ * @param {string} src the command line
+ * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
+ * @returns {string[][]} each command as its unquoted words
+ */
+export const parseShell = (src, opts = {}) => parseCommands(src, opts).map((c) => c.words);

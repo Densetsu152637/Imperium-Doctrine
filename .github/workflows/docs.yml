@@ -32,5 +32,7 @@ jobs:
         run: node --test tests/hooks
       - name: Test retire step
         run: node --test tests/retire
+      - name: Test merge train
+        run: node --test tests/merge-train
       - name: Test pursue replays
         run: node tests/pursue/index.js

@@ -344,7 +344,7 @@
     },
     {
       "file": "hooks/context-flush.md",
-      "text": "The command body uses ${CLAUDE_PLUGIN_DATA} and ${CLAUDE_SESSION_ID}, which the host substitutes in plugin command and skill content; if the session id stays literal the command writes context/latest.md, and if the data folder does too, it uses ~/.claude/plugins/data/doctrine-imperium-doctrine, the folder the hooks fall back to when CLAUDE_PLUGIN_DATA is unset. pre-compact.mjs reads the session's own file, else context/latest.md if modified in the last hour (never another session's file)."
+      "text": "The command body uses ${CLAUDE_PLUGIN_DATA} and ${CLAUDE_SESSION_ID}, which the host substitutes in plugin command and skill content; if the session id stays literal the command writes context/latest.md, and if the data folder does too, it uses ~/.claude/plugins/data/doctrine-imperium-doctrine, the folder the hooks fall back to when CLAUDE_PLUGIN_DATA is unset. pre-compact.mjs reads the session's own file, else context/latest.md if modified in the last hour and naming this session's id (a fallback written by a concurrent session is skipped); a subagent (the hook input has an agent_id) shares root's session id, so its compaction gets the generic focus text only, never root's ledger."
     },
     {
       "file": "hooks/context-flush.md",
