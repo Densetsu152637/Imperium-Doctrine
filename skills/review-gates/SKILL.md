@@ -44,7 +44,7 @@ The gate critic does not count toward the session subagent cap ([agent pool](${C
 
 ### CI fix rounds
 
-<a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR:
+<a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR. Script-first: run the [fix-round](../../workflows/fix-round.js) workflow (`kind` `ci` or `conflict`), which classifies, fixes and gates the fix diff and returns a reviewed commit; root still pushes it, reruns flakes, writes the flake register and merges. When the script is unavailable, follow these steps:
 
 - Root reads the failing job's log, or the conflict, and records the cause. A failure from outside the revision (runner outage, quota, a flaky test that passes on rerun at the same head, recorded in the [flake register](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#flake-register), where a first occurrence gets a new entry) gets a rerun, not a fix; say so in the PR.
 - Otherwise root routes the fix under [fix routing](#fix-routing), with task ID `<node>/ci-fix-r<N>`. The brief carries the failing check, the decisive log excerpt and the head it failed on.
