@@ -17,7 +17,7 @@ Before edits or Git mutations:
 2. Identify the intended base, current branch, active worktrees, and existing staged, unstaged, and untracked changes; do not assume a clean checkout or that the current branch is the requested base.
 3. Preserve changes owned by the user or other agents: do not reset, clean, stash, overwrite, switch their branch, or rewrite their commits.
 4. If the folder is not a repository, report that and do the file work; do not initialize a repository unless requested.
-5. When the brief or the worktree record names a `base_sha`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/fresh-base.mjs" check --path <worktree> --base-sha <sha>`, which only reads Git state. A warning that `base_sha` is not an ancestor of HEAD goes into the report to root; the work goes on. Never deny the work or rebase over it because of the warning.
+5. When the brief or the worktree record names a `base_sha`, run the fresh-base check given in the Fresh-base check (Claude lane) section at the end of this file, with `--path <worktree> --base-sha <sha>`, which only reads Git state. A warning that `base_sha` is not an ancestor of HEAD goes into the report to root; the work goes on. Never deny the work or rebase over it because of the warning.
 
 ## Branches and commits
 
@@ -48,3 +48,7 @@ Authorization to work in an assigned checkout includes scoped local commits on i
 2. Inspect the staged diff, run `git diff --cached --check`, and make a focused commit under [branches and commits](#branches-and-commits). Before a controlled interruption of incomplete work, make a recoverable checkpoint commit where possible, labelled incomplete with validation limitations; it does not establish acceptance.
 3. Verify the commit SHA and remaining status. Commit intended residual changes; report the SHA, validation evidence, and residuals with ownership and reason through the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return), or directly to the user for root.
 4. If identity, hooks, permissions, conflicting ownership, or another blocker prevents committing, preserve the work and report the blocker and recovery owner. Do not bypass hooks or permissions, change Git configuration to force a commit, or claim finalization succeeded.
+
+## Fresh-base check (Claude lane)
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/fresh-base.mjs" check --path <worktree> --base-sha <sha>` reads Git state only and prints a JSON record with a `warning` when `base_sha` is not an ancestor of HEAD. Report that warning to root; never deny or rebase the work because of it.
