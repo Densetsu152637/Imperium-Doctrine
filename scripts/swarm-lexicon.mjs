@@ -58,6 +58,33 @@ export function resolveTier(lexicon, phrase) {
   return tierByModifier(lexicon, p);
 }
 
+/** The longest phrase, in words, that the lexicon can hold: a scan never tries a longer window than this. */
+const MAX_PHRASE_WORDS = 6;
+
+/**
+ * Every trigger inside a sentence, read left to right: at each word the longest window that resolves to a tier wins,
+ * and the scan resumes after it, so "let it cook" counts once and not again as "cook". Returns `{ phrase, tier }` items.
+ * A sentence with no trigger returns an empty list; an opt-in example must return exactly one (see lexiconFindings).
+ */
+export function triggersIn(lexicon, sentence) {
+  const words = norm(sentence).split(/[^a-z0-9]+/).filter(Boolean);
+  const found = [];
+  let i = 0;
+  while (i < words.length) {
+    let step = 0;
+    for (let n = Math.min(MAX_PHRASE_WORDS, words.length - i); n >= 1 && step === 0; n--) {
+      const phrase = words.slice(i, i + n).join(' ');
+      const tier = resolveTier(lexicon, phrase);
+      if (tier !== null) {
+        found.push({ phrase, tier });
+        step = n;
+      }
+    }
+    i += step || 1;
+  }
+  return found;
+}
+
 /** The lines under `## <title>` up to the next level-two heading, or null when the heading is missing. */
 function sectionOf(text, title) {
   const lines = text.split(/\r?\n/);
@@ -145,9 +172,17 @@ export function lexiconFindings(lexicon, skillText) {
   for (const example of [...lexicon.optIn.clear, ...lexicon.exclusions.ordinary]) {
     if (!optInLower.includes(example.toLowerCase())) out.push(`Opt-in section does not show "${example}"`);
   }
-  const classWords = { ordinary: 'ordinary sense', negated: 'negated', quoted: 'quoted', codeSpan: 'code span', injected: 'tool output' };
-  for (const [cls, word] of Object.entries(classWords)) {
-    if (!optInLower.includes(word)) out.push(`Opt-in section does not state the ${cls} exclusion ("${word}")`);
+  // Each clear example is one sentence with exactly one trigger, so the list is resolvable, not only quotable.
+  for (const example of lexicon.optIn.clear) {
+    const hits = triggersIn(lexicon, example);
+    if (hits.length !== 1) out.push(`clear opt-in example "${example}" must hold exactly one trigger, found ${hits.length}`);
+  }
+  if (!optInLower.includes('ordinary sense')) out.push('Opt-in section does not state the ordinary exclusion ("ordinary sense")');
+  // Each exclusion class is quoted in the skill exactly as the lexicon holds it, so an edited lexicon string is a finding.
+  const ex = lexicon.exclusions;
+  const forms = [['negated', `"${ex.negated}"`], ['quoted', ex.quoted], ['codeSpan', ex.codeSpan], ['injected', ex.injected]];
+  for (const [cls, form] of forms) {
+    if (!optInLower.includes(form.toLowerCase())) out.push(`Opt-in section does not state the ${cls} exclusion "${form}"`);
   }
   const b = lexicon.optIn.borderline;
   if (!optIn.includes(b.example) || !optInLower.includes(b.ask)) {

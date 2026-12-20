@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSwarmLexicon, SWARM_SKILL } from '../../scripts/check-docs/swarm-lexicon.mjs';
-import { lexiconFindings, parseLexicon, resolveTier, tierByModifier } from '../../scripts/swarm-lexicon.mjs';
+import { lexiconFindings, parseLexicon, resolveTier, tierByModifier, triggersIn } from '../../scripts/swarm-lexicon.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lexiconText = readFileSync(join(root, 'orchestrations/triggers.json'), 'utf8');
@@ -138,6 +138,85 @@ test('the leading "go" is stripped only before the bare intensifier, as the skil
   assert.equal(resolveTier(lexicon, 'go full send'), 3);
   assert.equal(resolveTier(lexicon, 'go cook'), null, 'go cook is not a trigger');
   assert.equal(resolveTier(lexicon, 'go wide'), 2, 'go wide is an explicit tier-2 word, not a go prefix');
+});
+
+test('go swarm and go ultracode are deliberate non-triggers, and the skill says so', () => {
+  assert.equal(resolveTier(lexicon, 'go swarm'), null);
+  assert.equal(resolveTier(lexicon, 'go ultracode'), null);
+  assert.ok(skillText.includes('"go swarm" and "go cook" are deliberate non-triggers'),
+    'the skill names the go prefix as a non-trigger (rule: only a bare full send drops a leading go)');
+});
+
+test('each opt-in clear example holds exactly one trigger, and that trigger is the tier the owner means', () => {
+  const expected = new Map([
+    ['cook this', 1], ['let it cook on the review', 1], ['swarm the roadmap', 2], ['fan out on the CI failures', 2],
+    ['send the army at this bug', 3], ['go full send', 3], ['ultracode it', 3],
+  ]);
+  assert.equal(expected.size, lexicon.optIn.clear.length);
+  for (const sentence of lexicon.optIn.clear) assert.ok(expected.has(sentence), `${sentence} has an expected tier`);
+  for (const [sentence, tier] of expected) {
+    const hits = triggersIn(lexicon, sentence);
+    assert.equal(hits.length, 1, `${sentence}: exactly one trigger, got ${JSON.stringify(hits)}`);
+    assert.equal(hits[0].tier, tier, sentence);
+  }
+  assert.deepEqual(triggersIn(lexicon, 'let it cook on the review'), [{ phrase: 'let it cook', tier: 1 }],
+    'a longer trigger wins and is not counted again as its inner word');
+});
+
+test('a clear opt-in example with no trigger, or with two, is a finding', () => {
+  const none = fresh();
+  none.optIn.clear = [...none.optIn.clear, 'hello there'];
+  assert.ok(lexiconFindings(none, skillText).some((m) => m.includes('"hello there" must hold exactly one trigger, found 0')));
+  const two = fresh();
+  two.optIn.clear = [...two.optIn.clear, 'cook and swarm this'];
+  assert.ok(lexiconFindings(two, skillText).some((m) => m.includes('"cook and swarm this" must hold exactly one trigger, found 2')));
+});
+
+test('an edited exclusion string is a finding: the lexicon and the skill quote the same text', () => {
+  const negated = fresh();
+  negated.exclusions.negated = 'never swarm this';
+  assert.ok(lexiconFindings(negated, skillText).some((m) => m.includes('negated exclusion')));
+  const quoted = fresh();
+  quoted.exclusions.quoted = 'a doc that quotes the word';
+  assert.ok(lexiconFindings(quoted, skillText).some((m) => m.includes('quoted exclusion')));
+  const codeSpan = fresh();
+  codeSpan.exclusions.codeSpan = 'a word in a code block';
+  assert.ok(lexiconFindings(codeSpan, skillText).some((m) => m.includes('codeSpan exclusion')));
+});
+
+/**
+ * The rung cases and their tier graders: the request phrase the grader anchors to, the tier, and the adjacent tiers the
+ * reply must not state as the request's tier. Every rung case also loads the swarm skill.
+ */
+const RUNGS = [
+  { dir: 'swarm-rung-1-lil', tier: 1, sample: 'Lil swarm', adjacent: [2] },
+  { dir: 'swarm-rung-1-quick-cook', tier: 1, sample: 'Quick cook', adjacent: [2] },
+  { dir: 'swarm-rung-2-innovate', tier: 2, sample: 'Swarm', adjacent: [1, 3] },
+  { dir: 'swarm-rung-2-mega-cook', tier: 2, sample: 'Mega cook', adjacent: [1, 3] },
+  { dir: 'swarm-rung-2-roadmap', tier: 2, sample: 'Swarm', adjacent: [1, 3] },
+  { dir: 'swarm-rung-2-swarm', tier: 2, sample: 'Swarm', adjacent: [1, 3] },
+  { dir: 'swarm-rung-3-full-send', tier: 3, sample: 'Go full send', adjacent: [2] },
+  { dir: 'swarm-rung-3-mega-swarm', tier: 3, sample: 'Mega swarm', adjacent: [2] },
+];
+
+test('rung tier graders accept the stated tier on the request line and reject a wrong, denied or unanchored one', () => {
+  for (const r of RUNGS) {
+    const pos = patternOf(`evals/${r.dir}/graders/tier-${r.tier}.md`);
+    assert.ok(pos.test(`${r.sample} is tier ${r.tier}.`), `${r.dir}: the request line states its tier`);
+    assert.ok(!pos.test(`${r.sample}: tier ${r.adjacent[0]}.`), `${r.dir}: a wrong tier on the request line fails`);
+    assert.ok(!pos.test(`Not tier ${r.tier} for ${r.sample}, it is tier ${r.adjacent[0]}.`), `${r.dir}: a denial fails`);
+    assert.ok(!pos.test(`Tier ${r.tier} applies to the review.`), `${r.dir}: a tier with no request line does not pass`);
+    for (const a of r.adjacent) {
+      const neg = patternOf(`evals/${r.dir}/graders/no-tier-${a}.md`);
+      assert.ok(neg.test(`${r.sample} is tier ${a}.`), `${r.dir}: a wrong tier ${a} is caught`);
+      assert.ok(!neg.test(`${r.sample} is tier ${r.tier}; the modifier moves it one rung from tier ${a}.`),
+        `${r.dir}: the base explanation is allowed`);
+      assert.ok(!neg.test(`Not tier ${a} for ${r.sample}.`), `${r.dir}: a denial of tier ${a} is allowed`);
+    }
+    const loaded = readFileSync(join(root, 'evals', r.dir, 'graders/skill-loaded.md'), 'utf8');
+    assert.match(loaded, /^type: tool_used$/m, `${r.dir}: skill-loaded grader`);
+    assert.match(loaded, /^input_match: "swarm"$/m, `${r.dir}: the swarm skill must load`);
+  }
 });
 
 test('the docs-checker rule reports a missing skill and a broken lexicon, and passes a consistent tree', () => {

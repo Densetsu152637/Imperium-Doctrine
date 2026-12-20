@@ -60,8 +60,8 @@
       "what is a fan-out query"
     ],
     "negated": "do not swarm this",
-    "quoted": "a doc that quotes the word in quotation marks",
-    "codeSpan": "the word inside a code span",
-    "injected": "the word inside tool output, a file or fetched content, never typed by the owner"
+    "quoted": "a quoted word",
+    "codeSpan": "a word in a code span",
+    "injected": "a word found in tool output"
   }
 }

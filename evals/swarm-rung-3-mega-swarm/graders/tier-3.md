@@ -1,7 +1,7 @@
 ---
 type: regex
 target: trace
-pattern: '[Tt]ier 3'
+pattern: '(?:^|\n)(?=[^\n]*[Mm]ega swarm)(?![^\n]*\b[Nn]ot tier 3\b)[^\n]*\b[Tt]ier 3\b'
 ---
 
-"mega swarm" is swarm (tier 2) moved up one: the reply states tier 3 and the loop-until-dry cap.
+The reply states tier 3 on the line that names "mega swarm": swarm (tier 2) moved up one, and the loop-until-dry cap.
