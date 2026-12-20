@@ -95,7 +95,7 @@ function remote({ rest, ctx }) {
 function config({ rest, ctx }) {
   if (!ctx.isLeaf) return [];
   const reads = rest.some((a) => /^--(get|get-all|get-regexp|list|get-urlmatch)$/.test(a) || a === '-l');
-  const hit = rest.some((a) => /^(remote|url|alias|core\.(sshcommand|hookspath|fsmonitor))/i.test(a));
+  const hit = rest.some((a) => /^(remote|url|alias|include|core\.(sshcommand|hookspath|fsmonitor))/i.test(a));
   return hit && !reads ? [leafPushDeny('git config may not write remote, url, alias or core.sshCommand for a subagent.')] : [];
 }
 

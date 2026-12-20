@@ -72,8 +72,33 @@ function leafPr(verb, rest) {
   return [];
 }
 
-/** Whether gh api arguments can write: a method other than GET, a field or input, or the graphql endpoint. */
-const leafApiWrites = (args) => args.some((a, i) => /^(-X|--method)(=.*)?$/i.test(a) && !/^(GET)$/i.test((a.includes('=') ? a.split('=')[1] : args[i + 1]) ?? '') || /^(-f|-F|--field|--raw-field|--input)(=.*)?$/.test(a) || /graphql/i.test(a));
+const API_BOOL = new Set(['--paginate', '--slurp', '-i', '--include', '--silent', '--verbose']);
+const API_VALUE = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache']);
+/**
+ * Whether gh api arguments are not a plain read: allowlist of one endpoint (not graphql), GET only (any -X or --method
+ * value other than GET, attached or not, is a write), no fields or input, and only read-shaping flags. Unparsed is a write.
+ */
+function leafApiWrites(args) {
+  let endpoints = 0;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    let method = null;
+    if (/^-X./.test(a)) method = a.slice(2);
+    else if (a === '-X' || a === '--method') method = args[++i] ?? '';
+    else if (a.startsWith('--method=')) method = a.slice(9);
+    if (method !== null) { if (!/^GET$/i.test(method)) return true; continue; }
+    if (API_BOOL.has(a)) continue;
+    if (API_VALUE.has(a) || /^-[Hqt]./.test(a) || /^--(header|jq|template|cache)=/.test(a)) {
+      const v = API_VALUE.has(a) ? args[++i] ?? '' : a;
+      if (/override/i.test(v)) return true;
+      continue;
+    }
+    if (a.startsWith('-')) return true;
+    endpoints++;
+    if (/graphql/i.test(a)) return true;
+  }
+  return endpoints !== 1;
+}
 
 /** gh release create, gh release edit that clears --draft, and (subagents) gh pr merge, ready and non-draft create. */
 function gh(head, args, ctx = {}) {
@@ -81,7 +106,7 @@ function gh(head, args, ctx = {}) {
   if (ctx.isLeaf && verb === 'alias') return [D('leaf-pr', 'A subagent may not define gh aliases; they can hide a merge.')];
   if (ctx.isLeaf && verb === 'api' && leafApiWrites(rest)) return [D('leaf-pr', 'A subagent may only read through gh api (no method, field, input or graphql); a merge can go through it.')];
   if (ctx.isLeaf && verb === 'pr') {
-    if (args.some((a) => a === '-R' || /^--repo(=|$)/.test(a) || a === '-w' || a === '--web')) return [D('leaf-pr', 'A subagent runs gh pr against the current repository only (no --repo or --web).')];
+    if (args.some((a) => /^-R/.test(a) || /^--repo(=|$)/.test(a) || a === '-w' || a === '--web')) return [D('leaf-pr', 'A subagent runs gh pr against the current repository only (no --repo or --web).')];
     const pr = verbOf(rest, GH_VALUE);
     const found = leafPr(pr.verb, pr.rest);
     if (found.length) return found;

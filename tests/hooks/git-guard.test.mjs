@@ -642,10 +642,10 @@ describe('git-guard suite', () => {
       'gh pr create --recover --draft', 'gh pr create -wb --draft', 'gh pr create -fb --draft', 'gh pr create -eb --draft', 'gh pr create -ft --draft',
       'gh pr create --draft --draft', 'gh pr create -d --draft', 'gh pr create --draft --web', 'gh pr create --draft -w', 'gh -R o/r pr create --draft',
       'gh pr create --draft --repo o/r', 'gh pr create --draft --unknown', 'gh pr create --draft extra',
-      'gh alias set m "pr merge"', 'gh api -X PUT repos/o/r/pulls/1/merge', 'gh api graphql -f query=x', 'gh api repos/o/r/pulls/1 --input f',
+      'gh alias set m "pr merge"', 'gh api -X PUT repos/o/r/pulls/1/merge', 'gh api graphql -f query=x', 'gh api -XPUT repos/o/r/pulls/3/merge', 'gh api repos/o/r/merges -fbase=main -fhead=feat/x', 'gh api -XPOST repos/o/r/x', 'gh api -H x -XPATCH repos/o/r/pulls/3', 'gh api repos/o/r/x -Fbase=main', 'gh api --method=DELETE repos/o/r/x', 'gh api -XGETX repos/o/r/x', 'gh api repos/o/r/x -H "X-HTTP-Method-Override: PUT"', 'gh api repos/o/r/x --hostname evil.invalid', 'gh api repos/o/r/x repos/o/r/y', 'gh api', 'gh -Ro/r pr create --draft', 'gh api repos/o/r/pulls/1 --input f',
     ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-pr', { isLeaf: true }));
-    for (const c of ['gh api repos/o/r/pulls/1', 'gh api -X GET repos/o/r/issues', 'gh pr create -d -b x -B main --head feat/x']) test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true }));
-    for (const c of ['git remote add evil https://x.invalid/r', 'git remote set-url --push origin https://x.invalid/r', 'git remote rename origin o', 'git config remote.origin.pushurl https://x.invalid/r', 'git config url.https://x.invalid/.pushInsteadOf o', 'git config alias.p push', 'git config core.sshCommand x']) {
+    for (const c of ['gh api repos/o/r/pulls/1', 'gh api -X GET repos/o/r/issues', 'gh api -XGET repos/o/r/issues', 'gh api repos/o/r/pulls --paginate -q .[].number', 'gh api -H "Accept: application/json" repos/o/r', 'gh pr create -d -b x -B main --head feat/x']) test(`leaf allowed: ${c}`, () => expectAllow(c, { isLeaf: true }));
+    for (const c of ['git remote add evil https://x.invalid/r', 'git remote set-url --push origin https://x.invalid/r', 'git remote rename origin o', 'git config remote.origin.pushurl https://x.invalid/r', 'git config url.https://x.invalid/.pushInsteadOf o', 'git config alias.p push', 'git config core.sshCommand x', 'git config include.path ../x', 'git config includeIf.gitdir:/a/.path ../x']) {
       test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', { isLeaf: true }));
       test(`root allowed: ${c}`, () => expectAllow(c));
     }

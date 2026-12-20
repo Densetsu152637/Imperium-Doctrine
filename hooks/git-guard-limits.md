@@ -23,7 +23,7 @@ A subagent may `git push [-u] <remote> <refspec>` only when all of these hold; a
 - The destination is not `main`, `master`, `experimental`, the default branch (`refs/remotes/<remote>/HEAD`, else `init.defaultBranch`) or a name in the comma-separated `DOCTRINE_INTEGRATION_BRANCH`, compared without case, and is not a tag, glob, `refs/` path other than `refs/heads/`, or `..` path.
 - No force flag or `+refspec`, `--all`, `--mirror`, `--tags`, `--follow-tags`, `--delete`, `--prune`, `-o`, `--repo`, deletion refspec or `--no-verify`. Only `-u`, `-n`, `-q`, `-v` and `--set-upstream`, `--dry-run`, `--quiet`, `--verbose`, `--porcelain` and `--progress` pass.
 
-For `gh`, a subagent's `pr create` needs exactly one `--draft` (or `-d`) and only known flags; short clusters, `--web`, `--repo`/`-R`, positionals and unknown flags are denied. `pr merge`, `pr ready`, `gh alias` and writing `gh api` calls (method other than GET, fields, input, graphql) are denied as `leaf-pr`. A subagent's `git remote` may only list or read, and `git config` may not write `remote.*`, `url.*`, `alias.*` or `core.sshCommand`.
+For `gh`, a subagent's `pr create` needs exactly one `--draft` (or `-d`) and only known flags; short clusters, `--web`, `--repo`/`-R`, positionals and unknown flags are denied. `pr merge`, `pr ready`, `gh alias` and `gh api` unless it is one GET endpoint with only header, jq, template, cache, paginate, include, silent or verbose flags (no graphql, fields, input or method override) are denied as `leaf-pr`. A subagent's `git remote` may only list or read, and `git config` may not write `remote.*`, `url.*`, `alias.*` or `core.sshCommand`.
 
 ## Allowed on purpose
 
