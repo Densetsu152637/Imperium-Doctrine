@@ -32,7 +32,7 @@ Applies when running a build that writes compiler or bundler output.
 
 Applies when parallel leaves, worktrees or sessions share one repository's CI. It adds to [CI-first checks](#ci-first-checks).
 
-- Only root pushes during parallel work. Leaves commit in their worktree and report CI-covered checks as pending CI with the SHA, per CI-first checks.
+- During parallel work only root pushes an integrated revision. An implementer pushes just its own feature branch to its draft PR; every other leaf commits in its worktree. Leaves report CI-covered checks as pending CI with the SHA, per CI-first checks.
 - Root integrates the streams that will be validated together (at an integration PR node or gate, or at plan completion if none) first, then pushes the integrated revision once under [publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md) authority, so one run covers the combination that must be validated anyway. Do not push after each stream lands.
 - Exception: push a single stream's branch for its own CI only when a dependent node needs that stream's hosted result before integration, or the stream is high-risk and isolating its failure is cheaper than bisecting the integrated run. Record the reason.
 - Avoid duplicate runs: do not push the same commits to several refs that trigger the same workflows, and do not open a PR while also push-triggering the same workflows for that branch when the repository's triggers would run both, unless required checks need both.
@@ -40,7 +40,7 @@ Applies when parallel leaves, worktrees or sessions share one repository's CI. I
 - On failure, read the logs of every failed job (`gh run view <id> --log-failed`), fix all independent failures in one batch, then push once. Rerun only failed jobs (`gh run rerun <id> --failed`) for failures recorded as flaky or infrastructure, not after code changes. Flaky failures are recorded in the [flake register](#flake-register).
 - For docs-only or non-code commits, use the repository's skip mechanism (such as `[skip ci]`) only when its convention allows it and no required check would be left pending.
 - Other sessions on the same repository share runner concurrency and Actions minutes. Self-hosted runners on the user's machine are shared hardware: apply [shared hardware tests](#shared-hardware-tests). Hosted runners need no further cross-session coordination beyond not pushing a branch another session is working on.
-- Build farm: when the local build lock is congested, root pushes a leaf's branch as a draft PR so hosted CI builds and tests in parallel with the local queue. CI on a draft head still does not count as review (`doctrine:git-publication`). Cancel queued runs for superseded heads of the same branch. A shared compiler cache (for example sccache) shortens lock holds and is worth setting up.
+- Build farm: when the local build lock is congested, the implementer's draft PR (pushed when it has a first commit) already runs hosted CI in parallel with the local queue; for another leaf's branch, root pushes it as a draft PR. CI on a draft head still does not count as review (`doctrine:git-publication`). Cancel queued runs for superseded heads of the same branch. A shared compiler cache (for example sccache) shortens lock holds and is worth setting up.
 - Wait on a run with the host's non-polling control ([host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#hardware-lock-and-ci)).
 
 ## Flake register

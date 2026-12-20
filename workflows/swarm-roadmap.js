@@ -1,7 +1,7 @@
 export const meta = {
   name: 'swarm-roadmap',
-  description: 'Doctrine roadmap swarm: read the plan node table, compute the ready set, run implement-node per ready node within writer caps, re-plan as nodes finish; never pushes or merges',
-  whenToUse: 'Work a dependency-graph plan or roadmap: deliver every node that is ready now, as reviewed commits for root to publish.',
+  description: 'Doctrine roadmap swarm: read the plan node table, compute the ready set, run implement-node per ready node within writer caps, re-plan as nodes finish; each implementer opens its own draft PR, nothing is marked ready or merged',
+  whenToUse: 'Work a dependency-graph plan or roadmap: deliver every node that is ready now, as reviewed commits on draft PRs for root to mark ready and merge.',
   phases: [
     { title: 'Plan', detail: 'one explorer reads the node table; the ready set is computed in code' },
     { title: 'Deliver', detail: 'implement-node per ready node, a dynamic wave within the writer caps' },
@@ -14,7 +14,7 @@ export const meta = {
  * limit per repo, `maxWriters` (the agent-pool writer cap), the intensity tier and the workflow's concurrency cap;
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a
  * dynamic wave, not one blast). A dependency counts as done only when merged, unless `stack` lets a dependent start
- * on the branch of a single converged input. Commits only; root pushes, opens PRs and merges.
+ * on the branch of a single converged input. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
  *
  * args (object; a string is read as the plan path):
  *   plan        string     absolute path of the plan document with the node table
