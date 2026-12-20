@@ -18,7 +18,7 @@ const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'do
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 /** Git settings a subagent must not inject through the environment (they can retarget a push). */
-const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|ALTERNATE)/i;
+const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|COMMON_DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|ALTERNATE)/i;
 const leafEnvDeny = (assign) => D('leaf-push', `A subagent may not set ${assign.split('=')[0]} (it can retarget git).`);
 /**
  * A shell operand that may name the shell's own stdin (`bash /dev/stdin <<EOF` reads its script from the heredoc):
@@ -412,7 +412,7 @@ export function createWordAnalyzer(analyzeString) {
         if (ctx.isLeaf && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
         const rest = w.slice(1);
         const named = rest.some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
-        if (named || analyzeGit(rest, ctx).length) return [...extra, ...dynamicCommand()];
+        if (named || analyzeGit(rest, { ...ctx, probe: true }).length) return [...extra, ...dynamicCommand()];
         if (rest.length && (depth < MAX_DEPTH ? analyzeWords(rest, ctx, shell, depth + 1, io) : depthLimit()).length) return [...extra, ...dynamicCommand()];
       }
       const head = baseName(w[0]);

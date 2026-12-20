@@ -61,6 +61,16 @@ describe('answer-guard', () => {
   test('a daemon read that never answers is denied after the timeout', async () => {
     assert.ok(isDeny(await handle(input(ALLOW), { fetchPending: () => new Promise(() => {}), timeoutMs: 20 })));
   });
+  test('a never-settling daemon read in a child process still prints a deny and exits 0 (the timer holds the process)', () => {
+    const guard = new URL('../../scripts/hooks/answer-guard.mjs', import.meta.url).href;
+    const code = `const { handle } = await import(${JSON.stringify(guard)});
+const out = await handle(${JSON.stringify(input(ALLOW))}, { fetchPending: () => new Promise(() => {}), timeoutMs: 50 });
+process.stdout.write(JSON.stringify(out));`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000 });
+    assert.equal(r.status, 0, `exit ${r.status}: ${r.stderr}`);
+    assert.ok(isDeny(JSON.parse(r.stdout)), r.stdout);
+    assert.match(r.stdout, /no answer within 50 ms/);
+  });
   test('the hook process denies when its modules cannot be loaded', () => {
     const dir = path.join(base, 'broken-hook');
     fs.mkdirSync(dir, { recursive: true });

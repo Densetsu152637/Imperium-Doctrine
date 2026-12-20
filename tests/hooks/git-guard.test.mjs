@@ -765,10 +765,48 @@ describe('git-guard suite', () => {
       'git config --get remote.origin.url',
       String.raw`git config --get-regexp remote\..*`,
       'git config --list',
-      'git subtree split -P d -b out',
       String.raw`"C:\Program Files\Git\cmd\git.exe" push origin HEAD:refs/heads/feat/x`,
       'git log --format=%H -n 1',
     ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+  });
+
+  // Round 2 (R2-2, R2-3): a leaf runs only git's builtin subcommands, so an alias from the environment or a config file
+  // the leaf wrote cannot run; --exec-path=, GIT_COMMON_DIR and proxy / ssh.variant config are denied like their peers.
+  describe('git guard: builtin subcommands only, exec path and connection config (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    for (const c of [
+      'git p origin HEAD:main',
+      `export GIT_CONFIG_PARAMETERS="'alias.p'='push'"; git p origin HEAD:main`,
+      'HOME=/tmp/h git p origin HEAD:main',
+      'XDG_CONFIG_HOME=/tmp/x git p origin HEAD:main',
+      'git Push origin HEAD:refs/heads/feat/x',
+      'git PUSH origin HEAD:refs/heads/feat/x',
+      'git st',
+      'git lfs pull',
+      'git subtree split -P d -b out',
+      'git-p origin HEAD:main',
+      'git -C /w p origin HEAD:main',
+      'env git p origin HEAD:main',
+      'GIT_COMMON_DIR=/tmp/c git status',
+      'GIT_COMMON_DIR=/tmp/c git p origin HEAD:main',
+      'git --exec-path=/tmp/e push origin HEAD:refs/heads/feat/x',
+      String.raw`git --exec-pa\th=/tmp/e status`,
+      'git -c http.proxy=http://x.invalid fetch',
+      'git -c http.https://x.invalid.proxy=http://x.invalid fetch',
+      'git -c ssh.variant=ssh fetch',
+      'git config http.proxy http://x.invalid',
+      'git config ssh.variant ssh',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      'git status', 'git log -n 1', 'git diff --stat', 'git add -A', 'git commit -m m', 'git fetch origin', 'git worktree list',
+      'git rev-parse HEAD', 'git stash list', 'git switch -c feat/x', 'git submodule update --init', 'git bisect start',
+      'git --exec-path', 'git -c core.autocrlf=false status', 'git push -u origin HEAD:refs/heads/feat/x',
+      '$PY -m pytest', 'python script.py',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    // Root is unaffected.
+    for (const c of ['git p origin HEAD:main', 'git lfs pull', 'git subtree split -P d', 'git --exec-path=/tmp/e status', 'GIT_COMMON_DIR=/tmp/c git status', 'git -c http.proxy=x fetch']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
   });
 
   describe('git guard: escaped, expanded and aliased words (root)', () => {

@@ -115,9 +115,30 @@ function remote({ rest, ctx }) {
 /**
  * Config keys a subagent may not set, with git config or with git -c / --config-env: they retarget a push (remote.*,
  * url.*), define a command (alias.*), pull in other config (include.*, includeIf.*), or name a program git runs
- * (credential helpers, core.sshCommand and the other command keys).
+ * (credential helpers, core.sshCommand and the other command keys), or reroute the connection (http proxies, ssh.variant).
  */
-const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager)|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$)/i;
+const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|ssh\.|http\..*proxy|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager)|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$)/i;
+
+/**
+ * The subcommands a subagent may run: git's builtin commands (as of git 2.39, without the internal `--` helpers) and
+ * the core scripts every git ships (bisect, submodule, filter-branch, mergetool, request-pull). git never lets an alias
+ * shadow one of these, so an alias from -c, the environment or a config file the subagent wrote cannot run under a name
+ * on this list. Names newer gits added are left out (on an older git they could be aliases), and so are add-ons that
+ * may be missing (subtree, lfs). Matched exactly: git's command lookup is case-sensitive, alias lookup is not.
+ */
+const LEAF_SUBCOMMANDS = new Set(`add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr
+  check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit
+  commit-graph commit-tree config count-objects credential credential-cache credential-store describe diagnose diff
+  diff-files diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch fmt-merge-msg
+  for-each-ref for-each-repo format-patch fsck fsck-objects gc get-tar-commit-id grep hash-object help hook index-pack
+  init init-db interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
+  merge-file merge-index merge-ours merge-recursive merge-recursive-ours merge-recursive-theirs merge-subtree merge-tree
+  mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs patch-id pickaxe prune
+  prune-packed pull push range-diff read-tree rebase receive-pack reflog remote remote-ext remote-fd repack replace
+  request-pull rerere reset restore rev-list rev-parse revert rm send-pack shortlog show show-branch show-index show-ref
+  sparse-checkout stage stash status stripspace submodule switch symbolic-ref tag unpack-file unpack-objects
+  update-index update-ref update-server-info upload-archive upload-pack var verify-commit verify-pack verify-tag version
+  whatchanged worktree write-tree`.split(/\s+/));
 
 /** git config for a subagent: reads pass; a write of a denied key, or with a word the guard cannot read, is denied. */
 function config({ rest, ctx }) {
@@ -244,6 +265,10 @@ export function analyzeGit(args, ctx) {
   // An alias defined on the command line and invoked (`git -c alias.f="push --force" f`) hides the real subcommand.
   if (sub && keys.includes(`alias.${sub.toLowerCase()}`)) out.push(limitDeny(`git -c alias.${sub} defines the subcommand it runs, so its rules cannot be checked (inline alias). Run the command directly`));
   if (!sub) return out;
+  // ctx.probe: the words after an unknown command name, tested as if they were git arguments (not known to be git).
+  if (ctx.isLeaf && !ctx.probe && !isUncertain(sub) && !LEAF_SUBCOMMANDS.has(sub)) {
+    out.push(leafPushDeny(`git ${sub} is not a builtin git command; a subagent runs only those (an unknown name may be an alias defined in config or the environment).`));
+  }
   // A subcommand built at run time (`git $S`, `git {push,}`, `git pus?`) is not known.
   if (isUncertain(sub) && !ctx.isLeaf && rest.some((a) => /^(--no-verify|--mirror|-f|--force.*|\+.*)$/.test(a))) out.push(limitDeny('the git subcommand is built at run time and its arguments include a force, mirror or --no-verify (dynamic subcommand)'));
   const call = {
@@ -269,6 +294,9 @@ export function analyzeGit(args, ctx) {
  */
 function leafGlobalFindings(args, parsed, keys) {
   const out = [];
+  if (args.slice(0, args.length - parsed.rest.length).some((a) => normOption(a).startsWith('--exec-path='))) {
+    out.push(leafPushDeny('git --exec-path= is not allowed for a subagent (like GIT_EXEC_PATH, it chooses which git programs run).'));
+  }
   const bad = keys.find((k) => LEAF_CONFIG_DENY.test(k));
   if (bad) out.push(leafPushDeny(`git -c / --config-env ${bad} is not allowed for a subagent (it can define an alias, retarget a remote or run a program).`));
   const head = args.slice(0, args.length - parsed.rest.length);
