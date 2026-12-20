@@ -47,6 +47,15 @@ test('parseLexicon reports invalid JSON as a finding instead of throwing', () =>
   assert.match(error, /not valid JSON/);
 });
 
+test('parseLexicon rejects a tier key outside 1 to 3, so no phrase can resolve to tier 4', () => {
+  const a = fresh();
+  a.tiers['4'] = ['ultra swarm'];
+  const { lexicon: parsed, error } = parseLexicon(JSON.stringify(a));
+  assert.equal(parsed, null);
+  assert.match(error, /does not match the lexicon schema.*"1", "2" and "3"/);
+  assert.equal(parseLexicon(lexiconText).error, null, 'the shipped lexicon parses');
+});
+
 test('parseLexicon reports a schema-invalid lexicon as a finding instead of letting the rule throw', () => {
   for (const text of ['{}', 'null', '[]', '{"tiers":{"1":["cook"]}}', JSON.stringify({ ...fresh(), tiers: { ...fresh().tiers, '2': 'swarm' } })]) {
     const { lexicon: parsed, error } = parseLexicon(text);
@@ -145,6 +154,20 @@ test('go swarm and go ultracode are deliberate non-triggers, and the skill says 
   assert.equal(resolveTier(lexicon, 'go ultracode'), null);
   assert.ok(skillText.includes('"go swarm" and "go cook" are deliberate non-triggers'),
     'the skill names the go prefix as a non-trigger (rule: only a bare full send drops a leading go)');
+});
+
+test('triggersIn applies the go rule the scanner shares with resolveTier, and keeps hyphenated words whole', () => {
+  assert.deepEqual(triggersIn(lexicon, 'go swarm the repo'), [], 'go swarm is a non-trigger');
+  assert.deepEqual(triggersIn(lexicon, 'go cook'), [], 'go cook is a non-trigger');
+  assert.deepEqual(triggersIn(lexicon, 'go mega swarm'), [], 'a go-led intensified trigger is a non-trigger');
+  assert.deepEqual(triggersIn(lexicon, 'go full send the repo'), [{ phrase: 'go full send', tier: 3 }],
+    'the bare full send keeps its go');
+  assert.deepEqual(triggersIn(lexicon, 'let us go wide on it'), [{ phrase: 'go wide', tier: 2 }],
+    'go wide is an explicit tier-2 word, not a go prefix');
+  assert.deepEqual(triggersIn(lexicon, 'what is a fan-out query'), [], 'fan-out is one word, as resolveTier reads it');
+  assert.equal(resolveTier(lexicon, 'fan-out query'), null);
+  assert.deepEqual(triggersIn(lexicon, 'go check the logs and swarm the roadmap'), [{ phrase: 'swarm', tier: 2 }],
+    'a non-modifier word between go and the trigger ends the go lead');
 });
 
 test('each opt-in clear example holds exactly one trigger, and that trigger is the tier the owner means', () => {

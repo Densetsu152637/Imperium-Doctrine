@@ -61,16 +61,39 @@ export function resolveTier(lexicon, phrase) {
 /** The longest phrase, in words, that the lexicon can hold: a scan never tries a longer window than this. */
 const MAX_PHRASE_WORDS = 6;
 
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * True when the words before position `i` are a "go" followed only by modifiers (intensifiers or diminishers, and the
+ * bare "full send"): "go swarm", "go cook" and "go mega swarm" are deliberate non-triggers. The check reads the
+ * nearest "go" back from `i`; a different word in between ("go check and swarm") ends the lead, so no prefix applies.
+ */
+function goLed(words, i, modifierRun) {
+  for (let j = i - 1; j >= 0 && i - j <= MAX_PHRASE_WORDS; j--) {
+    if (words[j] === 'go') return modifierRun.test(words.slice(j + 1, i).join(' '));
+  }
+  return false;
+}
+
 /**
  * Every trigger inside a sentence, read left to right: at each word the longest window that resolves to a tier wins,
  * and the scan resumes after it, so "let it cook" counts once and not again as "cook". Returns `{ phrase, tier }` items.
  * A sentence with no trigger returns an empty list; an opt-in example must return exactly one (see lexiconFindings).
+ *
+ * Words are split on whitespace and punctuation but not on hyphens, so "fan-out" is one word and not the phrase
+ * "fan out" (resolveTier reads it the same way). A trigger led by "go" is skipped, except "go full send" (see
+ * tierByModifier). Negation, quotes, code spans and the ordinary sense ("a swarm of bees") are not modelled here:
+ * the swarm skill judges those, and an opt-in example is only checked for its count of triggers.
  */
 export function triggersIn(lexicon, sentence) {
-  const words = norm(sentence).split(/[^a-z0-9]+/).filter(Boolean);
+  const words = norm(sentence).split(/[^a-z0-9-]+/).filter(Boolean);
+  const modifierRun = new RegExp(
+    `^(?:(?:${[...lexicon.intensifiers, ...lexicon.diminishers].map(norm).map(escapeRegExp).join('|')}) ?)*$`,
+  );
   const found = [];
   let i = 0;
   while (i < words.length) {
+    if (goLed(words, i, modifierRun)) { i += 1; continue; }
     let step = 0;
     for (let n = Math.min(MAX_PHRASE_WORDS, words.length - i); n >= 1 && step === 0; n--) {
       const phrase = words.slice(i, i + n).join(' ');
@@ -205,6 +228,8 @@ export function lexiconShapeError(lexicon) {
   for (const tier of ['1', '2', '3']) {
     if (!isStringList(lexicon.tiers[tier])) return `tiers["${tier}"] is not a list of strings`;
   }
+  // An extra key would be read by explicitTiers (a phrase could resolve to tier 4): the keys are exactly the three rungs.
+  if (Object.keys(lexicon.tiers).sort().join(',') !== '1,2,3') return 'tiers has keys other than "1", "2" and "3"';
   for (const key of ['intensifiers', 'diminishers', 'bareIntensifiers']) {
     if (!isStringList(lexicon[key])) return `${key} is not a list of strings`;
   }
