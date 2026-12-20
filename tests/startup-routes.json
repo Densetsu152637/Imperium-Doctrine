@@ -382,6 +382,14 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
+    "key": "owner says swarm, cook, ultracode, go wide, fan out or like slang for a task",
+    "routes": [
+      "doctrine:swarm"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
     "key": "choosing a model or effort",
     "routes": [
       "doctrine:dispatch",

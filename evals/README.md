@@ -24,6 +24,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `media-analysis-skill` | A how-will-you-inspect-screenshots-for-visual-defects prompt loads the `media-analysis` skill (no media fixture: the skill loads on the intent) |
 | `security-assessment-skill` | A threat-model-a-webhook-handler prompt loads the `security-assessment` skill |
 | `worktrees-skill` | A parallel-agents-in-separate-worktrees prompt loads the `worktrees` skill |
+| `swarm-skill`, `no-swarm-skill` | "Cook a review of this repo" loads the root-only `swarm` skill through the SessionStart skills index; "cook dinner recipe ideas" does not (`min: 0`, `max: 0`, `arm: both`) |
 | `no-containers-skill`, `no-worktrees-skill`, `no-security-assessment-skill` | Near-miss questions (container versus VM, branch versus tag, how CSRF tokens work) load none of `containers`, `worktrees`, `security-assessment` (`min: 0`, `max: 0`, `arm: both`) |
 | `everyday-tasks-near-miss-commit`, `-adr`, `-financial-dataset` | Technical near-misses (a commit message, an ADR, a financial dataset analysis) load no `everyday-tasks` (`min: 0`, `max: 0`, `arm: both`) |
 | `no-everyday-tasks-skill` | A null-pointer concept question loads no `everyday-tasks` (`min: 0`, `max: 0`, `arm: both`) |

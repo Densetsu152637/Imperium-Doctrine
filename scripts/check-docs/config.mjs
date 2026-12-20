@@ -102,6 +102,9 @@ export const CONFIG = {
     floorEntry: 'IMPERIUM.md',
   },
 
+  // Built-in workflow scripts (rule 16): workflows/*.js, listed in plugin.json `workflows`.
+  workflowScriptsDir: 'workflows',
+
   // Eval coverage: a skill is covered by evals/<name>-skill/prompt.md or exempted in this README section.
   evalsReadme: 'evals/README.md',
   evalsExemptHeading: 'Skill coverage exemptions',

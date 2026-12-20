@@ -1,0 +1,146 @@
+export const meta = {
+  name: 'research',
+  description: 'Doctrine research sweep: parallel researchers each searching one way, dedupe and rank sources, deep-read the best, completeness check, cited synthesis',
+  whenToUse: 'An external-evidence question that one search angle would miss: compare options, survey a field, or verify claims with citations.',
+  phases: [
+    { title: 'Sweep', detail: 'one researcher per search modality, each blind to the others' },
+    { title: 'Read', detail: 'deep-read each ranked source into cited claims' },
+    { title: 'Check', detail: 'completeness critic: unread sources, unverified claims, missing modalities' },
+    { title: 'Synthesize', detail: 'cited evidence ledger and answer with confidence and gaps' },
+  ],
+}
+
+/*
+ * Imperium Doctrine built-in workflow: research. Read-only toward code; writes only the optional report file.
+ * Swarm size: one researcher per modality (default 5), one reader per kept source (capped by `depth`, drops logged),
+ * completeness critics with gap-filling rounds (tier 1: none, tier 2: one, tier 3: until dry, at most 3), one synthesizer.
+ *
+ * args (object; a string is read as the question):
+ *   question    string     the research question
+ *   context     string     optional: why it is asked, constraints, what is already known
+ *   modalities  [string]   optional search angles (default: primary sources and official docs, academic papers,
+ *                          code and repositories, issue trackers and changelogs, practitioner reports)
+ *   depth       number     optional: sources to deep-read (default 12; tier 1: 4, tier 3: 24)
+ *   tier        number     optional intensity 1-3 (default 2): tier 1 runs 2 modalities and no completeness check;
+ *                          tier 3 repeats the completeness check until it finds no gap (at most 3 rounds)
+ *   report      string     optional absolute path for the synthesizer's Markdown report
+ *
+ * returns {
+ *   question, answer, confidence: 'high' | 'medium' | 'low',
+ *   claims: [{ claim, sources: [url], strength }], gaps: [string],
+ *   coverage: { modalities: [string], failedModalities: [string], sources: number, read: number, dropped: number },
+ * }
+ */
+
+const a = typeof args === 'string' ? { question: args } : (args || {})
+const question = a.question || ''
+const TIER = a.tier || 2
+const DEPTH = a.depth || (TIER <= 1 ? 4 : TIER >= 3 ? 24 : 12)
+const ALL_MODALITIES = a.modalities || [
+  'primary sources and official documentation',
+  'academic papers and preprints',
+  'code, repositories and reference implementations',
+  'issue trackers, changelogs and release notes',
+  'practitioner reports, benchmarks and post-mortems',
+]
+const MODALITIES = a.modalities ? ALL_MODALITIES : ALL_MODALITIES.slice(0, TIER <= 1 ? 2 : 5)
+const ctx = a.context ? `\nContext: ${a.context}` : ''
+const RULES = 'Follow the Doctrine research skill: prefer primary sources, record dates and versions, separate evidence from inference. Do not edit code, commit or push.'
+
+const SOURCES = {
+  type: 'object',
+  properties: { sources: { type: 'array', items: { type: 'object', properties: { url: { type: 'string' }, title: { type: 'string' }, why: { type: 'string' }, relevance: { type: 'number' } }, required: ['url', 'title', 'why', 'relevance'] } } },
+  required: ['sources'],
+}
+const CLAIMS = {
+  type: 'object',
+  properties: { claims: { type: 'array', items: { type: 'object', properties: { claim: { type: 'string' }, quote: { type: 'string' }, strength: { type: 'string', enum: ['strong', 'moderate', 'weak'] } }, required: ['claim', 'quote', 'strength'] } }, date: { type: 'string' } },
+  required: ['claims', 'date'],
+}
+const GAPS = {
+  type: 'object',
+  properties: { gaps: { type: 'array', items: { type: 'object', properties: { gap: { type: 'string' }, search: { type: 'string' } }, required: ['gap', 'search'] } } },
+  required: ['gaps'],
+}
+const FINAL = {
+  type: 'object',
+  properties: {
+    answer: { type: 'string' },
+    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    claims: { type: 'array', items: { type: 'object', properties: { claim: { type: 'string' }, sources: { type: 'array', items: { type: 'string' } }, strength: { type: 'string' } }, required: ['claim', 'sources', 'strength'] } },
+    gaps: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['answer', 'confidence', 'claims', 'gaps'],
+}
+
+const sweep = (m, label) => agent(
+  `Research sweep. Question: ${question}${ctx}
+Search only by this angle: ${m}. Return the most relevant sources you found (URL, title, why it matters, relevance 0-1). Do not deep-read yet. ${RULES}`,
+  { label, phase: 'Sweep', schema: SOURCES, agentType: 'doctrine:researcher' }
+)
+const read = (s) => agent(
+  `Deep-read this source for the question "${question}"${ctx}
+Source: ${s.title} <${s.url}>
+Extract the claims that bear on the question, each with a short supporting quote (under 15 words) and its strength; give the source date. ${RULES}`,
+  { label: `read:${s.title.slice(0, 40)}`, phase: 'Read', schema: CLAIMS, agentType: 'doctrine:researcher' }
+)
+
+log(`Research: ${MODALITIES.length} modalities -> ${MODALITIES.length} researchers; up to ${DEPTH} deep reads`)
+phase('Sweep')
+const swept = await parallel(MODALITIES.map((m, i) => () => sweep(m, `sweep:${i + 1}`)))
+const failedModalities = MODALITIES.filter((m, i) => !swept[i])
+// Barrier justified: dedupe and rank across every modality before the expensive deep reads.
+const byUrl = new Map()
+for (const s of swept.filter(Boolean).flatMap((r) => r.sources)) {
+  const key = s.url.replace(/[#?].*$/, '').replace(/\/+$/, '').toLowerCase()
+  if (!byUrl.has(key) || byUrl.get(key).relevance < s.relevance) byUrl.set(key, s)
+}
+const ranked = [...byUrl.values()].sort((x, y) => y.relevance - x.relevance)
+const kept = ranked.slice(0, DEPTH)
+if (ranked.length > kept.length) log(`Deep-reading the top ${kept.length} of ${ranked.length} sources; ${ranked.length - kept.length} lower-ranked dropped`)
+
+phase('Read')
+const readAll = async (list) => (await pipeline(list, async (s) => ({ source: s, read: await read(s) }))).filter((r) => r && r.read)
+const notes = await readAll(kept)
+
+phase('Check')
+const ledger = () => notes.map((n) => ({ url: n.source.url, date: n.read.date, claims: n.read.claims }))
+const urlKey = (u) => u.replace(/[#?].*$/, '').replace(/\/+$/, '').toLowerCase()
+const ROUNDS = TIER <= 1 ? 0 : TIER >= 3 ? 3 : 1
+let gaps = []
+for (let round = 1; round <= ROUNDS; round++) {
+  const check = await agent(
+    `Completeness critic (round ${round}) for research on "${question}"${ctx}
+Modalities run: ${MODALITIES.join('; ')}${failedModalities.length ? ` (failed: ${failedModalities.join('; ')})` : ''}. Sources read: ${notes.length}.
+List what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.
+Ledger:
+${JSON.stringify(ledger(), null, 1)}`,
+    { label: `completeness:${round}`, phase: 'Check', schema: GAPS, agentType: 'doctrine:critic' }
+  )
+  gaps = check?.gaps || []
+  if (!gaps.length) break
+  log(`Completeness round ${round}/${ROUNDS}: ${gaps.length} gap(s); filling`)
+  const more = await parallel(gaps.map((g, i) => () => sweep(`${g.search} (gap: ${g.gap})`, `gap:${round}.${i + 1}`)))
+  const fresh = more.filter(Boolean).flatMap((r) => r.sources).filter((s) => !byUrl.has(urlKey(s.url))).sort((x, y) => y.relevance - x.relevance)
+  const extra = fresh.slice(0, gaps.length * 2)
+  if (fresh.length > extra.length) log(`Gap round ${round}: reading ${extra.length} of ${fresh.length} new sources; the rest dropped`)
+  for (const s of extra) byUrl.set(urlKey(s.url), s)
+  notes.push(...(await readAll(extra)))
+  if (round === ROUNDS) log(`Completeness rounds exhausted (${ROUNDS}); remaining gaps are reported, not filled`)
+}
+if (!ROUNDS) log('Tier 1: completeness check skipped')
+
+phase('Synthesize')
+const final = await agent(
+  `Synthesize the research on "${question}"${ctx}
+Build a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain${gaps.length ? ` (the completeness critic named: ${gaps.map((g) => g.gap).join('; ')})` : ''}. Distinguish evidence from inference.${a.report ? ` Also write the full report as Markdown to ${a.report}; write nothing else.` : ' Write no files.'}
+Ledger:
+${JSON.stringify(ledger(), null, 1)}`,
+  { label: 'synthesize', phase: 'Synthesize', schema: FINAL, agentType: 'doctrine:researcher' }
+)
+
+return {
+  question,
+  ...(final || { answer: null, confidence: 'low', claims: [], gaps: ['synthesis agent failed'] }),
+  coverage: { modalities: MODALITIES, failedModalities, sources: ranked.length, read: notes.length, dropped: ranked.length - kept.length },
+}
