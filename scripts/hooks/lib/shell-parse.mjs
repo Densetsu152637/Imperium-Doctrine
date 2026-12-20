@@ -347,18 +347,28 @@ function onBrace(st, f) {
   return true;
 }
 
-/** Bash arithmetic `((` ... `))` (after `$((` or `((`): `<<` inside is a shift, not a heredoc; substitutions still run. */
-function readArithmetic(st, f) {
+/**
+ * Bash arithmetic, after its opener: `$((` / `((` / `for ((` up to `))`, or `$[` up to `]` (`close`). Inside it
+ * `<<` is a shift, never a heredoc (see inArithmetic); substitutions still run.
+ */
+function readArithmetic(st, f, close = ')') {
   st.arith = (st.arith ?? 0) + 1;
-  scanList(st, ')');
-  if (st.text[st.i] === ')') st.i++;
+  scanList(st, close);
+  if (close === ')' && st.text[st.i] === ')') st.i++;
   st.arith--;
   f.cur = f.cur ?? '';
 }
 
+/** An open array subscript in the current word (`a[1<<2]=x`): bash evaluates it as arithmetic. */
+const OPEN_SUBSCRIPT = /^[A-Za-z_][A-Za-z0-9_]*\[[^\]]*$/;
+
+/** True inside any bash arithmetic context: `$(( ))`, `(( ))`, `for (( ))`, `$[ ]` or an array subscript. */
+const inArithmetic = (st, f) => st.arith > 0 || (!st.ps && OPEN_SUBSCRIPT.test(f.cur ?? ''));
+
 function onOpenParen(st, f) {
-  // `(( expr ))` at the start of a bash command is arithmetic.
-  if (!st.ps && st.text[st.i + 1] === '(' && f.cur === null && !f.words.length) {
+  // `(( expr ))` at the start of a bash command, or after `for`, is arithmetic.
+  const commandStart = f.cur === null && (!f.words.length || (f.words.length === 1 && f.words[0] === 'for'));
+  if (!st.ps && st.text[st.i + 1] === '(' && commandStart) {
     st.i += 2;
     readArithmetic(st, f);
     f.cur = null;
@@ -388,14 +398,15 @@ function onRedirect(st, f, c) {
     endWord(f);
     const end = text.indexOf('#>', st.i + 2);
     st.i = end < 0 ? st.n : end + 2;
-  } else if (c === '<' && st.arith > 0 && text[st.i + 1] === '<') {
+  } else if (c === '<' && text[st.i + 1] === '<' && inArithmetic(st, f)) {
     // A shift inside arithmetic.
-    endWord(f);
+    append(f, '<<');
     st.i += 2;
-  } else if (c === '<' && !st.ps && text[st.i + 1] === '(') {
-    // Process substitution: its commands run; the word stands for a file whose text is not known.
+  } else if (!st.ps && text[st.i + 1] === '(' && !inArithmetic(st, f)) {
+    // Process substitution: its commands run; the word stands for a file whose text is not known. The commands of
+    // an output substitution `>(...)` read that unknown text on stdin, so its first command counts as piped.
     st.i += 2;
-    scanList(st, ')');
+    scanList(st, ')', { piped: c === '>' });
     append(f, PROCESS_SUBSTITUTION);
   } else if (c === '<' && text.startsWith('<<<', st.i)) {
     dropFdWord(f);
@@ -479,6 +490,10 @@ function onDollar(st, f, c) {
   if (nx === '(' && text[st.i + 2] === '(' && !st.ps) {
     st.i += 3;
     readArithmetic(st, f);
+  } else if (nx === '[' && !st.ps) {
+    // Legacy arithmetic `$[ expr ]`.
+    st.i += 2;
+    readArithmetic(st, f, ']');
   } else if (nx === '(') {
     st.i += 2;
     scanList(st, ')');
@@ -545,15 +560,19 @@ const CHAR_HANDLERS = new Map([
 ]);
 
 /** Walk one command list until its terminator (a backtick or `)` for a substitution) or the end of the text. */
-function scanList(st, term) {
+function scanList(st, term, opts = {}) {
   const f = newFrame();
+  f.piped = !!opts.piped;
+  let brackets = 0;
   while (st.i < st.n) {
     const c = st.text[st.i];
-    if ((term === '`' && c === '`') || (term === ')' && c === ')' && f.paren === 0)) {
+    if ((term === '`' && c === '`') || (term === ')' && c === ')' && f.paren === 0) || (term === ']' && c === ']' && brackets === 0)) {
       st.i++;
       endCmd(st, f);
       return;
     }
+    // In `$[ ]` nested brackets (`$[ a[1] << 2 ]`) are balanced before the closing one.
+    if (term === ']' && (c === '[' || c === ']')) brackets += c === '[' ? 1 : -1;
     if (!CHAR_HANDLERS.get(c)?.(st, f, c)) {
       append(f, c);
       st.i++;

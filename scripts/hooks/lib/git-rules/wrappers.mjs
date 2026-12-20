@@ -17,8 +17,19 @@ const stepLimit = () => [limitDeny(`the command chains more than ${MAX_UNWRAP_ST
 const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
-/** Paths that name the shell's own stdin: `bash /dev/stdin <<EOF` reads its script from the heredoc. */
-const STDIN_PATHS = new Set(['/dev/stdin', '/dev/fd/0', '/proc/self/fd/0']);
+/**
+ * A path that names the shell's own stdin (`bash /dev/stdin <<EOF` reads its script from the heredoc): /dev/stdin,
+ * /dev/fd/0 or /proc/<any process or self or thread-self>/fd/0, after `//` and `/./` are collapsed.
+ */
+function isStdinPath(word) {
+  if (typeof word !== 'string' || !word.startsWith('/')) return false;
+  let p = word;
+  for (let prev = ''; prev !== p;) {
+    prev = p;
+    p = p.replace(/\/\.(?=\/|$)/g, '').replace(/\/{2,}/g, '/');
+  }
+  return /^\/(dev\/(stdin|fd\/0)|proc\/[^/]+\/fd\/0)\/?$/.test(p);
+}
 /** Words that end a compound command (`{ ...; }`, `( ... )`, loops, `if`, `case`): a heredoc on them feeds the commands inside. */
 const GROUP_ENDS = new Set(['}', ')', 'done', 'fi', 'esac']);
 
@@ -108,6 +119,21 @@ const found = (findings) => ({ findings });
 /** What a command reads: heredoc and here-string bodies (`stdin`) and whether a pipe feeds it (`piped`). */
 const NO_IO = { stdin: [], piped: false };
 const pipedShell = () => [limitDeny('a script piped into a shell on stdin is not analysed (pipe into a shell)')];
+/** PowerShell common parameters that take a value (`-ErrorAction Stop`); the others (`-Verbose`) are switches. */
+const PS_COMMON_VALUE = ['erroraction', 'warningaction', 'informationaction', 'progressaction', 'errorvariable', 'warningvariable', 'informationvariable', 'outvariable', 'outbuffer', 'pipelinevariable'];
+/** The words of a PowerShell command line without its common parameters and their values. */
+function withoutCommonParameters(args) {
+  const out = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    const m = /^-([A-Za-z]+)(:.*)?$/s.exec(a);
+    if (!m) { out.push(a); continue; }
+    const name = m[1].toLowerCase();
+    if (/^-c/i.test(a) && '-command'.startsWith(`-${name}`)) { out.push(a); continue; }
+    if (m[2] === undefined && PS_COMMON_VALUE.some((p) => p.startsWith(name)) && args[k + 1] !== undefined) k++;
+  }
+  return out;
+}
 const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
 
 /**
@@ -151,20 +177,21 @@ function createHandlers(analyzeString, analyzeWords) {
       if (/^-[^-]*s/.test(a)) break;
       if (a === '--' || a === '-') {
         if (w[k + 1] === PROCESS_SUBSTITUTION) return found(procSubScript());
-        fromStdin = k + 1 >= w.length || STDIN_PATHS.has(w[k + 1]);
+        fromStdin = k + 1 >= w.length || isStdinPath(w[k + 1]);
         break;
       }
       if (a === PROCESS_SUBSTITUTION) return found(procSubScript());
-      if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = STDIN_PATHS.has(a); break; }
+      if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = isStdinPath(a); break; }
     }
     return found(fromStdin ? stdinScript(io, ctx, 'bash', depth) : []);
   };
   // source FILE / . FILE: a stdin path reads the script from the heredoc, a process substitution is not analysed;
   // anything else (a script file, PowerShell `. { block }`) unwraps to the words after it.
   const source = (w, head, ctx, shell, depth, io) => {
-    if (w[1] === PROCESS_SUBSTITUTION) return found(procSubScript());
-    if (STDIN_PATHS.has(w[1])) return found(stdinScript(io, ctx, 'bash', depth));
-    return unwrap(w.slice(1));
+    const file = w[1] === '--' ? w[2] : w[1];
+    if (file === PROCESS_SUBSTITUTION) return found(procSubScript());
+    if (isStdinPath(file)) return found(stdinScript(io, ctx, 'bash', depth));
+    return unwrap(w.slice(w[1] === '--' ? 2 : 1));
   };
   // su/script/flock: a command line given as the value of -c (also clustered, `--command=...`, `--command ...`).
   const commandOption = (key) => (w, head, ctx, shell, depth) => {
@@ -249,10 +276,16 @@ function createHandlers(analyzeString, analyzeWords) {
   // eval / Invoke-Expression [-Command] 'line' (the parameter name may be any prefix of -Command, its value may be
   // glued on after a colon: -Command:'line'). `'line' | iex` runs piped text, which is not known: denied.
   const evalLike = (w, head, ctx, shell, depth, io) => {
-    if (w.length < 2 && io.piped) return found(pipedShell());
-    let args = w.slice(1);
-    const m = head === 'eval' ? null : /^(-c[a-z]*)(?::(.*))?$/is.exec(args[0] ?? '');
-    if (m && '-command'.startsWith(m[1].toLowerCase())) args = [...(m[2] === undefined ? [] : [m[2]]), ...args.slice(1)];
+    // Invoke-Expression: common parameters (-Verbose, -ErrorAction Stop, ...) are set aside and the -Command name
+    // (or -Command:value) is dropped, wherever they stand. Piped with no script left, the piped text is the script.
+    let args = head === 'eval' ? w.slice(1) : withoutCommonParameters(w.slice(1));
+    if (head !== 'eval') {
+      const k = args.findIndex((x) => { const m = /^(-c[a-z]*)(?::.*)?$/is.exec(x); return m && '-command'.startsWith(m[1].toLowerCase()); });
+      if (k >= 0) {
+        const colon = args[k].indexOf(':');
+        args = [...args.slice(0, k), ...(colon < 0 ? [] : [args[k].slice(colon + 1)]), ...args.slice(k + 1)];
+      }
+    }
     if (!args.join('').trim() && io.piped) return found(pipedShell());
     return found(nested(args.join(' '), ctx, shell, depth));
   };
