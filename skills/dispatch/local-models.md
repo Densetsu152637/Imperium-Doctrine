@@ -10,3 +10,8 @@ A local tier exists only when both hold: an MCP harness that runs local models i
 - Hardware, environment and permissions: the core rules are in the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md#local-agents); Claude Code controls: [host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#local-model-agents-claude-lane).
 - Accounting: record local runs apart from hosted usage (model, task, duration, fallback taken) under [usage accounting](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md); they are not hosted token usage and use no plan window.
 - Setup: dispatch `doctrine:model-scout` to probe the hardware, rank candidate models and benchmark them. Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks.
+
+## Shepherding a local session
+
+- To have permission requests of a local session root started answered without root's attention, run the `shepherd-local` workflow ([workflow scripts](${CLAUDE_PLUGIN_ROOT}/guides/workflow-scripts.md)). Its scope is the owner's: only plain file reads, lists, writes and copies whose every path resolves, with links, case and short names followed, inside the session's own environment folders. The decision is made by `scripts/shepherd/classify.mjs`, never by a model; the shepherd's agent runs it and may not override it.
+- Everything else comes back to root as `escalated` with its reason: running anything (even a script inside the folders), network, settings, model downloads, pushes, deletes, another session's requests and anything ambiguous or unparseable. Root vets and answers those as before (see [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md#local-agents)).

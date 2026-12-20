@@ -142,6 +142,7 @@ const CASES = {
   'swarm-roadmap': [{ plan: 'F:/plan.md' }, { nodes: NODES }],
   research: [{ question: 'q' }],
   innovate: [{ problem: 'p' }, { problem: 'p', lenses: ['a', 'b', 'c', 'd'] }],
+  'shepherd-local': [{ start: { env: 'e', profile: 'aedile', model: 'm', prompt: 'p' }, worktree: 'F:/w' }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
 };
 

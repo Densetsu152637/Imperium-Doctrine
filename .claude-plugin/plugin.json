@@ -20,6 +20,7 @@
     "./workflows/innovate.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",
+    "./workflows/shepherd-local.js",
     "./workflows/swarm-review.js",
     "./workflows/swarm-roadmap.js",
     "./workflows/triage-ci.js"
