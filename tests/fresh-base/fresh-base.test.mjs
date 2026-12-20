@@ -126,6 +126,17 @@ describe('admit', () => {
     assert.equal(r.ok, false);
     assert.match(r.error, /does not resolve/);
   });
+
+  test('a worktree add that fails (branch name already taken) reports it and creates nothing', () => {
+    git(repo, 'branch', 'node/taken');
+    const wt = path.join(root, 'wt-taken');
+    const r = admit(runGit, { repo, branch: 'node/taken', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /^worktree add failed: /);
+    assert.equal(r.record.created, false);
+    assert.equal(r.record.base_sha, git(repo, 'rev-parse', 'refs/remotes/origin/main'));
+    assert.equal(fs.existsSync(wt), false);
+  });
 });
 
 describe('check (preflight)', () => {
@@ -158,6 +169,18 @@ describe('check (preflight)', () => {
     const r = check(runGit, { path: wt, baseSha: 'abcdef1234567' });
     assert.equal(r.ok, true);
     assert.match(r.warning, /is not in this repository/);
+  });
+
+  test('a merge-base that errors (not exit 0 or 1) is reported as could not compare', () => {
+    // The sha resolves, so the preflight reaches the comparison, which fails with a git error (exit 128).
+    const run = (cmd, args) => (args.includes('merge-base')
+      ? { ok: false, status: 128, out: 'fatal: bad object' }
+      : { ok: true, status: 0, out: 'a'.repeat(40) });
+    const r = check(run, { path: wt, baseSha: 'abcdef12' });
+    assert.equal(r.ok, true);
+    assert.match(r.warning, /^could not compare base_sha abcdef12 with HEAD: fatal: bad object/);
+    assert.doesNotMatch(r.warning, /is not an ancestor/);
+    assert.match(r.warning, /do not rebase/);
   });
 
   test('a usage problem (no base_sha) is an error, not a warning', () => {
