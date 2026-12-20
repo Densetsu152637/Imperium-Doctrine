@@ -4,6 +4,12 @@
 // `parallel` or `pipeline` barrier run concurrently, so the barrier records each branch's calls as one sequence and
 // lists the sequences as a multiset, sorted by content: the order inside a branch is kept, the order between
 // branches is not.
+//
+// Errors are values. Synchronous helpers return { ok: true, value } or { ok: false, problem }; a script that throws,
+// or a fixture that breaks mid-run, becomes `error` on the run rather than an exception to the caller.
+// Deviation (stated): the harness runs each library script's source with the AsyncFunction constructor, because a
+// trace needs the script executed in-process. The source is repo-owned and is never external input. The meta literal
+// is not evaluated; it goes through the docs checker's rule-16 literal parser.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { valueProblems } from './schema.mjs'
@@ -15,27 +21,49 @@ const HOST = ['agent', 'parallel', 'pipeline', 'phase', 'log', 'workflow', 'args
 export const EVENT_FIELDS = ['phase', 'label', 'profile', 'tier', 'isolation', 'schema', 'promptHash']
 
 export const hash = (text, length = 16) => createHash('sha256').update(String(text)).digest('hex').slice(0, length)
-const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)))
+const clone = (value) => (value === undefined ? undefined : structuredClone(value))
+const errorText = (error) => (error instanceof Error ? error.message : String(error))
 const byText = (a, b) => {
   const x = JSON.stringify(a)
   const y = JSON.stringify(b)
   return x < y ? -1 : x > y ? 1 : 0
 }
 
+/** Run a synchronous call that may throw at the edge, and return its value or its problem as a Result. */
+export function tryResult(fn) {
+  try {
+    return { ok: true, value: fn() }
+  } catch (error) {
+    return { ok: false, problem: errorText(error) }
+  }
+}
+
+/** Await a call that may reject, and return its value or its problem as a Result. */
+export async function settle(run) {
+  try {
+    return { ok: true, value: await run() }
+  } catch (error) {
+    return { ok: false, problem: errorText(error) }
+  }
+}
+
 /** The script source with its `export const meta` turned into a plain binding, so it runs as a function body. */
 export function bodyOf(source) {
-  if (!/^export const meta = /m.test(source)) throw new Error('a workflow script must begin with `export const meta = {`')
-  return source.replace(/^export const meta = /m, 'const meta = ')
+  if (!/^export const meta = /m.test(source)) return { ok: false, problem: 'a workflow script must begin with `export const meta = {`' }
+  return { ok: true, value: source.replace(/^export const meta = /m, 'const meta = ') }
 }
 
 /**
- * Run one script under a fixture and tier. Returns the script's return value, the trace (events in order), the
- * log lines, and `missing`: each agent label or child workflow the script asked for that the fixture does not hold.
+ * Run one script under a fixture and tier. Returns `result` (the script's return value, or null), `trace` (events in
+ * order), `logs`, `missing` (each agent label or child workflow the script asked for that the fixture does not hold),
+ * `children` (each child workflow call: its name, its input and whether it returned a value) and `error` (null, or
+ * the problem that stopped the script). The labels seen before a stop are kept, so a failure still names them.
  */
 export async function runWorkflow({ source, args, tier, fixture }) {
   const trace = []
   const logs = []
   const missing = []
+  const children = []
   const scope = new AsyncLocalStorage()
   const state = { phase: null }
   const agents = fixture.agents ?? {}
@@ -67,8 +95,9 @@ export async function runWorkflow({ source, args, tier, fixture }) {
       missing.push(`agent ${label}`)
       return null
     }
+    // A null entry is an agent that returned no result (it failed): the script gets null and no schema applies.
     const value = clone(agents[label])
-    if (options.schema !== undefined) {
+    if (value !== null && options.schema !== undefined) {
       const problems = valueProblems(options.schema, value)
       if (problems.length) throw new Error(`fixture for ${label} breaks its schema: ${problems.join('; ')}`)
     }
@@ -86,12 +115,15 @@ export async function runWorkflow({ source, args, tier, fixture }) {
       schema: null,
       promptHash: hash(JSON.stringify(input ?? null)),
     })
+    const child = { name: key, input: clone(input ?? null), resolved: false }
+    children.push(child)
     if (!Object.hasOwn(workflows, key)) {
       missing.push(`workflow ${key}`)
       throw new Error(`workflow ${key} is not registered`)
     }
     // A null entry is a name the host does not register: the call throws, as a live host would.
     if (workflows[key] === null) throw new Error(`workflow ${key} is not registered`)
+    child.resolved = true
     return clone(workflows[key])
   }
 
@@ -108,9 +140,14 @@ export async function runWorkflow({ source, args, tier, fixture }) {
     logs.push(String(message))
   }
 
-  const fn = new AsyncFunction(...HOST, bodyOf(source))
-  const result = await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null))
-  return { result: clone(result), trace, logs, missing }
+  const body = bodyOf(source)
+  if (!body.ok) return { result: null, trace, logs, missing, children, error: body.problem }
+  const outcome = await settle(async () => {
+    const fn = new AsyncFunction(...HOST, body.value)
+    return fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null))
+  })
+  if (!outcome.ok) return { result: null, trace, logs, missing, children, error: outcome.problem }
+  return { result: clone(outcome.value), trace, logs, missing, children, error: null }
 }
 
 /** Golden file text: one event per line, tiers in ascending order, fields in EVENT_FIELDS order. */

@@ -2,3 +2,4 @@
 import('./schema.mjs');
 import('./contracts.mjs');
 import('./trace.mjs');
+import('./cli.mjs');

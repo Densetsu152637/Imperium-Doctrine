@@ -3,13 +3,18 @@
 // expected trace per tier). The format is described in orchestrations/README.md.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseLiteral } from '../check-docs/workflow-scripts.mjs';
 import { schemaProblems, valueProblems } from './schema.mjs';
-import { EVENT_FIELDS, formatGolden, runWorkflow } from './trace.mjs';
+import { EVENT_FIELDS, formatGolden, runWorkflow, settle, tryResult } from './trace.mjs';
 
 export const TIERS = [1, 2, 3];
 const WRITES = ['none', 'report', 'worktree'];
+const META_HEAD = 'export const meta = ';
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const canonical = (event) => JSON.stringify(Object.fromEntries(EVENT_FIELDS.map((f) => [f, event[f] ?? null])));
+/** A child workflow event (`workflow:<name>`), as opposed to an agent call. */
+const isChildEvent = (event) => (event.label ?? '').startsWith('workflow:');
+const bareName = (name) => name.replace(/^doctrine:/, '');
 
 /** Names of the orchestrations under `root`/orchestrations, sorted. */
 export function listOrchestrations(root) {
@@ -18,11 +23,14 @@ export function listOrchestrations(root) {
   return readdirSync(dir).filter((name) => statSync(join(dir, name)).isDirectory()).sort();
 }
 
-/** The meta literal of a script, evaluated. Rule 16 of the docs checker has already proved it is a pure literal. */
+/**
+ * The meta literal of a script, as a Result. It is parsed by the docs checker's rule-16 literal parser, so it is never
+ * evaluated: an identifier, call or spread in meta is a problem here.
+ */
 export function metaOf(source) {
-  const match = source.match(/^export const meta = (\{[\s\S]*?^\})/m);
-  if (!match) throw new Error('no `export const meta = {` literal');
-  return new Function(`return ${match[1]}`)();
+  const start = source.search(/^export const meta = /m);
+  if (start < 0) return { ok: false, problem: 'no `export const meta = {` literal' };
+  return tryResult(() => parseLiteral(source, start + META_HEAD.length).value);
 }
 
 /** Problems with a contract, against its script's meta and the agent profiles on disk. */
@@ -33,8 +41,10 @@ export function contractProblems(contract, { name, source, root }) {
   need(contract.source === `workflows/${name}.js`, `source must be workflows/${name}.js`);
   need(typeof contract.description === 'string' && contract.description.length > 0 && !contract.description.includes('\n'), 'description must be one non-empty line');
   need(Array.isArray(contract.tiers) && contract.tiers.length > 0 && contract.tiers.every((t) => TIERS.includes(t)), 'tiers must list 1, 2 or 3');
-  const meta = source ? metaOf(source) : null;
-  if (meta) {
+  const parsed = source ? metaOf(source) : null;
+  if (parsed && !parsed.ok) out.push(`meta is not a pure literal: ${parsed.problem}`);
+  const meta = parsed?.ok ? parsed.value : null;
+  if (meta && Array.isArray(meta.phases)) {
     const titles = meta.phases.map((p) => p.title);
     need(JSON.stringify(contract.phases) === JSON.stringify(titles), `phases ${JSON.stringify(contract.phases)} must equal the script's meta.phases ${JSON.stringify(titles)}`);
   }
@@ -61,6 +71,10 @@ export function contractProblems(contract, { name, source, root }) {
   for (const [tier, cap] of Object.entries(contract.maxAgents ?? {})) {
     need((contract.tiers ?? []).includes(Number(tier)) && Number.isInteger(cap) && cap > 0, `maxAgents ${tier} must be a positive count for a listed tier`);
   }
+  // childBudget names, per child workflow, the input field that gives the agent allowance of one child run (tier 1).
+  for (const [child, field] of Object.entries(contract.childBudget ?? {})) {
+    need(typeof field === 'string' && field.length > 0, `childBudget ${child} must name an input field`);
+  }
   need(contract.effects && WRITES.includes(contract.effects.writes), `effects.writes must be one of ${WRITES.join(', ')}`);
   for (const key of ['pushes', 'merges', 'opensPrs']) {
     need(contract.effects?.[key] === false, `effects.${key} must be false: library workflows never ${key === 'pushes' ? 'push' : key === 'merges' ? 'merge' : 'open PRs'}`);
@@ -77,6 +91,13 @@ export function fixtureProblems(fixture, contract) {
     if (fixture[key] === undefined || typeof fixture[key] !== 'object' || Array.isArray(fixture[key])) out.push(`fixture.${key} must be an object`);
   }
   for (const problem of valueProblems(contract.args, { ...(fixture.args ?? {}), tier: 1 })) out.push(`fixture args: ${problem}`);
+  for (const [key, failure] of Object.entries(fixture.failures ?? {})) {
+    const where = `fixture failure ${key}`;
+    if (!failure || typeof failure !== 'object' || Array.isArray(failure)) { out.push(`${where} must be an object`); continue; }
+    if (!TIERS.includes(failure.tier)) out.push(`${where}: tier must be 1, 2 or 3`);
+    if (!failure.agents || typeof failure.agents !== 'object') out.push(`${where}: agents must be an object`);
+    if (!Array.isArray(failure.expect?.labels)) out.push(`${where}: expect.labels must list the agent and workflow labels in order`);
+  }
   return out;
 }
 
@@ -93,15 +114,48 @@ export async function runOrchestration(root, name) {
   return { contract, fixture, source, runs };
 }
 
-/** Invariants of one run set: the return shape, the tier cap, phases and profiles named by the contract, no missing fixture. */
+/**
+ * The agent allowance of each child run a tier made: the child's input field named by `childBudget`, read per resolved
+ * child call. Returns a Result; a child with no declared field, or with no positive allowance, is a problem.
+ */
+function childAllowances(contract, run, tier) {
+  let total = 0;
+  const problems = [];
+  for (const child of run.children) {
+    if (!child.resolved) continue;
+    const field = contract.childBudget?.[bareName(child.name)];
+    if (!field) { problems.push(`tier ${tier}: child ${child.name} has no childBudget, so its agents are not counted`); continue; }
+    const allowance = child.input?.[field];
+    if (!Number.isInteger(allowance) || allowance < 1) { problems.push(`tier ${tier}: child ${child.name} is given no ${field}, so its agents are not capped`); continue; }
+    total += allowance;
+  }
+  return { total, problems };
+}
+
+/**
+ * Invariants of one run set: the return shape (when the script finished), the tier cap, phases and profiles named by
+ * the contract, every agent call typed, no missing fixture, and any error the script stopped with.
+ */
 export function traceProblems(contract, runs) {
   const out = [];
   const profiles = new Set(Object.values(contract.roles).map((r) => r.profile));
   for (const [tier, run] of Object.entries(runs)) {
-    for (const problem of valueProblems(contract.returns, run.result)) out.push(`tier ${tier} return: ${problem}`);
-    const agents = run.trace.filter((e) => e.profile !== null);
+    if (run.error !== null) {
+      out.push(`tier ${tier}: the script stopped with an error: ${run.error}`);
+    } else {
+      for (const problem of valueProblems(contract.returns, run.result)) out.push(`tier ${tier} return: ${problem}`);
+    }
+    const direct = run.trace.filter((e) => !isChildEvent(e));
+    for (const event of direct) {
+      if (event.profile === null) out.push(`tier ${tier}: agent ${event.label ?? '(no label)'} has no agentType, so it is not a role of the contract`);
+    }
     const cap = contract.maxAgents?.[tier];
-    if (cap !== undefined && agents.length > cap) out.push(`tier ${tier}: ${agents.length} agents, the cap is ${cap}`);
+    if (cap !== undefined) {
+      const { total: inChildren, problems } = childAllowances(contract, run, tier);
+      out.push(...problems);
+      const total = direct.length + inChildren;
+      if (total > cap) out.push(`tier ${tier}: ${total} agents (${direct.length} direct, ${inChildren} in child workflows), the cap is ${cap}`);
+    }
     for (const event of run.trace) {
       if (event.profile !== null && !profiles.has(event.profile)) out.push(`tier ${tier}: profile ${event.profile} is not a role of the contract`);
       if (event.phase !== null && !contract.phases.includes(event.phase)) out.push(`tier ${tier}: phase ${event.phase} is not a contract phase`);
@@ -111,8 +165,16 @@ export function traceProblems(contract, runs) {
   return out;
 }
 
-/** Full check of one orchestration: contract, fixture, invariants and the golden trace (or write it). */
+/**
+ * Full check of one orchestration: contract, fixture, invariants and the golden trace (or write it). Never throws: a
+ * failure anywhere in the check is returned as a problem that names the orchestration, so the CLI moves on to the next.
+ */
 export async function checkOrchestration(root, name, { write = false } = {}) {
+  const outcome = await settle(() => checkRun(root, name, { write }));
+  return outcome.ok ? outcome.value : { name, written: false, problems: [`${name}: the check stopped: ${outcome.problem}`] };
+}
+
+async function checkRun(root, name, { write }) {
   const dir = join(root, 'orchestrations', name);
   const { contract, fixture, source, runs } = await runOrchestration(root, name);
   const problems = [...contractProblems(contract, { name, source, root }), ...fixtureProblems(fixture, contract), ...traceProblems(contract, runs)];

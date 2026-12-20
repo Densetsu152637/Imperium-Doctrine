@@ -95,5 +95,58 @@ return r`;
 test('a fixture result that breaks the agent schema is an error, not a silent pass', async () => {
   const source = `export const meta = { name: 'schema' }
 return agent('x', { label: 'bad', phase: 'P', schema: { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] } })`;
-  await assert.rejects(runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { bad: { n: 'two' } } } }), /breaks its schema/);
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { bad: { n: 'two' } } } });
+  assert.equal(run.result, null);
+  assert.match(run.error, /breaks its schema/);
+});
+
+test('a script that throws returns the error as a value, and keeps the labels it reached and the gaps it hit', async () => {
+  const source = `export const meta = { name: 'throws' }
+const found = await agent('look', { label: 'gone', agentType: 'doctrine:explorer' })
+return { findings: found.findings }`;
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: {} } });
+  assert.equal(run.result, null);
+  assert.match(run.error, /Cannot read properties of null/);
+  assert.deepEqual(run.trace.map((e) => e.label), ['gone']);
+  assert.deepEqual(run.missing, ['agent gone']);
+});
+
+test('a null agent entry is a failed agent: the script gets null and no schema applies', async () => {
+  const source = `export const meta = { name: 'failed' }
+const r = await agent('x', { label: 'f', schema: { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] } })
+return r`;
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { f: null } } });
+  assert.equal(run.error, null);
+  assert.equal(run.result, null);
+  assert.deepEqual(run.missing, []);
+});
+
+test('a source without an export const meta literal is a Result problem, not a throw', async () => {
+  const run = await runWorkflow({ source: 'return 1', args: {}, tier: 1, fixture: { agents: {} } });
+  assert.equal(run.result, null);
+  assert.match(run.error, /must begin with `export const meta = \{`/);
+});
+
+test('an agent call with no agentType is reported, because it cannot be checked against the roles', async () => {
+  const contract = { roles: { explorer: { profile: 'doctrine:explorer', phases: [] } }, phases: [], returns: { type: 'object', properties: {} }, maxAgents: { 1: 3 } };
+  const source = `export const meta = { name: 'untyped' }
+await agent('p', { label: 'bare' })
+return {}`;
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { bare: 'x' } } });
+  const problems = traceProblems(contract, { 1: run });
+  assert.ok(problems.some((p) => /agent bare has no agentType/.test(p)), problems.join('\n'));
+});
+
+test('a child workflow run whose allowance, added to the plan read, exceeds the tier cap is reported', async () => {
+  const contract = JSON.parse(readFileSync(join(root, 'orchestrations', 'swarm-roadmap', 'contract.json'), 'utf8'));
+  const { fixture, source } = await runOrchestration(root, 'swarm-roadmap');
+  // The real script gives its child 3 - 1 = 2 agents beside the plan read, so the run fits the cap of 3.
+  const fits = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  assert.deepEqual(traceProblems(contract, { 1: fits }), []);
+  // Without the plan read's agent the same script would give the child all 3: 1 + 3 = 4 is over the cap.
+  const over = source.replace('agentBudget: 3 - planAgents', 'agentBudget: 3');
+  assert.notEqual(over, source, 'the test must change the real budget');
+  const run = await runWorkflow({ source: over, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  const problems = traceProblems(contract, { 1: run });
+  assert.ok(problems.some((p) => /4 agents \(1 direct, 3 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
 });

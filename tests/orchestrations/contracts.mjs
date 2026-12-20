@@ -14,24 +14,24 @@ const orchestrations = listOrchestrations(root);
 // do not list them, and the scripts are not edited here, so the header test names them as the known exceptions.
 const EARLY_RETURN_ONLY = { 'review-changes': ['error'], 'swarm-roadmap': ['error'] };
 
-/** The argument names in a script's header comment (the `args (...)` block, three-space entries only). */
+/** The argument names in a script's header comment (the `args (...)` block, three-space entries only), as a Result. */
 export function headerArgs(source) {
   const lines = source.split('\n');
   const start = lines.findIndex((l) => /^ \* args \(/.test(l));
-  if (start < 0) throw new Error('no `args (` block in the header');
+  if (start < 0) return { ok: false, problem: 'no `args (` block in the header' };
   const names = [];
   for (let i = start + 1; i < lines.length && !/^ \* returns/.test(lines[i]); i++) {
     const match = lines[i].match(/^ \* {3}([A-Za-z]\w*) /);
     if (match) names.push(match[1]);
   }
-  return names;
+  return { ok: true, value: names };
 }
 
-/** The text of a script's header returns block. */
+/** The text of a script's header returns block, as a Result. */
 export function headerReturns(source) {
   const start = source.indexOf(' * returns {');
-  if (start < 0) throw new Error('no `returns {` block in the header');
-  return source.slice(start, source.indexOf(' */', start));
+  if (start < 0) return { ok: false, problem: 'no `returns {` block in the header' };
+  return { ok: true, value: source.slice(start, source.indexOf(' */', start)) };
 }
 
 test('the library in plugin.json is exactly the set of orchestrations', () => {
@@ -56,16 +56,18 @@ for (const name of orchestrations) {
     const dir = join(root, 'orchestrations', name);
     const contract = readJson(join(dir, 'contract.json'));
     const source = readFileSync(join(root, contract.source), 'utf8');
-    const headerNames = headerArgs(source).sort();
+    const args = headerArgs(source);
+    assert.ok(args.ok, args.problem);
     const contractNames = Object.keys(contract.args.properties).sort();
-    assert.deepEqual(contractNames, headerNames, 'args: the contract and the header list the same names');
+    assert.deepEqual(contractNames, args.value.sort(), 'args: the contract and the header list the same names');
     const block = headerReturns(source);
+    assert.ok(block.ok, block.problem);
     for (const key of Object.keys(contract.returns.properties)) {
       if (EARLY_RETURN_ONLY[name]?.includes(key)) continue;
-      assert.match(block, new RegExp(`\\b${key}\\b`), `returns: ${key} is in the contract but not in the header`);
+      assert.match(block.value, new RegExp(`\\b${key}\\b`), `returns: ${key} is in the contract but not in the header`);
     }
     for (const key of contract.returns.required) {
-      assert.match(block, new RegExp(`\\b${key}\\b`), `returns: required ${key} is not in the header`);
+      assert.match(block.value, new RegExp(`\\b${key}\\b`), `returns: required ${key} is not in the header`);
     }
   });
 
@@ -73,7 +75,9 @@ for (const name of orchestrations) {
     const dir = join(root, 'orchestrations', name);
     const contract = readJson(join(dir, 'contract.json'));
     const source = readFileSync(join(root, contract.source), 'utf8');
-    assert.deepEqual(contract.phases, metaOf(source).phases.map((p) => p.title));
+    const parsed = metaOf(source);
+    assert.ok(parsed.ok, parsed.problem);
+    assert.deepEqual(contract.phases, parsed.value.phases.map((p) => p.title));
   });
 }
 
@@ -83,6 +87,21 @@ test('every contract declares tier-1 caps, read-only effects and no pushes, merg
     assert.equal(contract.effects.pushes, false, name);
     assert.equal(contract.effects.merges, false, name);
     assert.equal(contract.effects.opensPrs, false, name);
-    if (name !== 'swarm-roadmap') assert.equal(contract.maxAgents['1'], 3, `${name}: tier 1 caps at 3 agents`);
+    assert.equal(contract.maxAgents['1'], 3, `${name}: tier 1 caps at 3 agents`);
   }
+});
+
+test('metaOf takes a pure literal only: a variable or call in meta is a problem, not an evaluated value', () => {
+  const literal = "export const meta = {\n  name: 'x',\n  phases: [{ title: 'P', detail: 'd' }],\n}\nreturn 1";
+  assert.deepEqual(metaOf(literal), { ok: true, value: { name: 'x', phases: [{ title: 'P', detail: 'd' }] } });
+  const computed = "export const meta = {\n  name: process.env.NAME,\n}\nreturn 1";
+  const parsed = metaOf(computed);
+  assert.equal(parsed.ok, false);
+  assert.match(parsed.problem, /variable or call|not a literal/);
+  assert.equal(metaOf('return 1').ok, false, 'no meta literal at all');
+});
+
+test('the header parsers return a Result for a script without the block, and do not throw', () => {
+  assert.equal(headerArgs('no header here').ok, false);
+  assert.equal(headerReturns('no header here').ok, false);
 });
