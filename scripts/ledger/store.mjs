@@ -15,7 +15,7 @@ const VALUE_MAX = 300;
 const NOTES_KEPT = 5;
 const LOCK_STALE_MS = 15000;
 const LOCK_WAIT_MS = 10000;
-const SECRET_RE = /(ghp_|gho_|github_pat_|sk-[A-Za-z0-9]{8}|xox[bp]-|AKIA[0-9A-Z]{12}|password\s*=|token\s*=|secret\s*=|bearer\s)/i;
+const SECRET_RE = /(eyJ[A-Za-z0-9_-]{10,}\.|api[_-]?key\s*[=:]|(password|passwd|secret|token)\s*[=:]|ghp_|gho_|github_pat_|sk-[A-Za-z0-9]{8}|xox[bp]-|AKIA[0-9A-Z]{12}|bearer\s)/i;
 
 export const ok = (value) => ({ ok: true, value });
 export const err = (error) => ({ ok: false, error });
@@ -53,6 +53,8 @@ export function withLock(dir, fn) {
         break;
       } catch (e) {
         if (e.code !== 'EEXIST' && e.code !== 'EPERM' && e.code !== 'EACCES') throw e;
+        // Known limit: two waiters can both see a stale lock (a holder that died over 15 s ago) and one may remove the
+        // other's fresh lock. Accepted: the log stays append-only.
         try {
           if (Date.now() - fs.statSync(p.lock).mtimeMs > LOCK_STALE_MS) fs.rmdirSync(p.lock);
         } catch {
@@ -97,17 +99,36 @@ export function readEvents(file) {
   }
 }
 
+/** Copy known fields from an event onto an item, coercing types so a foreign or hand-edited line cannot throw. */
 function applyFields(item, fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return;
   for (const k of FIELDS) {
-    if (fields?.[k] === undefined) continue;
-    item[k] = LIST_FIELDS.includes(k) ? [...fields[k]] : fields[k];
+    if (fields[k] === undefined || fields[k] === null) continue;
+    if (LIST_FIELDS.includes(k)) item[k] = Array.isArray(fields[k]) ? fields[k].map(String) : [];
+    else item[k] = String(fields[k]);
   }
 }
 
-/** Fold events (oldest first) into a Map of id to item. */
+/**
+ * Fold events (oldest first) into a Map of id to item. Never throws: an event that cannot be applied is skipped and
+ * counted in the map's `skipped` property (and the first reason in `warning`).
+ */
 export function fold(events) {
   const items = new Map();
+  items.skipped = 0;
   for (const e of events) {
+    try {
+      foldOne(items, e);
+    } catch (x) {
+      items.skipped++;
+      items.warning ??= x instanceof Error ? x.message : String(x);
+    }
+  }
+  return items;
+}
+
+function foldOne(items, e) {
+  {
     const base = { updatedAt: e.ts, session: e.session ?? '' };
     if (e.ev === 'create') {
       const item = {
@@ -116,10 +137,10 @@ export function fold(events) {
       };
       applyFields(item, e.fields);
       items.set(e.id, Object.assign(item, base));
-      continue;
+      return;
     }
     const item = items.get(e.id);
-    if (!item) continue;
+    if (!item) return;
     if (e.ev === 'update') {
       applyFields(item, e.fields);
       Object.assign(item, base);
@@ -135,7 +156,6 @@ export function fold(events) {
       Object.assign(item, base);
     }
   }
-  return items;
 }
 
 export const isOpen = (item) => !CLOSED.includes(item.state);
@@ -169,7 +189,7 @@ export function checkText(text) {
 
 /** Read the board: Map of id to item. Result. */
 export function loadBoard(dir) {
-  return ok(fold(readEvents(paths(dir).events)));
+  return attempt(() => fold(readEvents(paths(dir).events)));
 }
 
 function writeBoardFile(dir, items) {

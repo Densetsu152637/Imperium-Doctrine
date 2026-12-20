@@ -177,3 +177,71 @@ describe('session-start summary', () => {
     assert.equal(runHookScript('session-start', { ...input, agent_id: 'a1' }, env, { args: ['--part', 'ledger'] }).json, null);
   });
 });
+
+describe('malformed events (gate D1 and notes)', () => {
+  const poison = [
+    { ts: 't', ev: 'update', id: 'A', fields: { agents: 5, blockers: 'x', title: { a: 1 } } },
+    { ts: 't', ev: 'create', id: 'B', fields: 'oops' },
+    { ts: 't', ev: 'note', id: 'A', text: { x: 1 } },
+    { ts: 't', ev: 'update', id: 'A', fields: [1, 2] },
+  ].map((e) => JSON.stringify(e)).join('\n');
+
+  const seed = (env) => {
+    must(run(['add', 'A', 'repo=r', 'title=t'], { env }));
+    fs.appendFileSync(path.join(env.CLAUDE_PLUGIN_DATA, 'ledger', 'events.jsonl'), `${poison}\n`);
+  };
+
+  test('fold never throws and counts what it could not apply', () => {
+    const events = parseEvents(`${JSON.stringify({ ts: 't', ev: 'create', id: 'A', fields: { repo: 'r', title: 't' } })}\n${poison}`);
+    const items = fold(events);
+    assert.deepEqual(items.get('A').agents, []);
+    assert.equal(typeof items.get('A').title, 'string');
+    assert.ok(items.has('B'));
+  });
+
+  test('a foreign line does not brick later commands', () => {
+    const env = fresh();
+    seed(env);
+    must(run(['set', 'A', 'state=ci'], { env }));
+    must(run(['note', 'A', 'still works'], { env }));
+    assert.match(must(run(['board'], { env })), /A \| r \| ci/);
+    assert.ok(must(run(['next'], { env })).includes('A'));
+  });
+
+  test('loadBoard returns a Result and the hook part stays silent-safe', () => {
+    const env = fresh();
+    seed(env);
+    assert.equal(loadBoard(path.join(env.CLAUDE_PLUGIN_DATA, 'ledger')).ok, true);
+    const input = { hook_event_name: 'SessionStart', source: 'startup', session_id: 's9' };
+    const r = runHookScript('session-start', input, env, { args: ['--part', 'ledger'] });
+    assert.equal(r.status, 0);
+    assert.match(r.json.hookSpecificOutput.additionalContext, /A/);
+  });
+
+  test('board warns about skipped events', () => {
+    const env = fresh();
+    must(run(['add', 'A', 'repo=r', 'title=t'], { env }));
+    const file = path.join(env.CLAUDE_PLUGIN_DATA, 'ledger', 'events.jsonl');
+    const bad = { ts: 't', ev: 'update', id: 'A', get fields() { throw new Error('x'); } };
+    // A getter cannot be serialized; exercise the counter through fold directly.
+    const items = fold([...readEvents(file), bad]);
+    assert.equal(items.skipped, 1);
+    assert.equal(items.get('A').repo, 'r');
+  });
+
+  test('wider secret patterns are refused', () => {
+    const env = fresh();
+    for (const v of ['password: hunter2', 'api_key=abc', 'eyJhbGciOiJIUzI1NiJ9.payload']) {
+      assert.equal(run(['add', 'S', 'repo=r', `title=${v}`], { env }).ok, false, v);
+    }
+  });
+
+  test('add archives items closed over 14 days ago (auto-prune)', () => {
+    const env = fresh();
+    must(run(['add', 'OLD', 'repo=r', 'title=o'], { env, ...at('2026-01-01T00:00:00Z') }));
+    must(run(['close', 'OLD', 'merged'], { env, ...at('2026-01-02T00:00:00Z') }));
+    must(run(['add', 'NEW', 'repo=r', 'title=n'], { env, ...at('2026-02-01T00:00:00Z') }));
+    const left = [...fold(readEvents(path.join(env.CLAUDE_PLUGIN_DATA, 'ledger', 'events.jsonl'))).keys()];
+    assert.deepEqual(left, ['NEW']);
+  });
+});

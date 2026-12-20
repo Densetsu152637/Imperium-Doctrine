@@ -58,6 +58,7 @@ export function run(argv, opts = {}) {
     if (!fields.ok) return fields;
     if (cmd === 'add') {
       if (!fields.value.repo || !fields.value.title) return usage('add needs repo=<r> and title=<t>');
+      prune(dir, now); // keeps the log small: archives items closed over 14 days ago (best effort)
       const made = append(dir, { ev: 'create', id, session, fields: fields.value }, (items) => (items.has(id) && isOpen(items.get(id)) ? err(`${id} already exists and is open; use set`) : ok(null)), now);
       return made.ok ? ok(`added ${id}`) : made;
     }
@@ -93,7 +94,9 @@ export function run(argv, opts = {}) {
     }
     if (flags.mine && !session) return usage('--mine needs a session id (--session or CLAUDE_SESSION_ID)');
     const list = select(board.value, { repo: flags.repo, state: flags.state, session: flags.mine ? session : '', all: flags.all });
-    return ok(flags.json ? JSON.stringify(list.slice(0, 40)) : renderBoard(list));
+    const warn = board.value.skipped ? `
+warning: skipped ${board.value.skipped} malformed event(s) in the log` : '';
+    return ok(flags.json ? JSON.stringify(list.slice(0, 40)) : renderBoard(list) + warn);
   }
   if (cmd === 'prune') {
     const done = prune(dir, now);
