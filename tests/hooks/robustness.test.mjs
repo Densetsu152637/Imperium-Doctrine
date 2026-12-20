@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validate } from '../../scripts/hooks/lib/json-schema.mjs';
-import { parseCommands, parseShell } from '../../scripts/hooks/lib/shell-parse.mjs';
+import { PROCESS_SUBSTITUTION, parseCommands, parseShell } from '../../scripts/hooks/lib/shell-parse.mjs';
 import { extractResult, fencedJsonBlocks } from '../../scripts/hooks/lib/result-block.mjs';
 import {
   HOOKS_DIR, REPO_ROOT, SCHEMA_FIXTURE, makeTmp, readJsonl, reportWith, rmTmp, runHookScript, validResult,
@@ -202,6 +202,17 @@ describe('shell splitter', () => {
     const cmds = words("echo ${x:-'}'$(git push)}").map((c) => c.join(' '));
     assert.ok(cmds.includes('git push'));
     assert.deepEqual(words("$'\\x67it' $'\\101\\u0042'"), [['git', 'AB']]);
+  });
+  test('PowerShell backtick continuation adds no empty word (LF and CRLF)', () => {
+    assert.deepEqual(words('git `\n  push `\r\n  --force', 'powershell'), [['git', 'push', '--force']]);
+  });
+  test('arithmetic << is a shift; <(...) is a process-substitution word; ( ) <<EOF stands as ")"', () => {
+    assert.deepEqual(words('echo $((1<<2))\ngit status').at(-1), ['git', 'status']);
+    const [inner, diff] = parseShell('diff <(git log) x');
+    assert.deepEqual(inner, ['git', 'log']);
+    assert.deepEqual(diff, ['diff', PROCESS_SUBSTITUTION, 'x']);
+    const group = parseCommands('(sh) <<EOF\nbody\nEOF').find((c) => c.words[0] === ')');
+    assert.deepEqual(group.stdin.map((h) => h.text), ['body']);
   });
   test('parseCommands reports stdin bodies and pipes', () => {
     const [cat, sh] = parseCommands("cat <<'EOF' | sh\nline one\nEOF");

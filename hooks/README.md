@@ -20,7 +20,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask-level) | leaves denied by `leaf-push` |
 | | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
-| | | `leaf-push`: every `git push`, including `--dry-run`, and the other pushes `git subtree push` and `git send-pack` (`send-pack --force` or a `+refspec` is also `force-push`) | subagents only |
+| | | `leaf-push`: every `git push`, including `--dry-run`, and the other pushes `git subtree push`, `git send-pack` and `git http-push` (`--force` or a `+refspec` on the last two is also `force-push`, `--mirror` is `mirror-push`) | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |

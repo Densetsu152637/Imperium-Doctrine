@@ -42,13 +42,17 @@ function push({ rest, ctx, isTag }) {
 
 const leafPushDeny = (what) => D('leaf-push', `Workflow subagents never push (${what} pushes to a remote). Commit in your worktree and report the SHA to root, which publishes.`);
 
-/** git send-pack: a low-level push; for a leaf it is a push, and --force / +refspec is a force push. */
-function sendPack({ rest, ctx }) {
+/**
+ * git send-pack / git http-push: low-level pushes. For a leaf each is a push; --force / +refspec is a force push and
+ * --mirror a mirror push.
+ */
+const lowLevelPush = (name) => ({ rest, ctx }) => {
   const out = [];
-  if (rest.some((a) => a === '--force' || a === '-f' || /^\+./.test(a))) out.push(D('force-push', 'Force pushes (send-pack --force, +refspec) are blocked. Use a normal push, or ask the user.'));
-  if (ctx.isLeaf) out.push(leafPushDeny('git send-pack'));
+  if (rest.some((a) => a === '--force' || a === '-f' || /^\+./.test(a))) out.push(D('force-push', `Force pushes (${name} --force, +refspec) are blocked. Use a normal push, or ask the user.`));
+  if (rest.includes('--mirror')) out.push(D('mirror-push', `Mirror pushes (${name} --mirror) overwrite every remote ref and are blocked. Push named branches, or ask the user.`));
+  if (ctx.isLeaf) out.push(leafPushDeny(name));
   return out;
-}
+};
 
 /** git subtree push: a push of a subtree split; for a leaf it is a push. The subtree command is the first non-option word. */
 function subtree({ rest, ctx }) {
@@ -123,7 +127,8 @@ const SUBCOMMANDS = new Map([
   ['reset', reset],
   ['filter-branch', filterHistory],
   ['filter-repo', filterHistory],
-  ['send-pack', sendPack],
+  ['send-pack', lowLevelPush('git send-pack')],
+  ['http-push', lowLevelPush('git http-push')],
   ['subtree', subtree],
 ]);
 

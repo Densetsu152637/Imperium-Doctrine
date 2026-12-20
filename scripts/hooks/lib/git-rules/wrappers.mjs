@@ -1,6 +1,7 @@
 // Command wrappers and shells the git guard looks through (env, sudo, bash -c, powershell -Command, eval, python -m
 // ...). Each handler either unwraps to the inner command words or ends the analysis with findings.
 import { limitDeny } from './findings.mjs';
+import { PROCESS_SUBSTITUTION } from '../shell-parse.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool } from './tools.mjs';
 import {
@@ -13,9 +14,13 @@ const MAX_UNWRAP_STEPS = 16;
 const depthLimit = () => [limitDeny(`the command nests shells or wrappers more than ${MAX_DEPTH} levels deep (nesting limit)`)];
 const stepLimit = () => [limitDeny(`the command chains more than ${MAX_UNWRAP_STEPS} wrappers before the command (unwrap-step limit)`)];
 
-const SKIP_WORDS = ['{', '}', '!', '.', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
+const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Paths that name the shell's own stdin: `bash /dev/stdin <<EOF` reads its script from the heredoc. */
+const STDIN_PATHS = new Set(['/dev/stdin', '/dev/fd/0', '/proc/self/fd/0']);
+/** Words that end a compound command (`{ ...; }`, `( ... )`, loops, `if`, `case`): a heredoc on them feeds the commands inside. */
+const GROUP_ENDS = new Set(['}', ')', 'done', 'fi', 'esac']);
 
 /** Lower-case command name without directory or .exe/.cmd/.bat/.com extension. */
 export function baseName(word) {
@@ -41,9 +46,12 @@ function powershellScript(w) {
   for (let k = 1; k < w.length; k++) {
     const a = w[k].toLowerCase();
     if (!a.startsWith('-') && !a.startsWith('/')) return { script: w.slice(k).join(' ') };
-    const name = a.replace(/^[-/]/, '');
+    // -Command:'text' (and -c:text): the value is glued to the parameter name after a colon.
+    const colon = a.indexOf(':');
+    const glued = colon > 1 ? w[k].slice(colon + 1) : null;
+    const name = (glued === null ? a : a.slice(0, colon)).replace(/^[-/]/, '');
     if (name && 'command'.startsWith(name)) {
-      const script = w.slice(k + 1).join(' ');
+      const script = [...(glued === null ? [] : [glued]), ...w.slice(k + 1)].join(' ');
       return script.trim() === '-' || !script.trim() ? { stdin: true } : { script };
     }
     if ('encodedcommand'.startsWith(name) || name === 'ec') return { script: decodePsEncoded(w[k + 1]) };
@@ -54,19 +62,43 @@ function powershellScript(w) {
 }
 
 const PS_ASSIGN = /^([^=]*?)(?:[-+*/%]|\?\?)?=(.*)$/s;
-/** A word of the target of a PowerShell assignment: `$x`, `[int]$x`, `$a,`, `,`, `$h.Key`. */
-const PS_TARGET = /^(\[[^\]]*\])*\$|^,/;
+
+/** `s` after its leading type literals (`[int]`, `[List[string]]`, `[int[]]`, nested brackets balanced), or null when a bracket is unbalanced. */
+function afterTypes(s) {
+  let i = 0;
+  while (s[i] === '[') {
+    let depth = 0;
+    do {
+      if (s[i] === '[') depth++;
+      else if (s[i] === ']') depth--;
+      i++;
+    } while (i < s.length && depth > 0);
+    if (depth > 0) return null;
+  }
+  return s.slice(i);
+}
+
+/** A word of the target of a PowerShell assignment: `$x`, `[int]$x`, a bare type `[string]`, `$a,`, `,`, `$h.Key`. */
+function isPsTarget(word) {
+  const rest = afterTypes(word ?? '');
+  if (rest === null || !word) return false;
+  return rest.startsWith('$') || rest.startsWith(',') || (rest === '' && word.startsWith('['));
+}
 
 /**
  * The command words of a PowerShell assignment statement (`$x = git push`, `$r=git push`, `[int]$n += cmd`,
- * `$a, $b = cmd`): the words after the assignment operator, or `w` itself when it is not an assignment.
+ * `[string] $x = cmd`, `$a, $b = cmd`, chained `$a = $b = cmd`): the words after the last assignment operator, or
+ * `w` itself when it is not an assignment.
  */
 function stripPsAssignment(w) {
-  if (!PS_TARGET.test(w[0] ?? '')) return w;
+  if (!isPsTarget(w[0])) return w;
   for (let k = 0; k < w.length; k++) {
     const m = PS_ASSIGN.exec(w[k]);
-    if (m && (m[1] === '' || PS_TARGET.test(m[1]))) return [m[2], ...w.slice(k + 1)].filter((x) => x !== '');
-    if (k > 0 && !PS_TARGET.test(w[k]) && !w[k].endsWith(',')) return w;
+    if (m && (m[1] === '' || isPsTarget(m[1]))) {
+      const rest = [m[2], ...w.slice(k + 1)].filter((x) => x !== '');
+      return rest.length < w.length || rest[0] !== w[0] ? stripPsAssignment(rest) : rest;
+    }
+    if (k > 0 && !isPsTarget(w[k]) && !w[k].endsWith(',')) return w;
   }
   return w;
 }
@@ -76,6 +108,7 @@ const found = (findings) => ({ findings });
 /** What a command reads: heredoc and here-string bodies (`stdin`) and whether a pipe feeds it (`piped`). */
 const NO_IO = { stdin: [], piped: false };
 const pipedShell = () => [limitDeny('a script piped into a shell on stdin is not analysed (pipe into a shell)')];
+const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
 
 /**
  * Handlers keyed by command name, built once: (w, head, ctx, shell, depth, io) => { words } | { findings }.
@@ -116,10 +149,22 @@ function createHandlers(analyzeString, analyzeWords) {
         return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
       }
       if (/^-[^-]*s/.test(a)) break;
-      if (a === '--' || a === '-') { fromStdin = k + 1 >= w.length; break; }
-      if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = false; break; }
+      if (a === '--' || a === '-') {
+        if (w[k + 1] === PROCESS_SUBSTITUTION) return found(procSubScript());
+        fromStdin = k + 1 >= w.length || STDIN_PATHS.has(w[k + 1]);
+        break;
+      }
+      if (a === PROCESS_SUBSTITUTION) return found(procSubScript());
+      if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = STDIN_PATHS.has(a); break; }
     }
     return found(fromStdin ? stdinScript(io, ctx, 'bash', depth) : []);
+  };
+  // source FILE / . FILE: a stdin path reads the script from the heredoc, a process substitution is not analysed;
+  // anything else (a script file, PowerShell `. { block }`) unwraps to the words after it.
+  const source = (w, head, ctx, shell, depth, io) => {
+    if (w[1] === PROCESS_SUBSTITUTION) return found(procSubScript());
+    if (STDIN_PATHS.has(w[1])) return found(stdinScript(io, ctx, 'bash', depth));
+    return unwrap(w.slice(1));
   };
   // su/script/flock: a command line given as the value of -c (also clustered, `--command=...`, `--command ...`).
   const commandOption = (key) => (w, head, ctx, shell, depth) => {
@@ -201,10 +246,15 @@ function createHandlers(analyzeString, analyzeWords) {
     if (run.script !== undefined) return found(nested(run.script, ctx, 'powershell', depth));
     return found(run.stdin ? stdinScript(io, ctx, 'powershell', depth) : []);
   };
-  // eval / Invoke-Expression [-Command] 'line' (the parameter name may be any prefix of -Command).
-  const evalLike = (w, head, ctx, shell, depth) => {
-    const named = head !== 'eval' && w[1] !== undefined && /^-c/i.test(w[1]) && '-command'.startsWith(w[1].toLowerCase().replace(/:$/, ''));
-    return found(nested(w.slice(named ? 2 : 1).join(' '), ctx, shell, depth));
+  // eval / Invoke-Expression [-Command] 'line' (the parameter name may be any prefix of -Command, its value may be
+  // glued on after a colon: -Command:'line'). `'line' | iex` runs piped text, which is not known: denied.
+  const evalLike = (w, head, ctx, shell, depth, io) => {
+    if (w.length < 2 && io.piped) return found(pipedShell());
+    let args = w.slice(1);
+    const m = head === 'eval' ? null : /^(-c[a-z]*)(?::(.*))?$/is.exec(args[0] ?? '');
+    if (m && '-command'.startsWith(m[1].toLowerCase())) args = [...(m[2] === undefined ? [] : [m[2]]), ...args.slice(1)];
+    if (!args.join('').trim() && io.piped) return found(pipedShell());
+    return found(nested(args.join(' '), ctx, shell, depth));
   };
   // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
   const fn = (w) => unwrap(w.slice(2));
@@ -229,6 +279,7 @@ function createHandlers(analyzeString, analyzeWords) {
   handlers.set('find', find);
   handlers.set('cmd', cmd);
   handlers.set('function', fn);
+  for (const n of ['source', '.']) handlers.set(n, source);
   handlers.set('git', git);
   return handlers;
 }
@@ -252,6 +303,12 @@ export function createWordAnalyzer(analyzeString) {
   const handlers = createHandlers(analyzeString, (...a) => analyzeWords(...a));
   const handlerFor = (head) => handlers.get(head) ?? (PYTHON_RE.test(head) ? python : tool);
   analyzeWords = (words, ctx, shell, depth, io = NO_IO) => {
+    // A heredoc or here-string on a compound command (`{ bash; } <<EOF`, `(sh) <<EOF`, `... done <<EOF`) feeds the
+    // commands inside it, which may be a shell: its body is analysed as a script.
+    if (io.stdin.length && GROUP_ENDS.has(words[0])) {
+      const inner = io.stdin.flatMap((h) => (depth < MAX_DEPTH ? analyzeString(h.text, ctx, 'bash', depth + 1) : depthLimit()));
+      return [...inner, ...analyzeWords(words, ctx, shell, depth)];
+    }
     let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
       while (w.length && ENV_ASSIGN.test(w[0])) w.shift();

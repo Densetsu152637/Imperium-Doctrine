@@ -11,6 +11,12 @@
 // quoting form, and `scanList` walks a command list. `scanList` hands each character to CHAR_HANDLERS, a table built
 // once at module load; a handler returns true when it consumed the character, else the character is a literal.
 
+/**
+ * The word that stands for a bash process substitution `<(...)`: the commands inside are analysed, and a shell or
+ * `source` that reads its script from it is denied (its text is not known).
+ */
+export const PROCESS_SUBSTITUTION = '\u0000<(process-substitution)';
+
 const BASH_ESCAPABLE = new Set([' ', '\t', '"', "'", '\\', '$', '`', ';', '&', '|', '(', ')', '<', '>', '#', '!', '*', '?', '[', ']', '{', '}', '~', '\n']);
 
 /**
@@ -248,16 +254,21 @@ function readHeredocDelimiter(st) {
  * The current command of a command list: `cur` is the word being read (null between words); redirect targets are
  * dropped via `dropNext`, and a here-string target (`stdinNext`) goes to `stdin`. `stdin` holds { text } holders for
  * what the command reads on stdin (heredoc holders are filled when their body is read); `piped` marks a command fed by
- * `|`. Both stay pending across empty commands (`a |\n b`, `<<EOF cmd`) until a command has words.
+ * `|` (or by `< <(...)`, whose text is not known either). Both stay pending across empty commands (`a |\n b`,
+ * `<<EOF cmd`) until a command has words. `fromFile` marks a `<` target, `afterGroup` a frame right after `)`.
  */
-const newFrame = () => ({ words: [], cur: null, dropNext: false, stdinNext: false, stdin: [], piped: false, paren: 0 });
+const newFrame = () => ({
+  words: [], cur: null, dropNext: false, stdinNext: false, fromFile: false, stdin: [], piped: false, paren: 0, afterGroup: false,
+});
 
 function endWord(f) {
   if (f.cur === null) return;
   if (f.stdinNext) f.stdin.push({ text: f.cur });
+  else if (f.dropNext && f.fromFile && f.cur === PROCESS_SUBSTITUTION) f.piped = true;
   else if (!f.dropNext) f.words.push(f.cur);
   f.dropNext = false;
   f.stdinNext = false;
+  f.fromFile = false;
   f.cur = null;
 }
 
@@ -267,10 +278,17 @@ function endCmd(st, f) {
     st.cmds.push({ words: f.words, stdin: f.stdin, piped: f.piped });
     f.stdin = [];
     f.piped = false;
+  } else if (f.afterGroup && (f.stdin.length || f.piped)) {
+    // `( ... ) <<EOF`: the heredoc feeds the subshell; `)` stands for the group so the body is analysed.
+    st.cmds.push({ words: [')'], stdin: f.stdin, piped: f.piped });
+    f.stdin = [];
+    f.piped = false;
   }
   f.words = [];
   f.dropNext = false;
   f.stdinNext = false;
+  f.fromFile = false;
+  f.afterGroup = false;
 }
 
 const append = (f, s) => { f.cur = (f.cur ?? '') + s; };
@@ -329,7 +347,23 @@ function onBrace(st, f) {
   return true;
 }
 
+/** Bash arithmetic `((` ... `))` (after `$((` or `((`): `<<` inside is a shift, not a heredoc; substitutions still run. */
+function readArithmetic(st, f) {
+  st.arith = (st.arith ?? 0) + 1;
+  scanList(st, ')');
+  if (st.text[st.i] === ')') st.i++;
+  st.arith--;
+  f.cur = f.cur ?? '';
+}
+
 function onOpenParen(st, f) {
+  // `(( expr ))` at the start of a bash command is arithmetic.
+  if (!st.ps && st.text[st.i + 1] === '(' && f.cur === null && !f.words.length) {
+    st.i += 2;
+    readArithmetic(st, f);
+    f.cur = null;
+    return true;
+  }
   endCmd(st, f);
   f.paren++;
   st.i++;
@@ -340,6 +374,7 @@ function onCloseParen(st, f) {
   endCmd(st, f);
   if (f.paren > 0) f.paren--;
   st.i++;
+  f.afterGroup = true;
   return true;
 }
 
@@ -353,6 +388,15 @@ function onRedirect(st, f, c) {
     endWord(f);
     const end = text.indexOf('#>', st.i + 2);
     st.i = end < 0 ? st.n : end + 2;
+  } else if (c === '<' && st.arith > 0 && text[st.i + 1] === '<') {
+    // A shift inside arithmetic.
+    endWord(f);
+    st.i += 2;
+  } else if (c === '<' && !st.ps && text[st.i + 1] === '(') {
+    // Process substitution: its commands run; the word stands for a file whose text is not known.
+    st.i += 2;
+    scanList(st, ')');
+    append(f, PROCESS_SUBSTITUTION);
   } else if (c === '<' && text.startsWith('<<<', st.i)) {
     dropFdWord(f);
     endWord(f);
@@ -374,16 +418,21 @@ function onRedirect(st, f, c) {
     dropFdWord(f);
     endWord(f);
     st.i++;
+    const plainIn = c === '<' && !/[<&|>]/.test(text[st.i] ?? '');
     if (text[st.i] === c || text[st.i] === '&' || text[st.i] === '|' || (c === '<' && text[st.i] === '>')) st.i++;
     f.dropNext = true;
+    f.fromFile = plainIn;
   }
   return true;
 }
 
-/** `@'` / `@"` at the start of a PowerShell word, followed by a line break: a here-string. */
+/**
+ * `@'` / `@"` followed by a line break: a PowerShell here-string, at the start of a word or after an assignment or
+ * operator glued to it (`$s=@'`, `$a+@'`, `x,@'`).
+ */
 function onAt(st, f) {
   const { text, n, ps } = st;
-  if (!(ps && f.cur === null && (text[st.i + 1] === "'" || text[st.i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(st.i + 2, st.i + 40)))) return false;
+  if (!(ps && (f.cur === null || /[=+,]$/.test(f.cur)) && (text[st.i + 1] === "'" || text[st.i + 1] === '"') && /^[ \t]*\r?\n/.test(text.slice(st.i + 2, st.i + 40)))) return false;
   const q = text[st.i + 1];
   st.i += 2;
   while (st.i < n && text[st.i] !== '\n') st.i++;
@@ -408,9 +457,13 @@ function onDoubleQuote(st, f) {
 function onBacktick(st, f, c) {
   if (st.ps) {
     const nx = st.text[st.i + 1];
-    st.i += 2;
-    if (nx !== undefined && nx !== '\n') append(f, nx);
-    else f.cur = f.cur ?? '';
+    // A line continuation (`\n or `\r\n) joins the lines and adds no word.
+    if (nx === '\n' || nx === undefined) st.i += 2;
+    else if (nx === '\r' && st.text[st.i + 2] === '\n') st.i += 3;
+    else {
+      st.i += 2;
+      append(f, nx);
+    }
   } else {
     st.i++;
     scanList(st, '`');
@@ -423,7 +476,10 @@ function onBacktick(st, f, c) {
 function onDollar(st, f, c) {
   const { text, n } = st;
   const nx = text[st.i + 1];
-  if (nx === '(') {
+  if (nx === '(' && text[st.i + 2] === '(' && !st.ps) {
+    st.i += 3;
+    readArithmetic(st, f);
+  } else if (nx === '(') {
     st.i += 2;
     scanList(st, ')');
     f.cur = f.cur ?? '';
@@ -515,7 +571,7 @@ function scanList(st, term) {
  */
 export function parseCommands(src, opts = {}) {
   const text = String(src ?? '');
-  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [] };
+  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [], arith: 0 };
   scanList(st, null);
   return st.cmds;
 }
