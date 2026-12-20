@@ -31,7 +31,7 @@ export const meta = {
  * returns {
  *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr (the draft PR URL), acceptance: [{ check, pass }],
  *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (the branch is on origin with a PR),
+ *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (a draft PR was opened, so the branch is on origin; the PR URL is the evidence),
  * }
  */
 

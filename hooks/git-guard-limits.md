@@ -13,11 +13,13 @@ The git guard analyses command text by unwrapping shells and wrappers. It cannot
 
 What still fails open: hook input that cannot be read or is over the 8 MiB stdin cap, a hook module that fails to load (the hook then produces no decision), input that is not a Bash or PowerShell command, an unknown intake state (logged), a hook that hits the host's timeout, and every other hook (they enforce policy on agent identity or paths, have no analyser to fail, and blocking all work on a hook bug is the worse failure). Tests: `tests/hooks/git-guard-fail-closed.test.mjs` and the limit rows of `tests/hooks/git-rules-regression.test.mjs`.
 
+Also fail open for leaf pushes: a repository with no `refs/remotes/<remote>/HEAD` and no `init.defaultBranch` (only `main`, `master`, `experimental` and `DOCTRINE_INTEGRATION_BRANCH` are protected there, so set the variable for another default or integration branch), a substituted or aliased git subcommand, and `gh api` or `gh alias`.
+
 ## Leaf pushes and pull requests
 
 A subagent may `git push [-u] <remote> <refspec>` only when all of these hold; anything else, or any form the guard cannot read, is denied as `leaf-push`:
 
-- The remote is a plain configured name (no URL) and there is exactly one refspec: `HEAD:refs/heads/<branch>`, `<src>:<branch>` or `<branch>`. `HEAD` alone is refused because its destination is not explicit.
+- The remote is `origin` (or in `DOCTRINE_PUSH_REMOTES`), with no `git -c`, `--config-env` or `GIT_CONFIG*`, `GIT_DIR`, `GIT_SSH*` environment assignment, and there is exactly one refspec: `HEAD:refs/heads/<branch>`, `<src>:<branch>` or `<branch>`. `HEAD` alone is refused because its destination is not explicit.
 - The destination is not `main`, `master`, `experimental`, the default branch (`refs/remotes/<remote>/HEAD`, else `init.defaultBranch`) or a name in the comma-separated `DOCTRINE_INTEGRATION_BRANCH`, compared without case, and is not a tag, glob, `refs/` path other than `refs/heads/`, or `..` path.
 - No force flag or `+refspec`, `--all`, `--mirror`, `--tags`, `--follow-tags`, `--delete`, `--prune`, `-o`, `--repo`, deletion refspec or `--no-verify`. Only `-u`, `-n`, `-q`, `-v` and `--set-upstream`, `--dry-run`, `--quiet`, `--verbose`, `--porcelain` and `--progress` pass.
 

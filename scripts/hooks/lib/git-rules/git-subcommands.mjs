@@ -39,16 +39,22 @@ function leafPushRefusal(o, globals, ctx, isTag) {
   if (badShort) return `The option -${badShort} is not allowed.`;
   if (o.positionals.length !== 2) return 'Name the remote and one refspec.';
   const [remote, spec] = o.positionals;
-  if (!/^[A-Za-z0-9._-]+$/.test(remote)) return 'The remote must be a configured remote name.';
+  const remotes = new Set(['origin', ...String(process.env.DOCTRINE_PUSH_REMOTES ?? '').split(',').map((s) => s.trim()).filter(Boolean)]);
+  if (!remotes.has(remote)) return 'The remote must be origin (or listed in DOCTRINE_PUSH_REMOTES).';
+  if (globals.configKeys.length) return 'git -c and --config-env are not allowed on a push.';
   if (spec.startsWith('+') || spec.startsWith(':')) return 'Force and deletion refspecs are not allowed.';
   if (isTagSource(spec, isTag)) return 'Tag pushes are not allowed.';
   const parts = spec.split(':');
   if (parts.length > 2) return 'The refspec is not understood.';
   const dst = parts.length === 2 ? parts[1] : parts[0];
   if (!dst || dst === 'HEAD') return 'Give the destination branch explicitly (HEAD:refs/heads/<branch>), not HEAD alone.';
-  if (parts.length === 2 && !parts[0]) return 'The refspec source is empty.';
+  if (parts.length === 2 && !/^(HEAD|[A-Za-z0-9_][A-Za-z0-9._\/-]*)$/.test(parts[0])) return 'The refspec source is not a plain ref.';
   const branch = dst.startsWith('refs/heads/') ? dst.slice('refs/heads/'.length) : dst;
-  if (branch.startsWith('refs/') || !/^[A-Za-z0-9._\/-]+$/.test(branch) || branch.includes('..')) return 'The destination must be a plain branch name.';
+  // Allowlist: every segment starts with a letter or digit, so //, /., a leading . or -, and a trailing / fail; a first
+  // segment git would read as a ref namespace (heads/main resolves to refs/heads/main) is refused.
+  const segments = branch.split('/');
+  const plain = segments.every((s) => /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(s) && !s.endsWith('.lock') && !s.endsWith('.') && !s.includes('..'));
+  if (!plain || /^(refs|heads|tags|remotes|notes)$/i.test(segments[0])) return 'The destination must be a plain branch name.';
   const lower = branch.toLowerCase();
   if (LEAF_PUSH_FIXED.has(lower)) return `Pushing to ${branch} is not allowed.`;
   const guarded = ctx.protectedBranches ?? protectedBranchNames(globals, ctx.cwd, remote);

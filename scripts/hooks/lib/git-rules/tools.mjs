@@ -45,7 +45,17 @@ function twine(head, args) {
 }
 
 /** Whether a gh command line asks for a draft: --draft, -d or --draft=true, and not --draft=false. */
-const wantsDraft = (args) => args.some((a, i) => /^--draft(=(true|1))?$/i.test(a) && !/^(false|0)$/i.test(args[i + 1] ?? '') || a === '-d');
+const PR_VALUE = new Set(['-t', '--title', '-b', '--body', '-F', '--body-file', '-B', '--base', '-H', '--head', '-a', '--assignee', '-l', '--label', '-m', '--milestone', '-p', '--project', '-r', '--reviewer', '-T', '--template', '-R', '--repo']);
+function wantsDraft(args) {
+  let draft = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (/^--draft=(false|0)$/i.test(a)) return false;
+    if (PR_VALUE.has(a)) i++;
+    else if (a === '-d' || /^--draft(=(true|1))?$/i.test(a)) draft = true;
+  }
+  return draft;
+}
 
 /** gh pr for a subagent: merge and ready are root's; create only as a draft. */
 function leafPr(verb, rest) {

@@ -1,6 +1,6 @@
 // Command wrappers and shells the git guard looks through (env, sudo, bash -c, powershell -Command, eval, python -m
 // ...). Each handler either unwraps to the inner command words or ends the analysis with findings.
-import { limitDeny } from './findings.mjs';
+import { D, limitDeny } from './findings.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool } from './tools.mjs';
 import {
@@ -16,6 +16,9 @@ const stepLimit = () => [limitDeny(`the command chains more than ${MAX_UNWRAP_ST
 const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', 'nohup', 'command', 'builtin', 'setsid', 'noglob', 'call', 'busybox'];
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
+/** Git settings a subagent must not inject through the environment (they can retarget a push). */
+const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|ALTERNATE)/i;
+const leafEnvDeny = (assign) => D('leaf-push', `A subagent may not set ${assign.split('=')[0]} (it can retarget git).`);
 
 /** Lower-case command name without directory or .exe/.cmd/.bat/.com extension. */
 export function baseName(word) {
@@ -68,6 +71,7 @@ function createHandlers(analyzeString, analyzeWords) {
     let i = 1;
     while (i < w.length && (w[i].startsWith('-') || ENV_ASSIGN.test(w[i]))) {
       const a = w[i];
+      if (ctx.isLeaf && ENV_ASSIGN.test(a) && LEAF_GIT_ENV.test(a)) return found([leafEnvDeny(a)]);
       // env -S "cmd args": the value is a command line.
       if (a === '--split-string') return found(nested(w.slice(i + 1).join(' '), ctx, shell, depth));
       if (a.startsWith('--split-string=')) return found(nested([a.slice('--split-string='.length), ...w.slice(i + 1)].join(' '), ctx, shell, depth));
@@ -213,7 +217,10 @@ export function createWordAnalyzer(analyzeString) {
   analyzeWords = (words, ctx, shell, depth) => {
     let w = [...words];
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
-      while (w.length && ENV_ASSIGN.test(w[0])) w.shift();
+      while (w.length && ENV_ASSIGN.test(w[0])) {
+        if (ctx.isLeaf && LEAF_GIT_ENV.test(w[0])) return [leafEnvDeny(w[0])];
+        w.shift();
+      }
       if (!w.length) break;
       // A brace touching the command (`&{git push -f}`) hides the head: split it off.
       if (w[0].length > 1 && w[0].startsWith('{')) {
