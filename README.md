@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### Unreleased
+
+- DCT-ATTACK: a threat model (auditor, or architect prototype) before single-leaf Frontier-trigger work; its items become acceptance checks, and the critic attacks them first. Eval `threat-model-gate`.
+
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
