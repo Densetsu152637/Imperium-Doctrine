@@ -62,9 +62,13 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`templates/`](templates): subagent brief and result templates, plus the failure-entry, dependency-graph plan and migration plan templates.
 - [`evals/`](evals/README.md): `claude plugin eval` cases and the coverage policy every skill is checked against.
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.
-- [`scripts/`](scripts/README.md): the docs checker, the session usage report, the report inbox rollup and the hook scripts.
+- [`scripts/`](scripts/README.md): the docs checker, the session usage report, the report inbox rollup, the persistent work ledger and the hook scripts.
 
 ## Changelog
+
+### 0.17.0 (unreleased)
+
+- DCT-LEDGER/1, a persistent work ledger: `scripts/ledger.mjs` (add, set, note, close, board, next, prune) over an append-only JSONL event log in the plugin data folder, shared by every session. A SessionStart `ledger` part injects a capped board summary at startup and after compaction. Recovery, dispatch and git-publication now require root to read the board before dispatching (no duplicate agents on a node or branch) and to keep it current at every milestone. Follow-up: a SubagentStop hook that notes a hand-back pointer against its task ID.
 
 ### 0.13.1 (unreleased)
 
