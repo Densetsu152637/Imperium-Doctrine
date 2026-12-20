@@ -306,6 +306,9 @@ describe('git rules: data backstop', () => {
     ['git commit -m @\'\nsubject\n\nbody text\n\'@', {}, 'powershell'],
     ["grep -c word <<< 'a plain sentence'"],
     ['echo $((1 << 4)) $[2 + 2]'],
+    // git-guard is not git, and prose with words between git and push is not a push
+    ["git commit -m \"$(cat <<'EOF'\nfix(git-guard): deny leaf push\nEOF\n)\""],
+    ["cat <<'EOF' > notes.md\nUse git to push less often.\nEOF"],
   ];
   for (const [cmd, flags = {}, shell = 'bash'] of PROSE) {
     test(`prose passes: ${JSON.stringify(cmd).slice(0, 60)}`, () => assert.equal(decisionOf(cmd, flags, shell), null));

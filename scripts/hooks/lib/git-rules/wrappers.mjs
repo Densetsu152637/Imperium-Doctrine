@@ -140,6 +140,7 @@ function withoutCommonParameters(args) {
   }
   return out;
 }
+const dynamicCommand = () => [limitDeny('the command name is built at run time ($...) and its words include push or --no-verify (dynamic command)')];
 const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
 
 /**
@@ -175,13 +176,20 @@ function createHandlers(analyzeString, analyzeWords) {
     return unwrap(w.slice(i));
   };
   // sh -c 'line' runs the line; sh FILE runs a script file (not analysed); sh, sh -s and sh - read the script on stdin.
+  // A heredoc or here-string fed to a POSIX shell or `source` is analysed as a bash script whatever the operand is
+  // (`bash $P <<EOF`, `bash "$(echo /dev/stdin)" <<EOF`, `bash -c "$CMD" <<EOF`): a dynamic operand may name stdin,
+  // and analysing the body only ever finds real git commands.
+  const stdinBodies = (io, ctx, depth) => io.stdin.flatMap((h) => {
+    h.analysed = true;
+    return nested(h.text, ctx, 'bash', depth);
+  });
   const posixShell = (w, head, ctx, shell, depth, io) => {
     let fromStdin = true;
     for (let k = 1; k < w.length; k++) {
       const a = w[k];
       if (SHELL_VALUE_OPTIONS.has(a)) { k++; continue; }
       if (a.startsWith('-') && !a.startsWith('--') && a.includes('c')) {
-        return found(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []);
+        return found([...(w[k + 1] !== undefined ? nested(w[k + 1], ctx, 'bash', depth) : []), ...stdinBodies(io, ctx, depth)]);
       }
       if (/^-[^-]*s/.test(a)) break;
       if (a === '--' || a === '-') {
@@ -192,7 +200,7 @@ function createHandlers(analyzeString, analyzeWords) {
       if (a === PROCESS_SUBSTITUTION) return found(procSubScript());
       if (!a.startsWith('-') && !a.startsWith('+')) { fromStdin = isStdinPath(a); break; }
     }
-    return found(fromStdin ? stdinScript(io, ctx, 'bash', depth) : []);
+    return found(fromStdin ? stdinScript(io, ctx, 'bash', depth) : stdinBodies(io, ctx, depth));
   };
   // source FILE / . FILE: a stdin path reads the script from the heredoc, a process substitution is not analysed;
   // anything else (a script file, PowerShell `. { block }`) unwraps to the words after it.
@@ -200,7 +208,9 @@ function createHandlers(analyzeString, analyzeWords) {
     const file = w[1] === '--' ? w[2] : w[1];
     if (file === PROCESS_SUBSTITUTION) return found(procSubScript());
     if (isStdinPath(file)) return found(stdinScript(io, ctx, 'bash', depth));
-    return unwrap(w.slice(w[1] === '--' ? 2 : 1));
+    const rest = w.slice(w[1] === '--' ? 2 : 1);
+    if (io.stdin.length) return found([...stdinBodies(io, ctx, depth), ...(rest.length ? nestedWords(rest, ctx, shell, depth) : [])]);
+    return unwrap(rest);
   };
   // su/script/flock: a command line given as the value of -c (also clustered, `--command=...`, `--command ...`).
   const commandOption = (key) => (w, head, ctx, shell, depth) => {
@@ -364,6 +374,9 @@ export function createWordAnalyzer(analyzeString) {
         const last = w.length - 1;
         if (last > 1 && w[last].length > 1 && w[last].endsWith('}')) w[last] = w[last].slice(0, -1);
       }
+      // A command name built at run time (`$GIT push`, `${g}t push -f`) is not known; with a push or --no-verify
+      // among its words the guard fails closed.
+      if (w[0].includes('$') && w.slice(1).some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')))) return dynamicCommand();
       const head = baseName(w[0]);
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);
       if (!step.words) return step.findings;

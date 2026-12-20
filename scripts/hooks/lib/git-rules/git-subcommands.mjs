@@ -140,7 +140,12 @@ const SUBCOMMANDS = new Map([
  * @returns {{ level: 'deny' | 'ask', rule: string, message: string }[]}
  */
 export function analyzeGit(args, ctx) {
-  const { globals, sub, rest } = parseGitGlobals(args);
+  const parsed = parseGitGlobals(args);
+  const { globals } = parsed;
+  // The parser keeps a backslash before an ordinary character (Windows paths); bash drops it (`pu\sh`, `--for\ce`).
+  // A subcommand or option never holds one, so it is dropped there; option values (`--repo=C:\x`) keep theirs.
+  const sub = parsed.sub && parsed.sub.replace(/\\/g, '');
+  const rest = parsed.rest.map((a) => (a.startsWith('-') && !a.includes('=') ? a.replace(/\\/g, '') : a));
   const out = [];
   if (globals.configKeys.some((k) => k.toLowerCase() === 'core.hookspath')) {
     out.push(D('hooks-path', 'Overriding core.hooksPath bypasses repository hooks. Run git without -c core.hooksPath.'));
