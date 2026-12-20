@@ -54,6 +54,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 | `github-actions` | Existing skill without a trigger case yet |
 | `implementation-planning` | Root only: loaded through the root owner index at intake |
 | `media-analysis` | Existing skill without a trigger case yet; its prompts need media fixtures |
+| `pursue` | Root only: loaded through the SessionStart skills index for long-running goals and owned CI failures; the replays in `tests/pursue/` cover its scripts |
 | `recovery` | Root only: loaded through the root owner index after compaction or a stalled leaf |
 | `review-gates` | Root only: loaded through the root owner index before closing work |
 | `security-assessment` | Existing skill without a trigger case yet; preloaded by the auditor agent |

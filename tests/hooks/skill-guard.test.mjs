@@ -12,12 +12,12 @@ const run = (skill, extra = {}, env = {}) => runHookScript('skill-guard', {
   hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill }, session_id: 's1', ...extra,
 }, env);
 
-const ROOT_SKILLS = ['implementation-planning', 'review-gates', 'recovery', 'git-publication', 'dispatch'];
+const ROOT_SKILLS = ['implementation-planning', 'review-gates', 'recovery', 'git-publication', 'dispatch', 'pursue'];
 const LEAF = { agent_id: 'a1', agent_type: 'doctrine:implementer' };
 const CRITIC = { agent_id: 'a2', agent_type: 'doctrine:critic' };
 
 describe('skill-guard', () => {
-  test('the five root skills are the ones whose SKILL.md says Role: root', () => {
+  test('the six root skills are the ones whose SKILL.md says Role: root', () => {
     const dir = path.join(REPO_ROOT, 'skills');
     const roots = fs.readdirSync(dir).filter((d) => {
       try {

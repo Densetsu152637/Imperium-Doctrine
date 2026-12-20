@@ -1,0 +1,15 @@
+{
+  "description": "Goal replays: one goal of three checks. {node} becomes the quoted Node path. `partial` makes check c3 fail; `timeout` replaces c2 with a command that outlives its 1 s timeout.",
+  "goal": {
+    "schema": "doctrine-goal/1",
+    "id": "replay-goal",
+    "text": "Every replay check passes",
+    "checks": [
+      { "id": "c1-exit", "statement": "the command exits 0", "cmd": "{node} -e \"process.exit(0)\"" },
+      { "id": "c2-stdout", "statement": "the command prints ok", "cmd": "{node} -e \"console.log('ok')\"", "expect": { "stdout": "ok" } },
+      { "id": "c3-regex", "statement": "the command prints a count", "cmd": "{node} -e \"console.log('count=3')\"", "expect": { "stdoutRegex": "^count=[0-9]+$" } }
+    ]
+  },
+  "partial": { "c3-regex": { "cmd": "{node} -e \"process.exit(1)\"" } },
+  "timeout": { "c2-stdout": { "cmd": "{node} -e \"setTimeout(() => {}, 30000)\"", "timeoutSec": 1 } }
+}

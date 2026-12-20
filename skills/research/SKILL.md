@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use when a task needs external evidence, source verification, comparison of external options, a research plan, or a paper-versus-implementation check. Covers evidence gathering, critique and delivery. Paper documentation and root dispatch ceilings are supporting files.
+description: Use when a task needs external evidence, source verification, comparison of external options, a research plan, or a paper-versus-implementation check. Covers evidence gathering, critique and delivery.
 ---
 
 # Agent Instructions: Research Workflow
