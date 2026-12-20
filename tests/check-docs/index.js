@@ -8,3 +8,4 @@ import('./workflow-scripts.mjs');
 import('./capture-rule.mjs');
 import('./pr-backlog-sweep.mjs');
 import('./ledger-contract.mjs');
+import('./threat-model-gate.mjs');
