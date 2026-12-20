@@ -390,9 +390,9 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "routine procedure with a saved workflow (red ci, gates, node delivery)",
+    "key": "red ci, gate or node delivery: triage-ci, review-changes, implement-node",
     "routes": [
-      "doctrine:swarm#script first"
+      "doctrine:review-gates"
     ]
   },
   {

@@ -106,6 +106,10 @@ export function listWorkflows(env = process.env) {
   return names.sort((x, y) => x.localeCompare(y));
 }
 
+/** Saved workflows that run as routine procedures without a trigger word. Names only; a workflow not listed here is a
+ * feature swarm. Keep this in step with the Procedure workflows section of guides/workflow-scripts.md. */
+export const PROCEDURE_WORKFLOWS = ['implement-node', 'review-changes', 'triage-ci'];
+
 const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only; load a doctrine skill with the Skill tool when its line here matches.';
 
 /** The skills part: { full, pointer } or null when the plugin has no readable skills. */
@@ -114,8 +118,12 @@ export function buildSkillsPart(env = process.env) {
   if (skills.length === 0) return null;
   const lines = skills.map((s) => `- doctrine:${s.name}${s.description ? `: ${s.description}` : ''}`);
   const workflows = listWorkflows(env);
-  // Names only: each workflow's trigger lives in the root owner index. A feature swarm needs a trigger word (guides/workflow-scripts.md).
-  if (workflows.length) lines.push(`Workflows (run by name): ${workflows.join(', ')}.`);
+  // Routine procedure workflows run without a trigger word; every other saved workflow is a feature swarm and needs one
+  // (guides/workflow-scripts.md). Unlisted names default to feature swarm, so a new script fails closed.
+  const procedure = workflows.filter((n) => PROCEDURE_WORKFLOWS.includes(n));
+  const swarm = workflows.filter((n) => !PROCEDURE_WORKFLOWS.includes(n));
+  if (procedure.length) lines.push(`Procedure (no trigger word): ${procedure.join(', ')}.`);
+  if (swarm.length) lines.push(`Swarm (trigger word): ${swarm.join(', ')}.`);
   const dir = `${fwd(pluginRoot(env))}/skills`;
   return {
     full: `${HEAD}\n${lines.join('\n')}`,

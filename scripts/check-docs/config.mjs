@@ -65,8 +65,8 @@ export const CONFIG = {
   // 0.13.0 (DCT-SWARM/1): the swarm skill's index line and owner-index row are paid for by eight shorter skill
   // descriptions (root measured 24,009 before, 24,002 after); rootStartup lowered to 24,010 so the net delta stays <= 0.
   // Unreleased (DCT-GUIDE2WF/1): one owner-index row for the procedure workflows and one skills-index line naming the saved
-  // workflows; rootStartup to 24,230, the planned after-state (the skills index injects the workflow names from meta).
-  budgets: { rootStartup: 24230, leafStartup: 16880, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // workflows, split into routine procedure and feature-swarm lines; rootStartup to 24,377, the planned after-state.
+  budgets: { rootStartup: 24377, leafStartup: 16880, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
