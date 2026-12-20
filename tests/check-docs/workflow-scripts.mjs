@@ -231,3 +231,21 @@ test('validate-queue: a failing command fails the branch, a short run is unverif
   assert.equal(t1.result.verified, false);
   assert.equal((await dryRun('validate-queue', { branches: [] })).agents, 0);
 });
+
+test('validate-queue: a null or partial holder report marks worktrees unknown and relies on CI; a shifted command list is not a pass', async () => {
+  const none = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: () => null });
+  assert.deepEqual(none.result.worktreesLeft, ['<unknown:a>', '<unknown:b>']);
+  assert.equal(none.result.relyOnCi, true);
+  const partial = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 0 }, { cmd: 'test', exit: 0 }] }] }) });
+  assert.deepEqual(partial.result.worktreesLeft, ['<unknown:b>']);
+  assert.equal(partial.result.relyOnCi, true);
+  const shifted = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: [{ cmd: 'test', exit: 0 }, { cmd: 'extra', exit: 0 }] })) }) });
+  assert.deepEqual(shifted.result.results.map((r) => r.status), ['unverified', 'unverified']);
+});
+
+test('validate-queue: the holder output tail reaches the tier 3 reader', async () => {
+  const prompts = [];
+  const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
+  await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
+  assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
