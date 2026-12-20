@@ -64,10 +64,56 @@ describe('admit', () => {
     const r = admit(runGit, { repo: offline, branch: 'node/offline', path: wt, base: 'main', remote: 'origin' });
     assert.equal(r.ok, true);
     assert.equal(r.record.fetched, false);
-    assert.equal(r.record.base_ref, 'main');
+    assert.equal(r.record.base_ref, 'origin/main');
     assert.match(r.record.fallback_reason, /^fetch failed: /);
     assert.equal(r.record.base_sha, c2);
     assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
+  test('offline, a local main behind the fetched origin/main still cuts from origin/main', () => {
+    // The fetch fails, but origin/main was fetched earlier at c2; the local main was moved back to c1. The stale local
+    // branch must not be the base: it is the stale-base problem admission exists to prevent.
+    const stale = path.join(root, 'offline-stale-checkout');
+    git(root, 'clone', '-q', remote, stale);
+    git(stale, 'remote', 'set-url', 'origin', path.join(root, 'no-such-remote.git'));
+    git(stale, 'update-ref', 'refs/heads/main', c1);
+    const wt = path.join(root, 'wt-offline-stale');
+    const r = admit(runGit, { repo: stale, branch: 'node/offline-stale', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.record.base_ref, 'origin/main');
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(r.record.fetched, false);
+    assert.match(r.record.fallback_reason, /^fetch failed: /);
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
+  test('offline with no remote-tracking base falls back to the local base', () => {
+    const noTracking = path.join(root, 'offline-no-tracking-checkout');
+    git(root, 'clone', '-q', remote, noTracking);
+    git(noTracking, 'remote', 'set-url', 'origin', path.join(root, 'no-such-remote.git'));
+    git(noTracking, 'update-ref', '-d', 'refs/remotes/origin/main');
+    const wt = path.join(root, 'wt-offline-no-tracking');
+    const r = admit(runGit, { repo: noTracking, branch: 'node/offline-no-tracking', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.record.base_ref, 'main');
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(r.record.fetched, false);
+    assert.match(r.record.fallback_reason, /^fetch failed: /);
+  });
+
+  test('an invalid remote name is refused before any git call', () => {
+    const calls = [];
+    const spy = (cmd, args) => { calls.push(args); return runGit(cmd, args); };
+    const r = admit(spy, { repo, branch: 'node/bad-remote', path: path.join(root, 'wt-bad-remote'), base: 'main', remote: '--upload-pack=touch x' });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /is not a valid remote name/);
+    assert.equal(calls.length, 0);
+  });
+
+  test('runGit disables the git terminal prompt so an auth-required fetch fails at once', () => {
+    const r = runGit(process.execPath, ['-e', 'process.stdout.write(process.env.GIT_TERMINAL_PROMPT ?? "unset")']);
+    assert.equal(r.ok, true);
+    assert.equal(r.out, '0');
   });
 
   test('--no-fetch prefers the remote-tracking base over a local base that is behind it', () => {
@@ -158,6 +204,17 @@ describe('check (preflight)', () => {
     assert.match(r.warning, /do not rebase/);
   });
 
+  test('warns when the worktree HEAD is older than the recorded base_sha (stale worktree)', () => {
+    // The worktree was cut from c1; the record names the newer tip c2. c2 is a real commit, not an orphan history.
+    const old = path.join(root, 'wt-check-old');
+    git(repo, 'worktree', 'add', '-q', '-b', 'node/check-old', old, c1);
+    const r = check(runGit, { path: old, baseSha: c2 });
+    assert.equal(r.ok, true);
+    assert.equal(r.head, c1);
+    assert.match(r.warning, /is not an ancestor of HEAD/);
+    assert.doesNotMatch(r.warning, /could not compare/);
+  });
+
   test('no warning when base_sha is an ancestor of HEAD', () => {
     const r = check(runGit, { path: wt, baseSha: c1 });
     assert.equal(r.ok, true);
@@ -215,13 +272,30 @@ describe('documented admission fetch', () => {
 });
 
 describe('CLI', () => {
-  test('check exits 0 with a warning-free result and 2 on a usage error', () => {
-    const wt = path.join(root, 'wt-check');
-    const stale = main(['check', '--path', wt, '--base-sha', c2.slice(0, 12)], runGit);
-    assert.equal(stale.code, 0);
-    assert.equal(JSON.parse(stale.out).warning, null);
-    assert.equal(main(['check', '--path', wt], runGit).code, 2);
+  // Own fixtures, so these tests do not depend on another describe's worktrees or their run order.
+  let atHead;
+  let behindBase;
+  before(() => {
+    atHead = path.join(root, 'wt-cli-at-head');
+    behindBase = path.join(root, 'wt-cli-behind-base');
+    git(repo, 'worktree', 'add', '-q', '-b', 'node/cli-at-head', atHead, c2);
+    git(repo, 'worktree', 'add', '-q', '-b', 'node/cli-behind-base', behindBase, c1);
+  });
+
+  test('check exits 0 with no warning when base_sha is HEAD, and 2 on a usage error', () => {
+    const headSha = c2.slice(0, 12);
+    const r = main(['check', '--path', atHead, '--base-sha', headSha], runGit);
+    assert.equal(r.code, 0);
+    assert.equal(JSON.parse(r.out).warning, null);
+    assert.equal(main(['check', '--path', atHead], runGit).code, 2);
     assert.equal(main(['frobnicate'], runGit).code, 2);
+  });
+
+  test('check exits 0 with a non-null warning when the worktree is behind base_sha', () => {
+    const r = main(['check', '--path', behindBase, '--base-sha', c2.slice(0, 12)], runGit);
+    assert.equal(r.code, 0);
+    assert.notEqual(JSON.parse(r.out).warning, null);
+    assert.match(JSON.parse(r.out).warning, /is not an ancestor of HEAD/);
   });
 
   test('admit prints the record as JSON', () => {

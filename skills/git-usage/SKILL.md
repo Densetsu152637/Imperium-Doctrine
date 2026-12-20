@@ -17,7 +17,7 @@ Before edits or Git mutations:
 2. Identify the intended base, current branch, active worktrees, and existing staged, unstaged, and untracked changes; do not assume a clean checkout or that the current branch is the requested base.
 3. Preserve changes owned by the user or other agents: do not reset, clean, stash, overwrite, switch their branch, or rewrite their commits.
 4. If the folder is not a repository, report that and do the file work; do not initialize a repository unless requested.
-5. When the brief or the worktree record names a `base_sha`, run `node scripts/fresh-base.mjs check --path <worktree> --base-sha <sha>` from the plugin root, which only reads Git state. A warning that `base_sha` is not an ancestor of HEAD goes into the report to root; the work goes on. Never deny the work or rebase over it because of the warning.
+5. When the brief or the worktree record names a `base_sha`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/fresh-base.mjs" check --path <worktree> --base-sha <sha>`, which only reads Git state. A warning that `base_sha` is not an ancestor of HEAD goes into the report to root; the work goes on. Never deny the work or rebase over it because of the warning.
 
 ## Branches and commits
 

@@ -17,10 +17,14 @@ const OPTIONS = {
   remote: { type: 'string' }, 'base-sha': { type: 'string' }, 'no-fetch': { type: 'boolean' }, 'dry-run': { type: 'boolean' },
 };
 
-/** Run git (or another command) and return { ok, status, out }; never throws. */
+/**
+ * Run git (or another command) and return { ok, status, out }; never throws. GIT_TERMINAL_PROMPT=0 makes an
+ * auth-required remote fail at once, so the admission fetch falls back offline instead of waiting on a prompt.
+ */
 export function runGit(cmd, args) {
   try {
-    const out = execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    const out = execFileSync(cmd, args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
     return { ok: true, status: 0, out: out.trim() };
   } catch (e) {
     return { ok: false, status: typeof e.status === 'number' ? e.status : null, out: String(e.stderr || e.stdout || e.message).trim() };

@@ -69,7 +69,7 @@ The top-level root can use one conversational personality. Select it with the `p
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
-- DCT-FRESHBASE/1, fresh-base worktrees. Root's admission fetches the remote base and cuts each worktree from `<remote>/<base>` instead of a possibly stale local base, recording `base_sha` in the worktree record and the brief ([worktrees](skills/worktrees/SKILL.md)); offline, it falls back to the local base and records why. The leaf's [preflight](skills/git-usage/SKILL.md#scope-and-preflight) warns when `base_sha` is not an ancestor of HEAD and never denies or rebases. Script: `scripts/fresh-base.mjs`, tests `node --test tests/fresh-base`.
+- DCT-FRESHBASE/1, fresh-base worktrees. Root's admission fetches the remote base and cuts each worktree from `<remote>/<base>` instead of a possibly stale local base, recording `base_sha` in the worktree record and the brief ([worktrees](skills/worktrees/SKILL.md)); offline, it falls back to the remote-tracking base (then the local base only if none exists) and records why. The leaf's [preflight](skills/git-usage/SKILL.md#scope-and-preflight) warns when `base_sha` is not an ancestor of HEAD and never denies or rebases. Script: `scripts/fresh-base.mjs`, tests `node --test tests/fresh-base`.
 
 ### 0.13.0 (unreleased)
 
