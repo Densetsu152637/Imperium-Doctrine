@@ -143,7 +143,7 @@ function withoutCommonParameters(args) {
 /** PowerShell operators: `$x -eq 'push'` is a comparison, not a command (a bare `$var args` does not invoke). */
 const PS_OPERATOR = /^-[ci]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join|is|isnot|as)$/i;
 
-/** A command head built at run time: it holds an expansion (`$`) or is empty because it was only a substitution. */
+/** A command head built at run time: it holds an expansion (`$`; the parser leaves one for each command substitution). */
 function isDynamicHead(w, shell) {
   if (!(w[0] === '' || w[0].includes('$'))) return false;
   return !(shell === 'powershell' && PS_OPERATOR.test(w[1] ?? ''));
@@ -386,11 +386,13 @@ export function createWordAnalyzer(analyzeString) {
       }
       // A command name built at run time (`$GIT`, `${g}t`, `$(which git)`, a backtick substitution) is not known.
       // When its words would be a finding as git arguments or as a command, or include push or --no-verify, the guard
-      // fails closed.
+      // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
+      // instead of recursing once per word.
       if (isDynamicHead(w, shell)) {
         const rest = w.slice(1);
         const named = rest.some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
-        if (named || analyzeGit(rest, ctx).length || (rest.length && analyzeWords(rest, ctx, shell, depth, io).length)) return dynamicCommand();
+        if (named || analyzeGit(rest, ctx).length) return dynamicCommand();
+        if (rest.length && (depth < MAX_DEPTH ? analyzeWords(rest, ctx, shell, depth + 1, io) : depthLimit()).length) return dynamicCommand();
       }
       const head = baseName(w[0]);
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);

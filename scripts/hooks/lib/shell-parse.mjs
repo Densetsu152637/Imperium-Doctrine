@@ -87,6 +87,12 @@ function readParamExpansion(st) {
   return `\${${text.slice(start, st.i)}`;
 }
 
+/**
+ * What a command substitution (`$( )` or a backtick) leaves in its word: its text is scanned as commands, and the word
+ * keeps a `$`, so a word built from one (`gi$(echo t)`) reads as an expansion, like `$VAR`.
+ */
+const SUBST_MARK = '$';
+
 /** Body of a double-quoted string (opening quote consumed); command substitutions inside are scanned. */
 function readDouble(st) {
   const { text, n, ps } = st;
@@ -123,11 +129,13 @@ function readDouble(st) {
     if (c === '$' && text[st.i + 1] === '(') {
       st.i += 2;
       scanList(st, ')');
+      s += SUBST_MARK;
       continue;
     }
     if (!ps && c === '`') {
       st.i++;
       scanList(st, '`');
+      s += SUBST_MARK;
       continue;
     }
     s += c;
@@ -489,7 +497,7 @@ function onBacktick(st, f, c) {
   } else {
     st.i++;
     scanList(st, '`');
-    f.cur = f.cur ?? '';
+    f.cur = (f.cur ?? '') + SUBST_MARK;
   }
   return true;
 }
@@ -508,7 +516,7 @@ function onDollar(st, f, c) {
   } else if (nx === '(') {
     st.i += 2;
     scanList(st, ')');
-    f.cur = f.cur ?? '';
+    f.cur = (f.cur ?? '') + SUBST_MARK;
   } else if (nx === "'" && !st.ps) {
     st.i += 2;
     append(f, readAnsiC(st));

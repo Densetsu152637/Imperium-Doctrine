@@ -333,6 +333,14 @@ describe('git rules: recursion cost', () => {
       assert.equal(got, LIMIT);
     });
   }
+  // A run of dynamic heads (`$a $a ... x; git push --force`) is analysed one level deeper per head, so it reaches the
+  // nesting limit at once instead of recursing once per word (O(n^2), out of heap before the hook timeout).
+  test('$a x100000 before a force push is denied in under 1 s', () => {
+    const started = Date.now();
+    const got = decisionOf(`${'$a '.repeat(100000)}x; git push --force`, {});
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+    assert.equal(got, LIMIT);
+  });
 });
 
 describe('git rules: seeded compound sample', () => {
