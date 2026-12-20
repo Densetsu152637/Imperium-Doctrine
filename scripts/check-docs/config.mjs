@@ -64,9 +64,9 @@ export const CONFIG = {
   // 24,020 and leafStartup to 16,880, the planned after-state. The two-tier index (T1) is meant to return this headroom.
   // 0.13.0 (DCT-SWARM/1): the swarm skill's index line and owner-index row are paid for by eight shorter skill
   // descriptions (root measured 24,009 before, 24,002 after); rootStartup lowered to 24,010 so the net delta stays <= 0.
-  // 0.15.0 (DCT-LEAFDRAFT/1): the implementer profile and the leaf entrance's Pushing row now carry the leaf push and
-  // draft PR rule (about 175 characters), the planned after-state; leafStartup to 17,060.
-  budgets: { rootStartup: 24010, leafStartup: 17060, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.14.0 (DCT-LEAFDRAFT/1): the implementer profile and the leaf entrance's Pushing row now carry the leaf push and
+  // draft PR rule (about 175 characters), the planned after-state; leafStartup to 17,060, then 17,140 for the train merge (peer-messaging line plus the restored reuse line and implementer push row).
+  budgets: { rootStartup: 24010, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

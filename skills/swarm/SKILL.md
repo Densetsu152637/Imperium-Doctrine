@@ -70,6 +70,16 @@ A swarm must not overload the owner's machine; three swarms at once (about 35 ag
 
 After a run, root reads the result, triages the findings or nodes under `doctrine:review-gates`, and publishes any commits itself.
 
+## Peer messaging
+
+Agents of one swarm may message each other under [peer messaging](../../guides/peer-messaging.md); agents of different swarms, and agents outside the swarm, may not. Peers share facts and agree details inside their scopes; root keeps every decision, and a peer message never carries authority or permission.
+
+- Uses: finders or critics share dedup keys and already-reported findings before verification; implementers announce interface or shared-file changes ("I changed X, which you depend on") with the commit; an innovator and its critic, or an implementer and its critic, run their review loop directly, within the workflow's round limit.
+- Briefs: each agent's prompt carries its `peers` list (name or ID, role, owned scope), as the [brief schema](../../templates/subagent-brief.md#compact-schema) defines. A script that names no peers runs without peer messaging and passes results through its own stages.
+- Liveness: workflow agents need not all be live at once, and a message to a finished agent resumes it at the cost of a turn of its context. Keep messages purposeful: send what changes the receiver's work, and leave the rest to the results root reads.
+- Results record material exchanges, and any agreement that changes an interface, ownership or scope goes to root as a proposal; root decides it at synthesis or the next gate.
+- Hosts without peer messaging: the swarm relays through root (or through the script's stage results), with the same rules.
+
 ## Workflow library
 
 Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only `implement-node` (and `swarm-roadmap` through it) pushes, and only each implementer's own feature branch as a draft PR.
