@@ -9,4 +9,7 @@ Part of [everyday tasks](SKILL.md). The result is a draft for the user's review;
 - Name the audience, purpose, tone and any deadline before drafting; keep the text as short as the purpose allows and put the ask first.
 - Customer-support replies: acknowledge, answer, give next steps. Promise nothing outside the stated policy, and hand refunds, legal matters and complaints about safety to the user to decide.
 - Before any send the user approves, show the final text and the recipient list once.
-- Mail and chat connector tools: see [host connectors](../../guides/host-connectors.md) (Claude lane).
+
+## Connectors (Claude lane)
+
+Mail and chat connector tools: see [host connectors](../../guides/host-connectors.md).

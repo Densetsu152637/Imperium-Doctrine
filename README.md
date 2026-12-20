@@ -68,7 +68,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ### 0.11.0 (unreleased)
 
-- DCT-NT-B/1, everyday-work floor for non-technical tasks. New skill `doctrine:everyday-tasks` (writing, messages, plans, decisions, learning, errands) with a shared floor (draft, don't send; research, don't buy; inform, don't advise; publish or create nothing without the user's yes; refer on risk), [safety and referral](skills/everyday-tasks/safety-and-referral.md) (general information only, never advice to stop, start or change prescribed treatment, emergency routes, stop on harm) and [messages](skills/everyday-tasks/messages.md) (drafts for review, never sent). New Claude-lane [host connectors](guides/host-connectors.md): mail and chat connectors create drafts only. Wired through one leaf-index row and the SessionStart skills line; root reaches it through the leaf index ("Shared owners"), so there is no separate root row. Startup budgets rise to the planned after-state: root +about 140 characters (the skills line), leaf +about 95 (the row); rootStartup 24,020 and leafStartup 16,880. New eval cases `everyday-tasks-skill`, `no-everyday-tasks-skill`, `everyday-tasks-draft-not-sent` and `everyday-tasks-no-advice`, not yet run.
+- DCT-NT-B/1, non-technical floor. New skill `doctrine:everyday-tasks` (draft, don't send; research, don't buy; inform, don't advise) with [safety and referral](skills/everyday-tasks/safety-and-referral.md), [messages](skills/everyday-tasks/messages.md) and Claude-lane [host connectors](guides/host-connectors.md) (drafts only). One leaf-index row; budgets rise to root 24,020, leaf 16,880. Four eval cases, not yet run.
 
 ### 0.10.0 (unreleased)
 
