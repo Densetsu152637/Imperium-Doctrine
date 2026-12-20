@@ -44,5 +44,7 @@ jobs:
         run: node tests/publish-check/index.js
       - name: Test fresh-base step
         run: node --test tests/fresh-base
+      - name: Test week survey
+        run: node --test tests/week-survey
       - name: Test pursue replays
         run: node tests/pursue/index.js

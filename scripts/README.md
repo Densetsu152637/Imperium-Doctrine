@@ -71,3 +71,7 @@ Read-only check root runs before a push and before `gh pr create` or `gh pr read
 ## fresh-base
 
 Root's worktree admission step and the leaf preflight check: see [fresh-base](fresh-base/README.md).
+
+## week-survey
+
+Read-only end-of-week survey of branches, worktrees and storage: see [week-survey](week-survey/README.md).
