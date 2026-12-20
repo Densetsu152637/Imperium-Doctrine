@@ -61,3 +61,9 @@ test('the eval README lists every skill case by name, so a reader finds each one
     assert.ok(readme.includes(`\`${name}\``), `${name} missing from evals/README.md`);
   }
 });
+
+test('the eval README states the current case count, so the cost line cannot drift', () => {
+  // The count of case directories (results/ excluded); a stale count was R3-7 (thirty-five against 39).
+  const readme = readFileSync(join(evals, 'README.md'), 'utf8');
+  assert.ok(readme.includes(`The ${cases.length} cases are 3 to 6 turns each`), `evals/README.md cost line does not state ${cases.length} cases`);
+});
