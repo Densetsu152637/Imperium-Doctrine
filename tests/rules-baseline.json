@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "4a6401a",
+  "source": "a52d148",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -564,6 +564,10 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the mandatory post-merge catch are in CI merge gates."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see CI speed."
     },
     {
@@ -692,7 +696,11 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Load when: deciding which CI legs must be green to merge or release in a project whose CI builds, tests or packages an OS-native application once per operating system."
+      "text": "Load when: deciding which CI checks must be green to merge or release, or how root catches a failure after a merge, in a project with an integration branch or CI that builds, tests or packages an application once per operating system."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "The rule is: only the standardised tests gate a merge into the integration branch; every other job runs after the merge as information, and the post-merge catch below makes sure its failures are still found and fixed."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
@@ -700,11 +708,23 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Merge trains and gate jobs: a train or aggregate gate that waits for every check run on its head applies the full matrix, so the one-leg rule never takes effect for PRs that land through it."
+      "text": "The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge)"
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Configure the train to count only the required checks (one leg per family plus the OS-independent checks) for integration merges; where its script cannot yet do that, the full-matrix wait stands and changing the script is a follow-up."
+      "text": "Post-merge jobs never block a merge into the integration branch, whether red, unavailable or not yet run."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Configure it to count only the required checks (the standardised tests) for integration merges; where its script cannot yet do that, the full wait stands and changing the script is a follow-up."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "A scheduled or push-triggered run counts as watched only when root reads its result."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "When the integration branch cannot be watched (no runs, no access to results), the standardised-tests-only rule does not apply: gate merges on the full matrix until it can be."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -2396,6 +2416,14 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "Which checks gate a merge into an integration branch (only the standardised tests, with stricter rules for security-boundary PRs and release merges) is set by CI merge gates."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Because post-merge jobs do not gate integration merges, root watches every build and post-merge run on the integration branch, and on a failure caused by a merged change opens a fix-forward task or reverts, records it, and merges no PR touching the failing area until green again, all in the same turn; the rule is on by default and a project may override it (post-merge catch)."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "A single PR may merge directly under the default merge only when its last green run was a full run (not an affected-only PR run) whose merge base equals the current base head; otherwise it goes through a train of one."
     },
     {
@@ -2412,7 +2440,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "The train waits for every check, so in native OS CI it applies the full matrix; counting only required legs is a follow-up for the script (native OS CI)."
+      "text": "The train waits for every check, so it also waits for post-merge jobs; counting only the standardised tests is a follow-up for the script (CI merge gates)."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2797,6 +2825,10 @@
     {
       "file": "skills/operations/release.md",
       "text": "Version 1.0 or any later major version, a deploy, a publish to production or to a package registry, and a public launch always need the user's authorization."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "CI is green on the exact SHA that will be tagged: the full matrix, every leg of every job, not only the standardised tests that gate integration merges (CI merge gates)."
     },
     {
       "file": "skills/operations/release.md",
@@ -3188,11 +3220,27 @@
     },
     {
       "file": "skills/worktrees/retirement.md",
+      "text": "\"Without asking\" waives only Doctrine's own approval, never the host's."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never work around the block."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
       "text": "A watcher that only prints the removal command is incomplete."
     },
     {
       "file": "skills/worktrees/retirement.md",
       "text": "Its branch is merged, or its head is a merged PR head or pushed, and it holds only build output, so nothing is lost."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "\"Without asking\" waives only Doctrine's own approval, never the host's."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never work around the block."
     },
     {
       "file": "skills/worktrees/retirement.md",
