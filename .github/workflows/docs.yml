@@ -34,5 +34,9 @@ jobs:
         run: node --test tests/retire
       - name: Test merge train
         run: node --test tests/merge-train
+      - name: Test shepherd classifier
+        run: node --test tests/shepherd
+      - name: Test publish check
+        run: node tests/publish-check/index.js
       - name: Test pursue replays
         run: node tests/pursue/index.js

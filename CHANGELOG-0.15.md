@@ -17,3 +17,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-ORIGWF/8: `pr-backlog-sweep`.
 
 - DCT-ORIGWF/16, `validate-queue` workflow.
+
+- DCT-ORIGWF/20, escalate-only `shepherd-local`

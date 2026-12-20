@@ -27,6 +27,7 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 | `triage-ci` | `checks` (name, os, log or logPath or url), optional `repo`, `pr`, `register`, `tier` | classified checks, cause groups with proposed routes |
 | `pr-backlog-sweep` | `repos` (name, slug, base, path), optional `prs`, `mode` (`backlog` or `deps`), `register`, `securityLabels`, `ceiling`, `tier` | per-PR class, evidence, action and `after` chain; close candidates; owner decisions; unverified; `pushed: false` |
 | `validate-queue` | `branches` (repo, ref, commands, os, label), optional `leaseWaitMin`, `cores`, `onTimeout`, `cleanup`, `worktreeRoot`, `tier` | per-branch command exits and status (`pass`, `fail`, `unverified`), `relyOnCi`, `worktreesLeft`; `pushed: false` |
+| `shepherd-local` | `session` or `start` (`env`, `profile`, `model`, `prompt`), optional `worktree`, `folders`, `maxTurns`, `ceiling`, `tier` | outcome, commit and `claimsVerified`, `escalated` (each with its reason; escalate-only, `answered` stays empty), `loopSuspected`; `pushed: false` |
 
 The full contract of each script (every arg, the return shape) is its header comment. `swarm-roadmap` runs its child as `workflow('doctrine:implement-node')`, then the bare name on any error; that name resolution is untested on a live host, so pass `implementNode` (a name or `{ scriptPath }`) when it fails. Every script takes `tier` (default 2); tier 1 caps a run at 3 agents.
 

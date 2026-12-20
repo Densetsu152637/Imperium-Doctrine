@@ -32,7 +32,9 @@ export const MAX_CHARS = 9500;
 // resumed transcript, not a size cap.)
 // 20,100 (Unreleased, DCT-GUIDE2WF/1): the owner-index row and the two saved-workflow lines add about 260 characters
 // to the measured combined total at the 120-character install path; the host has no confirmed total cap.
-export const TOTAL_BUDGET = 20100;
+// 20,300 (0.15.0 train): the merged workflow wiring, swarm skill rows and index text measured 20,122 at the 120-character install path; still
+// precautionary, the host has no confirmed total cap.
+export const TOTAL_BUDGET = 20300;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
 const PARTS = ['persona', 'ledger', 'workflow', 'instructions', 'skills'];
 

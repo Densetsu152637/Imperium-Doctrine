@@ -16,7 +16,7 @@ const onlyWhen = (ok, why) => (ok ? {} : { skip: why });
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
 // Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
-const TOTAL = 20100;
+const TOTAL = 20300;
 // The longest install path the combined total must allow. Every part that names the install path grows with it,
 // so a short checkout path would hide an overflow that a real install (plugins/cache/<marketplace>/<name>/<ver>) shows.
 const INSTALL_PATH = 120;

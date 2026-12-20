@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 18);
+    assert.equal(cmds.length, 19);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -64,7 +64,7 @@ describe('plugin wiring', () => {
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
-    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
+    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
     assert.deepEqual(pick('PostToolUse'), [['Bash|PowerShell', 'output-trim.mjs'], ['Bash|PowerShell', 'pursue-ci.mjs'], ['Read|Grep', 'intake-gate.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
