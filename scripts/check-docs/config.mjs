@@ -58,7 +58,9 @@ export const CONFIG = {
   // 16,530 of 16,530 and root 23,644 of 23,700, so no row or description could grow. The coverage slices add about
   // 106 characters of leaf-index row words (each in one row) and about 100 characters of skill descriptions, which
   // the root skills index injects; each increase is the planned after-state of those slices, not slack.
-  budgets: { rootStartup: 23850, leafStartup: 16680, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.10.0 (DCT-UX-JOURNEYS): one trigger row in each index for the user-journeys skill, rootStartup to 23,950 and
+  // leafStartup to 16,800, the planned after-state.
+  budgets: { rootStartup: 23950, leafStartup: 16800, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

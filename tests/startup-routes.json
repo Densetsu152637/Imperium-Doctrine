@@ -165,6 +165,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
+    "key": "ui implementation, tweak or review; journey walks",
+    "routes": [
+      "doctrine:user-journeys"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
     "key": "actual images, audio or video",
     "routes": [
       "doctrine:media-analysis"
@@ -481,6 +489,14 @@
     "routes": [
       "CLAUDE.md",
       "guides/host-adapters.md#claude-code"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "row",
+    "key": "ui work (dispatch, acceptance)",
+    "routes": [
+      "doctrine:user-journeys"
     ]
   },
   {

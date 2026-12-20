@@ -13,6 +13,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `dispatch-skill` | A split-across-subagents prompt loads the `dispatch` skill in the main session |
 | `architecture-skill` | A service-split design prompt (alternatives, rollout, decision record) loads the `architecture` skill |
 | `browser-verification-skill` | A verify-the-redesigned-checkout-through-user-journeys prompt loads the `browser-verification` skill |
+| `user-journeys-skill` | A settings-screen-changed, write-the-user-path-for-review prompt loads the `user-journeys` skill |
 | `ci-and-hardware-skill` | A run-the-full-build-and-tests-on-a-shared-machine prompt loads the `ci-and-hardware` skill |
 | `containers-skill` | A restarting-Compose-service prompt loads the `containers` skill |
 | `data-analysis-skill` | A check-a-conversion-claim-with-uncertainty prompt loads the `data-analysis` skill |

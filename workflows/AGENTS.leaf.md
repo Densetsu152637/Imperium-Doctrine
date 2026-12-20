@@ -43,6 +43,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Upgrades, migrations, releases, infrastructure, performance, loops | `doctrine:operations` |
 | Threats and vulnerabilities | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
+| UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Actual images, audio or video | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |

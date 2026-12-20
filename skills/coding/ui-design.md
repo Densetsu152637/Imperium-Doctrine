@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: designing, building or reviewing a user interface (an application, website, component or theme), including its visual review.
 
-Host-neutral defaults for any app or website. A project's own design system, tokens and UI document take precedence; this guide fills gaps and gives a review checklist. Behavioral journey checks are in [browser verification](../browser-verification/SKILL.md); visual inspection of screenshots follows [media analysis](../media-analysis/SKILL.md).
+Host-neutral defaults for any app or website. A project's own design system, tokens and UI document take precedence; this guide fills gaps and gives a review checklist. Journeys for every UI change are written under [user journeys](../user-journeys/SKILL.md); behavioral journey checks are in [browser verification](../browser-verification/SKILL.md); visual inspection of screenshots follows [media analysis](../media-analysis/SKILL.md).
 
 ## Principles, ranked
 
