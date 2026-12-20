@@ -995,6 +995,22 @@ describe('git-guard suite', () => {
       'sl -Path:env:',
       'pushd Environment::',
     ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    // Round 7: every assignment operator, separate from the variable or glued to it.
+    for (const c of [
+      "$env:GIT_EDITOR ='x'",
+      "$env:GIT_EDITOR ??= 'x'",
+      "$env:EDITOR??='x'",
+      '$env:PAGER %= 2',
+      '$env:PAGER%=2',
+      '$env:VISUAL -= "x"',
+      '$env:VISUAL*=2',
+      '$env:GIT_DIR /= 2',
+      "${env:EDITOR}??='x'",
+      "${env:EDITOR} ='x'",
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    for (const c of ["$env:PATH -split ';'", "$env:EDITOR -eq 'y'", "if ($env:GIT_DIR -ne 'x') { echo y }", '$env:HOME', 'Write-Output $env:EDITOR']) {
+      test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    }
   });
 
   describe('git guard: escaped, expanded and aliased words (root)', () => {

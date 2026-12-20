@@ -41,9 +41,13 @@ const ENV_DRIVE = new RegExp(`^${ENV_PREFIX}`, 'i');
 const BARE_ENV_DRIVE = new RegExp(`^${ENV_PREFIX}$`, 'i');
 /** The variable a word names or assigns: the drive prefix and braces dropped, then backslashes and quotes (bash drops them). */
 const envName = (word) => String(word).replace(/^\$?\{?/, '').replace(new RegExp(`^${ENV_PREFIX}`, 'i'), '').replace(/\}/g, '').replace(/[\\'"]/g, '').split('=')[0];
-/** A `$env:X` or `${env:X}` variable in a word, with the assignment operator that follows it in the same word, if any. */
-const ENV_VARIABLE = /\$\{?env:([^=}\s]+)\}?([+\-*/]?=)?/i;
-const ASSIGN_OP = /^[+\-*/]?=$/;
+/**
+ * A `$env:X` or `${env:X}` variable in a word, with the assignment operator glued to it, if any (`$env:X='x'`,
+ * `$env:X??='x'`, `$env:X+=1`). A comparison (`==` is not PowerShell; `-eq` is a separate word) is not an assignment.
+ */
+const ENV_VARIABLE = /\$\{?env:(\w+)\}?((?:\?\?|[+\-*/%])?=)?/i;
+/** An assignment operator at the start of the next word (`=`, `='x'` when the parser glued the value, `+=`, `??=`, `%=`). */
+const ASSIGN_OP = /^(\?\?|[+\-*/%])?=/;
 /** Commands that change the current location (into the env: drive, items there are variables). */
 const LOCATION_COMMANDS = new Set(['set-location', 'sl', 'cd', 'chdir', 'push-location', 'pushd']);
 const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
