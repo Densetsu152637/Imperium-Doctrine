@@ -156,7 +156,11 @@ if (failing.length) {
   log(`${failing.length} failing checks -> triage-ci once`)
   try { triage = await workflow('doctrine:triage-ci', input) } catch (e) {
     log(`workflow('doctrine:triage-ci') failed (${e?.message || e}); trying 'triage-ci'`)
-    triage = await workflow('triage-ci', input)
+    try { triage = await workflow('triage-ci', input) } catch (e2) {
+      triage = null
+      log(`workflow('triage-ci') failed (${e2?.message || e2})`)
+      unverified.push(`triage-ci failed; ${failing.length} failing checks unclassified`)
+    }
   }
 }
 const classOf = new Map((triage?.checks || []).map((c) => [c.name, c]))
@@ -227,6 +231,7 @@ if (MODE === 'deps') {
             `Refute this verdict on dependency bump PR ${p.repo}#${p.n} (${p.bump}): "${verdict}" because ${v.reason}. Look for the evidence that it is wrong. ${RULES}`,
             { label: `refute:${p.repo}#${p.n}`, phase: 'Route', schema: REFUTE, agentType: 'doctrine:critic', model: modelFor('specialist'), effort: 'medium' }
           )
+          if (!r) unverified.push(`${p.repo}#${p.n}: refuting critic failed; ${v.verdict} verdict unrefuted`)
           if (r && !r.agree) { verdict = 'fix'; row.evidence += ` | verdict ${v.verdict} disputed: ${r.reason}`; ownerDecisions.push(`${p.repo}#${p.n}: critics disagree on the ${p.bump} bump (${v.verdict}); decide before acting`) }
         }
         if (p.bump === 'major' && p.dataFormat) ownerDecisions.push(`${p.repo}#${p.n}: major bump that changes a data format; confirm before merging`)

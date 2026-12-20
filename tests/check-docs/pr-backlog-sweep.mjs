@@ -10,14 +10,14 @@ const SRC = readFileSync(join(root, 'workflows', 'pr-backlog-sweep.js'), 'utf8')
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /** Run the script; `facts` is what the explorer returns per repo, `verdicts` maps "repo#n" to a dependency verdict. */
-async function run(args, { facts, verdicts = {}, triageClass = 'real' } = {}) {
+async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThrows = false, refuteNull = false } = {}) {
   const seen = { agents: [], children: [] };
   const hooks = {
     agent: async (prompt, opts = {}) => {
       seen.agents.push(opts);
       if (opts.label?.startsWith('facts:')) return { prs: facts[opts.label.slice(6)] || [] };
       if (opts.label?.startsWith('bump:')) return verdicts[opts.label.slice(5)] || { verdict: 'merge', reason: 'ok' };
-      if (opts.label?.startsWith('refute:')) return { agree: true, reason: 'ok' };
+      if (opts.label?.startsWith('refute:')) return refuteNull ? null : { agree: true, reason: 'ok' };
       return null;
     },
     parallel: (t) => Promise.all(t.map((f) => f())),
@@ -26,6 +26,7 @@ async function run(args, { facts, verdicts = {}, triageClass = 'real' } = {}) {
     log: () => {},
     workflow: async (name, input) => {
       seen.children.push({ name, input });
+      if (triageThrows) throw new Error('boom');
       return { checks: input.checks.map((c) => ({ name: c.name, class: triageClass, signature: 'sig', cause: 'c' })) };
     },
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
@@ -111,4 +112,19 @@ test('every agent call sets model and effort', () => {
   assert.ok(calls.length >= 3);
   assert.equal((SRC.match(/\bmodel: modelFor\(/g) || []).length, calls.length);
   assert.equal((SRC.match(/\beffort: /g) || []).length, calls.length);
+});
+
+test('a triage-ci that fails twice parks the failing PRs and is listed as unverified', async () => {
+  const p = pr(40, { checks: [{ name: 'a', os: 'linux', state: 'failure' }] });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageThrows: true });
+  assert.equal(find(r, 40).class, 'unknown');
+  assert.equal(find(r, 40).action, 'park');
+  assert.ok(r.result.unverified.some((u) => /triage-ci failed; 1 failing checks unclassified/.test(u)));
+  assert.equal(r.result.verified, false);
+});
+
+test('tier 3: a failed refuting critic is listed as unverified', async () => {
+  const facts = { R: [pr(50, { dependency: true, bump: 'patch' })] };
+  const r = await run({ repos: REPOS, mode: 'deps', tier: 3 }, { facts, refuteNull: true });
+  assert.ok(r.result.unverified.some((u) => /R#50: refuting critic failed/.test(u)));
 });
