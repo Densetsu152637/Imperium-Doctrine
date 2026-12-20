@@ -190,3 +190,19 @@ return { f: () => 1 }`;
   assert.match(run.error ?? '', /could not be cloned/);
   assert.deepEqual(run.trace.map((e) => e.label), ['A']);
 });
+
+test('a branch that throws synchronously is a rejection of that branch: its sibling still starts and its events are recorded', async () => {
+  const source = [
+    'export const meta = {}',
+    'await parallel([',
+    "  () => { throw new Error('sync boom') },",
+    "  () => agent('p', { label: 'B' }),",
+    '])',
+    'return {}',
+  ].join('\n');
+  const fixture = { agents: { B: 'b' }, workflows: {}, budget: null };
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture });
+  assert.match(run.error ?? '', /sync boom/);
+  assert.deepEqual(run.trace.map((event) => event.label), ['B'], 'the later sibling started, so its agent is counted');
+  assert.deepEqual(run.missing, []);
+});

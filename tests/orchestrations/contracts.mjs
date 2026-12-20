@@ -67,6 +67,14 @@ export function headerArgs(source) {
   return { ok: true, value: names };
 }
 
+/**
+ * The tier-1 agent counts a header block states: each "tier 1 ... N agent(s)" clause within one sentence, in order. The
+ * count is the number before "agent", so "at most 3 agents", "caps the whole run at 3 agents" and "is 1 agent" all read.
+ */
+export function statedTier1Counts(block) {
+  return [...block.matchAll(/tier 1\b[^.;\n]*?\b(\d+) agents?\b/gi)].map((match) => Number(match[1]));
+}
+
 /** The text of a script's header returns block, as a Result. */
 export function headerReturns(source) {
   const start = source.indexOf(' * returns {');
@@ -189,6 +197,8 @@ for (const name of orchestrations) {
       for (const [field, value] of Object.entries(failure.expect.return ?? {})) {
         assert.deepEqual(run.result[field], value, `return.${field}`);
       }
+      // The same invariants as the full run: the tier cap, agentType, phases and role phases hold on an early return too.
+      assert.deepEqual(traceProblems(contract, { [failure.tier]: run }), []);
     });
   }
 }
@@ -236,14 +246,28 @@ test('an agent labelled workflow:... is still an agent: it is counted against th
   assert.ok(problems.some((p) => /tier 1: 4 agents \(4 direct, 0 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
 });
 
-test('every contract declares tier-1 caps, read-only effects and no pushes, merges or PRs', () => {
+// The tier-1 cap each contract declares, pinned by name. Each equals the count the script's own tier-1 text gives: the
+// header where it states one (checked below), otherwise the tier rule. innovate's header states its lenses, not an agent
+// count, so its cap rests on its tier rule alone.
+const TIER1_CAPS = { 'implement-node': 3, innovate: 3, research: 2, 'review-changes': 2, 'swarm-review': 3, 'swarm-roadmap': 3, 'triage-ci': 1 };
+
+test('every contract declares its pinned tier-1 cap, read-only effects and no pushes, merges or PRs', () => {
+  assert.deepEqual(orchestrations, Object.keys(TIER1_CAPS).sort(), 'every orchestration has a pinned tier-1 cap');
   for (const name of orchestrations) {
     const contract = readJson(join(root, 'orchestrations', name, 'contract.json'));
     assert.equal(contract.effects.pushes, false, name);
     assert.equal(contract.effects.merges, false, name);
     assert.equal(contract.effects.opensPrs, false, name);
-    assert.equal(contract.maxAgents['1'], 3, `${name}: tier 1 caps at 3 agents`);
+    assert.equal(contract.maxAgents['1'], TIER1_CAPS[name], `${name}: tier 1 caps at ${TIER1_CAPS[name]} agents`);
   }
+});
+
+test('statedTier1Counts reads every "tier 1 ... N agent(s)" clause, in any wording, and only tier-1 counts', () => {
+  assert.deepEqual(statedTier1Counts(' * Tier 1 caps the whole run at 3 agents. Commits only;'), [3]);
+  assert.deepEqual(statedTier1Counts(' * tier 1 is 1 agent (classify and route, unverified)'), [1]);
+  assert.deepEqual(statedTier1Counts(' * tier 1 delivers 1 node in at most 3 agents; tier 3 gives each node 5 critic rounds'), [3]);
+  assert.deepEqual(statedTier1Counts(' * tier 1 default 3: implementer, critic, fixer, no verifier;'), []);
+  assert.deepEqual(statedTier1Counts(' * tier 3 repeats the check (at most 3 rounds)'), []);
 });
 
 test('metaOf takes a pure literal only: a variable or call in meta is a problem, not an evaluated value', () => {
@@ -292,19 +316,19 @@ test('no contract or fixture repeats a key in one object: JSON.parse would keep 
   }
 });
 
-// The header's tier-1 cap, where a header states one in words ("tier 1 ... at most N agents"), must equal the contract's
-// tier-1 cap. Headers that state no such cap are not compared; the contract's maxAgents is still checked by the trace.
+// Every tier-1 agent count a header states must equal the contract's tier-1 cap. The header is the whole /* ... */ comment
+// after the meta literal, description paragraph included (implement-node states its cap there). A header states its count
+// in several wordings ("at most 3 agents", "caps the whole run at 3 agents", "is 2 agents"), so each clause is read.
+// innovate's header states none, and its cap is pinned by TIER1_CAPS above.
 for (const name of orchestrations) {
-  test(`${name}: a tier-1 "at most N agents" in the header is the contract's tier-1 cap`, () => {
+  test(`${name}: every tier-1 agent count in the header is the contract's tier-1 cap`, () => {
     const contract = readJson(join(root, 'orchestrations', name, 'contract.json'));
     const source = readFileSync(join(root, contract.source), 'utf8');
-    const start = source.search(/^ \* args \(/m);
-    const end = source.indexOf(' * returns {');
-    assert.ok(start >= 0 && end > start, `${name}: the header has an args block before returns`);
-    const block = source.slice(start, end);
-    const stated = block.match(/tier 1[^.;\n]*?at most (\d+) agents?/i);
-    if (stated) {
-      assert.equal(Number(stated[1]), contract.maxAgents['1'], `${name}: the header says tier 1 is at most ${stated[1]} agents, the contract caps it at ${contract.maxAgents['1']}`);
+    const start = source.indexOf('\n/*');
+    const end = source.indexOf(' */', start);
+    assert.ok(start >= 0 && end > start, `${name}: the script has a header comment after its meta`);
+    for (const count of statedTier1Counts(source.slice(start, end))) {
+      assert.equal(count, contract.maxAgents['1'], `${name}: the header says tier 1 is ${count} agents, the contract caps it at ${contract.maxAgents['1']}`);
     }
   });
 }
@@ -339,4 +363,50 @@ test('a contract whose source is outside the library is refused before its file 
   } finally {
     rmSync(library, { recursive: true, force: true });
   }
+});
+
+test('a non-literal meta is refused before the script runs: its code is never executed', async () => {
+  const library = copyLibrary();
+  try {
+    editCopy(library, 'workflows/triage-ci.js', 'export const meta = {', "export const meta = { probe: (globalThis.__orchestrationsMetaRan = 'yes'),");
+    const { problems } = await checkOrchestration(library, 'triage-ci');
+    assert.ok(problems.some((p) => /meta is not a pure literal, so the script is not run/.test(p)), problems.join('\n'));
+    assert.equal(globalThis.__orchestrationsMetaRan, undefined, 'the script body, meta included, was not executed');
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
+});
+
+test('an agent call in a phase its role does not run in is reported, and so is an agent call with no phase', async () => {
+  const phased = [
+    'export const meta = {}',
+    "phase('Find')",
+    "await agent('p', { label: 'A', agentType: 'doctrine:critic' })",
+    'return {}',
+  ].join('\n');
+  const unphased = [
+    'export const meta = {}',
+    "await agent('p', { label: 'B', agentType: 'doctrine:critic' })",
+    'return {}',
+  ].join('\n');
+  const contract = {
+    name: 'probe',
+    roles: { critic: { profile: 'doctrine:critic', phases: ['Review'] } },
+    phases: ['Find', 'Review'],
+    maxAgents: { 1: 3 },
+    childBudget: {},
+    returns: { type: 'object', properties: {}, required: [] },
+  };
+  const fixture = { agents: { A: {}, B: {} }, workflows: {}, budget: null };
+  const inFind = await runWorkflow({ source: phased, args: {}, tier: 1, fixture });
+  assert.equal(inFind.error, null, inFind.error ?? '');
+  const problems = traceProblems(contract, { 1: inFind });
+  assert.ok(problems.some((p) => /agent A runs doctrine:critic in phase Find, which no role of the contract lists/.test(p)), problems.join('\n'));
+
+  const reviewed = { ...contract, roles: { critic: { profile: 'doctrine:critic', phases: ['Find', 'Review'] } } };
+  assert.deepEqual(traceProblems(reviewed, { 1: inFind }), [], 'a role that lists the phase accepts the call');
+
+  const noPhase = await runWorkflow({ source: unphased, args: {}, tier: 1, fixture });
+  const noPhaseProblems = traceProblems(contract, { 1: noPhase });
+  assert.ok(noPhaseProblems.some((p) => /B has no phase, but the script declares phases/.test(p)), noPhaseProblems.join('\n'));
 });

@@ -51,6 +51,7 @@ test('a script that throws is a problem that names the error and the gap, and th
     const { problems } = await checkOrchestration(library, BROKEN);
     assert.ok(problems.some((p) => /tier 1: the script stopped with an error: Cannot read properties of null/.test(p)), problems.join('\n'));
     assert.ok(problems.includes('tier 1: the fixture has no agent gone'), problems.join('\n'));
+    assert.ok(problems.some((p) => /labels reached: gone$/.test(p)), problems.join('\n'));
   } finally {
     rmSync(library, { recursive: true, force: true });
   }
@@ -63,6 +64,7 @@ test('the CLI prints a FAIL line, the problems and a summary for a throwing scri
     assert.equal(run.status, 1, run.stderr);
     assert.match(run.stdout, /^FAIL broken$/m);
     assert.match(run.stdout, /the script stopped with an error/);
+    assert.match(run.stdout, /labels reached: gone/);
     assert.match(run.stdout, /0 of 1 orchestration\(s\) pass/);
   } finally {
     rmSync(library, { recursive: true, force: true });

@@ -21,10 +21,10 @@ orchestrations/
 - `name`, `source` (`workflows/<name>.js`), `description` (one line).
 - `tiers`: the intensity tiers checked (a subset of 1, 2, 3).
 - `phases`: the script's `meta.phases` titles, in order. Checked against the script.
-- `roles`: each role to a Doctrine profile (`doctrine:<name>`, with an `agents/<name>.md` file) and the phases it runs in. A child workflow is not a role. The header names no roles, so it is not compared with them. The check covers roles in two places: the profile's `agents/` file and the role's phases are checked against the contract (`contractProblems`), and every agent call's `agentType` must be a role of the contract (`traceProblems`).
+- `roles`: each role to a Doctrine profile (`doctrine:<name>`, with an `agents/<name>.md` file) and the phases it runs in. A child workflow is not a role. The header names no roles, so it is not compared with them. The check covers roles in three places: the profile's `agents/` file and the role's phases are checked against the contract (`contractProblems`); every agent call's `agentType` must be a role of the contract, and an agent call placed in a phase must sit in a phase its role lists (`traceProblems`). In a script that declares phases, an agent call with no phase is a problem, so it cannot escape the phase check.
 - `args` and `returns`: object schemas in the orchestration subset (below). `args` mirrors the script's header comment: the test checks the argument names, and the top-level keys of `returns` (read as a shape, not as words in prose), against it. The header must list every top-level return key, early-return keys included.
-- `tierRules`: one line per tier, stating the pattern the tier runs.
-- `maxAgents`: a cap on the agent calls a tier may make. Every library script states "tier 1 is at most 3 agents", so each contract caps tier 1 at 3. A header that states a tier-1 cap in words ("tier 1 ... at most N agents") must state the contract's cap, and the test fails when the two differ.
+- `tierRules`: one line per tier, stating the pattern the tier runs. These are descriptive: the check does not compare them with the script header or the trace. Only the tier-1 agent count that a header states is compared, through `maxAgents` below.
+- `maxAgents`: a cap on the agent calls a tier may make. Each contract caps tier 1 at the count its script's tier-1 text gives: 3 for implement-node, innovate, swarm-review and swarm-roadmap, 2 for research and review-changes, and 1 for triage-ci. The test pins these counts by name. Every tier-1 agent count a header states, in any wording ("tier 1 is 2 agents", "caps the whole run at 3 agents", "at most 3 agents"), must equal the contract's cap, and the test fails when one differs. innovate's header states its lenses, not an agent count, so its cap rests on its tier rule alone.
 - `childBudget`: for each child workflow the script calls, the input field that gives one child run its agent allowance (for example `"implement-node": "agentBudget"`). The check adds each resolved child run's allowance to the agent calls the script makes directly, so a child given more than the cap's remainder is reported. A child with no entry, or an input field that is not a positive count, is a problem when the tier has a cap. The allowance is declared, not observed: the harness does not run child workflows, so a child's own agent calls are not counted. A test checks each tier-1 allowance against the child contract's own tier-1 cap.
 - `effects`: `writes` (`none`, `report` or `worktree`), and `pushes`, `merges`, `opensPrs`, which must all be `false`.
 
@@ -45,6 +45,15 @@ A label the fixture does not hold returns `null` and is reported as missing, and
 - `failures`: optional early-return cases, keyed by name. Each has `tier`, `agents` (merged over the agents above; a failing agent is `null`), optional `args` and `workflows` overrides, and `expect`: the `labels` the run must reach in order and the `return` fields it must produce. The test runs each case and checks that the return still conforms to `returns`, so a failure path is held to the same schema as a happy path. Failure cases are not golden-traced; their labels are pinned in `expect`.
 
 A script that throws stops its own run. The check reports the error and the labels the run reached (and any gaps), and carries on to the next orchestration.
+
+## Trust boundary
+
+`node scripts/workflow-trace.mjs` runs on every pull request in `docs.yml`. The script source it executes is the pull request's own copy of `workflows/<name>.js`, so a pull request can change what runs here. The job holds a read-only token and `persist-credentials: false`, as for every other test it runs, and a pull request can already change test code in the same job, so this step adds no privilege. The check never treats the source as trusted merged code. Two rules bound it:
+
+- The meta literal is parsed by the docs checker's rule-16 parser, never evaluated, before the script runs. A non-literal meta (a call, an assignment or a variable) is refused and the script does not run.
+- The contract's `source` must be `workflows/<name>.js`. A contract cannot point the harness at another file.
+
+Recorded exception: the harness runs each script's body with the `AsyncFunction` constructor, the async form of `new Function`. The JavaScript guide says never to pass untrusted strings to `new Function`. This use is an exception, with this reason: the input is the repository's own script (or the pull request's copy of it, as above), not runtime or user input, and a trace needs the script executed in-process. `vm` is not used because it is not a security boundary either, so it would not make the run safer. The exception covers this harness only.
 
 ## Golden traces
 

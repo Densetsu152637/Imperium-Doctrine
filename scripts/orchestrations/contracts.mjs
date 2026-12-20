@@ -111,6 +111,10 @@ export async function runOrchestration(root, name) {
     throw new Error(`source ${JSON.stringify(contract.source)} must be workflows/${name}.js, so the file is not read or run`);
   }
   const source = readFileSync(join(root, contract.source), 'utf8');
+  // The meta literal is parsed before anything runs: a non-literal meta (a call, an assignment, a variable) is refused
+  // here, so no script code executes just to be reported as a problem afterwards.
+  const meta = metaOf(source);
+  if (!meta.ok) throw new Error(`meta is not a pure literal, so the script is not run: ${meta.problem}`);
   const runs = {};
   for (const tier of contract.tiers) {
     runs[tier] = await runWorkflow({ source, args: { ...fixture.args, tier }, tier, fixture });
@@ -143,9 +147,12 @@ function childAllowances(contract, run, tier) {
 export function traceProblems(contract, runs) {
   const out = [];
   const profiles = new Set(Object.values(contract.roles).map((r) => r.profile));
+  // The (profile, phase) pairs the roles run in: an agent call must sit in a phase that its role lists.
+  const rolePhases = new Set(Object.values(contract.roles).flatMap((r) => r.phases.map((p) => JSON.stringify([r.profile, p]))));
   for (const [tier, run] of Object.entries(runs)) {
     if (run.error !== null) {
-      out.push(`tier ${tier}: the script stopped with an error: ${run.error}`);
+      const reached = run.trace.map((e) => e.label ?? '(no label)');
+      out.push(`tier ${tier}: the script stopped with an error: ${run.error}; labels reached: ${reached.length ? reached.join(', ') : 'none'}`);
     } else {
       for (const problem of valueProblems(contract.returns, run.result)) out.push(`tier ${tier} return: ${problem}`);
     }
@@ -153,6 +160,9 @@ export function traceProblems(contract, runs) {
     const direct = run.trace.filter((e) => !run.childEvents.has(e));
     for (const event of direct) {
       if (event.profile === null) out.push(`tier ${tier}: agent ${event.label ?? '(no label)'} has no agentType, so it is not a role of the contract`);
+      else if (event.phase !== null && !rolePhases.has(JSON.stringify([event.profile, event.phase]))) {
+        out.push(`tier ${tier}: agent ${event.label ?? '(no label)'} runs ${event.profile} in phase ${event.phase}, which no role of the contract lists`);
+      }
     }
     const cap = contract.maxAgents?.[tier];
     if (cap !== undefined) {
@@ -163,7 +173,12 @@ export function traceProblems(contract, runs) {
     }
     for (const event of run.trace) {
       if (event.profile !== null && !profiles.has(event.profile)) out.push(`tier ${tier}: profile ${event.profile} is not a role of the contract`);
-      if (event.phase !== null && !contract.phases.includes(event.phase)) out.push(`tier ${tier}: phase ${event.phase} is not a contract phase`);
+      if (event.phase === null) {
+        // A script with phase() titles places every call in one; an unplaced call would escape the phase check.
+        if (contract.phases.length > 0) out.push(`tier ${tier}: ${event.label ?? '(no label)'} has no phase, but the script declares phases`);
+      } else if (!contract.phases.includes(event.phase)) {
+        out.push(`tier ${tier}: phase ${event.phase} is not a contract phase`);
+      }
     }
     for (const gap of run.missing) out.push(`tier ${tier}: the fixture has no ${gap}`);
   }

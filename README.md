@@ -69,7 +69,7 @@ The top-level root can use one conversational personality. Select it with the `p
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
-- WF-DCT/SPEC, host-neutral contracts and golden traces for the library: [orchestrations](orchestrations/README.md) (a contract, fixture and golden trace per script) and the Node harness `scripts/workflow-trace.mjs`, which fails when a prompt or call changes. Runs in the Docs workflow; no script or version changed.
+- WF-DCT/SPEC, host-neutral contracts and golden traces for the library: [orchestrations](orchestrations/README.md) (a contract, fixture and golden trace per script) and the Node harness `scripts/workflow-trace.mjs`, which fails when a prompt or call changes. Runs in the Docs workflow. The script headers of review-changes and swarm-roadmap gained the early-return `error` key; no behaviour or prompt changed, and the version is unchanged.
 
 ### 0.13.0 (unreleased)
 

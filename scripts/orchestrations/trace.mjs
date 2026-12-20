@@ -7,9 +7,11 @@
 //
 // Errors are values. Synchronous helpers return { ok: true, value } or { ok: false, problem }; a script that throws,
 // or a fixture that breaks mid-run, becomes `error` on the run rather than an exception to the caller.
-// Deviation (stated): the harness runs each library script's source with the AsyncFunction constructor, because a
-// trace needs the script executed in-process. The source is repo-owned and is never external input. The meta literal
-// is not evaluated; it goes through the docs checker's rule-16 literal parser.
+// Deviation (stated in orchestrations/README.md, "Trust boundary"): the harness runs each library script's source with
+// the AsyncFunction constructor, because a trace needs the script executed in-process. In CI that source is the pull
+// request's own copy, so it executes under the same read-only token as every other test code in the job; it is not
+// trusted merged code. The meta literal is never run by this file's callers: contracts.mjs parses it first and refuses
+// a non-literal before any script runs.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { valueProblems } from './schema.mjs'
@@ -78,9 +80,11 @@ export async function runWorkflow({ source, args, tier, fixture }) {
   // arbiter). The branches run concurrently, so the barrier appends the sequences sorted by content. A branch that
   // rejects does not hide its siblings: every branch settles first, the events of all of them are recorded, and only
   // then is the first rejection rethrown (so the labels and the agent count include the branches that completed).
+  // A branch that throws synchronously is wrapped in an async call, so the throw becomes a rejection of that branch
+  // alone: a plain `scope.run(branch, thunk)` would throw out of the map and stop the later siblings from starting.
   const barrier = async (thunks) => {
     const branches = thunks.map(() => [])
-    const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], thunk)))
+    const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], async () => thunk())))
     const ordered = branches.map((events) => ({ key: JSON.stringify(events), events })).sort((a, b) => byText(a.key, b.key))
     sink().push(...ordered.flatMap((branch) => branch.events))
     const failure = settled.find((outcome) => outcome.status === 'rejected')

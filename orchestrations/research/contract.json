@@ -59,6 +59,6 @@
     "2": "One researcher per angle (five), one reader per kept source, one completeness critic whose gap round runs once, then one synthesizer.",
     "3": "As tier 2, with the completeness check repeated until it finds no gap (at most 3 rounds)."
   },
-  "maxAgents": { "1": 3 },
+  "maxAgents": { "1": 2 },
   "effects": { "writes": "report", "pushes": false, "merges": false, "opensPrs": false }
 }
