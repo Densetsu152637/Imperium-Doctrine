@@ -1,0 +1,4 @@
+// Entry point so `node --test tests/orchestrations` works: Node resolves the directory to this file.
+import('./schema.mjs');
+import('./contracts.mjs');
+import('./trace.mjs');

@@ -1,0 +1,99 @@
+// The trace harness: golden traces hold for every orchestration and tier, a changed prompt fails its golden, and the
+// barrier keeps each branch's order while the branches themselves are unordered.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkOrchestration, listOrchestrations, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { formatGolden, runWorkflow } from '../../scripts/orchestrations/trace.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const orchestrations = listOrchestrations(root);
+
+for (const name of orchestrations) {
+  test(`${name}: every tier's trace equals its golden, with no missing fixture and the invariants held`, async () => {
+    const { problems } = await checkOrchestration(root, name);
+    assert.deepEqual(problems, []);
+  });
+}
+
+test('the golden files are the current output of the harness (regenerate with --write, never by hand)', async () => {
+  for (const name of orchestrations) {
+    const { contract, runs } = await runOrchestration(root, name);
+    const traces = Object.fromEntries(Object.entries(runs).map(([tier, run]) => [tier, run.trace]));
+    const text = readFileSync(join(root, 'orchestrations', name, 'trace.golden.json'), 'utf8');
+    assert.equal(text, formatGolden(traces), `${name}: trace.golden.json is not the formatted harness output`);
+    assert.deepEqual(Object.keys(readJson(join(root, 'orchestrations', name, 'trace.golden.json'))).sort(), contract.tiers.map(String).sort());
+  }
+});
+
+test('a deliberately changed prompt changes the trace and fails the golden', async () => {
+  const name = 'triage-ci';
+  const { contract, fixture, source, runs } = await runOrchestration(root, name);
+  const golden = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
+  const changed = source.replace('Triage these failing CI checks', 'Triage the failing CI checks');
+  assert.notEqual(changed, source, 'the test must change a real prompt');
+  const run = await runWorkflow({ source: changed, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  assert.notDeepEqual(run.trace, golden['1'], 'a changed prompt must not match the golden');
+  assert.equal(run.trace.length, golden['1'].length, 'only the prompt hash moves');
+  assert.notEqual(run.trace[0].promptHash, golden['1'][0].promptHash);
+  assert.equal(run.trace[0].label, golden['1'][0].label);
+  assert.deepEqual(runs['1'].trace, golden['1'], 'the unchanged source still matches');
+  assert.deepEqual(traceProblems(contract, { 1: runs['1'] }), []);
+});
+
+test('a changed phase, profile or schema also moves the trace', async () => {
+  const name = 'review-changes';
+  const { fixture, source } = await runOrchestration(root, name);
+  const golden = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
+  const retyped = source.replace("agentType: 'doctrine:critic' }\n  )\n  if (!one)", "agentType: 'doctrine:auditor' }\n  )\n  if (!one)");
+  assert.notEqual(retyped, source);
+  const run = await runWorkflow({ source: retyped, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+  assert.notDeepEqual(run.trace[0], golden['1'][0]);
+  assert.equal(run.trace[0].profile, 'doctrine:auditor');
+});
+
+test('branches of a parallel barrier keep their own order and are listed sorted by content', async () => {
+  const source = `export const meta = { name: 'order' }
+const results = await parallel([
+  () => agent('one', { label: 'A', phase: 'P' }),
+  async () => { await agent('two', { label: 'B1', phase: 'P' }); return agent('three', { label: 'B2', phase: 'P' }) },
+])
+return results`;
+  const fixture = { agents: { A: 'a', B1: 'b1', B2: 'b2' } };
+  const run = await runWorkflow({ source, args: {}, tier: 2, fixture });
+  const labels = run.trace.map((e) => e.label);
+  assert.ok(labels.indexOf('B1') < labels.indexOf('B2'), `B1 before B2 inside one branch: ${labels}`);
+  assert.deepEqual(run.result, ['a', 'b2']);
+  assert.equal(labels.length, 3);
+});
+
+test('a pipeline keeps each item\'s stages in order', async () => {
+  const source = `export const meta = { name: 'stages' }
+const out = await pipeline(['x', 'y'], async (item) => agent('first ' + item, { label: 'S1:' + item, phase: 'P' }), async (value, item) => agent('second ' + item, { label: 'S2:' + item, phase: 'P' }))
+return out`;
+  const fixture = { agents: { 'S1:x': 1, 'S1:y': 2, 'S2:x': 3, 'S2:y': 4 } };
+  const run = await runWorkflow({ source, args: {}, tier: 2, fixture });
+  const labels = run.trace.map((e) => e.label);
+  for (const item of ['x', 'y']) {
+    assert.ok(labels.indexOf(`S1:${item}`) < labels.indexOf(`S2:${item}`), `stage order for ${item}: ${labels}`);
+  }
+  assert.deepEqual(run.result, [3, 4]);
+});
+
+test('a call the fixture does not hold returns null and is reported as missing', async () => {
+  const source = `export const meta = { name: 'gap' }
+const r = await agent('x', { label: 'absent', phase: 'P' })
+return r`;
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture: { agents: {} } });
+  assert.equal(run.result, null);
+  assert.deepEqual(run.missing, ['agent absent']);
+});
+
+test('a fixture result that breaks the agent schema is an error, not a silent pass', async () => {
+  const source = `export const meta = { name: 'schema' }
+return agent('x', { label: 'bad', phase: 'P', schema: { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] } })`;
+  await assert.rejects(runWorkflow({ source, args: {}, tier: 1, fixture: { agents: { bad: { n: 'two' } } } }), /breaks its schema/);
+});
