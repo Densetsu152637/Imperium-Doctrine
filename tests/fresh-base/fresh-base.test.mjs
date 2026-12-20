@@ -1,0 +1,144 @@
+// Fresh-base worktrees against real git repositories in a temporary folder: admission cuts from the fetched remote tip,
+// falls back to the local base offline and records why, and the preflight warns (never denies) on a stale base_sha.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { main, runGit } from '../../scripts/fresh-base.mjs';
+import { admit, check } from '../../scripts/fresh-base/base.mjs';
+
+const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1' };
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+const commit = (cwd, name) => { write(path.join(cwd, `${name}.txt`), name); git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', name); return git(cwd, 'rev-parse', 'HEAD'); };
+
+let root;
+let remote;
+let repo;
+let other;
+let c1;
+let c2;
+
+before(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'doctrine-fresh-base-')));
+  remote = path.join(root, 'origin.git');
+  fs.mkdirSync(remote);
+  git(remote, 'init', '-q', '--bare');
+  repo = path.join(root, 'checkout');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q');
+  c1 = commit(repo, 'one');
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', '-q', 'origin', 'main');
+  // Another clone moves the remote main on, so the checkout's local main falls behind origin/main.
+  other = path.join(root, 'other');
+  git(root, 'clone', '-q', remote, other);
+  c2 = commit(other, 'two');
+  git(other, 'push', '-q', 'origin', 'main');
+});
+
+after(() => {
+  if (root) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('admit', () => {
+  test('cuts from the fetched remote tip and records base_sha', () => {
+    const wt = path.join(root, 'wt-fetched');
+    const r = admit(runGit, { repo, branch: 'node/fetched', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, true);
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(r.record.base_ref, 'origin/main');
+    assert.equal(r.record.fetched, true);
+    assert.equal(r.record.fallback_reason, null);
+    assert.equal(r.record.created, true);
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
+  test('offline, falls back to the local base and records the reason', () => {
+    const offline = path.join(root, 'offline-checkout');
+    git(root, 'clone', '-q', remote, offline);
+    git(offline, 'remote', 'set-url', 'origin', path.join(root, 'no-such-remote.git'));
+    const wt = path.join(root, 'wt-offline');
+    const r = admit(runGit, { repo: offline, branch: 'node/offline', path: wt, base: 'main', remote: 'origin' });
+    assert.equal(r.ok, true);
+    assert.equal(r.record.fetched, false);
+    assert.equal(r.record.base_ref, 'main');
+    assert.match(r.record.fallback_reason, /^fetch failed: /);
+    assert.equal(r.record.base_sha, c2);
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
+  });
+
+  test('dry run decides the base without creating a worktree', () => {
+    const wt = path.join(root, 'wt-dry');
+    const r = admit(runGit, { repo, branch: 'node/dry', path: wt, base: 'main', remote: 'origin', dryRun: true });
+    assert.equal(r.ok, true);
+    assert.equal(r.record.created, false);
+    assert.equal(fs.existsSync(wt), false);
+  });
+
+  test('a missing base fails with a message and creates nothing', () => {
+    const r = admit(runGit, { repo, branch: 'node/none', path: path.join(root, 'wt-none'), base: 'no-such-base', remote: 'origin' });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /does not resolve/);
+  });
+});
+
+describe('check (preflight)', () => {
+  let wt;
+  let divergedSha;
+  before(() => {
+    wt = path.join(root, 'wt-check');
+    git(repo, 'worktree', 'add', '-q', '-b', 'node/check', wt, c2);
+    // A commit on an unrelated history, standing in for a rewritten or foreign base.
+    git(repo, 'checkout', '-q', '--orphan', 'diverged');
+    divergedSha = commit(repo, 'diverged');
+    git(repo, 'checkout', '-q', 'main');
+  });
+
+  test('warns when base_sha is not an ancestor of HEAD, and never denies', () => {
+    const r = check(runGit, { path: wt, baseSha: divergedSha });
+    assert.equal(r.ok, true);
+    assert.match(r.warning, /is not an ancestor of HEAD/);
+    assert.match(r.warning, /do not rebase/);
+  });
+
+  test('no warning when base_sha is an ancestor of HEAD', () => {
+    const r = check(runGit, { path: wt, baseSha: c1 });
+    assert.equal(r.ok, true);
+    assert.equal(r.warning, null);
+    assert.equal(r.head, c2);
+  });
+
+  test('warns, without failing, when base_sha is not in the repository', () => {
+    const r = check(runGit, { path: wt, baseSha: 'abcdef1234567' });
+    assert.equal(r.ok, true);
+    assert.match(r.warning, /is not in this repository/);
+  });
+
+  test('a usage problem (no base_sha) is an error, not a warning', () => {
+    const r = check(runGit, { path: wt, baseSha: undefined });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /--base-sha/);
+  });
+});
+
+describe('CLI', () => {
+  test('check exits 0 with a warning-free result and 2 on a usage error', () => {
+    const wt = path.join(root, 'wt-check');
+    const stale = main(['check', '--path', wt, '--base-sha', c2.slice(0, 12)], runGit);
+    assert.equal(stale.code, 0);
+    assert.equal(JSON.parse(stale.out).warning, null);
+    assert.equal(main(['check', '--path', wt], runGit).code, 2);
+    assert.equal(main(['frobnicate'], runGit).code, 2);
+  });
+
+  test('admit prints the record as JSON', () => {
+    const r = main(['admit', '--repo', repo, '--branch', 'node/cli', '--path', path.join(root, 'wt-cli'), '--dry-run'], runGit);
+    assert.equal(r.code, 0);
+    const record = JSON.parse(r.out);
+    assert.equal(record.base_sha, c2);
+    assert.equal(record.created, false);
+  });
+});
