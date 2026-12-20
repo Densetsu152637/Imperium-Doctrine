@@ -29,7 +29,7 @@ export const meta = {
  *   newRev      string   optional revision with the repair applied (the repaired revision)
  *   incident    boolean  optional: also draft an incident record (tier 2 and up)
  *   hypotheses  number   optional debuggers, one per hypothesis family (default 1; at most 3, and 1 at tier 1)
- *   ceiling     string   optional 'light' | 'balanced' | 'heavy' (default balanced): clamps every stage's model
+ *   ceiling     string   optional light | balanced | heavy (case-insensitive; default heavy, as in fix-round): clamps every stage's model
  *                        (light = Economy, balanced = Specialist, heavy = Frontier); a clamped stage is logged
  *   models      object   optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
  *   tier        number   optional intensity 1-3 (default 2); tier 3 adds a second, independent refuting critic
@@ -55,7 +55,7 @@ const TIER = a.tier || 2
 const HYP = Math.max(1, Math.min(TIER <= 1 ? 1 : 3, Math.floor(a.hypotheses || 1)))
 const MODELS = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus', ...(a.models || {}) }
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
-const CEIL = { light: 0, balanced: 1, heavy: 2 }[a.ceiling || 'balanced'] ?? 1
+const CEIL = { light: 0, economy: 0, balanced: 1, specialist: 1, heavy: 2, frontier: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2
 const NAMES = ['economy', 'specialist', 'frontier']
 const where = a.repo ? ` The checkout is ${a.repo}.` : ''
 const RULES = 'Read-only on product code: do not edit product files, commit, push, merge, tag or publish, and do not mutate any live system. Builds, tests and local-model runs take a hardware lock lease (cpu, ram and disk), queue on refusal and never bypass it. Never use git stash; use a temporary git worktree for any other revision.'
@@ -105,8 +105,8 @@ const REFUTE = {
 }
 const TEST = {
   type: 'object',
-  properties: { test: STR, command: STR, path: STR },
-  required: ['test', 'command', 'path'],
+  properties: { test: STR, command: STR, path: STR, patch: STR },
+  required: ['test', 'command', 'path', 'patch'],
 }
 const PROOF = {
   type: 'object',
@@ -163,7 +163,7 @@ Rejected so far: ${JSON.stringify(rejected)}
 ${RULES}\n${brief}`,
   { label: `refute:${i + 1}`, phase: 'Refute', schema: REFUTE, agentType: 'doctrine:critic', ...stage('Refute', 'specialist', 'medium') }
 )))).filter(Boolean)
-let confidence = lead.confidence
+let confidence = (!lead.reproduced && lead.confidence === 'high') ? 'medium' : lead.confidence
 for (const v of verdicts) {
   for (const g of v.gaps || []) unresolved.push(g)
   if (v.refuted) {
@@ -185,7 +185,7 @@ if (TIER <= 1) {
 } else {
   phase('Prove')
   const t = await agent(
-    `Write one minimal regression reproduction for this cause: a test that fails while the cause is present and passes once the repair is in. Put it only under the project's test paths (or a scratch path) and do not touch product code or commit. Return the test name, the exact command that runs it and its path.
+    `Write one minimal regression reproduction for this cause: a test that fails while the cause is present and passes once the repair is in. Put it only under the project's test paths (or a scratch path) and do not touch product code or commit. Then capture it as a patch (a unified diff that adds the test file, for example from git diff after git add -N) and delete the file again so the checkout is left clean. Return the test name, the exact command that runs it, its path and the full patch text.
 Cause: ${lead.cause}\nChain: ${lead.causalChain.join(' -> ')}\nProposed repair: ${lead.repair}\n${RULES}\n${brief}`,
     { label: 'regression-test', phase: 'Prove', schema: TEST, agentType: 'doctrine:tester', ...stage('Prove', 'specialist', 'medium') }
   )
@@ -193,7 +193,9 @@ Cause: ${lead.cause}\nChain: ${lead.causalChain.join(' -> ')}\nProposed repair: 
     regressionReason = 'the tester returned nothing'
   } else {
     const p = await agent(
-      `Run the regression reproduction on both revisions and report the observed outcomes without repairing anything. Use a temporary git worktree per revision (never git stash). Test: ${t.test}; command: ${t.command}; path: ${t.path}. failsOnOld is true when the reproduction fails on ${a.oldRev} (the old revision) and passesOnNew is true when it passes on ${a.newRev} (the repaired revision). Give the evidence (command output excerpts). ${RULES}\n${brief}`,
+      `Run the regression reproduction on both revisions and report the observed outcomes without repairing anything. Use a temporary git worktree per revision (never git stash), and apply this patch with git apply in each worktree before running, since the test exists in neither revision: the patch is
+${t.patch}
+Test: ${t.test}; command: ${t.command}; path: ${t.path}. failsOnOld is true when the reproduction fails on ${a.oldRev} (the old revision) and passesOnNew is true when it passes on ${a.newRev} (the repaired revision). Give the evidence (command output excerpts). ${RULES}\n${brief}`,
       { label: 'regression-run', phase: 'Prove', schema: PROOF, agentType: 'doctrine:validator', ...stage('Prove', 'economy', 'low') }
     )
     if (!p) regressionReason = 'the validator returned nothing'

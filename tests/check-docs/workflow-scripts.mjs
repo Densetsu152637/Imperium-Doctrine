@@ -180,3 +180,35 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
 });
+
+test('debug-failure: default is one debugger and one critic, hypotheses add debuggers, regression is null with a reason, no edit or push', async () => {
+  const calls = [];
+  const run = async (args) => {
+    const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    const hooks = {
+      agent: async (prompt, opts = {}) => { calls.push(opts.agentType); return opts.schema ? fake(opts.schema) : 'text'; },
+      parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t))),
+      pipeline: async () => [], phase: () => {}, log: () => {}, workflow: async () => null,
+      budget: { total: null, spent: () => 0, remaining: () => Infinity },
+    };
+    return new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), args);
+  };
+  const count = (t) => calls.filter((c) => c === t).length;
+  const base = await run({ symptom: 's' });
+  assert.equal(count('doctrine:debugger'), 1);
+  assert.equal(count('doctrine:critic'), 1);
+  assert.equal(calls.length, 3);
+  assert.equal(base.regression, null);
+  assert.match(base.regressionReason, /oldRev and newRev/);
+  assert.equal(base.pushed, false);
+  calls.length = 0;
+  await run({ symptom: 's', hypotheses: 3 });
+  assert.equal(count('doctrine:debugger'), 3);
+  calls.length = 0;
+  const full = await run({ symptom: 's', oldRev: 'a', newRev: 'b' });
+  assert.deepEqual(full.regression, { test: 'v.test', failsOnOld: true, passesOnNew: true });
+  const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8');
+  assert.ok(!calls.includes('doctrine:implementer'));
+  assert.doesNotMatch(src, /doctrine:implementer/);
+});
