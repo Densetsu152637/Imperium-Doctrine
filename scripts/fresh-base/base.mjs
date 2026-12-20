@@ -1,6 +1,6 @@
 // Fresh-base worktrees (skills/worktrees/SKILL.md, admission; skills/git-usage/SKILL.md, preflight).
 // admit: fetch the remote base, cut the worktree from the fetched tip and record base_sha; offline, fall back to the
-// local base and record why. check: warn when base_sha is not an ancestor of HEAD; never deny, never rebase.
+// remote-tracking base (else the local base) and record why. check: warn when base_sha is not an ancestor of HEAD; never deny, never rebase.
 // Every function takes `run(cmd, args) -> { ok, status, out }` and never throws.
 
 /** First non-empty line of a command's output, for a one-line reason. */

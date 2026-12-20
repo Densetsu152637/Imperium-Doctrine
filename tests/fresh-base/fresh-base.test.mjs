@@ -1,5 +1,5 @@
 // Fresh-base worktrees against real git repositories in a temporary folder: admission cuts from the fetched remote tip,
-// falls back to the local base offline and records why, and the preflight warns (never denies) on a stale base_sha.
+// falls back offline to the remote-tracking base (else the local base) and records why, and the preflight warns (never denies) on a stale base_sha.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -58,7 +58,7 @@ describe('admit', () => {
     assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
   });
 
-  test('offline, falls back to the local base and records the reason', () => {
+  test('offline, falls back to the remote-tracking base and records the reason', () => {
     const offline = path.join(root, 'offline-checkout');
     git(root, 'clone', '-q', remote, offline);
     git(offline, 'remote', 'set-url', 'origin', path.join(root, 'no-such-remote.git'));
@@ -116,6 +116,12 @@ describe('admit', () => {
     const r = runGit(process.execPath, ['-e', 'process.stdout.write(process.env.GIT_TERMINAL_PROMPT ?? "unset")']);
     assert.equal(r.ok, true);
     assert.equal(r.out, '0');
+  });
+
+  test('runGit disables the Git Credential Manager GUI prompt', () => {
+    const r = runGit(process.execPath, ['-e', 'process.stdout.write(process.env.GCM_INTERACTIVE ?? "unset")']);
+    assert.equal(r.ok, true);
+    assert.equal(r.out, 'never');
   });
 
   test('--no-fetch prefers the remote-tracking base over a local base that is behind it', () => {

@@ -3,7 +3,7 @@
 //   node scripts/fresh-base.mjs admit --repo <checkout> --branch <name> --path <worktree> [--base <name>] [--remote <name>] [--no-fetch] [--dry-run]
 //   node scripts/fresh-base.mjs check --path <worktree> --base-sha <sha>
 // admit fetches the remote base, cuts the worktree from the fetched tip and prints its record (base_sha, fetched,
-// fallback_reason). Offline it falls back to the local base and records why. check prints a warning when base_sha is
+// fallback_reason). Offline it falls back to the remote-tracking base (else the local base) and records why. check prints a warning when base_sha is
 // not an ancestor of HEAD. Neither command denies work or rebases anything.
 // Exit 0: done, or a warning from check. 2: usage or git error (for admit, also a failed worktree add).
 import { execFileSync } from 'node:child_process';
@@ -18,12 +18,12 @@ const OPTIONS = {
 };
 
 /**
- * Run git (or another command) and return { ok, status, out }; never throws. GIT_TERMINAL_PROMPT=0 makes an
+ * Run git (or another command) and return { ok, status, out }; never throws. GIT_TERMINAL_PROMPT=0 and GCM_INTERACTIVE=never (Git Credential Manager's GUI prompt) make an
  * auth-required remote fail at once, so the admission fetch falls back offline instead of waiting on a prompt.
  */
 export function runGit(cmd, args) {
   try {
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
     const out = execFileSync(cmd, args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
     return { ok: true, status: 0, out: out.trim() };
   } catch (e) {
