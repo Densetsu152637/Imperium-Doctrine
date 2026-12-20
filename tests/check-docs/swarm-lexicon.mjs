@@ -2,7 +2,7 @@
 // with skills/swarm/SKILL.md (the docs checker's rule 17), and the failure paths that rule must report.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSwarmLexicon, SWARM_SKILL } from '../../scripts/check-docs/swarm-lexicon.mjs';
@@ -92,7 +92,7 @@ test('rung arithmetic: each explicit phrase and each modifier clamps into 1 to 3
     cook: 1, 'let it cook': 1, swarm: 2, 'go wide': 2, 'fan out': 2, ultracode: 3, 'send the army': 3,
     'mega cook': 2, 'mega swarm': 3, 'lil swarm': 1, 'light swarm': 1, 'quick cook': 1,
     'giga swarm': 3, 'ultra cook': 2, 'max cook': 2, 'giga cook': 2, 'mega let it cook': 2,
-    'mega ultracode': 3, 'lil ultracode': 2, 'full send': 3,
+    'mega ultracode': 3, 'lil ultracode': 2, 'full send': 3, 'go full send': 3,
   };
   for (const [phrase, tier] of Object.entries(cases)) {
     assert.equal(resolveTier(lexicon, phrase), tier, `${phrase} -> tier ${tier}`);
@@ -125,5 +125,38 @@ test('the docs-checker rule reports a missing skill and a broken lexicon, and pa
   assert.match(broken.findings[0][2], /not valid JSON/);
   const absent = repo({ [SWARM_SKILL]: skillText });
   checkSwarmLexicon(absent);
-  assert.deepEqual(absent.findings, [], 'a tree without the lexicon has nothing to check');
+  assert.equal(absent.findings.length, 1, 'a missing lexicon is an error, never a silent pass');
+  assert.equal(absent.findings[0][0], 'error');
+  assert.match(absent.findings[0][2], /orchestrations\/triggers.json is missing/);
+});
+
+test('swarm eval graders: every regex pattern is one single-line quoted pattern that compiles', () => {
+  const evalsDir = join(root, 'evals');
+  const files = [];
+  for (const c of readdirSync(evalsDir).filter((d) => d.startsWith('swarm-'))) {
+    const g = join(evalsDir, c, 'graders');
+    if (existsSync(g)) for (const f of readdirSync(g)) if (f.endsWith('.md')) files.push(join(g, f));
+  }
+  assert.ok(files.length > 0, 'the eval graders are found');
+  let regexGraders = 0;
+  for (const f of files) {
+    const text = readFileSync(f, 'utf8');
+    if (!/^type: regex$/m.test(text)) continue;
+    regexGraders++;
+    const patternLines = text.split(/\r?\n/).filter((l) => /^pattern:/.test(l));
+    assert.equal(patternLines.length, 1, `${f} has exactly one pattern line`);
+    const m = /^pattern: (['"])(.*)\1$/.exec(patternLines[0]);
+    assert.ok(m, `${f}: the pattern is one quoted line (a folded line would change its meaning)`);
+    assert.doesNotThrow(() => new RegExp(m[2].replace(/''/g, "'")), `${f}: the pattern compiles`);
+  }
+  assert.ok(regexGraders > 0);
+});
+
+test('the borderline grader accepts one question line and rejects a line that starts work', () => {
+  const text = readFileSync(join(root, 'evals/swarm-borderline-confirm/graders/one-line-confirm.md'), 'utf8');
+  const m = /^pattern: '(.*)'$/m.exec(text);
+  assert.ok(m, 'the pattern line is single-line');
+  const re = new RegExp(m[1]);
+  assert.ok(re.test('Swarm this (tier 2, about 6 agents)?'));
+  assert.ok(!re.test('Swarm this, starting six agents now.'));
 });

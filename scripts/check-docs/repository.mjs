@@ -19,7 +19,7 @@ import { checkWorkflowScripts } from './workflow-scripts.mjs';
 /** A plugin checkout must carry the inputs of the mapping, rules and root budget rules, so none turns off silently. */
 function checkPluginInputs(repo) {
   if (!repo.has('.claude-plugin/plugin.json')) return;
-  for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.lanes.baseline, CONFIG.sessionStartHook, CONFIG.evalsReadme]) {
+  for (const f of [CONFIG.docMap, CONFIG.rulesBaseline, CONFIG.lanes.baseline, CONFIG.sessionStartHook, CONFIG.evalsReadme, CONFIG.swarmLexicon]) {
     if (!repo.has(f)) repo.add('error', f, 1, 'missing: a plugin checkout needs this file for the docs checker\'s repository rules');
   }
 }

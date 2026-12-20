@@ -1,6 +1,6 @@
 {
   "schema": "doctrine-swarm-lexicon/1",
-  "source": "skills/swarm/SKILL.md, sections Opt-in and Intensity ladder. The docs checker (rule swarm-lexicon) fails when this file and the skill disagree, and tests/swarm-lexicon holds the tier arithmetic.",
+  "source": "skills/swarm/SKILL.md, sections Opt-in and Intensity ladder. The docs checker (rule 17) fails when this file and the skill disagree, and tests/check-docs/swarm-lexicon.mjs holds the tier arithmetic.",
   "tiers": {
     "1": [
       "cook",

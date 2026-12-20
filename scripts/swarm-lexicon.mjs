@@ -1,7 +1,7 @@
 // The swarm trigger lexicon (orchestrations/triggers.json): the machine-readable form of the Opt-in and Intensity
 // ladder sections of skills/swarm/SKILL.md. `resolveTier` maps one trigger phrase to its tier (1 to 3, or null when it
 // is not a trigger); `lexiconFindings` lists every place where the lexicon and the skill disagree. The docs checker
-// reports those findings as errors (rule swarm-lexicon), and tests/swarm-lexicon holds the tier arithmetic.
+// reports those findings as errors (rule 17), and tests/check-docs/swarm-lexicon.mjs holds the tier arithmetic.
 
 const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -24,7 +24,9 @@ export function tierByModifier(lexicon, phrase) {
   const [lo, hi] = lexicon.tierRange;
   const clamp = (n) => Math.min(hi, Math.max(lo, n));
   const explicit = explicitTiers(lexicon);
-  if (lexicon.bareIntensifiers.map(norm).includes(p)) return clamp(lexicon.bareIntensifierTier + 1);
+  // "go full send" is the bare intensifier with the optional leading "go" the skill allows.
+  const bare = p.replace(/^go /, '');
+  if (lexicon.bareIntensifiers.map(norm).includes(bare)) return clamp(lexicon.bareIntensifierTier + 1);
   for (const m of lexicon.intensifiers.map(norm)) {
     if (p.startsWith(`${m} `) && explicit.has(p.slice(m.length + 1))) {
       return clamp(explicit.get(p.slice(m.length + 1)) + 1);
