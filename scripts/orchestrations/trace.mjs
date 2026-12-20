@@ -56,14 +56,18 @@ export function bodyOf(source) {
 /**
  * Run one script under a fixture and tier. Returns `result` (the script's return value, or null), `trace` (events in
  * order), `logs`, `missing` (each agent label or child workflow the script asked for that the fixture does not hold),
- * `children` (each child workflow call: its name, its input and whether it returned a value) and `error` (null, or
- * the problem that stopped the script). The labels seen before a stop are kept, so a failure still names them.
+ * `children` (each child workflow call: its name, its input and whether it returned a value), `childEvents` (a
+ * WeakSet of the trace events that are child-workflow calls) and `error` (null, or the problem that stopped the
+ * script). The labels seen before a stop are kept, so a failure still names them.
  */
 export async function runWorkflow({ source, args, tier, fixture }) {
   const trace = []
   const logs = []
   const missing = []
   const children = []
+  // The events that are child-workflow calls, by identity. Classification is structural, never by label: an agent
+  // call whose label merely starts with `workflow:` is still an agent.
+  const childEvents = new WeakSet()
   const scope = new AsyncLocalStorage()
   const state = { phase: null }
   const agents = fixture.agents ?? {}
@@ -71,13 +75,17 @@ export async function runWorkflow({ source, args, tier, fixture }) {
   const sink = () => scope.getStore() ?? trace
 
   // Each branch of a barrier records into its own sequence, so its calls keep their order (a verifier before its
-  // arbiter). The branches run concurrently, so the barrier appends the sequences sorted by content.
+  // arbiter). The branches run concurrently, so the barrier appends the sequences sorted by content. A branch that
+  // rejects does not hide its siblings: every branch settles first, the events of all of them are recorded, and only
+  // then is the first rejection rethrown (so the labels and the agent count include the branches that completed).
   const barrier = async (thunks) => {
     const branches = thunks.map(() => [])
-    const results = await Promise.all(thunks.map((thunk, i) => scope.run(branches[i], thunk)))
+    const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], thunk)))
     const ordered = branches.map((events) => ({ key: JSON.stringify(events), events })).sort((a, b) => byText(a.key, b.key))
     sink().push(...ordered.flatMap((branch) => branch.events))
-    return results
+    const failure = settled.find((outcome) => outcome.status === 'rejected')
+    if (failure) throw failure.reason
+    return settled.map((outcome) => outcome.value)
   }
 
   const agent = async (prompt, options = {}) => {
@@ -106,7 +114,7 @@ export async function runWorkflow({ source, args, tier, fixture }) {
 
   const workflow = async (name, input) => {
     const key = typeof name === 'string' ? name : JSON.stringify(name)
-    sink().push({
+    const event = {
       phase: state.phase,
       label: `workflow:${key}`,
       profile: null,
@@ -114,7 +122,9 @@ export async function runWorkflow({ source, args, tier, fixture }) {
       isolation: null,
       schema: null,
       promptHash: hash(JSON.stringify(input ?? null)),
-    })
+    }
+    childEvents.add(event)
+    sink().push(event)
     const child = { name: key, input: clone(input ?? null), resolved: false }
     children.push(child)
     if (!Object.hasOwn(workflows, key)) {
@@ -141,13 +151,13 @@ export async function runWorkflow({ source, args, tier, fixture }) {
   }
 
   const body = bodyOf(source)
-  if (!body.ok) return { result: null, trace, logs, missing, children, error: body.problem }
+  if (!body.ok) return { result: null, trace, logs, missing, children, childEvents, error: body.problem }
   const outcome = await settle(async () => {
     const fn = new AsyncFunction(...HOST, body.value)
     return fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null))
   })
-  if (!outcome.ok) return { result: null, trace, logs, missing, children, error: outcome.problem }
-  return { result: clone(outcome.value), trace, logs, missing, children, error: null }
+  if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
+  return { result: clone(outcome.value), trace, logs, missing, children, childEvents, error: null }
 }
 
 /** Golden file text: one event per line, tiers in ascending order, fields in EVENT_FIELDS order. */

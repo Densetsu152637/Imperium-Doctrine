@@ -150,3 +150,19 @@ test('a child workflow run whose allowance, added to the plan read, exceeds the 
   const problems = traceProblems(contract, { 1: run });
   assert.ok(problems.some((p) => /4 agents \(1 direct, 3 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
 });
+
+test('a barrier with a failed branch keeps the sibling branch events, and the error text names the failure', async () => {
+  const source = [
+    'export const meta = {}',
+    'await parallel([',
+    "  async () => agent('good prompt', { label: 'GOOD' }),",
+    "  async () => agent('bad prompt', { label: 'BAD', schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } }),",
+    '])',
+    'return {}',
+  ].join('\n');
+  const fixture = { agents: { GOOD: { ok: true }, BAD: {} }, workflows: {}, budget: null };
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture });
+  assert.match(run.error ?? '', /fixture for BAD breaks its schema/);
+  assert.deepEqual(run.trace.map((event) => event.label).sort(), ['BAD', 'GOOD'], 'the completed sibling is recorded with the failed branch');
+  assert.deepEqual(run.missing, []);
+});

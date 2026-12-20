@@ -12,8 +12,6 @@ const WRITES = ['none', 'report', 'worktree'];
 const META_HEAD = 'export const meta = ';
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const canonical = (event) => JSON.stringify(Object.fromEntries(EVENT_FIELDS.map((f) => [f, event[f] ?? null])));
-/** A child workflow event (`workflow:<name>`), as opposed to an agent call. */
-const isChildEvent = (event) => (event.label ?? '').startsWith('workflow:');
 const bareName = (name) => name.replace(/^doctrine:/, '');
 
 /** Names of the orchestrations under `root`/orchestrations, sorted. */
@@ -145,7 +143,8 @@ export function traceProblems(contract, runs) {
     } else {
       for (const problem of valueProblems(contract.returns, run.result)) out.push(`tier ${tier} return: ${problem}`);
     }
-    const direct = run.trace.filter((e) => !isChildEvent(e));
+    // Child-workflow events are recorded by the harness (run.childEvents), so an agent labelled `workflow:...` is counted.
+    const direct = run.trace.filter((e) => !run.childEvents.has(e));
     for (const event of direct) {
       if (event.profile === null) out.push(`tier ${tier}: agent ${event.label ?? '(no label)'} has no agentType, so it is not a role of the contract`);
     }

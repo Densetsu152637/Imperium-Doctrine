@@ -5,16 +5,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contractProblems, fixtureProblems, listOrchestrations, metaOf } from '../../scripts/orchestrations/contracts.mjs';
+import { contractProblems, fixtureProblems, listOrchestrations, metaOf, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { parseLiteral } from '../../scripts/check-docs/workflow-scripts.mjs';
 import { valueProblems } from '../../scripts/orchestrations/schema.mjs';
 import { runWorkflow } from '../../scripts/orchestrations/trace.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const orchestrations = listOrchestrations(root);
-// Return keys that only an early-return path carries (a failed plan read or scope agent). The 0.13.0 header comments
-// do not list them, and the scripts are not edited here, so the header test names them as the known exceptions.
-const EARLY_RETURN_ONLY = { 'review-changes': ['error'], 'swarm-roadmap': ['error'] };
 
 /** The argument names in a script's header comment (the `args (...)` block, three-space entries only), as a Result. */
 export function headerArgs(source) {
@@ -105,7 +103,7 @@ for (const name of orchestrations) {
     assert.deepEqual(contractNames, args.value.sort(), 'args: the contract and the header list the same names');
     const keys = headerReturnKeys(source);
     assert.ok(keys.ok, keys.problem);
-    const expected = Object.keys(contract.returns.properties).filter((key) => !EARLY_RETURN_ONLY[name]?.includes(key));
+    const expected = Object.keys(contract.returns.properties);
     assert.deepEqual([...keys.value].sort(), expected.sort(), 'returns: the header block and the contract list the same top-level keys');
     for (const key of contract.returns.required) {
       assert.ok(keys.value.includes(key), `returns: required ${key} is not in the header`);
@@ -154,6 +152,49 @@ for (const name of orchestrations) {
     });
   }
 }
+
+// swarm-roadmap's contract describes the caller-supplied nodes, and the script's own NODES schema describes what the plan
+// read returns. The two must not drift: every field the contract requires is one the script's schema requires, and the
+// only field the script requires that the contract does not is `gate`, which the script reads only when `gated` is true.
+test('swarm-roadmap: the contract requires the same node fields as the script schema, except gate (read only when gated)', () => {
+  const dir = join(root, 'orchestrations', 'swarm-roadmap');
+  const contract = readJson(join(dir, 'contract.json'));
+  const source = readFileSync(join(root, contract.source), 'utf8');
+  const at = source.indexOf('const NODES = ');
+  assert.ok(at >= 0, 'the script declares NODES');
+  const nodesSchema = parseLiteral(source, at + 'const NODES = '.length).value;
+  const scriptRequired = nodesSchema.properties.nodes.items.required;
+  const contractRequired = contract.args.properties.nodes.items.required;
+  assert.deepEqual(contractRequired.filter((field) => !scriptRequired.includes(field)), [], 'the contract requires a field the script does not');
+  assert.deepEqual(scriptRequired.filter((field) => !contractRequired.includes(field)), ['gate'], 'only gate may differ');
+  assert.deepEqual([...contractRequired].sort(), scriptRequired.filter((field) => field !== 'gate').sort());
+});
+
+test('an agent labelled workflow:... is still an agent: it is counted against the tier cap and its missing agentType is reported', async () => {
+  const source = [
+    'export const meta = {}',
+    "await agent('p', { label: 'workflow:x' })",
+    "await agent('p', { label: 'a', agentType: 'doctrine:critic' })",
+    "await agent('p', { label: 'b', agentType: 'doctrine:critic' })",
+    "await agent('p', { label: 'c', agentType: 'doctrine:critic' })",
+    'return {}',
+  ].join('\n');
+  const contract = {
+    name: 'probe',
+    roles: { critic: { profile: 'doctrine:critic', phases: [] } },
+    phases: [],
+    maxAgents: { 1: 3 },
+    childBudget: {},
+    returns: { type: 'object', properties: {}, required: [] },
+  };
+  const fixture = { agents: { 'workflow:x': {}, a: {}, b: {}, c: {} }, workflows: {}, budget: null };
+  const run = await runWorkflow({ source, args: {}, tier: 1, fixture });
+  assert.equal(run.error, null, run.error ?? '');
+  assert.equal(run.trace[0].label, 'workflow:x');
+  const problems = traceProblems(contract, { 1: run });
+  assert.ok(problems.some((p) => /agent workflow:x has no agentType/.test(p)), problems.join('\n'));
+  assert.ok(problems.some((p) => /tier 1: 4 agents \(4 direct, 0 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
+});
 
 test('every contract declares tier-1 caps, read-only effects and no pushes, merges or PRs', () => {
   for (const name of orchestrations) {
