@@ -1,6 +1,6 @@
 ---
 name: user-journeys
-description: "Use when implementing or tweaking any user interface (web, desktop, mobile, TUI): write or update the affected user journeys, then walk them to review UX."
+description: "Use when implementing or tweaking any user interface (web, desktop, mobile, TUI): update the affected journeys, then walk them."
 ---
 
 # User journeys

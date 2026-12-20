@@ -1,8 +1,8 @@
 {
   "name": "doctrine",
   "displayName": "Imperium Doctrine",
-  "version": "0.12.0",
-  "description": "Imperium Doctrine agent workflow for Claude Code: workflow skills, plugin agents with a leaf start hook, enforcement hooks (git guards, leaf-only push and spawn denial, root-only skill guard, root intake gate and per-prompt reminder, structured result gate, lesson capture), session-start workflow loading and root-only personality injection.",
+  "version": "0.13.0",
+  "description": "Imperium Doctrine agent workflow for Claude Code: workflow skills, plugin agents with a leaf start hook, enforcement hooks (git guards, leaf-only push and spawn denial, root-only skill guard, root intake gate and per-prompt reminder, structured result gate, lesson capture), session-start workflow loading, root-only personality injection, and built-in workflow scripts for efficient agent swarms.",
   "author": {
     "name": "Nicholas Bisset"
   },
@@ -15,7 +15,15 @@
     "hooks",
     "git-guard"
   ],
-  "workflows": [],
+  "workflows": [
+    "./workflows/implement-node.js",
+    "./workflows/innovate.js",
+    "./workflows/research.js",
+    "./workflows/review-changes.js",
+    "./workflows/swarm-review.js",
+    "./workflows/swarm-roadmap.js",
+    "./workflows/triage-ci.js"
+  ],
   "userConfig": {
     "personality": {
       "type": "string",
