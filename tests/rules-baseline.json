@@ -2676,7 +2676,7 @@
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
-      "text": "A node that is only ready for review is not done."
+      "text": "A node that is only in review is not done."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
@@ -2688,7 +2688,7 @@
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
-      "text": "It is the single authoritative store for status (pending | in progress | done | blocked with reason) and edges; node IDs are stable short IDs (N1 or a slug), never renumbered or reused."
+      "text": "It is the single authoritative store for status and edges; status maps to PR state: pending (no PR) | in progress (draft PR open) | in review (ready PR, gate or CI running) | done (merged), plus blocked (with reason) and owner-deferred; node IDs are stable short IDs (N1 or a slug), never renumbered or reused."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",

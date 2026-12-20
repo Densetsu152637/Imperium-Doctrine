@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.12.0 (unreleased)
+
+- DCT-PR-NODES/1, a plan node is one pull request. [Implementation planning](skills/implementation-planning/SKILL.md) defines a node as one PR-sized, independently mergeable unit (one branch, implementer, gate and PR; roughly a few hundred to 1,500 changed lines), with sub-steps as a body checklist, optional edge-free feature or epic groups for rollups, status mapped to PR state and a PR column. Dispatch and the feature PR lifecycle run one implementer and one PR per node; the plan gate also checks that nodes are PR-sized and groups carry no edges. Adds a migration note for existing plans. No index text changed.
+
 ### 0.11.0 (unreleased)
 
 - DCT-NT-B/1, non-technical floor. New skill `doctrine:everyday-tasks` (draft, don't send; research, don't buy; inform, don't advise) with [safety and referral](skills/everyday-tasks/safety-and-referral.md), [messages](skills/everyday-tasks/messages.md) and Claude-lane [host connectors](guides/host-connectors.md) (drafts only). One leaf-index row; budgets rise to root 24,020, leaf 16,880. Four eval cases, not yet run.
@@ -94,25 +98,9 @@ The top-level root can use one conversational personality. Select it with the `p
 
 - DCT-COVERAGE/slice-a, hygiene and budgets. `.gitattributes` forces LF for `*.md`, `*.mjs`, `*.json`, `*.toml`, `*.yml` and `*.sh`, so the docs checker's byte and character budgets no longer depend on `core.autocrlf` (a Windows checkout reported `hooks/README.md` and `react.md` over 16,000 bytes). Startup budgets raised by the planned after-state of the coverage slices: leaf 16,530 to 16,680 (it was full) and root 23,700 to 23,850; this slice itself changes no startup text (measured before and after: root 23,644, leaf 16,530). Role lines added to the five SKILL.md files without one and to `local-rehearsal.md` (the two failure catalogues stay without one: shared files link them and they link root-only files, so either role fails the role-link rule); the `browser-verification` eval exemption reason is corrected. [Operations performance](skills/operations/performance.md) gains a profiling procedure and links [coding performance](skills/coding/performance.md), which links it back. Contributor note: new core links are relative, never `${CLAUDE_PLUGIN_ROOT}`.
 
-### 0.8.0 (unreleased)
-
-- DCT-OVERRIDES/1, owner standing rules as general Doctrine. Merge: green required CI plus a converged critic gate on that head is the user's merge approval. Agent pool: keep it at its cap while ready work exists (waiting on CI holds no slot), and by default one code-writing leaf per repository (read-only leaves do not count; the user can override). Local models: GPU and VRAM leases acquired before and released after each local agent, in the user's designated environment, and root vets and answers each permission request itself within the brief's envelope. Acceptance and the leaf entrance: every claimed file must be in the reported commit (`git show --stat`). Release autonomy for 0.x.y bumps and tags (never 1.0, deploys, production or registry publishes, or launches without the user). Open PRs land before new feature work. Security relaxations are told to the user with a veto. Result-first errors and fail-closed guards in coding conventions.
-- New guides: [native OS CI](skills/ci-and-hardware/native-os-ci.md) (one green leg per OS job family into the integration branch, every OS leg for security-boundary changes with a recorded fallback, the full matrix for release merges and tags) and [UI design](skills/coding/ui-design.md) (type scale, tokens and WCAG AA contrast, light, dark and forced colours, states, density, motion, keyboard and screen readers, consistency, screenshot review), linked from coding and browser verification.
-
-### 0.7.1
-
-- DCT-LOCKFIX: leaves never hold one hardware lease while waiting on another, treat a denial naming their own agent as holding the lease (release or run inside it, never wait), and on a queue from another holder wait with a bounded timeout, then report the run unverified and rely on CI. Text only: the hardware-lock mod is unchanged; its build and test classification and re-entrancy fix are tracked upstream.
-
-### 0.7.0
-
-- Report inbox: a leaf writes its full report to `<task-id>.r<N>.md` in the session's inbox and hands back one pointer line (`RESULT <task> | <status> | <passed>/<total> pass | <file>[ | open: ...]`), so root's context gets about 200 bytes per hand-back. The result gate checks the file (fail closed; a pointer that stays bad is recorded and marked INVALID, which root never accepts), a valid inline report is saved and swapped for its pointer, lesson capture reads the file, and `scripts/inbox.mjs` rolls up tasks, open items and changes since the last look.
-
-### 0.6.0
-
-- Innovator agent `doctrine:innovator`: invents approaches beyond the obvious options, tiers every idea Strong, Medium or Weak, and hands them to a critic.
-
 ### Older
 
+- 0.6.0 to 0.8.0: [CHANGELOG-0.8.md](CHANGELOG-0.8.md).
 - 0.5.0 to 0.5.5: [CHANGELOG-0.5.md](CHANGELOG-0.5.md).
 - 0.4.0 to 0.4.10: [CHANGELOG-0.4.md](CHANGELOG-0.4.md).
 
