@@ -62,4 +62,8 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 
 ## publish-check
 
-`node scripts/publish-check.mjs --repo <path> --branch <name> --reviewed-head <sha> --result <file> [--claimed-path <p> ...] [--pointer "<RESULT line>"] [--pr-body <file>] [--remote <name>]` is the read-only check root runs before a push and before `gh pr create` or `gh pr ready`. It prints JSON: `clean`, `head`, `reviewedHeadMatches`, `aheadOfReviewed`, `pathsClaimedNotInCommit`, `pathsInCommitNotClaimed` (each at most 50 paths), `pointerMatchesFile` (the result file must validate, and the pointer's task, status, counts and file must match it), `prBodyFields` (`body`, `validation`, `attribution`, only with `--pr-body`), `pushRef` (`<remote> <head>:refs/heads/<branch>`, the refspec root types) and `ready`, and `unchecked` (only when present: `prBody` and/or `pointer` when the caller did not pass them, so `ready` does not cover them). Changed paths are `git diff --name-only <remote>/<branch>...<head>`, falling back to `<remote>/HEAD` or `<remote>/main`. Exit 0 when ready, 1 when not, 2 on a usage or git error. It has a `check` mode only: it never fetches, pushes or opens a PR, and a `publish` mode stays off until the owner decides. Code is under `scripts/publish-check/`. Its tests: `node --test tests/publish-check`.
+Read-only check root runs before a push and before `gh pr create` or `gh pr ready`: see [publish-check](publish-check/README.md).
+
+## fresh-base
+
+Root's worktree admission step and the leaf preflight check: see [fresh-base](fresh-base/README.md).

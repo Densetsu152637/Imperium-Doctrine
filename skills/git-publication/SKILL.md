@@ -40,7 +40,7 @@ A merge of the base branch that resolves no conflicts needs no critic round; a c
 
 ## Publish check
 
-Before a push, and before `gh pr create` or `gh pr ready`, run the plugin's `scripts/publish-check.mjs` (usage in `scripts/README.md`, section publish-check). It reads only: it reports a dirty tree, a head past the reviewed head, claimed paths missing from the commit (or changed but unclaimed), a pointer that disagrees with its result file, and missing PR body fields, and `ready` is true only when all pass. Push only when `ready` is true; the push, `gh pr create`, `gh pr ready`, bind and monitor stay with root. If the script is unavailable, do the same checks by hand with `git status`, `git log origin..HEAD`, `git show --stat` and a read of the result file.
+Before a push, and before `gh pr create` or `gh pr ready`, run the plugin's `scripts/publish-check.mjs` (usage in `scripts/publish-check/README.md`). It reads only: it reports a dirty tree, a head past the reviewed head, claimed paths missing from the commit (or changed but unclaimed), a pointer that disagrees with its result file, and missing PR body fields, and `ready` is true only when all pass. Push only when `ready` is true; the push, `gh pr create`, `gh pr ready`, bind and monitor stay with root. If the script is unavailable, do the same checks by hand with `git status`, `git log origin..HEAD`, `git show --stat` and a read of the result file.
 
 ## Multi-repository changes
 

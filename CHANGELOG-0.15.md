@@ -19,3 +19,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-ORIGWF/16, `validate-queue` workflow.
 
 - DCT-ORIGWF/20, escalate-only `shepherd-local`
+
+- DCT-FRESHBASE/1, fresh-base worktrees. Root's admission fetches the remote base and cuts each worktree from `<remote>/<base>` instead of a possibly stale local base, recording `base_sha` in the worktree record and the brief ([worktrees](skills/worktrees/SKILL.md)); offline, it falls back to the remote-tracking base (then the local base only if none exists) and records why. The leaf's [preflight](skills/git-usage/SKILL.md#scope-and-preflight) warns when `base_sha` is not an ancestor of HEAD and never denies or rebases. Script: `scripts/fresh-base.mjs`, tests `node --test tests/fresh-base`.
