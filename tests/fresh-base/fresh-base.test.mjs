@@ -37,6 +37,8 @@ before(() => {
   git(root, 'clone', '-q', remote, other);
   c2 = commit(other, 'two');
   git(other, 'push', '-q', 'origin', 'main');
+  // Fetch here, not in the admit test, so origin/main and c2 exist in the checkout for every describe in any order.
+  git(repo, 'fetch', '-q', 'origin');
 });
 
 after(() => {
