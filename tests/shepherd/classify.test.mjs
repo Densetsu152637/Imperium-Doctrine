@@ -182,7 +182,7 @@ test('CLI: classify and folders print one JSON line and fail closed', () => {
 test.after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 test('F2 git and Claude control paths escalate even inside the folders', () => {
-  for (const p of [path.join(folder, '.git', 'config'), path.join(folder, '.git', 'hooks', 'pre-commit'), path.join(folder, 'sub', '.GIT', 'x'), path.join(folder, '.claude', 'settings.json')]) {
+  for (const p of [path.join(folder, '.git', 'config'), path.join(folder, '.git', 'hooks', 'pre-commit'), path.join(folder, 'sub', '.GIT', 'x'), path.join(folder, 'sub', '.git', 'x'), path.join(folder, '.CLAUDE', 'settings.json'), path.join(folder, '.claude', 'settings.json')]) {
     esc({ session_id: SID, tool: 'write_file', args: { path: p, content: 'x' } }, /control path/);
     esc(read(p), /control path/);
   }

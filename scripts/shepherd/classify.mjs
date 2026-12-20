@@ -166,7 +166,7 @@ export function classify(request, folders, { ownSession, env = realEnv() } = {})
       let real;
       try { real = resolveReal(t, env); } catch (e) { return escalate(`unresolvable path: ${e.message}`); }
       if (!folders.some((f) => isInside(real, f, env))) return escalate(`outside the session folders: ${real}`);
-      if (comps(real, env).some((c) => c === '.git' || c === '.claude')) return escalate(`git or Claude control path: ${real}`);
+      if (comps(real, env).some((c) => { const l = c.toLowerCase(); return l === '.git' || l === '.claude'; })) return escalate(`git or Claude control path: ${real}`);
       if (spec.rule !== 'confined-read' && spec.rule !== 'confined-list') {
         let st = null;
         try { st = env.lstat(real); } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw e; }
