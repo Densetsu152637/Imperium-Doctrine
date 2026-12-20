@@ -24,6 +24,17 @@ Role: shared. Lane: core. Load when: a critic's brief resubmits a revised artifa
 
 For tiered output of `doctrine:innovator`, check each idea's tier against that profile's criteria and re-tier where warranted, giving the reason; check that every `novel` label names its prior-art search.
 
+### Innovation loop
+
+An innovation loop is an innovator (`doctrine:innovator`) and a critic (`doctrine:critic`, fresh context, never the innovator) going back and forth until they converge. Root runs it when the owner says "innovation loop" or asks for an innovator and critic to iterate on an open problem.
+
+1. The innovator proposes tiered ideas.
+2. The critic challenges them as in the paragraph above: re-tiers, flags weak mechanisms, missing prior art and unfalsifiable tests.
+3. The innovator revises in response: drops, merges, strengthens or adds ideas.
+4. Alternate, reusing the same two agents, so each keeps its context.
+
+Stop on the same rules as triage: (a) converged: a critic round raises no finding that would change the selection or ranking, or the ideas stop changing; (b) no progress: findings repeat or oscillate; (c) a budget, allowance, closed usage gate or user limit is reached. Report the converged set with the open disagreements. Related: a swarm workflow that runs innovation may implement this loop.
+
 ## Improvement rounds
 
 - The critic returns at most 3 ranked in-scope improvements to the already-sound artifact (e.g. robustness, failure handling, simplicity, testability, risky assumptions, maintainability, hot-path optimisations), each with expected benefit, cost, added risk, and smallest change and check. It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3.
