@@ -1,6 +1,6 @@
 ---
 name: browser-verification
-description: "Use when verifying a website or interactive app through real user journeys: readiness, states and viewports, accessibility, UX and pseudo-locale review, console/network evidence, verdicts."
+description: "Use when verifying a website or interactive app through real user journeys: states, viewports, accessibility, UX review, console/network evidence, verdicts."
 ---
 
 # Agent Instructions: Browser and Interactive Verification Workflow

@@ -4,3 +4,4 @@ import('./guards.mjs');
 import('./routes.mjs');
 import('./lanes.mjs');
 import('./eval-cases.mjs');
+import('./workflow-scripts.mjs');

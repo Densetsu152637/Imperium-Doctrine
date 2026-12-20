@@ -52,7 +52,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Repository layout
 
-- [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections.
+- [`workflows/`](workflows): role and domain workflows; the [root owner index](workflows/AGENTS.root.md#owner-index) and [leaf index](workflows/AGENTS.leaf.md#leaf-index) map triggers to sections; the built-in workflow scripts (`*.js`, [workflow scripts](guides/workflow-scripts.md)) run swarms.
 - [`agents/`](agents): the plugin agents, one per assignment profile (explorer, implementer, tester, documenter, critic, and the domain profiles), dispatched as `doctrine:<profile>`; each body is the profile and each domain profile preloads its skill.
 - [`profiles/`](profiles/README.md): the profile catalogue root uses to choose an agent; the old profile files are stubs that point to `agents/`.
 - [`skills/`](skills): the procedure skills, loaded with the Skill tool on trigger: the domain workflows, operations, coding standards with conventions, per-language guides, a performance review guide, maintainability and design guides, pattern guides, writing and onboarding (`doctrine:coding`), Git usage, environment configuration, CI and shared hardware (including build output), containers, GitHub Actions, worktrees, and the root-only skills.
@@ -66,9 +66,13 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.12.1 (unreleased)
+### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
+
+### 0.13.0 (unreleased)
+
+- DCT-SWARM/1, swarms and built-in workflows. New root skill [swarm](skills/swarm/SKILL.md): the owner's words (swarm, cook, ultracode, go wide, fan out, close slang) opt into a workflow swarm; an intensity ladder (cook = tier 1, swarm or mega cook = tier 2, mega swarm or ultracode = tier 3) caps a size computed from the task's shape (ready plan nodes, a fixed lens panel, partitions by reading budget, file sets), stated in one line before launch. Seven workflow scripts ship in `workflows/` and `plugin.json`: `swarm-review`, `review-changes`, `implement-node`, `swarm-roadmap`, `research`, `innovate`, `triage-ci`; none pushes or merges. Docs checker rule 16 parses each script's `meta` as a pure literal and checks phases, agent types and the manifest list. Trigger words are in the skills index and root owner index; eight descriptions are shorter, so root startup text does not grow (24,009 to 24,002).
 
 ### 0.12.0 (unreleased)
 

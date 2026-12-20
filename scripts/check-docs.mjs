@@ -30,9 +30,13 @@
 //   privacy       learning/failure-catalog.md holds no email address, token-like secret or real home path; placeholder
 //                 users (<user>, $USER, %USERNAME%, user), example domains and git@host: remotes pass; a line marked
 //                 <!-- example-path --> is skipped
+//   workflows     workflows/*.js: meta is a pure literal (no variables, calls, spreads or interpolation) whose name is the
+//                 file stem, with a one-line description and whenToUse; meta.phases equals the phase() titles; every
+//                 agentType is doctrine:<agent> with an agents/ file; the body compiles and uses no import, require or
+//                 clock/random call; plugin.json `workflows` lists exactly these scripts
 //
 // The rules live in scripts/check-docs/: config, files, markdown (helpers), file-rules (per-file rules), docmap,
-// skills, agents, budgets, rules, evals, privacy; repository.mjs runs the repository rules in report order.
+// skills, agents, budgets, rules, evals, privacy, workflow-scripts; repository.mjs runs the repository rules in report order.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

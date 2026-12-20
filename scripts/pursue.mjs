@@ -7,16 +7,21 @@
 //   pursue sig match [--file <log>]      (stdin when no --file)
 //   pursue sig expire [--states <json>]  (PR states through gh, or a {"<repo>#<pr>": "MERGED"} file)
 //   pursue sig list
+//   pursue question add --id <id> --text "<text>" [--blocks <node,node>] | checkin [--blocked <id,id>] | list
+//   pursue answer <id> "<verbatim text>"   (or --text <text>): appends the owner's answer to the ledger with today's date
+//   pursue ledger list [--brief <topic>]
 import { parseArgs } from 'node:util';
 import { isMain } from './hooks/lib/hook-io.mjs';
 import { goalCommand } from './pursue/cli-goal.mjs';
 import { tryCatch } from './pursue/result.mjs';
 import { sigCommand } from './pursue/cli-sig.mjs';
+import { answerCommand, ledgerCommand, questionCommand } from './pursue/cli-ledger.mjs';
 
 const OPTIONS = {
   id: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, cwd: { type: 'string' },
   repo: { type: 'string' }, pr: { type: 'string' }, label: { type: 'string' }, test: { type: 'string' },
   'file-line': { type: 'string' }, 'log-pattern': { type: 'string' }, states: { type: 'string' },
+  blocks: { type: 'string' }, blocked: { type: 'string' }, brief: { type: 'string' },
 };
 
 /** Run the CLI on argv; resolves { code, out }. */
@@ -26,7 +31,10 @@ export async function main(argv, env = process.env) {
   switch (parsed.value.positionals[0]) {
     case 'goal': return goalCommand(parsed.value, env);
     case 'sig': return sigCommand(parsed.value, env);
-    default: return { code: 2, out: 'usage: pursue goal|sig <subcommand> (see scripts/pursue.mjs)' };
+    case 'question': return questionCommand(parsed.value, env);
+    case 'answer': return answerCommand(parsed.value, env);
+    case 'ledger': return ledgerCommand(parsed.value, env);
+    default: return { code: 2, out: 'usage: pursue goal|sig|question|answer|ledger <subcommand> (see scripts/pursue.mjs)' };
   }
 }
 
