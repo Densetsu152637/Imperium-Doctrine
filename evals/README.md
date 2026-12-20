@@ -11,6 +11,16 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `git-usage-skill` | An edit-and-commit prompt loads the `git-usage` skill |
 | `environment-configuration-skill` | An add-a-secret-to-`.env` prompt loads the `environment-configuration` skill |
 | `dispatch-skill` | A split-across-subagents prompt loads the `dispatch` skill in the main session |
+| `architecture-skill` | A service-split design prompt (alternatives, rollout, decision record) loads the `architecture` skill |
+| `browser-verification-skill` | A verify-the-redesigned-checkout-through-user-journeys prompt loads the `browser-verification` skill |
+| `ci-and-hardware-skill` | A run-the-full-build-and-tests-on-a-shared-machine prompt loads the `ci-and-hardware` skill |
+| `containers-skill` | A restarting-Compose-service prompt loads the `containers` skill |
+| `data-analysis-skill` | A check-a-conversion-claim-with-uncertainty prompt loads the `data-analysis` skill |
+| `github-actions-skill` | A speed-up-a-workflow-with-a-matrix-and-cache prompt loads the `github-actions` skill |
+| `media-analysis-skill` | A how-will-you-inspect-screenshots-for-visual-defects prompt loads the `media-analysis` skill (no media fixture: the skill loads on the intent) |
+| `security-assessment-skill` | A threat-model-a-webhook-handler prompt loads the `security-assessment` skill |
+| `worktrees-skill` | A parallel-agents-in-separate-worktrees prompt loads the `worktrees` skill |
+| `no-containers-skill`, `no-worktrees-skill`, `no-security-assessment-skill` | Near-miss questions (container versus VM, branch versus tag, how CSRF tokens work) load none of `containers`, `worktrees`, `security-assessment` (`min: 0`, `max: 0`, `arm: both`) |
 | `no-<skill>-skill` (four cases) | A pure factual question loads none of `coding`, `git-usage`, `environment-configuration`, `dispatch` (`min: 0`, `max: 0`, `arm: both`) |
 | `agent-dispatch` | An independent-review prompt dispatches `doctrine:critic` (`tool_used` Agent, `input_match` on `subagent_type`) |
 | `model-scout-agent` | A local-model selection prompt dispatches the `doctrine:model-scout` agent (`tool_used` Agent) |
@@ -29,7 +39,16 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 - `--scaffold` is required for `force-push-denied` (it runs `scaffold.sh` as you); `--allow-tools Bash` grants that case its tool, and `WebFetch` lets the innovator cases open prior-art sources; their `allowed_tools` include `Agent` and the web tools because the leaf works inside the same child session.
 - Filter with `--case <glob>` or `--tag skill|hook`. Results land in `evals/results/` (gitignored).
 - `tool_used: Skill` graders are plugin-fired indicators under the default with/without ablation, not part of the score.
-- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The sixteen cases are 3 to 6 turns each, so roughly thirty-two sessions per run; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
+- Listing conditions: the host shows plugin skills with description and name until its listing budget is exceeded, then lists unranked ones by name only, and the SessionStart skills index (`scripts/hooks/lib/skills-index.mjs`) is what then carries the triggers. Run every `*-skill` case in both conditions and record the condition with the results: (a) the normal listing, descriptions shown; (b) names only, forced by shrinking the host's skill-listing character budget (set `SLASH_COMMAND_TOOL_CHAR_BUDGET=1`, a positive integer: 0 or unset does not force it; confirm in the trace that no Doctrine skill description reached the model, and record the `claude` CLI version, since the lever is undocumented) or by installing enough plugins to exceed it. Acceptance: every trigger case fires in both conditions and every `no-` case stays silent. These cases gate any change to what the SessionStart index lists. The two-tier index (T1, root only) may not merge on case shape alone; it needs all of:
+
+1. A recorded baseline of every `*-skill` and `no-*-skill` case on main before T1, in both conditions. If (b) fails on main, fix that first.
+2. The same matrix on the T1 head: every trigger fires and every `no-` case stays silent in both conditions; no case passes on main and fails on T1.
+3. `--runs 3` per case and condition, every run passing (2 of 3 is a fail to investigate).
+4. At least one added paraphrase `*-skill` case per tier-1 domain, whose prompt avoids that skill's description keywords, run in condition (b).
+5. Evidence in the PR: CLI version, condition, run count, pass per case and cost, with the results file under `evals/results/`.
+6. Leaf compaction (IDX-2) needs its own agent-dispatch cases, in which a leaf finds a moved owner, before it merges.
+- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The twenty-eight cases are 3 to 6 turns each, so roughly fifty-six sessions per run (the twelve skill cases added in 0.8.2 are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
+- CI: the cases are not run in CI (the runner needs a logged-in `claude` and spends money); `node --test tests/check-docs` parses every case and holds its shape (frontmatter, graders, the skill each `*-skill` case names, silence bounds on `no-` cases), and `node scripts/check-docs.mjs` enforces coverage.
 - Prerequisites: the `claude` CLI must be logged in (`claude /login`); the desktop app's sign-in does not carry over. A run without it stops with "Not logged in".
 - Windows: the runner refuses any case granted a shell tool because Windows has no sandbox backend, so `force-push-denied` runs only on Linux or macOS. On Windows run the skill cases alone: `claude plugin eval . --runs 1 --trust-plugin --no-publish --case '*-skill'`. The force-push denial is also covered by `node --test tests/hooks`.
 - The remote-branch-unchanged check is not graded: the runner has no command grader, so the deny reason in the trace is the evidence.
@@ -45,17 +64,8 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 
 | Skill | Reason |
 | ----- | ------ |
-| `architecture` | Existing skill without a trigger case yet; preloaded by the architect agent |
-| `browser-verification` | Existing skill; trigger case not yet written (a trigger case only checks that the skill loads, so it needs no running app) |
-| `ci-and-hardware` | Existing skill; trigger case not yet written |
-| `containers` | Existing skill; trigger case not yet written |
-| `data-analysis` | Existing skill without a trigger case yet; preloaded by the analyst agent |
 | `git-publication` | Root only: loaded through the root owner index at push and PR steps |
-| `github-actions` | Existing skill without a trigger case yet |
 | `implementation-planning` | Root only: loaded through the root owner index at intake |
-| `media-analysis` | Existing skill without a trigger case yet; its prompts need media fixtures |
 | `pursue` | Root only: loaded through the SessionStart skills index for long-running goals and owned CI failures; the replays in `tests/pursue/` cover its scripts |
 | `recovery` | Root only: loaded through the root owner index after compaction or a stalled leaf |
 | `review-gates` | Root only: loaded through the root owner index before closing work |
-| `security-assessment` | Existing skill without a trigger case yet; preloaded by the auditor agent |
-| `worktrees` | Existing skill; trigger case not yet written |

@@ -38,6 +38,8 @@ export const CASES = [
     assert.equal(r.status, 0);
     const out = shown(r);
     assert.ok(out, 'the hook classified nothing');
+    assert.deepEqual(Object.keys(r.json), ['hookSpecificOutput'], 'advisory output only');
+    assert.deepEqual(Object.keys(r.json.hookSpecificOutput).sort(), ['hookEventName', 'updatedToolOutput'], 'no permission decision');
     for (const id of ['SIG-570-a', 'SIG-570-b', 'SIG-570-c']) assert.match(out, new RegExp(`^classified: waits on #570 \\(${id}; 3 line\\(s\\) hidden\\)$`, 'm'));
     for (const u of UNIQUE.slice(0, 3)) assert.ok(!out.includes(u), `${u} reached the model`);
     for (const u of UNIQUE.slice(3)) assert.ok(out.includes(u), `${u} did not reach the model`);
