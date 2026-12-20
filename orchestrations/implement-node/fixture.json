@@ -98,5 +98,12 @@
       "findings": []
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "implementer-failed": {
+      "tier": 2,
+      "agents": { "implement:EX-NODE/1": null },
+      "expect": { "labels": ["implement:EX-NODE/1"], "return": { "id": "EX-NODE/1", "status": "failed", "branch": "node/example-1", "commit": null, "rounds": [], "open": [], "pushed": false } }
+    }
+  }
 }

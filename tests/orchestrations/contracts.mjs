@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contractProblems, fixtureProblems, listOrchestrations, metaOf } from '../../scripts/orchestrations/contracts.mjs';
+import { valueProblems } from '../../scripts/orchestrations/schema.mjs';
+import { runWorkflow } from '../../scripts/orchestrations/trace.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -119,6 +121,38 @@ for (const name of orchestrations) {
     assert.ok(parsed.ok, parsed.problem);
     assert.deepEqual(contract.phases, parsed.value.phases.map((p) => p.title));
   });
+}
+
+// Early-return paths: a failed agent or plan read ends the script at its early return. Each failure case in a fixture's
+// `failures` names the tier, the agents that fail (null), the labels the run must reach in order, and the return fields
+// it must produce. The return must still conform to the contract, so a failure path cannot drift from its schema.
+for (const name of orchestrations) {
+  const failures = readJson(join(root, 'orchestrations', name, 'fixture.json')).failures ?? {};
+  for (const [key, failure] of Object.entries(failures)) {
+    test(`${name}: failure ${key} ends at its early return with a contract-valid result and the labels it names`, async () => {
+      const dir = join(root, 'orchestrations', name);
+      const contract = readJson(join(dir, 'contract.json'));
+      const fixture = readJson(join(dir, 'fixture.json'));
+      const source = readFileSync(join(root, contract.source), 'utf8');
+      const run = await runWorkflow({
+        source,
+        args: { ...fixture.args, ...(failure.args ?? {}), tier: failure.tier },
+        tier: failure.tier,
+        fixture: {
+          agents: { ...fixture.agents, ...failure.agents },
+          workflows: { ...fixture.workflows, ...(failure.workflows ?? {}) },
+          budget: fixture.budget,
+        },
+      });
+      assert.equal(run.error, null, run.error ?? '');
+      assert.deepEqual(run.missing, []);
+      assert.deepEqual(valueProblems(contract.returns, run.result), []);
+      assert.deepEqual(run.trace.map((e) => e.label), failure.expect.labels);
+      for (const [field, value] of Object.entries(failure.expect.return ?? {})) {
+        assert.deepEqual(run.result[field], value, `return.${field}`);
+      }
+    });
+  }
 }
 
 test('every contract declares tier-1 caps, read-only effects and no pushes, merges or PRs', () => {

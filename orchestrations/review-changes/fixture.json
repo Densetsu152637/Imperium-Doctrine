@@ -112,5 +112,17 @@
       ]
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "critic-failed": {
+      "tier": 1,
+      "agents": { "find:all": null },
+      "expect": { "labels": ["find:all"], "return": { "range": "origin/main...HEAD", "verdict": "incomplete", "findings": [] } }
+    },
+    "scope-failed": {
+      "tier": 2,
+      "agents": { "scope": null },
+      "expect": { "labels": ["scope"], "return": { "range": "origin/main...HEAD", "verdict": "incomplete", "findings": [], "error": "scope agent failed; the gate did not run" } }
+    }
+  }
 }

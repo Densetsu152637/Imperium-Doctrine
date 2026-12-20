@@ -22,9 +22,10 @@ orchestrations/
 - `tiers`: the intensity tiers checked (a subset of 1, 2, 3).
 - `phases`: the script's `meta.phases` titles, in order. Checked against the script.
 - `roles`: each role to a Doctrine profile (`doctrine:<name>`, with an `agents/<name>.md` file) and the phases it runs in. A child workflow is not a role.
-- `args` and `returns`: object schemas in the orchestration subset (below). `args` mirrors the script's header comment, and the test checks the argument names and the returned keys against it.
+- `args` and `returns`: object schemas in the orchestration subset (below). `args` mirrors the script's header comment: the test checks the argument names, and the top-level keys of `returns` (read as a shape, not as words in prose), against it. A key the header omits must be listed as an early-return-only exception in the test.
 - `tierRules`: one line per tier, stating the pattern the tier runs.
-- `maxAgents`: a cap on the agent calls a tier may make. Every library script states "tier 1 is at most 3 agents", so each contract caps tier 1 at 3, except `swarm-roadmap`, whose children make the calls.
+- `maxAgents`: a cap on the agent calls a tier may make. Every library script states "tier 1 is at most 3 agents", so each contract caps tier 1 at 3.
+- `childBudget`: for each child workflow the script calls, the input field that gives one child run its agent allowance (for example `"implement-node": "agentBudget"`). The check adds each resolved child run's allowance to the agent calls the script makes directly, so a child given more than the cap's remainder is reported. A child with no entry, or an input field that is not a positive count, is a problem when the tier has a cap.
 - `effects`: `writes` (`none`, `report` or `worktree`), and `pushes`, `merges`, `opensPrs`, which must all be `false`.
 
 ### The schema subset
@@ -36,10 +37,14 @@ Schemas use object (with `properties` and `required`), array (with `items`), str
 `fixture.json` holds:
 
 - `args`: the arguments under test. The harness adds `tier` for each tier the contract lists.
-- `agents`: the canned result for each agent label, as the script builds it (for example `critic:<id>:r1`). A result is checked against the schema the script passes, so a fixture that breaks a schema fails the test.
+- `agents`: the canned result for each agent label, as the script builds it (for example `critic:<id>:r1`). A result is checked against the schema the script passes, so a fixture that breaks a schema fails the test. A `null` entry is an agent that returned no result (it failed): the script gets `null`, and no schema applies.
 - `workflows`: the canned result for each child workflow name. A `null` entry is a name the host does not register: the call throws, as a live host would, which exercises the script's fallback.
 
 A label the fixture does not hold returns `null` and is reported as missing, and the check fails. Fixtures are complete for every tier, so a missing label means the fixture or the script changed.
+
+- `failures`: optional early-return cases, keyed by name. Each has `tier`, `agents` (merged over the agents above; a failing agent is `null`), optional `args` and `workflows` overrides, and `expect`: the `labels` the run must reach in order and the `return` fields it must produce. The test runs each case and checks that the return still conforms to `returns`, so a failure path is held to the same schema as a happy path. Failure cases are not golden-traced; their labels are pinned in `expect`.
+
+A script that throws stops its own run. The check reports the error and the labels the run reached (and any gaps), and carries on to the next orchestration.
 
 ## Golden traces
 
@@ -69,9 +74,11 @@ Within a `parallel` or `pipeline` barrier the branches run concurrently. Each br
 
 - the golden trace equals the run, event for event;
 - the fixture holds every label and child workflow the run asked for;
-- the return value conforms to `returns`;
-- each agent event's profile is a role of the contract, and each phase is a contract phase;
-- a tier with a `maxAgents` cap makes no more agent calls than that cap.
+- the return value conforms to `returns` (when the script finished without an error);
+- each agent call names an `agentType` that is a role of the contract, and each phase is a contract phase;
+- a tier with a `maxAgents` cap makes no more agent calls than that cap, counting the agent calls the script makes directly and the allowance of each child run (`childBudget`).
+
+The harness's own code returns errors as values: a script error, a missing fixture or a broken schema is a problem on the run, not an exception that stops the CLI.
 
 It does not prove that the workflow works against a live model or a real repository. The canned results stand in for agents, and the trace shows the workflow's shape, not its answers. Live behaviour is covered by the workflows' own runs and by their critics.
 

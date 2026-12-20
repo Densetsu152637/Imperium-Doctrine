@@ -79,5 +79,12 @@
       "fixedUnreviewed": false,
       "pushed": false
     }
+  },
+  "failures": {
+    "plan-failed": {
+      "tier": 1,
+      "agents": { "plan": null },
+      "expect": { "labels": ["plan"], "return": { "error": "plan read failed", "failed": [], "readyAfterMerge": [], "blocked": [], "skippedByCap": [] } }
+    }
   }
 }
