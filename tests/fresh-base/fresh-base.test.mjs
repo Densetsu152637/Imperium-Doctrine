@@ -167,6 +167,30 @@ describe('check (preflight)', () => {
   });
 });
 
+describe('documented admission fetch', () => {
+  // The skill and the scripts README document the hand-run form of admission's fetch. A plain `git fetch <remote> <base>`
+  // updates FETCH_HEAD alone in a single-branch clone, so the documented command must be the forced refspec base.mjs uses.
+  const FETCH = 'git -C "<repository>" fetch --quiet <remote> "+refs/heads/<base>:refs/remotes/<remote>/<base>"';
+  for (const doc of ['skills/worktrees/SKILL.md', 'scripts/README.md']) {
+    test(`${doc} documents the forced-refspec fetch`, () => {
+      const text = fs.readFileSync(new URL(`../../${doc}`, import.meta.url), 'utf8');
+      assert.ok(text.includes(FETCH), `${doc} must document: ${FETCH}`);
+    });
+  }
+
+  test('the documented fetch resolves the remote base in a single-branch clone', () => {
+    git(other, 'push', '-q', 'origin', 'main:refs/heads/feature');
+    const single = path.join(root, 'documented-single-branch');
+    git(root, 'clone', '-q', '--single-branch', '--branch', 'feature', remote, single);
+    assert.throws(() => git(single, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'));
+    // Placeholders are filled in token by token, so a temporary path with spaces stays one argument.
+    const args = FETCH.split(' ').map((t) => t.replace(/"/g, '').replaceAll('<repository>', single).replaceAll('<remote>', 'origin').replaceAll('<base>', 'main'));
+    assert.deepEqual(args.slice(0, 2), ['git', '-C']);
+    git(root, ...args.slice(1));
+    assert.equal(git(single, 'rev-parse', 'refs/remotes/origin/main'), c2);
+  });
+});
+
 describe('CLI', () => {
   test('check exits 0 with a warning-free result and 2 on a usage error', () => {
     const wt = path.join(root, 'wt-check');
