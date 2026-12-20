@@ -18,6 +18,7 @@ Merged worktrees and their build outputs are cleaned eagerly: at the moment the 
   3. Remove its redirected build directory under step 7 of the safe cleanup steps.
 - Run every removal from outside the worktree, normally from the main checkout. A shell or process whose current directory is inside it makes the removal fail (on Windows with "Permission denied", see FAIL-007 in the [CI failure catalog](../../learning/failure-catalog-ci.md#fail-007-worktree-removal-fails-while-a-shell-is-inside-it)). Leave the worktree before removing it, and never retry with force.
 - Record each removal in the worktree record and the report: path, branch, head SHA, the proof, the build output removed and the space freed.
+- "Without asking" waives only Doctrine's own approval, never the host's. If the host's permission system or classifier blocks or prompts on a removal, a deletion sweep or a recursive delete, stop, report the worktrees and their evidence, and get the user's explicit approval. Never work around the block.
 
 ## Watchers
 
@@ -28,6 +29,7 @@ A merge-on-green watcher (a script that waits for green CI and a converged revie
 - The sweep catches anything the eager step missed: a crashed session, a merge done elsewhere, or a worktree whose remote branch is gone.
 - Run it at session start and at milestones in each repository with worktrees: list them, fetch with prune, and judge each by the eligibility rules above.
 - Retire every eligible worktree without asking. Its branch is merged, or its head is a merged PR head or pushed, and it holds only build output, so nothing is lost.
+- "Without asking" waives only Doctrine's own approval, never the host's. If the host's permission system or classifier blocks or prompts on a removal, a deletion sweep or a recursive delete, stop, report the worktrees and their evidence, and get the user's explicit approval. Never work around the block.
 - Report every other worktree with its reason (dirty, untracked or ignored non-build files, unpushed commits, locked, current directory inside). Never delete it.
 - A worktree with uncommitted or unpushed work is never removed by any rule here, whoever created it. It goes to the user, listed once with its evidence, under the stale sweep in safe cleanup.
 
