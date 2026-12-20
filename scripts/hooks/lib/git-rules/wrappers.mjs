@@ -146,11 +146,23 @@ function withoutCommonParameters(args) {
 /** PowerShell operators: `$x -eq 'push'` is a comparison, not a command (a bare `$var args` does not invoke). */
 const PS_OPERATOR = /^-[ci]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join|is|isnot|as)$/i;
 
-/** A command head built at run time: it holds an expansion (`$`; the parser leaves one for each command substitution). */
+/** A glob or brace list in a command name (`g?t`, `{git,} push`): bash expands it, so the name is not known. */
+const isPatternHead = (w0) => w0 !== '[' && w0 !== '[[' && /[*?[]|\{[^}]*(,|\.\.)[^}]*\}/.test(w0);
+
+/**
+ * A command head built at run time: it holds an expansion (`$`; the parser leaves one for each command substitution),
+ * a glob or a brace list.
+ */
 function isDynamicHead(w, shell) {
-  if (!(w[0] === '' || w[0].includes('$'))) return false;
+  if (!(w[0] === '' || w[0].includes('$') || isPatternHead(w[0]))) return false;
   return !(shell === 'powershell' && PS_OPERATOR.test(w[1] ?? ''));
 }
+
+/**
+ * For a subagent a dynamic head is denied outright when it is a glob or brace list, or when its literal part starts
+ * like a git command (`git-$S`, `gi${t}`): no ordinary command needs either, and the words after it cannot show a push.
+ */
+const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
 const dynamicCommand = () => [limitDeny('the command name is built at run time ($..., $( ) or a backtick substitution) and its words would be a git finding or include push or --no-verify (dynamic command)')];
 const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
 
@@ -379,14 +391,15 @@ export function createWordAnalyzer(analyzeString) {
       return [...inner, ...analyzeWords(words, ctx, shell, depth)];
     }
     let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];
+    const extra = [];
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
       while (w.length && ENV_ASSIGN.test(w[0])) {
-        if (ctx.isLeaf && LEAF_GIT_ENV.test(w[0])) return [leafEnvDeny(w[0])];
+        if (ctx.isLeaf && LEAF_GIT_ENV.test(w[0])) return [...extra, leafEnvDeny(w[0])];
         w.shift();
       }
       if (!w.length) break;
-      // A brace touching the command (`&{git push -f}`) hides the head: split it off.
-      if (w[0].length > 1 && w[0].startsWith('{')) {
+      // A brace touching the command (`&{git push -f}`) hides the head: split it off (a brace list `{git,}` is a pattern).
+      if (w[0].length > 1 && w[0].startsWith('{') && !isPatternHead(w[0])) {
         w = ['{', w[0].slice(1), ...w.slice(1)];
         const last = w.length - 1;
         if (last > 1 && w[last].length > 1 && w[last].endsWith('}')) w[last] = w[last].slice(0, -1);
@@ -396,18 +409,25 @@ export function createWordAnalyzer(analyzeString) {
       // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
       // instead of recursing once per word.
       if (isDynamicHead(w, shell)) {
+        if (ctx.isLeaf && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
         const rest = w.slice(1);
         const named = rest.some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
-        if (named || analyzeGit(rest, ctx).length) return dynamicCommand();
-        if (rest.length && (depth < MAX_DEPTH ? analyzeWords(rest, ctx, shell, depth + 1, io) : depthLimit()).length) return dynamicCommand();
+        if (named || analyzeGit(rest, ctx).length) return [...extra, ...dynamicCommand()];
+        if (rest.length && (depth < MAX_DEPTH ? analyzeWords(rest, ctx, shell, depth + 1, io) : depthLimit()).length) return [...extra, ...dynamicCommand()];
       }
       const head = baseName(w[0]);
+      // Bash drops a backslash before an ordinary character (`gi\t` is git); the parser keeps it for Windows paths. When
+      // the name without backslashes is another command, that reading is analysed too and its findings count.
+      const bare = w[0].replace(/\\/g, '');
+      if (shell === 'bash' && bare !== w[0] && baseName(bare) !== head) {
+        extra.push(...(depth < MAX_DEPTH ? analyzeWords([bare, ...w.slice(1)], ctx, shell, depth + 1, io) : depthLimit()));
+      }
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);
-      if (!step.words) return step.findings;
+      if (!step.words) return [...extra, ...step.findings];
       w = step.words;
     }
     // Out of steps with words left: the command was not reached, so the guard fails closed.
-    return w.length ? stepLimit() : [];
+    return [...extra, ...(w.length ? stepLimit() : [])];
   };
   return analyzeWords;
 }

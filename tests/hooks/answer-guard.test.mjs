@@ -2,6 +2,7 @@ import { describe, test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { handle } from '../../scripts/hooks/answer-guard.mjs';
 import { decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
 
@@ -49,6 +50,25 @@ describe('answer-guard', () => {
     assert.equal(await handle(input({ ...ALLOW, decision: 'deny' })), null);
     assert.ok(isDeny(await handle(input({ ...ALLOW, decision: 'allow_for_session' }), { fetchPending: fetcher(record(path.join(folder, 'a.txt'))) })));
     assert.ok(isDeny(await handle({ ...input({}), tool_name: 'mcp__imperium__answer_questions' })));
+  });
+  test('a module that fails to load is denied for a subagent (fail closed), root stays unaffected', async () => {
+    const broken = async () => ({ error: new Error('Cannot find module classify.mjs') });
+    const fetchPending = fetcher(record(path.join(folder, 'a.txt')));
+    assert.ok(isDeny(await handle(input(ALLOW), { fetchPending, load: broken })));
+    assert.ok(isDeny(await handle(input(ALLOW), { fetchPending, load: async () => { throw new Error('boom'); } })));
+    assert.equal(await handle(input(ALLOW, {}), { fetchPending, load: broken }), null);
+  });
+  test('a daemon read that never answers is denied after the timeout', async () => {
+    assert.ok(isDeny(await handle(input(ALLOW), { fetchPending: () => new Promise(() => {}), timeoutMs: 20 })));
+  });
+  test('the hook process denies when its modules cannot be loaded', () => {
+    const dir = path.join(base, 'broken-hook');
+    fs.mkdirSync(dir, { recursive: true });
+    const script = path.join(dir, 'answer-guard.mjs');
+    fs.copyFileSync(new URL('../../scripts/hooks/answer-guard.mjs', import.meta.url), script);
+    const r = spawnSync(process.execPath, [script], { input: JSON.stringify(input(ALLOW)), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(isDeny(JSON.parse(r.stdout)), r.stdout);
   });
   test('root is unaffected, as are other tools', async () => {
     assert.equal(await handle(input(ALLOW, {})), null);

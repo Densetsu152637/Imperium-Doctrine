@@ -1,6 +1,6 @@
 // Per-subcommand rules of the git guard. SUBCOMMANDS maps a git subcommand to its handler; the map is built once at
 // module load, so the dispatch is a single lookup.
-import { A, D, publishAsk } from './findings.mjs';
+import { A, D, limitDeny, publishAsk } from './findings.mjs';
 import {
   AM_SPEC, COMMIT_SPEC, MERGE_SPEC, PULL_SPEC, PUSH_SPEC, REBASE_SPEC, RESET_SPEC, hasLong, scanOptions,
 } from './specs.mjs';
@@ -28,11 +28,32 @@ const LEAF_PUSH_LONGS = new Set(['set-upstream', 'dry-run', 'quiet', 'verbose', 
 const leafPushDeny = (why) => D('leaf-push', `A subagent may only push its own feature branch with an explicit destination, for example git push -u origin HEAD:refs/heads/<branch>. ${why} Report the commit SHA to root instead.`);
 
 /**
+ * Run-time expansion the guard cannot resolve in a word: `$` (variables and substitutions, which bash may also split
+ * into several words), bash globs and brace lists, a backtick, a PowerShell array comma or a leading splat `@`.
+ */
+const UNCERTAIN = /[$*?[\]{},`]|^@/;
+const isUncertain = (w) => UNCERTAIN.test(String(w));
+const unreadableDeny = (what) => leafPushDeny(`${what} holds an expansion, glob, brace list or splat the guard cannot read, so it fails closed. Write the words out literally.`);
+
+/** Bash drops a backslash before an ordinary character (`pu\sh` is push, `\-c` is -c); the parser keeps it (Windows paths). */
+const unescape = (w) => String(w).replace(/\\/g, '');
+const isOptionWord = (w) => unescape(w).startsWith('-');
+/** An option word with its name unescaped and any value after `=` kept as typed (`--repo=C:\x`); other words unchanged. */
+function normOption(w) {
+  if (!isOptionWord(w)) return w;
+  const eq = w.indexOf('=');
+  return eq < 0 ? unescape(w) : unescape(w.slice(0, eq)) + w.slice(eq);
+}
+/** A subcommand argument as bash reads it, for matching: option names and plain words unescaped, option values kept. */
+const normArg = (w) => (isOptionWord(w) ? normOption(w) : unescape(w));
+
+/**
  * Whether a subagent's push is allowed: exactly `<remote> <refspec>` with plain options, one explicit destination
  * branch that is not main, master, experimental, the default or the integration branch, and nothing that forces,
  * deletes, mirrors or publishes tags. Returns null when allowed, else the reason. Anything not understood is refused.
  */
-function leafPushRefusal(o, globals, ctx, isTag) {
+function leafPushRefusal(o, globals, ctx, isTag, raw) {
+  if (raw.some((a) => !isOptionWord(a) && a.includes('\\'))) return 'A backslash in the remote or refspec is not allowed.';
   const badLong = o.longs.find((l) => !LEAF_PUSH_LONGS.has(l));
   if (badLong) return `The option --${badLong} is not allowed.`;
   const badShort = [...o.shorts].find((c) => !LEAF_PUSH_SHORTS.has(c));
@@ -63,7 +84,7 @@ function leafPushRefusal(o, globals, ctx, isTag) {
 }
 
 /** git push: force, mirror, --no-verify, leaf pushes, remote deletes and tag publication. */
-function push({ rest, ctx, isTag, globals }) {
+function push({ rest, raw, ctx, isTag, globals }) {
   const out = [];
   const o = scanOptions(rest, PUSH_SPEC);
   const force = o.rawLongs.some((k) => k.length >= 2 && ('force'.startsWith(k) || k.startsWith('force'))) || o.shorts.has('f') || o.positionals.some((p) => p.startsWith('+'));
@@ -71,7 +92,7 @@ function push({ rest, ctx, isTag, globals }) {
   if (hasLong(o, 'mirror')) out.push(D('mirror-push', 'git push --mirror can delete or overwrite remote refs and is blocked.'));
   if (hasLong(o, 'no-verify')) out.push(D('no-verify', '--no-verify skips the repository hooks and is blocked. Fix the hook failure instead.'));
   if (ctx.isLeaf) {
-    const why = leafPushRefusal(o, globals, ctx, isTag);
+    const why = leafPushRefusal(o, globals, ctx, isTag, raw);
     if (why) out.push(leafPushDeny(why));
   }
   const del = hasLong(o, 'delete') || o.shorts.has('d') || o.positionals.some((p) => p.length > 1 && p.startsWith(':'));
@@ -91,12 +112,19 @@ function remote({ rest, ctx }) {
   return words.length && !REMOTE_READ.has(words[0]) ? [leafPushDeny('git remote may only list or read for a subagent.')] : [];
 }
 
-/** git config for a subagent: no writes to remote.*, url.*, alias.* or core.sshCommand/hooksPath. */
+/**
+ * Config keys a subagent may not set, with git config or with git -c / --config-env: they retarget a push (remote.*,
+ * url.*), define a command (alias.*), pull in other config (include.*, includeIf.*), or name a program git runs
+ * (credential helpers, core.sshCommand and the other command keys).
+ */
+const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager)|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$)/i;
+
+/** git config for a subagent: reads pass; a write of a denied key, or with a word the guard cannot read, is denied. */
 function config({ rest, ctx }) {
   if (!ctx.isLeaf) return [];
-  const reads = rest.some((a) => /^--(get|get-all|get-regexp|list|get-urlmatch)$/.test(a) || a === '-l');
-  const hit = rest.some((a) => /^(remote|url|alias|include|core\.(sshcommand|hookspath|fsmonitor))/i.test(a));
-  return hit && !reads ? [leafPushDeny('git config may not write remote, url, alias or core.sshCommand for a subagent.')] : [];
+  if (rest.some((a) => /^--(get|get-all|get-regexp|list|get-urlmatch)$/.test(a) || a === '-l')) return [];
+  if (rest.some((a) => LEAF_CONFIG_DENY.test(a))) return [leafPushDeny('git config may not write remote, url, alias, include, credential or command keys (such as core.sshCommand) for a subagent.')];
+  return rest.some(isUncertain) ? [unreadableDeny('A git config write')] : [];
 }
 
 /**
@@ -111,11 +139,14 @@ const lowLevelPush = (name) => ({ rest, ctx }) => {
   return out;
 };
 
-/** git subtree push: a push of a subtree split; for a leaf it is a push. The subtree command is the first non-option word. */
+/**
+ * git subtree push: a push of a subtree split; for a leaf it is a push. git-subtree parses options anywhere and accepts
+ * abbreviations, so any word `push` is denied, and so is any word the guard cannot read (it could expand to push).
+ */
 function subtree({ rest, ctx }) {
-  let k = 0;
-  while (k < rest.length && rest[k].startsWith('-')) k += ['-P', '--prefix', '-m', '--message'].includes(rest[k]) ? 2 : 1;
-  return ctx.isLeaf && rest[k] === 'push' ? [leafPushDeny('git subtree push is not allowed.')] : [];
+  if (!ctx.isLeaf) return [];
+  if (rest.includes('push')) return [leafPushDeny('git subtree push is not allowed.')];
+  return rest.some(isUncertain) ? [unreadableDeny('A git subtree command')] : [];
 }
 
 /** git commit: --no-verify / -n, and --amend of a commit already on a remote branch. */
@@ -199,19 +230,25 @@ const SUBCOMMANDS = new Map([
  * @returns {{ level: 'deny' | 'ask', rule: string, message: string }[]}
  */
 export function analyzeGit(args, ctx) {
-  const parsed = parseGitGlobals(args);
+  // Global option names are unescaped before parsing (`-\c`, `\-c` are -c in bash); their values (`-C C:\dir`) are not.
+  const parsed = parseGitGlobals(args.map(normOption));
   const { globals } = parsed;
-  // The parser keeps a backslash before an ordinary character (Windows paths); bash drops it (`pu\sh`, `--for\ce`).
-  // A subcommand or option never holds one, so it is dropped there; option values (`--repo=C:\x`) keep theirs.
-  const sub = parsed.sub && parsed.sub.replace(/\\/g, '');
-  const rest = parsed.rest.map((a) => (a.startsWith('-') && !a.includes('=') ? a.replace(/\\/g, '') : a));
+  const keys = globals.configKeys.map((k) => unescape(k).toLowerCase());
+  const sub = parsed.sub && unescape(parsed.sub);
+  const rest = parsed.rest.map(normArg);
   const out = [];
-  if (globals.configKeys.some((k) => k.toLowerCase() === 'core.hookspath')) {
+  if (keys.includes('core.hookspath')) {
     out.push(D('hooks-path', 'Overriding core.hooksPath bypasses repository hooks. Run git without -c core.hooksPath.'));
   }
+  if (ctx.isLeaf) out.push(...leafGlobalFindings(args, parsed, keys));
+  // An alias defined on the command line and invoked (`git -c alias.f="push --force" f`) hides the real subcommand.
+  if (sub && keys.includes(`alias.${sub.toLowerCase()}`)) out.push(limitDeny(`git -c alias.${sub} defines the subcommand it runs, so its rules cannot be checked (inline alias). Run the command directly`));
   if (!sub) return out;
+  // A subcommand built at run time (`git $S`, `git {push,}`, `git pus?`) is not known.
+  if (isUncertain(sub) && !ctx.isLeaf && rest.some((a) => /^(--no-verify|--mirror|-f|--force.*|\+.*)$/.test(a))) out.push(limitDeny('the git subcommand is built at run time and its arguments include a force, mirror or --no-verify (dynamic subcommand)'));
   const call = {
     rest,
+    raw: parsed.rest,
     sub,
     ctx,
     globals,
@@ -222,5 +259,19 @@ export function analyzeGit(args, ctx) {
   out.push(...(SUBCOMMANDS.get(sub)?.(call) ?? []));
   // Root intake gate: ctx.intakeMessage is set only for root without the intake marker.
   if (ctx.intakeMessage && (sub === 'commit' || sub === 'push')) out.push(D('intake', ctx.intakeMessage));
+  return out;
+}
+
+/**
+ * Leaf findings on the words before and at the subcommand: a config key a leaf may not set with -c / --config-env
+ * (an alias, a remote or url, a command key), or a word the guard cannot read (`git -C $D`, `git -$O`, `git $S`):
+ * bash may expand or split it into other options or into push.
+ */
+function leafGlobalFindings(args, parsed, keys) {
+  const out = [];
+  const bad = keys.find((k) => LEAF_CONFIG_DENY.test(k));
+  if (bad) out.push(leafPushDeny(`git -c / --config-env ${bad} is not allowed for a subagent (it can define an alias, retarget a remote or run a program).`));
+  const head = args.slice(0, args.length - parsed.rest.length);
+  if (head.some(isUncertain)) out.push(unreadableDeny('The git subcommand or a global option'));
   return out;
 }

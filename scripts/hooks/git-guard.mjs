@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse (Bash|PowerShell): best-effort git guard. Denies force pushes, hook bypasses and history
-// rewrites of pushed commits for everyone, any push from workflow subagents, and git commit/push by root before
-// intake (see intake-gate.mjs). Ask-level rules (remote ref deletion, publish, tag-push and infrastructure
+// rewrites of pushed commits for everyone, subagent pushes other than their own feature branch (and the git config,
+// -c, remote and low-level push forms that could retarget one), and git commit/push by root before intake (see
+// intake-gate.mjs). Ask-level rules (remote ref deletion, publish, tag-push and infrastructure
 // apply) deny subagents and never prompt root, so an unattended session does not halt. Fails CLOSED for a command it
 // received: an analysis error, or a command past the guard's limits (nesting, unwrap steps, size), is denied with a
 // reason instead of being allowed unanalysed. Input that is not a Bash or PowerShell command is not its business.

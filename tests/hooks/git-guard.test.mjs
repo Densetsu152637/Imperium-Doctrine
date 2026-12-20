@@ -663,6 +663,144 @@ describe('git-guard suite', () => {
     for (const c of ['gh pr create', 'gh pr merge 3', 'gh pr ready 3']) test(`root allowed: ${c}`, () => expectAllow(c));
   });
 
+  // DCT-TRAIN 0.15.0 security gate F1/F2: bash drops a backslash before an ordinary character, expands globs, brace
+  // lists and variables, and git runs aliases defined with -c. Every word a rule matches is read the way bash does,
+  // and a word the guard cannot read fails closed for a subagent.
+  describe('git guard: escaped, expanded and aliased words (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    // F1: a backslash in a config key or a subtree verb.
+    for (const c of [
+      String.raw`git config re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git config ur\l.https://x.invalid/.insteadOf o`,
+      String.raw`git config al\ias.p push`,
+      String.raw`git config \remote.origin.url https://x.invalid/r`,
+      String.raw`git config core.ssh\Command x`,
+      String.raw`git config --add re\mote.origin.push HEAD:main`,
+      String.raw`git config set re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git subtree p\ush -P d origin main`,
+      String.raw`git subtree \push -P d origin main`,
+      String.raw`git subtree -P d p\u\s\h origin main`,
+      'git subtree --pre d push origin main',
+      'git subtree --prefix=d push origin main',
+      'git subtree -Pd push origin main',
+      'git subtree -P d -- push origin main',
+      String.raw`git config credential.helper x`,
+      'git config credential.https://x.invalid.helper x',
+      'git config protocol.ext.allow always',
+      'git config core.gitProxy x',
+      'git config core.askPass x',
+      'git config core.editor x',
+      'git config core.pager x',
+      'git config pager.log x',
+      'git config diff.external x',
+      'git config gpg.program x',
+      'git config filter.f.smudge x',
+      'git config uploadpack.packObjectsHook x',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // Words bash expands: variables, globs, brace lists; and PowerShell splats and array commas.
+    for (const c of [
+      'git config r*e.origin.pushurl https://x.invalid/r',
+      'git config {remote,x}.origin.pushurl https://x.invalid/r',
+      'git config remot?.origin.pushurl https://x.invalid/r',
+      'git config $K https://x.invalid/r',
+      'git config user.name "$NAME"',
+      'git config --type=$T user.name x',
+      'git subtree $V -P d origin main',
+      'git subtree -m "$M" split -P d',
+      'git {push,} origin HEAD:main',
+      'git pus? origin HEAD:main',
+      'git p[u]sh origin HEAD:main',
+      'git $S origin HEAD:main',
+      'git ${S} origin HEAD:main',
+      'git -C $D push origin HEAD:refs/heads/feat/x',
+      'git -$O alias.p=push p origin HEAD:main',
+      'git -c user.name=$N status',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    for (const c of ['git @a', 'git push,origin,HEAD:main', 'git config @k https://x.invalid/r']) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    // A backslash anywhere in a leaf push's remote or refspec (bash reads orig\in as origin, PowerShell as a path).
+    for (const c of [String.raw`git push origin HEAD:ma\in`, String.raw`git push orig\in HEAD:refs/heads/feat/x`, String.raw`git push origin HEAD:refs/heads/fe\at`]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // F2: an alias, remote, url or command key set with -c / --config-env, also escaped.
+    for (const c of [
+      'git -c alias.p=push p origin HEAD:main',
+      'git -c alias.p=push status',
+      'git -c ALIAS.p=push p origin HEAD:main',
+      String.raw`git -c al\ias.p=push p origin HEAD:main`,
+      String.raw`git -\c alias.p=push p origin HEAD:main`,
+      String.raw`git \-c alias.p=push p origin HEAD:main`,
+      'git --config-env=alias.p=X p origin HEAD:main',
+      'git --config-env alias.p=X p origin HEAD:main',
+      'git -c remote.origin.pushurl=https://x.invalid/r status',
+      'git -c url.https://x.invalid/.insteadOf=o fetch',
+      'git -c core.sshCommand=x fetch',
+      'git -c credential.helper=x fetch',
+      'git -c include.path=../x status',
+      'git -c includeIf.gitdir:/a/.path=../x status',
+      'git -c protocol.ext.allow=always fetch',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // The command name: bash reads gi\t as git; a glob or brace list in it is not known.
+    for (const c of [String.raw`gi\t push origin HEAD:main`, String.raw`/usr/bin/gi\t push origin HEAD:main`, String.raw`git-pu\sh origin HEAD:main`, String.raw`\git push origin HEAD:main`]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    for (const c of ['g?t push origin HEAD:main', '{git,} push origin HEAD:main', 'git-{push,} origin HEAD:main', 'git-pus? origin HEAD:main', 'git-$S origin HEAD:main', 'g*t push origin HEAD:refs/heads/feat/x']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, null, leaf));
+    }
+    // Still allowed for a leaf.
+    for (const c of [
+      'git push -u origin HEAD:refs/heads/feat/x',
+      String.raw`git push --set-upst\ream origin HEAD:refs/heads/feat/x`,
+      'git -c user.name=x -c user.email=a@b.invalid commit -m "a, b"',
+      String.raw`git commit -m "fix C:\temp\x"`,
+      String.raw`git -C C:\w status`,
+      'git config user.name x',
+      'git config user.email a@b.invalid',
+      'git config --get remote.origin.url',
+      String.raw`git config --get-regexp remote\..*`,
+      'git config --list',
+      'git subtree split -P d -b out',
+      String.raw`"C:\Program Files\Git\cmd\git.exe" push origin HEAD:refs/heads/feat/x`,
+      'git log --format=%H -n 1',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+  });
+
+  describe('git guard: escaped, expanded and aliased words (root)', () => {
+    // Root's force and hook rules read escapes the way bash does.
+    for (const [c, rule] of [
+      [String.raw`git push origin \+main`, 'force-push'],
+      [String.raw`git push --for\ce-with-lease=main origin main`, 'force-push'],
+      [String.raw`git push \-f origin main`, 'force-push'],
+      [String.raw`git send-pack origin \+main`, 'force-push'],
+      [String.raw`gi\t push --force`, 'force-push'],
+      [String.raw`git -c core.hooks\path=x commit -m m`, 'hooks-path'],
+      [String.raw`git \-c core.hooksPath=x commit -m m`, 'hooks-path'],
+      ['git -c alias.f="push --force" f', 'analysis-limit'],
+      ['git -c alias.f=push F origin main', 'analysis-limit'],
+      ['git --config-env=alias.f=X f', 'analysis-limit'],
+      ['git $S --force', 'analysis-limit'],
+      ['git {push,} --force', 'analysis-limit'],
+    ]) test(`root denied: ${c}`, () => expectDeny(c, rule));
+    // Root stays allowed where it was: the leaf-only rules do not apply.
+    for (const c of [
+      String.raw`git config re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git subtree p\ush -P d origin main`,
+      'git -c alias.st=status status',
+      'git -c core.sshCommand=x fetch',
+      'git config user.name "$NAME"',
+      'git $S status',
+      'git -C $D status',
+      'git push origin "$BRANCH"',
+      'git push origin HEAD:main',
+    ]) test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+  });
+
   describe('git guard: publish and infrastructure are denied for a leaf', () => {
     test('a leaf tag push is denied by leaf-push', () => expectDeny('git push --tags', 'leaf-push', { isLeaf: true }));
   });
