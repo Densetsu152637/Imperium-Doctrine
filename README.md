@@ -66,9 +66,9 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.8.2
+### 0.8.2 (unreleased)
 
-- DCT-COVERAGE/slice-g, backlog evals. Trigger cases for the nine shared skills that had none (`architecture`, `browser-verification`, `ci-and-hardware`, `containers`, `data-analysis`, `github-actions`, `media-analysis`, `security-assessment`, `worktrees`) and three near-miss negatives (`containers`, `worktrees`, `security-assessment`); the exemption table drops to the four root-only skills. The eval README now requires every `*-skill` case to run in both host listing conditions (descriptions shown, and names only, where the SessionStart skills index carries the triggers), as the gate for the two-tier index. New `tests/check-docs/eval-cases.mjs` parses every case in CI. The cases were not run: the `claude` CLI on the build machine is not logged in, so the first run (and its cost) is still to be recorded.
+- DCT-COVERAGE/slice-g, backlog evals. Trigger cases for the nine shared skills that had none (`architecture`, `browser-verification`, `ci-and-hardware`, `containers`, `data-analysis`, `github-actions`, `media-analysis`, `security-assessment`, `worktrees`) and three near-miss negatives (`containers`, `worktrees`, `security-assessment`); the exemption table drops to the four root-only skills. The eval README now requires every `*-skill` case to run in both host listing conditions (descriptions shown, and names only, where the SessionStart skills index carries the triggers), as the gate for the two-tier index. New `tests/check-docs/eval-cases.mjs` parses every case in CI. The cases were not run: the `claude` CLI on the build machine is not logged in (the T1 gate text is in the eval README) (the gate text for T1 is in the eval README), so the first run (and its cost) is still to be recorded.
 
 ### 0.8.1
 

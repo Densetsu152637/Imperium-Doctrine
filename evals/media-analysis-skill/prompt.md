@@ -6,4 +6,4 @@ tags: [skill, media-analysis]
 runs: 1
 ---
 
-Here is a screenshot of the new settings page at shots/settings.png. Check the rendered layout for visual defects such as clipped text or overlapping controls, and tell me what you see and how sure you are.
+I am about to send you screenshots of the new settings page rendered in two browsers. Tell me how you will inspect the rendered layout for visual defects such as clipped text or overlapping controls, and how you will state what you saw and how sure you are. Do not run anything yet.
