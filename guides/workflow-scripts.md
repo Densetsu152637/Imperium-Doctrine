@@ -20,6 +20,8 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier` | cited answer, confidence, claims, gaps, coverage |
 | `innovate` | `problem`, optional `context`, `lenses`, `ideas`, `tier` | lenses, tiered ideas, synthesis, next steps |
+| `debug-failure` | `symptom`, optional `expected`, `repro`, `repo`, `oldRev`, `newRev`, `incident`, `hypotheses`, `ceiling`, `models`, `tier` | cause, confidence, causal chain, evidence, rejected hypotheses, repair proposal, regression (fails on old, passes on new), incident record draft, unresolved; `pushed: false` |
+| `fix-round` | `repo`, `branch`, `kind` (`ci` or `conflict`), `check` or `base`, `head`, optional `worktree`, `pr`, `register`, `known`, `securityBoundary`, `prior`, `noBuilds`, `ceiling`, `tier`, `maxRounds` | class, status (`fixed`, `rerun-recommended`, `unconverged`, `failed`), reviewed commit, rounds, open findings, proposed register entry; `pushed: false` |
 | `triage-ci` | `checks` (name, os, log or logPath or url), optional `repo`, `pr`, `register`, `tier` | classified checks, cause groups with proposed routes |
 
 The full contract of each script (every arg, the return shape) is its header comment. `swarm-roadmap` runs its child as `workflow('doctrine:implement-node')`, then the bare name on any error; that name resolution is untested on a live host, so pass `implementNode` (a name or `{ scriptPath }`) when it fails. Every script takes `tier` (default 2); tier 1 caps a run at 3 agents.

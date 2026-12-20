@@ -6,6 +6,7 @@ export const meta = {
     { title: 'Implement', detail: 'one implementer in a fresh worktree commits the node' },
     { title: 'Review', detail: 'critic on the branch, then a refuting verifier on its findings' },
     { title: 'Fix', detail: 'the implementer fixes confirmed findings in the same worktree' },
+    { title: 'Close', detail: 'optional: a documenter drafts the PR title and body, a scout lists lesson candidates' },
   ],
 }
 
@@ -27,11 +28,22 @@ export const meta = {
  *   maxRounds   number     optional critic rounds
  *   agentBudget number     optional cap on agents in total (tier 1 default 3: implementer, critic, fixer, no verifier;
  *                          a fix made with the last agent is reported unconverged because it is not re-reviewed)
+ *   close       boolean    optional (default false): after the loop, one documenter drafts the PR title and body and one
+ *                          scout lists lesson candidates; needs 2 agents of budget left after the loop, so at tier 1 it is skipped unless
+ *                          `agentBudget` is raised. It never pushes, opens or readies a PR or writes learning/ (the implementer already opened the draft PR).
+ *   model       string     optional model for the implementer, fixer and documenter (default "haiku": the lowest tier
+ *                          that fits; raise it for hard nodes). Every agent() call sets a model, because an omitted one
+ *                          inherits root's and runs the swarm on root's tier.
+ *   criticModel string     optional model for the critic (default "haiku"; raise it for security nodes). Scout and verifier
+ *                          always run on haiku.
  *
  * returns {
  *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr (the draft PR URL), acceptance: [{ check, pass }],
  *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
  *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (a draft PR was opened, so the branch is on origin; the PR URL is the evidence),
+ *   close: only with `close: true` (else the key is absent), { ran: boolean, skipped?: string, pr: { title, body } | null,
+ *          docs: [path], noImpactReason: string | null, lessonCandidates: [{ pattern, evidence, matchesExisting }] },
+ *          for root to apply to the draft PR (marking it ready, the failure catalog and the lesson decisions stay with root)
  * }
  */
 
@@ -44,6 +56,11 @@ const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
 let spent = 0
 const left = () => BUDGET - spent
 const base = a.base || 'origin/main'
+// Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: haiku everywhere by default, raised by args.
+// Minimum model per stage: scout and verify on haiku; implement, fix and close take `model`; the critic `criticModel`.
+const MODEL = a.model || 'haiku'
+const CRITIC_MODEL = a.criticModel || 'haiku'
+const SCOUT_MODEL = 'haiku'
 const SEV = ['critical', 'high', 'medium', 'low']
 const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
 const HW = a.noBuilds
@@ -86,7 +103,7 @@ Acceptance checks:
 ${acceptance}
 ${RULES}
 Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`,
-  { label: `implement:${id}`, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+  { label: `implement:${id}`, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
 )
 if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, pr: null, rounds: [], open: [], pushed: false }
 
@@ -104,7 +121,7 @@ Brief:
 ${a.brief || ''}
 Acceptance checks:
 ${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => r.confirmed.map((f) => f.title)).join('; ')}` : ''}`,
-    { label: `critic:${id}:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic' }
+    { label: `critic:${id}:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
   if (!review) { log(`${id}: critic round ${round} failed; stopping unconverged`); break }
   // Without a verifier (budget) every finding counts as confirmed.
@@ -115,7 +132,7 @@ ${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => 
     const v = await agent(
       `Refuting verifier for the critic findings on branch ${head.branch} (head ${head.commit}) in ${head.worktree} (read-only). For EACH finding, open the code and try to refute it: is it real, reachable and in this node's scope? Default real=false when the evidence does not hold.
 ${JSON.stringify(review.findings, null, 1)}`,
-      { label: `verify:${id}:r${round}`, phase: 'Review', schema: VERDICTS, agentType: 'doctrine:critic' }
+      { label: `verify:${id}:r${round}`, phase: 'Review', schema: VERDICTS, agentType: 'doctrine:critic', model: SCOUT_MODEL }
     )
     const real = new Set((v?.verdicts || []).filter((x) => x.real).map((x) => x.id))
     // A failed verifier keeps every finding: unverified findings are fixed, not silently dropped.
@@ -132,11 +149,61 @@ ${JSON.stringify(review.findings, null, 1)}`,
 Findings:
 ${JSON.stringify(confirmed, null, 1)}
 Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,
-    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer' }
+    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL }
   )
   if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
   head = fixed
   fixedUnreviewed = true
+}
+
+// Close stage: PR draft and lesson candidates, only on request and only when the budget holds both agents.
+const CLOSE = {
+  type: 'object',
+  properties: {
+    prTitle: { type: 'string' }, prBody: { type: 'string' },
+    docsTouched: { type: 'array', items: { type: 'string' } }, noImpactReason: { type: 'string' },
+  },
+  required: ['prTitle', 'prBody', 'docsTouched', 'noImpactReason'],
+}
+const LESSONS = {
+  type: 'object',
+  properties: { lessonCandidates: { type: 'array', items: { type: 'object', properties: { pattern: { type: 'string' }, evidence: { type: 'string' }, matchesExisting: { type: 'boolean' } }, required: ['pattern', 'evidence', 'matchesExisting'] } } },
+  required: ['lessonCandidates'],
+}
+let close
+if (a.close) {
+  if (left() < 2) {
+    close = { ran: false, skipped: `agent budget (${BUDGET}) leaves ${Math.max(0, left())} agent(s); the close stage needs 2`, pr: null, docs: [], noImpactReason: null, lessonCandidates: [] }
+    log(`${id}: close stage skipped: ${close.skipped}`)
+  } else {
+    phase('Close')
+    spent += 2
+    const findingsSeen = rounds.flatMap((r) => r.confirmed)
+    const [doc, lessons] = await parallel([
+      () => agent(
+        `Close plan node ${id}: from the final diff of branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} and the acceptance table, write the pull request title and body (what changed and why, acceptance results, open findings, how it was verified), and align the project documentation: list the doc paths the change touches (default docs/), or give the reason there is no documentation impact. Read-only on code: do not commit, push or open a PR.
+Acceptance table:
+${JSON.stringify(head.acceptance)}
+Open findings:
+${JSON.stringify(open)}
+Return prTitle, prBody, docsTouched (empty when none) and noImpactReason (empty when docs were touched).`,
+        { label: `close-doc:${id}`, phase: 'Close', schema: CLOSE, agentType: 'doctrine:documenter', model: MODEL }
+      ),
+      () => agent(
+        `Read-only. Compare the confirmed critic findings for plan node ${id} with the index of learning/failure-catalog.md in the Doctrine plugin: a finding that matches an existing entry adds evidence (matchesExisting true); a new recurring pattern becomes a candidate (matchesExisting false). Do not write to learning/: root alone records lessons. Return an empty list when nothing recurs.
+Confirmed findings across rounds:
+${JSON.stringify(findingsSeen)}`,
+        { label: `close-lessons:${id}`, phase: 'Close', schema: LESSONS, agentType: 'doctrine:explorer', model: SCOUT_MODEL }
+      ),
+    ])
+    close = {
+      ran: !!(doc || lessons),
+      pr: doc ? { title: doc.prTitle, body: doc.prBody } : null,
+      docs: doc?.docsTouched || [],
+      noImpactReason: doc ? doc.noImpactReason || null : null,
+      lessonCandidates: lessons?.lessonCandidates || [],
+    }
+  }
 }
 
 const failing = (head.acceptance || []).filter((c) => !c.pass)
@@ -153,4 +220,5 @@ return {
   open,
   fixedUnreviewed,
   pushed: Boolean(head.pr),
+  ...(close ? { close } : {}),
 }

@@ -26,6 +26,9 @@ export const meta = {
  *   only        [string]   optional node ids to restrict dispatch to (the whole table still decides readiness)
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
+ *   model       string     optional model for each node's implementer, fixer and documenter, passed to implement-node
+ *                          (default "haiku" there: an omitted model would inherit root's)
+ *   criticModel string     optional model for each node's critic (default "haiku"; raise it for security nodes)
  *   base        string     optional base ref (default "origin/main")
  *   implementNode string | { scriptPath }   optional child workflow (default: name 'doctrine:implement-node', then
  *                          'implement-node'; that name resolution is untested on a live host)
@@ -69,7 +72,7 @@ let nodes = a.nodes
 if (!nodes) {
   const read = await agent(
     `Read the plan document ${a.plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), and a brief: goal, scope and owned paths from the node's row and body.`,
-    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer' }
+    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: 'haiku' }
   )
   if (!read) return { size: { ready: 0, dispatched: 0, cap: 0 }, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: 'plan read failed' }
   nodes = read.nodes
@@ -111,6 +114,7 @@ const runNode = async (n, from) => {
     branch: `node/${n.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     ...(a.repos?.[n.repo] ? { repo: a.repos[n.repo] } : n.root ? { repo: n.root } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
+    ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
   }
   if (a.implementNode) return workflow(a.implementNode, input)
