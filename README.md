@@ -69,6 +69,7 @@ The top-level root can use one conversational personality. Select it with the `p
 ### 0.14.0 (unreleased)
 
 - DCT-OWNERPORT/1, ports the owner's recorded process rules from session memory into Doctrine: a standing rule that root records general user rules in Doctrine ([root delegation](workflows/root-delegation.md#recording-user-rules)), plus root not editing code in PR streams, pool idle gaps and local agent limits, review before new writers, local-first preference, attack-like strings via files, refine by use and a disk guard.
+- DCT-MINMODEL/1, minimum-capable model rule. [Model and effort](skills/dispatch/model-and-effort.md) now picks the lowest tier that can do the assignment, with a stated reason for any dispatch above Economy, a closed trigger list for Frontier, a tightened table (mechanical fixes, log reading, docs and small gate critics start at Economy) and a downgrade on reuse for mechanical follow-up rounds. Aligned in [review gates](skills/review-gates/SKILL.md), [research dispatch](skills/research/dispatch.md), the [host adapter](guides/host-adapters.md) and [swarm](skills/swarm/SKILL.md).
 
 ### 0.13.2 (unreleased)
 
