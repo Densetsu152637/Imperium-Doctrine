@@ -137,4 +137,23 @@ describe('publish-check', () => {
     assert.equal(main([...argv.slice(0, 8), '--claimed-path', 'zzz'], sink), 1);
     assert.equal(main([], sink), 2);
   });
+
+  test('CLI: --help prints usage and exits 0, not 2', () => {
+    const out = []; const errs = [];
+    const sink = { log: (s) => out.push(s), error: (s) => errs.push(s) };
+    assert.deepEqual(parse(['--help']), { ok: true, help: true });
+    assert.equal(main(['--help'], sink), 0);
+    assert.match(out[0], /^usage: node scripts\/publish-check\.mjs/);
+    assert.deepEqual(errs, []);
+  });
+
+  test('a check without a PR body or pointer lists them as unchecked; a full check lists none', () => {
+    const bare = runCheck(base());
+    assert.deepEqual(bare.value.unchecked, ['prBody', 'pointer']);
+    const bodyFile = path.join(root, 'body.md');
+    write(bodyFile, 'Body.\n\nValidation: tests pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n');
+    const full = runCheck({ ...base(), pointer: pointer(3, 8, resultFile), prBody: bodyFile });
+    assert.equal(full.ok, true, full.error);
+    assert.equal(full.value.unchecked, undefined);
+  });
 });

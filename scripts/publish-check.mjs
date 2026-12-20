@@ -24,7 +24,7 @@ export function parse(argv) {
   } catch (e) {
     return { ok: false, error: e.message };
   }
-  if (v.help) return { ok: false, error: USAGE };
+  if (v.help) return { ok: true, help: true };
   return {
     ok: true,
     value: { repo: v.repo, branch: v.branch, reviewedHead: v['reviewed-head'], claimedResult: v.result, claimedPaths: v['claimed-path'] ?? [], pointer: v.pointer, prBody: v['pr-body'], remote: v.remote },
@@ -34,6 +34,7 @@ export function parse(argv) {
 /** CLI entry: returns the exit code and prints the report. */
 export function main(argv, out = console) {
   const a = parse(argv);
+  if (a.ok && a.help) { out.log(USAGE); return 0; }
   if (!a.ok) { out.error(a.error.startsWith('usage') ? a.error : `error: ${a.error}\n${USAGE}`); return 2; }
   const r = runCheck(a.value);
   if (!r.ok) { out.error(`error: ${r.error}`); return 2; }

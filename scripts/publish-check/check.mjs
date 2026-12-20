@@ -111,6 +111,11 @@ export function runCheck(o) {
       && pathsInCommitNotClaimed.length === 0 && pointer.match && prOk,
   };
   if (pointer.problem) report.pointerProblem = pointer.problem;
+  // Checks the caller did not ask for; `ready` does not cover them.
+  const unchecked = [];
+  if (!o.prBody) unchecked.push('prBody');
+  if (!o.pointer) unchecked.push('pointer');
+  if (unchecked.length) report.unchecked = unchecked;
   if (!base) report.note = `no ${remote} base ref; compared the head commit only`;
   return ok(report);
 }
