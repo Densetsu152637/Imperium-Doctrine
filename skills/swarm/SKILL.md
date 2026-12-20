@@ -36,6 +36,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `innovate`: 6 lenses.
   - `triage-ci`: the same as tier 2.
   - `debug-failure`: a second, independent refuting critic.
+  - `fix-round`: 5 fix and critic rounds.
 
 ## Swarm sizing
 
@@ -84,6 +85,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
 | [debug-failure](../../workflows/debug-failure.js) | per hypothesis family | Reproduce a failure, test hypotheses with a ledger, refute the leading cause, prove it on the old and repaired revision and propose the smallest repair |
+| [fix-round](../../workflows/fix-round.js) | one failing check or conflict | Classify, fix in the PR worktree, gate the fix diff with a critic; returns the reviewed commit, never pushes |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
