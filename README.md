@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.16.0 (unreleased)
+
+- DCT-OWNERPORT/1, ports the owner's recorded process rules from session memory into Doctrine: a standing rule that root records general user rules in Doctrine ([root delegation](workflows/root-delegation.md#recording-user-rules)), plus root not editing code in PR streams, pool idle gaps and local agent limits, review before new writers, local-first preference, attack-like strings via files, refine by use and a disk guard.
+
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).

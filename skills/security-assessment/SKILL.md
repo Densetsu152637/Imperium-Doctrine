@@ -42,5 +42,6 @@ Before a third-party plugin, skill, hook or MCP server is installed or enabled, 
 ## Repair and acceptance
 
 - Route remediation through root to the assigned implementer; keep review separate from implementation ownership. Prefer fixes at the trust boundary and inspect dependent paths that could retain the bypass.
+- Briefs for tests that hold attack-like strings follow the [attack-like strings rule](../git-usage/SKILL.md#branches-and-commits). Reviews of a guard probe throws and over-limit inputs (size, depth, step count) and check that new handlers share one step and depth budget.
 - Verify, under [shared validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules), the failure on the vulnerable revision where feasible, rejection on the repaired revision, and continued success for legitimate authorized behavior.
 - Deliver the threat model, tested revision/surfaces, findings, coverage, residual risk, and checks left unrun. A no-findings verdict applies only to the inspected scope; it does not establish the system is secure.

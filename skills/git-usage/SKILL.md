@@ -35,6 +35,7 @@ Before edits or Git mutations:
 - Branch suffix is short and descriptive, for example `feat/login-page`. Follow a required host prefix; do not rename an existing user branch to fit this convention.
 - Commit format: `<type>(<optional-scope>): <imperative summary>`. Mark breaking changes with `!` and describe the impact in the body.
 - Stage explicit owned paths or reviewed hunks, never blanket-add in a dirty shared checkout; run `git diff --cached --check` before committing. Never include someone else's staged changes.
+- Attack-like strings: a commit message, test file or command that quotes obfuscated attack patterns (encoded downloaders, injection payloads) is written with the file tools, then committed with `git commit -F <file>`. Never put such strings in an inline command line, heredoc or commit subject: endpoint security tools scan command lines, kill the process mid-operation and alarm the user. Never add scanner exclusions or weaken the scanner.
 - Commit only on the assigned authorized branch under [commit before ending work](#commit-before-ending-work). Correct unpublished task-owned commits when needed; do not rewrite shared history or force-push without explicit authorization (if authorized, use a lease and verify the expected remote state).
 
 ## Commit before ending work

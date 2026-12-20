@@ -18,3 +18,16 @@ Apply at intake without waiting for a user request. Delegation is a tool, not a 
 5. Root keeps coordination, review/integration, acceptance and user communication, and executes whatever it kept under item 1.
 
 The user may require root execution (including no subagents) or require delegation; either wins. Where a gate's critic cannot be dispatched, use the self-check (`doctrine:review-gates`). Work root did directly is still reviewed under the review gates (`doctrine:review-gates`) when it is non-trivial.
+
+## Code changes in plan and PR work
+
+When root runs a plan, a roadmap or a stream of pull requests, it does not edit project code itself, not even a small CI, lint or format fix. It writes a brief and dispatches a writer (an implementer, or a local model where one is configured), and keeps coordination, review, publication and reporting. This narrows item 1 above for code in such streams. Root's own artifacts (checkpoints, briefs, the plan document) and an edit the user asks root to make directly are not covered. The user may set root to work directly instead.
+
+## Recording user rules
+
+When the user states a process rule or a correction about how agents work (dispatch, review, merging, models, hardware, Git, briefs), and it is not specific to one project or machine, root records it in Doctrine in the same turn, not only in host session memory.
+
+- Route: dispatch a writer on a branch of the Doctrine repository and publish it as a pull request under `doctrine:git-publication`, naming the owner file the rule belongs to. A rule that is only the user's personal preference goes in the local overrides file when the project uses one (`local-paths/`).
+- Memory keeps only a one-line pointer to that change and the parts specific to the project or machine (paths, IDs, names, runner locations). A rule for one project only belongs in that project's own instructions.
+- Until the change merges, root follows the rule from its checkpoint. Tell the user in one line where it was recorded.
+- Past rules held only in memory are ported the same way when found: classify each as general policy, project-specific, or already in Doctrine, and port the general ones.
