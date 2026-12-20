@@ -263,7 +263,11 @@ const newFrame = () => ({
 
 function endWord(f) {
   if (f.cur === null) return;
-  if (f.stdinNext) f.stdin.push({ text: f.cur });
+  if (f.stdinNext) {
+    const holder = { text: f.cur };
+    f.stdin.push(holder);
+    f.data.push(holder);
+  }
   else if (f.dropNext && f.fromFile && f.cur === PROCESS_SUBSTITUTION) f.piped = true;
   else if (!f.dropNext) f.words.push(f.cur);
   f.dropNext = false;
@@ -277,7 +281,7 @@ function endCmd(st, f) {
   if (f.words.length) {
     st.cmds.push({ words: f.words, stdin: f.stdin, piped: f.piped });
     f.stdin = [];
-    f.piped = false;
+    f.piped = f.pipedAll;
   } else if (f.afterGroup && (f.stdin.length || f.piped)) {
     // `( ... ) <<EOF`: the heredoc feeds the subshell; `)` stands for the group so the body is analysed.
     st.cmds.push({ words: [')'], stdin: f.stdin, piped: f.piped });
@@ -335,7 +339,7 @@ function onPipe(st, f) {
   endCmd(st, f);
   const orList = st.text[st.i + 1] === '|';
   st.i += orList || st.text[st.i + 1] === '&' ? 2 : 1;
-  f.piped = !orList;
+  f.piped = !orList || !!f.pipedAll;
   return true;
 }
 
@@ -353,7 +357,9 @@ function onBrace(st, f) {
  */
 function readArithmetic(st, f, close = ')') {
   st.arith = (st.arith ?? 0) + 1;
+  const start = st.i;
   scanList(st, close);
+  st.data.push({ text: st.text.slice(start, st.i) });
   if (close === ')' && st.text[st.i] === ')') st.i++;
   st.arith--;
   f.cur = f.cur ?? '';
@@ -366,9 +372,11 @@ const OPEN_SUBSCRIPT = /^[A-Za-z_][A-Za-z0-9_]*\[[^\]]*$/;
 const inArithmetic = (st, f) => st.arith > 0 || (!st.ps && OPEN_SUBSCRIPT.test(f.cur ?? ''));
 
 function onOpenParen(st, f) {
-  // `(( expr ))` at the start of a bash command, or after `for`, is arithmetic.
-  const commandStart = f.cur === null && (!f.words.length || (f.words.length === 1 && f.words[0] === 'for'));
-  if (!st.ps && st.text[st.i + 1] === '(' && commandStart) {
+  // An unquoted `((` outside arithmetic is arithmetic wherever it stands (`(( ))`, `if ((`, `while ((`, `! ((`,
+  // `for((`, ...). If bash read it as two subshells instead, the words are still analysed as commands; only `<<`
+  // is taken as a shift, so nothing is hidden.
+  if (!st.ps && st.text[st.i + 1] === '(' && !(st.arith > 0)) {
+    endWord(f);
     st.i += 2;
     readArithmetic(st, f);
     f.cur = null;
@@ -423,6 +431,7 @@ function onRedirect(st, f, c) {
     if (delim) {
       const holder = { text: '' };
       f.stdin.push(holder);
+      st.data.push(holder);
       st.heredocs.push({ delim, strip, quoted, holder });
     }
   } else {
@@ -448,7 +457,9 @@ function onAt(st, f) {
   st.i += 2;
   while (st.i < n && text[st.i] !== '\n') st.i++;
   st.i++;
-  append(f, readHereString(st, q));
+  const body = readHereString(st, q);
+  st.data.push({ text: body });
+  append(f, body);
   return true;
 }
 
@@ -562,7 +573,9 @@ const CHAR_HANDLERS = new Map([
 /** Walk one command list until its terminator (a backtick or `)` for a substitution) or the end of the text. */
 function scanList(st, term, opts = {}) {
   const f = newFrame();
-  f.piped = !!opts.piped;
+  f.data = st.data;
+  f.pipedAll = !!opts.piped;
+  f.piped = f.pipedAll;
   let brackets = 0;
   while (st.i < st.n) {
     const c = st.text[st.i];
@@ -590,9 +603,22 @@ function scanList(st, term, opts = {}) {
  */
 export function parseCommands(src, opts = {}) {
   const text = String(src ?? '');
-  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [], arith: 0 };
+  return parseScript(text, opts).cmds;
+}
+
+/**
+ * Split a command line into simple commands, and list the text the parser treated as data or arithmetic.
+ * @param {string} src the command line
+ * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
+ * @returns {{ cmds: { words: string[], stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[] }}
+ *   the commands (see parseCommands) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
+ *   or here-string holder is shared with its command's `stdin`; the analyser sets `analysed` when it reads it as a script.
+ */
+export function parseScript(src, opts = {}) {
+  const text = String(src ?? '');
+  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [], arith: 0, data: [] };
   scanList(st, null);
-  return st.cmds;
+  return { cmds: st.cmds, data: st.data };
 }
 
 /**

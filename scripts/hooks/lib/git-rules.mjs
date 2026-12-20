@@ -2,7 +2,7 @@
 // list. The rules live in git-rules/: specs (option tables), git-state (repository queries), git-subcommands,
 // tools (publish and infrastructure commands) and wrappers (shells and command wrappers).
 import { limitDeny } from './git-rules/findings.mjs';
-import { parseCommands } from './shell-parse.mjs';
+import { parseScript } from './shell-parse.mjs';
 import { createWordAnalyzer, baseName } from './git-rules/wrappers.mjs';
 
 export { headIsAncestorOf, headIsPushed, refIsTag } from './git-rules/git-state.mjs';
@@ -13,9 +13,21 @@ const MAX_COMMAND_CHARS = 1000000;
 // Resolved once: the analyser holds the handler table and recurses into nested command strings through analyzeString.
 const analyzeWords = createWordAnalyzer((src, ctx, shell, depth) => analyzeString(src, ctx, shell, depth));
 
-/** Findings for every simple command of `src`; each command's stdin (heredoc, here-string, pipe) goes with it. */
-const analyzeString = (src, ctx, shell, depth) =>
-  parseCommands(src, { shell }).flatMap(({ words, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped }));
+/** A git push or --no-verify in text the parser took as data: `git` and `push` on one line, options between allowed. */
+const HIDDEN_GIT = /\bgit(?:\.exe)?\b[^\n]*?\bpush\b|--no-verify\b/i;
+
+/**
+ * Findings for every simple command of `src`; each command's stdin (heredoc, here-string, pipe) goes with it.
+ * Backstop: when text the parser treated as data or arithmetic (a heredoc body or here-string not read as a script,
+ * an arithmetic context) contains a git push or --no-verify, the guard cannot be sure that text does not run, so it
+ * fails closed with analysis-limit.
+ */
+function analyzeString(src, ctx, shell, depth) {
+  const { cmds, data } = parseScript(src, { shell });
+  const findings = cmds.flatMap(({ words, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped }));
+  const hidden = data.some((d) => !d.analysed && HIDDEN_GIT.test(d.text));
+  return hidden ? [...findings, limitDeny('a heredoc, here-string or arithmetic text that the guard treats as data contains a git push or --no-verify (data backstop)')] : findings;
+}
 
 /**
  * Evaluate a shell command line.

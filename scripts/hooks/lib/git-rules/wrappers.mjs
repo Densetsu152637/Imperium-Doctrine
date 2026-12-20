@@ -18,17 +18,20 @@ const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'do
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 /**
- * A path that names the shell's own stdin (`bash /dev/stdin <<EOF` reads its script from the heredoc): /dev/stdin,
- * /dev/fd/0 or /proc/<any process or self or thread-self>/fd/0, after `//` and `/./` are collapsed.
+ * A shell operand that may name the shell's own stdin (`bash /dev/stdin <<EOF` reads its script from the heredoc):
+ * after `.`, `..` and repeated slashes are resolved, a last segment `stdin` or last two segments `fd/0`.
  */
 function isStdinPath(word) {
-  if (typeof word !== 'string' || !word.startsWith('/')) return false;
-  let p = word;
-  for (let prev = ''; prev !== p;) {
-    prev = p;
-    p = p.replace(/\/\.(?=\/|$)/g, '').replace(/\/{2,}/g, '/');
+  if (typeof word !== 'string' || !word || word.startsWith('-')) return false;
+  // Decided on the tail, so relative, `..` and `~` spellings and a `cd` before the command all count.
+  const segs = [];
+  for (const s of word.split(/[\\/]+/)) {
+    if (s === '' || s === '.') continue;
+    if (s === '..' && segs.length && segs[segs.length - 1] !== '..') segs.pop();
+    else segs.push(s);
   }
-  return /^\/(dev\/(stdin|fd\/0)|proc\/[^/]+\/fd\/0)\/?$/.test(p);
+  const last = segs[segs.length - 1];
+  return last === 'stdin' || (last === '0' && segs[segs.length - 2] === 'fd');
 }
 /** Words that end a compound command (`{ ...; }`, `( ... )`, loops, `if`, `case`): a heredoc on them feeds the commands inside. */
 const GROUP_ENDS = new Set(['}', ')', 'done', 'fi', 'esac']);
@@ -121,6 +124,8 @@ const NO_IO = { stdin: [], piped: false };
 const pipedShell = () => [limitDeny('a script piped into a shell on stdin is not analysed (pipe into a shell)')];
 /** PowerShell common parameters that take a value (`-ErrorAction Stop`); the others (`-Verbose`) are switches. */
 const PS_COMMON_VALUE = ['erroraction', 'warningaction', 'informationaction', 'progressaction', 'errorvariable', 'warningvariable', 'informationvariable', 'outvariable', 'outbuffer', 'pipelinevariable'];
+/** Their documented aliases (not prefixes of the full names). */
+const PS_COMMON_VALUE_ALIASES = new Set(['ea', 'wa', 'ia', 'infa', 'proga', 'ev', 'wv', 'iv', 'ov', 'ob', 'pv']);
 /** The words of a PowerShell command line without its common parameters and their values. */
 function withoutCommonParameters(args) {
   const out = [];
@@ -130,7 +135,8 @@ function withoutCommonParameters(args) {
     if (!m) { out.push(a); continue; }
     const name = m[1].toLowerCase();
     if (/^-c/i.test(a) && '-command'.startsWith(`-${name}`)) { out.push(a); continue; }
-    if (m[2] === undefined && PS_COMMON_VALUE.some((p) => p.startsWith(name)) && args[k + 1] !== undefined) k++;
+    const takesValue = PS_COMMON_VALUE_ALIASES.has(name) || PS_COMMON_VALUE.some((p) => p.startsWith(name));
+    if (m[2] === undefined && takesValue && args[k + 1] !== undefined) k++;
   }
   return out;
 }
@@ -146,7 +152,10 @@ function createHandlers(analyzeString, analyzeWords) {
   const nestedWords = (words, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1) : depthLimit());
   // A shell that reads its script on stdin: a pipe is denied (its text is not known), heredoc and here-string bodies
   // are analysed as the script, in the shell's own dialect.
-  const stdinScript = (io, ctx, dialect, depth) => (io.piped ? pipedShell() : io.stdin.flatMap((h) => nested(h.text, ctx, dialect, depth)));
+  const stdinScript = (io, ctx, dialect, depth) => (io.piped ? pipedShell() : io.stdin.flatMap((h) => {
+    h.analysed = true;
+    return nested(h.text, ctx, dialect, depth);
+  }));
   /** Unwrap a wrapper whose options come first and whose value-taking options are listed in VALUE_OPTIONS[key]. */
   const optioned = (key, extra = 0) => (w) => unwrap(w.slice(skipOptions(w, 1, VALUE_OPTIONS[key], CASE_FOLDED.has(key)) + extra));
 
@@ -339,7 +348,10 @@ export function createWordAnalyzer(analyzeString) {
     // A heredoc or here-string on a compound command (`{ bash; } <<EOF`, `(sh) <<EOF`, `... done <<EOF`) feeds the
     // commands inside it, which may be a shell: its body is analysed as a script.
     if (io.stdin.length && GROUP_ENDS.has(words[0])) {
-      const inner = io.stdin.flatMap((h) => (depth < MAX_DEPTH ? analyzeString(h.text, ctx, 'bash', depth + 1) : depthLimit()));
+      const inner = io.stdin.flatMap((h) => {
+        h.analysed = true;
+        return depth < MAX_DEPTH ? analyzeString(h.text, ctx, 'bash', depth + 1) : depthLimit();
+      });
       return [...inner, ...analyzeWords(words, ctx, shell, depth)];
     }
     let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];

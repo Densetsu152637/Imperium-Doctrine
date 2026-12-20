@@ -254,10 +254,13 @@ EOF`, null], [`git commit -m ${'a'.repeat(500000)}`, null],
   ['echo `git push -f`', FORCE], ['echo "$(git push -f)"', FORCE], ['echo $(git push -f)', FORCE], ['(git push -f)', FORCE],
   ['true & git push -f', FORCE], ['true && git push -f', FORCE], ['true || git push -f', FORCE], ['true | git push -f', FORCE], ['true; git push -f', FORCE],
   ['git push \\\n-f', FORCE], ['git push "-f"', FORCE], ["git push '-f'", FORCE], ['git push -f 2>&1', FORCE], ['git push -f > out', FORCE],
-  ['cat <<EOF\ngit push -f\nEOF', null], ['cat <<EOF\nx\nEOF\ngit push -f', FORCE], ['cat <<-"E"\n\tgit push -f\n\tE', null],
-  ["cat <<< 'git push -f'", null], ['echo hi # git push -f', null], ['echo x #;git push -f', null], ['echo hi # c\ngit push -f', FORCE],
+  // data is not run: a body that would be a finding as a command passes; one naming a git push hits the data backstop
+  ['cat <<EOF\nnpm publish\nEOF', null], ['cat <<-"E"\n\tnpm publish\n\tE', null], ["cat <<< 'npm publish'", null],
+  ['cat <<EOF\ngit push -f\nEOF', LIMIT], ['cat <<EOF\nx\nEOF\ngit push -f', FORCE], ['cat <<-"E"\n\tgit push -f\n\tE', LIMIT],
+  ["cat <<< 'git push -f'", LIMIT], ['echo hi # git push -f', null], ['echo x #;git push -f', null], ['echo hi # c\ngit push -f', FORCE],
   ["echo 'git push -f'", null], ['echo \; git push -f', FORCE],
-  ["x = @'\ngit push -f\n'@", null, {}, 'powershell'], ["echo @'\n'; git push -f\n'@", null, {}, 'powershell'],
+  ["x = @'\nnpm publish\n'@", null, {}, 'powershell'],
+  ["x = @'\ngit push -f\n'@", LIMIT, {}, 'powershell'], ["echo @'\n'; git push -f\n'@", LIMIT, {}, 'powershell'],
   ['echo @"\n$(git push -f)\n"@', FORCE, {}, 'powershell'],
   // publish and infrastructure tools
   ['npm publish', 'ask:publish'], ['pnpm publish', 'ask:publish'], ['yarn npm publish', 'ask:publish'], ['npm -w x publish', 'ask:publish'],
@@ -290,6 +293,29 @@ describe('git rules: REVIEW-2 bypass probes (probes section of fixtures/git-rule
   for (const [cmd, expected, flags, shell] of cases) {
     const label = `${JSON.stringify(cmd)}${flags.leaf ? ' [leaf]' : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
     test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
+  }
+});
+
+describe('git rules: data backstop', () => {
+  // Text the parser treats as data or arithmetic is not run as commands; when it mentions a git push or --no-verify the
+  // guard fails closed. Ordinary heredocs and here-strings with prose must still pass.
+  const PROSE = [
+    ['cat <<EOF\nHello team,\nthe release notes follow.\n- fixed the parser\n- pushed the docs to the wiki\nEOF'],
+    ["cat <<'EOF' > README.md\n# Title\nRun npm test, then git commit -m msg.\nEOF"],
+    ["git commit -F - <<'EOF'\nfix: parser handles arithmetic\n\nPlain body text.\nEOF"],
+    ['git commit -m @\'\nsubject\n\nbody text\n\'@', {}, 'powershell'],
+    ["grep -c word <<< 'a plain sentence'"],
+    ['echo $((1 << 4)) $[2 + 2]'],
+  ];
+  for (const [cmd, flags = {}, shell = 'bash'] of PROSE) {
+    test(`prose passes: ${JSON.stringify(cmd).slice(0, 60)}`, () => assert.equal(decisionOf(cmd, flags, shell), null));
+  }
+  for (const [cmd, shell = 'bash'] of [
+    ['cat <<EOF > notes.txt\nthen run git push to publish\nEOF'],
+    ['cat <<EOF\nnever pass --no-verify\nEOF'],
+    ["Set-Content f -Value @'\ngit -C r push\n'@", 'powershell'],
+  ]) {
+    test(`data mentioning a push or --no-verify is analysis-limit: ${JSON.stringify(cmd).slice(0, 50)}`, () => assert.equal(decisionOf(cmd, {}, shell), LIMIT));
   }
 });
 
