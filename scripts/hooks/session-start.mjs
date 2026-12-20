@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SessionStart, main session only (silent when agent_id is present). Four parts, each its own hook output so
+// SessionStart, main session only (silent when agent_id is present). Five parts, each its own hook output so
 // each stays under the host's 10,000-character limit for injected context:
 //   --part workflow      directive + the root workflow (workflows/AGENTS.root.md), from the plugin root or the
 //                        workflowDir option; on compact/clear/resume it also deletes the session's intake marker
@@ -8,9 +8,11 @@
 //                        a short note that the user's CLAUDE.md and its imports are the rules again
 //   --part persona       the selected personality, voice strength, a root-only note, the lesson-candidates path and
 //                        the session's report inbox with its rollup command
+//   --part ledger        a short summary of the persistent work ledger (open items, next actions, items waiting on the user),
+//                        so a new or compacted session recovers in-flight work (see lib/ledger-part.mjs); silent when empty
 //   --part skills        one line per doctrine skill from its SKILL.md frontmatter, because the host may list a
 //                        skill by name only (see lib/skills-index.mjs)
-//   Hook order is persona, workflow, instructions, skills (the most critical part first). No --part = all four joined,
+//   Hook order is persona, ledger, workflow, instructions, skills (the most critical part first). No --part = all five joined,
 //   fitted to TOTAL_BUDGET.
 // Fails open.
 import fs from 'node:fs';
@@ -20,6 +22,7 @@ import {
 } from './lib/hook-io.mjs';
 import { clearIntake } from './lib/intake-state.mjs';
 import { inboxDir, slashed } from './lib/report-inbox.mjs';
+import { buildLedgerPart } from './lib/ledger-part.mjs';
 import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
@@ -29,7 +32,7 @@ export const MAX_CHARS = 9500;
 // resumed transcript, not a size cap.)
 export const TOTAL_BUDGET = 20000;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);
-const PARTS = ['persona', 'workflow', 'instructions', 'skills'];
+const PARTS = ['persona', 'ledger', 'workflow', 'instructions', 'skills'];
 
 /** Returns { file, name } for a valid selection, { invalid: name } for a bad one, or null when nothing is selected. */
 export function selectPersonality(env = process.env) {
@@ -106,6 +109,7 @@ function collect(parts, source, env, sessionId) {
   const out = {};
   let unreadable = false;
   if (parts.includes('persona')) out.persona = { full: buildContext(env, sessionId), pointer: personaPointer(env, sessionId) };
+  if (parts.includes('ledger')) out.ledger = buildLedgerPart(env);
   if (parts.includes('workflow')) {
     out.workflow = buildWorkflowPart(source, env);
     unreadable = !!out.workflow?.unreadable;

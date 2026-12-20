@@ -25,6 +25,8 @@ When finishing a session with repository work, root must push all commits reacha
 
 ## Feature PR lifecycle
 
+Record each step in the work ledger (`ledger.mjs`): `set` the PR URL and state `in-review` or `ci` when the PR opens or is pushed, and `close` it as `merged` after the merge (or `dropped`).
+
 <a id="feature-pr-lifecycle"></a>Root runs every non-trivial implementation or refactor ([goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals)) through one draft PR, also when it starts on `main`; a direct push under [starting-on-main authorization](#starting-on-main-authorization) is only for trivial work or work the user authorizes to skip the PR. This section is the authorization to open, update, mark ready and merge that PR. The implementer, critic and root each own one part of the loop:
 
 1. **Open.** Before dispatching implementers, root creates the feature branch and opens a draft PR against the integration branch, with a description of the problem, the goals, scope and non-goals, and the plan document path if there is one. GitHub needs one commit on the branch: the plan document where there is one, otherwise an empty `chore: open draft for <feature>` commit, the one exception to "no empty commits" ([commit before ending work](${CLAUDE_PLUGIN_ROOT}/skills/git-usage/SKILL.md#commit-before-ending-work)).

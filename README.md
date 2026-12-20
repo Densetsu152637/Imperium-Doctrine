@@ -62,7 +62,7 @@ The top-level root can use one conversational personality. Select it with the `p
 - [`templates/`](templates): subagent brief and result templates, plus the failure-entry, dependency-graph plan and migration plan templates.
 - [`evals/`](evals/README.md): `claude plugin eval` cases and the coverage policy every skill is checked against.
 - [`learning/`](learning/README.md): maintenance rules and the catalogue of reusable failure lessons.
-- [`scripts/`](scripts/README.md): the docs checker, the session usage report, the report inbox rollup and the hook scripts.
+- [`scripts/`](scripts/README.md): the docs checker, the session usage report, the report inbox rollup, the persistent work ledger and the hook scripts.
 
 ## Changelog
 
@@ -70,6 +70,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 - DCT-OWNERPORT/1, ports the owner's recorded process rules from session memory into Doctrine: a standing rule that root records general user rules in Doctrine ([root delegation](workflows/root-delegation.md#recording-user-rules)), plus root not editing code in PR streams, pool idle gaps and local agent limits, review before new writers, local-first preference, attack-like strings via files, refine by use and a disk guard.
 - DCT-MINMODEL/1, minimum-capable model rule. [Model and effort](skills/dispatch/model-and-effort.md) now picks the lowest tier that can do the assignment, with a stated reason for any dispatch above Economy, a closed trigger list for Frontier, a tightened table (mechanical fixes, log reading, docs and small gate critics start at Economy) and a downgrade on reuse for mechanical follow-up rounds. Aligned in [review gates](skills/review-gates/SKILL.md), [research dispatch](skills/research/dispatch.md), the [host adapter](guides/host-adapters.md) and [swarm](skills/swarm/SKILL.md).
+- DCT-LEDGER/1, a persistent work ledger: `scripts/ledger.mjs` (add, set, note, close, board, next, prune) over an append-only JSONL event log in the plugin data folder, shared by every session. A SessionStart `ledger` part injects a capped board summary at startup and after compaction. Recovery, dispatch and git-publication now require root to read the board before dispatching (no duplicate agents on a node or branch) and to keep it current at every milestone. Follow-up: a SubagentStop hook that notes a hand-back pointer against its task ID.
 
 ### 0.13.2 (unreleased)
 
