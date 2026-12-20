@@ -15,27 +15,37 @@ function explicitTiers(lexicon) {
 }
 
 /**
- * The tier a modifier and a base phrase give: an intensifier moves the base one tier up, a diminisher one down. A bare
- * phrase from `bareIntensifiers` ("full send") has no base word and takes `bareIntensifierTier` as its base. Null when
- * the phrase has no trigger shape.
+ * The tier a base word gives on its own: the explicit lexicon entry, or the bare-intensifier tier when the word is a bare
+ * intensifier ("full send"). Undefined when the word is neither, so a modifier cannot attach to it.
+ */
+function baseTier(lexicon, explicit, word) {
+  if (explicit.has(word)) return explicit.get(word);
+  if (lexicon.bareIntensifiers.map(norm).includes(word)) return lexicon.bareIntensifierTier;
+  return undefined;
+}
+
+/**
+ * The tier a modifier and a base phrase give: an intensifier moves the base one tier up, a diminisher one down. The
+ * base is any lexicon word, including a bare intensifier ("mega full send"). A bare phrase from `bareIntensifiers`
+ * ("full send") has no base word and takes `bareIntensifierTier` as its base. Null when the phrase has no trigger shape.
  */
 export function tierByModifier(lexicon, phrase) {
   const p = norm(phrase);
   const [lo, hi] = lexicon.tierRange;
   const clamp = (n) => Math.min(hi, Math.max(lo, n));
   const explicit = explicitTiers(lexicon);
-  // "go full send" is the bare intensifier with the optional leading "go" the skill allows.
-  const bare = p.replace(/^go /, '');
+  // "go full send" is the skill example of the bare intensifier; no other leading "go" is stripped.
+  const bare = p.replace(/^go (?=full send$)/, '');
   if (lexicon.bareIntensifiers.map(norm).includes(bare)) return clamp(lexicon.bareIntensifierTier + 1);
   for (const m of lexicon.intensifiers.map(norm)) {
-    if (p.startsWith(`${m} `) && explicit.has(p.slice(m.length + 1))) {
-      return clamp(explicit.get(p.slice(m.length + 1)) + 1);
-    }
+    if (!p.startsWith(`${m} `)) continue;
+    const base = baseTier(lexicon, explicit, p.slice(m.length + 1));
+    if (base !== undefined) return clamp(base + 1);
   }
   for (const m of lexicon.diminishers.map(norm)) {
-    if (p.startsWith(`${m} `) && explicit.has(p.slice(m.length + 1))) {
-      return clamp(explicit.get(p.slice(m.length + 1)) - 1);
-    }
+    if (!p.startsWith(`${m} `)) continue;
+    const base = baseTier(lexicon, explicit, p.slice(m.length + 1));
+    if (base !== undefined) return clamp(base - 1);
   }
   return null;
 }
@@ -146,11 +156,51 @@ export function lexiconFindings(lexicon, skillText) {
   return out;
 }
 
-/** Read and parse a lexicon file's text; a JSON error is returned as a finding instead of thrown. */
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isStringList = (v) => Array.isArray(v) && v.every((w) => typeof w === 'string');
+
+/**
+ * The first schema problem in a parsed lexicon, or null when its shape is what the rest of this module reads. Checked
+ * here so a malformed file becomes a finding; the lookups in lexiconFindings and resolveTier assume this shape.
+ */
+export function lexiconShapeError(lexicon) {
+  if (!isObject(lexicon)) return 'the top level is not an object';
+  if (lexicon.schema !== 'doctrine-swarm-lexicon/1') return 'schema is not "doctrine-swarm-lexicon/1"';
+  if (!isObject(lexicon.tiers)) return 'tiers is not an object';
+  for (const tier of ['1', '2', '3']) {
+    if (!isStringList(lexicon.tiers[tier])) return `tiers["${tier}"] is not a list of strings`;
+  }
+  for (const key of ['intensifiers', 'diminishers', 'bareIntensifiers']) {
+    if (!isStringList(lexicon[key])) return `${key} is not a list of strings`;
+  }
+  const range = lexicon.tierRange;
+  if (!Array.isArray(range) || range.length !== 2 || !range.every((n) => Number.isFinite(n))) {
+    return 'tierRange is not two numbers';
+  }
+  if (!Number.isFinite(lexicon.bareIntensifierTier)) return 'bareIntensifierTier is not a number';
+  if (!isObject(lexicon.optIn) || !isStringList(lexicon.optIn.clear)) return 'optIn.clear is not a list of strings';
+  if (!isObject(lexicon.optIn.borderline) || typeof lexicon.optIn.borderline.example !== 'string'
+    || typeof lexicon.optIn.borderline.ask !== 'string') {
+    return 'optIn.borderline needs string example and ask fields';
+  }
+  if (!isObject(lexicon.exclusions) || !isStringList(lexicon.exclusions.ordinary)) {
+    return 'exclusions.ordinary is not a list of strings';
+  }
+  for (const key of ['negated', 'quoted', 'codeSpan', 'injected']) {
+    if (typeof lexicon.exclusions[key] !== 'string') return `exclusions.${key} is not a string`;
+  }
+  return null;
+}
+
+/** Read and parse a lexicon file's text; a JSON or schema error is returned as a finding instead of thrown. */
 export function parseLexicon(text) {
+  let lexicon;
   try {
-    return { lexicon: JSON.parse(text), error: null };
+    lexicon = JSON.parse(text);
   } catch (e) {
     return { lexicon: null, error: `orchestrations/triggers.json is not valid JSON: ${e.message}` };
   }
+  const shape = lexiconShapeError(lexicon);
+  if (shape) return { lexicon: null, error: `orchestrations/triggers.json does not match the lexicon schema: ${shape}` };
+  return { lexicon, error: null };
 }

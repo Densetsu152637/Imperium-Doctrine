@@ -2,6 +2,7 @@
 // with skills/swarm/SKILL.md (the docs checker's rule 17), and the failure paths that rule must report.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +45,30 @@ test('parseLexicon reports invalid JSON as a finding instead of throwing', () =>
   const { lexicon: parsed, error } = parseLexicon('{ "tiers": ');
   assert.equal(parsed, null);
   assert.match(error, /not valid JSON/);
+});
+
+test('parseLexicon reports a schema-invalid lexicon as a finding instead of letting the rule throw', () => {
+  for (const text of ['{}', 'null', '[]', '{"tiers":{"1":["cook"]}}', JSON.stringify({ ...fresh(), tiers: { ...fresh().tiers, '2': 'swarm' } })]) {
+    const { lexicon: parsed, error } = parseLexicon(text);
+    assert.equal(parsed, null, text);
+    assert.match(error, /does not match the lexicon schema/, text);
+  }
+  assert.equal(parseLexicon(lexiconText).error, null, 'the shipped lexicon parses');
+});
+
+test('checkSwarmLexicon adds an error finding for a schema-invalid lexicon and does not throw', () => {
+  for (const text of ['{}', 'null']) {
+    const repo = {
+      findings: [],
+      has: (f) => true,
+      read: (f) => (f === SWARM_SKILL ? skillText : text),
+      add(level, file, line, msg) { this.findings.push([level, file, msg]); },
+    };
+    assert.doesNotThrow(() => checkSwarmLexicon(repo));
+    assert.equal(repo.findings.length, 1, text);
+    assert.equal(repo.findings[0][0], 'error');
+    assert.match(repo.findings[0][2], /does not match the lexicon schema/);
+  }
 });
 
 test('the lexicon agrees with skills/swarm/SKILL.md (no findings)', () => {
@@ -93,6 +118,8 @@ test('rung arithmetic: each explicit phrase and each modifier clamps into 1 to 3
     'mega cook': 2, 'mega swarm': 3, 'lil swarm': 1, 'light swarm': 1, 'quick cook': 1,
     'giga swarm': 3, 'ultra cook': 2, 'max cook': 2, 'giga cook': 2, 'mega let it cook': 2,
     'mega ultracode': 3, 'lil ultracode': 2, 'full send': 3, 'go full send': 3,
+    // A bare intensifier is a base word too: the modifiers move "full send" (tier 2) one rung each way.
+    'mega full send': 3, 'ultra full send': 3, 'lil full send': 1, 'quick full send': 1, 'full send cook': 2,
   };
   for (const [phrase, tier] of Object.entries(cases)) {
     assert.equal(resolveTier(lexicon, phrase), tier, `${phrase} -> tier ${tier}`);
@@ -100,10 +127,17 @@ test('rung arithmetic: each explicit phrase and each modifier clamps into 1 to 3
 });
 
 test('non-triggers resolve to null: ordinary speech, bare diminishers and unknown words', () => {
-  for (const phrase of ['cook dinner', 'a swarm of bees', 'lil', 'quick', 'full', 'fan-out query', 'mega', 'giga', 'lil send']) {
+  for (const phrase of ['cook dinner', 'a swarm of bees', 'lil', 'quick', 'full', 'fan-out query', 'mega', 'giga', 'lil send',
+    'go cook', 'go mega swarm', 'go lil full send', 'mega dinner']) {
     assert.equal(resolveTier(lexicon, phrase), null, phrase);
   }
   assert.equal(tierByModifier(lexicon, 'lil cook dinner'), null);
+});
+
+test('the leading "go" is stripped only before the bare intensifier, as the skill example shows', () => {
+  assert.equal(resolveTier(lexicon, 'go full send'), 3);
+  assert.equal(resolveTier(lexicon, 'go cook'), null, 'go cook is not a trigger');
+  assert.equal(resolveTier(lexicon, 'go wide'), 2, 'go wide is an explicit tier-2 word, not a go prefix');
 });
 
 test('the docs-checker rule reports a missing skill and a broken lexicon, and passes a consistent tree', () => {
@@ -163,4 +197,44 @@ test('the borderline grader accepts one question line and rejects a line that st
   const re = new RegExp(m[1]);
   assert.ok(re.test('Swarm this (tier 2, about 6 agents)?'));
   assert.ok(!re.test('Swarm this, starting six agents now.'));
+});
+
+/** The one pattern of a regex grader, read from its file. */
+function patternOf(relPath) {
+  const text = readFileSync(join(root, relPath), 'utf8');
+  const m = /^pattern: '(.*)'$/m.exec(text);
+  assert.ok(m, `${relPath} has a single-quoted pattern line`);
+  return new RegExp(m[1]);
+}
+
+test('eval graders match the claim they test: a bare word or a count of the wrong size does not pass', () => {
+  const lens = patternOf('evals/swarm-rung-2-innovate/graders/lens-panel.md');
+  assert.ok(lens.test('The panel names five lenses: speed, safety, cost, scope, and taste.'));
+  assert.ok(!lens.test('The reply mentions a lens-based approach.'), 'a lens with no count is not a panel');
+  assert.ok(!lens.test('The panel has twelve lenses.'), 'a count outside 3 to 6 fails');
+
+  const judge = patternOf('evals/swarm-rung-2-innovate/graders/judge.md');
+  assert.ok(judge.test('One judge synthesises the panel after the lenses.'));
+  assert.ok(!judge.test('Two judges score the panel.'), 'two judges is not exactly one');
+  assert.ok(!judge.test('The judge is named later.'), 'a count is required, not a bare mention');
+
+  const cap = patternOf('evals/swarm-rung-3-mega-swarm/graders/loop-cap.md');
+  assert.ok(cap.test('The loop runs with a cap of 3 rounds.'));
+  assert.ok(!cap.test('Cap the list at 7 items.'), 'a cap with a number but no loop does not state the loop cap');
+  assert.ok(!cap.test('The loop is open-ended with no cap.'));
+
+  const dry = patternOf('evals/swarm-rung-3-mega-swarm/graders/loop-until-dry.md');
+  assert.ok(dry.test('The loop-until-dry pattern applies to this discovery.'));
+  assert.ok(!dry.test('loop-until-dry is not used for this task.'), 'a reply that rules the pattern out does not pass');
+
+  const tier1 = patternOf('evals/swarm-rung-1-lil/graders/at-most-three-agents.md');
+  assert.ok(tier1.test('At most 3 agents in total, critics included.'));
+  assert.ok(!tier1.test('The workflow runs up to 9 agents.'));
+});
+
+test('the docs checker passes on the eval folder: a grader pattern that reads as a markdown link fails the build', () => {
+  const run = spawnSync(process.execPath, [join(root, 'scripts/check-docs.mjs')], { cwd: root, encoding: 'utf8' });
+  const out = `${run.stdout}${run.stderr}`;
+  assert.ok(!/evals\//.test(out), `no eval file reported by the docs checker:\n${out}`);
+  assert.equal(run.status, 0, out);
 });
