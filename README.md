@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.12.1 (unreleased)
+
+- DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
+
 ### 0.12.0 (unreleased)
 
 - DCT-PR-NODES/1, a plan node is one pull request. [Implementation planning](skills/implementation-planning/SKILL.md) defines a node as one PR-sized, independently mergeable unit (one branch, implementer, gate and PR; roughly a few hundred to 1,500 changed lines), with sub-steps as a body checklist, optional edge-free feature or epic groups for rollups, status mapped to PR state and a PR column. Dispatch and the feature PR lifecycle run one implementer and one PR per node; the plan gate also checks that nodes are PR-sized and groups carry no edges. Adds a migration note for existing plans. No index text changed.
