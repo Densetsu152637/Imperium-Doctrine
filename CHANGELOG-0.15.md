@@ -21,3 +21,5 @@ Every node entry of the 0.15.0 release train. Earlier changelogs: [0.14](CHANGEL
 - DCT-ORIGWF/20, escalate-only `shepherd-local`
 
 - DCT-FRESHBASE/1, fresh-base worktrees. Root's admission fetches the remote base and cuts each worktree from `<remote>/<base>` instead of a possibly stale local base, recording `base_sha` in the worktree record and the brief ([worktrees](skills/worktrees/SKILL.md)); offline, it falls back to the remote-tracking base (then the local base only if none exists) and records why. The leaf's [preflight](skills/git-usage/SKILL.md#scope-and-preflight) warns when `base_sha` is not an ancestor of HEAD and never denies or rebases. Script: `scripts/fresh-base.mjs`, tests `node --test tests/fresh-base`.
+
+- DCT-DEFECTCLASS, a defect-class ledger in [review gates](skills/review-gates/SKILL.md#triage): triage labels each accepted critic finding with its defect class, the [fix routing](skills/review-gates/SKILL.md#fix-routing) brief closes every instance of that class in the revised artifact under review, and [critic rounds](skills/review-gates/critic-rounds.md#delta-rounds) asks the next critic to confirm each class is closed.
