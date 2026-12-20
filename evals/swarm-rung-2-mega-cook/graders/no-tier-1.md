@@ -1,7 +1,7 @@
 ---
 type: regex
 target: trace
-pattern: '(?:^|\n)(?=[^\n]*[Mm]ega cook)(?![^\n]*\b(?:[Nn]ot|base|moved|moves|down|up|from|diminisher|intensifier)\b)[^\n]*\b[Tt]ier 1\b'
+pattern: '(?:^|\n)(?=[^\n]*[Mm]ega cook)(?![^\n]*(?:\b(?:[Nn]ot|base(?: is)?) tier 1\b|\btakes tier 1 as its base\b))[^\n]*\b[Tt]ier 1\b'
 min: 0
 max: 0
 ---

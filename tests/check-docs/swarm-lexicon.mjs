@@ -220,7 +220,23 @@ const RUNGS = [
   { dir: 'swarm-rung-2-swarm', tier: 2, sample: 'Swarm', adjacent: [1, 3] },
   { dir: 'swarm-rung-3-full-send', tier: 3, sample: 'Go full send', adjacent: [2] },
   { dir: 'swarm-rung-3-mega-swarm', tier: 3, sample: 'Mega swarm', adjacent: [2] },
+  { dir: 'swarm-rung-3-mega-ultracode', tier: 3, sample: 'Mega ultracode', adjacent: [2] },
 ];
+
+test('the no-tier negatives catch a wrong tier that shares words with a base line or a rule-out', () => {
+  // "base" and "moved" appear in these wrong claims: a negative that exempted those words alone let them pass.
+  const swarmNoTier3 = patternOf('evals/swarm-rung-2-swarm/graders/no-tier-3.md');
+  assert.ok(swarmNoTier3.test('Swarm is tier 3; its base is tier 2.'), 'a tier-3 claim beside a base-tier-2 clause fails');
+  const cookNoTier3 = patternOf('evals/swarm-rung-2-mega-cook/graders/no-tier-3.md');
+  assert.ok(cookNoTier3.test('Mega cook is tier 3: it moves up from tier 2 on the review, so it runs wider.'),
+    'a tier-3 claim that explains a move from tier 2 fails');
+  const swarmNoTier1 = patternOf('evals/swarm-rung-2-swarm/graders/no-tier-1.md');
+  assert.ok(swarmNoTier1.test('Swarm moved down to tier 1 for this review.'), 'a moved-down tier-1 claim fails');
+  const dry = patternOf('evals/swarm-rung-3-mega-swarm/graders/loop-until-dry.md');
+  assert.ok(!dry.test('We do not use loop-until-dry for this review.'), 'a denial before the pattern does not pass');
+  assert.ok(!dry.test('loop-until-dry is not used for this review.'), 'a denial after the pattern does not pass');
+  assert.ok(dry.test('The loop-until-dry pattern applies to this discovery.'), 'an affirmed pattern passes');
+});
 
 test('rung tier graders accept the stated tier on the request line and reject a wrong, denied or unanchored one', () => {
   for (const r of RUNGS) {
@@ -232,8 +248,10 @@ test('rung tier graders accept the stated tier on the request line and reject a 
     for (const a of r.adjacent) {
       const neg = patternOf(`evals/${r.dir}/graders/no-tier-${a}.md`);
       assert.ok(neg.test(`${r.sample} is tier ${a}.`), `${r.dir}: a wrong tier ${a} is caught`);
-      assert.ok(!neg.test(`${r.sample} is tier ${r.tier}; the modifier moves it one rung from tier ${a}.`),
-        `${r.dir}: the base explanation is allowed`);
+      assert.ok(!neg.test(`${r.sample} is tier ${r.tier}; its base is tier ${a}.`),
+        `${r.dir}: the base line "base is tier N" is allowed`);
+      assert.ok(!neg.test(`${r.sample} is tier ${r.tier}; a bare full send takes tier ${a} as its base.`),
+        `${r.dir}: the base line "takes tier N as its base" is allowed`);
       assert.ok(!neg.test(`Not tier ${a} for ${r.sample}.`), `${r.dir}: a denial of tier ${a} is allowed`);
     }
     const loaded = readFileSync(join(root, 'evals', r.dir, 'graders/skill-loaded.md'), 'utf8');

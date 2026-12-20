@@ -1,7 +1,7 @@
 ---
 type: regex
 target: trace
-pattern: '(?:^|\n)(?=[^\n]*[Ll]il swarm)(?![^\n]*\b(?:[Nn]ot|base|moved|moves|down|up|from|diminisher|intensifier)\b)[^\n]*\b[Tt]ier 2\b'
+pattern: '(?:^|\n)(?=[^\n]*[Ll]il swarm)(?![^\n]*(?:\b(?:[Nn]ot|base(?: is)?) tier 2\b|\btakes tier 2 as its base\b))[^\n]*\b[Tt]ier 2\b'
 min: 0
 max: 0
 ---
