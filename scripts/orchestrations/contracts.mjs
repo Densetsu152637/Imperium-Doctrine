@@ -74,8 +74,11 @@ export function contractProblems(contract, { name, source, root }) {
     need(typeof field === 'string' && field.length > 0, `childBudget ${child} must name an input field`);
   }
   need(contract.effects && WRITES.includes(contract.effects.writes), `effects.writes must be one of ${WRITES.join(', ')}`);
+  // 0.14.0 (DCT-LEAFDRAFT/1): the implementer of implement-node pushes its own feature branch and opens a draft PR, so that
+  // one workflow declares pushes and opensPrs true; no library workflow merges.
   for (const key of ['pushes', 'merges', 'opensPrs']) {
-    need(contract.effects?.[key] === false, `effects.${key} must be false: library workflows never ${key === 'pushes' ? 'push' : key === 'merges' ? 'merge' : 'open PRs'}`);
+    const allowed = name === 'implement-node' && key !== 'merges' ? true : false;
+    need(contract.effects?.[key] === allowed, `effects.${key} must be ${allowed}: library workflows never ${key === 'pushes' ? 'push' : key === 'merges' ? 'merge' : 'open PRs'}${allowed ? ' except implement-node (own feature branch, draft PR)' : ''}`);
   }
   if (contract.argsShorthand !== undefined) need(typeof contract.argsShorthand === 'string', 'argsShorthand must be text');
   return out;

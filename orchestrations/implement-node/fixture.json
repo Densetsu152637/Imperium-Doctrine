@@ -13,6 +13,7 @@
       "worktree": "/example/worktrees/example-1",
       "branch": "node/example-1",
       "commit": "aaaaaaa",
+      "pr": "https://example.invalid/pull/1",
       "summary": "Adds the example module and its check.",
       "acceptance": [
         { "check": "the example check passes", "pass": true },
@@ -38,6 +39,7 @@
       "worktree": "/example/worktrees/example-1",
       "branch": "node/example-1",
       "commit": "bbbbbbb",
+      "pr": "https://example.invalid/pull/1",
       "summary": "Asserts the returned value.",
       "acceptance": [
         { "check": "the example check passes", "pass": true },
@@ -63,6 +65,7 @@
       "worktree": "/example/worktrees/example-1",
       "branch": "node/example-1",
       "commit": "ccccccc",
+      "pr": "https://example.invalid/pull/1",
       "summary": "Updates the comment.",
       "acceptance": [
         { "check": "the example check passes", "pass": true },
@@ -88,6 +91,7 @@
       "worktree": "/example/worktrees/example-1",
       "branch": "node/example-1",
       "commit": "ddddddd",
+      "pr": "https://example.invalid/pull/1",
       "summary": "Makes the helper internal.",
       "acceptance": [
         { "check": "the example check passes", "pass": true },

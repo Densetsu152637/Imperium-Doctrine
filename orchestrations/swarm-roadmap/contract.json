@@ -35,6 +35,8 @@
       "writers": { "type": "object", "description": "writers per repo by name, with a default key" },
       "maxWriters": { "type": "integer", "description": "writers at once across repos, default 4" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
+      "model": { "type": "string", "description": "model for each node's implementer, fixer and documenter, passed to implement-node" },
+      "criticModel": { "type": "string", "description": "model for each node's critic" },
       "only": { "type": "array", "items": { "type": "string" }, "description": "node ids to restrict dispatch to" },
       "stack": { "type": "boolean", "description": "start a dependent on its single converged input's branch" },
       "noBuilds": { "type": "boolean", "description": "nodes skip builds and rely on CI" },

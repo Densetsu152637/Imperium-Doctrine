@@ -38,7 +38,7 @@ export const meta = {
  *                          always run on haiku.
  *
  * returns {
- *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr (the draft PR URL), acceptance: [{ check, pass }],
+ *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance: [{ check, pass }],
  *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
  *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (a draft PR was opened, so the branch is on origin; the PR URL is the evidence),
  *   close: only with `close: true` (else the key is absent), { ran: boolean, skipped?: string, pr: { title, body } | null,

@@ -189,11 +189,16 @@ export function headerReturnKeys(source) {
   return { ok: true, value: keys };
 }
 
-test('the library in plugin.json is exactly the set of orchestrations', () => {
+// Workflows merged in the 0.15.0 train that have no contract and golden trace yet (node /22 follow-up). Each must still be
+// listed in plugin.json; the list shrinks to empty as contracts land, and no entry may keep a contract directory.
+const PENDING_CONTRACTS = ['capture-rule', 'debug-failure', 'fix-round', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue'];
+
+test('the library in plugin.json is the set of orchestrations plus the pending-contract list', () => {
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));
   const fromManifest = manifest.workflows.map((p) => p.replace(/^\.\/workflows\//, '').replace(/\.js$/, '')).sort();
-  assert.deepEqual(orchestrations, fromManifest);
+  assert.deepEqual([...orchestrations, ...PENDING_CONTRACTS].sort(), fromManifest);
   assert.equal(orchestrations.length, 7, 'the seven 0.13.0 scripts');
+  for (const n of PENDING_CONTRACTS) assert.ok(!orchestrations.includes(n), `${n} has a contract: remove it from PENDING_CONTRACTS`);
 });
 
 for (const name of orchestrations) {
@@ -321,13 +326,15 @@ test('an agent labelled workflow:... is still an agent: it is counted against th
 // count, so its cap rests on its tier rule alone.
 const TIER1_CAPS = { 'implement-node': 3, innovate: 3, research: 2, 'review-changes': 2, 'swarm-review': 3, 'swarm-roadmap': 3, 'triage-ci': 1 };
 
-test('every contract declares its pinned tier-1 cap, read-only effects and no pushes, merges or PRs', () => {
+test('every contract declares its pinned tier-1 cap, read-only effects (implement-node alone pushes its feature branch and opens a draft PR) and no merges', () => {
   assert.deepEqual(orchestrations, Object.keys(TIER1_CAPS).sort(), 'every orchestration has a pinned tier-1 cap');
   for (const name of orchestrations) {
     const contract = readJson(join(root, 'orchestrations', name, 'contract.json'));
-    assert.equal(contract.effects.pushes, false, name);
+    // 0.14.0 (DCT-LEAFDRAFT/1): only implement-node's implementer pushes its own feature branch and opens a draft PR.
+    const publishes = name === 'implement-node';
+    assert.equal(contract.effects.pushes, publishes, name);
     assert.equal(contract.effects.merges, false, name);
-    assert.equal(contract.effects.opensPrs, false, name);
+    assert.equal(contract.effects.opensPrs, publishes, name);
     assert.equal(contract.maxAgents['1'], TIER1_CAPS[name], `${name}: tier 1 caps at ${TIER1_CAPS[name]} agents`);
   }
 });
