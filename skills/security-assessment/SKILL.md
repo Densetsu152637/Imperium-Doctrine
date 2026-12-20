@@ -24,7 +24,7 @@ Assigned reviewers use the [auditor profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 ## Review and substantiation
 
 1. Trace untrusted inputs and authority decisions through the system: authentication, server-side authorization, tenant/object boundaries, validation/encoding, secret exposure, and resource limits as applicable.
-2. Examine bypass and failure paths (alternate endpoints, state transitions, replay/races, default/error behavior). Distinguish an absent visible control from a verified exploitable path.
+2. Examine bypass and failure paths (alternate endpoints, state transitions, replay/races, default/error behavior); a guard that allows on error, parse failure or limit overrun breaks [fail closed](../coding/conventions.md#fail-closed). Distinguish an absent visible control from a verified exploitable path.
 3. Treat scanner findings as leads: verify affected versions, configuration, reachability, prerequisites, and mitigations; record false positives. Do not claim exploitability from a package name or severity label alone.
 4. Substantiate each finding with source/behavior locators, attacker prerequisites, attack path, impact, severity rationale, confidence, and the smallest repair and verification. Label unconfirmed candidates; avoid reproducing secrets or unnecessary exploit data.
 

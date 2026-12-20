@@ -27,7 +27,7 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 
 ## UX review
 
-Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys.
+Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys. Judge visual and interaction design, states, modes and screenshot coverage against [UI design](../coding/ui-design.md).
 
 - Rubric: for each journey, rate task completion, number of steps, clarity of labels and feedback, error recovery and consistency, each with a short evidence note; report ratings, not taste.
 - Accessibility: run an automated scan (axe or the browser's audit) on each reviewed page, then complete the journey by keyboard alone, recording focus order, visible focus, traps and unlabeled controls. A clean scan does not establish accessibility.

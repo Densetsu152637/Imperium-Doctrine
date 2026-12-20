@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "302731d",
+  "source": "908380b",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -647,6 +647,18 @@
       "text": "Context: the owner's standing rule is that builds and tests skip the lock, but the mod may still lock them and a leaf never bypasses it; the leaf behaviour is a bounded wait, then the run reported unverified, then CI."
     },
     {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Load when: deciding which CI legs must be green to merge or release in a project whose CI builds, tests or packages an OS-native application once per operating system."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Must be green on the exact head being merged"
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Only a leg still running or not started may be left out under the one-leg rule; record which legs counted."
+    },
+    {
       "file": "skills/coding/SKILL.md",
       "text": "Refactors must adapt the affected system wherever the new design requires it, including consumers, interfaces, integrations, tests, and documentation."
     },
@@ -708,7 +720,7 @@
     },
     {
       "file": "skills/coding/conventions.md",
-      "text": "In TypeScript and JavaScript every fallible operation returns a Result (the project's type, else a hand-rolled union), and throw appears only inside async code, converted to a Result where it is awaited (paradigm); Rust is Result-native (guide)."
+      "text": "Result first: a fallible operation returns a Result or other monadic value (the language's or project's type, else a hand-rolled union) instead of throwing, and throw appears only inside async code, where the rejection is converted to a Result at the boundary that awaits it."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -1791,6 +1803,98 @@
       "text": "Improvement pass: constant-factor and micro-optimisations on a hot path with no measurement yet, and idiomatic fast forms; route them to the improvement pass (critic rounds), never present them as defects."
     },
     {
+      "file": "skills/coding/ui-design.md",
+      "text": "A view shows its content and at most one primary action; secondary actions are one step away, never removed."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "State is always visible, and never by colour alone."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Do not mute text with opacity: it breaks computed contrast; use a muted text token."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Truncate with an ellipsis only where the full text stays reachable (a tooltip, an expand control); never truncate the only copy of an error, command or path the user must act on."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Every colour, size, radius, shadow, duration, layer and opacity comes from a named token used for its role (text, muted text, border, control edge, danger, success, warning, link), never a literal outside the token file."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Status is never colour alone: a badge or notice carries words or an icon with a text label; a link is distinguishable from body text without relying on hue."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Hover and pressed: a consistent state layer from tokens; never the only way to reveal a control (pair it with focus and coarse-pointer visibility)."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Focus: a visible focus indicator on every interactive element, meeting the 3:1 floor against every surface it appears on, and never fully hidden by a sticky header, toast or other floating surface."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Disabled: shows its reason as visible text beside the control or as helper text, not only in a tooltip."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Never only in the console, never a native browser dialog, and announced to assistive technology."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Loading: keep the frame (header, toolbar) drawn; show an indicator only after a short delay (about 300 ms) so fast loads do not flash; reserve space so arriving content does not move the layout."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Offline or waiting: views keep their last content rather than blanking; an action attempted while offline fails visibly, never silently."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Destructive: confirmed in an in-app dialog that names the thing; never the view's primary action."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Radii nest: an inner radius is never larger than its container's."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Offer density only through the scale (for example compact, comfortable, spacious), so every view stays consistent at each density and at UI scaling."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Adapt to the container, not only the window: when controls do not fit, move them into an overflow menu rather than wrapping a control row or shrinking text."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Motion explains a change (where a panel came from); it never delays input and never carries information that is lost if it does not play."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Every control has an accessible name; an icon-only button has a label."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "No information carried only by hover, a title attribute or colour."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Add a component only when the same markup would otherwise exist twice or an interaction needs a pattern none implements."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Components accept layout hooks only (position, spacing), not colour or size overrides."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "No layout jank: reserve space for images, async content, scrollbars and late-loading fonts; state changes (hover, selection, loading to loaded) do not shift surrounding layout."
+    },
+    {
+      "file": "skills/coding/ui-design.md",
+      "text": "Run an automated accessibility scan on each reviewed view, then the keyboard-only journey; a clean scan alone does not establish accessibility (procedure in browser verification)."
+    },
+    {
       "file": "skills/containers/SKILL.md",
       "text": "Resolve actual services with docker compose ... config --services; never present guessed names as executable defaults."
     },
@@ -2012,6 +2116,18 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
+      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
+    },
+    {
+      "file": "skills/dispatch/local-models.md",
+      "text": "It allows only what the brief's envelope covers (the paths, commands and Git actions the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
+    },
+    {
+      "file": "skills/dispatch/local-models.md",
+      "text": "A pre-approved envelope passed at session start, where the harness supports one, only settles requests root would have allowed; it never widens the envelope, and the harness's safety floor and deny rules still apply."
+    },
+    {
+      "file": "skills/dispatch/local-models.md",
       "text": "Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks."
     },
     {
@@ -2080,6 +2196,14 @@
     },
     {
       "file": "skills/dispatch/pool.md",
+      "text": "Keep the pool full: whenever ready work exists, root always keeps the running count at the cap rather than holding slots back."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Waiting on CI holds no slot: a PR or node whose only pending step is a CI run is not a running leaf, so its slot goes to the next ready assignment."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
       "text": "The remaining slots go to read-only work (critics, explorers, documenters)."
     },
     {
@@ -2089,6 +2213,10 @@
     {
       "file": "skills/dispatch/pool.md",
       "text": "Lowering it below the writers already running withholds new writer spawns only; running writers finish."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Read-only leaves (critics, researchers, explorers) do not count."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -2248,7 +2376,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Agents may accept and merge any PR, including one they authored, without a separate human approval: once required checks pass on the head being merged and root's review gates have passed on that head or do not apply, merge it with the repository's merge method."
+      "text": "Green required checks on the head being merged plus root's review gates converged on that head (or not applicable) are the user's merge approval: agents may then merge any PR, including one they authored, with the repository's merge method, and never need a separate human approval."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2588,7 +2716,11 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5); the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "Version 1.0 or any later major version, a deploy, a publish to production or to a package registry, and a public launch always need the user's authorization."
     },
     {
       "file": "skills/operations/release.md",
@@ -3024,7 +3156,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "A leaf executes one narrow or wide goal for root, the only coordinator."
+      "text": "A leaf executes one narrow or wide goal for root, the only coordinator, with no root or dispatch duties."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -3052,7 +3184,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Read-only work needs no commit."
+      "text": "For owned repository changes, apply commit before ending work (skill doctrine:git-usage), check every file you claim is in it (git show --stat <sha>), and report the SHA (a scoped patch if committing is blocked; non-Git results use a hash or artifact version); read-only work needs none."
     },
     {
       "file": "workflows/AGENTS.leaf.md",

@@ -66,7 +66,12 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.7.1 (unreleased)
+### 0.8.0 (unreleased)
+
+- DCT-OVERRIDES/1, owner standing rules as general Doctrine. Merge: green required CI plus a converged critic gate on that head is the user's merge approval. Agent pool: keep it at its cap while ready work exists (waiting on CI holds no slot), and by default one code-writing leaf per repository (read-only leaves do not count; the user can override). Local models: GPU and VRAM leases acquired before and released after each local agent, in the user's designated environment, and root vets and answers each permission request itself within the brief's envelope. Acceptance and the leaf entrance: every claimed file must be in the reported commit (`git show --stat`). Release autonomy for 0.x.y bumps and tags (never 1.0, deploys, production or registry publishes, or launches without the user). Open PRs land before new feature work. Security relaxations are told to the user with a veto. Result-first errors and fail-closed guards in coding conventions.
+- New guides: [native OS CI](skills/ci-and-hardware/native-os-ci.md) (one green leg per OS job family into the integration branch, every OS leg for security-boundary changes with a recorded fallback, the full matrix for release merges and tags) and [UI design](skills/coding/ui-design.md) (type scale, tokens and WCAG AA contrast, light, dark and forced colours, states, density, motion, keyboard and screen readers, consistency, screenshot review), linked from coding and browser verification.
+
+### 0.7.1
 
 - DCT-LOCKFIX: leaves never hold one hardware lease while waiting on another, treat a denial naming their own agent as holding the lease (release or run inside it, never wait), and on a queue from another holder wait with a bounded timeout, then report the run unverified and rely on CI. Text only: the hardware-lock mod is unchanged; its build and test classification and re-entrancy fix are tracked upstream.
 
