@@ -159,7 +159,11 @@ for (let round = 1; round <= MAX; round++) {
       : `The critic found problems in the fix commit ${head.commit} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause; do not weaken tests.\n${JSON.stringify(open, null, 1)}\nOriginal task: ${brief}${RULES}\nReturn the same worktree and branch, the new head SHA and a summary.`,
     { label: `fix:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: FIX_AT.model, effort: FIX_AT.effort, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
   )
-  if (!fixed) { log(`fix round ${round}: the implementer failed; stopping`); break }
+  if (!fixed) {
+    log(`fix round ${round}: the implementer failed; stopping`)
+    open = [...open, { id: `fix-failed-r${round}`, severity: 'high', title: 'the fix agent failed; the head is not fixed or not reviewed', location: head ? head.commit : '', evidence: 'no result from the implementer', fix: 'rerun fix-round or fix by hand' }]
+    break
+  }
   head = fixed
   phase('Review')
   const review = await agent(
@@ -172,13 +176,17 @@ Check:
 Return the findings (empty when none) and no improvements: this is a CI fix round, not an improvement pass.`,
     { label: `critic:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic', model: REVIEW_AT.model, effort: REVIEW_AT.effort }
   )
-  if (!review) { log(`critic round ${round} failed; stopping unconverged`); break }
+  if (!review) {
+    log(`critic round ${round} failed; stopping unconverged`)
+    open = [{ id: `review-failed-r${round}`, severity: 'high', title: 'review failed: the fix commit was not reviewed', location: head.commit, evidence: 'no result from the critic', fix: 'rerun the review before pushing' }]
+    break
+  }
   open = review.findings
   rounds.push({ round, confirmed: open.map(({ id, severity, title, location, fix }) => ({ id, severity, title, location, fix })) })
   if (!open.length) { converged = true; break }
 }
 
-if (!head) return out({ class: cls ? cls.class : null, status: 'failed' })
+if (!head) return out({ class: cls ? cls.class : null, status: 'failed', open })
 return out({
   class: cls ? cls.class : null,
   status: converged ? 'fixed' : 'unconverged',
