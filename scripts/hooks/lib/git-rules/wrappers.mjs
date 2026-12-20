@@ -140,7 +140,15 @@ function withoutCommonParameters(args) {
   }
   return out;
 }
-const dynamicCommand = () => [limitDeny('the command name is built at run time ($...) and its words include push or --no-verify (dynamic command)')];
+/** PowerShell operators: `$x -eq 'push'` is a comparison, not a command (a bare `$var args` does not invoke). */
+const PS_OPERATOR = /^-[ci]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join|is|isnot|as)$/i;
+
+/** A command head built at run time: it holds an expansion (`$`) or is empty because it was only a substitution. */
+function isDynamicHead(w, shell) {
+  if (!(w[0] === '' || w[0].includes('$'))) return false;
+  return !(shell === 'powershell' && PS_OPERATOR.test(w[1] ?? ''));
+}
+const dynamicCommand = () => [limitDeny('the command name is built at run time ($..., $( ) or a backtick substitution) and its words would be a git finding or include push or --no-verify (dynamic command)')];
 const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
 
 /**
@@ -353,7 +361,9 @@ const tool = (w, head) => found(analyzeTool(head, w.slice(1)));
 export function createWordAnalyzer(analyzeString) {
   let analyzeWords = null;
   const handlers = createHandlers(analyzeString, (...a) => analyzeWords(...a));
-  const handlerFor = (head) => handlers.get(head) ?? (PYTHON_RE.test(head) ? python : tool);
+  // The dashed form of a git command (`git-push`, `/usr/lib/git-core/git-send-pack`) is that git subcommand.
+  const dashedGit = (w, head, ctx) => found(analyzeGit([head.slice(4), ...w.slice(1)], ctx));
+  const handlerFor = (head) => handlers.get(head) ?? (PYTHON_RE.test(head) ? python : /^git-[a-z][a-z-]*$/.test(head) ? dashedGit : tool);
   analyzeWords = (words, ctx, shell, depth, io = NO_IO) => {
     // A heredoc or here-string on a compound command (`{ bash; } <<EOF`, `(sh) <<EOF`, `... done <<EOF`) feeds the
     // commands inside it, which may be a shell: its body is analysed as a script.
@@ -374,9 +384,14 @@ export function createWordAnalyzer(analyzeString) {
         const last = w.length - 1;
         if (last > 1 && w[last].length > 1 && w[last].endsWith('}')) w[last] = w[last].slice(0, -1);
       }
-      // A command name built at run time (`$GIT push`, `${g}t push -f`) is not known; with a push or --no-verify
-      // among its words the guard fails closed.
-      if (w[0].includes('$') && w.slice(1).some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')))) return dynamicCommand();
+      // A command name built at run time (`$GIT`, `${g}t`, `$(which git)`, a backtick substitution) is not known.
+      // When its words would be a finding as git arguments or as a command, or include push or --no-verify, the guard
+      // fails closed.
+      if (isDynamicHead(w, shell)) {
+        const rest = w.slice(1);
+        const named = rest.some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
+        if (named || analyzeGit(rest, ctx).length || (rest.length && analyzeWords(rest, ctx, shell, depth, io).length)) return dynamicCommand();
+      }
       const head = baseName(w[0]);
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);
       if (!step.words) return step.findings;

@@ -15,9 +15,9 @@ const analyzeWords = createWordAnalyzer((src, ctx, shell, depth) => analyzeStrin
 
 /**
  * A git push or --no-verify in text the parser took as data: the word `git` (not `git-guard`, `git.io`), then only
- * option words (`-C dir`, `--git-dir=x`) before `push`. Prose such as "use git to push less" does not match.
+ * option words (`-C dir`, `--git-dir=x`) before `push`, on one line. Prose such as "use git to push less" does not match.
  */
-const HIDDEN_GIT = /\bgit(?:\.exe)?(?![-\w.])(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+push\b|--no-verify\b/i;
+const HIDDEN_GIT = /\bgit(?:\.exe)?(?![-\w.])(?:[ \t]+-\S+(?:[ \t]+[^\s-]\S*)?)*[ \t]+push\b|--no-verify\b/i;
 
 /**
  * Findings for every simple command of `src`; each command's stdin (heredoc, here-string, pipe) goes with it.
@@ -28,8 +28,10 @@ const HIDDEN_GIT = /\bgit(?:\.exe)?(?![-\w.])(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+pus
 function analyzeString(src, ctx, shell, depth) {
   const { cmds, data } = parseScript(src, { shell });
   const findings = cmds.flatMap(({ words, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped }));
-  // Quotes and backslashes are dropped first, so `git "push"` and `git pu\sh` in data count too.
-  const hidden = data.some((d) => !d.analysed && HIDDEN_GIT.test(d.text.replace(/["'\\`]/g, '')));
+  // Line continuations (backslash or backtick before a line break) are joined, then quotes and backslashes are dropped,
+  // so `git \<newline>push`, `git "push"` and `git pu\sh` in data count too; prose on separate lines does not.
+  const unquoted = (t) => t.replace(/[\\`]\r?\n/g, ' ').replace(/["'\\`]/g, '');
+  const hidden = data.some((d) => !d.analysed && HIDDEN_GIT.test(unquoted(d.text)));
   return hidden ? [...findings, limitDeny('a heredoc, here-string or arithmetic text that the guard treats as data contains a git push or --no-verify (data backstop). For messages that mention a push, pass them through a file (-F / --body-file)')] : findings;
 }
 
