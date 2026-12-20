@@ -27,6 +27,8 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 
 ## UX review
 
+Written journeys (`docs/journeys/`) are the default script: walk them step by step under [user journeys](../user-journeys/walkthrough.md), with per-step verdicts and UX findings.
+
 Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys. Judge visual and interaction design, states, modes and screenshot coverage against [UI design](../coding/ui-design.md).
 
 - Rubric: for each journey, rate task completion, number of steps, clarity of labels and feedback, error recovery and consistency, each with a short evidence note; report ratings, not taste.

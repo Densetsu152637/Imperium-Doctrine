@@ -31,6 +31,7 @@ A Load cell is the section to open, not the whole file; `doctrine:` names are sk
 | First checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication | `doctrine:recovery` (Context recovery) | |
 | Acting on a recalled memory; over 50 memories | `doctrine:recovery` (Persistent memory) | |
 | Host tool mapping | [Claude Code adapter](../guides/host-adapters.md#claude-code) (sub-sections per [CLAUDE.md](../CLAUDE.md)) | |
+| UI work (dispatch, acceptance) | `doctrine:user-journeys` | |
 | Worktree admission, records, integration and cleanup | `doctrine:worktrees` | |
 | Feature PRs; pushes, PRs and merges | `doctrine:git-publication` | |
 | Metrics and numeric budgets | [usage accounting](../skills/dispatch/usage.md) | [timing and token report](../skills/dispatch/usage.md#root-timing-and-token-report) |
