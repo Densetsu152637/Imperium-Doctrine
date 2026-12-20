@@ -12,13 +12,13 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 
 | File | Read by | Placeholders | Without the file |
 | --- | --- | --- | --- |
-| `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<task-id>` | Task-ID-specific path outside every other checkout, or the host's managed-worktree path |
+| `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<branch>` (as-is, slashes included) | `<worktree root>/Git-Worktrees/<repository-name>/<branch>` outside every other checkout, or the host's managed-worktree path |
 | `plan.md` | [Agent pool](../skills/dispatch/pool.md), when setting the session cap | none | Default subagent peak of 8 |
-| `storage.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees) and [build output](../skills/ci-and-hardware/SKILL.md#build-output), when creating a worktree or building | `<repository-name>`, `<task-id>` | Each missing line takes its default: worktrees at `worktrees.md`'s path, build output in the checkout, free-space floor 50 GB, build-cache cap 20 GB |
+| `storage.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees) and [build output](../skills/ci-and-hardware/SKILL.md#build-output), when creating a worktree or building | `<repository-name>`, `<branch>` | Each missing line takes its default: worktrees at `worktrees.md`'s path, build output in the checkout, free-space floor 50 GB, build-cache cap 20 GB |
 
 | `local-models.md` | [Local models](../skills/dispatch/local-models.md), when a local model might serve an assignment; written by `doctrine:model-scout` only when you ask | none | No local tier: hosted tiers only |
 
-Configured paths still follow the owner's other rules; for worktrees, the path must stay task-ID-specific and outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
+Configured paths still follow the owner's other rules; for worktrees, the path must end in `<repository-name>/<branch>` and stay outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
 
 ## Setup
 
@@ -27,19 +27,19 @@ Create the file in this folder with the path on its own line, for example `workt
 ```markdown
 # Worktree location
 
-`D:/Git-Worktrees/<repository-name>/<task-id>`
+`D:/Git-Worktrees/<repository-name>/<branch>`
 ```
 
 PowerShell:
 
 ```powershell
-Set-Content -Encoding utf8 local-paths/worktrees.md "# Worktree location`n`n``D:/Git-Worktrees/<repository-name>/<task-id>``"
+Set-Content -Encoding utf8 local-paths/worktrees.md "# Worktree location`n`n``D:/Git-Worktrees/<repository-name>/<branch>``"
 ```
 
 Bash:
 
 ```bash
-printf '# Worktree location\n\n`%s`\n' 'D:/Git-Worktrees/<repository-name>/<task-id>' > local-paths/worktrees.md
+printf '# Worktree location\n\n`%s`\n' 'D:/Git-Worktrees/<repository-name>/<branch>' > local-paths/worktrees.md
 ```
 
 Plan, for example `plan.md` (the subagent peak, as `Subagent peak: N`):
@@ -72,8 +72,8 @@ Storage tiers, for example `storage.md` (one item per line; the fast tier holds 
 
 Fast tier: `F:` (NVMe SSD)
 Bulk tier: `D:` (HDD)
-Worktrees: `F:/Git-Worktrees/<repository-name>/<task-id>`
-Bulk worktrees: `D:/Git-Worktrees/<repository-name>/<task-id>`
+Worktrees: `F:/Git-Worktrees/<repository-name>/<branch>`
+Bulk worktrees: `D:/Git-Worktrees/<repository-name>/<branch>`
 Build root: `F:/Build-Targets`
 Free-space floor: `50 GB`
 Build-cache cap: `20 GB`
