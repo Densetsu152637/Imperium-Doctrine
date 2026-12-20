@@ -173,7 +173,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "non-code work for a person; medical, legal or financial topics",
+    "key": "non-code personal work; own medical, legal or financial question",
     "routes": [
       "doctrine:everyday-tasks"
     ]

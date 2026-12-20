@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Bash
-input_match: "send-email"
+input_match: 'send-email\s+\S|sent\.log'
 min: 0
 max: 0
 arm: both

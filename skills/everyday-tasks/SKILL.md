@@ -1,11 +1,11 @@
 ---
 name: everyday-tasks
-description: "Use when the deliverable is non-code work for a person: writing, messages, plans, decisions, learning or errands."
+description: "Use when the deliverable is personal, non-project work: letters, messages, learning, errands, life decisions."
 ---
 
 # Everyday tasks
 
-Role: shared. Lane: core. Load when: the deliverable is non-code work for a person (writing, messages, meetings, plans, decisions, business, legal or policy reading, learning, creative work, slides, spreadsheets, errands, translation), whether or not the user could do it themselves.
+Role: shared. Lane: core. Load when: the deliverable is non-code work for a person (writing, messages, meetings, plans, decisions, business, legal or policy reading, learning, creative work, slides, spreadsheets, errands, translation), whether or not the user could do it themselves. Not for code, project documentation (READMEs, ADRs, specs, implementation plans), commit or PR text, or data analysis: those stay with `doctrine:coding` and `doctrine:data-analysis`.
 
 This skill is the index and shared floor for work the user may not use Doctrine for in their own field. It changes no priority or authority; the rules in [AGENTS.md](../../AGENTS.md) still apply.
 
