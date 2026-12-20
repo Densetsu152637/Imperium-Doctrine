@@ -466,6 +466,15 @@ describe('session-start workflow loader', () => {
       assert.match(c, /^Procedure \(no trigger word\): implement-node, review-changes, triage-ci\.$/m);
     });
 
+    test('PROCEDURE_WORKFLOWS names exactly the procedure scripts the workflow guide lists', async () => {
+      const { PROCEDURE_WORKFLOWS } = await import(new URL('../../scripts/hooks/lib/skills-index.mjs', import.meta.url));
+      const guide = fs.readFileSync(path.join(REPO_ROOT, 'guides', 'workflow-scripts.md'), 'utf8');
+      const line = guide.split('\n').find((l) => l.startsWith('- Procedure workflows are the scripts'));
+      assert.ok(line, 'the guide has the procedure workflows bullet');
+      const named = [...line.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]).filter((n) => fs.existsSync(path.join(REPO_ROOT, 'workflows', `${n}.js`)));
+      assert.deepEqual([...PROCEDURE_WORKFLOWS].sort(), [...new Set(named)].sort());
+    });
+
     test('workflows are listed after the skills, from each script meta, and a file without a meta is skipped', () => {
       fs.mkdirSync(path.join(plugin, 'workflows'), { recursive: true });
       fs.writeFileSync(path.join(plugin, 'workflows', 'beta.js'), "export const meta = {\n  name: 'beta',\n  description: 'Beta.',\n  whenToUse: 'Run it.',\n  phases: [{ title: 'One', detail: 'x' }],\n}\n\nexport default async function () {}\n");
