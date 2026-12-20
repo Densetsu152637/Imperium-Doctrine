@@ -28,6 +28,12 @@
         ]
       },
       {
+        "matcher": "mcp__imperium__respond_permission|mcp__imperium__answer_questions",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/answer-guard.mjs"], "timeout": 15 }
+        ]
+      },
+      {
         "matcher": "Edit|Write|NotebookEdit",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs", "--mode", "pre"], "timeout": 10 }

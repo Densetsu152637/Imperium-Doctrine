@@ -116,3 +116,9 @@ test('tier 1 uses three agents: setup, drive, close', async () => {
   assert.equal(result.escalated.length, 1);
   assert.equal(result.outcome, 'needs-root');
 });
+
+test('tier 1 permission_required with no listed request still needs root; the worktree path is quoted', async () => {
+  const { result, prompts, labels } = await run({ ...START, tier: 1 }, (l) => (l === 'setup' ? setup : l === 'drive' ? { outcome: 'permission_required', turns: 1, requests: [], calls: [] } : { released: true }));
+  assert.equal(result.outcome, 'needs-root');
+  assert.match(prompts[labels.indexOf('close')], /-C "\/w"/);
+});

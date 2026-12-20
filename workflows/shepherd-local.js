@@ -11,7 +11,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: shepherd-local. nesting: 0. class: procedure. Never pushes, merges or deletes.
- * Escalate-only (critic gate r1, F1): Imperium's pending request carries `{ request_id, tool, summary, suggested_rule,
+ * Escalate-only, and structurally so: hooks/answer-guard.mjs (PreToolUse on respond_permission and answer_questions) denies every subagent allow it cannot verify against the daemon's own record of the request with scripts/shepherd/classify.mjs, and no such record source exists yet. Escalate-only (critic gate r1, F1): Imperium's pending request carries `{ request_id, tool, summary, suggested_rule,
  * user_only }` with no arguments, and no workflow agent may be trusted to allow: scripts cannot run code, so any agent
  * holding respond_permission could be steered by untrusted text. Therefore NO stage allows anything and no agent is
  * told to call respond_permission; every request returns to root as `escalated` and `answered` stays []. The owner
@@ -54,7 +54,7 @@ const SETUP = {
 }
 const REQ = {
   type: 'object',
-  properties: { request_id: { type: 'number' }, tool: { type: 'string' }, summary: { type: 'string' }, suggested_rule: { type: 'string' }, user_only: { type: 'boolean' } },
+  properties: { request_id: { type: 'number' }, tool: { type: 'string' }, summary: { type: 'string' }, suggested_rule: {}, user_only: { type: 'boolean' } },
   required: ['request_id', 'tool', 'summary'],
 }
 const CALLS = { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, args_json: { type: 'string' } }, required: ['name', 'args_json'] } }
@@ -139,7 +139,7 @@ ${a.folders ? `3. Write this JSON array to another scratch file and run the same
     calls = d.calls
     finalText = d.text || ''
     take(d.requests)
-    outcome = d.requests.length ? 'needs-root' : d.outcome === 'timeout' || d.outcome === 'permission_required' ? 'maxTurns' : stop(d.outcome)
+    outcome = d.requests.length || d.outcome === 'permission_required' ? 'needs-root' : d.outcome === 'timeout' ? 'maxTurns' : stop(d.outcome)
   } else {
     let cursor
     outcome = 'maxTurns'
@@ -169,7 +169,7 @@ ${a.folders ? `3. Write this JSON array to another scratch file and run the same
   phase('Close')
   closed = await agent(
     `Close a shepherd run. ${SAFE}
-${a.worktree ? `1. Run \`git -c core.fsmonitor=false -c core.hooksPath=NUL -C ${a.worktree} rev-parse HEAD\` and \`git -c core.fsmonitor=false -C ${a.worktree} status --porcelain\`; return head and dirty (true when the status output is not empty). Change nothing; if git prints anything about hooks or a monitor, return dirty true.` : '1. No worktree: omit head and dirty.'}
+${a.worktree ? `1. Run \`git -c core.fsmonitor=false -c core.hooksPath=NUL -C "${a.worktree}" rev-parse HEAD\` and \`git -c core.fsmonitor=false -C "${a.worktree}" status --porcelain\`; return head and dirty (true when the status output is not empty). Change nothing; if git prints anything about hooks or a monitor, return dirty true.` : '1. No worktree: omit head and dirty.'}
 2. hardware_lock release resources gpu and vram; return released true only when it succeeded or nothing was leased.`,
     { label: 'close', phase: 'Close', schema: CLOSE, agentType: 'doctrine:validator', model: model('haiku') }
   ).catch(() => null)
