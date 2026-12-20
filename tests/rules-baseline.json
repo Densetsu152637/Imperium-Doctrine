@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "8349556",
+  "source": "4a6401a",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -371,6 +371,46 @@
       "text": "Three pieces close that, all root only (a non-empty agent_id is never gated):"
     },
     {
+      "file": "hooks/pursue.md",
+      "text": "Mechanics of pursued goals (the root-only skills/pursue/ contracts) in Claude Code: the scripts/pursue.mjs CLI, its data paths and the pursue-ci.mjs hook, listed in the hooks README."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "Closes only when the last run said done and the file hash is unchanged; else prints refused: <reason>"
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "Under ${CLAUDE_PLUGIN_DATA}/pursue/ (never committed):"
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "pursue-ci.mjs runs on PostToolUse for Bash and PowerShell, for root only: a subagent's input (non-empty agent_id) is skipped, and so is any command other than a CI job log fetch (gh run view ... --log or --log-failed, or gh api .../logs)."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "A live entry hides only when it was checked within the last 24 hours (STALE_AFTER_HOURS) and is not marked unreadable."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "When something matches, it returns hookSpecificOutput.updatedToolOutput: the original response with each matched failure replaced by its classified: line, a whole block only when the block holds nothing else (or a re-check: line above the text for an entry that may not hide). stdout then ends with [pursue: <n> failure(s) classified (<ids>); unfiltered output: <path>]."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "output-trim.mjs skips a response that this hook classifies, so the two never both rewrite one response."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "Both hooks read the same register; if it changes between their reads, the worst case is raw or trimmed raw output, never a hidden failure."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "The hook only changes what the model sees."
+    },
+    {
+      "file": "hooks/pursue.md",
+      "text": "It never denies, blocks, asks or emits a permission decision."
+    },
+    {
       "file": "hooks/report-inbox.md",
       "text": "Claude Code injects only a subagent's final hand-back message into root's context (the SubagentHandback message, or the last assistant message when the leaf ends without one)."
     },
@@ -557,6 +597,10 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Report, never delete, other build directories found under the build root."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Retired and stale worktrees lose their build output eagerly, with the worktree; live worktrees are pruned only when their disk runs low, under eager retirement, and never the main checkout's output unasked."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -2559,6 +2603,22 @@
       "text": "Set the repository's fork-PR workflow approval to \"Require approval for all external contributors\" (Settings, Actions, General), because GitHub's default covers first-time contributors only; then the approval click is the only thing that stops a returning contributor's workflow edit."
     },
     {
+      "file": "skills/github-actions/local-rehearsal.md",
+      "text": "For act-only rehearsal, this owner covers tool-managed runner containers; no application Compose procedures apply."
+    },
+    {
+      "file": "skills/github-actions/local-rehearsal.md",
+      "text": "Load container usage only when managing application container or Compose services relevant to the rehearsal."
+    },
+    {
+      "file": "skills/github-actions/local-rehearsal.md",
+      "text": "Select a runner image with the required tools; act's default images differ from hosted runners, and Linux images do not reproduce native Windows/macOS jobs. act's opt-in host execution runs directly on the machine and still does not recreate GitHub's hosted image."
+    },
+    {
+      "file": "skills/github-actions/local-rehearsal.md",
+      "text": "Provide only needed local secrets using act's secure prompt, such as act pull_request -s MY_SECRET; use ignored secret files only under secret handling."
+    },
+    {
       "file": "skills/implementation-planning/SKILL.md",
       "text": "Load when: substantial vague implementation prompts, explicit multi-component planning (including planning-only work), or intake for implementation work in a project whose plan document covers the request (pickup)."
     },
@@ -2725,6 +2785,10 @@
     {
       "file": "skills/operations/performance.md",
       "text": "Revert changes that do not."
+    },
+    {
+      "file": "skills/operations/performance.md",
+      "text": "Choose the profiler for the question: a sampling profiler (low overhead, finds the hot path in an unmodified run) first; an instrumenting profiler or tracing only to attribute time inside a function the sample already named, because it distorts timing."
     },
     {
       "file": "skills/operations/release.md",
@@ -3068,11 +3132,7 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "Retire each worktree, with its build output, as soon as its stream is integrated or preserved (after the merge for a PR stream), not only at session close: sessions end, compact or are abandoned before close, and that is how retired-in-spirit worktrees accumulate."
-    },
-    {
-      "file": "skills/worktrees/SKILL.md",
-      "text": "Batch approval: listed worktrees that are merged into the default branch, unlocked, with no live process or cwd inside, and whose git -C \"<path>\" status --porcelain --untracked-files=all --ignored output is empty or lists only the worktree's own build output (named in the list) form one class. git worktree remove deletes ignored files without refusing, so any other ignored file excludes the worktree from the class."
+      "text": "Never remove one with uncommitted or unpushed work without that approval."
     },
     {
       "file": "skills/worktrees/SKILL.md",
@@ -3109,6 +3169,50 @@
     {
       "file": "skills/worktrees/SKILL.md",
       "text": "Remove the stream's recorded redirected build directory, if any (see build output), only after checking that its resolved path equals the recorded path exactly, contains no unresolved placeholder, is a strict descendant of the build root (never the root itself), and is not a symbolic link or junction, and that no process or shell cwd is inside it; this verified path is the only recursive delete these steps allow."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Do not defer it to close or to the sweep."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "A worktree is eligible only when all of these hold:"
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Delete the branch: git branch -d, or -D only when the head is proved merged or pushed, with the head SHA recorded."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Leave the worktree before removing it, and never retry with force."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "A watcher that only prints the removal command is incomplete."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Its branch is merged, or its head is a merged PR head or pushed, and it holds only build output, so nothing is lost."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never delete it."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "A worktree with uncommitted or unpushed work is never removed by any rule here, whoever created it."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "In a live worktree, prune build output only when the disk holding it has less than 15% free (or the threshold the local storage file sets)."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never prune output a running build or process is using."
+    },
+    {
+      "file": "skills/worktrees/retirement.md",
+      "text": "Never touch the user's main checkout outputs unless the user asks."
     },
     {
       "file": "templates/subagent-brief.md",

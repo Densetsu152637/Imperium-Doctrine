@@ -63,3 +63,31 @@ Recurrence/evidence links; last verified date; maintainer/owner: as Evidence; 20
   workflow maintainer.
 Supersedes / superseded by: none.
 ```
+
+### FAIL-007: Worktree removal fails while a shell is inside it
+
+```text
+ID: FAIL-007; short title: worktree removal fails while a shell is inside it; status: verified
+Source: root observation during worktree retirement, 2026-12-20.
+Applies to: retiring a git worktree (git worktree remove, or deleting its directory) from an
+  agent or script session whose shell, or another process, still has its current directory
+  inside that worktree; most visible on Windows, where an open directory cannot be deleted.
+  Symptom: "Permission denied" (or "Device or resource busy") and the worktree is left half
+  removed or not removed.
+Does not apply to / invalidation conditions: the removal runs from the main checkout or
+  another directory outside the worktree, and no process has its directory inside it.
+Observed symptom and impact: the retire step failed after a merge; retrying with force would
+  have risked deleting files a live process still used.
+Evidence: Imperium Doctrine worktree retirement, 2026-12-20.
+Cause: confirmed. The operating system keeps a directory open while it is a process's
+  current directory, so it cannot be removed.
+Failed approaches and why they did not help: retrying the same command from the same shell.
+Smallest successful correction: change to the main checkout (or any directory outside the
+  worktree), close other shells or processes inside it, then run git worktree remove without
+  force. The retire step refuses a worktree that holds its own current directory.
+Verification procedure and actual result/revision: tests/retire (the current-directory case)
+  refuses with "run the retire step from outside the worktree", then retires it from outside.
+Recurrence/evidence links; last verified date; maintainer/owner: as Evidence; 2026-12-20;
+  workflow maintainer.
+Supersedes / superseded by: none.
+```

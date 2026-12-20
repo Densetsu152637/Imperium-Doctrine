@@ -30,5 +30,7 @@ jobs:
       - name: Test hooks
         if: hashFiles('tests/hooks/**') != ''
         run: node --test tests/hooks
+      - name: Test retire step
+        run: node --test tests/retire
       - name: Test pursue replays
         run: node tests/pursue/index.js

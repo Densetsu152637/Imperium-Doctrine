@@ -4,6 +4,7 @@
 import { classify, halves, provenance } from './classify.mjs';
 import { log, realSh, realSleep, realTryRun } from './io.mjs';
 import { makeMerger } from './merger.mjs';
+import { retire } from '../retire/retire.mjs';
 
 /**
  * Everything the phases share: options, process seams, the summary being built, the train branches this run made
@@ -19,7 +20,7 @@ function createState(o, deps) {
   const summary = {
     repo: o.repo, base: o.base, dryRun: o.dryRun, merged: [], wouldMerge: [], dropped: [], culprits: [], notRun: [],
     stopped: null, error: null, outsideCode: o.allowForks ? 'train may contain code from forks or non-allowed authors (--allow-forks)' : null,
-    trains: [],
+    trains: [], mergedHeads: {}, retired: null,
   };
   return {
     o,
@@ -75,6 +76,22 @@ function finish(st) {
   const { summary } = st;
   const done = new Set([...summary.merged, ...summary.wouldMerge, ...summary.culprits.map((c) => c.pr), ...summary.dropped.map((d) => d.pr)]);
   summary.notRun = st.o.prs.filter((n) => !done.has(n));
+}
+
+/**
+ * With --retire, retire the worktrees whose head is a merged PR's head, in the same run that merged them. A retire
+ * error is recorded in the summary and never fails the run; a retained worktree is listed with its reason.
+ */
+function retireMerged(st) {
+  const { o, summary, tryRun } = st;
+  const heads = Object.values(summary.mergedHeads);
+  if (!o.retire || o.dryRun || heads.length === 0) return;
+  try {
+    const r = retire(tryRun, { checkout: o.checkout, remote: o.remote, onlyHeads: new Set(heads), mergedHeads: new Set(heads), useGh: false });
+    summary.retired = r.ok ? r.value : { error: r.error };
+  } catch (e) {
+    summary.retired = { error: e.message };
+  }
 }
 
 /** Admit the requested PRs: open, not draft, on the base and allowed by provenance; the rest are recorded as dropped. */
@@ -239,6 +256,7 @@ function interruptHandler(st) {
   return (sig) => {
     log(`${sig}: cleaning up`);
     try { cleanup(st); } catch { /* best effort */ }
+    retireMerged(st);
     st.summary.error = `interrupted by ${sig}`;
     finish(st);
     console.log(JSON.stringify(st.summary, null, 2));
