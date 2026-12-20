@@ -66,7 +66,11 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-### 0.13.1 (unreleased)
+### 0.13.2 (unreleased)
+
+- DCT-MINMODEL/1, minimum-capable model rule. [Model and effort](skills/dispatch/model-and-effort.md) now picks the lowest tier that can do the assignment, with a stated reason for any dispatch above Economy, a closed trigger list for Frontier, a tightened table (mechanical fixes, log reading, docs and small gate critics start at Economy) and a downgrade on reuse for mechanical follow-up rounds. Aligned in [review gates](skills/review-gates/SKILL.md), [research dispatch](skills/research/dispatch.md), the [host adapter](guides/host-adapters.md) and [swarm](skills/swarm/SKILL.md).
+
+### 0.13.1
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
 
