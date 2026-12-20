@@ -19,10 +19,26 @@ test('the pre-implementation threat model names its trigger, both options and wh
   assert.ok(gates.includes('goes straight to the implementation gate, after the pre-implementation threat model'), 'plan gate does not point to the step');
 });
 
-test('the critic brief for a Frontier-trigger task says to attack first and to report classes not on the list', () => {
+test('the critic brief for a Frontier-trigger task carries the items, says to attack them first, and treats the list as a floor', () => {
   const b = bullet('Attack first on a Frontier-trigger task:');
   assert.ok(b, 'critic brief bullet missing');
-  for (const term of ['attack', 'verbatim', 'not on the list', 'floor']) {
-    assert.ok(b.includes(term), `critic brief bullet lacks "${term}"`);
+  // Directive phrases, not keywords: a reversed rule ("do not attack the list", "the list is a ceiling") must fail.
+  for (const phrase of [
+    'the brief carries its items verbatim',
+    'says to attack them first, then to report each defect class that is not on the list',
+    'The critic treats the list as a floor, not a ceiling.',
+    'Without such a step, the brief still asks the critic to attack the trigger\'s surface before the rest of the artifact.',
+  ]) {
+    assert.ok(b.includes(phrase), `critic brief bullet lacks the directive "${phrase}"`);
   }
+  assert.ok(!/ceiling for the critic|not attack|do not attack|must not attack/i.test(b), 'critic brief bullet reverses the attack rule');
+});
+
+test('the critic brief bullet names the threat-model exception to its carries-only list', () => {
+  const b = bullet('The brief carries only');
+  assert.ok(b, 'critic brief scope bullet missing');
+  assert.ok(
+    b.includes('plus, on a Frontier-trigger task with a threat-model or prototype step, that step\'s items (see Attack first below)'),
+    'critic brief scope bullet does not name the threat-model items exception',
+  );
 });

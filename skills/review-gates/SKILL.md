@@ -23,7 +23,7 @@ The critic's part of delta and improvement rounds is in [critic rounds](${CLAUDE
 ## Critic brief
 
 - A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact.
-- The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators. Omit root's rationale and preferred conclusions to avoid anchoring.
+- The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators, plus, on a Frontier-trigger task with a threat-model or prototype step, that step's items (see Attack first below). Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
 - Task ID: `<node>/gate-<plan|impl>-r<N>` for round N, per the [task-ID convention](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids).
 - Model: Specialist by default, and the brief names the trigger whenever it picks Frontier; delta and CI fix rounds keep the gate critic's model. Frontier only when the artifact changes security boundaries, persistence or migrations, public interfaces, concurrency or irreversible operations, or a Specialist critic already missed an accepted defect, per [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection).
