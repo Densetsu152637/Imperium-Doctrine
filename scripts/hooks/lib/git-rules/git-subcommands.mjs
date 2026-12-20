@@ -118,7 +118,7 @@ function remote({ rest, ctx }) {
  * (credential helpers, core.sshCommand and the other command keys, tool commands, hooks, submodule `!cmd` updates,
  * maintenance repositories, template directories), or reroute the connection (http proxies, ssh.variant).
  */
-const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|ssh\.|http\..*proxy|mergetool\.|difftool\.|hook\.|maintenance\.|init\.|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager|alternaterefscommand)|interactive\.difffilter|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$|submodule\..+\.update$)/i;
+const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|ssh\.|http\..*proxy|mergetool\.|difftool\.|hook\.|maintenance\.|init\.|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager|alternaterefscommand)|interactive\.difffilter|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$|submodule\..+\.update$|man\.|browser\.|web\.browser|help\.(browser|format))/i;
 
 /** Long option `key` (as typed, before `=`) is `full` or a prefix of it at least `min` characters long (git abbreviations). */
 const longIs = (key, full, min = 3) => key === full || (key.length >= min && full.startsWith(key));
@@ -129,19 +129,21 @@ const shortHas = (rest, ch) => rest.some((a) => /^-[^-]/.test(a) && a.includes(c
 
 /**
  * Subagent findings for allowlisted subcommands whose options or verbs run a command string or name a program:
- * rebase --exec / -x, submodule foreach, bisect run, grep -O / --open-files-in-pager, --upload-pack / --receive-pack /
+ * rebase --exec / -x, help -m / -w / -i (a viewer command from config), submodule foreach, bisect run,
+ * grep -O / --open-files-in-pager, --upload-pack / --receive-pack /
  * --exec on fetch-like commands, and clone or init options that pick hooks or config (--template, clone -c / -u).
  * They are denied rather than parsed: the guard does not analyse the strings they carry.
  */
 function leafExecFindings(sub, rest) {
   const keys = longKeys(rest);
   const deny = (what) => [leafPushDeny(`${what} runs a command the guard does not analyse and is not allowed for a subagent.`)];
-  if (sub === 'rebase' && (keys.some((k) => longIs(k, 'exec')) || shortHas(rest, 'x'))) return deny('git rebase --exec / -x');
+  if (sub === 'rebase' && (keys.some((k) => longIs(k, 'exec', 2)) || shortHas(rest, 'x'))) return deny('git rebase --exec / -x');
+  if (sub === 'help' && (shortHas(rest, 'm') || shortHas(rest, 'w') || shortHas(rest, 'i') || keys.some((k) => ['man', 'web', 'info'].some((f) => longIs(k, f, 2))))) return deny('git help -m / -w / -i (a viewer command from config)');
   if (sub === 'submodule' && rest.includes('foreach')) return deny('git submodule foreach');
   if (sub === 'bisect' && rest.includes('run')) return deny('git bisect run');
-  if (sub === 'grep' && (keys.some((k) => longIs(k, 'open-files-in-pager')) || shortHas(rest, 'O'))) return deny('git grep -O / --open-files-in-pager');
+  if (sub === 'grep' && (keys.some((k) => longIs(k, 'open-files-in-pager', 2)) || shortHas(rest, 'O'))) return deny('git grep -O / --open-files-in-pager');
   if (['fetch', 'pull', 'clone', 'ls-remote', 'archive', 'fetch-pack', 'submodule'].includes(sub)
-    && keys.some((k) => ['upload-pack', 'receive-pack', 'exec'].some((f) => longIs(k, f)))) return deny(`git ${sub} --upload-pack / --receive-pack / --exec`);
+    && keys.some((k) => ['upload-pack', 'receive-pack', 'exec'].some((f) => longIs(k, f, 2)))) return deny(`git ${sub} --upload-pack / --receive-pack / --exec`);
   if ((sub === 'clone' || sub === 'init' || sub === 'init-db') && keys.some((k) => longIs(k, 'template'))) return deny(`git ${sub} --template (hooks from a template directory)`);
   if (sub === 'clone' && (keys.some((k) => longIs(k, 'config')) || shortHas(rest, 'c') || shortHas(rest, 'u'))) return deny('git clone -c / --config / -u');
   return [];
@@ -298,6 +300,8 @@ export function analyzeGit(args, ctx) {
   const sub = parsed.sub && unescape(parsed.sub);
   const rest = parsed.rest.map(normArg);
   const out = [];
+  // help.autocorrect runs a guessed subcommand in place of an unknown one, past every rule here (everyone).
+  if (keys.includes('help.autocorrect')) out.push(limitDeny('git -c help.autocorrect would run a subcommand git guesses, which the guard cannot check (autocorrect). Type the subcommand exactly'));
   if (keys.includes('core.hookspath')) {
     out.push(D('hooks-path', 'Overriding core.hooksPath bypasses repository hooks. Run git without -c core.hooksPath.'));
   }

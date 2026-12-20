@@ -866,6 +866,76 @@ describe('git-guard suite', () => {
     }
   });
 
+  // Round 4 (R4-1 to R4-3 and root's decisions): environment that names a command, two-letter abbreviations of
+  // exec-type options, help viewer keys and help.autocorrect.
+  describe('git guard: environment, abbreviations and help viewers (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    for (const c of [
+      "GIT_EDITOR='git push origin HEAD:main; true' git commit",
+      'EDITOR="git push origin HEAD:main" git commit',
+      'VISUAL=x git commit',
+      `GIT_SEQUENCE_EDITOR="sed -i '1i exec git push origin HEAD:main'" git rebase -i HEAD~1`,
+      'GIT_EXTERNAL_DIFF=x git diff',
+      'GIT_ASKPASS=/tmp/x git fetch',
+      'GIT_TEMPLATE_DIR=/tmp/t git init x',
+      'GIT_PAGER=x git log',
+      'HOME=/tmp/h git status',
+      'XDG_CONFIG_HOME=/tmp/x git status',
+      'FOO=1 git status',
+      'env GIT_EDITOR=x git commit',
+      'env FOO=1 git status',
+      'env -u X FOO=1 git status',
+      'sudo FOO=1 git status',
+      'FOO=1 git-push origin HEAD:refs/heads/feat/x',
+      'export GIT_EDITOR=x; git commit',
+      'export EDITOR=x VISUAL=y',
+      'export GIT_DIR',
+      'declare -x PAGER=x',
+      'declare -gx GIT_EDITOR=x',
+      'typeset -x SSH_ASKPASS=x',
+      'export HOME=/tmp/h; git status',
+      'set -a; GIT_EDITOR=x; git commit',
+      'set -o allexport',
+      'GIT_EDITOR=x',
+      'git rebase --ex="git push origin HEAD:main" HEAD~1',
+      'git rebase --ex x HEAD~1',
+      'git fetch --up=x ../r',
+      'git clone --up x ../r d',
+      'git ls-remote --re=x ../r',
+      'git archive --remote=../r --ex=x HEAD',
+      'git grep --op=x pat',
+      'git -c man.viewer=x -c man.x.cmd="git push origin HEAD:main" help -m status',
+      'git -c web.browser=x -c browser.x.cmd=y help -w status',
+      'git -c browser.x.path=/tmp/x help -w status',
+      'git -c help.browser=x help status',
+      'git -c help.format=web help status',
+      'git config man.x.cmd y',
+      'git config browser.x.cmd y',
+      'git config web.browser x',
+      'git help -m status',
+      'git help -w status',
+      'git help -i status',
+      'git help --web status',
+      'git help --ma status',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of ["$env:GIT_EDITOR='x'; git commit", '$env:EDITOR = "x"', 'Set-Item env:GIT_SEQUENCE_EDITOR x', 'Set-Item -Path env:VISUAL -Value x']) {
+      test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    }
+    for (const c of ['CI=1 npm test', 'FOO=1 node x.js', 'export PATH=/x:$PATH', 'export FOO=1; git status', 'declare -a arr', 'set -e', 'set -euo pipefail', 'env -i git status', 'git help status', 'git help -a', 'git help git']) {
+      test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    }
+    for (const c of ['$env:FOO = 1; git status', '$env:PATH += ";C:\\x"']) test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    // help.autocorrect is denied for everyone; root keeps its environment and help forms.
+    for (const c of ['git -c help.autocorrect=1 psuh -f origin main', 'git -c help.autoCorrect=immediate status']) {
+      test(`root denied: ${c}`, () => expectDeny(c, 'analysis-limit'));
+      test(`leaf denied: ${c}`, () => expectDeny(c, null, leaf));
+    }
+    for (const c of ['GIT_EDITOR=true git rebase --continue', 'export GIT_EDITOR=x; git commit', 'git help -w status', 'git -c man.viewer=x help -m status', 'FOO=1 git status']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
+  });
+
   describe('git guard: escaped, expanded and aliased words (root)', () => {
     // Root's force and hook rules read escapes the way bash does.
     for (const [c, rule] of [

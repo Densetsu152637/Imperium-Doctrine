@@ -18,7 +18,29 @@ const SKIP_WORDS = ['{', '}', '!', 'if', 'then', 'else', 'elif', 'fi', 'do', 'do
 const POSIX_SHELLS = ['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash', 'fish', 'csh', 'tcsh'];
 const ENV_ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 /** Git settings a subagent must not inject through the environment (they can retarget a push). */
-const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|COMMON_DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|ALTERNATE)/i;
+const LEAF_GIT_ENV = /^GIT_(CONFIG|DIR|COMMON_DIR|WORK_TREE|SSH|PROXY|EXEC_PATH|ALTERNATE|EDITOR|SEQUENCE_EDITOR|EXTERNAL_DIFF|ASKPASS|TEMPLATE_DIR|PAGER)/i;
+/**
+ * Variables git reads as a command or a git setting (HOME and XDG_CONFIG_HOME choose its global config): exporting one
+ * in a subagent's command could change what git runs.
+ */
+const LEAF_SENSITIVE_ENV = /^(GIT_\w*|EDITOR|VISUAL|PAGER|SSH_ASKPASS|HOME|XDG_CONFIG_HOME)$/i;
+const ENV_DRIVE = /^\$?env:/i;
+const envName = (word) => String(word).replace(ENV_DRIVE, '').split('=')[0];
+const isGitHead = (head) => head === 'git' || /^git-[a-z][a-z-]*$/.test(head);
+/**
+ * For a subagent, a command that exports a sensitive variable into the rest of the command line: `export`,
+ * `declare -x` / `typeset -x`, `set -a` / `set -o allexport`, a PowerShell `$env:` or `env:` drive path, or a
+ * bare assignment of one (`set -a` may export it).
+ */
+function leafExportFinding(w, head) {
+  const args = w.slice(1);
+  const deny = (what) => [D('leaf-push', `A subagent may not ${what} (git reads it as a command or a setting). Run git without it.`)];
+  if (w.some((x) => ENV_DRIVE.test(x) &&LEAF_SENSITIVE_ENV.test(envName(x)))) return deny('set GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS through env:');
+  const exporting = head === 'export' || ((head === 'declare' || head === 'typeset') && args.some((a) => /^-[A-Za-z]*x/.test(a)));
+  if (exporting && args.some((a) => !a.startsWith('-') && LEAF_SENSITIVE_ENV.test(envName(a)))) return deny(`${head} GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS`);
+  if (head === 'set' && args.some((a) => /^-[A-Za-z]*a/.test(a) || a === 'allexport')) return deny('turn on allexport (set -a)');
+  return null;
+}
 const leafEnvDeny = (assign) => D('leaf-push', `A subagent may not set ${assign.split('=')[0]} (it can retarget git).`);
 /**
  * A shell operand that may name the shell's own stdin (`bash /dev/stdin <<EOF` reads its script from the heredoc):
@@ -390,14 +412,24 @@ export function createWordAnalyzer(analyzeString) {
       });
       return [...inner, ...analyzeWords(words, ctx, shell, depth)];
     }
+    const psEnv = ctx.isLeaf && shell === 'powershell' ? leafExportFinding(words, '') : null;
+    if (psEnv) return psEnv;
     let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];
     const extra = [];
+    // Whether an environment assignment (`VAR=x git`, `env VAR=x git`, `sudo VAR=x git`) precedes the command.
+    let assigned = false;
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {
+      const shifted = [];
       while (w.length && ENV_ASSIGN.test(w[0])) {
         if (ctx.isLeaf && LEAF_GIT_ENV.test(w[0])) return [...extra, leafEnvDeny(w[0])];
-        w.shift();
+        shifted.push(w.shift());
+        assigned = true;
       }
-      if (!w.length) break;
+      if (!w.length) {
+        const sensitive = shifted.find((a) => LEAF_SENSITIVE_ENV.test(envName(a)));
+        if (ctx.isLeaf && sensitive) return [...extra, leafEnvDeny(sensitive)];
+        break;
+      }
       // A brace touching the command (`&{git push -f}`) hides the head: split it off (a brace list `{git,}` is a pattern).
       if (w[0].length > 1 && w[0].startsWith('{') && !isPatternHead(w[0])) {
         w = ['{', w[0].slice(1), ...w.slice(1)];
@@ -422,8 +454,17 @@ export function createWordAnalyzer(analyzeString) {
       if (shell === 'bash' && bare !== w[0] && baseName(bare) !== head) {
         extra.push(...(depth < MAX_DEPTH ? analyzeWords([bare, ...w.slice(1)], ctx, shell, depth + 1, io) : depthLimit()));
       }
+      if (ctx.isLeaf) {
+        const exported = leafExportFinding(w, head);
+        if (exported) return [...extra, ...exported];
+        // Any environment assignment on a subagent's git command is denied: git reads many variables as commands or
+        // settings (GIT_EDITOR, EDITOR, GIT_EXTERNAL_DIFF, HOME for its config, ...), and the list is open-ended.
+        if (assigned && isGitHead(head)) return [...extra, D('leaf-push', 'A subagent may not set environment variables on a git command (git reads many as commands or settings). Run git without them.')];
+      }
       const step = handlerFor(head)(w, head, ctx, shell, depth, io);
       if (!step.words) return [...extra, ...step.findings];
+      // Words a wrapper consumed (`env A=1`, `sudo A=1`) may hold assignments for the command it runs.
+      if (w.slice(0, Math.max(0, w.length - step.words.length)).some((x) => ENV_ASSIGN.test(x))) assigned = true;
       w = step.words;
     }
     // Out of steps with words left: the command was not reached, so the guard fails closed.
