@@ -45,30 +45,43 @@ function twine(head, args) {
 }
 
 /** Whether a gh command line asks for a draft: --draft, -d or --draft=true, and not --draft=false. */
-const PR_VALUE = new Set(['-t', '--title', '-b', '--body', '-F', '--body-file', '-B', '--base', '-H', '--head', '-a', '--assignee', '-l', '--label', '-m', '--milestone', '-p', '--project', '-r', '--reviewer', '-T', '--template', '-R', '--repo']);
-function wantsDraft(args) {
-  let draft = false;
+const PR_BOOL = new Set(['--fill', '--fill-first', '--fill-verbose', '--no-maintainer-edit', '--dry-run']);
+const PR_VALUE = new Set(['-t', '--title', '-b', '--body', '-F', '--body-file', '-B', '--base', '-H', '--head', '-a', '--assignee', '-l', '--label', '-m', '--milestone', '-p', '--project', '-r', '--reviewer', '-T', '--template', '--recover']);
+/**
+ * Whether `gh pr create` arguments are an allowlisted draft: exactly one --draft or -d, only known flags (value flags
+ * consume the next word), no short clusters, --web, --repo or positionals. Anything unparsed is refused.
+ */
+function isDraftCreate(args) {
+  let drafts = 0;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (/^--draft=(false|0)$/i.test(a)) return false;
-    if (PR_VALUE.has(a)) i++;
-    else if (a === '-d' || /^--draft(=(true|1))?$/i.test(a)) draft = true;
+    if (a === '-d' || /^--draft(=true)?$/i.test(a)) drafts++;
+    else if (PR_BOOL.has(a)) continue;
+    else if (PR_VALUE.has(a)) i++;
+    else if (/^--(title|body|body-file|base|head|assignee|label|milestone|project|reviewer|template|recover)=/.test(a)) continue;
+    else return false;
   }
-  return draft;
+  return drafts === 1;
 }
 
 /** gh pr for a subagent: merge and ready are root's; create only as a draft. */
 function leafPr(verb, rest) {
   if (verb === 'merge') return [D('leaf-pr', 'A subagent never merges a pull request. Report it to root, which merges under the default merge rule.')];
   if (verb === 'ready') return [D('leaf-pr', 'A subagent never marks a pull request ready. Root does that after the critic gate; leave the PR a draft.')];
-  if (verb === 'create' && !wantsDraft(rest)) return [D('leaf-pr', 'A subagent opens its pull request as a draft only: add --draft to gh pr create.')];
+  if (verb === 'create' && !isDraftCreate(rest)) return [D('leaf-pr', 'A subagent opens its pull request as a draft only: add --draft to gh pr create.')];
   return [];
 }
+
+/** Whether gh api arguments can write: a method other than GET, a field or input, or the graphql endpoint. */
+const leafApiWrites = (args) => args.some((a, i) => /^(-X|--method)(=.*)?$/i.test(a) && !/^(GET)$/i.test((a.includes('=') ? a.split('=')[1] : args[i + 1]) ?? '') || /^(-f|-F|--field|--raw-field|--input)(=.*)?$/.test(a) || /graphql/i.test(a));
 
 /** gh release create, gh release edit that clears --draft, and (subagents) gh pr merge, ready and non-draft create. */
 function gh(head, args, ctx = {}) {
   const { verb, rest } = verbOf(args, GH_VALUE);
+  if (ctx.isLeaf && verb === 'alias') return [D('leaf-pr', 'A subagent may not define gh aliases; they can hide a merge.')];
+  if (ctx.isLeaf && verb === 'api' && leafApiWrites(rest)) return [D('leaf-pr', 'A subagent may only read through gh api (no method, field, input or graphql); a merge can go through it.')];
   if (ctx.isLeaf && verb === 'pr') {
+    if (args.some((a) => a === '-R' || /^--repo(=|$)/.test(a) || a === '-w' || a === '--web')) return [D('leaf-pr', 'A subagent runs gh pr against the current repository only (no --repo or --web).')];
     const pr = verbOf(rest, GH_VALUE);
     const found = leafPr(pr.verb, pr.rest);
     if (found.length) return found;

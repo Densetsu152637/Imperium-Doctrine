@@ -83,6 +83,22 @@ function push({ rest, ctx, isTag, globals }) {
   return out;
 }
 
+const REMOTE_READ = new Set(['show', 'get-url']);
+/** git remote for a subagent: only listing and reading; add, set-url, rename and remove could retarget a push. */
+function remote({ rest, ctx }) {
+  if (!ctx.isLeaf) return [];
+  const words = rest.filter((a) => !a.startsWith('-'));
+  return words.length && !REMOTE_READ.has(words[0]) ? [leafPushDeny('git remote may only list or read for a subagent.')] : [];
+}
+
+/** git config for a subagent: no writes to remote.*, url.*, alias.* or core.sshCommand/hooksPath. */
+function config({ rest, ctx }) {
+  if (!ctx.isLeaf) return [];
+  const reads = rest.some((a) => /^--(get|get-all|get-regexp|list|get-urlmatch)$/.test(a) || a === '-l');
+  const hit = rest.some((a) => /^(remote|url|alias|core\.(sshcommand|hookspath|fsmonitor))/i.test(a));
+  return hit && !reads ? [leafPushDeny('git config may not write remote, url, alias or core.sshCommand for a subagent.')] : [];
+}
+
 /** git commit: --no-verify / -n, and --amend of a commit already on a remote branch. */
 function commit({ rest, pushed }) {
   const out = [];
@@ -141,6 +157,8 @@ function filterHistory({ rest, sub, pushed }) {
 /** Subcommand name to handler: (call) => findings. */
 const SUBCOMMANDS = new Map([
   ['push', push],
+  ['remote', remote],
+  ['config', config],
   ['commit', commit],
   ['merge', merge],
   ['pull', pullOrAm],
