@@ -2980,7 +2980,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean goals, scope and non-goals, relevant paths, and validation evidence locators, plus, on a Frontier-trigger task with a threat-model or prototype step, that step's items (see the Attack first bullet below)."
+      "text": "The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean goals, scope and non-goals, relevant paths, and validation evidence locators."
     },
     {
       "file": "skills/review-gates/SKILL.md",
