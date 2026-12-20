@@ -34,6 +34,47 @@ export function headerReturns(source) {
   return { ok: true, value: source.slice(start, source.indexOf(' */', start)) };
 }
 
+/**
+ * The top-level keys of a header returns block: a word at brace depth 1 that is followed by ':', ',' or '}' and is not
+ * itself a value (a type such as `boolean`, or a word in a description). Quoted text and parenthesised prose are skipped.
+ * Returns a Result.
+ */
+export function headerReturnKeys(source) {
+  const block = headerReturns(source);
+  if (!block.ok) return block;
+  const text = block.value.replace(/^ \*/gm, '');
+  const keys = [];
+  let depth = 0;
+  let inValue = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const end = text.indexOf(ch, i + 1);
+      i = end < 0 ? text.length : end + 1;
+    } else if ('{[('.includes(ch)) {
+      depth++;
+      i++;
+    } else if ('}])'.includes(ch)) {
+      depth--;
+      i++;
+    } else if (depth === 1 && ch === ':') {
+      inValue = true;
+      i++;
+    } else if (depth === 1 && ch === ',') {
+      inValue = false;
+      i++;
+    } else if (depth === 1 && !inValue && /[A-Za-z_]/.test(ch)) {
+      const word = text.slice(i).match(/^\w+/)[0];
+      if (/^\s*[:,}]/.test(text.slice(i + word.length))) keys.push(word);
+      i += word.length;
+    } else {
+      i++;
+    }
+  }
+  return { ok: true, value: keys };
+}
+
 test('the library in plugin.json is exactly the set of orchestrations', () => {
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));
   const fromManifest = manifest.workflows.map((p) => p.replace(/^\.\/workflows\//, '').replace(/\.js$/, '')).sort();
@@ -52,7 +93,7 @@ for (const name of orchestrations) {
     assert.equal(contract.source, `workflows/${name}.js`);
   });
 
-  test(`${name}: the header comment names the contract's args and returns`, () => {
+  test(`${name}: the header comment names the contract's args and the top-level keys of its returns`, () => {
     const dir = join(root, 'orchestrations', name);
     const contract = readJson(join(dir, 'contract.json'));
     const source = readFileSync(join(root, contract.source), 'utf8');
@@ -60,16 +101,15 @@ for (const name of orchestrations) {
     assert.ok(args.ok, args.problem);
     const contractNames = Object.keys(contract.args.properties).sort();
     assert.deepEqual(contractNames, args.value.sort(), 'args: the contract and the header list the same names');
-    const block = headerReturns(source);
-    assert.ok(block.ok, block.problem);
-    for (const key of Object.keys(contract.returns.properties)) {
-      if (EARLY_RETURN_ONLY[name]?.includes(key)) continue;
-      assert.match(block.value, new RegExp(`\\b${key}\\b`), `returns: ${key} is in the contract but not in the header`);
-    }
+    const keys = headerReturnKeys(source);
+    assert.ok(keys.ok, keys.problem);
+    const expected = Object.keys(contract.returns.properties).filter((key) => !EARLY_RETURN_ONLY[name]?.includes(key));
+    assert.deepEqual([...keys.value].sort(), expected.sort(), 'returns: the header block and the contract list the same top-level keys');
     for (const key of contract.returns.required) {
-      assert.match(block.value, new RegExp(`\\b${key}\\b`), `returns: required ${key} is not in the header`);
+      assert.ok(keys.value.includes(key), `returns: required ${key} is not in the header`);
     }
   });
+
 
   test(`${name}: the contract's phases are the script's meta phases, in order`, () => {
     const dir = join(root, 'orchestrations', name);
@@ -104,4 +144,20 @@ test('metaOf takes a pure literal only: a variable or call in meta is a problem,
 test('the header parsers return a Result for a script without the block, and do not throw', () => {
   assert.equal(headerArgs('no header here').ok, false);
   assert.equal(headerReturns('no header here').ok, false);
+});
+
+test('headerReturnKeys reads the top-level shape only: prose in quotes or parentheses is not a key', () => {
+  const source = [
+    'export const meta = {}',
+    '/*',
+    ' * returns {',
+    " *   range, verdict: 'no-findings' | 'findings' (a failed batch: re-run before trusting it),",
+    ' *   findings: [{ id, title, severity: string }],',
+    ' *   rejected: number, coverage: { files: number, failedDimensions: [string] },',
+    ' * }',
+    ' */',
+  ].join('\n');
+  const keys = headerReturnKeys(source);
+  assert.deepEqual(keys, { ok: true, value: ['range', 'verdict', 'findings', 'rejected', 'coverage'] });
+  assert.equal(headerReturnKeys('no block').ok, false);
 });
