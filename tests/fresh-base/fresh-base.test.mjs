@@ -103,11 +103,21 @@ describe('admit', () => {
     assert.equal(git(wt, 'rev-parse', 'HEAD'), c2);
   });
 
-  test('dry run decides the base without creating a worktree', () => {
+  test('dry run decides from existing refs without fetching, writing refs or creating a worktree', () => {
+    // The clone's remote-tracking main is stale (c1) while the remote main is at c2: a dry run must neither fetch it
+    // forward nor move it, and must say the fetch was skipped.
+    const dry = path.join(root, 'dry-checkout');
+    git(root, 'clone', '-q', remote, dry);
+    git(dry, 'update-ref', 'refs/remotes/origin/main', c1);
     const wt = path.join(root, 'wt-dry');
-    const r = admit(runGit, { repo, branch: 'node/dry', path: wt, base: 'main', remote: 'origin', dryRun: true });
+    const r = admit(runGit, { repo: dry, branch: 'node/dry', path: wt, base: 'main', remote: 'origin', dryRun: true });
     assert.equal(r.ok, true);
     assert.equal(r.record.created, false);
+    assert.equal(r.record.base_ref, 'origin/main');
+    assert.equal(r.record.base_sha, c1);
+    assert.equal(r.record.fetched, false);
+    assert.equal(r.record.fallback_reason, 'fetch skipped (--dry-run)');
+    assert.equal(git(dry, 'rev-parse', 'refs/remotes/origin/main'), c1);
     assert.equal(fs.existsSync(wt), false);
   });
 

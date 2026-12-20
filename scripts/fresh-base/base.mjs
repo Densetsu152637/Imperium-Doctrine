@@ -15,15 +15,16 @@ function resolveCommit(run, repo, ref) {
 /**
  * Choose the base to cut from. A successful fetch cuts from the freshly fetched `<remote>/<base>`. A skipped fetch
  * prefers the existing remote-tracking `<remote>/<base>` and only then the local `<base>`, which may be behind it. A
- * failed (offline) fetch falls back to the local `<base>` first, then `<remote>/<base>`, and records why.
+ * failed (offline) fetch falls back to the local `<base>` first, then `<remote>/<base>`, and records why. A dry run
+ * never fetches or writes refs: it decides from the existing refs and records that the fetch was skipped.
  * Returns { ok, record } or { ok: false, error }.
  */
-export function chooseBase(run, { repo, base = 'main', remote = 'origin', fetch = true }) {
+export function chooseBase(run, { repo, base = 'main', remote = 'origin', fetch = true, dryRun = false }) {
   const remoteRef = `${remote}/${base}`;
   let reason = null;
   let candidates;
-  if (!fetch) {
-    reason = 'fetch skipped (--no-fetch)';
+  if (dryRun || !fetch) {
+    reason = dryRun ? 'fetch skipped (--dry-run)' : 'fetch skipped (--no-fetch)';
     candidates = [remoteRef, base];
   } else {
     // The explicit forced refspec writes the remote-tracking ref even when the clone's configured refspec does not
@@ -52,7 +53,7 @@ export function chooseBase(run, { repo, base = 'main', remote = 'origin', fetch 
  * and created; or { ok: false, error, record? }.
  */
 export function admit(run, { repo, branch, path, base, remote, fetch = true, dryRun = false }) {
-  const chosen = chooseBase(run, { repo, base, remote, fetch });
+  const chosen = chooseBase(run, { repo, base, remote, fetch, dryRun });
   if (!chosen.ok) return chosen;
   const record = { path, branch, ...chosen.record, created: false };
   if (dryRun) return { ok: true, record };
