@@ -21,6 +21,8 @@ The [goals rule](../../workflows/AGENTS.root.md#goals) still defines what a goal
 3. Close only when the last check run said `done` and the goal file has not changed since. Report each check as true or false with its run time, as the goals rule requires.
 4. At every check-in and before reading a failed job's log, run `pursue sig expire`, which re-checks every signature against its owning PR (expiring merged or closed ones, renewing open ones). Read the raw failure unless a live, freshly checked signature matched it exactly; a stale, unreadable or expired signature never hides, and its match reaches the model with a re-check flag.
 
+5. Queue the owner's open questions with `pursue question add`; at each check-in `pursue question checkin` prints each question once, and again only when work is blocked on it (`--blocked <id>`). Record the owner's answer with `pursue answer`, verbatim, and carry the [ledger](ledger.md) entries for a topic into briefs and recovery.
+
 ## Safety
 
 - Checks run only on an explicit check, never inside a guard before a tool call.
