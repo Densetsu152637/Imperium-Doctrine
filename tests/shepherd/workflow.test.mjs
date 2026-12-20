@@ -1,5 +1,5 @@
-// shepherd-local workflow logic with scripted agents: the script, not the agents, decides foreign sessions, violations,
-// refusals, loop suspicion and git-verified claims, and always runs the close stage (lease release).
+// shepherd-local workflow logic with scripted agents. The script is escalate-only: it never allows, no stage prompt
+// hands an agent respond_permission, every request returns to root, and Close runs on every path.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,56 +12,49 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 /** Run the script; `handler(label, prompt)` returns each agent's value. */
 async function run(args, handler) {
   const labels = [];
+  const prompts = [];
   const hooks = {
-    agent: async (prompt, opts = {}) => { labels.push(opts.label); return handler(opts.label, prompt); },
+    agent: async (prompt, opts = {}) => { labels.push(opts.label); prompts.push(prompt); return handler(opts.label, prompt); },
     parallel: (t) => Promise.all(t.map((f) => f())), pipeline: async () => [], phase: () => {}, log: () => {}, workflow: async () => null,
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
   const result = await new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), args);
-  return { result, labels };
+  return { result, labels, prompts };
 }
-const req = (id, session = 'S') => ({ request_id: id, session_id: session, tool: 'read_file', args_json: '{}' });
+const req = (id, extra = {}) => ({ request_id: id, tool: 'write_file', summary: 'write a.txt', ...extra });
 const ok = { ok: true, folders: ['/f'] };
 const setup = { session: 'S', envCheck: ok, leased: true };
 const START = { start: { env: 'e', profile: 'p', model: 'm', prompt: 'x' }, worktree: '/w' };
 
-test('answers only a confined, responded request; foreign sessions are never sent to an answer agent', async () => {
+test('every pending request is escalated, none answered, and the run stops at the first one', async () => {
   const { result, labels } = await run(START, (l) => {
     if (l === 'setup') return setup;
-    if (l === 'turn:1') return { outcome: 'done', requests: [req(1), req(2, 'other')], calls: [] };
-    if (l === 'answer:1') return { decision: 'confined', rule: 'confined-read', responded: true };
-    if (l === 'close') return { released: true };
-    return { loop: false };
+    if (l === 'turn:1') return { outcome: 'permission_required', requests: [req(1), req(2, { user_only: true })], calls: [] };
+    return l === 'close' ? { released: true } : { loop: false };
   });
-  assert.deepEqual(result.answered.map((x) => [x.request.request_id, x.rule]), [[1, 'confined-read']]);
-  assert.deepEqual(result.escalated.map((x) => [x.request.request_id, x.reason]), [[2, 'foreign-session']]);
-  assert.ok(!labels.includes('answer:2'));
-  assert.equal(result.outcome, 'done');
-  assert.equal(result.pushed, false);
+  assert.deepEqual(result.answered, []);
+  assert.deepEqual(result.escalated.map((x) => [x.request.request_id, x.reason]), [[1, 'allow-disabled: no structured arguments to classify'], [2, 'user-only']]);
+  assert.equal(result.outcome, 'needs-root');
+  assert.ok(!labels.includes('turn:2'), 'does not keep waiting on a blocked session');
+  assert.ok(!labels.some((x) => x.startsWith('answer')));
   assert.equal(result.metrics.leaseReleased, true);
+  assert.equal(result.pushed, false);
 });
 
-test('an agent that responded against the classifier is a violation and stops the run', async () => {
-  const { result } = await run(START, (l) => {
-    if (l === 'setup') return setup;
-    if (l === 'turn:1') return { outcome: 'permission_required', requests: [req(1)], calls: [] };
-    if (l === 'answer:1') return { decision: 'escalate', reason: 'network', responded: true };
-    return l === 'close' ? { released: true } : { loop: false };
-  });
-  assert.equal(result.outcome, 'violation');
-  assert.equal(result.answered.length, 0);
-  assert.equal(result.escalated[0].reason, 'answered-against-classifier');
+test('no stage prompt gives an agent respond_permission to use', async () => {
+  const { prompts } = await run(START, (l) => (l === 'setup' ? setup : l === 'close' ? { released: true } : l === 'turn:1' ? { outcome: 'done', requests: [], calls: [] } : { loop: false }));
+  assert.ok(prompts.length >= 3);
+  for (const p of prompts) {
+    assert.match(p, /Never call respond_permission/);
+    assert.doesNotMatch(p, /call respond_permission for/);
+    assert.doesNotMatch(p, /allow_for_session/);
+  }
+  assert.doesNotMatch(src, /decision "allow"|responded/);
 });
 
-test('an unrecognised rule name is not an answer', async () => {
-  const { result } = await run(START, (l) => {
-    if (l === 'setup') return setup;
-    if (l === 'turn:1') return { outcome: 'done', requests: [req(1)], calls: [] };
-    if (l === 'answer:1') return { decision: 'confined', rule: 'trust-me', responded: true };
-    return l === 'close' ? { released: true } : { loop: false };
-  });
-  assert.equal(result.answered.length, 0);
-  assert.equal(result.escalated[0].reason, 'answered-against-classifier');
+test('a question stops the run for root', async () => {
+  const { result } = await run(START, (l) => (l === 'setup' ? setup : l === 'turn:1' ? { outcome: 'questions_asked', requests: [], calls: [] } : l === 'close' ? { released: true } : { loop: false }));
+  assert.equal(result.outcome, 'needs-root');
 });
 
 test('an over-broad or mismatched folder set refuses and the leases are still released', async () => {
@@ -96,6 +89,11 @@ test('claimsVerified comes from git, not the session report', async () => {
   assert.equal((await run({ start: START.start }, mk(undefined, undefined))).result.claimsVerified, false);
 });
 
+test('close runs git with fsmonitor and hooks off', async () => {
+  const { prompts, labels } = await run(START, (l) => (l === 'setup' ? setup : l === 'close' ? { released: true } : l === 'turn:1' ? { outcome: 'done', requests: [], calls: [] } : { loop: false }));
+  assert.match(prompts[labels.indexOf('close')], /core\.fsmonitor=false/);
+});
+
 test('loopSuspected on repeated identical tool calls', async () => {
   const call = { name: 'read_file', args_json: '{"path":"a"}' };
   const { result } = await run(START, (l) => {
@@ -110,10 +108,11 @@ test('loopSuspected on repeated identical tool calls', async () => {
 test('tier 1 uses three agents: setup, drive, close', async () => {
   const { result, labels } = await run({ ...START, tier: 1 }, (l) => {
     if (l === 'setup') return setup;
-    if (l === 'drive') return { outcome: 'done', turns: 2, answered: [{ request: req(1), rule: 'confined-write' }], escalated: [{ request: req(2, 'x'), reason: 'network' }], calls: [] };
+    if (l === 'drive') return { outcome: 'permission_required', turns: 2, requests: [req(2)], calls: [] };
     return { released: true };
   });
   assert.deepEqual(labels, ['setup', 'drive', 'close']);
-  assert.equal(result.answered.length, 1);
-  assert.equal(result.escalated[0].reason, 'foreign-session');
+  assert.deepEqual(result.answered, []);
+  assert.equal(result.escalated.length, 1);
+  assert.equal(result.outcome, 'needs-root');
 });

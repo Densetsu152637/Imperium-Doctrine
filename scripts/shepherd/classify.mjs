@@ -24,7 +24,7 @@ export const FILE_TOOLS = {
   copy_file: { rule: 'confined-copy', paths: ['source', 'destination'], all: true },
 };
 /** Non-path data arguments a file tool may carry. Any other key makes the request unparseable. */
-const DATA_KEYS = new Set(['content', 'text', 'old_string', 'new_string', 'old_text', 'new_text', 'offset', 'limit', 'encoding', 'overwrite']);
+const DATA_KEYS = new Set(['content', 'text', 'old_string', 'new_string', 'old_text', 'new_text', 'offset', 'limit', 'encoding', 'overwrite', 'replace_all']);
 
 const escalate = (reason) => ({ decision: 'escalate', reason });
 
@@ -48,7 +48,7 @@ function badPath(raw, env) {
   if (raw.split(/[\\/]+/).some((c) => c === '..')) return 'path contains ..';
   if (env.platform === 'win32') {
     if (/^[\\/]{2}/.test(raw)) return 'UNC, device or extended-length path';
-    if (/^[a-zA-Z]:(?![\\/])/.test(raw)) return 'drive-relative path';
+    if (!/^[a-zA-Z]:[\\/]/.test(raw)) return 'no drive letter (drive-relative or root-relative path)';
     if (raw.slice(2).includes(':')) return 'alternate data stream';
     if (/[. ](?=[\\/]|$)/.test(raw)) return 'trailing dot or space in a component';
   } else if (raw.includes('\\') && !raw.startsWith('/')) {
@@ -166,6 +166,12 @@ export function classify(request, folders, { ownSession, env = realEnv() } = {})
       let real;
       try { real = resolveReal(t, env); } catch (e) { return escalate(`unresolvable path: ${e.message}`); }
       if (!folders.some((f) => isInside(real, f, env))) return escalate(`outside the session folders: ${real}`);
+      if (comps(real, env).some((c) => c === '.git' || c === '.claude')) return escalate(`git or Claude control path: ${real}`);
+      if (spec.rule !== 'confined-read' && spec.rule !== 'confined-list') {
+        let st = null;
+        try { st = env.lstat(real); } catch (e) { if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw e; }
+        if (st && st.nlink > 1 && !st.isDirectory()) return escalate(`hard-linked file: ${real}`);
+      }
     }
     return { decision: 'confined', rule: spec.rule };
   } catch (e) {

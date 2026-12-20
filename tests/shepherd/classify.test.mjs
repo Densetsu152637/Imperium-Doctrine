@@ -180,3 +180,27 @@ test('CLI: classify and folders print one JSON line and fail closed', () => {
 });
 
 test.after(() => fs.rmSync(base, { recursive: true, force: true }));
+
+test('F2 git and Claude control paths escalate even inside the folders', () => {
+  for (const p of [path.join(folder, '.git', 'config'), path.join(folder, '.git', 'hooks', 'pre-commit'), path.join(folder, 'sub', '.GIT', 'x'), path.join(folder, '.claude', 'settings.json')]) {
+    esc({ session_id: SID, tool: 'write_file', args: { path: p, content: 'x' } }, /control path/);
+    esc(read(p), /control path/);
+  }
+});
+
+test('F4 a path without a drive letter never takes the working drive (injected win32 env)', () => {
+  const env = { platform: 'win32', home: 'C:\\Users\\u', lstat: () => { const e = new Error('x'); e.code = 'ENOENT'; throw e; }, realpath: (p) => { if (/^[A-Za-z]:\\?$/.test(p)) { const e = new Error('x'); e.code = 'ENOENT'; throw e; } return p; } };
+  for (const f of ['\\Env\\a.txt', '/Env/a.txt', 'Env\\a.txt']) esc(read(f), /drive letter|relative/, ['C:\\Env'], { env });
+});
+
+test('F5 edit_file replace_all is a known argument', () => {
+  assert.equal(run({ session_id: SID, tool: 'edit_file', args: { path: path.join(folder, 'a.txt'), old_string: 'a', new_string: 'b', replace_all: true } }).rule, 'confined-write');
+});
+
+test('F6 writing a hard-linked file escalates, reading it does not', () => {
+  const orig = path.join(outside, 'secret.txt');
+  const hl = path.join(folder, 'hardlink.txt');
+  try { fs.linkSync(orig, hl); } catch { return; }
+  esc({ session_id: SID, tool: 'write_file', args: { path: hl, content: 'x' } }, /hard-linked/);
+  assert.equal(run(read(hl)).decision, 'confined');
+});
