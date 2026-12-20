@@ -35,6 +35,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
   - `triage-ci`: the same as tier 2.
+  - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
 
 ## Swarm sizing
 
@@ -83,6 +84,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
+| [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 

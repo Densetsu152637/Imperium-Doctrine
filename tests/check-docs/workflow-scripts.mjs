@@ -115,7 +115,7 @@ async function dryRun(name, args, counter = { agents: 0 }) {
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {
-    agent: async (prompt, opts = {}) => { counter.agents++; return opts.schema ? fake(opts.schema) : 'text'; },
+    agent: async (prompt, opts = {}) => { counter.agents++; if (counter.agent) return counter.agent(prompt, opts); return opts.schema ? fake(opts.schema) : 'text'; },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
       try { let r = item; for (const st of stages) r = await st(r, item, i); return r; } catch { return null; }
@@ -143,6 +143,7 @@ const CASES = {
   research: [{ question: 'q' }],
   innovate: [{ problem: 'p' }, { problem: 'p', lenses: ['a', 'b', 'c', 'd'] }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
+  'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -178,4 +179,55 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   for (const d of src.result.delivered) seen.push(d.id);
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
+});
+
+// --- validate-queue
+
+const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
+const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
+  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0 })) })), ...over }
+  : { digest: 'd' });
+
+test('validate-queue: a refused lease returns unverified for the batch, runs nothing and relies on CI (B1)', async () => {
+  const { result, agents } = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ leaseGranted: false, holder: 'other', branches: [] }) });
+  assert.equal(agents, 1);
+  assert.deepEqual(result.results.map((r) => [r.status, r.commands.length]), [['unverified', 0], ['unverified', 0]]);
+  assert.equal(result.relyOnCi, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
+test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {
+  const { result } = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply() });
+  assert.deepEqual(result.results.map((r) => r.status), ['pass', 'pass']);
+  assert.deepEqual(result.worktreesLeft, []);
+  assert.equal(result.relyOnCi, false);
+  const left = await dryRun('validate-queue', { branches: VQ, cleanup: false }, { agents: 0, agent: holderReply({ branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: false, commands: [] })) }) });
+  assert.deepEqual(left.result.worktreesLeft, ['W/a', 'W/b']);
+});
+
+test('validate-queue: the lease derives from cores, never the host (B3), and every agent sets model and effort', async () => {
+  const seen = [];
+  const agent = (prompt, opts) => { seen.push({ prompt, opts }); return holderReply()(prompt, opts); };
+  const { result } = await dryRun('validate-queue', { branches: VQ, cores: 6, leaseWaitMin: 3 }, { agents: 0, agent });
+  assert.deepEqual(result.lease, { cpu: 6, ram: 12288, resources: ['cpu', 'ram', 'disk'], waitMin: 3 });
+  assert.match(seen[0].prompt, /"cpu": 6, "ram": 12288/);
+  const huge = await dryRun('validate-queue', { branches: VQ, cores: 1000 }, { agents: 0, agent: holderReply() });
+  assert.equal(huge.result.lease.cpu, 64);
+  for (const s of seen) assert.ok(s.opts.model && s.opts.effort, JSON.stringify(s.opts));
+});
+
+test('validate-queue: a failing command fails the branch, a short run is unverified, tier 1 runs one branch', async () => {
+  const mixed = holderReply({ branches: [
+    { label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 0 }, { cmd: 'test', exit: 2 }] },
+    { label: 'b', worktree: 'W/b', removed: true, commands: [{ cmd: 'build', exit: 0 }] },
+  ] });
+  const t3 = await dryRun('validate-queue', { branches: VQ, tier: 3 }, { agents: 0, agent: mixed });
+  assert.deepEqual(t3.result.results.map((r) => r.status), ['fail', 'unverified']);
+  assert.equal(t3.result.results[0].digest, 'd');
+  assert.equal(t3.agents, 2);
+  const t1 = await dryRun('validate-queue', { branches: VQ, tier: 1 }, { agents: 0, agent: holderReply() });
+  assert.deepEqual(t1.result.remaining, ['b']);
+  assert.equal(t1.result.verified, false);
+  assert.equal((await dryRun('validate-queue', { branches: [] })).agents, 0);
 });
