@@ -48,6 +48,12 @@
         ]
       },
       {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-ci.mjs"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Read|Grep",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs", "--mode", "post"], "timeout": 10 }

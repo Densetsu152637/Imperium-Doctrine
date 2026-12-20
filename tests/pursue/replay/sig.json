@@ -1,0 +1,23 @@
+{
+  "description": "Signature replays. Log lines use the `gh run view --log-failed` shape: job, tab, step, tab, timestamp, message. `failures` holds five planted failure blocks: the first three match the register exactly (two by test plus fileLine, one by logPattern), the last two match nothing. Each block carries a UNIQUE-x marker line so a test can tell whether its text reached the model. `nearMisses` are blocks that must not classify.",
+  "repo": "example-owner/Imperium-AI",
+  "register": [
+    { "id": "SIG-570-a", "repo": "example-owner/Imperium-AI", "match": { "test": "forced_colors_snapshot", "fileLine": "desktop/ui/theme.test.ts:88" }, "owner": { "pr": 570, "label": "waits on #570" }, "added": "2026-12-20", "state": "live" },
+    { "id": "SIG-570-b", "repo": "example-owner/Imperium-AI", "match": { "test": "contrast_tokens_dark", "fileLine": "desktop/ui/tokens.test.ts:41" }, "owner": { "pr": 570, "label": "waits on #570" }, "added": "2026-12-20", "state": "live" },
+    { "id": "SIG-570-c", "repo": "example-owner/Imperium-AI", "match": { "logPattern": "error: linker `cc` not found for target aarch64-apple-darwin" }, "owner": { "pr": 570, "label": "waits on #570" }, "added": "2026-12-20", "state": "live" }
+  ],
+  "failures": [
+    ["---- forced_colors_snapshot stdout ----", "thread 'forced_colors_snapshot' panicked at /home/runner/work/Imperium-AI/Imperium-AI/desktop/ui/theme.test.ts:88:5:", "UNIQUE-A snapshot differs in forced colours"],
+    ["---- contrast_tokens_dark stdout ----", "thread 'contrast_tokens_dark' panicked at desktop/ui/tokens.test.ts:41:9:", "UNIQUE-B contrast 3.9 is below 4.5"],
+    ["   Compiling imperium-mac v0.4.0", "error: linker `cc` not found for target aarch64-apple-darwin", "UNIQUE-C note: install the target toolchain"],
+    ["---- window_resize stdout ----", "thread 'window_resize' panicked at desktop/ui/window.test.ts:12:3:", "UNIQUE-D width 0 after resize"],
+    ["error: could not compile `imperium-core` (lib) due to 2 previous errors", "UNIQUE-E see the errors above"]
+  ],
+  "nearMisses": [
+    ["---- forced_colors_snapshot stdout ----", "thread 'forced_colors_snapshot' panicked at desktop/ui/theme.test.ts:89:5:", "NEAR-1 another line number"],
+    ["---- forced_colors_snapshot stdout ----", "thread 'forced_colors_snapshot' panicked at desktop/ui/theme.test.ts:880:5:", "NEAR-2 a longer line number"],
+    ["---- forced_colors_snapshot_v2 stdout ----", "thread 'forced_colors_snapshot_v2' panicked at desktop/ui/theme.test.ts:88:5:", "NEAR-3 a longer test name"],
+    ["---- forced_colors_snapshot stdout ----", "thread 'forced_colors_snapshot' panicked at mydesktop/ui/theme.test.ts:88:5:", "NEAR-4 a different path"],
+    ["note: error: linker `cc` not found for target aarch64-apple-darwin (retrying)", "NEAR-5 the pattern inside a longer, different line"]
+  ]
+}

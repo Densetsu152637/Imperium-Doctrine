@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "commonjs",
+  "description": "Pins index.js to CommonJS so that `node --test tests/pursue` and `node tests/pursue/index.js <case>` both run the replay suite."
+}

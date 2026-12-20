@@ -66,5 +66,6 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 | ----- | ------ |
 | `git-publication` | Root only: loaded through the root owner index at push and PR steps |
 | `implementation-planning` | Root only: loaded through the root owner index at intake |
+| `pursue` | Root only: loaded through the SessionStart skills index for long-running goals and owned CI failures; the replays in `tests/pursue/` cover its scripts |
 | `recovery` | Root only: loaded through the root owner index after compaction or a stalled leaf |
 | `review-gates` | Root only: loaded through the root owner index before closing work |

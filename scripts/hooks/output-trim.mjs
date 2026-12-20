@@ -2,8 +2,11 @@
 // PostToolUse(Bash|PowerShell): when a command's combined stdout and stderr exceed the `trimChars` option,
 // save the full output under ${CLAUDE_PLUGIN_DATA}/tool-output/<session_id>/ and return updatedToolOutput with the
 // head and tail of each stream plus one marker line. Same shape as the original; fails open (output unchanged).
+// A response the pursue-ci hook classifies is left to that hook, which trims its result with trimResponse.
 import fs from 'node:fs';
 import path from 'node:path';
+import { filterResponse } from '../pursue/ci-filter.mjs';
+import { tryCatch } from '../pursue/result.mjs';
 import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io.mjs';
 
 export const DEFAULT_TRIM_CHARS = 12000;
@@ -46,13 +49,25 @@ function pruneOld(root, now) {
   }
 }
 
-/** PostToolUse input for a Bash-like tool: returns an updated tool response with oversize stdout/stderr squeezed (full text saved to a file), or null when under the threshold, disabled or the shape is unexpected. */
+/** True when the pursue-ci hook will replace this response (it then trims it itself); any error means false. */
+function pursueClaims(input, env) {
+  const r = tryCatch(() => filterResponse(input, env));
+  return r.ok && r.value.ok && r.value.value !== null;
+}
+
+/** PostToolUse input for a Bash-like tool: returns an updated tool response with oversize stdout/stderr squeezed (full text saved to a file), or null when under the threshold, disabled, the shape is unexpected or the pursue-ci hook classifies it. */
 export function handle(input, env = process.env) {
   if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return null;
   if (!TOOLS.has(str(input.tool_name))) return null;
+  if (pursueClaims(input, env)) return null;
+  const updated = trimResponse(input, input.tool_response, env);
+  return updated ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: updated } } : null;
+}
+
+/** A command response with oversize stdout/stderr squeezed (full text saved to a file), or null when nothing is cut. */
+export function trimResponse(input, resp, env = process.env) {
   const threshold = trimThreshold(env);
   if (threshold === 0) return null;
-  const resp = input.tool_response;
   if (!resp || typeof resp !== 'object' || Array.isArray(resp)) {
     trace('output-trim', input, { skipped: 'unexpected tool_response', type: Array.isArray(resp) ? 'array' : typeof resp }, env);
     return null;
@@ -82,8 +97,7 @@ export function handle(input, env = process.env) {
   pruneOld(root, now);
 
   const marker = `[trimmed ${cut} chars; full output: ${file}; read it with tail/grep]`;
-  const updated = { ...resp, stdout: out.text ? `${out.text}\n${marker}` : marker, stderr: err.text };
-  return { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: updated } };
+  return { ...resp, stdout: out.text ? `${out.text}\n${marker}` : marker, stderr: err.text };
 }
 
 if (isMain(import.meta.url)) await runHook('output-trim', handle);

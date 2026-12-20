@@ -1,6 +1,6 @@
 ---
 name: data-analysis
-description: "Use when a task involves datasets, statistical claims, numerical analysis or ML experiments: reproducible transformations, uncertainty, sensitivity, independent checks and validated results."
+description: "Use when a task involves datasets, statistical claims, numerical analysis or ML experiments: reproducible transformations, uncertainty, sensitivity, independent checks."
 ---
 
 # Agent Instructions: Data Analysis Workflow

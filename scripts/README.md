@@ -47,3 +47,7 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 ## inbox
 
 `node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json]` is root's rollup of the session's report inbox (`${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/`): one line per leaf task (newest round) with status, pass counts and next owner, indented `open:` lines for false or null verdicts, blocked tasks and invalid files, and `*` on files changed since the last look (`--since` shows only those; `--peek` keeps the mark). The SessionStart hook prints the exact command with the session id. Details: [hooks/report-inbox.md](../hooks/report-inbox.md). Its tests: `node --test tests/hooks` (`inbox-script.test.mjs`).
+
+## pursue
+
+`node scripts/pursue.mjs goal init|check|status|close ...` and `sig add|match|expire|list ...` manage pursued goals (a goal file whose checks must all pass) and the CI failure-signature register; library modules are under `scripts/pursue/` (`goal.mjs`, `run.mjs`, `signatures.mjs`, `classify.mjs`, `ci-filter.mjs`, one CLI module per command group). The `pursue-ci.mjs` hook applies the register to command output. Details: [hooks/pursue.md](../hooks/pursue.md). Its tests: `node tests/pursue/index.js [<case>...]`.
