@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.13.2 (unreleased)
+
+- DCT-WT-PATHS/1, worktree location. Doctrine prescribes `<worktree root>/Git-Worktrees/<repository-name>/<branch>` (the branch used as-is, slashes included) in the [worktrees skill](skills/worktrees/SKILL.md) and [local paths](local-paths/README.md), the worktree root being the fast-tier storage root; the folder must match the branch, so a branch rename moves the worktree (`git worktree move`). Existing worktrees with other names are left alone until retired, and the stale sweep still finds them through `git worktree list`. No index text changed.
+
 ### 0.13.1 (unreleased)
 
 - DCT-INNOVATION-LOOP/1, defines the "innovation loop" (an innovator and a critic alternating until they converge) in [critic rounds](skills/review-gates/critic-rounds.md#innovation-loop), the [innovator](agents/innovator.md) and the [profiles table](profiles/README.md).
