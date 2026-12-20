@@ -33,6 +33,8 @@ Feature or epic headings for orchestration and rollups: a group lists node IDs, 
 
 - Group A: N1, N2
 
+Integration gate (not a node): cross-stream checks root runs before starting dependents, listed on the group or the next node. An `unrefined` roadmap item is not a node and is outside the PR-size check until split.
+
 ## Dependency graph
 
 Derived from the node table. Ready set and critical path are a non-authoritative snapshot; recompute from the table at pickup.

@@ -612,7 +612,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Root integrates the streams that will be validated together (at a join node, or at plan completion if none) first, then pushes the integrated revision once under publication authority, so one run covers the combination that must be validated anyway."
+      "text": "Root integrates the streams that will be validated together (at an integration PR node or gate, or at plan completion if none) first, then pushes the integrated revision once under publication authority, so one run covers the combination that must be validated anyway."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
