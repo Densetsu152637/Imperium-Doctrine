@@ -123,11 +123,15 @@ test('the docs-checker rule reports a missing skill and a broken lexicon, and pa
   const broken = repo({ 'orchestrations/triggers.json': '{', [SWARM_SKILL]: skillText });
   checkSwarmLexicon(broken);
   assert.match(broken.findings[0][2], /not valid JSON/);
-  const absent = repo({ [SWARM_SKILL]: skillText });
-  checkSwarmLexicon(absent);
-  assert.equal(absent.findings.length, 1, 'a missing lexicon is an error, never a silent pass');
-  assert.equal(absent.findings[0][0], 'error');
-  assert.match(absent.findings[0][2], /orchestrations\/triggers.json is missing/);
+  const neither = repo({});
+  checkSwarmLexicon(neither);
+  assert.deepEqual(neither.findings, [], 'a tree with neither file has no swarm to check');
+  // Deleting only the lexicon must fail: the swarm skill still ships, and the rule may not turn off silently.
+  const lexiconGone = repo({ [SWARM_SKILL]: skillText });
+  checkSwarmLexicon(lexiconGone);
+  assert.equal(lexiconGone.findings.length, 1);
+  assert.equal(lexiconGone.findings[0][0], 'error');
+  assert.match(lexiconGone.findings[0][2], /orchestrations\/triggers\.json is missing/);
 });
 
 test('swarm eval graders: every regex pattern is one single-line quoted pattern that compiles', () => {

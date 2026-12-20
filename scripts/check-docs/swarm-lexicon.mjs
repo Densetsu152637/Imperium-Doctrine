@@ -6,10 +6,16 @@ import { lexiconFindings, parseLexicon } from '../swarm-lexicon.mjs';
 
 export const SWARM_SKILL = 'skills/swarm/SKILL.md';
 
-/** Repository rule: a checkout that carries the lexicon must keep it in step with the swarm skill. */
+/**
+ * Repository rule: the lexicon must exist wherever the swarm skill ships, and must agree with it. A tree with neither
+ * file has no swarm to check, so it passes; deleting only the lexicon fails here rather than turning the rule off.
+ */
 export function checkSwarmLexicon(repo) {
   const file = CONFIG.swarmLexicon;
-  if (!repo.has(file)) { repo.add('error', file, 1, `${file} is missing: the swarm trigger lexicon has nothing to check`); return; }
+  if (!repo.has(file)) {
+    if (repo.has(SWARM_SKILL)) repo.add('error', file, 1, `${file} is missing: ${SWARM_SKILL} needs its trigger lexicon`);
+    return;
+  }
   const { lexicon, error } = parseLexicon(repo.read(file));
   if (error) { repo.add('error', file, 1, error); return; }
   if (!repo.has(SWARM_SKILL)) { repo.add('error', file, 1, `${SWARM_SKILL} is missing: the lexicon has nothing to agree with`); return; }
