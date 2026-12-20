@@ -480,7 +480,7 @@
     },
     {
       "file": "hooks/git-guard-limits.md",
-      "text": "A subagent's git remote may only list or read, and neither git config nor git -c / --config-env may set remote.*, url.*, alias.*, include.*, includeIf.*, credential.*, protocol.*, ssh.*, http.*proxy, pager.*, gpg.*, filter.*, uploadpack.*, the command keys core.sshCommand, core.hooksPath, core.fsmonitor, core.gitProxy, core.askPass, core.editor, core.pager, sequence.editor, diff.external, diff.<driver>.command|textconv or merge.<driver>.driver."
+      "text": "A subagent's git remote may only list or read, and neither git config nor git -c / --config-env may set remote.*, url.*, alias.*, include.*, includeIf.*, credential.*, protocol.*, ssh.*, http.*proxy, mergetool.*, difftool.*, hook.*, maintenance.*, init.*, submodule.<name>.update, interactive.diffFilter, core.alternateRefsCommand, pager.*, gpg.*, filter.*, uploadpack.*, the command keys core.sshCommand, core.hooksPath, core.fsmonitor, core.gitProxy, core.askPass, core.editor, core.pager, sequence.editor, diff.external, diff.<driver>.command|textconv or merge.<driver>.driver."
     },
     {
       "file": "hooks/intake-gate.md",

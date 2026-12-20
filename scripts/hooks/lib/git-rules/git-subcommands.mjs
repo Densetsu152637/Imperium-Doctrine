@@ -115,29 +115,69 @@ function remote({ rest, ctx }) {
 /**
  * Config keys a subagent may not set, with git config or with git -c / --config-env: they retarget a push (remote.*,
  * url.*), define a command (alias.*), pull in other config (include.*, includeIf.*), or name a program git runs
- * (credential helpers, core.sshCommand and the other command keys), or reroute the connection (http proxies, ssh.variant).
+ * (credential helpers, core.sshCommand and the other command keys, tool commands, hooks, submodule `!cmd` updates,
+ * maintenance repositories, template directories), or reroute the connection (http proxies, ssh.variant).
  */
-const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|ssh\.|http\..*proxy|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager)|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$)/i;
+const LEAF_CONFIG_DENY = /^(remote|url|alias|include|credential|protocol|pager\.|gpg\.|filter\.|uploadpack\.|ssh\.|http\..*proxy|mergetool\.|difftool\.|hook\.|maintenance\.|init\.|core\.(sshcommand|hookspath|fsmonitor|gitproxy|askpass|editor|pager|alternaterefscommand)|interactive\.difffilter|sequence\.editor|diff\.external|diff\..+\.(command|textconv)$|merge\..+\.driver$|submodule\..+\.update$)/i;
+
+/** Long option `key` (as typed, before `=`) is `full` or a prefix of it at least `min` characters long (git abbreviations). */
+const longIs = (key, full, min = 3) => key === full || (key.length >= min && full.startsWith(key));
+/** The long option names (before `=`) among `rest`. */
+const longKeys = (rest) => rest.filter((a) => a.startsWith('--') && a.length > 2).map((a) => a.slice(2).split('=')[0]);
+/** Whether a short-option word (`-x`, `-ix`) holds `ch` (a stuck value may hold it too; that over-denies, never under). */
+const shortHas = (rest, ch) => rest.some((a) => /^-[^-]/.test(a) && a.includes(ch));
+
+/**
+ * Subagent findings for allowlisted subcommands whose options or verbs run a command string or name a program:
+ * rebase --exec / -x, submodule foreach, bisect run, grep -O / --open-files-in-pager, --upload-pack / --receive-pack /
+ * --exec on fetch-like commands, and clone or init options that pick hooks or config (--template, clone -c / -u).
+ * They are denied rather than parsed: the guard does not analyse the strings they carry.
+ */
+function leafExecFindings(sub, rest) {
+  const keys = longKeys(rest);
+  const deny = (what) => [leafPushDeny(`${what} runs a command the guard does not analyse and is not allowed for a subagent.`)];
+  if (sub === 'rebase' && (keys.some((k) => longIs(k, 'exec')) || shortHas(rest, 'x'))) return deny('git rebase --exec / -x');
+  if (sub === 'submodule' && rest.includes('foreach')) return deny('git submodule foreach');
+  if (sub === 'bisect' && rest.includes('run')) return deny('git bisect run');
+  if (sub === 'grep' && (keys.some((k) => longIs(k, 'open-files-in-pager')) || shortHas(rest, 'O'))) return deny('git grep -O / --open-files-in-pager');
+  if (['fetch', 'pull', 'clone', 'ls-remote', 'archive', 'fetch-pack', 'submodule'].includes(sub)
+    && keys.some((k) => ['upload-pack', 'receive-pack', 'exec'].some((f) => longIs(k, f)))) return deny(`git ${sub} --upload-pack / --receive-pack / --exec`);
+  if ((sub === 'clone' || sub === 'init' || sub === 'init-db') && keys.some((k) => longIs(k, 'template'))) return deny(`git ${sub} --template (hooks from a template directory)`);
+  if (sub === 'clone' && (keys.some((k) => longIs(k, 'config')) || shortHas(rest, 'c') || shortHas(rest, 'u'))) return deny('git clone -c / --config / -u');
+  return [];
+}
+
+/** The git arguments `git for-each-repo` runs in each repository: the words after its own options (--config, --keep-going, --). */
+function forEachRepoArgs(rest) {
+  let k = 0;
+  while (k < rest.length && rest[k].startsWith('-')) {
+    if (rest[k] === '--') { k++; break; }
+    k += rest[k] === '--config' ? 2 : 1;
+  }
+  return rest.slice(k);
+}
 
 /**
  * The subcommands a subagent may run: git's builtin commands (as of git 2.39, without the internal `--` helpers) and
- * the core scripts every git ships (bisect, submodule, filter-branch, mergetool, request-pull). git never lets an alias
- * shadow one of these, so an alias from -c, the environment or a config file the subagent wrote cannot run under a name
- * on this list. Names newer gits added are left out (on an older git they could be aliases), and so are add-ons that
- * may be missing (subtree, lfs). Matched exactly: git's command lookup is case-sensitive, alias lookup is not.
+ * the core scripts every git ships (bisect, submodule, request-pull). Left out as well: builtins that run commands or
+ * git itself from their arguments or config, or read credentials (for-each-repo, filter-branch, difftool, mergetool,
+ * maintenance, hook, remote-ext, remote-fd, credential*, and the server sides receive-pack, upload-pack,
+ * upload-archive). git never lets an alias shadow one of these, so an alias from -c, the environment or a config file
+ * the subagent wrote cannot run under a name on this list. Names newer gits added are left out (on an older git they
+ * could be aliases), and so are add-ons that may be missing (subtree, lfs). Matched exactly: git's command lookup is
+ * case-sensitive, alias lookup is not.
  */
 const LEAF_SUBCOMMANDS = new Set(`add am annotate apply archive bisect blame branch bugreport bundle cat-file check-attr
-  check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit
-  commit-graph commit-tree config count-objects credential credential-cache credential-store describe diagnose diff
-  diff-files diff-index diff-tree difftool fast-export fast-import fetch fetch-pack filter-branch fmt-merge-msg
-  for-each-ref for-each-repo format-patch fsck fsck-objects gc get-tar-commit-id grep hash-object help hook index-pack
-  init init-db interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
-  merge-file merge-index merge-ours merge-recursive merge-recursive-ours merge-recursive-theirs merge-subtree merge-tree
-  mergetool mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs patch-id pickaxe prune
-  prune-packed pull push range-diff read-tree rebase receive-pack reflog remote remote-ext remote-fd repack replace
-  request-pull rerere reset restore rev-list rev-parse revert rm send-pack shortlog show show-branch show-index show-ref
-  sparse-checkout stage stash status stripspace submodule switch symbolic-ref tag unpack-file unpack-objects
-  update-index update-ref update-server-info upload-archive upload-pack var verify-commit verify-pack verify-tag version
+  check-ignore check-mailmap check-ref-format checkout checkout-index cherry cherry-pick clean clone column commit commit-graph
+  commit-tree config count-objects describe diagnose diff diff-files diff-index diff-tree fast-export fast-import
+  fetch fetch-pack fmt-merge-msg for-each-ref format-patch fsck fsck-objects gc get-tar-commit-id grep hash-object
+  help index-pack init init-db interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit merge
+  merge-base merge-file merge-index merge-ours merge-recursive merge-recursive-ours merge-recursive-theirs
+  merge-subtree merge-tree mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs
+  patch-id pickaxe prune prune-packed pull push range-diff read-tree rebase reflog remote repack replace
+  request-pull rerere reset restore rev-list rev-parse revert rm send-pack shortlog show show-branch show-index
+  show-ref sparse-checkout stage stash status stripspace submodule switch symbolic-ref tag unpack-file
+  unpack-objects update-index update-ref update-server-info var verify-commit verify-pack verify-tag version
   whatchanged worktree write-tree`.split(/\s+/));
 
 /** git config for a subagent: reads pass; a write of a denied key, or with a word the guard cannot read, is denied. */
@@ -282,6 +322,9 @@ export function analyzeGit(args, ctx) {
     isTag: (name) => (ctx.refIsTag ?? refIsTag)(globals, ctx.cwd, name),
   };
   out.push(...(SUBCOMMANDS.get(sub)?.(call) ?? []));
+  if (ctx.isLeaf && !ctx.probe) out.push(...leafExecFindings(sub, rest));
+  // git for-each-repo runs `git -C <repo> <args>` for each configured repository: its args are a git command too.
+  if (sub === 'for-each-repo') out.push(...analyzeGit(forEachRepoArgs(rest), ctx));
   // Root intake gate: ctx.intakeMessage is set only for root without the intake marker.
   if (ctx.intakeMessage && (sub === 'commit' || sub === 'push')) out.push(D('intake', ctx.intakeMessage));
   return out;

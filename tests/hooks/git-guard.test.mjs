@@ -809,6 +809,63 @@ describe('git-guard suite', () => {
     }
   });
 
+  // Round 3 (R3-1, R3-2): allowlisted builtins that forward arguments to git or run a command string, and config keys
+  // that name a command, are denied for a subagent; root's force rule sees through for-each-repo.
+  describe('git guard: builtins and keys that run commands (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    for (const c of [
+      'git -c maintenance.repo=. for-each-repo --config=maintenance.repo push origin HEAD:main',
+      'git for-each-repo --config=maintenance.repo status',
+      'git config maintenance.repo .',
+      'git rebase -x "git push origin HEAD:main" HEAD~1',
+      'git rebase --exec="git push origin HEAD:main" HEAD~1',
+      'git rebase --exe x HEAD~1',
+      'git rebase -ix x HEAD~1',
+      'git submodule foreach "git push origin HEAD:main"',
+      'git submodule foreach --recursive x',
+      'git bisect run git push origin HEAD:main',
+      'git filter-branch --tree-filter x HEAD',
+      'git difftool -x x',
+      'git mergetool',
+      'git maintenance start',
+      'git hook run pre-commit',
+      'git credential fill',
+      'git remote-ext origin x',
+      'git fetch --upload-pack=x ../r',
+      'git pull --upload-pack x ../r main',
+      'git ls-remote --upload-p x ../r',
+      'git clone -u x ../r d',
+      'git clone --upload-pack=x ../r d',
+      'git archive --remote=../r --exec=x HEAD',
+      'git clone --template=t ../r d',
+      'git init --template=t d',
+      'git clone -c core.hooksPath=h ../r d',
+      'git clone --config=alias.p=push ../r d',
+      'git grep -O x pat',
+      'git grep --open-files-in-pager=x pat',
+      'git -c mergetool.x.cmd=y -c merge.tool=x mergetool',
+      'git -c difftool.x.cmd=y diff',
+      'git -c core.alternateRefsCommand=x fetch',
+      'git -c interactive.diffFilter=x add -p',
+      'git -c submodule.a.update=!x submodule update',
+      'git -c hook.pre-commit.command=x commit -m m',
+      'git -c init.templateDir=t clone ../r d',
+      'git config mergetool.x.cmd y',
+      'git config submodule.a.update !x',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      'git rebase -i HEAD~2', 'git rebase --continue', 'git rebase origin/main', 'git submodule update --init --recursive',
+      'git bisect start', 'git bisect good', 'git grep -n pat', 'git clone ../r d', 'git clone --depth 1 ../r d', 'git fetch origin',
+      'git pull origin main', 'git init', 'git archive HEAD -o x.zip', 'git ls-remote origin',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    for (const c of ['git for-each-repo --config=maintenance.repo push --force origin main', 'git for-each-repo --config maintenance.repo -- push -f origin main']) {
+      test(`root denied: ${c}`, () => expectDeny(c, 'force-push'));
+    }
+    for (const c of ['git rebase -x "make test" HEAD~1', 'git submodule foreach git status', 'git mergetool', 'git clone --template=t ../r d']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
+  });
+
   describe('git guard: escaped, expanded and aliased words (root)', () => {
     // Root's force and hook rules read escapes the way bash does.
     for (const [c, rule] of [
