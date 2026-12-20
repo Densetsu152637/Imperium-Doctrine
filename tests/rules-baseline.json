@@ -3104,7 +3104,7 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "A manual git worktree add bypasses host worktree hooks and settings, so read that file before choosing its path; never place a worktree in the system temporary directory (for example %TEMP% or /tmp), and do not inherit a path from a checkpoint or another session without checking it against that file."
+      "text": "A manual git worktree add bypasses host worktree hooks and settings, so read them before choosing its path; never place a worktree in the system temporary directory (for example %TEMP% or /tmp), and do not inherit a path from a checkpoint or another session without checking it against them."
     },
     {
       "file": "skills/worktrees/SKILL.md",
@@ -3128,7 +3128,7 @@
     },
     {
       "file": "skills/worktrees/SKILL.md",
-      "text": "CLI example, after resolving the actual paths and base commit (replace all placeholders; do not execute them literally):"
+      "text": "CLI example, after resolving the actual paths and base commit (replace all placeholders; do not execute them literally; `<new-worktree-path>` is `<worktree root>/Git-Worktrees/<repository-name>/feat/<task-id>-component`, the branch name as-is):"
     },
     {
       "file": "skills/worktrees/SKILL.md",

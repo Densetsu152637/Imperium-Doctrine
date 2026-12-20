@@ -66,6 +66,10 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
+### 0.13.1 (unreleased)
+
+- DCT-WT-PATHS/1, worktree location. Doctrine prescribes `<worktree root>/Git-Worktrees/<repository-name>/<branch>` (the branch used as-is, slashes included) in the [worktrees skill](skills/worktrees/SKILL.md) and [local paths](local-paths/README.md), the worktree root being the fast-tier storage root; the folder must match the branch, so a branch rename moves the worktree (`git worktree move`). Existing worktrees with other names are left alone until retired, and the stale sweep still finds them through `git worktree list`. No index text changed.
+
 ### 0.13.0 (unreleased)
 
 - DCT-SWARM/1, swarms and built-in workflows. New root skill [swarm](skills/swarm/SKILL.md): the owner's words (swarm, cook, ultracode, go wide, fan out, close slang) opt into a workflow swarm; an intensity ladder (cook = tier 1, swarm or mega cook = tier 2, mega swarm or ultracode = tier 3) caps a size computed from the task's shape (ready plan nodes, a fixed lens panel, partitions by reading budget, file sets), stated in one line before launch. Seven workflow scripts ship in `workflows/` and `plugin.json`: `swarm-review`, `review-changes`, `implement-node`, `swarm-roadmap`, `research`, `innovate`, `triage-ci`; none pushes or merges. Docs checker rule 16 parses each script's `meta` as a pure literal and checks phases, agent types and the manifest list. Trigger words are in the skills index and root owner index; eight descriptions are shorter, so root startup text does not grow (24,009 to 24,002).
