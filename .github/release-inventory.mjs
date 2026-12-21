@@ -30,11 +30,12 @@ const PURSUE_P5_PATHS = [
   'skills/pursue/pool-keeper.md',
 ];
 const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS];
+const CLAUDE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger-seed.mjs'];
 // The Claude baseline already ships the ledger. The portable collector now needs it on every host.
 const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
 const REVIEWED_PATH_CHANGES = {
   antigravity: { add: PORTABLE_PURSUE_PATHS },
-  'claude-code': { add: PURSUE_PATHS },
+  'claude-code': { add: CLAUDE_PURSUE_PATHS },
   codex: { add: PORTABLE_PURSUE_PATHS },
   generic: { add: PORTABLE_PURSUE_PATHS },
 };
