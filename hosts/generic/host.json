@@ -27,11 +27,11 @@
     "status": "offline only"
   },
   "guards": {
-    "git-guard": "text",
+    "git-guard": "command",
     "leaf-guard": "text",
-    "result-gate": "text",
-    "intake-gate": "text",
-    "skill-guard": "text",
+    "result-gate": "command",
+    "intake-gate": "command",
+    "skill-guard": "command",
     "output-trim": "text",
     "prompt-reminder": "text",
     "lesson-capture": "text"
@@ -40,7 +40,9 @@
     "manifest": "",
     "include": [
       "scripts/hooks/doctrine-check.mjs",
-      "scripts/hooks/lib"
+      "scripts/hooks/lib",
+      "scripts/hooks/skill-guard.mjs",
+      "templates/subagent-result.schema.json"
     ],
     "exclude": [
       "scripts/hooks/answer-guard.mjs",

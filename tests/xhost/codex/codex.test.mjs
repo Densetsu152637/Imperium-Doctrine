@@ -113,13 +113,14 @@ test('the package has the manifest, skill stubs, its adapter doc and no other ho
   assert.ok(existsSync(join(dir, 'hosts/codex.md')));
   assert.equal(existsSync(join(dir, 'hosts/claude-code.md')), false);
   assert.equal(existsSync(join(dir, 'hosts/antigravity.md')), false);
-  assert.equal(existsSync(join(dir, 'hooks')), false);
-  assert.equal(existsSync(join(dir, 'scripts/hooks')), false);
+  assert.equal(existsSync(join(dir, 'hooks/hooks.json')), true);
+  assert.equal(existsSync(join(dir, 'scripts/hooks/git-guard.mjs')), true);
 });
 
-test('registry: Codex declares text guards and inherited tiers, with no hook claim', () => {
-  assert.equal(codex.hooks.mode, 'none');
-  assert.ok(Object.values(codex.guards).every((g) => g === 'text'));
+test('registry: Codex declares the opt-in shell guard and inherited tiers', () => {
+  assert.equal(codex.hooks.mode, 'native');
+  assert.equal(codex.guards['git-guard'], 'hook');
+  assert.equal(codex.guards['skill-guard'], 'command');
   assert.equal(codex.tiers.mode, 'inherit');
   assert.equal(codex.persona.optIn, true);
   assert.equal(codex.status, 'unverified');

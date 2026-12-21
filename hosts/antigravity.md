@@ -30,14 +30,14 @@ Tiers are `economy`, `specialist` and `frontier`. A tier absent from the file st
 
 ## Guards
 
-Documented, unverified: Antigravity has hook events (before and after a tool call, and on stop), a hook denies by printing JSON and exiting 0, and a hook that errors fails open. This adapter ships no hooks yet: the hook seam is follow-up work, so each guard is a written rule that the agent follows and a reviewer checks. The registry marks every guard `text` for this host. A fail-open host is one more reason not to rely on a guard that is only a hook.
+The pack ships an opt-in [Antigravity hook](https://antigravity.google/docs/hooks.md) template. To enable it, replace `<absolute-pack-path>` in `hooks.example.json` with the trusted absolute install path using forward slashes, then merge the named entry into the workspace `.agents/hooks.json`. The shell guard denies with JSON and exit zero. A host launch failure can still allow a command.
 
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch.
 - Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.
 
-A command-line `doctrine-check` that tests these rules after the fact is planned; until it exists, a reviewer reads the diff.
+From the pack root run `node scripts/hooks/doctrine-check.mjs` with `git "git status"`, `result <report-file>`, `skill-role <name> <role>` or `intake status`. Exit 2 gives a denial on stderr. Set `DOCTRINE_ROLE=leaf` for leaf commands. Intake reads an existing marker for `DOCTRINE_SESSION_ID`. If the host has no marker writer, verify intake manually. Set `DOCTRINE_HOST=antigravity` to use `~/.doctrine`. Explicit `DOCTRINE_DATA_DIR` then `CLAUDE_PLUGIN_DATA` take priority. Shell checks are best effort and leave the host sandbox in control.
 
 ## Worktrees
 

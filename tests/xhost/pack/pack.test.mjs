@@ -86,6 +86,11 @@ test('non-Claude packages hold the core and no Claude-lane file', () => {
       assert.ok(files.includes(must), `${id} has ${must}`);
     }
     for (const bad of ['CLAUDE.md', 'hosts/claude-code.md', '.claude-plugin/plugin.json', 'hooks/hooks.json', 'scripts/hooks/answer-guard.mjs', 'scripts/hooks/hosts/claude.mjs']) {
+      if (id === 'codex' && bad === 'hooks/hooks.json') {
+        assert.ok(built[id].lock.generated.includes(bad));
+        assert.doesNotMatch(readFileSync(join(built[id].dir, bad), 'utf8'), /CLAUDE_PLUGIN_ROOT/);
+        continue;
+      }
       assert.ok(!files.includes(bad), `${id} must not hold ${bad}`);
     }
     assert.ok(!files.some((f) => f.startsWith('tests/') || f.startsWith('evals/')), `${id} holds no tests or evals`);
