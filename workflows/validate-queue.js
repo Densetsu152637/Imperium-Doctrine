@@ -29,11 +29,11 @@ export const meta = {
  *
  * returns {
  *   results: [{ label, commands: [{ cmd, exit, pass }], status: 'pass' | 'fail' | 'unverified', holder?, skipped?, digest? }],
- *   relyOnCi,        true when any result is unverified: CI is then the check of record for those branches
- *   worktreesLeft,   [path | '<unknown:label>'] worktrees the run created and did not remove, or a branch whose worktree and lease state the holder never reported (empty on success)
+ *   relyOnCi: boolean (true when any result is unverified or cleanup is unknown),
+ *   worktreesLeft: [path | '<unknown:label>'] (worktrees left behind or branches whose state was never reported),
  *   lease: { cpu, ram, resources, waitMin },
- *   verified,        false when tier 1 left branches out or any result is unverified
- *   remaining,       [label] branches not run
+ *   verified: boolean (false when tier 1 left branches out or any result is unverified),
+ *   remaining: [label] (branches not run),
  *   pushed: false,
  * }
  */

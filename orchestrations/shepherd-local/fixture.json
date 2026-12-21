@@ -1,0 +1,48 @@
+{
+  "args": { "session": "local-1", "worktree": "/app" },
+  "agents": {
+    "setup": { "session": "local-1", "envCheck": { "ok": true, "folders": ["/app"] }, "leased": true },
+    "drive": {
+      "outcome": "permission_required",
+      "requests": [{ "request_id": 7, "tool": "write", "summary": "Update notes", "user_only": true }],
+      "calls": [],
+      "turns": 2
+    },
+    "turn:1": { "outcome": "timeout", "requests": [], "calls": [], "cursor": 1 },
+    "turn:2": {
+      "outcome": "permission_required",
+      "requests": [{ "request_id": 7, "tool": "write", "summary": "Update notes", "user_only": true }],
+      "calls": []
+    },
+    "close": { "released": true, "dirty": false, "head": "abc1234" },
+    "loops": { "loop": false }
+  },
+  "workflows": {},
+  "failures": {
+    "setup-failed": {
+      "tier": 2,
+      "agents": { "setup": null },
+      "expect": {
+        "labels": ["setup", "close"],
+        "return": { "outcome": "refused", "answered": [], "metrics": { "turns": 0, "requests": 0, "leaseReleased": true } }
+      }
+    },
+    "escalate-only": {
+      "tier": 1,
+      "agents": {},
+      "expect": {
+        "labels": ["setup", "drive", "close"],
+        "return": {
+          "outcome": "needs-root",
+          "answered": [],
+          "escalated": [
+            {
+              "request": { "request_id": 7, "tool": "write", "summary": "Update notes", "user_only": true },
+              "reason": "user-only"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -21,17 +21,17 @@ export const meta = {
  * The only own agent is an Economy explorer, spawned when `reportPaths` is given without `findings`.
  *
  * args (object):
- *   findings       [{ id, repo, location, title, severity?, evidence?, impact?, fix? }]   verified findings (the
+ *   findings       [{ id, repo, location, title, severity?, evidence?, impact?, fix? }]   optional verified findings (the
  *                  swarm-review shape; location is "path:line" relative to the repo)
  *   reportPaths    [string]   optional absolute paths of review reports to read when no `findings` are given
  *   repos          { name: absolute checkout path }   the repos to touch; a finding for any other repo is skipped
  *   writers        { name: n, default: n }   optional writers per repo (Doctrine default 1 each; the owner may set more)
  *   maxWriters     number     optional writers at once across repos (default 4)
- *   ownedElsewhere [string | { path, owner }]   path prefixes (repo-relative or absolute) another change owns; findings
+ *   ownedElsewhere [string | { path, owner }]   optional path prefixes (repo-relative or absolute) another change owns; findings
  *                  on them are skipped with a reason
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
  *   noBuilds       boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
- *   ceiling        'economy' | 'specialist' | 'frontier'   optional model ceiling (default 'specialist')
+ *   ceiling        string     optional model ceiling (economy, specialist or frontier, default specialist)
  *   branchPrefix   string     optional branch prefix (default 'fix/review'); each group's branch is <prefix>-<groupId>, so give
  *                  a new prefix on a second run for the same repo to avoid a branch and worktree collision
  *   tier           number     optional intensity 1-3 (default 2): tier 1 runs one group in at most 3 agents and lists the
@@ -39,6 +39,7 @@ export const meta = {
  *
  * returns {
  *   nodes: [{ id, repo, findings: [findingId], commit, status, branch, worktree }],
+ *   error: string (only if reading the reports failed),
  *   skipped: [{ id (a finding id), reason }],
  *   handedToRoot: [{ id (a finding id), reason }],
  *   remaining: [groupId], verified: boolean (false at tier 1, or when any group did not run or did not converge), pushed: false,
