@@ -218,6 +218,10 @@ const CASES = {
   // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
   'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
   'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
+  'inspect-media': [
+    { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'shots/b.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'the dialog is readable', capabilities: { vision: true, audio: true }, revision: 'r1' },
+    { artifacts: [{ path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: true } },
+  ],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -1303,4 +1307,84 @@ test('release-gates: the ceiling clamps every stage; the release skill keeps gat
   const release = readFileSync(join(root, 'skills', 'operations', 'release.md'), 'utf8');
   assert.match(release, /run `workflow release-gates`/);
   assert.match(release, /Gate 5[^.]*and the tag push stay with root/);
+});
+
+// --- inspect-media
+const IM_UNITS = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }, { path: 'talk.wav', kind: 'audio', range: '0-300' }];
+const imReply = ({ select = { revision: 'r1', units: IM_UNITS, notes: [] }, items = [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }], verdicts = [], notInspected = [] } = {}) => (prompt, opts) => {
+  if (opts.label === 'select') return select;
+  if (opts.label.startsWith('inspect:')) return { items, inspected: ['page 1'], notInspected };
+  if (opts.label.startsWith('verify:')) return { verdicts };
+  return null;
+};
+
+test('inspect-media: tier 1 is one inspector on one unit, unverified, and never reports complete coverage (B0)', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'ok', capabilities: { vision: true, audio: true }, revision: 'r1', tier: 1 };
+  const { agents, result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply() });
+  assert.equal(agents, 1);
+  assert.equal(result.verified, false);
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(result.coverage.notInspected, ['u2']);
+  assert.equal(result.pushed, false);
+});
+
+test('inspect-media: a text-only environment never sends an audio unit to an inspector, returns unable and sets transcriptOnly (B2)', async () => {
+  const calls = [];
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: false } };
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply() }, { calls });
+  assert.ok(!calls.some((c) => c.opts.label.startsWith('inspect') && c.prompt.includes('talk.wav 0-300 (audio)')), 'the audio unit reached an inspector');
+  const audio = result.items.find((it) => it.locator === 'talk.wav 0-300');
+  assert.equal(audio.verdict, 'unable');
+  assert.equal(result.transcriptOnly, true);
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: a sampled range is never complete coverage (B1)', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image', ranges: [{ start: 1, end: 1 }] }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1' };
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: [{ path: 'shots/a.png', kind: 'image', range: '1-1' }], notes: [] }, items: [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }] }) });
+  assert.equal(result.coverage.complete, false);
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: a batch whose inspector lists ranges it did not reach is not complete coverage, even with a verdict', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', tier: 1 };
+  const one = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }];
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, notInspected: ['pages 2 to 9'] }) });
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(result.coverage.inspected, []);
+  assert.deepEqual(result.coverage.notInspected, ['u1']);
+  assert.equal(result.verified, false);
+  assert.ok(result.unverified.some((u) => u.includes('not reached: pages 2 to 9')), JSON.stringify(result.unverified));
+});
+
+test('inspect-media: a pass is bound to one revision, and without a revision it is unable (B3)', async () => {
+  const { result } = await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, tier: 2 }, { agents: 0, agent: imReply({ select: { revision: null, units: [{ path: 'shots/a.png', kind: 'image', range: 'whole' }], notes: [] } }) });
+  assert.equal(result.revision, null);
+  assert.ok(result.items.every((it) => it.verdict !== 'pass'), JSON.stringify(result.items));
+  assert.equal(result.verified, false);
+  const bound = await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r9', tier: 2 }, { agents: 0, agent: imReply({ select: { revision: null, units: [{ path: 'shots/a.png', kind: 'image', range: 'whole' }], notes: [] } }) });
+  assert.equal(bound.result.revision, 'r9');
+  assert.equal(bound.result.items[0].verdict, 'pass');
+});
+
+test('inspect-media: a second inspector that disagrees makes a fail unable; agreement keeps it a fail (tier 2)', async () => {
+  const one = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }];
+  const fail = [{ verdict: 'fail', locator: 'shots/a.png page 1', severity: 'high', evidence: 'text is clipped', correction: 'widen the box' }];
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'the dialog is readable', capabilities: { vision: true }, revision: 'r1', tier: 2 };
+  const disagree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'pass', evidence: 'fine' }] }) });
+  assert.equal(disagree.result.items[0].verdict, 'unable');
+  assert.match(disagree.result.items[0].correction, /disagree: first fail, second pass/);
+  const agree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'fail', evidence: 'clipped' }] }) });
+  assert.equal(agree.result.items[0].verdict, 'fail');
+  assert.equal(agree.result.verified, true);
+});
+
+test('inspect-media: every agent sets model and effort, and a light ceiling clamps the inspector to Economy', async () => {
+  const seen = [];
+  const agent = (prompt, opts) => { seen.push(opts); return imReply()(prompt, opts); };
+  await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', tier: 3 }, { agents: 0, agent });
+  assert.ok(seen.length >= 2 && seen.every((o) => o.model && o.effort), JSON.stringify(seen));
+  const light = [];
+  await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', ceiling: 'light' }, { agents: 0, agent: (p, o) => { light.push(o); return imReply()(p, o); } });
+  assert.ok(light.filter((o) => o.label.startsWith('inspect')).every((o) => o.model === 'haiku'));
 });

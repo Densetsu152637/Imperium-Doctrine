@@ -46,6 +46,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `plan-check`: tier 1 checks no in-progress row and runs no refuting pass; tier 2 checks the first 8 in-progress rows and adds the refuting pass; tier 3 checks every row.
   - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
   - `walk-journeys`: tier 1 runs one navigator for every journey and no verifier (at most 2 agents); tier 3 adds a refuting critic per flagged journey.
+  - `inspect-media`: tier 1 is one inspector on one unit, unverified; tier 2 adds the Select explorer and a second inspector on fail and unable items; tier 3 verifies every item.
 
 ## Swarm sizing
 
@@ -111,6 +112,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 | [release-gates](../../workflows/release-gates.js) | per package | Release gates 1 to 4 before and 6 and 7 after a release, one evidence row per gate and package decided in code; a critic reads only unverified rows; never publishes or tags |
+| [inspect-media](../../workflows/inspect-media.js) | per media batch | Select the units (pages, screens, time segments), inspect the actual media with verified capability, verify fail and unable items with a second inspector; verdicts bound to one revision, edits nothing |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
 | [digest-links](../../workflows/digest-links.js) | per shared link | Fetch each link's transcript, fit it against the roadmap and prior decisions, and run research for a real technique that fits; returns digests and writes nothing |
 | [memory-prune](../../workflows/memory-prune.js) | per memory batch of ten | Check each memory's dated claims against current state, one disposition per entry; returns dispositions and writes nothing, root applies every change |
