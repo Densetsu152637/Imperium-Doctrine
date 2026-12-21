@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: inspect-media. class: procedure. nesting: none (no child workflows). It inspects
  * the actual media and returns verdicts. It never edits, converts or commits media, never pushes, merges, tags or
@@ -76,7 +80,7 @@ const unverified = []
 const stage = (name, want, effort) => {
   const r = Math.min(LEVEL[want], CEIL)
   if (r < LEVEL[want]) log(`ceiling ${a.ceiling}: ${name} runs at economy instead of ${want}`)
-  return { model: ['haiku', 'sonnet'][r], effort }
+  return { model: [TIERS.economy, TIERS.specialist][r], effort }
 }
 
 const STR = { type: 'string' }

@@ -11,6 +11,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: swarm-review (the REVIEW-2 pattern). Read-only; never edits, pushes or merges.
  * Class: feature swarm (a whole-repo audit, opt-in). Nesting: none (no child workflows).
@@ -40,9 +44,9 @@ export const meta = {
 // Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
 // sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
 // auditor on a boundary.
-const ECON = { model: 'haiku', effort: 'low' }
-const SPEC = { model: 'sonnet', effort: 'medium' }
-const FRONT = { model: 'opus', effort: 'high' }
+const ECON = { model: TIERS.economy, effort: 'low' }
+const SPEC = { model: TIERS.specialist, effort: 'medium' }
+const FRONT = { model: TIERS.frontier, effort: 'high' }
 
 const input = typeof args === 'string' ? { repos: [args] } : Array.isArray(args) ? { repos: args } : (args || {})
 const repos = (input.repos || []).map((r, i) => (typeof r === 'string' ? { name: r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || `repo-${i + 1}`, root: r } : r))

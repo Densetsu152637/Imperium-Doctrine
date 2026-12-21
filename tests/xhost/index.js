@@ -6,6 +6,8 @@ import('./pack/pack.test.mjs');
 import('./install/install.test.mjs');
 import('./codex/codex.test.mjs');
 import('./antigravity/antigravity.test.mjs');
+import('./workflows/index.js');
+import('./workflow-tiers/index.js');
 import('./hooks/index.js');
 import('./codex/validator.test.mjs');
 import('./codex/marketplace.test.mjs');

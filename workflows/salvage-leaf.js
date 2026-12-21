@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: salvage-leaf. nesting: 0 (no child workflows). class: procedure. It preserves,
  * classifies and drafts; it never stops a writer, transfers ownership, dispatches a replacement, commits, pushes,
@@ -33,7 +37,7 @@ export const meta = {
  *   leafStopped  boolean    optional, default false: root attests the stalled leaf's writer has ended; the script
  *                           cannot see processes, so this is root's statement, checked only against expectedHead
  *   ceiling      string     optional light | balanced | heavy (default heavy): clamps each stage's model
- *   models       object     optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
+ *   models       { economy, specialist, frontier }  optional host model names (defaults to the host models for those tiers)
  *   tier         number     optional intensity 1-3 (default 2); tier 1 skips the debugger
  *
  * returns {
@@ -52,7 +56,7 @@ export const meta = {
 const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {}
 const TIER = a.tier || 2
 const CAUSES = ['missing-inputs', 'limit', 'repeated-failure', 'unknown']
-const MODELS = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus', ...(a.models || {}) }
+const MODELS = { economy: TIERS.economy, specialist: TIERS.specialist, frontier: TIERS.frontier, ...(a.models || {}) }
 const NAMES = ['economy', 'specialist', 'frontier']
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
 const CEIL = { light: 0, balanced: 1, heavy: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2

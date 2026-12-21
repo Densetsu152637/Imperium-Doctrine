@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: pr-backlog-sweep. Read-only: it never reruns jobs, updates branches, closes,
  * pushes or merges; root acts on the returned actions. Class: procedure. Nesting: composite with one child type
@@ -17,7 +21,7 @@ export const meta = {
  * (tier 3 adds a refuting critic on each close or merge verdict). Tier 1 is one repository: its explorer, the
  * child at tier 1 (one agent) and no critics; the other repositories and the bumps are listed in `unverified`.
  *
- * Models (the ceiling caps them; Economy haiku, Specialist sonnet, Frontier opus): facts explorer Economy; deps
+ * Models (the ceiling caps them; Economy, Specialist, Frontier): facts explorer Economy; deps
  * critic Economy for a patch bump, Specialist for a minor or major bump; refuting critic Specialist. The child
  * triage-ci sets its own models. Every agent call passes `model` and `effort`.
  *
@@ -58,7 +62,7 @@ const MODE = a.mode === 'deps' ? 'deps' : 'backlog'
 const SEC = (a.securityLabels || []).map((s) => String(s).toLowerCase())
 const MACOS_HOURS = a.macosCancelHours || 6
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
-const MODELS = ['haiku', 'sonnet', 'opus']
+const MODELS = [TIERS.economy, TIERS.specialist, TIERS.frontier]
 const CAP = RANK[a.ceiling] ?? 2
 const modelFor = (want) => MODELS[Math.min(RANK[want] ?? 1, CAP)]
 const allRepos = a.repos || []

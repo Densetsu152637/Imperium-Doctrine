@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: upgrade-deps. Class: procedure. Nesting: composite calling migrate only.
  * Tier 1 uses at most 3 agents including its child. Tier 2 handles every bump. Tier 3 adds a residual search.
@@ -40,7 +44,7 @@ const research = await agent(
   'Cite breaking changes affecting callers and required adaptations. Verify the pre-change suite baseline and record existing failures. ' +
   'Fail if any evidence or version is missing or inconsistent. ' + JSON.stringify(selected),
   { label: 'notes', phase: 'Research', agentType: 'doctrine:researcher', schema,
-    model: ceiling === 'light' ? 'haiku' : 'sonnet', effort: ceiling === 'light' ? 'low' : 'medium' }
+    model: ceiling === 'light' ? TIERS.economy : TIERS.specialist, effort: ceiling === 'light' ? 'low' : 'medium' }
 )
 const notes = text(research?.report) ? research.report : ''
 const blocked = { ...empty, notes, remaining: bumps }
@@ -65,7 +69,7 @@ const check = await agent(
   'Explain all added, changed and removed transitive dependencies in the lockfile. Verify ecosystem audit and licence evidence. ' +
   'Require a green test suite against the baseline. Fail on missing evidence, unrelated edits, unexplained churn, new advisories or incompatible licences. ' +
   JSON.stringify({ selected, notes, reports }),
-  { label: 'lockfile', phase: 'Validate', agentType: 'doctrine:validator', model: 'haiku', effort: 'low', schema }
+  { label: 'lockfile', phase: 'Validate', agentType: 'doctrine:validator', model: TIERS.economy, effort: 'low', schema }
 )
 const validation = text(check?.report) ? check.report : ''
 const passed = check?.passed === true && Boolean(validation)
