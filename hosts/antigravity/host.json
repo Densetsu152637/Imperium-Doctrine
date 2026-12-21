@@ -1,0 +1,61 @@
+{
+  "id": "antigravity",
+  "name": "Google Antigravity",
+  "doc": "hosts/antigravity.md",
+  "lane": "antigravity",
+  "status": "unverified",
+  "entry": {
+    "file": "AGENTS.md",
+    "mode": "rules-file"
+  },
+  "laneLabel": "",
+  "tokens": [],
+  "skills": {
+    "roots": [
+      ".agents/skills"
+    ],
+    "status": "unverified"
+  },
+  "agents": {
+    "format": "markdown-frontmatter",
+    "dir": ".agents/agents",
+    "status": "unverified"
+  },
+  "hooks": {
+    "mode": "none",
+    "status": "offline only"
+  },
+  "guards": {
+    "git-guard": "text",
+    "leaf-guard": "text",
+    "result-gate": "text",
+    "intake-gate": "text",
+    "skill-guard": "text",
+    "output-trim": "text",
+    "prompt-reminder": "text",
+    "lesson-capture": "text"
+  },
+  "package": {
+    "manifest": "antigravity-package.json",
+    "include": [],
+    "exclude": [
+      "scripts/hooks/answer-guard.mjs",
+      "scripts/hooks/hosts/claude.mjs",
+      "scripts/hooks/hosts/codex.mjs",
+      "scripts/hooks/hosts/gemini-cli.mjs",
+      "hosts/claude-code.md",
+      "hosts/codex.md",
+      "hosts/gemini-cli.md"
+    ],
+    "installerPlaced": [
+      "AGENTS.md"
+    ]
+  },
+  "tiers": {
+    "mode": "inherit",
+    "overrideFile": "doctrine-tiers.json"
+  },
+  "persona": {
+    "optIn": true
+  }
+}

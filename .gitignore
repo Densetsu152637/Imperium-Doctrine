@@ -2,3 +2,4 @@
 local-paths/*
 !local-paths/README.md
 evals/results/
+dist/

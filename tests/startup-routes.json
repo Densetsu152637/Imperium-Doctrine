@@ -4,14 +4,14 @@
     "kind": "prose",
     "key": "under claude code, root loads only",
     "routes": [
-      "guides/host-adapters.md#additional-folders",
-      "guides/host-adapters.md#claude-code",
-      "guides/host-adapters.md#dispatch-and-agents",
-      "guides/host-adapters.md#hardware-lock-and-ci",
-      "guides/host-adapters.md#loading",
-      "guides/host-adapters.md#model-and-effort",
-      "guides/host-adapters.md#telemetry-and-usage",
-      "guides/host-adapters.md#worktrees"
+      "hosts/claude-code.md#additional-folders",
+      "hosts/claude-code.md#claude-code",
+      "hosts/claude-code.md#dispatch-and-agents",
+      "hosts/claude-code.md#hardware-lock-and-ci",
+      "hosts/claude-code.md#loading",
+      "hosts/claude-code.md#model-and-effort",
+      "hosts/claude-code.md#telemetry-and-usage",
+      "hosts/claude-code.md#worktrees"
     ]
   },
   {

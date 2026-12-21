@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Keeps the Claude `model:` line of each agents/*.md in step with its canonical `tier:` (the host-neutral default).
-// The Claude tier map is the one in guides/host-adapters.md (Economy `x`, Specialist `y`, Frontier `z`); Claude Code
+// The Claude tier map is the one in hosts/claude-code.md (Economy `x`, Specialist `y`, Frontier `z`); Claude Code
 // reads only `model:`, so it stays in each file. A default tier is economy or specialist, never frontier.
 //   node scripts/agent-models.mjs --check   report drift, missing tier or frontier default; exit 1 on any (default)
 //   node scripts/agent-models.mjs --write   rewrite each `model:` line from its `tier:`; exit 1 only on unfixable problems
@@ -12,11 +12,11 @@ import { fileURLToPath } from 'node:url';
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_TIERS = ['economy', 'specialist'];
 
-/** The Claude tier map from guides/host-adapters.md: { economy, specialist, frontier } to model aliases. */
+/** The Claude tier map from hosts/claude-code.md: { economy, specialist, frontier } to model aliases. */
 export function readTierMap(root) {
-  const text = readFileSync(join(root, 'guides/host-adapters.md'), 'utf8');
+  const text = readFileSync(join(root, 'hosts/claude-code.md'), 'utf8');
   const m = text.match(/Economy `([\w.-]+)`, Specialist `([\w.-]+)`, Frontier `([\w.-]+)`/);
-  if (!m) throw new Error('guides/host-adapters.md has no Claude tier map (Economy `x`, Specialist `y`, Frontier `z`)');
+  if (!m) throw new Error('hosts/claude-code.md has no Claude tier map (Economy `x`, Specialist `y`, Frontier `z`)');
   return { economy: m[1], specialist: m[2], frontier: m[3] };
 }
 

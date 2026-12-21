@@ -1,0 +1,12 @@
+{
+  "description": "Host tokens that remain in core prose after DCT-XHOST/XH3, each with its reason. A hit outside this list, or a listed hit that is gone, fails the test. The plugin-root token is not listed: the pack builder rewrites it.",
+  "tokens": [
+    { "file": "workflows/AGENTS.leaf.md", "token": "hardware_lock", "count": 1, "reason": "startup-injected leaf entrance under a byte budget; Claude agents read it verbatim and the snapshot owns its wording" },
+    { "file": "workflows/AGENTS.leaf.md", "token": "/hwlock", "count": 1, "reason": "same entrance row" },
+    { "file": "workflows/AGENTS.leaf.md", "token": "Skill tool", "count": 1, "reason": "same entrance; the builder rewrites it to the host's skill-load control in non-Claude packages (XH4)" },
+    { "file": "workflows/AGENTS.root.md", "token": "Skill tool", "count": 1, "reason": "injected whole by the SessionStart loader under an 8,800 byte budget; rewritten by the builder (XH4)" }
+  ],
+  "rootTokenProse": [
+    { "location": "workflows/AGENTS.leaf.md:5", "reason": "prose names the variable as the leaf entrance explains links; the builder rewrites it with the links" }
+  ]
+}

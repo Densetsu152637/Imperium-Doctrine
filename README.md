@@ -28,6 +28,19 @@ Install the `doctrine` plugin, which ships the enforcement hooks (git guards, le
 
 Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine`, then `claude plugin install doctrine@imperium-doctrine`. Run `claude plugin update doctrine` after pulling so the installed copy matches your checkout.
 
+### Other hosts (Codex, Antigravity, generic)
+
+Claude Code installs are unchanged. For OpenAI Codex, Google Antigravity or any host that reads `AGENTS.md`, build a package from this checkout and install it locally. Nothing is published, and the Codex and Antigravity formats were built offline from their documentation, so they are marked unverified until checked on a live host (tracked in the follow-up issues).
+
+```text
+node scripts/hosts/host-build.mjs --list
+node scripts/hosts/host-build.mjs --build --host codex --out dist/hosts
+node scripts/hosts/host-build.mjs --verify dist/hosts/codex
+node scripts/hosts/host-install.mjs --pack dist/hosts/codex --target <your project> --dry-run
+```
+
+Drop `--dry-run` to install. The installer verifies the package against its `generated.lock`, refuses paths that escape the target, and refuses to overwrite a differing file unless `--overwrite` is given (the original is then backed up). Agents inherit the host's model and effort; pass `--tiers <file>` to `--build` to pin a tier to a model or effort. The root persona is opt-in on these hosts, and the guards that Claude runs as hooks are documented text rules there. Per-host details: [`hosts/README.md`](hosts/README.md), [Codex](hosts/codex.md), [Antigravity](hosts/antigravity.md), [generic](hosts/generic.md).
+
 ### Link-reference alternative
 
 If your personal instruction file or host does not support `@` imports, reference the entry point with a link instead:
