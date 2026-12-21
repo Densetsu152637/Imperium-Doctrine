@@ -2388,10 +2388,6 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "A local model might serve a read-only, low-risk text assignment, or the user asks to set one up"
-    },
-    {
-      "file": "skills/dispatch/SKILL.md",
       "text": "Root is the only coordinator."
     },
     {
@@ -2536,14 +2532,6 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
-      "text": "A local tier exists only when both hold: an MCP harness that runs local models is connected, and the user's local models file names an approved model."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Eligibility: read-only, low-risk text work that would otherwise go to Economy under tier selection: extraction, summarizing supplied text, classification, reformatting, first-pass search of supplied files."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
       "text": "Never edits, commits, external effects, security judgments, critic gates, or a result that decides acceptance without a hosted check."
     },
     {
@@ -2555,12 +2543,8 @@
       "text": "Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks."
     },
     {
-      "file": "skills/dispatch/local-models.md",
-      "text": "It is escalate-only for now: the answer-guard hook denies a subagent's allow unless code verifies it, and no verifiable source exists yet, so every request returns to root as escalated, and root vets and answers it (agent pool)."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders. scripts/shepherd/classify.mjs decides that in code and is tested; the answer-guard hook already runs it on the daemon's own record of a request; it passes a subagent's allow only when that record exists and classifies as confined, which needs Imperium puts structured arguments in permission_requested."
+      "file": "skills/dispatch/imperium.md",
+      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders."
     },
     {
       "file": "skills/dispatch/local-models.md",

@@ -74,7 +74,7 @@ export const CONFIG = {
   // 0.15.0 (DCT-GUIDE2WF/1): one owner-index row for the procedure workflows and one skills-index line naming the saved
   // workflows, split into routine procedure and feature-swarm lines; rootStartup to 24,377, the planned after-state.
   // DCT-LANES S2 measures Claude root/leaf at 24,404/17,164, and Imperium leaf/floor at 18,104/5,858.
-  budgets: { rootStartup: 24450, leafStartup: 17200, imperiumLeafStartup: 18200, imperiumFloor: 5900, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  budgets: { rootStartup: 24550, leafStartup: 17300, imperiumLeafStartup: 18200, imperiumFloor: 5900, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

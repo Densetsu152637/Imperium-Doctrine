@@ -1,3 +1,5 @@
 @AGENTS.md
 
 Under Claude Code, root loads only the relevant section of the [Claude Code adapter](hosts/claude-code.md#claude-code): [dispatch and agents](hosts/claude-code.md#dispatch-and-agents), [model and effort](hosts/claude-code.md#model-and-effort), [worktrees](hosts/claude-code.md#worktrees), [telemetry or usage](hosts/claude-code.md#telemetry-and-usage), [added folders](hosts/claude-code.md#additional-folders), [checkpoint or recovery](hosts/claude-code.md#loading), [shared tests, parallel CI or CI waits](hosts/claude-code.md#hardware-lock-and-ci). A leaf loads a sub-section only when its brief names that host control. Claude Code has no celebration control; skip it.
+
+For local Imperium work from Claude Code, root loads [Imperium session dispatch](skills/dispatch/imperium.md).

@@ -324,12 +324,7 @@
     {
       "file": "skills/dispatch/SKILL.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
-      "count": 26
-    },
-    {
-      "file": "skills/dispatch/SKILL.md",
-      "key": "link:skills/dispatch/local-models.md",
-      "count": 1
+      "count": 25
     },
     {
       "file": "skills/dispatch/usage.md",
