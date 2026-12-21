@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when Rust code walks directories, resolves paths, creates temporary files, or replaces or deletes files. Existing project conventions win. Pair with [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) and the [Rust language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md).
+Load under the [coding standards loading rule](../SKILL.md#apply-these-rules) when Rust code walks directories, resolves paths, creates temporary files, or replaces or deletes files. Existing project conventions win. Pair with [function and class structure](structure.md) and the [Rust language guide](../languages/rust.md).
 
 ## Identity over spelling
 
