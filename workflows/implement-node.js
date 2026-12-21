@@ -1,7 +1,7 @@
 export const meta = {
   name: 'implement-node',
   description: 'Doctrine node delivery: one implementer in its own worktree, then the critic loop (find, refute, fix) until convergence; the implementer pushes its own branch and opens a draft PR, returns the branch, commit and PR URL, never merges or marks ready',
-  whenToUse: 'One PR-sized plan node with written acceptance checks: implement, gate and fix it to a reviewed commit on a draft PR that root then marks ready and merges.',
+  whenToUse: 'One plan node (a minor set of related edits, a few medium features or one large feature) with written acceptance checks: implement, gate and fix it to a reviewed commit on a draft PR that root then marks ready and merges.',
   phases: [
     { title: 'Implement', detail: 'one implementer in a fresh worktree commits the node' },
     { title: 'Review', detail: 'critic on the branch, then a refuting verifier on its findings' },
