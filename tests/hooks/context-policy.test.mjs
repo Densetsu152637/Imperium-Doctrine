@@ -35,6 +35,22 @@ test('separates storage by host, session, agent and working directory', (t) => {
   assert.equal(openScope('../' + scope.key, env), null);
 });
 
+test('Claude hook and shell use the same config-root index without plugin-only state', (t) => {
+  const { temp } = fixture(t);
+  const shell = { CLAUDE_CONFIG_DIR: path.join(temp, 'claude-config') };
+  const pluginData = path.join(temp, 'plugin-private');
+  const hook = { ...shell, CLAUDE_PLUGIN_DATA: pluginData };
+  const scope = resolveScope(input, hook, 'claude');
+  assert.equal(path.dirname(scope.file), path.join(shell.CLAUDE_CONFIG_DIR, 'imperium-doctrine', 'context-index', 'claude'));
+  putFixture(scope, 'a'.repeat(64));
+  assert.deepEqual(openScope(scope.key, shell, 'claude'), scope);
+  assert.deepEqual(resolveScope(input, shell, 'claude'), scope);
+  assert.equal(fs.existsSync(pluginData), false);
+
+  const explicit = resolveScope(input, { ...hook, DOCTRINE_DATA_DIR: temp }, 'claude');
+  assert.equal(path.dirname(explicit.file), path.join(temp, 'context-index', 'claude'));
+});
+
 test('missing, disabled and in-worktree scopes create no directories', (t) => {
   const { temp, env } = fixture(t);
   assert.equal(resolveScope({ ...input, cwd: undefined }, env), null);
@@ -152,19 +168,56 @@ test('the fair sweep reaches beyond 65 registered scopes despite earlier failure
   assert.equal(fs.readFileSync(scopes[1].file, 'utf8'), 'invalid');
 });
 
-test('registry contention fails open and reopening the same scope keeps one entry', (t) => {
+test('registry contention permits an initialized scope while rejecting an unregistered scope', (t) => {
   const { env } = fixture(t);
   const scope = resolveScope(input, env);
+  const first = 'a'.repeat(64);
+  const next = 'b'.repeat(64);
+  putFixture(scope, first);
   const registry = new DatabaseSync(path.join(path.dirname(scope.file), 'sweep.sqlite'));
   try {
     registry.exec('BEGIN IMMEDIATE');
-    assert.equal(resolveScope(input, env), null);
+    assert.deepEqual(resolveScope(input, env), scope);
+    putFixture(scope, next);
+    assert.equal(resolveScope({ ...input, session_id: 'new' }, env), null);
     registry.exec('ROLLBACK');
     assert.deepEqual(resolveScope(input, env), scope);
     assert.equal(registry.prepare('SELECT COUNT(*) AS count FROM sweep WHERE key = ?').get(scope.key).count, 1);
+    assert.deepEqual(retained(scope), { sources: [first, next], chunks: [first, next] });
   } finally {
     registry.close();
   }
+});
+
+test('a corrupt registry is preserved while an established scope remains writable', (t) => {
+  const { env } = fixture(t);
+  const scope = resolveScope(input, env);
+  const registry = path.join(path.dirname(scope.file), 'sweep.sqlite');
+  const first = 'a'.repeat(64);
+  const next = 'b'.repeat(64);
+  putFixture(scope, first);
+
+  const original = fs.readFileSync(registry);
+  fs.writeFileSync(registry, 'invalid fixture database');
+  assert.deepEqual(resolveScope(input, env), scope);
+  putFixture(scope, next);
+  assert.equal(resolveScope({ ...input, session_id: 'new' }, env), null);
+  assert.equal(fs.readFileSync(registry, 'utf8'), 'invalid fixture database');
+  assert.deepEqual(retained(scope), { sources: [first, next], chunks: [first, next] });
+
+  fs.writeFileSync(registry, original);
+  assert.ok(resolveScope({ ...input, session_id: 'new' }, env));
+});
+
+test('an unsafe registry link denies captures even when a scope already exists', (t) => {
+  const { temp, env } = fixture(t);
+  const scope = resolveScope(input, env);
+  putFixture(scope, 'a'.repeat(64));
+  const registry = path.join(path.dirname(scope.file), 'sweep.sqlite');
+  const linked = path.join(temp, 'linked-registry');
+  fs.linkSync(registry, linked);
+  assert.equal(resolveScope(input, env), null);
+  assert.deepEqual(openScope(scope.key, env), scope);
 });
 
 test('capture guards deny likely credentials, binary text and opt-outs', () => {
