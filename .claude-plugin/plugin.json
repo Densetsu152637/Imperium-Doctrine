@@ -27,6 +27,7 @@
     "./workflows/research.js",
     "./workflows/review-changes.js",
     "./workflows/review-fix.js",
+    "./workflows/roadmap-sync.js",
     "./workflows/shepherd-local.js",
     "./workflows/swarm-review.js",
     "./workflows/swarm-roadmap.js",

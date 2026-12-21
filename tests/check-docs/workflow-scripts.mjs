@@ -214,6 +214,7 @@ const CASES = {
     { links: ['https://x.example.org/one'] },
   ],
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
+  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -1069,4 +1070,69 @@ test('plan-check consolidate: returns a draft, writes and pushes nothing, and th
   assert.equal(typeof run.result.draft, 'string');
   const src = readFileSync(join(root, 'workflows', 'plan-check.js'), 'utf8');
   assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
+});
+
+test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return fixture.facts;
+    if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'synced');
+  assert.deepEqual(result.ready, fixture.expected.ready);
+  assert.deepEqual(result.blocked, fixture.expected.blocked);
+  assert.deepEqual(result.dangling, fixture.expected.dangling);
+  assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+});
+
+test('roadmap-sync: a table with no flip, drift or count change makes no edit and no critic call', async () => {
+  const calls = [];
+  const agent = (prompt, opts) => {
+    calls.push(opts.label);
+    return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'no-change');
+  assert.equal(result.verified, true);
+  assert.deepEqual(calls, ['facts:roadmap']);
+});
+
+test('roadmap-sync: the edit prompt keeps CRLF line endings and carries the computed revision line', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const prompts = {};
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return fixture.facts;
+    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: '', skipped: [] }; }
+    prompts.verify = prompt;
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.ok(fixture.facts.table.crlf, 'the shared fixture is a CRLF file');
+  assert.match(prompts.edit, /uses CRLF line endings; every line you write keeps CRLF line endings/);
+  assert.match(prompts.edit, /replace the revision line "Revision r1" with exactly this text: "Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done"/);
+  assert.match(prompts.verify, /revision line equals the expected revisionLine/);
+});
+
+test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are named in the edit prompt', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const facts = structuredClone(fixture.facts);
+  facts.table.crlf = false;
+  facts.table.revisionLine = '';
+  const prompts = {};
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return facts;
+    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: 'N7 added', skipped: [] }; }
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  const addRows = [{ id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' }];
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
+  assert.equal(result.status, 'synced');
+  assert.match(prompts.edit, /uses LF line endings; keep LF/);
+  assert.doesNotMatch(prompts.edit, /CRLF/);
+  assert.match(prompts.edit, /"id":"N7"/);
+  assert.match(prompts.edit, /changelog\.d\/x\.md/);
+  for (const id of ['N2', 'N3', 'N7']) assert.ok(prompts.edit.includes(`"id":"${id}"`), `edit prompt names ${id}`);
+  assert.match(prompts.edit, /the plan has no revision line to update; change none/);
 });
