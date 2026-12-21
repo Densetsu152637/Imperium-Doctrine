@@ -215,6 +215,8 @@ const CASES = {
   ],
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
+  // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
+  'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -931,6 +933,30 @@ test('DCT-ORIGWF/17b: every entry gets exactly one disposition; a failed batch l
   assert.equal(result.pushed, false);
 });
 
+// --- walk-journeys
+const WJ_STEP = (n, verdict, extra = {}) => ({ n, verdict, observation: 'seen', evidence: 'shot.png', heuristic: 'none', severity: 'none', externalEffect: false, staleJourney: false, ...extra });
+const WJ_WALK = (steps, variantsNotCovered = []) => ({ journeys: [{ id: 'j1', steps, variantsCovered: ['390 light'], variantsNotCovered }] });
+
+test('walk-journeys: external effects are listed unverified and not run (B1); a fail step gets a verifier and a pass step does not (B2)', async () => {
+  const labels = [];
+  const agent = (prompt, opts) => {
+    labels.push(opts.label);
+    if (opts.label === 'walk:j1') return WJ_WALK([WJ_STEP(1, 'pass'), WJ_STEP(2, 'fail', { heuristic: '9', severity: 'major' }), WJ_STEP(3, 'pass', { externalEffect: true })]);
+    if (opts.label === 'verify:j1:a') return { steps: [{ n: 2, verdict: 'fail', reason: 'confirmed' }] };
+    return null;
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1'] }, { agents: 0, agent });
+  assert.deepEqual(labels, ['walk:j1', 'verify:j1:a']);
+  assert.equal(agents, 2);
+  const [j] = result.journeys;
+  assert.equal(j.result, 'fail');
+  assert.equal(j.steps[2].verdict, 'unverified');
+  assert.ok(result.unverified.some((m) => /j1 step 3: external effect not run/.test(m)), result.unverified.join('\n'));
+  assert.deepEqual(result.findings.map((f) => f.id), ['j1#2']);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
 test('DCT-ORIGWF/17b: tier 1 checks one batch of ten in at most 2 agents and lists the rest as unchecked for this tier (A2)', async () => {
   const respond = (p, o) => {
     if (o.label === 'list') return { entries: memories(12) };
@@ -1135,4 +1161,33 @@ test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are 
   assert.match(prompts.edit, /changelog\.d\/x\.md/);
   for (const id of ['N2', 'N3', 'N7']) assert.ok(prompts.edit.includes(`"id":"${id}"`), `edit prompt names ${id}`);
   assert.match(prompts.edit, /the plan has no revision line to update; change none/);
+});
+
+test('walk-journeys: tier 3 runs a refuting critic, and a disagreement is disputed (not verified)', async () => {
+  const agent = (prompt, opts) => {
+    if (opts.label === 'walk:j1') return WJ_WALK([WJ_STEP(1, 'friction', { heuristic: '6', severity: 'minor' })]);
+    if (opts.label === 'verify:j1:a') return { steps: [{ n: 1, verdict: 'friction', reason: 'a' }] };
+    if (opts.label === 'verify:j1:b') return { steps: [{ n: 1, verdict: 'pass', reason: 'b' }] };
+    return null;
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1'], tier: 3 }, { agents: 0, agent });
+  assert.equal(agents, 3);
+  assert.equal(result.journeys[0].steps[0].verdict, 'disputed');
+  assert.equal(result.journeys[0].result, 'unverified');
+  assert.equal(result.findings[0].id, 'j1#1');
+  assert.equal(result.verified, false);
+});
+
+test('walk-journeys: tier 1 runs one navigator for every journey, verifies nothing and is never verified', async () => {
+  const labels = [];
+  const agent = (prompt, opts) => {
+    labels.push(opts.label);
+    return { journeys: [{ id: 'j1', steps: [WJ_STEP(1, 'fail', { heuristic: '1', severity: 'blocker' })], variantsCovered: [], variantsNotCovered: ['dark'] }, { id: 'j2', steps: [WJ_STEP(1, 'pass')], variantsCovered: ['dark'], variantsNotCovered: [] }] };
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1', 'j2'], tier: 1 }, { agents: 0, agent });
+  assert.deepEqual(labels, ['walk:all']);
+  assert.equal(agents, 1);
+  assert.deepEqual(result.journeys.map((j) => j.result), ['fail', 'pass']);
+  assert.equal(result.verified, false);
+  assert.ok(result.unverified.some((m) => /tier 1: the fail and friction steps of j1/.test(m)));
 });

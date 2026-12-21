@@ -29,6 +29,8 @@ Assigned testers use the [navigator profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGEN
 
 Written journeys (`docs/journeys/`) are the default script: walk them step by step under [user journeys](../user-journeys/walkthrough.md), with per-step verdicts and UX findings.
 
+Run `workflow walk-journeys` (script: [walk-journeys](../../workflows/walk-journeys.js)) to walk the touched journeys: one navigator per journey and a critic only on its failing and friction steps. If no runner or not permitted, follow the steps here by hand.
+
 Apply when the assignment asks for usability, accessibility or localization review beyond functional journeys. Judge visual and interaction design, states, modes and screenshot coverage against [UI design](../coding/ui-design.md).
 
 - Rubric: for each journey, rate task completion, number of steps, clarity of labels and feedback, error recovery and consistency, each with a short evidence note; report ratings, not taste.

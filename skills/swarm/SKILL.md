@@ -44,6 +44,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
   - `plan-check`: tier 1 checks no in-progress row and runs no refuting pass; tier 2 checks the first 8 in-progress rows and adds the refuting pass; tier 3 checks every row.
   - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
+  - `walk-journeys`: tier 1 runs one navigator for every journey and no verifier (at most 2 agents); tier 3 adds a refuting critic per flagged journey.
 
 ## Swarm sizing
 
@@ -114,6 +115,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [plan-check](../../workflows/plan-check.js) | per plan | Pickup computes the ready set and critical path in code and checks in-progress rows; gate lints the graph and runs one critic; consolidate drafts one merged plan and gates it; writes nothing |
 | [land-chain](../../workflows/land-chain.js) | per PR in a chain | Read each PR for the slots it claims and their derived mentions, give each the next free slot in merge order, resolve it through `fix-round` (one PR per wave by default), and verify no old slot string is left; root merges between waves |
 | [roadmap-sync](../../workflows/roadmap-sync.js) | plan node table | Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes |
+| [walk-journeys](../../workflows/walk-journeys.js) | per journey set | Map a diff to its journeys, walk each in the running app with one navigator (variants inside), verify only failing and friction steps; returns verdicts, findings and unverified external-effect steps |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 
