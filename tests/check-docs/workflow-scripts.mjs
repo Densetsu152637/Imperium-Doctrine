@@ -207,6 +207,10 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
+  'digest-links': [
+    { links: ['https://video.example.org/a', 'https://blog.example.org/b'], records: [{ link: 'https://blog.example.org/b', decision: 'rejected', reason: 'superseded' }], roadmap: 'r' },
+    { links: ['https://x.example.org/one'] },
+  ],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -833,4 +837,70 @@ test('DCT-ORIGWF/13: record returns the paper-research record built from the run
   assert.equal(rec.sources.length, withRecord.result.coverage.read);
   const plain = await dryRun('research', { question: 'q', tier: 2 }, { agents: 0 });
   assert.equal('record' in plain.result, false);
+});
+
+// --- DCT-ORIGWF/13b: digest-links. A link is judged from its fetched transcript only; tier 1 digests one link.
+const DL = ['https://video.example.org/watch?v=alpha', 'https://blog.example.org/beta'];
+const DL_RECORDS = [{ link: 'https://www.blog.example.org/beta/', decision: 'rejected', reason: 'superseded' }];
+
+test('DCT-ORIGWF/13b: a link with no transcript is not judged: fetch only, transcript false, unverified-from-title, no research (B1)', async () => {
+  const children = [];
+  const counter = { agents: 0, children };
+  const respond = (p, o) => (o.label === 'fetch:1' ? { title: 't', source: 's', description: 'd', transcript: false, technique: true, summary: 'x' } : undefined);
+  const { result } = await dryRun('digest-links', { links: [DL[0]], tier: 2 }, counter, { respond });
+  assert.equal(result.digests[0].transcript, false);
+  assert.equal(result.digests[0].verdict, 'unverified-from-title');
+  assert.equal(counter.agents, 1, 'only the fetch ran: no fit without a transcript');
+  assert.equal(children.length, 0, 'a link without a transcript starts no research');
+});
+
+test('DCT-ORIGWF/13b: a rejected record matched by normalised URL returns priorRejection; an unmatched link does not (B2)', async () => {
+  const { result } = await dryRun('digest-links', { links: DL, records: DL_RECORDS, tier: 2 }, { agents: 0 });
+  assert.equal(result.digests.find((d) => d.link === DL[1]).priorRejection, 'superseded');
+  assert.equal('priorRejection' in result.digests.find((d) => d.link === DL[0]), false);
+});
+
+test('DCT-ORIGWF/13b: tier 1 digests the first link in at most 2 agents, starts no research and lists the rest as unverified (A2)', async () => {
+  const children = [];
+  const { agents, result } = await dryRun('digest-links', { links: DL, records: DL_RECORDS, roadmap: 'r', tier: 1 }, { agents: 0, children });
+  assert.ok(agents >= 1 && agents <= 2, `agents ${agents}`);
+  assert.equal(children.length, 0);
+  assert.deepEqual(result.digests.map((d) => d.link), [DL[0]]);
+  assert.deepEqual(result.unverified.map((u) => u.link), [DL[1]]);
+  assert.match(result.unverified[0].reason, /tier 1/);
+  assert.equal(result.pushed, false);
+});
+
+test('DCT-ORIGWF/13b: research runs as the child only for a transcript that shows a technique and fits, with the link in its context', async () => {
+  const children = [];
+  const respond = (p, o) => (o.label === 'fit:1' ? { verdict: 'reject', confidence: 'low', fit: 'no fit', reason: 'no fit' } : undefined);
+  const { result } = await dryRun('digest-links', { links: DL, tier: 2 }, { agents: 0, children }, { respond });
+  assert.equal(children.length, 1, 'only the adopted technique starts research');
+  assert.equal(children[0].tier, 2);
+  assert.match(children[0].context, /blog\.example\.org\/beta/);
+  assert.equal(result.digests[0].evidence, undefined);
+  assert.ok(Array.isArray(result.digests[1].evidence.gaps));
+});
+
+test('DCT-ORIGWF/13b: a watch verdict returns a watchEntry for root to record; a failed fetch is unverified, never a digest', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'fit:1') return { verdict: 'watch', confidence: 'medium', fit: 'later', reason: 'revisit after the 0.16 train' };
+    if (o.label === 'fetch:2') return null;
+    return undefined;
+  };
+  const { result } = await dryRun('digest-links', { links: DL, tier: 2 }, { agents: 0, children: [] }, { respond });
+  assert.deepEqual(result.digests[0].watchEntry, { link: DL[0], reason: 'revisit after the 0.16 train' });
+  assert.deepEqual(result.unverified, [{ link: DL[1], reason: 'the fetch stage failed' }]);
+  assert.equal(result.digests.length, 1);
+});
+
+test('DCT-ORIGWF/13b: every agent sets model and effort, and ceiling clamps the stage models', async () => {
+  const opts = [];
+  await dryRun('digest-links', { links: DL, tier: 3 }, { agents: 0, opts, children: [] });
+  assert.ok(opts.length > 0);
+  for (const o of opts) assert.ok(o.model && o.effort, o.label);
+  const light = [];
+  await dryRun('digest-links', { links: [DL[0]], tier: 2, ceiling: 'light' }, { agents: 0, opts: light, children: [] });
+  assert.equal(light.find((o) => o.label === 'fit:1').model, 'haiku');
+  assert.equal(light.find((o) => o.label === 'fetch:1').model, 'haiku');
 });
