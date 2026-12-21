@@ -39,7 +39,7 @@ export const meta = {
  *   order,       ([name] the packages in dependency order)
  *   rows,        ([{ package, gate, name, status: 'pass' | 'fail' | 'unverified', evidence }] one row per gate 1 to 4 per package in mode pre, gates 6 and 7 in mode post)
  *   packages,    ([{ name, version, tag, ready }] ready = every row of the package passed)
- *   advice,      ([{ package, gate, missing, check }] the critic's note for each unverified row)
+ *   advice,      ([{ package, gate, missing, check }] the critic note for each unverified row)
  *   problems,    ([string] input problems: a duplicate name, a dependency cycle, a package missing a field)
  *   verified,    (true only when every package was checked and every row passed)
  *   remaining,   ([name] packages not checked: left out at tier 1, or after the first failed install in mode post)
