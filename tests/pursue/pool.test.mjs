@@ -544,5 +544,9 @@ export const CASES = [
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
     fixture.setLedger([{ ...active, quote: 'x'.repeat(128 * 1024) }, history]);
     assert.match(await fixture.collect(facts), /unknown: over limit/);
+    for (const link of [{ supersedes: history.id }, { overrides: [history.id] }]) {
+      fixture.setLedger([history, { id: 'FIXTURE-CORRECTION', kind: 'owner', policy: POLICY, ...link }]);
+      assert.match(await fixture.collect(facts), /dispatch NEXT/);
+    }
   }),
 ];
