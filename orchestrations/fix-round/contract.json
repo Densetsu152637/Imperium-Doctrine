@@ -29,6 +29,8 @@
       "base": { "type": "string" },
       "head": { "type": "string" },
       "register": { "type": "string" },
+      "standalone": { "type": "boolean", "description": "allow classifier dispatch for non-PR work" },
+      "classification": { "type": "object", "description": "root-supplied current-head classification with decisive evidence" },
       "known": { "type": "boolean" },
       "securityBoundary": { "type": "boolean" },
       "prior": { "type": "array", "items": { "type": "string" } },

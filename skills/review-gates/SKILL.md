@@ -51,7 +51,7 @@ The gate critic does not count toward the [agent pool](../dispatch/pool.md) cap.
 
 ### CI fix rounds
 
-<a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR. Script-first: run the [fix-round](../../workflows/fix-round.js) workflow (`kind` `ci` or `conflict`, with `repoKey` when the owner caps writers), which classifies supplied evidence and hands real failures or conflicts to root with the evidence needed to resume the PR pair. Root follows these steps, including when the workflow runner is unavailable:
+<a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR. Script-first: run the [fix-round](../../workflows/fix-round.js) workflow (`kind` `ci` or `conflict`, with `repoKey` when the owner caps writers), which hands the evidence to root to classify or use with the recorded PR pair. An independent classifier runs only when the caller explicitly identifies standalone work. Root follows these steps, including when the workflow runner is unavailable:
 
 - Several red checks: script first, [`triage-ci`](../../workflows/triage-ci.js), which classifies each failing check as flake, infra or real and proposes fix routing. Root still decides each fix and each flake-register entry. Without a workflow runner, handle each check with the steps below.
 - Aggregate failures for the same train head, then reuse the recorded train implementer and critic under [release trains](../git-publication/SKILL.md#release-trains).

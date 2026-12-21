@@ -3,12 +3,10 @@
   "source": "workflows/implement-node.js",
   "description": "One plan node delivered by one implementer in its own worktree, then one independent critic on the initial head, with a root handoff for open work; the implementer pushes its own feature branch and opens a draft PR, and nothing marks it ready or merges.",
   "tiers": [1, 2, 3],
-  "phases": ["Implement", "Review", "Close", "Handoff"],
+  "phases": ["Implement", "Review", "Handoff"],
   "roles": {
     "implementer": { "profile": "doctrine:implementer", "phases": ["Implement"] },
-    "critic": { "profile": "doctrine:critic", "phases": ["Review"] },
-    "documenter": { "profile": "doctrine:documenter", "phases": ["Close"] },
-    "scout": { "profile": "doctrine:explorer", "phases": ["Close"] }
+    "critic": { "profile": "doctrine:critic", "phases": ["Review"] }
   },
   "args": {
     "type": "object",
@@ -32,6 +30,7 @@
       "criticModel": { "type": "string", "description": "model for the critic, default haiku" },
       "improve": { "type": ["boolean", "string"], "description": "after convergence, at most 3 ranked improvements; \"force\" overrides the skip rules" },
       "combined": { "type": "boolean", "description": "needs improve: the critic rounds return improvements in the same call" },
+      "diffLines": { "type": "integer", "description": "changed-line count supplied by root or the implementer" },
       "diffKind": { "type": "string", "description": "implementation (default), mechanical, docs or policy; sets the improvement-pass skip rule" }
     },
     "required": ["id", "brief", "acceptance", "branch"]
@@ -121,7 +120,7 @@
   },
   "tierRules": {
     "1": "One initial implementer and one independent critic, with required follow-up handed to root.",
-    "2": "Same PR pair, with optional close support and review settings carried into the handoff.",
+    "2": "Same PR pair, with close and improvement settings carried into the handoff.",
     "3": "Same PR pair. The handoff carries the requested limit for further review rounds."
   },
   "maxAgents": { "1": 3 },

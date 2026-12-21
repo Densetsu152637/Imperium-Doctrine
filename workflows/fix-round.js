@@ -3,7 +3,7 @@ export const meta = {
   description: 'Classify a CI failure or prepare a conflict fix for the PR’s existing implementer and critic',
   whenToUse: 'When a PR has failed checks on its current head or a merge conflict with its base.',
   phases: [
-    { title: 'Classify', detail: 'one debugger classifies supplied CI evidence' },
+    { title: 'Classify', detail: 'a debugger classifies evidence for standalone work' },
     { title: 'Handoff', detail: 'root resumes the recorded PR workers with the decisive delta' },
   ],
 }
@@ -127,7 +127,7 @@ if (SLOT && (!SLOT.file || !SLOT.from)) {
   return out({ status: 'failed', open: [{ id: 'slot-args', severity: 'high', title: 'slotAssignment needs file and from', location: '', evidence: JSON.stringify(SLOT), fix: 'pass { name, file, from, to }' }] })
 }
 
-log(`fix-round ${KIND}${a.pr ? ` (PR ${a.pr})` : ''}: tier ${TIER}, up to ${MAX} round(s)${KIND === 'ci' ? ', classifier first' : ''}`)
+log(`fix-round ${KIND}${a.pr ? ` (PR ${a.pr})` : ''}: tier ${TIER}, up to ${MAX} round(s)${KIND === 'ci' ? ', CI evidence first' : ''}`)
 
 // Stage 1 (ci only): classify. Only a real failure goes on to a fix. Every failing job of the head is read in one pass.
 const nameOf = (c) => `"${c.name || '(unnamed)'}"`
@@ -145,14 +145,28 @@ if (KIND === 'ci') {
       next: 'Collect the decisive error or log locator for each failing job on the exact head before assigning a fix.',
     })
   }
-  phase('Classify')
-  cls = await agent(
-    `${CLASSIFY_HEAD}${a.pr ? ` (PR ${a.pr})` : ''}${a.head ? `, failed on head ${a.head}` : ''}.${a.register ? ` Compare with the register at ${a.register} first; a signature that matches an entry is a flake.` : ''}
+  if (a.classification) {
+    const reported = a.classification
+    if (!a.head || reported.head !== a.head || !CLASSES.includes(reported.class) || !reported.excerpt) {
+      return handoff('classify-pr-ci', 'unknown', {
+        reason: 'The supplied classification has no decisive excerpt or is for a different head.',
+      })
+    }
+    cls = reported
+  } else if (a.pr || a.standalone !== true) {
+    return handoff('classify-pr-ci', 'unknown', {
+      next: 'Root classifies the complete evidence or asks the assigned implementer for diagnosis. Reuse the recorded critic when an independent check is required.',
+    })
+  } else {
+    phase('Classify')
+    cls = await agent(
+      `${CLASSIFY_HEAD}${a.pr ? ` (PR ${a.pr})` : ''}${a.head ? `, failed on head ${a.head}` : ''}.${a.register ? ` Compare with the register at ${a.register} first; a signature that matches an entry is a flake.` : ''}
 flake: passes on rerun or depends on timing, ordering or a shared resource; infra: runner, network, quota, toolchain download or cache trouble outside the code; real: the change or its base breaks the build or a test deterministically; unknown: the evidence does not decide. Give the cause, a short exact failure signature (the decisive error line) and the decisive log excerpt. Read-only: do not rerun jobs, push, comment, merge or edit files. ${a.noBuilds ? 'Do not run builds or tests; read logs and code.' : 'Only if the job log cannot explain the failure, reproduce with a cheap focused command.'}
 ${LOGS}`,
-    { label: `classify:${check.name || 'check'}`, phase: 'Classify', schema: CLASS, agentType: 'doctrine:debugger', model: CLASSIFY_AT.model, effort: CLASSIFY_AT.effort }
-  )
-  if (!cls) { log('classifier failed'); return out({ status: 'failed', open: [{ id: 'classify', severity: 'high', title: 'the classifier agent failed', location: check.name || '', evidence: '', fix: 'classify the existing evidence before routing any fix' }] }) }
+      { label: `classify:${check.name || 'check'}`, phase: 'Classify', schema: CLASS, agentType: 'doctrine:debugger', model: CLASSIFY_AT.model, effort: CLASSIFY_AT.effort }
+    )
+    if (!cls) { log('classifier failed'); return out({ status: 'failed', open: [{ id: 'classify', severity: 'high', title: 'the classifier agent failed', location: check.name || '', evidence: '', fix: 'classify the existing evidence before routing any fix' }] }) }
+  }
   excerpt = cls.excerpt
   const klass = cls.class
   // Require the same independent opinion as before, via the recorded PR critic.

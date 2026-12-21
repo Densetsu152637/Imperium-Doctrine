@@ -25,7 +25,7 @@ test('CI fix preflight tells the writer to apply the owner setting and honor hos
   const fixture = JSON.parse(load('orchestrations/fix-round/fixture.json'));
   const source = load('workflows/fix-round.js');
   const { result } = await runWorkflow({
-    source, args: { ...fixture.args, preflight: ['cargo build', 'cargo test'] }, tier: 2, fixture,
+    source, args: { ...fixture.args, classification: { ...fixture.agents['classify:unit'], head: fixture.args.head }, preflight: ['cargo build', 'cargo test'] }, tier: 2, fixture,
   });
   const fixPrompt = result.handoff.evidence.implementerBrief;
   assert.match(fixPrompt, /read the owner override file/);
