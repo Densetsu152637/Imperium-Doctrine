@@ -27,6 +27,7 @@ const RUNTIME = [
   'scripts/context',
   'scripts/hooks/context-hint.mjs',
   'scripts/hooks/context-output.mjs',
+  'scripts/pursue/result.mjs',
 ];
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
