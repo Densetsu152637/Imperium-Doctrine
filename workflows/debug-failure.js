@@ -11,10 +11,21 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: debug-failure. It investigates and proposes; it never edits product code,
+ * Class: procedure. Nesting: none (no child workflows).
  * commits, pushes, merges, mitigates a live system or declares the symptom resolved. Root chooses to repair (the
  * repair goes to an implementer through implement-node) and decides when the symptom is resolved.
+ *
+ * A defect's outcome is a GitHub issue in the affected repository, never a roadmap or plan node: the script returns
+ * the issue text as `issue` (title, body with observed, expected, cause, proposed repair and boolean acceptance
+ * checks, and labels ['bug']) for root to file. Issue text in a public repository is world-readable, so it carries no local
+ * paths, usernames, machine specifics, private names, session ids, tokens or keys. A security defect gets no public
+ * issue (see Issue visibility); its private record uses the `security` label. The script files nothing.
  *
  * Swarm size: default is one debugger and one critic (with the explorer, 3 agents). hypotheses: 3 adds debuggers;
  * oldRev and newRev add a tester and a validator; incident adds a documenter. Tier 1 is 2 agents (one debugger, one
@@ -25,13 +36,15 @@ export const meta = {
  *   expected    string   optional expected behaviour
  *   repro       string   optional reproduction steps, command or evidence locators
  *   repo        string   optional absolute checkout path
+ *   build       string   optional build id or commit the failure was seen on (the issue's Observed section names it;
+ *                        when neither build nor a revision is known the issue says "unknown (fill in before filing)")
  *   oldRev      string   optional revision that shows the failure (the old revision)
  *   newRev      string   optional revision with the repair applied (the repaired revision)
  *   incident    boolean  optional: also draft an incident record (tier 2 and up)
  *   hypotheses  number   optional debuggers, one per hypothesis family (default 1; at most 3, and 1 at tier 1)
  *   ceiling     string   optional light | balanced | heavy (case-insensitive; default heavy, as in fix-round): clamps every stage's model
  *                        (light = Economy, balanced = Specialist, heavy = Frontier); a clamped stage is logged
- *   models      object   optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
+ *   models      { economy, specialist, frontier }  optional host model names (defaults to the host models for those tiers)
  *   tier        number   optional intensity 1-3 (default 2); tier 3 adds a second, independent refuting critic
  *
  * Models by stage, at the minimum capable tier: Locate Economy; Investigate Specialist (root re-runs with a
@@ -39,13 +52,14 @@ export const meta = {
  * Economy; Record Specialist.
  *
  * returns {
- *   cause, confidence ('high' | 'medium' | 'low'), causalChain: [string], evidence: [string],
+ *   cause, confidence: 'high' | 'medium' | 'low', causalChain: [string], evidence: [string],
  *   rejected: [{ hypothesis, why }],
- *   repair,                          the smallest repair as a proposal, never applied
+ *   repair: the smallest repair as a proposal (never applied),
  *   regression: { test, failsOnOld, passesOnNew } | null,   null carries regressionReason
  *   regressionReason,
  *   incidentRecord,                  a draft (timeline, impact, causal chain, action items) or null
- *   unresolved: [string],            open questions, refutations, skipped stages
+ *   unresolved: [string] (open questions, refutations, skipped stages),
+ *   issue: { title, body, labels } | null (the issue text of the defect for root to file, or null with no investigation result),
  *   pushed: false,
  * }
  */
@@ -53,7 +67,7 @@ export const meta = {
 const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : { symptom: String(args || '') }
 const TIER = a.tier || 2
 const HYP = Math.max(1, Math.min(TIER <= 1 ? 1 : 3, Math.floor(a.hypotheses || 1)))
-const MODELS = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus', ...(a.models || {}) }
+const MODELS = { economy: TIERS.economy, specialist: TIERS.specialist, frontier: TIERS.frontier, ...(a.models || {}) }
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
 const CEIL = { light: 0, economy: 0, balanced: 1, specialist: 1, heavy: 2, frontier: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2
 const NAMES = ['economy', 'specialist', 'frontier']
@@ -141,7 +155,7 @@ const found = (await parallel(families.map((n) => () => agent(
 )))).filter(Boolean)
 
 if (!found.length) {
-  return { cause: null, confidence: 'low', causalChain: [], evidence: [], rejected: [], repair: null, regression: null, regressionReason: 'no investigation result', incidentRecord: null, unresolved: ['every debugger failed'], pushed: false }
+  return { cause: null, confidence: 'low', causalChain: [], evidence: [], rejected: [], repair: null, regression: null, regressionReason: 'no investigation result', incidentRecord: null, unresolved: ['every debugger failed'], issue: null, pushed: false }
 }
 const lead = found.slice().sort((x, y) => (RANKC[y.confidence] - RANKC[x.confidence]) || ((y.reproduced ? 1 : 0) - (x.reproduced ? 1 : 0)))[0]
 for (const f of found) for (const u of f.unresolved || []) unresolved.push(u)
@@ -223,6 +237,26 @@ Cause: ${lead.cause} (${confidence})\nChain: ${lead.causalChain.join(' -> ')}\nE
   }
 }
 
+// Issue: the defect's outcome is filed as a GitHub issue, never as a plan or roadmap node; the text is returned for root to file.
+const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+const checks = [
+  `The symptom no longer occurs on the repaired revision: ${oneLine(a.repro) || 'the reproduction steps above'} gives the expected result`,
+  regression
+    ? `The regression test \`${regression.test}\` fails on the last failing revision and passes on the repaired one`
+    : 'A regression test for this cause fails before the repair and passes after it',
+]
+const issue = {
+  title: `Bug: ${oneLine(a.symptom).slice(0, 80) || '(symptom not given)'}`,
+  body: [
+    `## Observed\n${oneLine(a.symptom) || '(not given)'}\n\nBuild or commit: ${oneLine(a.build) || [a.oldRev, a.newRev].filter(Boolean).join(' / ') || 'unknown (fill in before filing)'}${a.repro ? `\n\nReproduction: ${oneLine(a.repro)}` : ''}${a.oldRev ? `\n\nLast known working revision: ${a.oldRev}` : ''}${a.newRev ? `\n\nFailing or repaired revision: ${a.newRev}` : ''}`,
+    `## Expected\n${oneLine(a.expected) || '(not given)'}`,
+    `## Cause\n${lead.cause} (confidence: ${confidence}${lead.reproduced ? '' : '; not reproduced, so provisional'})\n\nCausal chain: ${lead.causalChain.join(' -> ')}`,
+    `## Proposed repair\n${String(lead.repair || '').trim() || 'No repair established yet; see the hypothesis ledger.'}`,
+    `## Acceptance checks\n${checks.map((c) => `- [ ] ${c}`).join('\n')}`,
+  ].join('\n\n'),
+  labels: ['bug'],
+}
+
 return {
   cause: lead.cause,
   confidence,
@@ -234,5 +268,6 @@ return {
   regressionReason,
   incidentRecord,
   unresolved,
+  issue,
   pushed: false,
 }

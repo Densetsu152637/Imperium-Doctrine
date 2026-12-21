@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "50b08db",
+  "source": "3df14a7",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -68,7 +68,7 @@
     },
     {
       "file": "CLAUDE.md",
-      "text": "Under Claude Code, root loads only the matching sub-section of the Claude Code adapter: dispatching or agent controls, selecting a model or effort, using worktrees, reading plan telemetry or usage, working in an added directory, writing the first checkpoint or recovering, shared hardware tests, parallel CI or waiting on a CI run."
+      "text": "Load only the Claude Code controls that apply."
     },
     {
       "file": "CLAUDE.md",
@@ -109,10 +109,6 @@
     {
       "file": "agents/explorer.md",
       "text": "Treat product/source paths as read-only; implementation or environment mutation requires a separately assigned execution task."
-    },
-    {
-      "file": "agents/implementer.md",
-      "text": "Commit at each working milestone (a step that builds and passes its focused checks), not only at the end, so root can integrate and review partial work."
     },
     {
       "file": "agents/implementer.md",
@@ -332,11 +328,15 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "The seven shipped scripts do not set per-stage models yet, so their stages inherit root's model; retrofitting them is a separate change."
+      "text": "Every agent() call in a shipped script must pass model, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model."
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
+      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child."
+    },
+    {
+      "file": "guides/workflow-scripts.md",
+      "text": "Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
     },
     {
       "file": "guides/workflow-scripts.md",
@@ -525,10 +525,6 @@
     {
       "file": "hosts/README.md",
       "text": "offline only"
-    },
-    {
-      "file": "hosts/claude-code.md",
-      "text": "The doctrine plugin's SessionStart hook loads this workflow into the main session (never subagents) on startup, clear, compact, resume and fork: the root workflow (workflows/AGENTS.root.md) with a short \"read the intake owners before acting\" directive, plus a skills index (one line per doctrine skill from its SKILL.md frontmatter, because over its listing budget the host shows unused skills by name only) and a pointer-only instructions part: no CLAUDE.md text is injected, because the host loads CLAUDE.md itself and reloads it after clear, compact, resume and fork, so a copy would only duplicate it."
     },
     {
       "file": "hosts/claude-code.md",
@@ -744,23 +740,15 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "When the project's CI (such as GitHub Actions on push or PR) runs a check, do not run that check locally."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Fall back to local runs only when CI is unavailable for the check: no CI configured, CI does not cover it, no remote or push path exists, hosted runs cannot start (outage, quota, billing, disabled Actions), or the user asks for a local run."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Fast, low-load checks that do not build the project (formatters, single-file linters, actionlint) may still run locally before committing."
+      "text": "The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the mandatory post-merge catch are in CI merge gates."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the mandatory post-merge catch are in CI merge gates."
+      "text": "Under release trains, node PRs run only cheap CI (lint, format, typecheck, docs checks) and the expensive suites run on the train PR only."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -920,7 +908,15 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "The cheap checks only (lint, format, typecheck, docs checks)."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
       "text": "The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge)"
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "A security-boundary node PR into a release train still runs only the cheap checks and keeps its own critic gate."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
@@ -977,10 +973,6 @@
     {
       "file": "skills/coding/SKILL.md",
       "text": "No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk."
-    },
-    {
-      "file": "skills/coding/SKILL.md",
-      "text": "Broaden or repeat only for relevant changes, failures, unresolved concerns, or mandatory gates."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -2019,6 +2011,142 @@
       "text": "Use templates/concepts for compile-time polymorphism and virtual dispatch only for runtime substitution."
     },
     {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Output must match input in content, order or byte layout."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Never grow without limit."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "It never reports success, and it does not leave output that looks complete."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Results that must match input order carry a sequence number or go through an ordered collector."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Never rely on arrival order from parallel workers."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Peak memory must not depend on the size of the input."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Do not decode and re-encode data that only passes through."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Do not assume UTF-8 for paths, environment values or process output."
+    },
+    {
+      "file": "skills/coding/patterns/rust-concurrency-io.md",
+      "text": "Compare checksums when the content must match exactly."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Do not call exit from library code."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Never report success after a failed step."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Do not let the policy emerge by accident."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "A run that keeps going must say what it did, what it skipped and what failed."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "A failed item must not leave half-written output that the next item reads."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Do not share process-wide registries, global loggers, environment variables, current directories or static caches between tests that run in parallel."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "If a test must change one, serialize it behind a lock or run it alone, and say why in a comment."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Never write into the source tree."
+    },
+    {
+      "file": "skills/coding/patterns/rust-errors-and-tests.md",
+      "text": "Use unwrap or expect only in tests and at documented invariants, as the Rust guide states."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Compare canonical paths only as a hint."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Canonicalization resolves links, but it may return verbose or prefixed forms on Windows, so compare canonical forms only after normalizing both sides the same way."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Fold case only where the filesystem is known to be case-insensitive."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Never assume that a path is safe."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Read metadata without following links when the code must know what a path is."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Do not follow a link out of the root that a traversal or delete is meant to stay inside."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "A deletion removes the link itself, never the target behind it."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Do not check a path and then open it by name."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "A rename works atomically only within one filesystem."
+    },
+    {
+      "file": "skills/coding/patterns/rust-filesystem.md",
+      "text": "Skip a check only with a stated reason."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "Pass arguments as separate values, never as assembled shell text."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "Do not force them through a lossy conversion."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "Use its end-of-options marker where it has one, and never let a value that starts with a dash act as an option."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "Do not widen the child's authority (inherited handles, environment, privileges) without a stated need."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "Do not decide who started a process by walking parent process IDs alone."
+    },
+    {
+      "file": "skills/coding/patterns/rust-processes.md",
+      "text": "A broken parent chain never yields User."
+    },
+    {
       "file": "skills/coding/patterns/structure.md",
       "text": "Do not merge look-alike code that changes for different reasons; coincidental similarity is not duplication."
     },
@@ -2239,12 +2367,20 @@
       "text": "Freeze the held-out evaluation split before the first run, record its revision or hash, and never tune on it."
     },
     {
-      "file": "skills/dispatch/SKILL.md",
-      "text": "Leaves do not load this."
+      "file": "skills/debugging/SKILL.md",
+      "text": "Start a subinvestigation only when its answer changes the main repair; otherwise drop it or hand it to a separate agent."
+    },
+    {
+      "file": "skills/debugging/SKILL.md",
+      "text": "If they never fire, fix or replace the instrumentation first, or record that the path is unknown."
+    },
+    {
+      "file": "skills/debugging/SKILL.md",
+      "text": "Escalate or replan; do not run another variant of the same check."
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "A local model might serve a read-only, low-risk text assignment, or the user asks to set one up"
+      "text": "Leaves do not load this."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -2332,7 +2468,7 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "Never accept a task whose hand-back starts with INVALID or that the inbox rollup shows as INVALID: its claims have no valid result file behind them."
+      "text": "Never accept a task marked INVALID."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -2344,7 +2480,7 @@
     },
     {
       "file": "skills/dispatch/budgets.md",
-      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier exists) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
+      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier is available) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
     },
     {
       "file": "skills/dispatch/budgets.md",
@@ -2392,18 +2528,6 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
-      "text": "A local tier exists only when both hold: an MCP harness that runs local models is connected, and the user's local models file names an approved model."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Eligibility: read-only, low-risk text work that would otherwise go to Economy under tier selection: extraction, summarizing supplied text, classification, reformatting, first-pass search of supplied files."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Never edits, commits, external effects, security judgments, critic gates, or a result that decides acceptance without a hosted check."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
       "text": "Do not retry the local model in a loop."
     },
     {
@@ -2411,16 +2535,20 @@
       "text": "Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks."
     },
     {
-      "file": "skills/dispatch/local-models.md",
-      "text": "It is escalate-only for now: the answer-guard hook denies a subagent's allow unless code verifies it, and no verifiable source exists yet, so every request returns to root as escalated, and root vets and answers it (agent pool)."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders. scripts/shepherd/classify.mjs decides that in code and is tested; the answer-guard hook already runs it on the daemon's own record of a request; it passes a subagent's allow only when that record exists and classifies as confined, which needs Imperium puts structured arguments in permission_requested."
+      "file": "skills/dispatch/imperium.md",
+      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders."
     },
     {
       "file": "skills/dispatch/local-models.md",
       "text": "Never a model's judgement."
+    },
+    {
+      "file": "skills/dispatch/local-models.md",
+      "text": "Fit: weights plus KV cache plus overhead must stay under the memory free at load time, with headroom for other holders."
+    },
+    {
+      "file": "skills/dispatch/local-models.md",
+      "text": "Count VRAM only for GPU placement."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -2508,15 +2636,11 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
+      "text": "It starts every local agent in the environment the user designates for local agents, never another."
     },
     {
       "file": "skills/dispatch/pool.md",
       "text": "It allows only what the brief's envelope covers (the paths and commands the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Local agents are read-only today, so the envelope holds no writes or Git actions until the local implementer lane (roadmap node DCT-AEDILE-IMPL) widens their eligibility."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -2580,7 +2704,7 @@
     },
     {
       "file": "skills/dispatch/usage.md",
-      "text": "At the close of a substantial task, review cost only from what host telemetry exposes (Claude Code): window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
+      "text": "At the close of a substantial task, review cost only from what host telemetry exposes: window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
     },
     {
       "file": "skills/dispatch/usage.md",
@@ -2724,7 +2848,15 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "A node PR whose base is a release train branch runs only the cheap checks; the expensive suites run once on the train PR."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "Each failure goes through a CI fix round: the fix is made under fix routing (by the implementer, or by root for a small mechanical fix), the same critic reviews the fix diff, and only the reviewed head is pushed."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Root merges under the default merge once CI is green (on a release train, a node PR needs only the cheap checks; the expensive suites gate the train PR, see release trains) on a head the critic has reviewed, through the merge train when more than one PR is ready or the base moved since the PR's last green run."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2736,11 +2868,43 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "A node has one feature branch and one PR, and the PR carries that node and nothing else; a PR never holds parts of two nodes."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A node that spans several repositories has one branch and one PR per repository, all under the same node ID and cross-linked, as multi-repository changes requires; this is the only case where one node has more than one PR."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "It joins an open PR only when it is a review or CI fix for that same node's acceptance checks."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A node that must land on the integration branch directly (an urgent fix, or a repository that does not use trains) says so in its brief."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A node PR into the train runs only cheap CI (lint, format, typecheck and docs checks), never the expensive suites."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Each repository's CI configuration must implement the cheap and expensive split, by path or base-branch filters."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Bundling never lowers either requirement."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "It reads only: it reports a dirty tree, a head past the reviewed head, claimed paths missing from the commit (or changed but unclaimed), a pointer that disagrees with its result file, and missing PR body fields, and ready is true only when all pass."
     },
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "Push only when ready is true; the push, gh pr create, gh pr ready, bind and monitor stay with root."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Write the title and body from the node's plan row (or, for an ad hoc request, its node ID and the owner's request), never from the branch's last commit message: a fix commit's subject describes the fix, not the node, and a PR merged under it misleads every later reader."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3024,6 +3188,10 @@
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
+      "text": "A plan never carries one tiny change per node, and never gives a node a tiny change and then bundles it under an exception."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
       "text": "Built-in planning/progress APIs track progress only."
     },
     {
@@ -3204,7 +3372,7 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the host git guard, where available, denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
     },
     {
       "file": "skills/operations/release.md",
@@ -3219,6 +3387,26 @@
       "text": "A dry-run publish (npm publish --dry-run, cargo publish --dry-run, twine check, a draft release or the ecosystem's equivalent) succeeds and lists the intended files only."
     },
     {
+      "file": "skills/operations/release.md",
+      "text": "On a release train, node PRs never edit the shared CHANGELOG-<x.y>.md, because every node PR appending to it conflicts with every other one after each merge."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "Existing changelog entries are never rewritten."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "A node PR based on main (not a train) also adds exactly one changelog.d/<node-id-slug>.md fragment and never edits CHANGELOG-<x.y>.md; the release prep assembles the fragments into that file."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "Each file must match the chosen version."
+    },
+    {
+      "file": "skills/operations/release.md",
+      "text": "Merge the train PR only when its checks are green and the critic has converged on the merge resolutions."
+    },
+    {
       "file": "skills/recovery/SKILL.md",
       "text": "Keep a compact checkpoint from the first set of goals, not only before a handoff: one task-ID-named markdown file per task in the host's session scratch directory (per host in host adapters; Claude Code: the session scratchpad named in the system prompt's environment, see loading), else a task-owned location under the artifact policy."
     },
@@ -3229,10 +3417,6 @@
     {
       "file": "skills/recovery/SKILL.md",
       "text": "Clarify only missing authority, blocking only the affected action."
-    },
-    {
-      "file": "skills/recovery/SKILL.md",
-      "text": "Before substantive work, make sure the root workflow is in context in full: the plugin's session start loader re-injects it after compaction, so reread it only when it is absent."
     },
     {
       "file": "skills/recovery/SKILL.md",
@@ -3281,6 +3465,14 @@
     {
       "file": "skills/recovery/stalls.md",
       "text": "Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons."
+    },
+    {
+      "file": "skills/recovery/stalls.md",
+      "text": "Do not try one more fix first."
+    },
+    {
+      "file": "skills/recovery/stalls.md",
+      "text": "Silent evidence: the logs or traces that should show the path never fire, so the code path is unknown."
     },
     {
       "file": "skills/research/SKILL.md",
@@ -3368,7 +3560,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every refined node is PR-sized (one independently mergeable PR, no sub-PR slices, no root-only join rows; unrefined roadmap items are exempt until split) and groups carry no edges."
+      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every refined node is sized as exactly one of a minor set of related edits, a few (two to four) medium features or a single large feature, with one independently mergeable PR, no sub-PR slices and no root-only join rows (unrefined roadmap items are exempt until split), and groups carry no edges."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3448,7 +3640,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Root makes a mechanical fix of up to about 10 changed lines itself, closes every instance of that finding's defect class in the diff and the rest of the revised artifact under review (its closure artifact, defined under triage), not only the cited line, then re-validates."
+      "text": "The assigned fixer must close every instance of the finding's defect class in the closure artifact, then re-validates."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3617,6 +3809,10 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Synthesize into nodes under the plan node rule: one node is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -3908,7 +4104,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the agent file agents/<profile>.md in the plugin root, which ${CLAUDE_PLUGIN_ROOT} in its links names) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise agents/<profile>.md in the Doctrine pack) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -3984,7 +4180,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Only the sub-section of the running host's host adapters section that the brief names (for Claude Code, per CLAUDE.md)"
+      "text": "Your host entry’s router, only for controls named in the brief"
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -3996,7 +4192,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "When one was injected, apply it to root's user-facing conversation only, as its injected voice rules require."
+      "text": "When the host supplies a personality selection, apply it to root's user-facing conversation only, as its voice rules require."
     },
     {
       "file": "workflows/AGENTS.root.md",
@@ -4008,7 +4204,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "The host may list a skill by name only (over its listing budget it keeps descriptions for the skills used most), so take each doctrine skill's trigger from this index, the leaf index or the SessionStart skills index, never from its absence in the host listing; do not read the stub files at the old paths."
+      "text": "The host may list a skill by name only, so take each doctrine skill's trigger from this index or the leaf index, never from its absence in the host listing; do not read the stub files at the old paths."
     },
     {
       "file": "workflows/AGENTS.root.md",
@@ -4069,6 +4265,50 @@
     {
       "file": "workflows/root-delegation.md",
       "text": "Past rules held only in memory are ported the same way when found: classify each as general policy, project-specific, or already in Doctrine, and port the general ones."
+    },
+    {
+      "file": "agents/implementer.md",
+      "text": "Commit at each working milestone, not only at the end, so root can integrate and review partial work."
+    },
+    {
+      "file": "agents/implementer.md",
+      "text": "On a CI fix brief, read the failing job logs; reproduce locally only when they cannot explain the failure, then fix its cause, and add or keep a test that would have caught it."
+    },
+    {
+      "file": "agents/validator.md",
+      "text": "For checks the project's CI covers, do not run builds, test suites or linters locally: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes (CI-first checks)."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Do not run builds, test suites or linters locally for routine validation, including formatters and single-file linters."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Briefs say \"rely on CI; do not run builds or tests locally\"."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Local runs are allowed only for two exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Reproduce a failure locally only under exception (1)."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Build farm: hosted CI is the build farm, because agents do not build locally for routine validation."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation (CI-first checks)."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Accept only with green tests and a hosted critic or validator reviewing the actual diff."
     }
   ]
 }

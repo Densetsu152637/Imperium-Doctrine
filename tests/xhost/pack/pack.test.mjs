@@ -3,8 +3,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { LINK_RE, linkRel, stripCode } from '../../../scripts/check-docs/markdown.mjs';
 import { run } from '../../../scripts/hosts/host-build.mjs';
 import { LOCK_NAME, buildPackage, knownPaths, rewriteLinks, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
@@ -27,11 +28,20 @@ function walk(dir, prefix = '') {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
 }
 
-/** Links of a package that point to a file absent from it, found with the docs checker's own resolver. */
+/** The Markdown a generated file carries: the file itself, or the unescaped instructions of a Codex agent TOML. */
+function markdownOf(dir, f) {
+  const text = readFileSync(join(dir, f), 'utf8');
+  if (!f.endsWith('.toml')) return text;
+  const m = /^developer_instructions = (".*")$/m.exec(text);
+  assert.ok(m, `${f} has no developer_instructions`);
+  return JSON.parse(m[1]);
+}
+
+/** Links of a package that point to a file absent from it (Markdown files and the text of agent TOMLs), found with the docs checker's own resolver. */
 function dangling(dir) {
   const bad = [];
-  for (const f of walk(dir).filter((p) => p.endsWith('.md'))) {
-    const lines = stripCode(readFileSync(join(dir, f), 'utf8'));
+  for (const f of walk(dir).filter((p) => p.endsWith('.md') || p.endsWith('.toml'))) {
+    const lines = stripCode(markdownOf(dir, f));
     for (const line of lines) {
       for (const m of line.matchAll(LINK_RE)) {
         const rel = linkRel(dir, f, m[1]);
@@ -50,6 +60,59 @@ test('every host builds, and each package matches its generated.lock', () => {
   }
 });
 
+test('packed workflow commands resolve and the ledger reads an isolated board', async () => {
+  const commands = ['changelog-assemble', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
+  for (const host of ['codex', 'antigravity', 'generic']) {
+    const dir = built[host].dir;
+    const modules = await Promise.all(commands.map((name) => import(pathToFileURL(join(dir, 'scripts', `${name}.mjs`)).href)));
+    const ledger = modules[commands.indexOf('ledger')];
+    assert.equal(ledger.ledgerDir({ DOCTRINE_HOST: host }), join(homedir(), '.doctrine', 'ledger'));
+
+    const env = { DOCTRINE_HOST: host, DOCTRINE_DATA_DIR: join(out, `${host}-state`) };
+    assert.deepEqual(ledger.run(['board'], { env }), { ok: true, value: 'no items' });
+  }
+});
+
+test('every pack carries the context runtime', () => {
+  const paths = [
+    'scripts/context.mjs',
+    'scripts/context/aggregate.mjs',
+    'scripts/context/chunks.mjs',
+    'scripts/context/core.mjs',
+    'scripts/context/pointers.mjs',
+    'scripts/context/policy.mjs',
+    'scripts/context/ranking.mjs',
+    'scripts/context/reduce.mjs',
+    'scripts/context/store.mjs',
+    'scripts/context/windows.mjs',
+    'scripts/hooks/context-hint.mjs',
+    'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
+  ];
+  for (const { id } of hosts) {
+    for (const path of paths) assert.ok(built[id].lock.files[path], `${id} is missing ${path}`);
+  }
+});
+
+test('the context entry points resolve all imports from every generated pack', async () => {
+  const entryPoints = [
+    'scripts/context.mjs',
+    'scripts/hooks/context-hint.mjs',
+    'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
+    'scripts/context/aggregate.mjs',
+    'scripts/context/reduce.mjs',
+  ];
+  for (const { id } of hosts) {
+    const [cli, hint, output, restore] = await Promise.all(entryPoints.map((path) =>
+      import(pathToFileURL(join(built[id].dir, path)).href)));
+    assert.equal(typeof cli.main, 'function', id);
+    assert.equal(typeof hint.runContextHint, 'function', id);
+    assert.equal(typeof output.runContextHook, 'function', id);
+    assert.equal(typeof restore.runContextRestore, 'function', id);
+  }
+});
+
 test('no packaged link points to an absent file, and no root-variable link survives outside Claude', () => {
   for (const h of hosts) {
     if (h.entry.mode === 'plugin') continue; // the Claude package is the unchanged lane copy; its pre-existing dangling links are out of scope
@@ -61,6 +124,15 @@ test('no packaged link points to an absent file, and no root-variable link survi
   }
 });
 
+test('the Codex agent TOMLs hold links relative to their own location, and none dangles', () => {
+  const dir = built.codex.dir;
+  const toml = walk(dir).filter((p) => p.endsWith('.toml'));
+  assert.ok(toml.length > 5, 'the Codex package has agent TOMLs');
+  const text = markdownOf(dir, '.codex/agents/doctrine-critic.toml');
+  assert.match(text, /\]\(\.\.\/\.\.\/skills\/user-journeys\/SKILL\.md#when-a-journey-is-required\)/);
+  assert.doesNotMatch(markdownOf(dir, '.codex/agents/doctrine-innovator.toml'), /\]\(\.\.\/skills\//);
+});
+
 test('non-Claude packages hold the core and no Claude-lane file', () => {
   for (const id of ['generic', 'codex', 'antigravity']) {
     const files = Object.keys(built[id].lock.files);
@@ -68,6 +140,11 @@ test('non-Claude packages hold the core and no Claude-lane file', () => {
       assert.ok(files.includes(must), `${id} has ${must}`);
     }
     for (const bad of ['CLAUDE.md', 'hosts/claude-code.md', '.claude-plugin/plugin.json', 'hooks/hooks.json', 'scripts/hooks/answer-guard.mjs', 'scripts/hooks/hosts/claude.mjs']) {
+      if (id === 'codex' && bad === 'hooks/hooks.json') {
+        assert.ok(built[id].lock.generated.includes(bad));
+        assert.doesNotMatch(readFileSync(join(built[id].dir, bad), 'utf8'), /CLAUDE_PLUGIN_ROOT/);
+        continue;
+      }
       assert.ok(!files.includes(bad), `${id} must not hold ${bad}`);
     }
     assert.ok(!files.some((f) => f.startsWith('tests/') || f.startsWith('evals/')), `${id} holds no tests or evals`);
@@ -133,6 +210,14 @@ test('rewriteLinks: relative form, unlinking, anchors and code are handled', () 
   assert.deepEqual(r.unlinked, ['../nope.md']);
 });
 
+test('rewriteLinks with a destination rewrites every link relative to it', () => {
+  const known = knownPaths(['agents/a.md', 'skills/s/SKILL.md', 'skills/s/w.md']);
+  const r = rewriteLinks('[a](../skills/s/SKILL.md#x) [b](${CLAUDE_PLUGIN_ROOT}/skills/s/w.md) [c](#here) [d](../nope.md)', 'agents/a.md', known, { to: '.codex/agents/doctrine-a.toml' });
+  assert.equal(r.text, '[a](../../skills/s/SKILL.md#x) [b](../../skills/s/w.md) [c](#here) d');
+  assert.equal(r.rewritten, 2);
+  assert.deepEqual(r.unlinked, ['../nope.md']);
+});
+
 test('the lock is deterministic and catches a changed, removed or extra file', () => {
   const again = mkdtempSync(join(tmpdir(), 'xhost-pack2-'));
   try {
@@ -185,4 +270,52 @@ test('host-build --build and --verify work through the command line entry', () =
 test('hosts/README.md links no adapter document: each is a code span (F28)', () => {
   const text = stripCode(readFileSync(join(root, 'hosts/README.md'), 'utf8')).join('\n');
   for (const m of text.matchAll(LINK_RE)) assert.doesNotMatch(m[1], /hosts\/[a-z-]+\.md|^[a-z-]+\.md$/, m[0]);
+});
+
+test('the adapter matrix tracks the capability fields in registry order', () => {
+  const rows = hosts.map((h) => [h.name, `\`${h.doc}\``, h.lane, h.entry.mode, h.agents.format, h.tiers.mode, h.status]);
+  const matrix = rows.map((fields) => `| ${fields.join(' | ')} |`).join('\n');
+  assert.ok(readFileSync(join(root, 'hosts/README.md'), 'utf8').replaceAll('\r\n', '\n').includes(matrix));
+});
+
+test('non-Claude entries route to the installed adapter and avoid host-specific bootstrap assumptions', () => {
+  for (const h of hosts.filter((h) => h.entry.mode !== 'plugin')) {
+    const read = (file) => readFileSync(join(built[h.id].dir, file), 'utf8');
+    for (const owner of ['root', 'leaf']) {
+      const text = read(`workflows/AGENTS.${owner}.md`);
+      assert.ok(text.includes(`(../${h.doc})`), h.id);
+      assert.match(text, /skills\/<name>\/SKILL\.md/);
+      assert.doesNotMatch(text, /CLAUDE|SessionStart|Skill tool|hardware_lock/);
+    }
+    assert.doesNotMatch(read('profiles/README.md'), /general-purpose|preloaded/);
+    assert.doesNotMatch(read('agents/critic.md'), /^model:/m);
+    assert.match(read(h.doc), /## Hardware lock and CI/);
+    assert.match(read(h.doc), /## Telemetry and usage/);
+  }
+});
+
+test('lint checks fresh packages and reports damaged instructions independently of lock hashes', () => {
+  const result = run(['--lint']);
+  assert.equal(result.code, 0, result.out);
+  const dir = built.codex.dir;
+  const lint = () => run(['--lint', '--pack-dir', dir]);
+  assert.equal(lint().code, 0);
+  const path = join(dir, 'AGENTS.md');
+  const original = readFileSync(path, 'utf8');
+  try {
+    writeFileSync(path, original + '\n[bad](missing.md) [outside](../x) [anchor](#absent) `TaskStop`\n');
+    const failure = lint();
+    assert.equal(failure.code, 1);
+    for (const token of ['missing.md', '../x', '#absent', 'TaskStop']) assert.ok(failure.out.includes(token));
+  } finally {
+    writeFileSync(path, original);
+  }
+});
+
+test('the IWC manifest and Imperium entry stay outside other host packages', () => {
+  for (const [host, { dir }] of Object.entries(built)) {
+    assert.equal(existsSync(join(dir, 'IMPERIUM.md')), false, host);
+    assert.equal(existsSync(join(dir, 'hosts/imperium.md')), false, host);
+    assert.equal(existsSync(join(dir, 'imperium-workflow.toml')), false, host);
+  }
 });

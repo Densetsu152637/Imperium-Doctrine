@@ -217,9 +217,9 @@ test('agents: body must say Role: leaf. and name no root-only skill', () => {
 
 test('budgets: leaf startup text', () => {
   const fill = (n) => `# T\n\n${'x'.repeat(n)}\n`;
-  const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(8000), 'AGENTS.md': fill(8000) };
+  const files = { 'workflows/AGENTS.leaf.md': doc('leaf', '\n## Leaf index\n'), 'CLAUDE.md': fill(1000), 'AGENTS.md': fill(9000) };
   assert.equal(run(files).code, 0);
-  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(1060)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 17140\)/);
+  assert.match(run({ ...files, 'profiles/AGENTS.big.md': doc('leaf', 'x'.repeat(8000)) }).out, /leaf startup Doctrine text is \d+ chars \(budget 17700\)/);
 });
 
 test('budgets: root startup text uses the largest personality', () => {
@@ -286,7 +286,7 @@ test('rules: a baseline sentence must appear in a file reachable from the entran
   const ok = run({ ...files, ...rules([['guides/v.md', 'Never report failure as success.'], ['skills/s/SKILL.md', 'Always commit.']]) });
   assert.equal(ok.code, 0, ok.out);
   const lost = run({ ...files, ...rules([['guides/old.md', 'You must keep this rule.']]) });
-  assert.match(lost.out, /guides\/old\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md 0 of 1 time\(s\)/);
+  assert.match(lost.out, /guides\/old\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md or IMPERIUM\.md 0 of 1 time\(s\)/);
   const orphan = run({ ...files, ...rules([['guides/orphan.md', 'Only orphans say this.']]) });
   assert.match(orphan.out, /0 of 1 time\(s\)/);
 });
@@ -301,7 +301,7 @@ test('rules: a repeated rule must keep every copy', () => {
   assert.equal(run(files).code, 0, run(files).out);
   const deleted = run({ ...files, 'guides/b.md': doc('shared', '\nSomething else.\n') });
   assert.equal(deleted.code, 1);
-  assert.match(deleted.out, /guides\/b\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md 2 of 3 time\(s\).*Root only; leaves skip\./);
+  assert.match(deleted.out, /guides\/b\.md:1: rule reachable from CLAUDE\.md or AGENTS\.md or IMPERIUM\.md 2 of 3 time\(s\).*Root only; leaves skip\./);
 });
 
 test('rules: a short rule does not match inside a longer sentence', () => {

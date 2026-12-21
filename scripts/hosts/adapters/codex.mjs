@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TIER_NAMES, agentBody } from '../lib/agent-text.mjs';
 import { frontmatterObject } from '../lib/frontmatter.mjs';
+import { knownPaths } from '../lib/links.mjs';
 
 const AGENT_RE = /^agents\/([^/]+)\.md$/;
 const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
@@ -39,8 +40,8 @@ export function readTierOverrides(file) {
 /** A TOML basic string: JSON string escapes are valid TOML escapes. */
 const toml = (s) => JSON.stringify(s);
 
-/** One `.codex/agents/doctrine-<name>.toml` text for an agent file. */
-export function agentToml(name, text, tiers) {
+/** One `.codex/agents/doctrine-<name>.toml` text for an agent file; `link` is the link context of `agentBody`. */
+export function agentToml(name, text, tiers, link = null) {
   const fm = frontmatterObject(text);
   const override = (tiers && tiers[fm.tier]) || {};
   const lines = [
@@ -50,7 +51,7 @@ export function agentToml(name, text, tiers) {
   ];
   if (override.model) lines.push(`model = ${toml(override.model)}`);
   if (override.effort) lines.push(`model_reasoning_effort = ${toml(override.effort)}`);
-  lines.push(`developer_instructions = ${toml(agentBody(text))}`, '');
+  lines.push(`developer_instructions = ${toml(agentBody(text, link))}`, '');
   return lines.join('\n');
 }
 
@@ -60,7 +61,17 @@ function manifest(root) {
   return `${JSON.stringify({
     name: 'doctrine',
     version: claude.version,
-    description: 'Imperium Doctrine for OpenAI Codex: workflow skills and doctrine agents (unverified offline build).',
+    description: 'Imperium Doctrine workflow skills and agent profiles for OpenAI Codex.',
+    author: claude.author,
+    homepage: claude.homepage,
+    repository: claude.repository,
+    license: claude.license,
+    keywords: ['workflow', 'agents', 'skills'],
+    interface: {
+      displayName: claude.displayName,
+      shortDescription: 'Plan, implement and review changes with Doctrine.',
+      developerName: claude.author.name,
+    },
     skills: './skills/',
   }, null, 2)}\n`;
 }
@@ -69,9 +80,12 @@ function manifest(root) {
 export function* codexFiles(host, contents, { root, tiers = null } = {}) {
   const problems = tierOverrideProblems(tiers);
   if (problems.length) throw new Error(`tier overrides: ${problems.join('; ')}`);
+  const known = knownPaths([...contents.keys()]);
   for (const [path, buf] of [...contents].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const m = AGENT_RE.exec(path);
-    if (m) yield [`${host.agents.dir}/doctrine-${m[1]}.toml`, agentToml(m[1], buf.toString('utf8'), tiers)];
+    if (!m) continue;
+    const to = `${host.agents.dir}/doctrine-${m[1]}.toml`;
+    yield [to, agentToml(m[1], buf.toString('utf8'), tiers, { from: path, to, known })];
   }
   if (host.package.manifest && root) yield [host.package.manifest, manifest(root)];
 }

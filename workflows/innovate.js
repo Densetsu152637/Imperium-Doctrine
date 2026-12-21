@@ -8,8 +8,13 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: innovate. Proposes only; edits, pushes and merges nothing. Swarm size: a fixed
+ * Class: feature swarm (needs its trigger word). Nesting: none (no child workflows).
  * panel of N lenses (tier 1: 2, tier 2: 5, tier 3: 6; explicit `lenses` win above tier 1) plus one judge. No duplicates: each
  * innovator sees the other lenses and stays in its own.
  *
@@ -26,6 +31,13 @@ export const meta = {
  *   synthesis: string, next: [string], failedLenses: [string],
  * }
  */
+
+// Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
+// sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
+// auditor on a boundary.
+const ECON = { model: TIERS.economy, effort: 'low' }
+const SPEC = { model: TIERS.specialist, effort: 'medium' }
+const FRONT = { model: TIERS.frontier, effort: 'high' }
 
 const a = typeof args === 'string' ? { problem: args } : (args || {})
 const TIER = a.tier || 2
@@ -67,7 +79,7 @@ const raw = await parallel(lenses.map((l) => () => agent(
   `Innovation panel, lens "${l.name}": ${l.lean}.
 Problem: ${a.problem || ''}${ctx}
 Propose up to ${PER} distinct ideas that come from this lens only; the other panelists cover ${others(l)}, so do not drift into their directions. For each, give a title, the idea and the cheapest test that would prove or kill it. Propose only: edit, commit and push nothing.`,
-  { label: `ideate:${l.name}`, phase: 'Ideate', schema: IDEAS, agentType: 'doctrine:innovator' }
+  { label: `ideate:${l.name}`, phase: 'Ideate', schema: IDEAS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:innovator' }
 )))
 const failedLenses = lenses.filter((l, i) => !raw[i]).map((l) => l.name)
 if (failedLenses.length) log(`Lenses with no ideas (agent failed): ${failedLenses.join(', ')}`)
@@ -79,7 +91,7 @@ const judged = pool.length ? await agent(
 Merge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit, commit and push nothing.
 Ideas:
 ${JSON.stringify(pool, null, 1)}`,
-  { label: 'judge', phase: 'Judge', schema: JUDGED, agentType: 'doctrine:critic' }
+  { label: 'judge', phase: 'Judge', schema: JUDGED, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 ) : null
 
 return {

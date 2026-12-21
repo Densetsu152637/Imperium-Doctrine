@@ -20,15 +20,26 @@
       "./workflows/capture-rule.js",
       "./workflows/implement-node.js",
       "./workflows/innovate.js",
+      "./workflows/plan-check.js",
+      "./workflows/land-chain.js",
+      "./workflows/inspect-media.js",
       "./workflows/pr-backlog-sweep.js",
+      "./workflows/release-gates.js",
       "./workflows/research.js",
       "./workflows/review-changes.js",
       "./workflows/review-fix.js",
+      "./workflows/roadmap-sync.js",
       "./workflows/shepherd-local.js",
       "./workflows/swarm-review.js",
       "./workflows/swarm-roadmap.js",
       "./workflows/triage-ci.js",
-      "./workflows/validate-queue.js"
+      "./workflows/validate-queue.js",
+      "./workflows/digest-links.js",
+      "./workflows/memory-prune.js",
+      "./workflows/migrate.js",
+      "./workflows/upgrade-deps.js",
+      "./workflows/walk-journeys.js",
+      "./workflows/salvage-leaf.js"
     ],
     "userConfig": {
       "personality": {
@@ -59,6 +70,20 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/prompt-reminder.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
           ],
           "timeout": 10
         }
@@ -151,6 +176,36 @@
       ]
     },
     {
+      "event": "PreToolUse",
+      "matcher": "^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-hint.mjs",
+            "--host",
+            "claude"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
       "event": "PostToolUse",
       "matcher": "Bash|PowerShell",
       "commands": [
@@ -209,6 +264,36 @@
       ]
     },
     {
+      "event": "PostToolUse",
+      "matcher": "^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-output.mjs",
+            "--host",
+            "claude"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PermissionDenied",
+      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
       "event": "PreCompact",
       "matcher": "manual|auto",
       "commands": [
@@ -231,6 +316,14 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
           ],
           "timeout": 10
         }
@@ -595,5 +688,5 @@
       "description": "Git worktrees for parallel writers: admission, records, worker boundary, handoff gate, integration, safe cleanup. Use when creating, working in, merging or removing a worktree."
     }
   },
-  "agentsMdSha256": "bedff02047a7aa3408a197427a648392937146de2ebbaa4e6a851d674697e6bc"
+  "agentsMdSha256": "3f4cc839f8545ebf9fccceba337c500307ab266eec0be4acf4641898263f35fa"
 }

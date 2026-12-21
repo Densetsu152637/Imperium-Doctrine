@@ -30,14 +30,13 @@ const base = () => ({ repo, branch: 'feat/x', reviewedHead: reviewed, claimedPat
 
 before(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-check-'));
-  origin = path.join(root, 'origin.git');
+  origin = path.join(root, 'origin');
   repo = path.join(root, 'repo');
-  git(root, 'init', '--bare', '-q', origin);
+  git(root, 'init', '-q', origin);
+  write(path.join(origin, 'README.md'), 'r');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-q', '-m', 'init');
   git(root, 'clone', '-q', origin, repo);
-  write(path.join(repo, 'README.md'), 'r');
-  git(repo, 'add', '-A');
-  git(repo, 'commit', '-q', '-m', 'init');
-  git(repo, 'push', '-q', 'origin', 'HEAD:main');
   git(repo, 'checkout', '-q', '-b', 'feat/x');
   write(path.join(repo, 'a.txt'), 'a');
   git(repo, 'add', '-A');
@@ -58,8 +57,38 @@ describe('publish-check', () => {
     assert.deepEqual(r.value.pathsClaimedNotInCommit, []);
     assert.deepEqual(r.value.pathsInCommitNotClaimed, []);
     assert.equal(r.value.pointerMatchesFile, true);
-    assert.equal(r.value.pushRef, `origin ${reviewed}:refs/heads/feat/x`);
+    assert.equal(r.value.pushRef, 'origin HEAD:refs/heads/feat/x');
     assert.equal(r.value.ready, true);
+  });
+
+  test('B5: a push destination requires this checkout, even at the same commit', () => {
+    git(repo, 'tag', 'v1');
+    git(repo, 'branch', 'other');
+    for (const branch of ['v1', 'refs/tags/v1', 'other', reviewed, 'HEAD', 'HEAD~0', 'origin/main']) {
+      assert.equal(runCheck({ ...base(), branch }).ok, false, branch);
+    }
+    git(repo, 'checkout', '-q', '-b', '+feat/x');
+    try {
+      assert.equal(runCheck({ ...base(), branch: '+feat/x' }).ok, false);
+      git(repo, 'checkout', '-q', '--detach', reviewed);
+      assert.equal(runCheck(base()).ok, false);
+    } finally {
+      git(repo, 'checkout', '-q', 'feat/x');
+    }
+  });
+
+  test('B5: reject options, force and bulk refspecs as either destination component', () => {
+    for (const name of ['--all', '--mirror', '--tags', '--force', '-f', '--force-with-lease', '+feat/x',
+      'HEAD:refs/tags/v1', 'refs/tags/v1', 'origin --force', 'origin;echo', '*', '']) {
+      assert.equal(runCheck({ ...base(), branch: name }).ok, false, name);
+      assert.equal(runCheck({ ...base(), remote: name }).ok, false, name);
+    }
+  });
+
+  test('a named remote still uses the explicit checked-out branch destination', () => {
+    const result = runCheck({ ...base(), remote: 'team-fork' });
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.value.pushRef, 'team-fork HEAD:refs/heads/feat/x');
   });
 
   test('B2: a pointer count that differs from the result file is not a match', () => {
@@ -136,6 +165,8 @@ describe('publish-check', () => {
     assert.equal(JSON.parse(out[0]).ready, true);
     assert.equal(main([...argv.slice(0, 8), '--claimed-path', 'zzz'], sink), 1);
     assert.equal(main([], sink), 2);
+    assert.equal(main([...argv, '--remote=--mirror'], sink), 2);
+    assert.equal(out.length, 2);
   });
 
   test('CLI: --help prints usage and exits 0, not 2', () => {

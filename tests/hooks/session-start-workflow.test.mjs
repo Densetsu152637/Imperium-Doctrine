@@ -457,13 +457,18 @@ describe('session-start workflow loader', () => {
       const c = ctx(run('skills', {}, { CLAUDE_PLUGIN_ROOT: REPO_ROOT }));
       const scripts = fs.readdirSync(path.join(REPO_ROOT, 'workflows')).filter((f) => f.endsWith('.js'));
       assert.ok(scripts.length >= 7);
-      const wf = c.split('\n').filter((l) => /^(Procedure|Swarm) \(/.test(l)).join('\n');
+      const workflows = c.split('\n').filter((line) => /^(Procedure|Swarm) \(/.test(line));
       for (const f of scripts) {
-        const name = /export const meta = \{[\s\S]*?\n\s*name:\s*'([^']+)'/.exec(fs.readFileSync(path.join(REPO_ROOT, 'workflows', f), 'utf8'))[1];
+        const source = fs.readFileSync(path.join(REPO_ROOT, 'workflows', f), 'utf8');
+        const name = /export const meta = \{[\s\S]*?\n\s*name:\s*'([^']+)'/.exec(source)[1];
+        const header = source.match(/\/\*[\s\S]*?\*\//)?.[0];
+        const classification = header?.match(/\bclass: (procedure|feature swarm)\b/i)?.[1].toLowerCase();
+        assert.ok(classification, `missing workflow classification in ${f}`);
         assert.equal(name, f.replace(/\.js$/, ''), f);
-        assert.match(wf, new RegExp(`(: |, )${name}(,|\\.$)`, 'm'), name);
+        const label = classification === 'procedure' ? 'Procedure' : 'Swarm';
+        const group = workflows.find((line) => line.startsWith(label));
+        assert.match(group, new RegExp(`(: |, )${name}(,|\\.$)`), name);
       }
-      assert.match(c, /^Procedure \(no trigger word\): implement-node, review-changes, triage-ci\.$/m);
     });
 
     test('PROCEDURE_WORKFLOWS names exactly the procedure scripts the workflow guide lists', async () => {
@@ -492,9 +497,9 @@ describe('session-start workflow loader', () => {
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.15.0', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.16.0', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.15.0');
+      assert.equal(plugin.version, '0.16.0');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

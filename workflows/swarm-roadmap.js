@@ -8,8 +8,13 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. Swarm size = the ready set: nodes that are pending, have every
+ * Class: feature swarm (needs its trigger word). Nesting: composite, one child type (implement-node); never itself a child.
  * input done, are not gated and have written acceptance checks; never a blocked node. Width is capped by the writer
  * limit per repo, `maxWriters` (the agent-pool writer cap), the intensity tier and the workflow's concurrency cap;
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a
@@ -19,6 +24,7 @@ export const meta = {
  * args (object; a string is read as the plan path):
  *   plan        string     absolute path of the plan document with the node table (optional when `nodes` is given)
  *   nodes       [{ id, title, repo, root, status, deps, gated, acceptance, brief }]   optional: skip the Plan read
+ *   repoKeys    { name: stable owner/repository identifier }   optional map for writer-cap enforcement
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             optional writers per repo (Doctrine default 1 each; the owner may set more)
  *   maxWriters  number     optional writers at once across repos (Doctrine pool default 4)
@@ -27,8 +33,8 @@ export const meta = {
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   model       string     optional model for each node's implementer, fixer and documenter, passed to implement-node
- *                          (default "haiku" there: an omitted model would inherit root's)
- *   criticModel string     optional model for each node's critic (default "haiku"; raise it for security nodes)
+ *                          (default "economy" there: an omitted model would inherit root's)
+ *   criticModel string     optional model for each node's critic (default "economy"; raise it for security nodes)
  *   base        string     optional base ref (default "origin/main")
  *   implementNode string | { scriptPath }   optional child workflow (default: name 'doctrine:implement-node', then
  *                          'implement-node'; that name resolution is untested on a live host)
@@ -73,7 +79,7 @@ let nodes = a.nodes
 if (!nodes) {
   const read = await agent(
     `Read the plan document ${a.plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), and a brief: goal, scope and owned paths from the node's row and body.`,
-    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: 'haiku' }
+    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: TIERS.economy }
   )
   if (!read) return { size: { ready: 0, dispatched: 0, cap: 0 }, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: 'plan read failed' }
   nodes = read.nodes
@@ -113,6 +119,7 @@ const runNode = async (n, from) => {
   const input = {
     id: n.id, brief: n.brief, acceptance: n.acceptance, base: from,
     branch: `node/${n.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    ...(a.repoKeys?.[n.repo] ? { repoKey: a.repoKeys[n.repo] } : {}),
     ...(a.repos?.[n.repo] ? { repo: a.repos[n.repo] } : n.root ? { repo: n.root } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),

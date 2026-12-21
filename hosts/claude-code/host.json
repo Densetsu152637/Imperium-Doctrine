@@ -40,9 +40,6 @@
       "ignoreCase": true
     },
     {
-      "text": "${CLAUDE_PLUGIN_ROOT}"
-    },
-    {
       "text": "spawn_agent"
     },
     {
@@ -77,6 +74,8 @@
     "intake-gate": "hook",
     "skill-guard": "hook",
     "output-trim": "hook",
+    "context-hint": "hook",
+    "context-output": "hook",
     "prompt-reminder": "hook",
     "lesson-capture": "hook"
   },

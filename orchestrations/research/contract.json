@@ -16,7 +16,9 @@
       "modalities": { "type": "array", "items": { "type": "string" }, "description": "search angles" },
       "depth": { "type": "integer", "description": "sources to deep-read" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
-      "report": { "type": "string", "description": "absolute path for the Markdown report" }
+      "report": { "type": "string", "description": "absolute path for the Markdown report" },
+      "blindCritic": { "type": "boolean", "description": "blind-first: a second critic reads the finished answer after the ledger-only critic (tiers 2 and 3)" },
+      "record": { "type": "boolean", "description": "also return a paper-research record built in code; nothing is written" }
     },
     "required": ["question"]
   },
@@ -50,6 +52,22 @@
           "dropped": { "type": "integer" }
         },
         "required": ["modalities", "failedModalities", "sources", "read", "dropped"]
+      },
+      "record": {
+        "type": "object",
+        "properties": {
+          "goal": { "type": "string" },
+          "prompt": {
+            "type": "object",
+            "properties": { "question": { "type": "string" }, "context": { "type": ["string", "null"] } },
+            "required": ["question", "context"]
+          },
+          "methods": { "type": "string" },
+          "dates": { "type": "array", "items": { "type": "string" } },
+          "sources": { "type": "array", "items": { "type": "string" } },
+          "limitations": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["goal", "prompt", "methods", "dates", "sources", "limitations"]
       }
     },
     "required": ["question", "confidence", "claims", "gaps", "coverage"]

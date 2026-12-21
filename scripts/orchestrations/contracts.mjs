@@ -137,7 +137,7 @@ export async function runLoaded(root, { contract, fixture, source }) {
 
 /**
  * Run each resolved child workflow call of a run, as the child's own script under the child's own fixture, given the
- * tier and the allowance field the parent passed. The agents it actually calls are counted, so a child that spends more
+ * tier, allowance and fix-round routing controls the parent passed. The agents it actually calls are counted, so a child that spends more
  * than its allowance is seen, whatever the parent declared. The outcome of each call is kept on `run.observed`, a Map
  * from the call to { agents, problem }; it never throws.
  */
@@ -146,10 +146,16 @@ export async function observeChildren(root, contract, run, tier) {
   for (const child of run.children) {
     if (!child.resolved) continue;
     const bare = bareName(child.name);
-    const field = contract.childBudget?.[bare];
+
     const outcome = await settle(async () => {
       const loaded = loadOrchestration(root, bare);
+      const field = contract.childBudget?.[bare];
       const args = { ...loaded.fixture.args, tier: child.input?.tier ?? tier, ...(field ? { [field]: child.input?.[field] } : {}) };
+      // A conflict skips classification. Keep fixture IDs so labels still match the recorded agents.
+      if (bare === 'fix-round') {
+        args.kind = child.input?.kind;
+        args.maxRounds = child.input?.maxRounds;
+      }
       const childRun = await runWorkflow({ source: loaded.source, args, tier: args.tier, fixture: loaded.fixture });
       if (childRun.error !== null) return { agents: 0, problem: `the child run stopped with an error: ${childRun.error}` };
       if (childRun.children.length > 0) return { agents: 0, problem: 'the child calls child workflows of its own, which are not counted' };

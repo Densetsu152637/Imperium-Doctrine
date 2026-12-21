@@ -27,11 +27,11 @@
     "status": "offline only"
   },
   "guards": {
-    "git-guard": "text",
+    "git-guard": "command",
     "leaf-guard": "text",
-    "result-gate": "text",
-    "intake-gate": "text",
-    "skill-guard": "text",
+    "result-gate": "command",
+    "intake-gate": "command",
+    "skill-guard": "command",
     "output-trim": "text",
     "prompt-reminder": "text",
     "lesson-capture": "text"
@@ -39,8 +39,23 @@
   "package": {
     "manifest": "",
     "include": [
+      "scripts/changelog-assemble.mjs",
+      "scripts/inbox.mjs",
+      "scripts/ledger",
+      "scripts/ledger.mjs",
+      "scripts/plan",
+      "scripts/plan.mjs",
+      "scripts/publish-check",
+      "scripts/publish-check.mjs",
+      "scripts/retire",
+      "scripts/retire.mjs",
+      "scripts/usage-report.mjs",
+      "scripts/week-survey",
+      "scripts/week-survey.mjs",
       "scripts/hooks/doctrine-check.mjs",
-      "scripts/hooks/lib"
+      "scripts/hooks/lib",
+      "scripts/hooks/skill-guard.mjs",
+      "templates/subagent-result.schema.json"
     ],
     "exclude": [
       "scripts/hooks/answer-guard.mjs",

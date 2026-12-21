@@ -19,6 +19,8 @@ Priority: host/system instructions > explicit user instructions > project-reposi
 - Count only text actually returned as loaded; truncated output is not a complete read. Recover missing text one file or smaller range at a time, and report covered ranges and gaps.
 - Apply skills/plugins to the actual requested workflow, not keyword overlap.
 
+Your host entry routes to the controls it supplies. Claude Code loads [CLAUDE.md](CLAUDE.md), and Imperium loads [IMPERIUM.md](IMPERIUM.md).
+
 ## Editing, temporary artifacts and processes
 
 - Edit authoritative files in the assigned checkout. No ad hoc backup/draft trees or routine one-off installer/check scripts. Shadow drafts do not replace host authorization for protected targets.
