@@ -5,3 +5,5 @@ import('./trace.mjs');
 import('./owner-overrides.mjs');
 import('./cli.mjs');
 import('./ratio-static.test.mjs');
+import('./migrate.test.mjs');
+import('./swarm-tiers.test.mjs');
