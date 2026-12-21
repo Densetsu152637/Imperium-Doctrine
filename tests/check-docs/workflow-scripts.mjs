@@ -205,7 +205,11 @@ const CASES = {
   'shepherd-local': [{ start: { env: 'e', profile: 'aedile', model: 'm', prompt: 'p' }, worktree: 'F:/w' }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
   'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
-  'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', standalone: true, check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', standalone: true, base: 'origin/main' }],
+  // The fake writer returns v.branch from its schema. Match it so both cases reach the critic.
+  'fix-round': [
+    { kind: 'ci', repo: 'F:/a', branch: 'v.branch', standalone: true, check: { name: 'c', log: 'err' } },
+    { kind: 'conflict', repo: 'F:/a', branch: 'v.branch', standalone: true, base: 'origin/main' },
+  ],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
   'land-chain': [{ repo: 'F:/a', chain: [{ pr: '1' }, { pr: '2' }], slots: [] }],
@@ -236,8 +240,14 @@ test('every shipped workflow has a dry-run case', () => {
 test('tier 1 ("cook") runs at most 3 agents in total, children included', async () => {
   for (const [name, cases] of Object.entries(CASES)) {
     for (const args of cases) {
-      const { agents } = await dryRun(name, { ...args, tier: 1 });
+      const counter = { agents: 0, opts: [] };
+      const { agents } = await dryRun(name, { ...args, tier: 1 }, counter);
       assert.ok(agents >= 1 && agents <= 3, `${name} ${JSON.stringify(args).slice(0, 60)}: ${agents} agents at tier 1`);
+      if (name === 'fix-round') {
+        const roles = counter.opts.map(({ agentType }) => agentType);
+        const expected = args.kind === 'ci' ? ['doctrine:debugger'] : [];
+        assert.deepEqual(roles, [...expected, 'doctrine:implementer', 'doctrine:critic']);
+      }
     }
   }
 });
