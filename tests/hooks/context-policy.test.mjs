@@ -214,6 +214,23 @@ function interruptRegistry(file) {
   }
 }
 
+test('an empty owned registry from interrupted first startup can initialize in place', (t) => {
+  const { temp, env } = fixture(t);
+  const dir = path.join(temp, 'context-index', 'codex');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, 'sweep.sqlite');
+  fs.writeFileSync(file, '', { flag: 'wx', mode: 0o600 });
+
+  const scope = resolveScope(input, env);
+  assert.ok(scope);
+  const registry = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.ok(registry.prepare('SELECT key FROM sweep WHERE key = ?').get(scope.key));
+  } finally {
+    registry.close();
+  }
+});
+
 test('an interrupted registry rolls back before registering a new scope', (t) => {
   const { env } = fixture(t);
   const original = resolveScope(input, env);

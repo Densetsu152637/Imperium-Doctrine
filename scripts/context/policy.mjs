@@ -160,12 +160,13 @@ function checkRegistry(DatabaseSync, file, writerLocation) {
   }
 }
 
-function claimSweep(file, active, now, exists) {
+function claimSweep(file, active, now, meta) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
   if (!DatabaseSync) return null;
   const writerLocation = pathToFileURL(file);
-  writerLocation.searchParams.set('mode', exists ? 'rw' : 'rwc');
-  if (exists && !checkRegistry(DatabaseSync, file, writerLocation)) return null;
+  writerLocation.searchParams.set('mode', meta ? 'rw' : 'rwc');
+  // Opening a new registry can leave an empty file before its initialization transaction begins.
+  if (meta && meta.size !== 0 && !checkRegistry(DatabaseSync, file, writerLocation)) return null;
   const db = new DatabaseSync(writerLocation);
   try {
     db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
@@ -214,7 +215,7 @@ function locateScope(dir, key, create) {
     const registry = path.join(dir, REGISTRY_FILE);
     const registryMeta = stats(registry);
     if (!safeFile(registryMeta) || !safeSidecars(registry)) return null;
-    const claims = tryCatch(() => claimSweep(registry, key, now, Boolean(registryMeta)));
+    const claims = tryCatch(() => claimSweep(registry, key, now, registryMeta));
     if (claims.ok && claims.value) {
       pruneExpired(dir, claims.value, now, deadline);
     } else {
