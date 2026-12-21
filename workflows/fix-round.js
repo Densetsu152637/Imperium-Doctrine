@@ -22,7 +22,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *
  * args (object):
  *   repo            string     absolute path of the main checkout
- *   repoKey         string     stable repo identifier used by the optional owner writer cap
+ *   repoKey         string     optional stable owner/repository identifier for writer-cap enforcement
  *   worktree        string     optional absolute path of the PR's worktree (else a fresh one is made for `branch`)
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (context only)
