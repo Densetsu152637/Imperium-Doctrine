@@ -1,0 +1,17 @@
+{
+  "1": [
+    {"phase":"Facts","label":"facts:app","profile":"doctrine:explorer","tier":1,"isolation":null,"schema":"274d1f77c63b","promptHash":"22c086565f7a0f6e"},
+    {"phase":"Classify","label":"workflow:doctrine:triage-ci","profile":null,"tier":1,"isolation":null,"schema":null,"promptHash":"04be1678b1995f2c"}
+  ],
+  "2": [
+    {"phase":"Facts","label":"facts:app","profile":"doctrine:explorer","tier":2,"isolation":null,"schema":"274d1f77c63b","promptHash":"22c086565f7a0f6e"},
+    {"phase":"Classify","label":"workflow:doctrine:triage-ci","profile":null,"tier":2,"isolation":null,"schema":null,"promptHash":"42e9c4bda76a9750"},
+    {"phase":"Route","label":"bump:app#5","profile":"doctrine:critic","tier":2,"isolation":null,"schema":"1606d24dabbc","promptHash":"74ba3df6aba64243"}
+  ],
+  "3": [
+    {"phase":"Facts","label":"facts:app","profile":"doctrine:explorer","tier":3,"isolation":null,"schema":"274d1f77c63b","promptHash":"22c086565f7a0f6e"},
+    {"phase":"Classify","label":"workflow:doctrine:triage-ci","profile":null,"tier":3,"isolation":null,"schema":null,"promptHash":"42e9c4bda76a9750"},
+    {"phase":"Route","label":"bump:app#5","profile":"doctrine:critic","tier":3,"isolation":null,"schema":"1606d24dabbc","promptHash":"74ba3df6aba64243"},
+    {"phase":"Route","label":"refute:app#5","profile":"doctrine:critic","tier":3,"isolation":null,"schema":"808f212c1254","promptHash":"57abe4e321f0f65b"}
+  ]
+}
