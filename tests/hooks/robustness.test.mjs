@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 24);
+    assert.equal(cmds.length, 23);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -64,11 +64,10 @@ describe('plugin wiring', () => {
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
-    assert.deepEqual(pick('PreToolUse'), [['Agent|Task|SendMessage|mcp__imperium__start_session', 'writer-cap.mjs'], ['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
-    assert.deepEqual(pick('PostToolUse'), [['mcp__imperium__start_session|mcp__imperium__stop_session', 'writer-cap.mjs'], ['Bash|PowerShell', 'output-trim.mjs'], ['Bash|PowerShell', 'pursue-ci.mjs'], ['Read|Grep', 'intake-gate.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
+    assert.deepEqual(pick('PreToolUse'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'], ['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
+    assert.deepEqual(pick('PostToolUse'), [['mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'], ['Bash|PowerShell', 'output-trim.mjs'], ['Bash|PowerShell', 'pursue-ci.mjs'], ['Read|Grep', 'intake-gate.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
-    assert.deepEqual(pick('PostToolUseFailure'), [['Agent|Task|mcp__imperium__start_session', 'writer-cap.mjs']]);
-    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|mcp__imperium__start_session', 'writer-cap.mjs']]);
+    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs']]);
     assert.equal(path.basename(hooks.SubagentStart[0].hooks[1].args[0]), 'writer-cap.mjs');
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);

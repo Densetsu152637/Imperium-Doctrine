@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { handle as intake } from '../../scripts/hooks/intake-gate.mjs';
 import { handle as codexEdit } from '../../scripts/hooks/owner-edit-gate.mjs';
 import { handle as writer } from '../../scripts/hooks/writer-cap.mjs';
-import { PENDING_MS, LIVE_MS } from '../../scripts/hooks/lib/writer-registry.mjs';
 import { makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 
 function fixture(t, rules) {
@@ -85,25 +84,41 @@ test('Claude start binds the reservation and stop frees the slot, with one slot 
   assert.equal(stopped.status, 0);
   assert.equal(stopped.json, null);
   assert.equal(await writer(dispatch('c', 'tester'), env), null);
-  assert.match(reason(await writer({ ...message, tool_use_id: 'message-2' }, env)), /Writer cap/);
-  await writer({ ...dispatch('c', 'tester'), hook_event_name: 'PostToolUseFailure' }, env);
+  assert.match(reason(await writer({ ...message, tool_use_id: 'message-2' }, env, Date.now() + 30 * 86_400_000)), /Writer cap/);
+  await writer({ ...dispatch('c', 'tester'), hook_event_name: 'PermissionDenied' }, env);
   assert.equal(await writer({ ...message, tool_use_id: 'message-3' }, env), null);
   await writer(event('SubagentStart'), env);
   assert.match(reason(await writer(dispatch('d', 'tester'), env)), /Writer cap/);
 });
 
-test('a failed preflight and expired reservations free capacity', async (t) => {
+test('slow dispatch and long-running agents keep capacity until confirmed stop', async (t) => {
   const [env] = fixture(t, 'implementers_per_repo: 1\n');
   const now = Date.now();
+  const delayed = now + 10 * 60_000;
+  const tomorrow = now + 86_400_000;
   await writer(dispatch('a'), env, now);
-  await writer({ ...dispatch('a'), hook_event_name: 'PermissionDenied' }, env, now);
-  assert.equal(await writer(dispatch('b'), env, now), null);
-  assert.equal(await writer(dispatch('c'), env, now + PENDING_MS + 1), null);
-  await writer(event('SubagentStart'), env, now + PENDING_MS + 2);
-  assert.equal(await writer(dispatch('d'), env, now + PENDING_MS + LIVE_MS + 3), null);
+  await writer({ ...dispatch('a'), hook_event_name: 'PostToolUseFailure' }, env, now);
+  assert.match(reason(await writer(dispatch('b', 'tester'), env, delayed)), /Writer cap/);
+  await writer(event('SubagentStart'), env, delayed + 1);
+  assert.match(reason(await writer(dispatch('c', 'tester'), env, tomorrow)), /Writer cap/);
+  await writer(event('SubagentStop'), env, tomorrow + 1);
+  assert.equal(await writer(dispatch('d', 'tester'), env, tomorrow + 2), null);
 });
 
-test('write-enabled Imperium sessions share the writer cap and stop releases it', async (t) => {
+test('offline recovery releases only the verified abandoned dispatch', async (t) => {
+  const [env] = fixture(t, 'implementers_per_repo: 1\n');
+  await writer(dispatch('abandoned'), env);
+  await writer(dispatch('other', 'tester', 'repo: owner/elsewhere'), env);
+  const listed = runHookScript('writer-cap', '', env, { args: ['list'] });
+  assert.equal(listed.status, 0);
+  assert.equal(listed.json.find((row) => row.call === 'abandoned')?.phase, 'pending');
+  const clear = runHookScript('writer-cap', '', env, { args: ['release-verified-stopped', 'parent', 'abandoned'] });
+  assert.equal(clear.status, 0);
+  assert.equal(await writer(dispatch('next'), env), null);
+  assert.match(reason(await writer(dispatch('elsewhere', 'implementer', 'repo: owner/elsewhere', 'another-parent'), env)), /Writer cap/);
+});
+
+test('Imperium stop acknowledgement retains capacity, and resuming a verified stopped writer reacquires it', async (t) => {
   const [env] = fixture(t, 'implementers_per_repo: 1\n');
   const start = pre('mcp__imperium__start_session', { prompt: 'repo: owner/project' }, 'remote');
   assert.match(reason(await writer({ ...start, tool_input: {} }, env)), /add repo:/);
@@ -116,5 +131,29 @@ test('write-enabled Imperium sessions share the writer cap and stop releases it'
   await writer({ ...stop, tool_response: { isError: true } }, env);
   assert.match(reason(await writer(dispatch('a'), env)), /Writer cap/);
   await writer({ ...stop, tool_response: { session_id: 'remote-id', stopped: true } }, env);
-  assert.equal(await writer(dispatch('b'), env), null);
+  assert.match(reason(await writer(dispatch('b'), env)), /Writer cap/);
+  const release = runHookScript('writer-cap', '', env, { args: ['release-verified-stopped', 'parent', 'remote'] });
+  assert.equal(release.status, 0);
+  assert.equal(await writer(dispatch('c'), env), null);
+  const resume = pre('mcp__imperium__send_message', { session_id: 'remote-id', text: 'Resume' }, 'resume', 'different-parent');
+  assert.match(reason(await writer(resume, env)), /Writer cap/);
+  await writer({ ...dispatch('c'), hook_event_name: 'PermissionDenied' }, env);
+  assert.equal(await writer(resume, env), null);
+  assert.match(reason(await writer(dispatch('d'), env)), /Writer cap/);
+});
+
+test('migration retains old reservations whose time limit had passed', async (t) => {
+  const [env, dir] = fixture(t, 'implementers_per_repo: 1\n');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dir, 'writer-registry.sqlite'));
+  db.exec(`
+    CREATE TABLE writers (
+      parent TEXT, profile TEXT, repo TEXT, call TEXT, agent TEXT, live_until INTEGER, forget_after INTEGER
+    );
+    INSERT INTO writers VALUES ('parent', 'implementer', 'owner/project', 'original', 'worker', 1, 2)
+  `);
+  db.close();
+  assert.match(reason(await writer(dispatch('a', 'tester'), env)), /Writer cap/);
+  await writer(event('SubagentStop'), env);
+  assert.equal(await writer(dispatch('b', 'tester'), env), null);
 });
