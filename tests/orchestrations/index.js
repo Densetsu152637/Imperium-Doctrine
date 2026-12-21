@@ -4,3 +4,4 @@ import('./contracts.mjs');
 import('./trace.mjs');
 import('./owner-overrides.mjs');
 import('./cli.mjs');
+import('./ratio-static.test.mjs');

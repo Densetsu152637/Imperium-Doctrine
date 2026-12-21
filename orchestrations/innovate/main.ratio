@@ -60,7 +60,12 @@ fn candidate_pool(lenses: [Lens], replies: [Ideas?]) -> [Candidate] {
 fn review(a: Args, adapter: Host, context_line: Str, pool: [Candidate]) -> Judgment? {
   workflow.phase("innovate", "Judge")
   if list.is_empty(pool) { return none }
-  let rendered = host.pretty(json.encode(pool))
+  // Keep the ideator's typed reply stable and use the shared fixture's key in the judge brief.
+  let rows = list.map(pool, |item| {
+    let row = json.encode({ id: item.id, lens: item.lens, title: item.title, idea: item.idea })
+    json.set(row, "/test", json.encode(item.experiment))
+  })
+  let rendered = host.pretty(json.encode(rows))
   let brief = "Judge an innovation panel for the problem: {a.problem}{context_line}\nMerge duplicates across lenses, then tier every idea (promising, speculative, reject) with a 0-10 score and a reason grounded in feasibility, novelty and the cost of its test. Synthesize the strongest direction, grafting the best parts of runners-up, and list concrete next steps. Edit, commit and push nothing.\nIdeas:\n{rendered}"
   adapter.judge({ run: "innovate", phase: "Judge", label: "judge", profile: "critic", tier: standard }, brief)
 }
@@ -103,7 +108,8 @@ test "tier one caps the panel and preserves ideas when the judge fails" {
     },
     judge: |options, brief| {
       assert_eq(options.label, "judge")
-      assert(text.contains(brief, "Partition the cache"))
+      assert(text.contains(brief, "\"test\": \"Check isolation\""))
+      assert_eq(text.contains(brief, "\"experiment\":"), false)
       none
     },
   })
