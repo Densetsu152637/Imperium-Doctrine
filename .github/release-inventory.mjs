@@ -36,11 +36,16 @@ const PURSUE_P2_PATHS = [
 const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS, ...PURSUE_P2_PATHS];
 // The Claude baseline already ships the ledger. The portable collector now needs it on every host.
 const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
+// DCT-ORIGWF/12 ships one new workflow script in every package.
+const WORKFLOW_PATHS = ['workflows/security-assess.js'];
+// The CLI-capable runner packs also carry the workflow's orchestration contract files.
+const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json']
+  .map((name) => `orchestrations/security-assess/${name}`);
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: PORTABLE_PURSUE_PATHS },
-  'claude-code': { add: PURSUE_PATHS },
-  codex: { add: PORTABLE_PURSUE_PATHS },
-  generic: { add: PORTABLE_PURSUE_PATHS },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
 };
 
 function difference(left, right) {
