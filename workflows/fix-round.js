@@ -11,6 +11,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: fix-round. It commits in the PR's worktree only: it never pushes, reruns CI, merges, writes the flake register,
+ * Class: procedure. Nesting: none (no child workflows).
  * comments or edits the PR. Swarm size: one debugger (ci only), then 1 implementer and 1 critic per round; tier 1 caps
  * the whole run at 3 agents (one round). At tier 2 and above a flake or infra call is also checked by a refuting critic.
  * Root keeps the push, the rerun, the register, the roughly 10-line self-fix and the merge.
@@ -157,7 +158,7 @@ for (let round = 1; round <= MAX; round++) {
     round === 1
       ? `${brief}\n${where}${RULES}\nReturn the absolute worktree path, the branch, the new head commit SHA, a summary${KIND === 'conflict' ? ' and the intent of each side as one text' : ''}.`
       : `The critic found problems in the fix commit ${head.commit} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause; do not weaken tests.\n${JSON.stringify(open, null, 1)}\nOriginal task: ${brief}${RULES}\nReturn the same worktree and branch, the new head SHA and a summary.`,
-    { label: `fix:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: FIX_AT.model, effort: FIX_AT.effort, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+    { label: `fix:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: FIX_AT.model, effort: FIX_AT.effort, taskId: `${a.branch || 'fix-round'}/fix-r${round}`, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
   )
   if (!fixed) {
     log(`fix round ${round}: the implementer failed; stopping`)

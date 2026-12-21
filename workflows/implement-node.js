@@ -12,6 +12,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
+ * Class: procedure. Nesting: none (no child workflows).
  * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. The implementer commits, pushes its own feature branch and opens a draft PR (its last step); it and the fixer never push the default or integration branch, force, push tags, mark ready or merge: root runs the gate, marks the PR ready, turns on Auto-fix and merges.
  *
  * args (object):
@@ -149,7 +150,7 @@ ${JSON.stringify(review.findings, null, 1)}`,
 Findings:
 ${JSON.stringify(confirmed, null, 1)}
 Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,
-    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL }
+    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, taskId: `${id}/fix-r${round}` }
   )
   if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
   head = fixed
