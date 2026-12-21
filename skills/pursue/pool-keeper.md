@@ -69,6 +69,7 @@ when the ledger permits releasing a worker that waits solely on CI.
       "stage": "waiting",
       "node": "APP-1",
       "pr": "example/app#17",
+      "prRole": "author",
       "wait": "ci-only",
       "poolSlot": true,
       "writes": [{ "repo": "example/app", "path": "src/current" }]
@@ -76,7 +77,7 @@ when the ledger permits releasing a worker that waits solely on CI.
   ],
   "pulls": [
     {
-      "id": "example/app#17", "state": "open", "ci": "pending", "catchUp": "clear",
+      "id": "example/app#17", "state": "open", "train": false, "ci": "pending", "catchUp": "clear",
       "writes": [{ "repo": "example/app", "path": "src/current" }]
     }
   ]
@@ -88,7 +89,9 @@ when the ledger permits releasing a worker that waits solely on CI.
   slot caps, model eligibility, open pull requests and catch-up state. For partial evidence leave
   **complete** false. The check-in's other source rows do not stand in for this attestation.
 - Get the **revision** with `plan revision --plan <directory>`. List only authorized candidate IDs,
-  in priority order. Use `feature` or `maintenance` for the verified classification. Use the plan's
+  in priority order. Cleared dispatches come first, followed by proposals if slots remain.
+  The keeper preserves candidate order within each group. Use `feature` or `maintenance` for
+  the verified classification. Use the plan's
   repository aliases in **repos**. Use `pr: null` when there is no current pull request for the
   candidate. Include the state of all pull request references on each candidate node even if closed.
   The collector recomputes readiness using the plan store and graph under a short plan lock.
@@ -101,14 +104,18 @@ when the ledger permits releasing a worker that waits solely on CI.
 - **coveredRepos** lists the repositories where root reconciled all open pull requests and scoped
   writes. Include the goal's full catch-up scope, all candidate and worker repositories, and each
   repository referenced by a listed pull request. The fact set includes all open pull requests in
-  scope and any closed references needed by the plan. `ci` is `pending` or `other`. Set `catchUp`
+  scope and any closed references needed by the plan. `ci` is `pending` or `other`. Set
+  `train: true` for a release-train pull request. Set `catchUp`
   to `needed` when a pull request requires action before new features, and to `clear` when root
   verified it has no such outstanding work. Each open pull request supplies its write reservations
   in that repository. Closed or merged rows use `other`, `clear` and an empty write list.
 - Include each current **worker** once by stable ID, including workers under other parents that can
   hold a slot or a reservation. A worker's stage is `pending`, `active`, `resuming` or `waiting`.
-  Use explicit `node: null` and `pr: null` for absent joins. Use `writes: []` for a confirmed
-  non-writer. Use `poolSlot: false` for workers outside the supplied host cap that still need their
+  Use `node: null` when there is no node join. For a PR join use role `author`, `critic` or
+  `train-implementer`. The last role requires a train PR. PR roles have one distinct worker each.
+  Use `pr: null` and `prRole: null` when there is no PR join. Authors and train implementers supply
+  reservations for the joined repository. Confirmed non-writers, including critics, use
+  `writes: []`. Use `poolSlot: false` for workers outside the supplied host cap that still need their
   write reservations counted. Set `wait: "ci-only"` only when the joined open pull request has
   pending CI and root verified CI is the only outstanding step. Otherwise use `wait: null`.
 - Supply the effective total **cap** and **writerCap**, including zero when the current limits
@@ -136,7 +143,8 @@ A queued, surfaced or blocking question that names the node or a plan alias bloc
 The supported owner policy keys are listed here. Store typed values in the ledger's `policy`
 object. A rule uses no scope, `all`, `feature`, `maintenance` or `security-boundary` for
 applicability. Corrections supersede their earlier entry. A scoped `overrides` list can override
-earlier applicable claims for the same policy key. Conflicting applicable claims or unsupported
+earlier applicable claims for the same policy key. Historical entries marked `active: false`
+have no policy or supersession effect. Conflicting applicable claims or unsupported
 pool rules require an owner decision. Free-form answers and quotes never become pool policy.
 
 | Key | Value |

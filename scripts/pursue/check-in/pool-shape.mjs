@@ -7,6 +7,7 @@ const PR_NUMBER = /^[1-9]\d{0,15}$/;
 const WRITABLE_STAGES = ['pending', 'active', 'resuming', 'waiting'];
 const CLASSES = ['feature', 'maintenance'];
 const PR_STATES = ['open', 'merged', 'closed'];
+const PR_ROLES = ['author', 'critic', 'train-implementer'];
 
 /** Maximum age of dispatch evidence at collection and report. */
 export const POOL_MAX_AGE_MS = 120_000;
@@ -46,14 +47,20 @@ function isCandidate(row) {
     isWriteSet(row.writes) && row.writes.length > 0 && (row.pr === null || isPrId(row.pr));
 }
 
+function isPrJoin(row) {
+  if (row.pr === null) return row.prRole === null;
+  if (!isPrId(row.pr) || !PR_ROLES.includes(row.prRole)) return false;
+  return row.prRole === 'critic' ? row.writes.length === 0 : row.writes.length > 0;
+}
+
 function isWorker(row) {
   return isId(row?.id) && isId(row.parent) && WRITABLE_STAGES.includes(row.stage) && isBool(row.poolSlot) &&
     (row.wait === null || (row.wait === 'ci-only' && row.stage === 'waiting')) &&
-    (row.node === null || isNodeId(row.node)) && (row.pr === null || isPrId(row.pr)) && isWriteSet(row.writes);
+    (row.node === null || isNodeId(row.node)) && isWriteSet(row.writes) && isPrJoin(row);
 }
 
 function isPull(row) {
-  if (!isPrId(row?.id) || !PR_STATES.includes(row.state) || !isWriteSet(row.writes)) return false;
+  if (!isPrId(row?.id) || !PR_STATES.includes(row.state) || !isBool(row.train) || !isWriteSet(row.writes)) return false;
   if (row.state !== 'open') return row.ci === 'other' && row.catchUp === 'clear' && row.writes.length === 0;
   const repo = row.id.split('#')[0];
   return ['pending', 'other'].includes(row.ci) && ['needed', 'clear'].includes(row.catchUp) &&

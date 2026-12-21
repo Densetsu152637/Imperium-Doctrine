@@ -30,8 +30,14 @@ export function activePoolLedger(entries) {
   const seen = new Map();
   const superseded = new Set();
   for (const entry of entries) {
+    if (!isId(entry.id) || seen.has(entry.id)) return err('invalid ledger');
+    if (Object.hasOwn(entry, 'active') && typeof entry.active !== 'boolean') return err('invalid ledger');
+    if (entry.active === false) {
+      seen.set(entry.id, entry);
+      continue;
+    }
     const refs = links(entry);
-    if (!isId(entry.id) || seen.has(entry.id) || refs === null) return err('invalid ledger');
+    if (refs === null) return err('invalid ledger');
     const { supersedes, overrides } = refs;
     if (supersedes !== null) {
       const prior = seen.get(supersedes);
@@ -41,7 +47,7 @@ export function activePoolLedger(entries) {
     if (overrides.some((id) => !seen.has(id) || seen.get(id).kind !== entry.kind)) return err('invalid ledger');
     seen.set(entry.id, entry);
   }
-  return ok(entries.filter((entry) => !superseded.has(entry.id)));
+  return ok(entries.filter((entry) => entry.active !== false && !superseded.has(entry.id)));
 }
 
 const canAffectPool = (key) => /^(pool|usage|local)\./.test(key);

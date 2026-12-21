@@ -47,14 +47,14 @@ function eligibility(assignment, extra = {}) {
 
 function worker(extra = {}) {
   return {
-    id: 'writer-a', parent: 'other-parent', node: 'CURRENT', stage: 'resuming', pr: null, wait: null,
+    id: 'writer-a', parent: 'other-parent', node: 'CURRENT', stage: 'resuming', pr: null, prRole: null, wait: null,
     writes: writes('src/current'), poolSlot: true, ...extra,
   };
 }
 
 function pull(extra = {}) {
   return {
-    id: REPO + '#17', state: 'open', ci: 'pending', catchUp: 'clear', writes: writes('src/current'), ...extra,
+    id: REPO + '#17', state: 'open', train: false, ci: 'pending', catchUp: 'clear', writes: writes('src/current'), ...extra,
   };
 }
 
@@ -157,12 +157,12 @@ export const CASES = [
     const facts = fixture.facts();
     facts.pool.cap = 1;
     facts.pool.writerCap = 1;
-    facts.workers = [worker({ stage: 'waiting', wait: 'ci-only', pr: REPO + '#17' })];
+    facts.workers = [worker({ stage: 'waiting', wait: 'ci-only', pr: REPO + '#17', prRole: 'author' })];
     facts.pulls = [pull()];
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
-    facts.workers = [worker({ stage: 'waiting', pr: REPO + '#17' })];
+    facts.workers = [worker({ stage: 'waiting', pr: REPO + '#17', prRole: 'author' })];
     assertNoDispatch(await fixture.collect(facts));
-    facts.workers = [worker({ stage: 'waiting', wait: 'ci-only', pr: REPO + '#17' })];
+    facts.workers = [worker({ stage: 'waiting', wait: 'ci-only', pr: REPO + '#17', prRole: 'author' })];
     facts.pulls = [pull({ catchUp: 'needed' })];
     assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
     facts.pulls = [pull()];
@@ -244,13 +244,62 @@ export const CASES = [
     const joined = fixture.facts();
     joined.pulls = [pull()];
     joined.plan.candidates[0].pr = REPO + '#17';
-    joined.workers = [worker({ node: 'NEXT', pr: REPO + '#17' })];
+    joined.workers = [worker({ node: 'NEXT', pr: REPO + '#17', prRole: 'author' })];
     const reuse = await fixture.collect(joined);
     assert.match(reuse, /existing assignment NEXT: reconcile or reuse the existing node worker/);
     assertNoDispatch(reuse);
     fixture.putNode(node('NEXT'));
     fixture.putNode(node(REVIEW, { status: 'in review' }));
     assert.match(await fixture.collect(fixture.facts()), /propose NEXT: the required review must be marked done/);
+  }),
+
+  replay('pool-pr-author-critic-train', async (t) => {
+    const fixture = setup(t);
+    fixture.putNode(node('PARALLEL', { repos: [OTHER] }));
+    const facts = fixture.facts([candidate(), candidate('PARALLEL', 'src/next', OTHER)]);
+    const pr = REPO + '#17';
+    const author = worker({ id: 'author-a', pr, prRole: 'author' });
+    const critic = worker({
+      id: 'critic-a', pr, prRole: 'critic', stage: 'active', poolSlot: false, writes: [],
+    });
+    const fixer = worker({ id: 'fixer-a', pr, prRole: 'train-implementer', writes: writes('src/train') });
+    facts.pulls = [pull()];
+    facts.workers = [author, critic];
+    const paired = await fixture.collect(facts);
+    assert.match(paired, /free slots 1/);
+    assert.match(paired, /dispatch PARALLEL/);
+    assert.doesNotMatch(paired, /dispatch NEXT/);
+
+    facts.workers = [author, critic, fixer];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
+    facts.pulls = [pull({ train: true })];
+    const full = await fixture.collect(facts);
+    assert.match(full, /free slots 0/);
+    assertNoDispatch(full);
+    facts.pool.cap = 3;
+    facts.pool.writerCap = 3;
+    const train = await fixture.collect(facts);
+    assert.match(train, /dispatch PARALLEL/);
+    assert.doesNotMatch(train, /dispatch NEXT/);
+
+    facts.workers = [author, { ...critic, id: 'extra-author', prRole: 'author', writes: writes('other') }];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
+    facts.workers = [author, { ...critic, writes: writes('other') }];
+    assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+  }),
+
+  replay('pool-prefers-cleared-work', async (t) => {
+    const fixture = setup(t);
+    fixture.putNode(node('PARALLEL', { repos: [OTHER] }));
+    fixture.setQuestions([{ id: 'ASK', text: PRIVATE, blocks: ['NEXT'], state: 'queued', surfacedCount: 0 }]);
+    const facts = fixture.facts([candidate(), candidate('PARALLEL', 'src/next', OTHER)]);
+    facts.pool.cap = 1;
+    const out = await fixture.collect(facts);
+    assert.match(out, /dispatch PARALLEL/);
+    assert.doesNotMatch(out, /propose NEXT/);
+    facts.pool.cap = 2;
+    const spare = await fixture.collect(facts);
+    assert.match(spare, /dispatch PARALLEL[^\n]*\n  propose NEXT: an unanswered owner question/);
   }),
 
   replay('pool-typed-policy-and-eligibility', async (t) => {
@@ -260,6 +309,7 @@ export const CASES = [
       { id: 'OLD', kind: 'owner', policy: { 'pool.keepAtCap': false }, quote: PRIVATE },
       { id: 'CURRENT', kind: 'owner', supersedes: 'OLD', policy: { ...POLICY, 'usage.claudeImplementerMaxPct': 80 } },
       { id: 'UNRELATED', kind: 'owner', scope: 'external-scope', policy: { 'ci.green': true }, override: 'implementers_per_repo' },
+      { id: 'HISTORY', kind: 'owner', active: false, supersedes: 'CURRENT', policy: { 'pool.keepAtCap': false } },
     ]);
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
     facts.pool.eligible[0].provider = 'claude';
@@ -268,6 +318,8 @@ export const CASES = [
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
     facts.pool.eligible[0].available = false;
     assertNoDispatch(await fixture.collect(facts));
+    fixture.setLedger([{ id: 'MALFORMED', kind: 'owner', active: 'false', policy: POLICY }]);
+    assert.match(await fixture.collect(facts), /unknown: invalid ledger/);
     fixture.setLedger([]);
     assert.match(await fixture.collect(facts), /propose NEXT: applicable pool policy needs an owner decision/);
   }),

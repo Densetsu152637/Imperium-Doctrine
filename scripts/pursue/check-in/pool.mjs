@@ -3,9 +3,18 @@ import { coversPath, matchesPlanWrites } from './pool-plan.mjs';
 import { allowsAssignment, poolPolicy, releasesCiSlot } from './pool-policy.mjs';
 import { assignmentKey } from './pool-shape.mjs';
 
+function validJoin(worker, pull, joins) {
+  if (pull?.state !== 'open') return false;
+  const role = worker.prRole;
+  if (role === 'train-implementer' && !pull.train) return false;
+  const repo = pull.id.split('#')[0];
+  if (role !== 'critic' && !worker.writes.some((write) => write.repo === repo)) return false;
+  return !joins.has(worker.pr + ':' + role);
+}
+
 function workerState(facts, plan, ledger) {
   const pulls = new Map(facts.pulls.map((pull) => [pull.id, pull]));
-  const joins = new Map();
+  const joins = new Set();
   const nodes = new Set();
   const writers = new Map();
   const reservations = [...facts.workers, ...facts.pulls].flatMap(({ writes }) => writes);
@@ -17,8 +26,8 @@ function workerState(facts, plan, ledger) {
   for (const worker of facts.workers) {
     const pull = pulls.get(worker.pr);
     if (worker.pr !== null) {
-      if (pull?.state !== 'open' || joins.has(worker.pr)) return err('incomplete worker and PR evidence');
-      joins.set(worker.pr, worker);
+      if (!validJoin(worker, pull, joins)) return err('incomplete worker and PR evidence');
+      joins.add(worker.pr + ':' + worker.prRole);
     }
     if (worker.node !== null) nodes.add(plan.nodes.has(worker.node) ? worker.node : (aliases.get(worker.node) ?? worker.node));
 
@@ -87,36 +96,50 @@ function reserve(workers, candidate) {
   return { ...workers, writers, reservations: [...workers.reservations, ...candidate.writes] };
 }
 
-/** Evaluate already-observed facts. No repository, host or decision state is changed. */
-export function evaluatePool(facts, plan, { ledger, questions, repoCap }) {
-  const observed = workerState(facts, plan, ledger);
-  if (!observed.ok) return observed;
-  const free = observed.value.free;
-  const offers = [];
-  const reuse = [];
-  const usedSlots = new Set();
-  let workers = observed.value;
-  const aliases = new Map(facts.plan.repos.map(({ name, repo }) => [name.toLowerCase(), repo]));
-  const eligible = new Map(facts.pool.eligible.map((fact) => [assignmentKey(fact), fact]));
-
+function candidateDecisions(context) {
+  const { facts, plan } = context;
+  const decisions = { cleared: [], proposals: [], reuse: [] };
   for (const candidate of facts.plan.candidates) {
     if (!plan.ready.has(candidate.node)) continue;
     const node = plan.nodes.get(candidate.node);
     if (!['pr', 'task'].includes(node.kind)) continue;
-    const reason = classify(candidate, node, { ledger, questions, plan, workers, facts, eligible, aliases });
-    // This non-dispatch advice preserves the existing assignment rather than reserving another slot.
+    const reason = classify(candidate, node, context);
     if (reason === 'node-worker' || reason === 'pr-worker') {
-      reuse.push({ node: candidate.node, reason });
-      continue;
+      decisions.reuse.push({ node: candidate.node, reason });
+    } else if (reason) {
+      decisions.proposals.push({ candidate, reason });
+    } else {
+      decisions.cleared.push({ candidate, assignment: context.eligible.get(assignmentKey(candidate)) });
     }
-    if (offers.length >= free || !hasCapacity(candidate, workers, repoCap)) continue;
-    const assignment = eligible.get(assignmentKey(candidate));
-    if (!reason && usedSlots.has(assignment.slot)) continue;
-    if (!reason) usedSlots.add(assignment.slot);
+  }
+  return decisions;
+}
+
+function chooseOffers(decisions, initialWorkers, repoCap) {
+  const offers = [];
+  const usedSlots = new Set();
+  let workers = initialWorkers;
+  for (const { candidate, assignment, reason } of [...decisions.cleared, ...decisions.proposals]) {
+    if (offers.length >= workers.free) break;
+    if (!hasCapacity(candidate, workers, repoCap)) continue;
+    if (assignment && usedSlots.has(assignment.slot)) continue;
+    if (assignment) usedSlots.add(assignment.slot);
     workers = reserve(workers, candidate);
     offers.push(reason
       ? { kind: 'propose', node: candidate.node, reason }
       : { kind: 'dispatch', node: candidate.node, profile: candidate.profile, model: candidate.model });
   }
-  return ok({ revision: facts.plan.revision, host: facts.pool.host, free, offers, reuse });
+  return offers;
+}
+
+/** Evaluate already-observed facts. No repository, host or decision state is changed. */
+export function evaluatePool(facts, plan, { ledger, questions, repoCap }) {
+  const observed = workerState(facts, plan, ledger);
+  if (!observed.ok) return observed;
+  const workers = observed.value;
+  const aliases = new Map(facts.plan.repos.map(({ name, repo }) => [name.toLowerCase(), repo]));
+  const eligible = new Map(facts.pool.eligible.map((fact) => [assignmentKey(fact), fact]));
+  const decisions = candidateDecisions({ ledger, questions, plan, workers, facts, eligible, aliases });
+  const offers = chooseOffers(decisions, workers, repoCap);
+  return ok({ revision: facts.plan.revision, host: facts.pool.host, free: workers.free, offers, reuse: decisions.reuse });
 }
