@@ -29,7 +29,7 @@ export const meta = {
  *   plan          string     path of the plan document with the node table, absolute or relative to worktree
  *   worktree      string     absolute path of the roadmap worktree that the one commit is made in
  *   repo          string     optional name of the plan repo as the PR cells name it (its checkout is worktree)
- *   repos         object     optional map from other repo names to absolute checkout paths, read for their PR facts
+ *   repos         { name: path }   optional map from other repo names to absolute checkout paths, read for their PR facts
  *   stale         [string]   optional row ids a prior pickup flagged; a stale row with no PR to check is listed under notApplied
  *   addRows       [{ id, status, deps, owner, paths, pr }]   optional rows to append; an id already in the table is refused
  *   rowFormat     string     optional expected header line of the node table, as a markdown table header

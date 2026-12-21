@@ -55,5 +55,19 @@
       "reason": "No flip lacks its PR fact and no other line changed."
     }
   },
-  "workflows": {}
+  "workflows": {},
+  "failures": {
+    "facts-failed": {
+      "tier": 1,
+      "agents": { "facts:roadmap": null },
+      "expect": {
+        "labels": ["facts:roadmap"],
+        "return": {
+          "status": "failed",
+          "reason": "the facts stage failed for the plan repo",
+          "remaining": ["facts:roadmap"]
+        }
+      }
+    }
+  }
 }
