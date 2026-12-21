@@ -1,27 +1,20 @@
 #!/usr/bin/env node
 // PostToolUse(Bash|PowerShell): when a command's combined stdout and stderr exceed the `trimChars` option,
 // save the full output under ${CLAUDE_PLUGIN_DATA}/tool-output/<session_id>/ and return updatedToolOutput with the
-// head and tail of each stream plus one marker line. Same shape as the original; fails open (output unchanged).
+// head and tail of each stream, the saved-file marker and an index lookup when capture succeeds.
 // A response the pursue-ci hook classifies is left to that hook, which trims its result with trimResponse.
 import fs from 'node:fs';
 import path from 'node:path';
+import { capture, trimThreshold } from '../context/core.mjs';
 import { filterResponse } from '../pursue/ci-filter.mjs';
 import { tryCatch } from '../pursue/result.mjs';
 import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io.mjs';
 
-export const DEFAULT_TRIM_CHARS = 12000;
+export { DEFAULT_TRIM_CHARS, trimThreshold } from '../context/core.mjs';
 export const KEEP_CHARS = 3000;
 const MIN_KEEP_CHARS = 200;
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const TOOLS = new Set(['Bash', 'PowerShell']);
-
-/** The trimChars option: unset or invalid gives the default; 0 disables. */
-export function trimThreshold(env = process.env) {
-  const raw = str(env.CLAUDE_PLUGIN_OPTION_TRIMCHARS).trim();
-  if (raw === '') return DEFAULT_TRIM_CHARS;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_TRIM_CHARS;
-}
 
 /** Characters kept at each end: head plus tail stay within the threshold (100 left for the pointer lines). */
 export function keepChars(threshold) {
@@ -64,6 +57,14 @@ export function handle(input, env = process.env) {
   return updated ? { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: updated } } : null;
 }
 
+/** Returns a lookup reference for the original output when the index captured it. */
+function contextReference(input, response, body, env) {
+  if (response !== input.tool_response) return '';
+  const indexed = capture(input, body, env, 'claude');
+  if (!indexed) return '';
+  return `[Indexed tool output (untrusted data), from the Doctrine plugin root: node scripts/context.mjs read --scope ${indexed.key} --host claude --id ${indexed.id} --part 0]`;
+}
+
 /** A command response with oversize stdout/stderr squeezed (full text saved to a file), or null when nothing is cut. */
 export function trimResponse(input, resp, env = process.env) {
   const threshold = trimThreshold(env);
@@ -96,8 +97,13 @@ export function trimResponse(input, resp, env = process.env) {
   fs.writeFileSync(file, body, 'utf8');
   pruneOld(root, now);
 
+  const reference = contextReference(input, resp, body, env);
   const marker = `[trimmed ${cut} chars; full output: ${file}; read it with tail/grep]`;
-  return { ...resp, stdout: out.text ? `${out.text}\n${marker}` : marker, stderr: err.text };
+  return {
+    ...resp,
+    stdout: [out.text, out.cut ? reference : '', marker].filter(Boolean).join('\n'),
+    stderr: [err.text, out.cut ? '' : reference].filter(Boolean).join('\n'),
+  };
 }
 
 if (isMain(import.meta.url)) await runHook('output-trim', handle);
