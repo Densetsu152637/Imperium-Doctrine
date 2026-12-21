@@ -539,13 +539,28 @@ describe('safety', () => {
 
   test('a stale lock is taken over, and every command releases its lock', () => {
     const dir = seed([add('A')]);
-    fs.writeFileSync(lockFile(dir), '12345\n');
+    const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+    assert.equal(owner.status, 0);
+    fs.writeFileSync(lockFile(dir), `${owner.pid}-dead\n`);
     const old = new Date(Date.now() - 120000);
     fs.utimesSync(lockFile(dir), old, old);
     must(go(dir, ...add('B')));
     assert.ok(!fs.existsSync(lockFile(dir)));
     refused(go(dir, ...add('B')), /already a node/);
     assert.ok(!fs.existsSync(lockFile(dir)), 'released after an error too');
+  });
+
+  test('a live lock stays held after the stale timeout', () => {
+    const dir = seed([add('A')]);
+    must(withLock(dir, () => {
+      const token = fs.readFileSync(lockFile(dir), 'utf8');
+      const old = new Date(Date.now() - 120000);
+      fs.utimesSync(lockFile(dir), old, old);
+      refused(go(dir, ...add('B')), /another writer holds/);
+      assert.equal(fs.readFileSync(lockFile(dir), 'utf8'), token);
+      assert.equal(go(dir, 'show', 'B').ok, false);
+      return { ok: true, value: null };
+    }));
   });
 
   test('a lock taken over by another writer is not deleted by the first one', () => {
