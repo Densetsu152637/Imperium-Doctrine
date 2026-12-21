@@ -80,7 +80,7 @@ describe('plugin wiring', () => {
       ['^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
     ]);
     assert.deepEqual(pick('PostToolUse'), [
-      ['mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],
+      ['Agent|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],
       ['Bash|PowerShell', 'output-trim.mjs'],
       ['Bash|PowerShell', 'pursue-ci.mjs'],
       ['Read|Grep', 'intake-gate.mjs'],
@@ -100,7 +100,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.16.0');
+    assert.equal(plugin.version, '0.17.0');
     assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');

@@ -30,7 +30,11 @@ const event = (name, id = 'worker') => ({
 
 test('no overrides preserves intake and creates no writer state', async (t) => {
   const [env, dir] = fixture(t);
-  assert.equal(await writer(dispatch('a', 'implementer', ''), env), null);
+  const request = dispatch('a', 'implementer', '');
+  assert.equal(await writer(request, env), null);
+  await writer({
+    ...request, hook_event_name: 'PostToolUse', tool_response: { status: 'completed', agentId: 'worker' },
+  }, env);
   assert.equal(existsSync(join(dir, 'writer-registry.sqlite')), false);
   assert.match(reason(intake(pre('Edit', { file_path: 'src/index.ts' }), env)), /DOCTRINE-DENY:intake/);
 });
@@ -77,6 +81,7 @@ test('Claude start binds the reservation and stop frees the slot, with one slot 
   const message = pre('SendMessage', { to: 'worker', message: 'Resume' }, 'message-1');
   assert.equal(await writer(message, env), null);
   assert.match(reason(await writer(dispatch('b', 'tester'), env)), /Writer cap/);
+  await writer({ ...message, hook_event_name: 'PermissionDenied' }, env);
   // Invoke the registered stop handler so result gating and release use the same stop verdict.
   const stopped = runHookScript('result-gate', {
     ...event('SubagentStop'), stop_hook_active: true, last_assistant_message: '',
@@ -165,6 +170,10 @@ test('migration retains old reservations whose time limit had passed', async (t)
   `);
   db.close();
   assert.match(reason(await writer(dispatch('a', 'tester'), env)), /Writer cap/);
+  await writer({
+    ...dispatch('original'), hook_event_name: 'PostToolUse', tool_response: { status: 'completed', agentId: 'worker' },
+  }, env);
+  assert.match(reason(await writer(dispatch('a', 'tester'), env)), /Writer cap/);
   await writer(event('SubagentStop'), env);
   assert.equal(await writer(dispatch('b', 'tester'), env), null);
   assert.match(reason(await writer(dispatch('remote', 'local-fixer', 'repo: owner/remote'), env)), /Writer cap/);
@@ -172,4 +181,34 @@ test('migration retains old reservations whose time limit had passed', async (t)
   const release = runHookScript('writer-cap', '', env, { args: ['release-verified-stopped', 'parent', 'old-stop-ack'] });
   assert.equal(release.status, 0);
   assert.equal(await writer(dispatch('remote-after-release', 'local-fixer', 'repo: owner/remote', 'other-parent'), env), null);
+});
+
+test('adding completion proof does not grant eligibility to pre-existing native reservations', async (t) => {
+  const [env, dir] = fixture(t, 'implementers_per_repo: 1\n');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(dir, 'writer-registry.sqlite'));
+  db.exec(`
+    CREATE TABLE writers (
+      parent TEXT NOT NULL, profile TEXT NOT NULL, repo TEXT NOT NULL, call TEXT NOT NULL,
+      agent TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL, updated_at INTEGER NOT NULL,
+      PRIMARY KEY (parent, call)
+    );
+    INSERT INTO writers VALUES ('parent', 'implementer', 'owner/project', 'before-upgrade', 'worker', 'active', 0)
+  `);
+  db.close();
+
+  const request = dispatch('before-upgrade');
+  assert.equal(await writer(request, env), null, 'a repeated PreToolUse must not upgrade the row');
+  await writer({
+    ...request, hook_event_name: 'PostToolUse', tool_response: { status: 'completed', agentId: 'worker' },
+  }, env);
+  assert.match(reason(await writer(dispatch('contender', 'tester'), env)), /Writer cap/);
+
+  await writer(event('SubagentStop'), env);
+  const resume = pre('SendMessage', { to: 'worker', message: 'Resume' }, 'legacy-resume');
+  assert.equal(await writer(resume, env), null);
+  await writer(event('SubagentStart'), env);
+  assert.match(reason(await writer(dispatch('contender', 'tester'), env)), /Writer cap/);
+  await writer(event('SubagentStop'), env);
+  assert.equal(await writer(dispatch('contender', 'tester'), env), null);
 });
