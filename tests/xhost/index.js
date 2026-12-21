@@ -3,6 +3,7 @@ import('./claude-surface/surface.test.mjs');
 import('./registry/registry.test.mjs');
 import('./neutralisation/neutralisation.test.mjs');
 import('./pack/pack.test.mjs');
+import('./release-inventory.test.mjs');
 import('./install/install.test.mjs');
 import('./codex/codex.test.mjs');
 import('./antigravity/antigravity.test.mjs');

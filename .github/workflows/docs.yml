@@ -143,6 +143,21 @@ jobs:
           for d in dist/hosts/*/; do
             node scripts/hosts/host-build.mjs --verify "$d"
           done
+      - name: Check out reviewed release source
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v4
+        with:
+          # v0.16.0, the reviewed inventory baseline.
+          ref: 0f19e803261b3146c511c8328e036a53acfe2df1
+          path: .release-inventory-reference
+          persist-credentials: false
+      - name: Build reviewed release host packages
+        if: runner.os == 'Linux'
+        working-directory: .release-inventory-reference
+        run: node scripts/hosts/host-build.mjs --build --out dist/hosts
+      - name: Compare exact host package paths
+        if: runner.os == 'Linux'
+        run: node .github/release-inventory.mjs .release-inventory-reference/dist/hosts dist/hosts
       - name: Record candidate package inventory and dry runs
         if: env.RELEASE_REF != '' && matrix.os == 'ubuntu-latest'
         shell: bash
