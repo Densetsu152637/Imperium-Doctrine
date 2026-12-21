@@ -52,7 +52,7 @@
         ]
       },
       {
-        "matcher": "^(Bash|PowerShell|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
+        "matcher": "^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-hint.mjs", "--host", "claude"], "timeout": 10 }
         ]
