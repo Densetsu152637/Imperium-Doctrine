@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { dataDir } from '../hooks/lib/data-dir.mjs';
 import { tryCatch } from '../pursue/result.mjs';
-import { pruneStore } from './store.mjs';
+import { openStore, pruneStore } from './store.mjs';
+import { privateWindowsDirectory } from './windows.mjs';
 
 const HOSTS = new Set(['codex', 'claude']);
 const KEY = /^[a-f0-9]{64}$/;
@@ -38,10 +38,10 @@ function absolutePath(value) {
 }
 
 function indexRoot(env, host) {
-  const configured = env.DOCTRINE_DATA_DIR || (host === 'claude' && env.CLAUDE_PLUGIN_DATA);
-  const base = configured || (host === 'claude'
-    ? dataDir({ ...env, DOCTRINE_HOST: 'claude' })
-    : path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'imperium-doctrine'));
+  const hostRoot = host === 'claude'
+    ? env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
+    : env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const base = env.DOCTRINE_DATA_DIR || path.join(hostRoot, 'imperium-doctrine');
   const absolute = absolutePath(base);
   if (!absolute) return null;
   if (process.platform === 'win32') {
@@ -82,7 +82,7 @@ function safeDirectory(dir, create) {
       return false;
     }
   }
-  return true;
+  return process.platform !== 'win32' || privateWindowsDirectory(dir);
 }
 
 function contains(parent, candidate) {
@@ -115,11 +115,23 @@ function initializeRegistry(db) {
   );
 }
 
-function claimSweep(dir, active, now) {
-  const file = path.join(dir, REGISTRY_FILE);
-  if (!safeFile(stats(file)) || !safeSidecars(file)) return null;
+function checkRegistry(DatabaseSync, file) {
+  // Check existing files using read-only SQLite before any write connection can recover a journal or begin a transaction.
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
+    const { application_id: application } = db.prepare('PRAGMA application_id').get();
+    if (application !== REGISTRY_APPLICATION_ID) return false;
+    db.prepare('SELECT key, due FROM sweep LIMIT 1').get();
+    return true;
+  } finally {
+    db.close();
+  }
+}
+
+function claimSweep(file, active, now, exists) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
-  if (!DatabaseSync) return null;
+  if (!DatabaseSync || (exists && !checkRegistry(DatabaseSync, file))) return null;
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
@@ -165,9 +177,17 @@ function locateScope(dir, key, create) {
   if (create) {
     const deadline = performance.now() + PRUNE_BUDGET_MS;
     const now = Date.now();
-    const claims = claimSweep(dir, key, now);
-    if (!claims) return null;
-    pruneExpired(dir, claims, now, deadline);
+    const registry = path.join(dir, REGISTRY_FILE);
+    const registryMeta = stats(registry);
+    if (!safeFile(registryMeta) || !safeSidecars(registry)) return null;
+    const claims = tryCatch(() => claimSweep(registry, key, now, Boolean(registryMeta)));
+    if (claims.ok && claims.value) {
+      pruneExpired(dir, claims.value, now, deadline);
+    } else {
+      // New scopes must register before writing. An initialized scope has already passed that gate
+      // and can keep writing while maintenance is unavailable. Retry registration on every capture.
+      if (!meta || !tryCatch(() => openStore({ file, key }, { readOnly: true }).close()).ok) return null;
+    }
   }
   return { file, key };
 }
