@@ -598,6 +598,19 @@ test('release-gates: a command that is not a dry run is refused and never reache
   assert.ok(calls.every((c) => !/npm publish(?! --dry-run)/.test(c.prompt)));
 });
 
+test('release-gates: a dry-run flag with a value, a chained command or a redirect is still refused (B1)', async () => {
+  const bad = ['npm publish --dry-run=false', 'npm publish --dry-run && npm publish', 'twine check dist/* ; twine upload dist/*', 'npm publish --dry-run\nnpm publish', 'npm publish --dry-run | tee x', 'npm publish --dry-run $(id)', 'npm publish --dry-run `id`', 'npm publish --dry-run > out'];
+  for (const cmd of bad) {
+    const calls = [];
+    const { result } = await dryRun('release-gates', { packages: [RG('app', { dryRun: cmd })] }, { agents: 0, agent: rgReply() }, { calls });
+    assert.equal(result.rows[3].status, 'unverified', cmd);
+    assert.match(result.rows[3].evidence, /refused/, cmd);
+    assert.ok(!calls.some((c) => c.opts.label === 'gate4:app'), cmd);
+  }
+  const post = await dryRun('release-gates', { mode: 'post', packages: [RG('app', { install: 'npm install app@1.2.0 && npm publish', smoke: 'app --version' })] }, { agents: 0, agent: rgReply() });
+  assert.equal(post.result.rows[0].status, 'unverified');
+});
+
 test('release-gates: tier 1 is one validator for the first package and returns verified false', async () => {
   const { result, agents } = await dryRun('release-gates', { tier: 1, packages: [RG('lib'), RG('app', { dependsOn: ['lib'] })] }, { agents: 0, agent: rgReply() });
   assert.equal(agents, 1);

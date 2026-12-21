@@ -63,10 +63,12 @@ const CRITIC = model('sonnet')
 
 const RULES = 'Read-only: never run a real publish or upload, never push a branch or a tag, never create or delete a tag, never merge, commit, or edit a tracked file, and never use /hwlock break. Report only what you observed; if you could not observe it, say so in the field instead of guessing.'
 const REAL = /\b(publish|upload|push|release)\b/i
-const DRY = /--dry-?run\b|--draft\b|^\s*twine check\b/i
+const DRY = /--dry-?run(?![=\w-])|--draft(?![=\w-])|^\s*twine check\b/i
+// One plain command only: a chain, pipe, redirect, substitution or newline could carry a second, real command.
+const CHAINED = /[;&|\n\r`<>]|\$[({]/
 // A command passes when it carries a dry-run or draft flag or is a twine check; anything else that reads as a real publish is refused.
-const dryOk = (cmd) => typeof cmd === 'string' && cmd.trim() !== '' && (!REAL.test(cmd) || DRY.test(cmd))
-const installOk = (cmd) => typeof cmd === 'string' && cmd.trim() !== '' && !/\b(publish|upload|push)\b/i.test(cmd)
+const dryOk = (cmd) => typeof cmd === 'string' && cmd.trim() !== '' && !CHAINED.test(cmd) && (!REAL.test(cmd) || DRY.test(cmd))
+const installOk = (cmd) => typeof cmd === 'string' && cmd.trim() !== '' && !CHAINED.test(cmd) && !/\b(publish|upload|push)\b/i.test(cmd)
 
 const problems = []
 const seen = new Set()
