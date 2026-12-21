@@ -84,7 +84,7 @@ test('context hooks register only eligible Codex tools and leave Antigravity unc
       assert.match(name, pattern);
     }
     for (const name of [
-      'NotBash', 'write_stdin', 'mcp__filesystem__write_file',
+      'Read', 'NotBash', 'write_stdin', 'mcp__filesystem__write_file',
       'mcp__filesystem__read_file_other', 'mcp__other__read_file', 'mcp__imperium__start_session',
     ]) {
       assert.doesNotMatch(name, pattern);
@@ -94,7 +94,21 @@ test('context hooks register only eligible Codex tools and leave Antigravity unc
   const antigravity = hosts.find(host => host.id === 'antigravity');
   const [[, antigravityManifest]] = hookFiles(antigravity);
   assert.deepEqual(Object.keys(JSON.parse(antigravityManifest)['doctrine-git']), ['PreToolUse']);
-  assert.doesNotMatch(antigravityManifest, /context-(hint|output)/);
+  assert.doesNotMatch(antigravityManifest, /context-(hint|output|restore)/);
+});
+
+test('Codex restores context only when a compact session starts', () => {
+  const codex = loadRegistry().hosts.find(host => host.id === 'codex');
+  const [[, manifest]] = hookFiles(codex);
+  const { hooks } = JSON.parse(manifest);
+  assert.equal(codex.guards['context-restore'], 'hook');
+  assert.equal(hooks.SessionStart.length, 1);
+  const [{ matcher, hooks: handlers }] = hooks.SessionStart;
+  assert.equal(matcher, '^compact$');
+  assert.equal(handlers.length, 1);
+  assert.match(handlers[0].command, /scripts\/hooks\/context-restore\.mjs/);
+  assert.match(handlers[0].command, /runContextRestore\('codex'\)/);
+  assert.equal(hooks.PostCompact, undefined);
 });
 
 test('portable pack checks, plugin launcher and seeded intake fallback', t => {

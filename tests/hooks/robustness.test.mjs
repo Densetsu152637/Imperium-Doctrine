@@ -77,7 +77,7 @@ describe('plugin wiring', () => {
       ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'],
       ['Edit|Write|NotebookEdit', 'intake-gate.mjs'],
       ['Skill', 'skill-guard.mjs'],
-      ['^(Bash|PowerShell|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
+      ['^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
     ]);
     assert.deepEqual(pick('PostToolUse'), [
       ['mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],

@@ -17,6 +17,8 @@ export function hookFiles(host) {
     const output = { type: 'command', command: launcher('context-output', "runContextHook('codex')"), timeout: 10 };
     hooks.PreToolUse.push({ matcher, hooks: [hint] });
     hooks.PostToolUse = [{ matcher, hooks: [output] }];
+    const restore = { type: 'command', command: launcher('context-restore', "runContextRestore('codex')"), timeout: 10 };
+    hooks.SessionStart = [{ matcher: '^compact$', hooks: [restore] }];
     const stop = { type: 'command', command: launcher('codex-stop', 'runResultGate()'), timeout: 20 };
     hooks.SubagentStop = [{ matcher: '^doctrine-[a-z0-9-]+$', hooks: [stop] }];
   }
