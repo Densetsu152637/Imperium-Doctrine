@@ -115,3 +115,20 @@ Model parameters in the portable runner use `economy`, `specialist` or `frontier
 For isolated calls set `DOCTRINE_WORKTREE_ROOT` to the absolute storage root outside the checkout. Start in the intended project with the agreed remote tracking ref already fetched (default `origin/main`). Each writing workflow uses its own branch below `Git-Worktrees/<repository>/feat/`. In `migrate`, each numbered writer gets an independent tree. Its matching validator runs there. The residual and integration reviewers receive all partition snapshots, including paths, tracked diffs and untracked names. Uncommitted edits prevent a verified migration until root commits and verifies them. A clean no-op requires no commit. Other concurrent isolated writers require separate child workflows. The runner removes only a clean tree still at its original commit. It leaves branches intact and reports state, tracked diff and untracked names under `worktrees`. Codex leaves edits for root to inspect and commit. If you provide an existing checkout in workflow arguments, you manage its isolation and cleanup yourself.
 
 Maintainers regenerate the Claude fallback after mapping changes with `node scripts/workflows/tiers.mjs --write` and verify it with `node scripts/workflows/tiers.mjs --check`. Compare the per-call model baseline and backend tests with `node --test tests/xhost/workflow-tiers tests/xhost/workflows`.
+
+## Ratio packages
+
+The Doctrine pack lists eight Ratio adapters under `[ratio.packages]`. Each has a task entry that accepts a JSON argument object and returns the workflow report as JSON. The adapters import `std:workflow` and delegate to typed Doctrine agents. The writer adapters report local worktree changes and have a critic-convergence obligation on any future `agents.merge` call.
+
+For development, use a Ratio executable built with `std:workflow` and `agents.delegate_as`. From the Doctrine checkout, a representative local check is:
+
+```sh
+ratio check orchestrations/migrate ratio/wf_support
+ratio test orchestrations/migrate --with ratio/wf_support
+```
+
+These packages are experimental pending the Ratio release and Imperium pack loader. The Ratio tests exercise workflow decisions with injected fake agents. Claude Code's fixtures and golden traces continue to check the JavaScript adapters.
+
+The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
+
+The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. A release gate needs a pinned Ratio release and a fake host that can answer typed agent calls and record their requests.
