@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMain } from '../hooks/lib/hook-io.mjs';
-import { capture, DEFAULT_TRIM_CHARS, trimThreshold } from './core.mjs';
+import { capture, DEFAULT_CAPTURE_BYTES, shouldCapture, trimThreshold } from './core.mjs';
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const USAGE = 'Usage: node scripts/context/reduce.mjs --host codex|claude --session ID [--agent ID] [--cwd DIRECTORY]';
@@ -74,12 +74,19 @@ async function main(argv, env) {
     return 1;
   }
 
-  const threshold = trimThreshold(env);
-  const passthroughLimit = Math.min(threshold || DEFAULT_TRIM_CHARS, DEFAULT_TRIM_CHARS);
-  if (result.text.length <= passthroughLimit) {
+  // Zero disables indexing. Retain the default small-input limit in that case.
+  const trimDisabled = trimThreshold(env) === 0;
+  const exceedsLimit = trimDisabled
+    ? Buffer.byteLength(result.text) > DEFAULT_CAPTURE_BYTES
+    : shouldCapture(result.text, env);
+  if (!exceedsLimit) {
     process.stdout.write(result.text);
     notIndexed('Input is within the passthrough limit.');
     return 0;
+  }
+  if (trimDisabled) {
+    notIndexed('The trim setting disables indexing.');
+    return 1;
   }
 
   const input = {
