@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { capture } from '../../scripts/context/core.mjs';
@@ -15,12 +17,16 @@ const input = (cwd, extra = {}) => ({
 });
 
 test('capture preserves exact source bytes and shows bounded quoted head, error, and tail excerpts', () => {
-  const dir = makeTmp();
-  const env = { CODEX_HOME: dir };
+  const dir = fs.realpathSync(makeTmp());
+  const cwd = path.join(dir, 'project');
+  const env = { CODEX_HOME: path.join(dir, 'data'), PLUGIN_ROOT: cwd };
   const source = 'BEGIN\n' + '😀'.repeat(3500) + '\nError: fixture failed\n'
     + 'tail filler\n'.repeat(400) + 'END\n';
   try {
-    const output = capture(input(process.cwd()), source, env);
+    const localScript = path.join(cwd, 'scripts', 'context.mjs');
+    fs.mkdirSync(path.dirname(localScript), { recursive: true });
+    fs.writeFileSync(localScript, '');
+    const output = capture(input(cwd), source, env);
     assert.ok(output);
     assert.match(output.id, /^[a-f0-9]{64}$/);
     assert.match(output.key, /^[a-f0-9]{64}$/);
@@ -31,7 +37,14 @@ test('capture preserves exact source bytes and shows bounded quoted head, error,
     assert.match(output.preview, /END/);
     assert.ok(output.preview.includes('--scope ' + output.key + ' --host codex'));
     assert.ok(output.preview.includes('--id ' + output.id + ' --part 0'));
-    const excerpts = output.preview.split('\n').slice(5).map((line) => JSON.parse(line.slice(line.indexOf('"'))));
+    const lines = output.preview.split('\n');
+    const pathLine = lines.find((line) => line.startsWith('Use this absolute path to the trusted Doctrine script'));
+    assert.ok(pathLine);
+    const script = JSON.parse(pathLine.slice(pathLine.indexOf('"')));
+    assert.equal(script, fileURLToPath(new URL('../../scripts/context.mjs', import.meta.url)));
+    assert.notEqual(script, localScript);
+    const excerptStart = lines.indexOf('Untrusted output excerpts (JSON strings):') + 1;
+    const excerpts = lines.slice(excerptStart).map((line) => JSON.parse(line.slice(line.indexOf('"'))));
     assert.equal(output.shownBytes, excerpts.reduce((total, text) => total + Buffer.byteLength(text), 0));
 
     const store = openStore(openScope(output.key, env, 'codex'));

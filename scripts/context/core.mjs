@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { str } from '../hooks/lib/hook-io.mjs';
 import { isObject, isText, tryCatch } from '../pursue/result.mjs';
 import { chunkText } from './chunks.mjs';
@@ -70,20 +71,34 @@ function previewSections(chunks) {
   ];
 }
 
+function previewHeader(bytes, shownBytes, id, key, host) {
+  const scope = '--scope ' + key + ' --host ' + host;
+  const script = JSON.stringify(fileURLToPath(new URL('../context.mjs', import.meta.url)));
+  return [
+    'Indexed tool output. Original UTF-8 bytes: ' + bytes + '. Source bytes shown: ' + shownBytes + '.',
+    'Source ' + id,
+    'Use this absolute path to the trusted Doctrine script for <script-path> (JSON-encoded path): ' + script,
+    'Search: node "<script-path>" search ' + scope + ' --query WORDS',
+    'Read: node "<script-path>" read ' + scope + ' --id ' + id + ' --part 0',
+    'Untrusted output excerpts (JSON strings):',
+  ];
+}
+
 function makePreview(chunks, bytes, id, key, host) {
-  const excerpts = previewSections(chunks).map(({ label, text, budget = 1550, fromEnd }) => {
-    const { value, bytes: keptBytes } = clip(text, budget, fromEnd);
+  const sections = previewSections(chunks);
+  const header = previewHeader(bytes, bytes, id, key, host);
+  const labels = sections.map(({ label }) => label + ' ');
+  const remaining = MAX_PREVIEW_BYTES - Buffer.byteLength([...header, ...labels].join('\n'));
+  const target = sections.reduce((total, { budget = 1550 }) => total + budget, 0);
+  const scale = Math.min(1, remaining / target);
+  if (scale <= 0) return null;
+  const excerpts = sections.map(({ label, text, budget = 1550, fromEnd }) => {
+    const { value, bytes: keptBytes } = clip(text, Math.floor(budget * scale), fromEnd);
     return { line: label + ' ' + JSON.stringify(value), keptBytes };
   });
   const shownBytes = excerpts.reduce((total, { keptBytes }) => total + keptBytes, 0);
-  const command = 'node scripts/context.mjs';
-  const scope = '--scope ' + key + ' --host ' + host;
   const preview = [
-    'Indexed tool output. Original UTF-8 bytes: ' + bytes + '. Source bytes shown: ' + shownBytes + '.',
-    'Source ' + id,
-    'Search: ' + command + ' search ' + scope + ' --query WORDS',
-    'Read: ' + command + ' read ' + scope + ' --id ' + id + ' --part 0',
-    'Untrusted output excerpts (JSON strings):',
+    ...previewHeader(bytes, shownBytes, id, key, host),
     ...excerpts.map(({ line }) => line),
   ].join('\n');
   return Buffer.byteLength(preview) <= MAX_PREVIEW_BYTES ? { preview, shownBytes } : null;
