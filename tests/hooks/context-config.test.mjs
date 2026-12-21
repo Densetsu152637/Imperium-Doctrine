@@ -21,7 +21,7 @@ describe('context hint', () => {
     assert.equal(result.hookSpecificOutput.hookEventName, 'PreToolUse');
     assert.ok(result.hookSpecificOutput.additionalContext.includes(path.join(pluginRoot(), 'scripts', 'context', 'reduce.mjs')));
     assert.match(result.hookSpecificOutput.additionalContext, /--host codex --session <SESSION_ID>/);
-    assert.match(result.hookSpecificOutput.additionalContext, /PIPESTATUS\[0\]/);
+    assert.match(result.hookSpecificOutput.additionalContext, /save the first pipeline status immediately/);
     assert.equal('permissionDecision' in result.hookSpecificOutput, false);
   });
 
