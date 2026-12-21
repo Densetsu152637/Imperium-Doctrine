@@ -183,18 +183,18 @@ export const CASES = [
     const fixture = setup(t);
     const facts = (kind) => ({ hostedOnly: false, runs: [fact({ local: local(kind) })] });
     const gpu = await fixture.collect([run()], { facts: facts('GPU model') });
-    assert.match(gpu, /Proposal for owner review: consider a local GPU model check \| required locks gpu, vram/);
+    assert.match(gpu, /Proposal for owner review: consider a local GPU model check \| checks unit-tests \| required locks gpu, vram/);
     fixture.setOverride(false);
     for (const kind of ['script build', 'script test']) {
       const out = await fixture.collect([run()], { facts: facts(kind) });
-      assert.match(out, new RegExp('local ' + kind + ' check \\| Doctrine build/test lease waived by active override'));
+      assert.match(out, new RegExp('local ' + kind + ' check \\| checks unit-tests \\| Doctrine build/test lease waived by active override'));
       assert.match(out, /host lock enforcement and hosted CI requirements still apply/);
     }
-    assert.match(await fixture.collect([run()], { facts: facts('GPU model') }), /GPU model check \| required locks gpu, vram/);
+    assert.match(await fixture.collect([run()], { facts: facts('GPU model') }), /GPU model check \| checks unit-tests \| required locks gpu, vram/);
     fixture.setLedger([owner('POLICY', { ...POLICY, 'local.requireLocks': ['gpu'] })]);
     assert.match(await fixture.collect([run()], { facts: facts('GPU model') }), /Local plan unknown/);
     fixture.setOverride(true);
-    assert.match(await fixture.collect([run()], { facts: facts('script test') }), /script test check \| required locks gpu/);
+    assert.match(await fixture.collect([run()], { facts: facts('script test') }), /script test check \| checks unit-tests \| required locks gpu/);
     fixture.setLedger([owner('HISTORY', POLICY, { active: false })]);
     assert.doesNotMatch(await fixture.collect([run()], { facts: facts('GPU model') }), /Proposal for owner review/);
   }),
