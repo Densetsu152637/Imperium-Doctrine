@@ -23,4 +23,6 @@ node scripts/hooks/writer-cap.mjs list
 node scripts/hooks/writer-cap.mjs release-verified-stopped <parent> <call>
 ```
 
+Before checking whether a writer has stopped for owner recovery, pause new writer dispatches and all native or Imperium sends from that parent session. Keep them paused while you verify cancellation or quiescence and release the exact current reservation shown by `list`; resume admission only after the release completes. This closes the gap where a new send could be admitted after verification but before the recovery transaction clears the slot. If you cannot keep dispatches and sends paused through release, leave the reservation occupied.
+
 Use the second command with the exact parent and current reservation call shown by the first. This is the recovery path for ambiguous sends, unknown recipient aliases, and fallback-completed writers whose resumed work cannot be distinguished from a delayed stop callback. Release requires verified cancellation before execution or verified termination of the writer and its in-flight work. If the host is offline, release only when independent evidence confirms that work has terminated and cannot start again. The command preserves a known writer's identity for future resumes.
