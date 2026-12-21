@@ -40,7 +40,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 | Incorrect behavior or incidents | `doctrine:debugging` |
 | Datasets, statistical claims, numerical analysis | `doctrine:data-analysis` |
 | Architecture, interface migrations, design decisions | `doctrine:architecture` |
-| Upgrades, migrations, releases, infrastructure, performance, loops | `doctrine:operations` |
+| Upgrades, migrations, releases, infrastructure, performance, loops | `doctrine:operations`, `migrate` |
 | Threats and vulnerabilities | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |

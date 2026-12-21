@@ -212,6 +212,7 @@ const CASES = {
     { links: ['https://x.example.org/one'] },
   ],
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
+  'migrate': [{ transform: 'Rename f to g' }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -974,4 +975,29 @@ test('DCT-ORIGWF/17b: with no memoryDir the script returns a problem and starts 
   assert.equal(result.problem, 'memoryDir is required');
   assert.equal(result.verified, false);
   assert.equal(result.pushed, false);
+});
+
+test('migrate partitions writers by worktree and never certifies a partial run', async () => {
+  const counts = [];
+  for (const tier of [1, 2, 3]) {
+    const calls = [];
+    const { result, agents } = await dryRun('migrate', { transform: 'Rename f to g', tier, ceiling: 'light' }, { agents: 0, calls });
+    counts.push(agents);
+    assert.equal(result.remaining.length, tier === 1 ? 1 : 0);
+    assert.equal(result.verified, tier > 1);
+    assert.equal(result.pushed, false);
+    assert.ok(calls.every(({ opts }) => opts.model === 'haiku' && opts.effort === 'low'));
+    assert.equal(calls.filter(({ opts }) => opts.isolation === 'worktree').length, tier === 1 ? 1 : 2);
+    assert.equal(calls.at(-1).opts.agentType, 'doctrine:critic');
+  }
+  assert.deepEqual(counts, [3, 6, 7]);
+});
+
+test('migrate refuses unsafe or overlapping sets before writing', async () => {
+  for (const path of ['../x', 'src/../x', 'C:/x', '/tmp/x', 'SRC/X']) {
+    const { result, agents } = await dryRun('migrate', { transform: 'Rename' }, { agents: 0 },
+      { respond: () => ({ sets: [['src/x'], [path]], report: 'inventory' }) });
+    assert.equal(agents, 1);
+    assert.equal(result.verified, false);
+  }
 });

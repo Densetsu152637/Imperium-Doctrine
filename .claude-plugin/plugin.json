@@ -31,7 +31,8 @@
     "./workflows/triage-ci.js",
     "./workflows/validate-queue.js",
     "./workflows/digest-links.js",
-    "./workflows/memory-prune.js"
+    "./workflows/memory-prune.js",
+    "./workflows/migrate.js"
   ],
   "userConfig": {
     "personality": {
