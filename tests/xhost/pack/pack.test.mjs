@@ -84,6 +84,7 @@ test('every pack carries the context runtime', () => {
     'scripts/context/ranking.mjs',
     'scripts/context/reduce.mjs',
     'scripts/context/store.mjs',
+    'scripts/context/windows.mjs',
     'scripts/hooks/context-hint.mjs',
     'scripts/hooks/context-output.mjs',
     'scripts/hooks/context-restore.mjs',
