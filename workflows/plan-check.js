@@ -356,12 +356,15 @@ function pickup(nodes) {
   return { ready: ready.map((n) => n.id), blocked, waiting, critical, running }
 }
 
+/** Task ID of the plan gate critic and its refuting pass (A9: <node>/gate-<plan|impl>-r<N>; a plan gate covers a whole plan, so the workflow is the node). */
+const GATE_TASK = 'plan-check/gate-plan-r1'
+
 /** One critic round on a plan's nodes; at tier 2 and up a refuting pass removes the findings it can refute. */
 async function critique(nodes, what, phaseName) {
   const brief = nodes.map((n) => ({ id: n.id, status: n.statusRaw, deps: n.deps, gated: n.gated, acceptance: n.acceptance, repo: n.repo }))
   const crit = await agent(
-    `Review this ${what} dependency-graph plan as a plan gate. ${RO} Judge only what the node data below shows, and read the plan document only when a node body is needed. Check each node: (1) each dependency is a hard dependency, meaning the node consumes that node output, interface or decision, or both write the same owned paths, not a presentation order; (2) the node is one PR-sized unit one implementer can deliver, not a roadmap item; (3) each acceptance check is boolean and verifiable in that PR's CI with a command; (4) no node duplicates another node. Return findings only for real defects, and an empty list when the plan passes. Each finding names the node, its kind (dependency, size, acceptance, duplicate or other), the detail in one sentence and the smallest fix.\nNODES (data):\n${JSON.stringify(brief)}`,
-    { label: `critic:${what}`, phase: phaseName, schema: CRITIC, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
+    `Task ID: ${GATE_TASK}. Review this ${what} dependency-graph plan as a plan gate. ${RO} Judge only what the node data below shows, and read the plan document only when a node body is needed. Check each node: (1) each dependency is a hard dependency, meaning the node consumes that node output, interface or decision, or both write the same owned paths, not a presentation order; (2) the node is one PR-sized unit one implementer can deliver, not a roadmap item; (3) each acceptance check is boolean and verifiable in that PR's CI with a command; (4) no node duplicates another node. Return findings only for real defects, and an empty list when the plan passes. Each finding names the node, its kind (dependency, size, acceptance, duplicate or other), the detail in one sentence and the smallest fix.\nNODES (data):\n${JSON.stringify(brief)}`,
+    { label: `${GATE_TASK} critic:${what}`, phase: phaseName, schema: CRITIC, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
   )
   if (!crit) return null
   let findings = (crit.findings || []).map((f, i) => ({ id: `F${i + 1}`, node: String(f.node), kind: String(f.kind), detail: String(f.detail), fix: String(f.fix) }))
@@ -370,8 +373,8 @@ async function critique(nodes, what, phaseName) {
   const remaining = []
   if (findings.length && TIER >= 2) {
     const ref = await agent(
-      `Try to refute each finding below against the node data. A finding is refuted only when the data shows it is wrong. ${RO} Return refuted: one entry per finding you refute, with its id and the reason in one sentence; an empty list when every finding stands.\nFINDINGS (data):\n${JSON.stringify(findings)}\nNODES (data):\n${JSON.stringify(brief)}`,
-      { label: `refute:${what}`, phase: phaseName, schema: REFUTE, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
+      `Task ID: ${GATE_TASK}. Try to refute each finding below against the node data. A finding is refuted only when the data shows it is wrong. ${RO} Return refuted: one entry per finding you refute, with its id and the reason in one sentence; an empty list when every finding stands.\nFINDINGS (data):\n${JSON.stringify(findings)}\nNODES (data):\n${JSON.stringify(brief)}`,
+      { label: `${GATE_TASK} refute:${what}`, phase: phaseName, schema: REFUTE, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
     )
     if (!ref) { verified = false; remaining.push('refuting pass failed') } else {
       const ids = new Set(findings.map((f) => f.id))

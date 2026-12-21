@@ -99,7 +99,9 @@ function checkLink(ctx, f, ln, raw) {
   const anchor = hashAt >= 0 ? target.slice(hashAt + 1) : '';
   pathPart = pathPart.split('?')[0];
   try { pathPart = decodeURIComponent(pathPart); } catch { /* keep */ }
-  const base = raw.startsWith(PLUGIN_ROOT_PREFIX) ? ctx.root : resolve(ctx.root, dirname(f));
+  // A changelog fragment is assembled into a root-level CHANGELOG file, so its links resolve from the repository root.
+  const fromRoot = raw.startsWith(PLUGIN_ROOT_PREFIX) || f.startsWith('changelog.d/');
+  const base = fromRoot ? ctx.root : resolve(ctx.root, dirname(f));
   const rel = pathPart === '' ? f : toPosix(relative(ctx.root, resolve(base, pathPart)));
   if (rel.startsWith('..')) { ctx.add('error', f, ln, `link "${raw}" escapes the repository`); return; }
   const relClean = rel.replace(/\/$/, '') || '.';

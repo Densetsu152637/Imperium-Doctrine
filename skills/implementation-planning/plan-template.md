@@ -25,7 +25,7 @@ Single authoritative store for status and edges; node bodies below do not repeat
 | N3 | pending | N1, N2 | | | |
 | N4 | pending | N3 | | | |
 
-A node is one PR-sized, independently mergeable unit (one branch, one implementer, one gate, one PR). Status: `pending | in progress (draft PR open) | in review | done (merged) | blocked (with reason) | owner-deferred`. Name the PR once open.
+A node is one independently mergeable unit sized as a minor set of related edits, a few medium features or one large feature (one branch, one implementer, one gate, one PR). Status: `pending | in progress (draft PR open) | in review | done (merged) | blocked (with reason) | owner-deferred`. Name the PR once open.
 
 ## Groups (optional)
 

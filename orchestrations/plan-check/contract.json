@@ -32,7 +32,7 @@
             "id": { "type": "string" },
             "title": { "type": "string" },
             "repo": { "type": "string" },
-            "status": { "type": "string", "enum": ["done", "in-progress", "pending", "blocked"] },
+            "status": { "type": "string", "enum": ["done", "in-progress", "in-review", "pending", "blocked", "deferred"] },
             "deps": { "type": "array", "items": { "type": "string" } },
             "gated": { "type": "boolean" },
             "gate": { "type": "string" },
