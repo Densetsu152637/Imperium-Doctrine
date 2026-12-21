@@ -114,9 +114,23 @@ jobs:
         run: node scripts/hosts/host-build.mjs --check
       - name: Lint host packages
         run: node scripts/hosts/host-build.mjs --lint
+      - name: Check Windows ACL reader readiness
+        if: runner.os == 'Windows'
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          & $powershell -NoLogo -NoProfile -NonInteractive -Command {
+            $ErrorActionPreference = 'Stop'
+            $sections = [Security.AccessControl.AccessControlSections]'Access, Owner'
+            [void][IO.Directory]::GetAccessControl($env:RUNNER_TEMP, $sections)
+            exit 0
+          } *> $null
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Windows PowerShell could not read the runner temporary directory ACL.'
+          }
       - name: Test Claude hooks
-        # Concurrent hook files can contend during Windows PowerShell startup and exhaust the ACL check's deadline.
-        run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/hooks
+        run: node --test tests/hooks
       - name: Replay workflow fixtures offline
         run: node scripts/workflows/run.mjs --backend fake --all
       - name: Test cross-host suites including generated hooks and portable CLI
