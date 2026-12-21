@@ -36,7 +36,7 @@ Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 ## Check-in snapshots
 
 The portable `scripts/pursue-checkin.mjs` CLI provides foreground `collect` and snapshot-only
-`report`. See the [check-in contract](../skills/pursue/check-in.md) for inputs and report sections.
+`report`. Run `node scripts/pursue-checkin.mjs --help` for the available inputs.
 For an installed Claude pack, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/pursue-checkin.mjs`.
 Pass the exact session ID using `--session`. Pass `--data-dir` explicitly, or use the shared
 resolver's `DOCTRINE_DATA_DIR` or `CLAUDE_PLUGIN_DATA` setting. The resolver defaults to the
