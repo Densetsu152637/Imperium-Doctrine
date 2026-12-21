@@ -39,7 +39,7 @@ function remoteResponse(output) {
 function preToolOperation(tool, args, call) {
   if (tool === 'SendMessage' || tool === A_SEND) {
     const remote = tool === A_SEND;
-    const agent = str(remote ? args.session_id : args.to).trim();
+    const agent = remote ? str(args.session_id).trim() : str(args.to);
     if (!agent) return null;
     return call ? { apply: resumeWriter, agent, remote } : { reason: 'Writer resume has no tool-use ID.' };
   }
