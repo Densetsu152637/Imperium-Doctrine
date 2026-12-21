@@ -1,4 +1,6 @@
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createIndex, deleteChunk, indexChunk, rank } from './ranking.mjs';
 
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -6,6 +8,12 @@ const MAX_SOURCES = 32;
 const MAX_BYTES = 16 * 1024 * 1024;
 const BUSY_TIMEOUT_MS = 750;
 const SCHEMA_VERSION = 1;
+const APPLICATION_ID = 0x44435458; // DCTX
+const SQLITE_READONLY_ROLLBACK = 776;
+const SQLITE_HEADER_BYTES = 100;
+const USER_VERSION_OFFSET = 60;
+const APPLICATION_ID_OFFSET = 68;
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0');
 
 function transact(db, begin, operation) {
   db.exec(begin);
@@ -23,17 +31,29 @@ function transact(db, begin, operation) {
   }
 }
 
-function initialize(db, readOnly) {
-  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  const currentVersion = () => db.prepare('PRAGMA user_version').get().user_version;
-  if (!readOnly) db.exec('PRAGMA secure_delete = ON');
-  if (currentVersion() === SCHEMA_VERSION) return;
-  if (readOnly) throw new Error('Uninitialized or unsupported context index');
+function databaseIdentity(db) {
+  const { application_id: application } = db.prepare('PRAGMA application_id').get();
+  const { user_version: version } = db.prepare('PRAGMA user_version').get();
+  return { application, version };
+}
+
+function isContextIndex({ application, version }) {
+  return application === APPLICATION_ID && version === SCHEMA_VERSION;
+}
+
+function requireContextIndex(db) {
+  if (!isContextIndex(databaseIdentity(db))) throw new Error('Uninitialized or unsupported context index');
+}
+
+function initialize(db) {
+  if (isContextIndex(databaseIdentity(db))) return;
 
   transact(db, 'BEGIN IMMEDIATE', () => {
-    const version = currentVersion();
-    if (version === SCHEMA_VERSION) return;
-    if (version !== 0) throw new Error('Unsupported context index version');
+    const identity = databaseIdentity(db);
+    if (isContextIndex(identity)) return;
+    if (identity.application !== 0 || identity.version !== 0 || db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+      throw new Error('Uninitialized or unsupported context index');
+    }
 
     db.exec(`
       CREATE TABLE sources (
@@ -55,12 +75,85 @@ function initialize(db, readOnly) {
       ) STRICT;
     `);
     createIndex(db);
-    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    db.exec(`PRAGMA application_id = ${APPLICATION_ID}; PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
+}
+
+function scopeFile(scope) {
+  if (typeof scope?.file !== 'string' || !isAbsolute(scope.file)) {
+    throw new Error('Invalid context index scope');
+  }
+  return scope.file;
+}
+
+function connect(location, setup, { readOnly = false, timeout = BUSY_TIMEOUT_MS } = {}) {
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
+  if (!DatabaseSync) throw new Error('SQLite is unavailable');
+  const db = new DatabaseSync(location, { readOnly, enableForeignKeyConstraints: true });
+  try {
+    db.exec(`PRAGMA busy_timeout = ${timeout}`);
+    if (!readOnly) db.exec('PRAGMA secure_delete = ON');
+    setup(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+function requireContextHeader(file) {
+  // Inspect only SQLite's fixed header before allowing any rollback to touch this path.
+  const entry = lstatSync(file);
+  if (!entry.isFile() || entry.nlink !== 1) throw new Error('Unsafe context index file');
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const opened = fstatSync(fd);
+    if (opened.dev !== entry.dev || opened.ino !== entry.ino || opened.nlink !== 1) {
+      throw new Error('Unsafe context index file');
+    }
+    const header = Buffer.alloc(SQLITE_HEADER_BYTES);
+    if (readSync(fd, header, 0, header.length, 0) !== header.length
+      || !header.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC)
+      || !isContextIndex({
+        application: header.readUInt32BE(APPLICATION_ID_OFFSET),
+        version: header.readUInt32BE(USER_VERSION_OFFSET),
+      })) {
+      throw new Error('Uninitialized or unsupported context index');
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function openExistingWriter(file, timeout) {
+  const location = pathToFileURL(file);
+  location.searchParams.set('mode', 'rw');
+  return connect(location, requireContextIndex, { timeout });
+}
+
+function openReader(file, timeout = BUSY_TIMEOUT_MS) {
+  const openReadOnly = () => connect(file, requireContextIndex, { readOnly: true, timeout });
+  try {
+    return openReadOnly();
+  } catch (error) {
+    if (error?.code !== 'ERR_SQLITE_ERROR' || error.errcode !== SQLITE_READONLY_ROLLBACK) throw error;
+    // SQLite itself rolls back the interrupted write during its first read.
+    requireContextHeader(file);
+    openExistingWriter(file, timeout).close();
+    return openReadOnly();
+  }
+}
+
+function prepareDeletion(db) {
+  return {
+    chunkIds: db.prepare('SELECT rowid FROM chunks WHERE source_id = ?'),
+    deleteSource: db.prepare('DELETE FROM sources WHERE id = ?'),
+  };
 }
 
 function prepareStatements(db) {
   return {
+    ...prepareDeletion(db),
     metadata: db.prepare('SELECT id, tool, time, bytes, parts FROM sources WHERE id = ?'),
     insertSource: db.prepare('INSERT INTO sources (id, tool, time, bytes, parts) VALUES (?, ?, ?, ?, ?)'),
     insertChunk: db.prepare(`
@@ -70,8 +163,6 @@ function prepareStatements(db) {
       SELECT part, start_line AS start, end_line AS "end", text
       FROM chunks WHERE source_id = ? ORDER BY part
     `),
-    chunkIds: db.prepare('SELECT rowid FROM chunks WHERE source_id = ?'),
-    deleteSource: db.prepare('DELETE FROM sources WHERE id = ?'),
     evictions: db.prepare(`
       WITH newest AS (
         SELECT id, time,
@@ -189,20 +280,38 @@ function removeSource(db, statements, id) {
 }
 
 /**
+ * Delete expired sources and index entries from an existing managed database.
+ * Uses no busy wait and never creates or unlinks a database. Failures throw.
+ */
+export function pruneStore(scope, now) {
+  if (!Number.isSafeInteger(now) || now < 0) throw new Error('Invalid context index prune time');
+  const file = scopeFile(scope);
+  // Verify ownership before opening for write. Recovery and pruning both skip busy scopes.
+  openReader(file, 0).close();
+  const db = openExistingWriter(file, 0);
+  try {
+    return transact(db, 'BEGIN IMMEDIATE', () => {
+      requireContextIndex(db);
+      const expired = db.prepare('SELECT id FROM sources WHERE time <= ?').all(now - RETENTION_MS);
+      if (!expired.length) return 0;
+      const statements = prepareDeletion(db);
+      for (const { id } of expired) deleteSource(db, statements, id);
+      return expired.length;
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Open the database for a scope resolved by policy. SQLite and I/O failures throw.
  * The caller must close the connection. Writes commit before returning.
  * Read-only opens require an existing, initialized database.
  */
 export function openStore(scope, { readOnly = false } = {}) {
-  if (typeof scope?.file !== 'string' || !isAbsolute(scope.file)) {
-    throw new Error('Invalid context index scope');
-  }
-  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
-  if (!DatabaseSync) throw new Error('SQLite is unavailable');
-
-  const db = new DatabaseSync(scope.file, { readOnly, enableForeignKeyConstraints: true });
+  const file = scopeFile(scope);
+  const db = readOnly ? openReader(file) : connect(file, initialize);
   try {
-    initialize(db, readOnly);
     const statements = prepareStatements(db);
 
     return {
