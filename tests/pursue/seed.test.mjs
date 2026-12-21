@@ -122,7 +122,10 @@ export const CASES = [
     assert.deepEqual(actions.value, before.slice(1));
     assert.deepEqual(poolPolicy(actions.value).value, new Map([['pool.ciWaitHoldsSlot', false]]));
     assert.deepEqual(poolPolicy(actions.value, { security: true }).value, new Map([['pool.ciWaitHoldsSlot', true]]));
-    assert.doesNotMatch((await f.run('ledger', 'list', '--brief', 'fixture-topic')).out, /D-OWN-|FIXTURE-BASE/);
+    const brief = await f.run('ledger', 'list', '--brief', 'fixture-topic');
+    assert.equal(brief.code, 0);
+    assert.deepEqual(brief.out.split('\n').map((row) => JSON.parse(row)), before.slice(1));
+    assert.ok(!brief.out.includes(PRIVATE));
   }),
 
   replay('seed-rejects-invalid', async (t) => {

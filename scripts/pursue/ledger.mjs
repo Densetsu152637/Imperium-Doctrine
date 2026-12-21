@@ -13,6 +13,10 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const STATES = new Set(['queued', 'surfaced', 'blocking', 'answered']);
 const LOCK_WAIT_MS = 5000;
 const STATE_WRITE_CODES = new Set(['EACCES', 'EPERM', 'ERR_ACCESS_DENIED', 'EEXIST', 'ENOENT', 'ENOSPC', 'EIO', 'EINVAL']);
+// A synchronous open keeps the durability requirement on the authorized path. Node's permission model
+// can deny a separate fsync on the descriptor even when that path is writable.
+const SYNC_OPEN = fs.constants.O_SYNC ?? 0;
+const STATE_OPEN = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | SYNC_OPEN;
 
 export const ledgerPath = (env = process.env) => path.join(pursueDir(env), 'ledger.jsonl');
 export const questionsPath = (env = process.env) => path.join(pursueDir(env), 'questions.json');
@@ -52,13 +56,15 @@ function replaceState(file, bytes) {
   let created = false;
   let stage = 'open';
   try {
-    const fd = fs.openSync(temporary, 'wx', 0o600);
+    const fd = fs.openSync(temporary, STATE_OPEN, 0o600);
     created = true;
     try {
       stage = 'write';
       fs.writeFileSync(fd, bytes);
-      stage = 'sync';
-      fs.fsyncSync(fd);
+      if (SYNC_OPEN === 0) {
+        stage = 'sync';
+        fs.fsyncSync(fd);
+      }
       stage = 'close';
     } finally {
       fs.closeSync(fd);
