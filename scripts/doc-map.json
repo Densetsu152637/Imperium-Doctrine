@@ -20,6 +20,7 @@
     { "path": "guides/host-adapters.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/host-connectors.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/peer-messaging.md", "kind": "reference", "target": null, "status": "done" },
+    { "path": "guides/plan-tool.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/subagent-coordination.md", "kind": "merge", "target": "doctrine:dispatch/coordination.md", "status": "done" },
     { "path": "guides/subagent-recovery.md", "kind": "stub", "target": "doctrine:recovery/stalls.md", "status": "done" },
     { "path": "guides/usage-accounting.md", "kind": "merge", "target": "doctrine:dispatch/usage.md", "status": "done" },
