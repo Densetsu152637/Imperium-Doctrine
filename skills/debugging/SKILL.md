@@ -27,6 +27,16 @@ Script-first: the [debug-failure workflow](../../workflows/debug-failure.js) run
 4. For timing or concurrency failures, measure frequencies and timing; a single successful rerun does not establish an intermittent fix.
 5. Use a bounded checkpoint under [shared execution defaults](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#execution-defaults), or root scheduling (skill `doctrine:dispatch`) when dispatching leaves. Stop when the causal chain is supported, remaining hypotheses cannot change the repair, or access/budget prevents further discrimination. Use [recovery](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md#stalls-and-recovery) for failed milestones; ordinary hypothesis experiments are not recovery retries.
 
+## Hard bugs
+
+Some defects resist the steps above. For these, add the following discipline.
+
+- Split a hard problem into subproblems, such as "the test compiles", "the failing test is identified", and "the first failure is fixed". Give each its own ledger. Start a subinvestigation only when its answer changes the main repair; otherwise drop it or hand it to a separate agent.
+- Before debugging, confirm that the logs or traces you rely on actually fire. If they never fire, fix or replace the instrumentation first, or record that the path is unknown.
+- When the failure reproduces for one party but not another, diff the runtime, configuration, and source revision before any code change.
+- Keep a hypothesis ledger in the task checkpoint when the work spans sessions, so the next agent starts from the same evidence.
+- If a stuck trigger fires, stop and follow [stuck triggers](../recovery/stalls.md#stuck-triggers). Escalate or replan; do not run another variant of the same check.
+
 ## Repair and validation
 
 - Return the causal explanation, evidence locators, rejected alternatives, and the smallest repair to the assigned implementer through root. Distinguish a workaround from a root-cause fix.
