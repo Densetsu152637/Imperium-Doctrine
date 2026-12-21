@@ -4,13 +4,14 @@
 //   node scripts/hosts/host-build.mjs --check                         validate every host against hosts/host.schema.json; exit 1 on any error
 //   node scripts/hosts/host-build.mjs --build [--host <id>] [--out <dir>] [--tiers <file>]   build one package per host (all hosts by default) into <out>/<id>;
 //                                                                  --tiers is the user's tier override file (agent model for Codex and Antigravity, effort for Codex)
-//   node scripts/hosts/host-build.mjs --verify <dir>                  check a built package against its generated.lock
+//   node scripts/hosts/host-build.mjs --verify <dir>                  check a built package against its generated.lock, or an installed target against its .doctrine-install.json
 //   --root <dir>  repository root (defaults to this checkout), used by the tests
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tierProblemsFor } from './adapters/index.mjs';
-import { buildPackage, verifyLock } from './lib/pack.mjs';
+import { MANIFEST_NAME, verifyInstall } from './lib/install.mjs';
+import { LOCK_NAME, buildPackage, verifyLock } from './lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from './lib/registry.mjs';
 
 const flag = (argv, name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
@@ -47,8 +48,11 @@ export function run(argv) {
   if (argv.includes('--verify')) {
     const dir = flag(argv, '--verify');
     if (!dir) return { code: 2, out: 'usage: --verify <dir>\n' };
-    const problems = verifyLock(resolve(dir));
-    return problems.length ? { code: 1, out: problems.map((p) => `error: ${p}`).join('\n') + '\n' } : { code: 0, out: `ok: ${dir} matches its ${'generated.lock'}\n` };
+    // A built package carries generated.lock; an installed target carries the manifest the installer wrote in its place.
+    const abs = resolve(dir);
+    const installed = !existsSync(resolve(abs, LOCK_NAME)) && existsSync(resolve(abs, MANIFEST_NAME));
+    const problems = installed ? verifyInstall(abs) : verifyLock(abs);
+    return problems.length ? { code: 1, out: problems.map((p) => `error: ${p}`).join('\n') + '\n' } : { code: 0, out: `ok: ${dir} matches its ${installed ? MANIFEST_NAME : LOCK_NAME}\n` };
   }
   return { code: 2, out: 'usage: host-build.mjs --list | --check | --build [--host <id>] [--out <dir>] [--tiers <file>] | --verify <dir> [--root <dir>]\n' };
 }

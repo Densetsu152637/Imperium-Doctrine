@@ -3,11 +3,12 @@
 // `.agents/agents`. Hooks exist in the host but the hook seam is deferred (XH5), so every guard is a text rule.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { knownPaths } from '../lib/links.mjs';
 import { googleAgentMarkdown, googleTierProblems } from './google.mjs';
 
 const AGENT_RE = /^agents\/([^/]+)\.md$/;
-/** An assumed, unverified cap on one rules file (no research source is cited; treat it as a conservative local limit, not a documented host feature). */
-export const RULES_CAP_BYTES = 12000;
+/** Antigravity truncates a rules file past 24,000 bytes (https://antigravity.google/docs/rules.md, recorded in Imperium-Research docs/doctrine/plans/xhost-research/DCT-XHOST-research-gemini.md). */
+export const RULES_CAP_BYTES = 24000;
 
 /** A Doctrine-only index of the package (not an Antigravity format; the host does not read it). */
 function manifest(host, root) {
@@ -26,9 +27,12 @@ function manifest(host, root) {
 export function* antigravityFiles(host, contents, { root, tiers = null } = {}) {
   const problems = googleTierProblems(tiers);
   if (problems.length) throw new Error(`tier overrides: ${problems.join('; ')}`);
+  const known = knownPaths([...contents.keys()]);
   for (const [path, buf] of [...contents].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const m = AGENT_RE.exec(path);
-    if (m) yield [`${host.agents.dir}/doctrine-${m[1]}.md`, googleAgentMarkdown(m[1], buf.toString('utf8'), tiers, 'scripts/hosts/adapters/antigravity.mjs')];
+    if (!m) continue;
+    const to = `${host.agents.dir}/doctrine-${m[1]}.md`;
+    yield [to, googleAgentMarkdown(m[1], buf.toString('utf8'), tiers, 'scripts/hosts/adapters/antigravity.mjs', { from: path, to, known })];
   }
   if (host.package.manifest && root) yield [host.package.manifest, manifest(host, root)];
 }

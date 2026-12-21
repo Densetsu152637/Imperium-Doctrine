@@ -27,11 +27,20 @@ function walk(dir, prefix = '') {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
 }
 
-/** Links of a package that point to a file absent from it, found with the docs checker's own resolver. */
+/** The Markdown a generated file carries: the file itself, or the unescaped instructions of a Codex agent TOML. */
+function markdownOf(dir, f) {
+  const text = readFileSync(join(dir, f), 'utf8');
+  if (!f.endsWith('.toml')) return text;
+  const m = /^developer_instructions = (".*")$/m.exec(text);
+  assert.ok(m, `${f} has no developer_instructions`);
+  return JSON.parse(m[1]);
+}
+
+/** Links of a package that point to a file absent from it (Markdown files and the text of agent TOMLs), found with the docs checker's own resolver. */
 function dangling(dir) {
   const bad = [];
-  for (const f of walk(dir).filter((p) => p.endsWith('.md'))) {
-    const lines = stripCode(readFileSync(join(dir, f), 'utf8'));
+  for (const f of walk(dir).filter((p) => p.endsWith('.md') || p.endsWith('.toml'))) {
+    const lines = stripCode(markdownOf(dir, f));
     for (const line of lines) {
       for (const m of line.matchAll(LINK_RE)) {
         const rel = linkRel(dir, f, m[1]);
@@ -59,6 +68,15 @@ test('no packaged link points to an absent file, and no root-variable link survi
       assert.doesNotMatch(text, /\]\(\s*<?\$\{CLAUDE_PLUGIN_ROOT\}/, `${h.id}: ${f}`);
     }
   }
+});
+
+test('the Codex agent TOMLs hold links relative to their own location, and none dangles', () => {
+  const dir = built.codex.dir;
+  const toml = walk(dir).filter((p) => p.endsWith('.toml'));
+  assert.ok(toml.length > 5, 'the Codex package has agent TOMLs');
+  const text = markdownOf(dir, '.codex/agents/doctrine-critic.toml');
+  assert.match(text, /\]\(\.\.\/\.\.\/skills\/user-journeys\/SKILL\.md#when-a-journey-is-required\)/);
+  assert.doesNotMatch(markdownOf(dir, '.codex/agents/doctrine-innovator.toml'), /\]\(\.\.\/skills\//);
 });
 
 test('non-Claude packages hold the core and no Claude-lane file', () => {
@@ -130,6 +148,14 @@ test('rewriteLinks: relative form, unlinking, anchors and code are handled', () 
   assert.equal(lines[3], '[f](${CLAUDE_PLUGIN_ROOT}/nope.md)');
   assert.equal(lines[5], 'Self [here](#sec), dir [d](z/), ok [w](z/w.md).');
   assert.equal(r.rewritten, 1);
+  assert.deepEqual(r.unlinked, ['../nope.md']);
+});
+
+test('rewriteLinks with a destination rewrites every link relative to it', () => {
+  const known = knownPaths(['agents/a.md', 'skills/s/SKILL.md', 'skills/s/w.md']);
+  const r = rewriteLinks('[a](../skills/s/SKILL.md#x) [b](${CLAUDE_PLUGIN_ROOT}/skills/s/w.md) [c](#here) [d](../nope.md)', 'agents/a.md', known, { to: '.codex/agents/doctrine-a.toml' });
+  assert.equal(r.text, '[a](../../skills/s/SKILL.md#x) [b](../../skills/s/w.md) [c](#here) d');
+  assert.equal(r.rewritten, 2);
   assert.deepEqual(r.unlinked, ['../nope.md']);
 });
 

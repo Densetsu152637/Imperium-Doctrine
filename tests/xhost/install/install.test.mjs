@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { run as build } from '../../../scripts/hosts/host-build.mjs';
 import { run } from '../../../scripts/hosts/host-install.mjs';
-import { BACKUP_DIR, InstallRefusal, MANIFEST_NAME, install, safeSegments } from '../../../scripts/hosts/lib/install.mjs';
+import { BACKUP_DIR, InstallRefusal, MANIFEST_NAME, install, safeSegments, verifyInstall } from '../../../scripts/hosts/lib/install.mjs';
 import { LOCK_NAME, buildPackage, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 
@@ -159,10 +160,9 @@ test('a malformed lock is refused', () => {
   refused(() => install(dir, fresh()), /not a doctrine-pack\/1 lock/);
 });
 
-test('the Claude Code package, a wrong host and a missing target are refused', () => {
+test('the Claude Code package, a wrong host and a missing package are refused', () => {
   refused(() => install(claude, fresh()), /installs as a plugin/);
   refused(() => install(codex, fresh(), { host: 'antigravity' }), /not antigravity/);
-  refused(() => install(codex, join(work, 'does-not-exist')), /target directory not found/);
   refused(() => install(join(work, 'no-pack'), fresh()), /package directory not found/);
 });
 
@@ -180,4 +180,77 @@ test('the command line fails closed with exit codes', () => {
   const yes = run(['--pack', codex, '--target', target, '--overwrite']);
   assert.equal(yes.code, 0);
   assert.match(yes.out, /backups: \.doctrine-backup\//);
+});
+
+test('a missing target directory is created, with its missing parents, after the same checks', () => {
+  const target = join(fresh(), 'a', 'b', 'project');
+  const dry = install(codex, target, { dryRun: true });
+  assert.equal(existsSync(target), false, 'a dry run creates nothing');
+  assert.ok(dry.written.length > 100);
+  const r = install(codex, target);
+  assert.ok(r.written.length > 100);
+  assert.ok(existsSync(join(target, '.codex/agents/doctrine-critic.toml')));
+  assert.ok(existsSync(join(target, MANIFEST_NAME)));
+});
+
+test('a missing target below a file, or a target that is a file, is refused and nothing is created', () => {
+  const parent = fresh();
+  writeFileSync(join(parent, 'afile'), 'x');
+  refused(() => install(codex, join(parent, 'afile', 'sub')), /not a directory/);
+  refused(() => install(codex, join(parent, 'afile')), /not a directory/);
+  assert.deepEqual(tree(parent), ['afile']);
+});
+
+test('a missing target below a symlink to nowhere is refused', (t) => {
+  const parent = fresh();
+  try { symlinkSync(join(parent, 'nowhere'), join(parent, 'dangling'), 'junction'); } catch { t.skip('symlinks are not permitted here'); return; }
+  refused(() => install(codex, join(parent, 'dangling')), /not a directory/);
+});
+
+test('a file where a folder should be refuses before the first write and leaves nothing written', () => {
+  const target = fresh();
+  writeFileSync(join(target, 'skills'), 'i am a file, not a folder');
+  const dir = fakePack({ 'a.txt': 'a', 'skills/x.txt': 'x', 'z.txt': 'z' });
+  refused(() => install(dir, target, { overwrite: true }), /ancestor that is not a directory/);
+  assert.deepEqual(tree(target), ['skills']);
+  assert.equal(readFileSync(join(target, 'skills'), 'utf8'), 'i am a file, not a folder');
+  refused(() => install(dir, target, { dryRun: true }), /ancestor that is not a directory/);
+});
+
+test('a file named like the backup directory refuses an overwrite before anything is written', () => {
+  const target = fresh();
+  writeFileSync(join(target, 'a.txt'), 'mine');
+  writeFileSync(join(target, BACKUP_DIR), 'a file');
+  refused(() => install(fakePack({ 'a.txt': 'a', 'b.txt': 'b' }), target, { overwrite: true }), /not a directory/);
+  assert.deepEqual(tree(target).sort(), [BACKUP_DIR, 'a.txt']);
+  assert.equal(readFileSync(join(target, 'a.txt'), 'utf8'), 'mine');
+});
+
+test('an installed target verifies through its manifest, and a changed or missing file is reported', () => {
+  const target = fresh();
+  install(codex, target);
+  assert.deepEqual(verifyInstall(target), []);
+  assert.equal(build(['--verify', target]).code, 0);
+  assert.match(build(['--verify', target]).out, /\.doctrine-install\.json/);
+  writeFileSync(join(target, 'extra-user-file.txt'), 'not the installer\'s');
+  assert.deepEqual(verifyInstall(target), [], 'files the manifest does not list are ignored');
+  writeFileSync(join(target, 'AGENTS.md'), 'changed\n');
+  rmSync(join(target, '.codex/agents/doctrine-critic.toml'));
+  const problems = verifyInstall(target);
+  assert.ok(problems.includes('AGENTS.md: hash differs from the manifest'), problems.join('; '));
+  assert.ok(problems.includes('.codex/agents/doctrine-critic.toml: listed in the manifest but missing'));
+  assert.equal(build(['--verify', target]).code, 1);
+});
+
+test('verifying a directory with neither a lock nor a manifest, or a hostile manifest, fails closed', () => {
+  const empty = fresh();
+  assert.equal(build(['--verify', empty]).code, 1);
+  assert.deepEqual(verifyInstall(empty), [`${MANIFEST_NAME}: missing`]);
+  const bad = fresh();
+  writeFileSync(join(bad, MANIFEST_NAME), JSON.stringify({ schema: 'doctrine-install/1', files: { '../outside.txt': 'x'.repeat(64), 'ok.txt': 'y'.repeat(64) } }));
+  const problems = verifyInstall(bad);
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /unsafe path/);
+  writeFileSync(join(bad, MANIFEST_NAME), 'not json');
+  assert.match(verifyInstall(bad)[0], /not valid JSON/);
 });

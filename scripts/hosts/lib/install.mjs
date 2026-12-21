@@ -1,9 +1,10 @@
 // Host installer core (DCT-XHOST/XH13): copy a built package into a local target directory.
 // Fail closed: the package must match its generated.lock, every path must stay inside the target, no symlink may sit on a
-// path, and an existing differing file is refused unless overwrite is asked for, and then it is backed up first. All checks
-// run before the first write, so a refusal leaves the target untouched.
+// path, every existing ancestor of a destination is a directory, and an existing differing file is refused unless overwrite is
+// asked for, and then it is backed up first. A target directory that does not exist yet is created, after the same checks on its
+// nearest existing ancestor. All checks run before the first write, so a refusal leaves the target untouched.
 import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { LOCK_NAME, sha256, verifyLock } from './pack.mjs';
 
 export const MANIFEST_NAME = '.doctrine-install.json';
@@ -23,17 +24,18 @@ export function safeSegments(rel) {
   return segs;
 }
 
-/** Resolve `segs` under `base` and refuse when the result leaves it or any existing component is a symlink. */
+/** Resolve `segs` under `base` and refuse when the result leaves it, any existing component is a symlink, or an existing ancestor is not a directory. */
 function inside(base, segs, what) {
   const dest = join(base, ...segs);
   const rel = relative(base, dest);
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) refuse(`${what} escapes the target: ${segs.join('/')}`);
   let cur = base;
-  for (const s of segs) {
+  for (const [i, s] of segs.entries()) {
     cur = join(cur, s);
     let st;
     try { st = lstatSync(cur); } catch { break; }
     if (st.isSymbolicLink()) refuse(`${what} passes through a symlink: ${cur}`);
+    if (i < segs.length - 1 && !st.isDirectory()) refuse(`${what} has an ancestor that is not a directory: ${cur}`);
   }
   return dest;
 }
@@ -41,7 +43,7 @@ function inside(base, segs, what) {
 /**
  * Plan and perform an install.
  * @param {string} pack built package directory
- * @param {string} target existing directory to install into
+ * @param {string} target directory to install into; created, with its missing parents, when absent
  * @param {{ overwrite?: boolean, dryRun?: boolean, host?: string, now?: () => Date }} opts
  * @returns {{ host: string, written: string[], unchanged: string[], backedUp: string[], backupDir: string|null, dryRun: boolean }}
  */
@@ -53,8 +55,7 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
   if (lock.schema !== 'doctrine-pack/1' || typeof lock.host !== 'string' || !lock.files || typeof lock.files !== 'object') refuse(`${LOCK_NAME} is not a doctrine-pack/1 lock`);
   if (lock.host === 'claude-code') refuse('the Claude Code package installs as a plugin, not through the host installer');
   if (host && host !== lock.host) refuse(`package is for ${lock.host}, not ${host}`);
-  if (!existsSync(target) || !statSync(target).isDirectory()) refuse(`target directory not found: ${target}`);
-  const base = realpathSync(target);
+  const { base, missing } = resolveTarget(target);
 
   const packRoot = realpathSync(pack);
   const entries = [];
@@ -81,11 +82,16 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
     if (!overwrite) conflicts.push(e.rel);
     writes.push({ ...e, existing: true });
   }
+  if (writes.some((w) => w.existing)) {
+    const st = lstatOrNull(inside(base, [BACKUP_DIR], 'backup directory'));
+    if (st && (st.isSymbolicLink() || !st.isDirectory())) refuse(`${BACKUP_DIR} exists and is not a directory`);
+  }
   if (conflicts.length) refuse(`refusing to overwrite ${conflicts.length} existing file(s) without --overwrite (they would be backed up first): ${conflicts.join(', ')}`);
 
   const result = { host: lock.host, written: writes.filter((w) => !w.manifest).map((w) => w.rel), unchanged, backedUp: writes.filter((w) => w.existing).map((w) => w.rel), backupDir: null, dryRun };
   if (dryRun) return result;
 
+  if (missing) mkdirSync(base, { recursive: true });
   let backupRoot = null;
   if (result.backedUp.length) {
     const parent = inside(base, [BACKUP_DIR], 'backup directory');
@@ -118,6 +124,55 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
   return result;
 }
 
+/**
+ * The directory to install into. An existing target must be a directory (symlinks resolve, as the user named it). A missing one
+ * is accepted when its nearest existing ancestor is a directory; the missing part is then created under that ancestor's real path.
+ */
+function resolveTarget(target) {
+  const abs = resolve(target);
+  if (lstatOrNull(abs)) {
+    if (!existsSync(abs) || !statSync(abs).isDirectory()) refuse(`target is not a directory: ${target}`);
+    return { base: realpathSync(abs), missing: false };
+  }
+  let anc = abs;
+  while (!lstatOrNull(anc)) {
+    const up = dirname(anc);
+    if (up === anc) refuse(`target directory has no existing ancestor: ${target}`);
+    anc = up;
+  }
+  if (!existsSync(anc) || !statSync(anc).isDirectory()) refuse(`target ancestor is not a directory: ${anc}`);
+  const tail = relative(anc, abs).split(sep);
+  if (tail.some((s) => s === '' || s === '.' || s === '..')) refuse(`unsafe target path: ${target}`);
+  return { base: join(realpathSync(anc), ...tail), missing: true };
+}
+
 function lstatOrNull(p) {
   try { return lstatSync(p); } catch { return null; }
+}
+
+/**
+ * Check an installed target against its `.doctrine-install.json` manifest; returns the problems, empty when every installed file is
+ * present and matches. Files the manifest does not list (the user's own, the backups) are not the installer's and are ignored.
+ */
+export function verifyInstall(dir) {
+  const file = join(dir, MANIFEST_NAME);
+  if (!existsSync(file)) return [`${MANIFEST_NAME}: missing`];
+  let manifest;
+  try { manifest = JSON.parse(readFileSync(file, 'utf8')); } catch (err) { return [`${MANIFEST_NAME}: not valid JSON (${err.message})`]; }
+  if (manifest?.schema !== 'doctrine-install/1' || !manifest.files || typeof manifest.files !== 'object') return [`${MANIFEST_NAME}: not a doctrine-install/1 manifest`];
+  const base = realpathSync(dir);
+  const problems = [];
+  for (const [rel, hash] of Object.entries(manifest.files)) {
+    try {
+      const path = inside(base, safeSegments(rel), 'installed file');
+      const st = lstatOrNull(path);
+      if (!st) problems.push(`${rel}: listed in the manifest but missing`);
+      else if (!st.isFile()) problems.push(`${rel}: not a regular file`);
+      else if (sha256(readFileSync(path)) !== hash) problems.push(`${rel}: hash differs from the manifest`);
+    } catch (err) {
+      if (!(err instanceof InstallRefusal)) throw err;
+      problems.push(`${rel}: ${err.message}`);
+    }
+  }
+  return problems;
 }
