@@ -19,7 +19,9 @@ export const meta = {
  * A defect's outcome is a GitHub issue in the affected repository, never a roadmap or plan node: the script returns
  * the issue text as `issue` (title, body with observed, expected, cause, proposed repair and boolean acceptance
  * checks, and labels ['bug']) for root to file. Root adds `security` only for a security boundary, and then leaves
- * exploit detail out of a public repository. The script files nothing.
+ * exploit detail out of a public repository. Issue text in a public repository is world-readable, so it carries no local
+ * paths, usernames, machine specifics, private names, session ids, tokens or keys; a post-merge security defect gets no
+ * public issue (it is recorded privately). The script files nothing.
  *
  * Swarm size: default is one debugger and one critic (with the explorer, 3 agents). hypotheses: 3 adds debuggers;
  * oldRev and newRev add a tester and a validator; incident adds a documenter. Tier 1 is 2 agents (one debugger, one
