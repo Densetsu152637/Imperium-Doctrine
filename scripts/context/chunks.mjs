@@ -1,4 +1,5 @@
 const TARGET_BYTES = 2400;
+const TOKEN_BOUNDARY_WINDOW_BYTES = 256;
 const EXCERPT_MARKER = '\n... omitted ...\n';
 
 /**
@@ -51,14 +52,14 @@ export function chunkText(text) {
       if (bufferBytes + sourceLineBytes > TARGET_BYTES) flush();
       append(sourceLine, sourceLineBytes);
     } else {
-      flush();
-      for (const codePoint of sourceLine) {
-        const codePointBytes = Buffer.byteLength(codePoint, 'utf8');
-        if (bufferBytes + codePointBytes > TARGET_BYTES) flush();
-        append(codePoint, codePointBytes);
-        if (bufferBytes === TARGET_BYTES) flush();
+      if (bufferBytes > 0) flush();
+      let pieceStart = 0;
+      while (pieceStart < sourceLine.length) {
+        const piece = nextLinePiece(sourceLine, pieceStart);
+        append(sourceLine.slice(pieceStart, piece.end), piece.bytes);
+        flush();
+        pieceStart = piece.end;
       }
-      flush();
     }
 
     if (sourceLine.endsWith('\n')) line += 1;
@@ -67,6 +68,37 @@ export function chunkText(text) {
 
   flush();
   return chunks;
+}
+
+function nextLinePiece(text, start) {
+  let end = start;
+  let bytes = 0;
+  let preferredEnd = start;
+  let preferredBytes = 0;
+
+  while (end < text.length) {
+    const codePoint = String.fromCodePoint(text.codePointAt(end));
+    const codePointBytes = Buffer.byteLength(codePoint, 'utf8');
+    if (bytes + codePointBytes > TARGET_BYTES) break;
+
+    end += codePoint.length;
+    bytes += codePointBytes;
+    if (
+      bytes >= TARGET_BYTES - TOKEN_BOUNDARY_WINDOW_BYTES
+      && isTokenSeparator(codePoint)
+    ) {
+      preferredEnd = end;
+      preferredBytes = bytes;
+    }
+  }
+
+  if (end === text.length) return { end, bytes };
+  if (preferredEnd > start) return { end: preferredEnd, bytes: preferredBytes };
+  return { end, bytes };
+}
+
+function isTokenSeparator(codePoint) {
+  return !/[\p{L}\p{M}\p{N}_$]/u.test(codePoint);
 }
 
 /**
