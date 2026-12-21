@@ -86,24 +86,60 @@ export function readLeaves({ data, session }, now) {
   return observed(latest.map((round) => leafRow(dir, round)), now);
 }
 
-/** Observe transcript metadata without opening a transcript. */
-export function readClaude({ claudeProject, session }, now) {
+const CLAUDE_LIVE_MAX_AGE_MS = 120_000;
+const CLAUDE_LIVE_MAX_BYTES = 8192;
+
+/** Read a recent, caller-provided live agent list for this exact Claude session. */
+export function readClaudeLive({ claudeLiveJson, session }, now) {
+  if (!claudeLiveJson) return err('no input');
+  const input = readJson(claudeLiveJson, CLAUDE_LIVE_MAX_BYTES);
+  if (!input.ok) return input;
+  const { value } = input.value;
+  const at = timeOf(value?.observed_at);
+  if (value?.session_id !== session || at === null || at > now || !Array.isArray(value.live_agent_ids)) return err('invalid data');
+  if (value.live_agent_ids.length > MAX_ROWS) return err('over limit');
+  const ids = value.live_agent_ids;
+  if (!ids.every(isId) || new Set(ids).size !== ids.length) return err('invalid data');
+  return now - at > CLAUDE_LIVE_MAX_AGE_MS ? err('stale input') : observed(ids, at);
+}
+
+function transcriptActivity(dir, id, now) {
+  try {
+    const stat = fs.lstatSync(path.join(dir, 'agent-' + id + '.jsonl'));
+    const at = Math.trunc(stat.mtimeMs);
+    if (!stat.isFile() || at < 0 || at > now || !Number.isSafeInteger(at)) return err('invalid data');
+    return ok({ id, at });
+  } catch (error) {
+    return fileError(error);
+  }
+}
+
+function readListedTranscripts(dir, ids, now) {
+  try {
+    if (!fs.lstatSync(dir).isDirectory()) return err('unreadable');
+  } catch (error) {
+    return fileError(error);
+  }
+  return observed(ids.map((id) => {
+    const found = transcriptActivity(dir, id, now);
+    return found.ok ? found.value : { id, at: null };
+  }), now);
+}
+
+/** Observe transcripts for known live IDs, or bounded transcript candidates when the live list is unknown. */
+export function readClaude({ claudeProject, claudeLiveIds, session }, now) {
   if (!claudeProject) return err('no input');
   const dir = path.join(claudeProject, session, 'subagents');
+  if (claudeLiveIds) return readListedTranscripts(dir, claudeLiveIds, now);
   const entries = entriesOf(dir);
   if (!entries.ok) return entries;
   const transcripts = entries.value.filter((item) => /^agent-[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.jsonl$/.test(item.name));
   if (transcripts.length > MAX_ROWS) return err('over limit');
   const workers = [];
   for (const transcript of transcripts) {
-    try {
-      const stat = fs.lstatSync(path.join(dir, transcript.name));
-      const at = Math.trunc(stat.mtimeMs);
-      if (!stat.isFile() || at < 0 || at > now || !Number.isSafeInteger(at)) return err('invalid data');
-      workers.push({ id: transcript.name.slice(6, -6), at });
-    } catch (error) {
-      return fileError(error);
-    }
+    const worker = transcriptActivity(dir, transcript.name.slice(6, -6), now);
+    if (!worker.ok) return worker;
+    workers.push(worker.value);
   }
   return observed(workers, now);
 }

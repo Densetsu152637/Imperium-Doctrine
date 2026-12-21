@@ -15,13 +15,14 @@ export const SOURCE_LABELS = {
   inProgress: 'GitHub runs in progress',
   leaves: 'Leaf reports',
   claude: 'Claude subagent transcripts',
+  claudeLive: 'Claude live-worker list',
   imperium: 'Imperium sessions',
   leases: 'Hardware Lock v2 leases',
   waiters: 'Hardware Lock waiters',
 };
 
 const REASONS = [
-  'changed while reading', 'invalid data', 'missing', 'no input', 'over limit', 'timed out',
+  'changed while reading', 'invalid data', 'missing', 'no input', 'over limit', 'stale input', 'timed out',
   'tool failed', 'tool unavailable', 'unreadable', 'unsupported record',
 ];
 
@@ -61,7 +62,8 @@ const VALIDATORS = {
   queued: RUNS,
   inProgress: RUNS,
   leaves: (value) => listOf(value, leafRow),
-  claude: (value, now) => listOf(value, (row) => isId(row?.id) && timestampBy(row.at, now)),
+  claude: (value, now) => listOf(value, (row) => isId(row?.id) && (row.at === null || timestampBy(row.at, now))),
+  claudeLive: (value) => listOf(value, isId) && new Set(value).size === value.length,
   imperium: (value, now) => listOf(value, (row) => imperiumRow(row, now)),
   leases: (value) => listOf(value, (row) => ['held', 'reserved', 'stale heartbeat'].includes(row?.status) && resourcesOf(row.resources)),
   waiters: (value) => listOf(value, resourcesOf),
@@ -73,14 +75,23 @@ export function sourceRecord(result, at) {
   return { at, reason: REASONS.includes(result.error) ? result.error : 'unreadable' };
 }
 
+/** Treat an earlier snapshot with no live-worker field as missing liveness evidence. */
+export function sectionOf(snapshot, key) {
+  const section = snapshot.sources[key];
+  if (key === 'claudeLive' && section === undefined) return { at: snapshot.at, reason: 'no input' };
+  return section;
+}
+
 /** Check the snapshot identity, schema, clocks and every rendered value before display. */
 export function validSnapshot(value, session) {
   if (value?.schema !== 'doctrine-pursue-checkin/1' || value.session !== session ||
       !isTimestamp(value.at) || !isCount(value.silentAfterMin) || value.silentAfterMin < 1 ||
       value.silentAfterMin > 1440 || !value.sources) return false;
   return Object.entries(VALIDATORS).every(([key, validate]) => {
-    const source = value.sources[key];
+    const source = sectionOf(value, key);
     if (!timestampBy(source?.at, value.at)) return false;
-    return Object.hasOwn(source, 'reason') ? REASONS.includes(source.reason) : validate(source.value, source.at);
+    return Object.hasOwn(source, 'reason')
+      ? !Object.hasOwn(source, 'value') && REASONS.includes(source.reason)
+      : validate(source.value, source.at);
   });
 }

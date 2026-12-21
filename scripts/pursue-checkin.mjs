@@ -2,6 +2,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dataDir } from './hooks/lib/data-dir.mjs';
 import { isPathId, localPath } from './pursue/check-in/files.mjs';
@@ -12,13 +13,14 @@ import { err, ok, tryCatch } from './pursue/result.mjs';
 const USAGE = [
   'node scripts/pursue-checkin.mjs collect --session <id> [--data-dir <absolute path>]',
   '  [--goal <id> [--goal-file <absolute path>]] [--claude-project <absolute path>]',
-  '  [--imperium-json <absolute path>] [--hardware-root <absolute path>]',
+  '  [--claude-live-json <absolute path>] [--imperium-json <absolute path>] [--hardware-root <absolute path>]',
   '  [--repo <owner/name> | --github-json <absolute path>] [--silent-after-min <1..1440>]',
   'node scripts/pursue-checkin.mjs report --session <id> [--data-dir <absolute path>] [--max-age-sec <1..86400>]',
 ].join('\n');
 
 const PATHS = {
-  'goal-file': 'goalFile', 'claude-project': 'claudeProject', 'imperium-json': 'imperiumJson',
+  'goal-file': 'goalFile', 'claude-project': 'claudeProject', 'claude-live-json': 'claudeLiveJson',
+  'imperium-json': 'imperiumJson',
   'hardware-root': 'hardwareRoot', 'github-json': 'githubJson',
 };
 const SHARED = ['session', 'data-dir'];

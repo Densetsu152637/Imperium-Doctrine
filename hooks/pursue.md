@@ -44,7 +44,9 @@ Claude plugin data directory for Claude and `~/.doctrine` for other `DOCTRINE_HO
 
 Pass `--claude-project` with the absolute Claude project metadata directory under
 `~/.claude/projects`. Collection stats only
-`<project>/<session>/subagents/agent-*.jsonl` and leaves transcript contents unread.
+`<project>/<session>/subagents/agent-*.jsonl` and leaves transcript contents unread. Pass a
+session-scoped `--claude-live-json` export to select only confirmed active IDs. Without a usable
+live list the collector can report old transcript candidates, separately from known silent workers.
 
 The explicit `collect --repo <owner/name>` invocation chooses GitHub.com and uses `gh` from
 the installed executable search path. It runs fixed, read-only PR and workflow run list commands
@@ -74,4 +76,4 @@ registration and background polling are off. Configuration and hook trust are un
 
 ## Tests
 
-`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`question-once`, `question-blocked`, `answer-verbatim`, `question-invalid`, `goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-shared-block`, `sig-scope`, `sig-stale`, `sig-error`, `sig-near-miss`, `checkin-silent`, `checkin-reader-fail`, `checkin-stale`, `checkin-hwlock`, `checkin-gh-and-writer`). Fixtures are under `tests/pursue/replay/`.
+`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`question-once`, `question-blocked`, `answer-verbatim`, `question-invalid`, `goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-shared-block`, `sig-scope`, `sig-stale`, `sig-error`, `sig-near-miss`, `checkin-silent`, `checkin-unknown-claude-liveness`, `checkin-reader-fail`, `checkin-stale`, `checkin-hwlock`, `checkin-gh-and-writer`). Fixtures are under `tests/pursue/replay/`.

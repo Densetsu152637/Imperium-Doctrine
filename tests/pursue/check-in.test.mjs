@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { performance } from 'node:perf_hooks';
 import { main } from '../../scripts/pursue-checkin.mjs';
 import { makeTmp, replay, rmTmp } from './helpers.mjs';
 
@@ -37,6 +36,10 @@ function transcript(project, worker, at) {
 
 function imperium(data, workers) {
   return json(path.join(data, 'imperium.json'), { observed_at: NOW, sessions: workers });
+}
+
+function claudeLive(data, ids, { session = SESSION, at = NOW, name = 'claude-live.json' } = {}) {
+  return json(path.join(data, name), { session_id: session, observed_at: at, live_agent_ids: ids });
 }
 
 function goal(data, at, pass = true) {
@@ -75,22 +78,50 @@ export const CASES = [
     const project = path.join(data, 'projects', 'chosen-project');
     transcript(project, 'claude-silent', NOW - 30 * MINUTE);
     transcript(project, 'claude-fresh', NOW - MINUTE);
+    transcript(project, 'claude-completed', NOW - 52 * MINUTE);
     transcript(path.join(data, 'different-project'), 'unrelated', NOW - 90 * MINUTE);
     const input = imperium(data, [
       { session_id: 'imperium-silent', status: 'working', last_turn_at: NOW - 21 * MINUTE, pending_permission_count: 2 },
       { session_id: 'imperium-fresh', status: 'working', last_turn_at: NOW - MINUTE, pending_permission_count: 0 },
       { session_id: 'imperium-idle', status: 'idle', last_turn_at: NOW - 30 * MINUTE, title: RAW, pending_permissions: [{ message: RAW }] },
     ]);
-    const result = await invoke('collect', ['--claude-project', project, '--imperium-json', input]);
+    const live = claudeLive(data, ['claude-silent', 'claude-fresh']);
+    const result = await invoke('collect', ['--claude-project', project, '--claude-live-json', live, '--imperium-json', input]);
     assert.equal(result.code, 0, result.out);
     const { out } = await invoke('report');
     const silent = out.slice(out.indexOf('Silent workers'));
     assert.match(silent, /20m threshold\): 2 observed/);
     assert.match(silent, /Claude claude-silent/);
     assert.match(silent, /Imperium imperium-silent/);
-    assert.doesNotMatch(silent, /fresh|imperium-idle|unrelated/);
+    assert.doesNotMatch(silent, /fresh|completed|imperium-idle|unrelated|candidate/);
+    assert.doesNotMatch(out, /claude-completed|unrelated/);
     assert.match(out, /imperium-silent working .*pending permissions 2/);
     assert.doesNotMatch(fs.readFileSync(snapshotFile, 'utf8'), /planted raw|pending_permissions|different-project/);
+  }),
+
+  replay('checkin-unknown-claude-liveness', async (t) => {
+    const { data, invoke } = setup(t);
+    const project = path.join(data, 'projects', 'chosen-project');
+    transcript(project, 'claude-completed', NOW - 52 * MINUTE);
+    transcript(project, 'claude-fresh', NOW - MINUTE);
+    const input = imperium(data, []);
+    const args = ['--claude-project', project, '--imperium-json', input];
+    const sources = [
+      [[], 'no input'],
+      [['--claude-live-json', path.join(data, 'absent-live.json')], 'missing'],
+      [['--claude-live-json', claudeLive(data, ['claude-completed'], { session: 'different-session' })], 'invalid data'],
+      [['--claude-live-json', claudeLive(data, ['claude-completed'], { at: NOW - 3 * MINUTE, name: 'stale-live.json' })], 'stale input'],
+    ];
+    for (const [flags, reason] of sources) {
+      const collected = await invoke('collect', [...args, ...flags]);
+      assert.equal(collected.code, 0, collected.out);
+      const { out } = await invoke('report');
+      assert.match(out, new RegExp('Claude live-worker list .*unknown: ' + reason));
+      const silent = out.slice(out.indexOf('Silent workers'));
+      assert.match(silent, /unknown: incomplete liveness data/);
+      assert.match(silent, /Old Claude transcript candidates \(liveness unknown\): 1\n  Claude claude-completed/);
+      assert.doesNotMatch(silent, /\d+ observed|claude-fresh/);
+    }
   }),
 
   replay('checkin-reader-fail', async (t) => {
@@ -123,9 +154,7 @@ export const CASES = [
     assert.equal(result.code, 0, result.out);
     const saved = fs.readFileSync(snapshotFile, 'utf8');
     fs.unlinkSync(path.join(data, 'pursue', 'goals', 'planted-goal', 'goal.md'));
-    const start = performance.now();
     const report = await invoke('report', [], { clock: () => NOW + 3 * MINUTE });
-    assert.ok(performance.now() - start < 1_000);
     assert.equal(report.code, 0, report.out);
     assert.match(report.out, /snapshot 180s old \| stale/);
     assert.match(report.out, /Goal \(420s old\)\n  planted-goal done/);

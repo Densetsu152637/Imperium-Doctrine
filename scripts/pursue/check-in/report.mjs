@@ -1,4 +1,4 @@
-import { SOURCE_LABELS } from './records.mjs';
+import { sectionOf, SOURCE_LABELS } from './records.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 
 const SEC = 1000;
@@ -29,7 +29,7 @@ function formatLeaves(rows) {
 }
 
 function formatClaude(rows, at) {
-  return rows.map((row) => row.id + ' | transcript ' + ageOf(row.at, at) + ' at observation');
+  return rows.map((row) => row.id + ' | transcript ' + (row.at === null ? 'unknown' : ageOf(row.at, at) + ' at observation'));
 }
 
 function formatImperium(rows, at) {
@@ -46,6 +46,7 @@ const FORMATTERS = {
   inProgress: formatRunCount,
   leaves: formatLeaves,
   claude: formatClaude,
+  claudeLive: (ids) => ['Live IDs ' + ids.length, ...ids],
   imperium: formatImperium,
   leases: (rows) => rows.map((row) => row.status + ' | ' + row.resources.join(', ')),
   waiters: (rows) => rows.map((resources) => resources.join(', ')),
@@ -59,20 +60,34 @@ function showSection(key, label, source, now) {
   return [heading, ...lines.map((line) => '  ' + line)];
 }
 
-function silentReport({ sources, silentAfterMin }) {
+function silentReport(snapshot) {
+  const { sources, silentAfterMin } = snapshot;
   const elapsed = silentAfterMin * MIN;
-  const claude = sources.claude.value ?? [];
+  const live = sectionOf(snapshot, 'claudeLive');
+  const transcriptTimes = new Map((sources.claude.value ?? []).filter(({ at }) => at !== null).map(({ id, at }) => [id, at]));
+  const liveIds = live.value ?? [];
+  const silentClaude = liveIds.filter((id) => {
+    const lastWrite = transcriptTimes.get(id);
+    return lastWrite !== undefined && live.at - lastWrite >= elapsed;
+  });
   const imperium = (sources.imperium.value ?? []).filter((row) => row.status === 'working');
-  const silentClaude = claude.filter((row) => sources.claude.at - row.at >= elapsed);
   const silentImperium = imperium.filter((row) => row.at !== null && sources.imperium.at - row.at >= elapsed);
   const silent = [
-    ...silentClaude.map(({ id }) => '  Claude ' + id + ' (transcript candidate)'),
+    ...silentClaude.map((id) => '  Claude ' + id),
     ...silentImperium.map(({ id }) => '  Imperium ' + id),
   ];
-  const partial = sources.claude.reason || sources.imperium.reason || imperium.some((row) => row.at === null);
+  const partial = live.reason || liveIds.some((id) => !transcriptTimes.has(id)) ||
+    sources.imperium.reason || imperium.some((row) => row.at === null);
   const heading = 'Silent workers at observation (' + silentAfterMin + 'm threshold): ';
-  if (partial && silent.length === 0) return [heading + 'unknown: incomplete liveness data'];
-  return [heading + silent.length + (partial ? ' observed (partial)' : ' observed'), ...silent];
+  const count = partial && !silent.length ? 'unknown: incomplete liveness data'
+    : silent.length + (partial ? ' observed (partial)' : ' observed');
+  const candidates = live.reason
+    ? [...transcriptTimes].filter(([, at]) => sources.claude.at - at >= elapsed).map(([id]) => '  Claude ' + id)
+    : [];
+  const candidateSection = candidates.length
+    ? ['Old Claude transcript candidates (liveness unknown): ' + candidates.length, ...candidates]
+    : [];
+  return [heading + count, ...silent, ...candidateSection];
 }
 
 /** Render the requested session's saved facts without consulting observation sources. */
@@ -82,6 +97,6 @@ export function report(input, now = Date.now()) {
   const snapshot = loaded.value;
   const stale = snapshot.at > now || now - snapshot.at > input.maxAgeSec * SEC;
   const title = 'Pursue check-in ' + input.session + ' | snapshot ' + ageOf(snapshot.at, now) + (stale ? ' | stale' : '');
-  const observed = Object.entries(SOURCE_LABELS).flatMap(([key, label]) => showSection(key, label, snapshot.sources[key], now));
+  const observed = Object.entries(SOURCE_LABELS).flatMap(([key, label]) => showSection(key, label, sectionOf(snapshot, key), now));
   return { code: 0, out: [title, ...observed, ...silentReport(snapshot)].join('\n') };
 }
