@@ -42,6 +42,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
+  - `plan-check`: tier 1 checks no in-progress row and runs no refuting pass; tier 2 checks the first 8 in-progress rows and adds the refuting pass; tier 3 checks every row.
 
 ## Swarm sizing
 
@@ -109,6 +110,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
 | [digest-links](../../workflows/digest-links.js) | per shared link | Fetch each link's transcript, fit it against the roadmap and prior decisions, and run research for a real technique that fits; returns digests and writes nothing |
 | [memory-prune](../../workflows/memory-prune.js) | per memory batch of ten | Check each memory's dated claims against current state, one disposition per entry; returns dispositions and writes nothing, root applies every change |
+| [plan-check](../../workflows/plan-check.js) | per plan | Pickup computes the ready set and critical path in code and checks in-progress rows; gate lints the graph and runs one critic; consolidate drafts one merged plan and gates it; writes nothing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 
