@@ -169,6 +169,7 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
+  'salvage-leaf': [{ worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', resultFile: 'F:/w/result.md', goals: ['g'], acceptance: ['a'], expectedHead: 'h', leafStopped: true }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -525,4 +526,68 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
+
+// --- salvage-leaf
+const SALVAGE = { worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', goals: ['g1'], acceptance: ['a1'], expectedHead: 'h1', leafStopped: true };
+const inspectReply = (over = {}) => (prompt, opts) => (opts.label === 'inspect' ? {
+  preserved: { ok: true, patchPath: 'F:/p/node-x.patch', head: 'h1' },
+  snapshot: { head: 'h1', dirty: ['a.js'], untracked: [] },
+  lastReport: 'stuck',
+  failedAttempts: ['test x exit 1'],
+  classification: { cause: 'limit', evidence: 'turn limit' },
+  ...over,
+} : undefined);
+
+test('salvage-leaf: preserved is returned first and the brief is withheld unless the work is preserved (B1)', async () => {
+  const ok = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(Object.keys(ok.result)[0], 'preserved');
+  assert.equal(ok.result.preserved.ok, true);
+  assert.match(ok.result.replacementBrief, /node-x\.patch/);
+  assert.match(ok.result.replacementBrief, /test x exit 1/);
+  const failed = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply({ preserved: { ok: false, patchPath: '', head: 'h1' } }) });
+  assert.equal(failed.result.replacementBrief, null);
+  assert.equal(failed.result.safeToTransfer, false);
+  const none = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: () => null });
+  assert.equal(none.result.preserved.ok, false);
+  assert.equal(none.result.replacementBrief, null);
+});
+
+test('salvage-leaf: writerStopped needs root attestation and a matching head before safeToTransfer', async () => {
+  const noAttest = await dryRun('salvage-leaf', { ...SALVAGE, leafStopped: false }, { agents: 0, agent: inspectReply() });
+  assert.equal(noAttest.result.writerStopped, false);
+  assert.equal(noAttest.result.safeToTransfer, false);
+  assert.ok(noAttest.result.replacementBrief);
+  const wrongHead = await dryRun('salvage-leaf', { ...SALVAGE, expectedHead: 'other' }, { agents: 0, agent: inspectReply() });
+  assert.equal(wrongHead.result.writerStopped, false);
+  const good = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(good.result.writerStopped, true);
+  assert.equal(good.result.safeToTransfer, true);
+});
+
+test('salvage-leaf: a known cause runs one agent; an unknown cause adds one debugger at tier 2 and none at tier 1 (B2)', async () => {
+  const unk = inspectReply({ classification: { cause: 'unknown', evidence: 'thin' } });
+  const debugReply = (prompt, opts) => (opts.label === 'debug' ? { cause: 'repeated-failure', evidence: ['e'], findings: ['f'] } : unk(prompt, opts));
+  const known = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(known.agents, 1);
+  const t2 = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: debugReply });
+  assert.equal(t2.agents, 2);
+  assert.equal(t2.result.causeBy, 'debugger');
+  assert.equal(t2.result.cause, 'repeated-failure');
+  const t1 = await dryRun('salvage-leaf', { ...SALVAGE, tier: 1 }, { agents: 0, agent: debugReply });
+  assert.equal(t1.agents, 1);
+  assert.equal(t1.result.cause, 'unknown');
+  assert.deepEqual(t1.result.unresolved, ['cause unknown; tier 1 runs no debugger']);
+});
+
+test('salvage-leaf: every agent sets model and effort, the ceiling clamps, and missing args run nothing', async () => {
+  const seen = [];
+  const agent = (p, o) => { seen.push(o); return inspectReply()(p, o); };
+  await dryRun('salvage-leaf', { ...SALVAGE, ceiling: 'light' }, { agents: 0, agent });
+  assert.ok(seen.length >= 1 && seen.every((o) => o.model && o.effort), JSON.stringify(seen));
+  assert.equal(seen[0].model, 'haiku');
+  const bad = await dryRun('salvage-leaf', { task: 't' }, { agents: 0 });
+  assert.equal(bad.agents, 0);
+  assert.equal(bad.result.safeToTransfer, false);
+  assert.equal(bad.result.preserved.ok, false);
 });

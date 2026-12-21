@@ -29,7 +29,8 @@
     "./workflows/swarm-review.js",
     "./workflows/swarm-roadmap.js",
     "./workflows/triage-ci.js",
-    "./workflows/validate-queue.js"
+    "./workflows/validate-queue.js",
+    "./workflows/salvage-leaf.js"
   ],
   "userConfig": {
     "personality": {

@@ -8,6 +8,7 @@ Role: shared. Lane: core. Load when: a dispatched agent's inputs, authority or p
 - Retry transient failures; change approach for deterministic ones. Allow at most two recovery retries after a failed milestone unless the brief sets another number; rescoping or iteration allowances do not reset the count.
 - At the limit or on missing authority, root repairs scope/context/tools, then replaces the child (never a feature's implementer for context size or compaction alone, except the small-fix case in root's fix routing) with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability in skill `doctrine:dispatch`); ask the user only for what root cannot supply.
 - Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons.
+- Salvaging a stalled leaf: run `workflow salvage-leaf` (script: [salvage-leaf](../../workflows/salvage-leaf.js)); if no runner or not permitted, follow the bullets above by hand. It preserves the worktree's uncommitted diff outside the repository first, classifies the stall with one Economy inspector (one Specialist debugger only for an unknown cause), and returns a replacement brief only once the work is preserved. Root still decides the replacement and dispatches it; `safeToTransfer` needs root's statement that the old writer has stopped.
 
 ## Stuck triggers
 
