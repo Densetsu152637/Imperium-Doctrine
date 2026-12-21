@@ -176,6 +176,22 @@
       ]
     },
     {
+      "event": "PreToolUse",
+      "matcher": "^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-hint.mjs",
+            "--host",
+            "claude"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
       "event": "PostToolUse",
       "matcher": "mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
@@ -242,6 +258,22 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/lesson-capture.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-output.mjs",
+            "--host",
+            "claude"
           ],
           "timeout": 10
         }
