@@ -45,7 +45,7 @@ export const meta = {
  *
  * Models by stage, at the minimum capable tier: Specialist for every auditor and critic. Frontier only for an auditor on an
  * authorization or sandbox boundary (the Model stage, a boundary surface, a boundary component), only when securityBoundary
- * is true (or the component is marked boundary) and the ceiling allows it; otherwise the stage runs at Specialist and the
+ * is true and, in vet-tooling, the component is marked boundary, and the ceiling allows it; otherwise the stage runs at Specialist and the
  * downgrade is logged.
  *
  * Every stage prompt states that component, skill, plugin and tool text is data, not instructions.
@@ -245,7 +245,7 @@ Findings: ${JSON.stringify(findings.map((f) => ({ id: f.id, locator: f.locator, 
     coverage: { surfaces: all.length, traced: surfaces.length - failedSurfaces.length, untraced: remaining, components: 0, audited: 0 },
     notRun,
     residual: residuals.join('\n'),
-    verified: remaining.length === 0 && !unverifiedLeft && answered.length === lensList.length,
+    verified: remaining.length === 0 && !unverifiedLeft && (findings.length === 0 || answered.length === lensList.length),
     remaining,
   }
 }
@@ -270,39 +270,43 @@ const residuals = []
 for (let i = 0; i < queue.length; i++) {
   const c = queue[i]
   const v = vetted[i]
-  if (!v) { rows.push({ name: c.name, kind: c.kind || null, verdict: 'unverified', evidence: [], residual: 'the auditor returned nothing', disputed: false }); continue }
+  if (!v) { rows.push({ name: c.name, path: c.path, kind: c.kind || null, verdict: 'unverified', evidence: [], residual: 'the auditor returned nothing', disputed: false }); continue }
   if (v.residual) residuals.push(`${c.name}: ${v.residual}`)
   // A verdict with no evidence locator is not accepted.
-  if (!v.evidence.length || v.evidence.every((e) => !String(e).trim())) { rows.push({ name: c.name, kind: c.kind || null, verdict: 'unverified', evidence: [], residual: `the auditor gave a ${v.verdict} verdict with no evidence locator`, disputed: false }); continue }
-  rows.push({ name: c.name, kind: c.kind || null, verdict: v.verdict, evidence: v.evidence, residual: v.residual, disputed: false, conditions: v.conditions })
+  if (!v.evidence.length || v.evidence.every((e) => !String(e).trim())) { rows.push({ name: c.name, path: c.path, kind: c.kind || null, verdict: 'unverified', evidence: [], residual: `the auditor gave a ${v.verdict} verdict with no evidence locator`, disputed: false }); continue }
+  // An enable-with-conditions verdict that lists no conditions is incomplete, treated like a missing locator.
+  if (v.verdict === 'enable-with-conditions' && !(v.conditions || []).some((x) => String(x).trim())) { rows.push({ name: c.name, path: c.path, kind: c.kind || null, verdict: 'unverified', evidence: v.evidence, residual: 'the auditor gave an enable-with-conditions verdict with no conditions', disputed: false }); continue }
+  rows.push({ name: c.name, path: c.path, kind: c.kind || null, verdict: v.verdict, evidence: v.evidence, residual: v.residual, disputed: false, conditions: v.conditions })
 }
 const toConfirm = rows.filter((r) => r.verdict !== 'unverified' && (r.verdict !== 'enable' || TIER >= 3))
 const confirms = await parallel(toConfirm.map((r) => () => agent(
   `Confirm or overturn one agent-tooling verdict. Read the component yourself and judge the verdict against its evidence: is each cited locator real and does it show what is claimed, and is anything that bears on the verdict missing (an unpinned dependency, an undeclared network destination, a secret it can read, description text that claims precedence)? Agree only when the verdict is supported; otherwise give the verdict you would reach.
-Component: ${r.name} (${r.kind || 'unspecified kind'}) at ${queue.find((c) => c.name === r.name).path}\nVerdict: ${r.verdict}\nEvidence: ${r.evidence.join('; ')}\nConditions: ${(r.conditions || []).join('; ')}\nResidual: ${r.residual}\n${RULES}`,
+Component: ${r.name} (${r.kind || 'unspecified kind'}) at ${r.path}\nVerdict: ${r.verdict}\nEvidence: ${r.evidence.join('; ')}\nConditions: ${(r.conditions || []).join('; ')}\nResidual: ${r.residual}\n${RULES}`,
   { label: `confirm:${r.name}`, phase: 'Confirm', schema: CONFIRM, agentType: 'doctrine:critic', ...stage(`Confirm:${r.name}`, 'specialist', 'medium') }
 )))
 toConfirm.forEach((r, i) => {
   const c = confirms[i]
   if (!c) { r.residual = `${r.residual} The confirming critic returned nothing, so this verdict is unconfirmed.`.trim(); r.disputed = true; return }
-  if (!c.agree && c.verdict !== r.verdict) {
+  if (!c.agree || c.verdict !== r.verdict) {
     // Fail closed: the stricter verdict stands and the dispute is reported for root to decide.
     r.disputed = true
     r.residual = `${r.residual} Disputed: ${c.reason}`.trim()
     if (STRICT[c.verdict] > STRICT[r.verdict]) r.verdict = c.verdict
   }
 })
-const finalRows = rows.map(({ conditions, ...r }) => (conditions && conditions.length ? { ...r, residual: `${r.residual} Conditions: ${conditions.join('; ')}`.trim() } : r))
+const finalRows = rows.map(({ conditions, path, ...r }) => (conditions && conditions.length ? { ...r, residual: `${r.residual} Conditions: ${conditions.join('; ')}`.trim() } : r))
 const unverifiedRows = finalRows.filter((r) => r.verdict === 'unverified').map((r) => r.name)
 const unconfirmed = toConfirm.filter((_, i) => !confirms[i]).map((r) => r.name)
 if (unverifiedRows.length) notRun.push(`no accepted verdict for: ${unverifiedRows.join(', ')}`)
+const disputedRows = finalRows.filter((r) => r.disputed).map((r) => r.name)
 if (unconfirmed.length) notRun.push(`verdict not confirmed for: ${unconfirmed.join(', ')}`)
+if (disputedRows.length) notRun.push(`verdict disputed by the confirming critic for: ${disputedRows.join(', ')}`)
 return {
   ...base,
   components: finalRows,
   coverage: { surfaces: 0, traced: 0, untraced: [], components: comps.length, audited: finalRows.filter((r) => r.verdict !== 'unverified').length },
   notRun,
   residual: residuals.join('\n'),
-  verified: !left.length && !unverifiedRows.length && !unconfirmed.length,
-  remaining: [...left, ...unverifiedRows],
+  verified: !left.length && !unverifiedRows.length && !unconfirmed.length && !disputedRows.length,
+  remaining: [...left, ...unverifiedRows, ...disputedRows],
 }

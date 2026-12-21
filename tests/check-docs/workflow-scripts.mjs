@@ -585,6 +585,9 @@ test('security-assess: a refuted finding is rejected, a silent lens leaves findi
   assert.equal(t1.result.verified, false);
   assert.deepEqual(t1.result.remaining, ['S2']);
   assert.equal((await dryRun('security-assess', { mode: 'review' })).agents, 0);
+  const clean = await dryRun('security-assess', { mode: 'review', repo: 'F:/a' }, { agents: 0 }, { respond: (p, o) => (o.label === 'model' ? SA_MODEL : o.label.startsWith('trace:') ? { findings: [], inspected: ['a'], residual: '' } : undefined) });
+  assert.deepEqual(clean.result.findings, []);
+  assert.equal(clean.result.verified, true, 'a review with no findings is verified when every surface was traced');
 });
 
 test('security-assess: each component has a verdict and an evidence locator, the stricter verdict wins (B1)', async () => {
@@ -600,6 +603,13 @@ test('security-assess: each component has a verdict and an evidence locator, the
   const mcp = b.result.components.find((c) => c.name === 'mcp');
   assert.equal(mcp.verdict, 'do-not-enable');
   assert.equal(mcp.disputed, true);
+  const strict = await dryRun('security-assess', { mode: 'vet-tooling', components: SA_COMPONENTS }, { agents: 0 }, { respond: (p, o) => (o.label === 'vet:hook' ? vet('enable') : o.label === 'vet:mcp' ? vet('enable-with-conditions') : o.label === 'confirm:mcp' ? { agree: true, verdict: 'do-not-enable', reason: 'egress' } : undefined) });
+  assert.equal(strict.result.components.find((c) => c.name === 'mcp').verdict, 'do-not-enable', 'agree:true with a stricter verdict is a dispute');
+  assert.equal(strict.result.verified, false, 'a disputed verdict is not verified');
+  const same = await dryRun('security-assess', { mode: 'vet-tooling', components: SA_COMPONENTS }, { agents: 0 }, { respond: (p, o) => (o.label === 'vet:hook' ? vet('enable') : o.label === 'vet:mcp' ? vet('enable-with-conditions') : o.label === 'confirm:mcp' ? { agree: false, verdict: 'enable-with-conditions', reason: 'x' } : undefined) });
+  assert.equal(same.result.components.find((c) => c.name === 'mcp').disputed, true, 'agree:false is a dispute even with the same verdict');
+  const noConds = await dryRun('security-assess', { mode: 'vet-tooling', components: SA_COMPONENTS }, { agents: 0 }, { respond: (p, o) => (o.label === 'vet:hook' ? vet('enable') : o.label === 'vet:mcp' ? { ...vet('enable-with-conditions'), conditions: [] } : undefined) });
+  assert.equal(noConds.result.components.find((c) => c.name === 'mcp').verdict, 'unverified', 'conditions are required for enable-with-conditions');
   const t3 = [];
   await dryRun('security-assess', { mode: 'vet-tooling', components: SA_COMPONENTS, tier: 3 }, { agents: 0 }, { calls: t3, respond: (p, o) => (o.label.startsWith('vet:') ? vet('enable') : undefined) });
   assert.equal(t3.filter((c) => c.opts.label.startsWith('confirm')).length, 2);

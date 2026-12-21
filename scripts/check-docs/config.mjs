@@ -73,7 +73,9 @@ export const CONFIG = {
   // draft PR rule (about 175 characters); leafStartup to 17,060, then 17,140 for the train merge (peer-messaging line plus the restored reuse line and implementer push row).
   // 0.15.0 (DCT-GUIDE2WF/1): one owner-index row for the procedure workflows and one skills-index line naming the saved
   // workflows, split into routine procedure and feature-swarm lines; rootStartup to 24,377, the planned after-state.
-  budgets: { rootStartup: 24377, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 0.16.0 (DCT-ORIGWF/12): the Swarm line names security-assess (root measured 24,378 of 24,377); rootStartup to 24,500,
+  // sized for the sibling workflow nodes of the 0.16.0 train, each of which adds one name (about 15 to 25 characters).
+  budgets: { rootStartup: 24500, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
