@@ -1,0 +1,1 @@
+Large tool output can now be indexed locally per session, with bounded previews and commands to search or read retained evidence. Claude Code's compaction note can preserve recent lookup pointers. See [Large tool output and evidence lookup](../guides/context-output.md) for supported hosts, limits, privacy controls, and CLI usage.

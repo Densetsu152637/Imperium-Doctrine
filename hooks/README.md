@@ -75,6 +75,8 @@ Command text handling (quoting, separators, PowerShell script blocks and assignm
 
 `/doctrine:flush` writes a per-session context ledger; `pre-compact.mjs` feeds it to `/compact` as focus instructions; `output-trim.mjs` trims oversized Bash and PowerShell output. Details, the option `trimChars` and the failure behavior are in [context flush and output trim](context-flush.md).
 
+Eligible large text results can also be indexed in the local session scope. The Codex and Claude Code host coverage, limits, lookup commands, opt-out settings, and evidence caveats are documented in [Large tool output and evidence lookup](../guides/context-output.md).
+
 ## Personality selection
 
 `session-start.mjs` reads the plugin option `personality` (env `CLAUDE_PLUGIN_OPTION_PERSONALITY`), else the first line of `${CLAUDE_PLUGIN_DATA}/personality.txt`. A selection is valid only if it matches `^[a-z0-9_]+\.md$`, is not `voice.md` or `catalogue.md`, and exists in `personalities/`. Without one only the candidates and inbox notes are injected.
