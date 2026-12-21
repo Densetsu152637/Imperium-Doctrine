@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { tryCatch } from '../pursue/result.mjs';
 import { openStore, pruneStore } from './store.mjs';
 import { privateWindowsDirectory } from './windows.mjs';
@@ -17,6 +18,10 @@ const PRUNE_RETRY_MS = 24 * 60 * 60 * 1000;
 const REGISTRY_FILE = 'sweep.sqlite';
 const REGISTRY_APPLICATION_ID = 0x44435357; // DCSW
 const REGISTRY_TIMEOUT_MS = 20;
+const SQLITE_READONLY_ROLLBACK = 776;
+const SQLITE_HEADER_BYTES = 100;
+const SQLITE_APPLICATION_ID_OFFSET = 68;
+const SQLITE_MAGIC = Buffer.from('SQLite format 3\0');
 const CONTROL = /[\u0000-\u0008\u000b\u000e-\u001a\u001c-\u001f\u007f-\u009f]/u;
 const CREDENTIAL_VALUE = /(?:-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk-(?:proj-)?)[a-z0-9_-]{16,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+\b|https?:\/\/[^/\s@]+:[^/\s@]+@)/i;
 const CREDENTIAL_FIELD = /\b(?:authorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+\S+|(?:[a-z0-9_]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret(?:[_-]?(?:access[_-]?)?key)?|private[_-]?key|password|passwd)|token)["']?\s*[:=]\s*["']?[^"'\s,;}]{4,})/i;
@@ -115,9 +120,8 @@ function initializeRegistry(db) {
   );
 }
 
-function checkRegistry(DatabaseSync, file) {
-  // Check existing files using read-only SQLite before any write connection can recover a journal or begin a transaction.
-  const db = new DatabaseSync(file, { readOnly: true });
+function readRegistry(DatabaseSync, location, readOnly) {
+  const db = new DatabaseSync(location, { readOnly });
   try {
     db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
     const { application_id: application } = db.prepare('PRAGMA application_id').get();
@@ -129,10 +133,40 @@ function checkRegistry(DatabaseSync, file) {
   }
 }
 
+function registryHeaderMatches(file) {
+  const entry = stats(file);
+  if (!entry || !safeFile(entry)) return false;
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!safeFile(opened) || opened.dev !== entry.dev || opened.ino !== entry.ino) return false;
+    const header = Buffer.alloc(SQLITE_HEADER_BYTES);
+    return fs.readSync(fd, header, 0, header.length, 0) === header.length
+      && header.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC)
+      && header.readUInt32BE(SQLITE_APPLICATION_ID_OFFSET) === REGISTRY_APPLICATION_ID;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function checkRegistry(DatabaseSync, file, writerLocation) {
+  try {
+    return readRegistry(DatabaseSync, file, true);
+  } catch (error) {
+    if (error?.code !== 'ERR_SQLITE_ERROR' || error.errcode !== SQLITE_READONLY_ROLLBACK) throw error;
+    // A writable first read can roll back a hot journal. Restrict this to identified, existing registries.
+    if (!registryHeaderMatches(file) || !safeSidecars(file)) return false;
+    return readRegistry(DatabaseSync, writerLocation, false) && readRegistry(DatabaseSync, file, true);
+  }
+}
+
 function claimSweep(file, active, now, exists) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
-  if (!DatabaseSync || (exists && !checkRegistry(DatabaseSync, file))) return null;
-  const db = new DatabaseSync(file);
+  if (!DatabaseSync) return null;
+  const writerLocation = pathToFileURL(file);
+  writerLocation.searchParams.set('mode', exists ? 'rw' : 'rwc');
+  if (exists && !checkRegistry(DatabaseSync, file, writerLocation)) return null;
+  const db = new DatabaseSync(writerLocation);
   try {
     db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
     db.exec('BEGIN IMMEDIATE');

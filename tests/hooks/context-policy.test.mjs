@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -187,6 +188,76 @@ test('registry contention permits an initialized scope while rejecting an unregi
   } finally {
     registry.close();
   }
+});
+
+function interruptRegistry(file) {
+  const script = [
+    "const { DatabaseSync } = process.getBuiltinModule('node:sqlite');",
+    "const db = new DatabaseSync(process.argv[1]);",
+    "db.exec('PRAGMA cache_size = 2; PRAGMA cache_spill = ON; PRAGMA synchronous = FULL; BEGIN IMMEDIATE');",
+    "db.exec('UPDATE sweep SET due = 1; CREATE TABLE spill(payload BLOB)');",
+    "db.exec('INSERT INTO spill SELECT zeroblob(8192) FROM sqlite_schema AS a CROSS JOIN sqlite_schema AS b');",
+    "process.kill(process.pid, 'SIGKILL');",
+  ].join('\n');
+  const crash = spawnSync(process.execPath, ['--input-type=module', '-e', script, '--', file], {
+    encoding: 'utf8', timeout: 10_000, killSignal: 'SIGKILL',
+  });
+  assert.ifError(crash.error);
+  assert.notEqual(crash.status, 0, crash.stderr);
+  assert.ok(fs.existsSync(file + '-journal'), crash.stderr);
+
+  const readOnly = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.throws(() => readOnly.prepare('PRAGMA application_id').get(), { errcode: 776 });
+  } finally {
+    readOnly.close();
+  }
+}
+
+test('an interrupted registry rolls back before registering a new scope', (t) => {
+  const { env } = fixture(t);
+  const original = resolveScope(input, env);
+  const file = path.join(path.dirname(original.file), 'sweep.sqlite');
+  const before = new DatabaseSync(file, { readOnly: true });
+  let due;
+  try {
+    due = before.prepare('SELECT due FROM sweep WHERE key = ?').get(original.key).due;
+  } finally {
+    before.close();
+  }
+
+  interruptRegistry(file);
+  const next = resolveScope({ ...input, session_id: 'after-interruption' }, env);
+  assert.ok(next);
+  assert.equal(fs.existsSync(file + '-journal'), false);
+
+  const after = new DatabaseSync(file, { readOnly: true });
+  try {
+    assert.equal(after.prepare('SELECT due FROM sweep WHERE key = ?').get(original.key).due, due);
+    assert.ok(after.prepare('SELECT key FROM sweep WHERE key = ?').get(next.key));
+    assert.equal(after.prepare("SELECT name FROM sqlite_schema WHERE name = 'spill'").get(), undefined);
+  } finally {
+    after.close();
+  }
+});
+
+test('a hot journal does not authorize recovery of a foreign registry', (t) => {
+  const { env } = fixture(t);
+  const scope = resolveScope(input, env);
+  const file = path.join(path.dirname(scope.file), 'sweep.sqlite');
+  const foreign = new DatabaseSync(file);
+  try {
+    foreign.exec('PRAGMA application_id = 42');
+  } finally {
+    foreign.close();
+  }
+  interruptRegistry(file);
+  const databaseBytes = fs.readFileSync(file);
+  const journalBytes = fs.readFileSync(file + '-journal');
+
+  assert.equal(resolveScope({ ...input, session_id: 'foreign-registry' }, env), null);
+  assert.deepEqual(fs.readFileSync(file), databaseBytes);
+  assert.deepEqual(fs.readFileSync(file + '-journal'), journalBytes);
 });
 
 test('a corrupt registry is preserved while an established scope remains writable', (t) => {
