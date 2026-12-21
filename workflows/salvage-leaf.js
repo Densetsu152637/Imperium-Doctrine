@@ -33,7 +33,7 @@ export const meta = {
  *   leafStopped  boolean    optional, default false: root attests the stalled leaf's writer has ended; the script
  *                           cannot see processes, so this is root's statement, checked only against expectedHead
  *   ceiling      string     optional light | balanced | heavy (default heavy): clamps each stage's model
- *   models       object     optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
+ *   models       { economy, specialist, frontier }  optional host model names (default haiku, sonnet, opus)
  *   tier         number     optional intensity 1-3 (default 2); tier 1 skips the debugger
  *
  * returns {

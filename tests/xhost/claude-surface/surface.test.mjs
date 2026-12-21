@@ -32,7 +32,7 @@ test('the live tree matches the Claude surface golden', () => {
 });
 
 test('the surface covers the expected counts', () => {
-  assert.equal(golden.plugin.workflows.length, 23);
+  assert.equal(golden.plugin.workflows.length, 25);
   assert.equal(golden.hooks.length, 15);
   assert.equal(Object.keys(golden.agents).length, 15);
   assert.equal(Object.keys(golden.skills).length, 24);
