@@ -5,8 +5,22 @@ on:
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
     branches: [main, 'train/**']
   pull_request:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Release candidate version on the selected branch (x.y.z)
+        required: true
+        type: string
 permissions:
   contents: read
+# See .github/release-validation.md for evidence collection and release gates.
+env:
+  RELEASE_REF: >-
+    ${{ github.event_name == 'workflow_dispatch' && format('release/{0}', inputs.release_version)
+        || (github.event_name == 'pull_request'
+            && github.base_ref == github.event.repository.default_branch
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && startsWith(github.head_ref, 'release/') && github.head_ref) || '' }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -22,7 +36,22 @@ jobs:
         with:
           node-version: 24
       - name: Check docs
-        run: node scripts/check-docs.mjs
+        shell: bash
+        run: |
+          if [[ -n "$RELEASE_REF" ]]; then
+            node scripts/check-docs.mjs --release
+          else
+            node scripts/check-docs.mjs
+          fi
+      - name: Check release version and changelog
+        if: env.RELEASE_REF != ''
+        shell: bash
+        run: |
+          version="${RELEASE_REF#release/}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected a release version in x.y.z form'; exit 1; }
+          jq -e --arg version "$version" '.version == $version' .claude-plugin/plugin.json
+          grep -Fx -e "## $version" -e "### $version" -e "### $version (unreleased)" "CHANGELOG-${version%.*}.md"
+          printf 'Candidate %s at %s\n' "$version" "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: Test docs checker
         run: node --test tests/check-docs
       - name: Test orchestration contracts and traces
@@ -39,6 +68,9 @@ jobs:
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
       - name: Test plan tool
         run: node --test tests/plan
+      - name: Test work ledger
+        if: env.RELEASE_REF != ''
+        run: node --test tests/ledger
       - name: Test merge train
         run: node --test tests/merge-train
       - name: Test shepherd classifier
@@ -96,3 +128,21 @@ jobs:
           for d in dist/hosts/*/; do
             node scripts/hosts/host-build.mjs --verify "$d"
           done
+      - name: Record candidate package inventory and dry runs
+        if: env.RELEASE_REF != '' && matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          version="${RELEASE_REF#release/}"
+          jq -e --arg version "$version" '.version == $version' dist/hosts/claude-code/.claude-plugin/plugin.json
+          jq -e --arg version "$version" '.version == $version' dist/hosts/codex/.codex-plugin/plugin.json
+          for lock in dist/hosts/*/generated.lock; do
+            jq -e '.missingInclude == []' "$lock"
+            printf '%s\n' "$lock"
+            jq -r '.files | keys[]' "$lock"
+          done
+          preview_root="$(mktemp -d)"
+          node scripts/hosts/codex-marketplace.mjs --pack dist/hosts/codex --market "$preview_root/market" --dry-run
+          for host in antigravity generic; do
+            node scripts/hosts/host-install.mjs --pack "dist/hosts/$host" --target "$preview_root/$host" --host "$host" --dry-run
+          done
+          rmdir -- "$preview_root"
