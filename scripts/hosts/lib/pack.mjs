@@ -29,6 +29,7 @@ const RUNTIME = [
   'scripts/hooks/context-output.mjs',
   'scripts/hooks/context-restore.mjs',
   'scripts/pursue/result.mjs',
+  'scripts/pursue/ledger.mjs',
   'scripts/pursue-checkin.mjs',
   'scripts/pursue/check-in',
 ];
