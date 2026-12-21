@@ -43,6 +43,22 @@ describe('parseFragment', () => {
     assert.match(parseFragment(frag('Added', '## a heading')).error, /heading/);
     assert.match(parseFragment('---\nsection: Added\nnode: x\n---\nx\n').error, /exactly one line/);
   });
+
+  test('keeps the relative indentation of continuation lines and strips only their shared minimum', () => {
+    const r = parseFragment(frag('Added', 'Lead.\n    deeper\n  shallow\n\n      code-ish'));
+    assert.equal(r.value.entry, '- Lead.\n    deeper\n  shallow\n\n      code-ish');
+  });
+
+  test('a heading inside a code fence is kept, and a heading after a closed fence is still refused', () => {
+    const r = parseFragment(frag('Docs', 'Shows a section:\n  ```md\n  # Not a heading\n  ```'));
+    assert.equal(r.ok, true);
+    assert.equal(r.value.entry, '- Shows a section:\n  ```md\n  # Not a heading\n  ```');
+    assert.match(parseFragment(frag('Docs', '```\ncode\n```\n# heading')).error, /heading/);
+  });
+
+  test('a code fence that is never closed is refused, so it cannot hide the rest of the changelog', () => {
+    assert.match(parseFragment(frag('Docs', 'x\n```\n# still open')).error, /never closed/);
+  });
 });
 
 describe('readFragments', () => {
@@ -58,6 +74,23 @@ describe('readFragments', () => {
     assert.equal(r.ok, false);
     assert.match(r.error, /Bad Name\.md: not a fragment name/);
     assert.match(r.error, /broken\.md: no front matter/);
+  });
+
+  test('a dot-named file in changelog.d is reported as a bad fragment, not silently dropped', () => {
+    put('good.md', frag('Added', 'ok'));
+    put('.hidden.md', frag('Added', 'x'));
+    const r = readFragments(dir());
+    assert.equal(r.ok, false);
+    assert.match(r.error, /\.hidden\.md: not a fragment name/);
+    assert.doesNotMatch(r.error, /good\.md/);
+  });
+
+  test('README.md in changelog.d documents the folder and is the only file that is not read as a fragment', () => {
+    put('README.md', 'Documents the folder, with no front matter.');
+    put('a.md', frag('Added', 'x'));
+    const r = readFragments(dir());
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.value.map((f) => f.file), ['a.md']);
   });
 
   test('a folder in changelog.d is refused, not silently skipped, and blocks assembly with no write', () => {

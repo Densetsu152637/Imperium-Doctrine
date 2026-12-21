@@ -9,7 +9,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isMain } from './hooks/lib/hook-io.mjs';
 
 export const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Security', 'Docs'];
 export const FRAGMENT_DIR = 'changelog.d';
@@ -38,11 +37,33 @@ export function parseFragment(text) {
   if (!SECTIONS.includes(section)) return fail(`unknown section "${section}"; use one of ${SECTIONS.join(', ')}`);
   const lines = m[2].trim().split('\n');
   if (lines.length === 1 && lines[0] === '') return fail('empty entry');
-  if (lines.some((l) => /^\s{0,3}#{1,6}(\s|$)/.test(l))) return fail('entry has a markdown heading line, which would end a changelog section');
+  const problem = structureProblem(lines);
+  if (problem) return fail(problem);
   const [first, ...rest] = lines;
   const head = first.startsWith('- ') ? first : `- ${first}`;
-  const body = rest.map((l) => (l.trim() === '' ? '' : `  ${l.replace(/^\s+/, '')}`));
+  // Strip only the indentation every continuation line shares, so nested lists and code keep their relative indent.
+  const indents = rest.filter((l) => l.trim() !== '').map((l) => /^\s*/.exec(l)[0].length);
+  const common = indents.length ? Math.min(...indents) : 0;
+  const body = rest.map((l) => (l.trim() === '' ? '' : `  ${l.slice(common)}`));
   return ok({ section, entry: [head, ...body].join('\n') });
+}
+
+/**
+ * The first markdown-structure problem in an entry's lines, or null. A heading outside a code fence would end a changelog
+ * section; a fence left open would hide the rest of the changelog. Headings inside a fence are ordinary text.
+ */
+function structureProblem(lines) {
+  let fence = null;
+  for (const l of lines) {
+    const f = /^\s*(`{3,}|~{3,})/.exec(l);
+    if (f) {
+      if (fence === null) fence = f[1][0];
+      else if (f[1][0] === fence) fence = null;
+      continue;
+    }
+    if (fence === null && /^\s{0,3}#{1,6}(\s|$)/.test(l)) return 'entry has a markdown heading line, which would end a changelog section';
+  }
+  return fence === null ? null : 'entry has a code fence that is never closed, which would hide the rest of the changelog';
 }
 
 /**
@@ -52,7 +73,7 @@ export function parseFragment(text) {
 export function readFragments(dir) {
   if (!fs.existsSync(dir)) return ok([]);
   const entries = fs.readdirSync(dir, { withFileTypes: true })
-    .filter((d) => !d.name.startsWith('.') && d.name !== README)
+    .filter((d) => d.name !== README)
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const problems = [];
   const fragments = [];
@@ -177,6 +198,16 @@ export function main(argv, defaultRoot = path.resolve(path.dirname(fileURLToPath
     return { code: r.bad ? 1 : 2, out: `error: ${r.error}` };
   }
   return { code: 0, out: JSON.stringify({ version: parsed.values.version, ...r.value }, null, 2) };
+}
+
+/** True when this module is the process entry point (the CLI), not an import. */
+function isMain(metaUrl) {
+  try {
+    if (!process.argv[1]) return false;
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(metaUrl));
+  } catch {
+    return false;
+  }
 }
 
 if (isMain(import.meta.url)) {
