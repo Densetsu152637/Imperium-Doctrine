@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { makeTmp, REPO_ROOT, rmTmp } from '../hooks/helpers.mjs';
+import { run } from '../../scripts/plan.mjs';
+
+const CLI = path.join(REPO_ROOT, 'scripts', 'plan.mjs');
+const IMPORT = ['import-md', path.join(REPO_ROOT, 'tests', 'plan', 'fixture', 'plan.md')];
+const TIMEOUT_MS = 20_000;
+
+function command(dir, ...args) {
+  const result = run([...args, '--plan', dir, '--json']);
+  assert.ok(result.ok, result.error);
+  return JSON.parse(result.value);
+}
+
+function seed(t) {
+  const root = makeTmp('plan-concurrency-');
+  t.after(() => rmTmp(root));
+  const dir = path.join(root, 'plan');
+  command(dir, 'init', '--title', 'Concurrent edits');
+  command(dir, 'add', 'A', '--title', 'Original', '--group', 'G1');
+  return dir;
+}
+
+function revision(dir) {
+  const { revision } = command(dir, 'revision');
+  assert.match(revision, /^[0-9a-f]{64}$/);
+  return revision;
+}
+
+// Hold each real CLI process before its entry point until every sibling has started.
+const barrier = 'data:text/javascript,' + encodeURIComponent(`
+  process.stdout.write('ready');
+  await new Promise(resolve => process.stdin.resume().once('end', resolve));
+`);
+
+function start(dir, args) {
+  const argv = ['--import', barrier, CLI, ...args, '--plan', dir];
+  const ready = Promise.withResolvers();
+  const done = Promise.withResolvers();
+  const child = execFile(process.execPath, argv, { timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+    ready.resolve(false);
+    done.resolve({ code: error ? error.code : 0, stdout, stderr, error });
+  });
+  child.stdout.once('data', () => ready.resolve(true));
+  return { child, ready: ready.promise, done: done.promise };
+}
+
+async function race(dir, commands) {
+  const jobs = commands.map(args => start(dir, args));
+  const ready = await Promise.all(jobs.map(job => job.ready));
+  jobs.forEach(job => job.child.stdin.end());
+  const results = await Promise.all(jobs.map(job => job.done));
+  assert.ok(ready.every(Boolean), JSON.stringify(results));
+  results.forEach(result => assert.match(result.stdout, /^ready/));
+  return results;
+}
+
+test('concurrent edits to separate fields of one node both survive', async t => {
+  const dir = seed(t);
+  const results = await race(dir, [
+    ['set', 'A', 'title', 'Updated'],
+    ['set', 'A', 'status', 'in-progress'],
+  ]);
+  results.forEach(result => assert.equal(result.code, 0, result.stderr));
+  const node = command(dir, 'show', 'A');
+  assert.deepEqual([node.title, node.status], ['Updated', 'in-progress']);
+});
+
+test('two guarded writers sharing a revision produce exactly one winner', async t => {
+  const dir = seed(t);
+  const base = revision(dir);
+  const titles = ['First', 'Second'];
+  const results = await race(dir, titles.map(title => ['set', 'A', 'title', title, '--if-revision', base]));
+  assert.deepEqual(results.map(r => r.code).toSorted(), [0, 1], JSON.stringify(results));
+  const winner = results.findIndex(r => r.code === 0);
+  assert.match(results[1 - winner].stderr, /stale revision/i);
+  assert.equal(command(dir, 'show', 'A').title, titles[winner]);
+  assert.notEqual(revision(dir), base);
+});
+
+function snapshot(dir) {
+  const files = fs.readdirSync(dir, { recursive: true }).filter(name => fs.statSync(path.join(dir, name)).isFile());
+  return Object.fromEntries(files.map(name => [name, fs.readFileSync(path.join(dir, name))]));
+}
+
+test('invalid guards never fall back to unguarded execution', t => {
+  const dir = seed(t);
+  const base = revision(dir);
+  const before = snapshot(dir);
+  const edit = ['set', 'A', 'title', 'Unexpected'];
+  for (const args of [
+    [...edit, '--if-revision'],
+    [...edit, '--if-revision', 'invalid'],
+    [...edit, '--if-revision', base, '--if-revision', base],
+    ['render', '--if-revision', base],
+  ]) {
+    const result = run(['--plan', dir, ...args]);
+    assert.equal(result.ok, false);
+    assert.equal(result.usage, true, result.error);
+    assert.deepEqual(snapshot(dir), before);
+  }
+  const missing = path.join(path.dirname(dir), 'missing');
+  const result = run([...IMPORT, '--plan', missing, '--if-revision', base]);
+  assert.equal(result.ok, false);
+  assert.equal(fs.existsSync(missing), false);
+});
+
+test('plan metadata invalidates guards and stale edits and imports leave every file intact', t => {
+  const dir = seed(t);
+  const base = revision(dir);
+  command(dir, 'gate', 'add', 'GT', '--group', 'G1', '--if-revision', base);
+  const current = revision(dir);
+  assert.notEqual(current, base);
+  const before = snapshot(dir);
+  for (const args of [['set', 'A', 'title', 'Obsolete'], IMPORT]) {
+    const result = run([...args, '--plan', dir, '--if-revision', base]);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /stale revision/i);
+    assert.deepEqual(snapshot(dir), before);
+  }
+  command(dir, ...IMPORT, '--if-revision', current);
+  assert.notEqual(revision(dir), current);
+});
+
+test('reads and render refuse a partial import and see the committed graph after release', t => {
+  const dir = seed(t);
+  const out = path.join(dir, 'render');
+  const reads = [];
+  const io = {
+    ...fs,
+    renameSync(from, to) {
+      fs.renameSync(from, to);
+      if (reads.length) return;
+      // Pause after publishing the first file. A zero wait makes contention observable without sleeps.
+      for (const cmd of ['list', 'revision', 'check', 'render']) {
+        reads.push(spawnSync(process.execPath, [CLI, cmd, '--plan', dir], {
+          env: { ...process.env, DOCTRINE_PLAN_LOCK_WAIT_MS: '0' },
+          encoding: 'utf8', timeout: TIMEOUT_MS,
+        }));
+      }
+    },
+  };
+  const result = run([...IMPORT, '--plan', dir], { io });
+  assert.ok(result.ok, result.error);
+  assert.equal(reads.length, 4);
+  for (const read of reads) {
+    assert.ifError(read.error);
+    assert.equal(read.status, 1, read.stderr);
+    assert.match(read.stderr, /lock|another writer/i);
+    assert.equal(read.stdout, '');
+  }
+  assert.equal(fs.existsSync(out), false);
+  const ids = command(dir, 'list').map(node => node.id);
+  assert.ok(ids.includes('A1') && ids.includes('A2'));
+  const current = revision(dir);
+  command(dir, 'render');
+  const md = fs.readFileSync(path.join(out, 'plan.md'), 'utf8');
+  assert.match(md, /A1/);
+  assert.match(md, /A2/);
+  assert.equal(revision(dir), current);
+});
