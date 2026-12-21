@@ -189,16 +189,11 @@ export function headerReturnKeys(source) {
   return { ok: true, value: keys };
 }
 
-// Workflows merged in the 0.15.0 train that have no contract and golden trace yet (node /22 follow-up). Each must still be
-// listed in plugin.json; the list shrinks to empty as contracts land, and no entry may keep a contract directory.
-const PENDING_CONTRACTS = ['capture-rule', 'debug-failure', 'fix-round', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue'];
-
-test('the library in plugin.json is the set of orchestrations plus the pending-contract list', () => {
+test('the library in plugin.json is the set of orchestrations', () => {
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));
   const fromManifest = manifest.workflows.map((p) => p.replace(/^\.\/workflows\//, '').replace(/\.js$/, '')).sort();
-  assert.deepEqual([...orchestrations, ...PENDING_CONTRACTS].sort(), fromManifest);
-  assert.equal(orchestrations.length, 9, 'the seven 0.13.0 scripts, digest-links (DCT-ORIGWF/13b) and memory-prune (DCT-ORIGWF/17b)');
-  for (const n of PENDING_CONTRACTS) assert.ok(!orchestrations.includes(n), `${n} has a contract: remove it from PENDING_CONTRACTS`);
+  assert.deepEqual(orchestrations, fromManifest);
+  assert.equal(orchestrations.length, 25, 'contract inventory');
 });
 
 for (const name of orchestrations) {
@@ -324,7 +319,7 @@ test('an agent labelled workflow:... is still an agent: it is counted against th
 // The tier-1 cap each contract declares, pinned by name. Each equals the count the script's own tier-1 text gives: the
 // header where it states one (checked below), otherwise the tier rule. innovate's header states its lenses, not an agent
 // count, so its cap rests on its tier rule alone.
-const TIER1_CAPS = { 'digest-links': 2, 'implement-node': 3, 'memory-prune': 2, innovate: 3, research: 2, 'review-changes': 2, 'swarm-review': 3, 'swarm-roadmap': 3, 'triage-ci': 1 };
+const TIER1_CAPS = { 'capture-rule': 3, 'debug-failure': 2, 'digest-links': 2, 'fix-round': 3, 'implement-node': 3, 'inspect-media': 1, 'land-chain': 3, 'memory-prune': 2, migrate: 3, 'plan-check': 3, 'pr-backlog-sweep': 2, 'release-gates': 1, 'review-changes': 2, 'review-fix': 3, 'roadmap-sync': 2, 'salvage-leaf': 1, 'shepherd-local': 3, 'swarm-review': 3, 'swarm-roadmap': 3, 'triage-ci': 1, 'upgrade-deps': 3, 'validate-queue': 1, 'walk-journeys': 2, innovate: 3, research: 2 };
 
 test('every contract declares its pinned tier-1 cap, read-only effects (implement-node alone pushes its feature branch and opens a draft PR) and no merges', () => {
   assert.deepEqual(orchestrations, Object.keys(TIER1_CAPS).sort(), 'every orchestration has a pinned tier-1 cap');

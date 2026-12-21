@@ -21,9 +21,9 @@ export const meta = {
  *   worktree        string     optional absolute path of the PR's worktree (else a fresh one is made for `branch`)
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (context only)
- *   kind            string     'ci' (default) or 'conflict'
- *   check           object     kind ci: { name, os?, log?, logPath?, url? } the failing check with its log text, a saved log file or a run URL
- *   base            string     kind conflict: the base ref to merge, e.g. "origin/main"
+ *   kind            string     optional 'ci' (default) or 'conflict'
+ *   check           { name, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
+ *   base            string     optional, kind conflict: the base ref to merge, e.g. "origin/main"
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
  *   known           boolean    optional: the signature matches a register entry, so the classifier runs at Economy
@@ -36,15 +36,15 @@ export const meta = {
  *   checks          [object]   optional, kind ci: every failing job of the head, each { name, os?, log?, logPath?, url? }; classified in one pass (instead of check)
  *   worktreeHead    string     optional: the PR worktree's current head; when it differs from head the failure is stale and no agent runs
  *   preflight       [string]   optional commands the implementer runs under a hardware lock lease before finishing, e.g. "cargo fmt --check"; a refused lease returns unverified
- *   slotAssignment  object     optional { name, file, from, to }: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
+ *   slotAssignment  { name, file, from, to }  optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
  *
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),
  *   status: 'fixed' | 'unverified' | 'rerun-recommended' | 'unconverged' | 'failed' | 'skipped-stale',
- *   commit, head (the reviewed head commit; null when no fix ran), worktree,
+ *   commit, head: (the reviewed head commit; null when no fix ran), worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], rerun: [check name], registerEntry (a proposed new flake entry, unwritten, or null),
- *   ciMustCover: [check name or preflight command] when a lease was refused (CI must cover them), else [],
+ *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
+ *   ciMustCover: [check name or preflight command] when a lease was refused (CI must cover them) or [],
  *   pushed: false,
  * }
  * unverified: the fix converged and was reviewed, but a lease was refused so the preflight checks did not run locally.
@@ -78,7 +78,7 @@ if (a.securityBoundary && CAP < 2) log('fix-round: securityBoundary is set but t
 
 const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
-  : 'Do not run builds, test suites or linters locally: rely on CI. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+  : 'Do not run builds, test suites or linters locally unless the failing job log cannot explain the failure. In that case run only the focused reproduction. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 const NOACT = 'Never push, rerun CI, merge, comment on the PR or write the flake register.'
 const logOf = (c) => (c.log ? `Log excerpt:\n${String(c.log).slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 const prior = (a.prior || []).length ? `\nEarlier gate findings the fix must not reopen:\n${a.prior.map((p) => `- ${typeof p === 'string' ? p : JSON.stringify(p)}`).join('\n')}` : ''
@@ -151,7 +151,7 @@ if (KIND === 'ci') {
   phase('Classify')
   cls = await agent(
     `${CLASSIFY_HEAD}${a.pr ? ` (PR ${a.pr})` : ''}${a.head ? `, failed on head ${a.head}` : ''}.${a.register ? ` Compare with the register at ${a.register} first; a signature that matches an entry is a flake.` : ''}
-flake: passes on rerun or depends on timing, ordering or a shared resource; infra: runner, network, quota, toolchain download or cache trouble outside the code; real: the change or its base breaks the build or a test deterministically; unknown: the evidence does not decide. Give the cause, a short exact failure signature (the decisive error line) and the decisive log excerpt. Read-only: do not rerun jobs, push, comment, merge or edit files. ${a.noBuilds ? 'Do not run builds or tests; read logs and code.' : 'Reproduce only with cheap focused commands.'}
+flake: passes on rerun or depends on timing, ordering or a shared resource; infra: runner, network, quota, toolchain download or cache trouble outside the code; real: the change or its base breaks the build or a test deterministically; unknown: the evidence does not decide. Give the cause, a short exact failure signature (the decisive error line) and the decisive log excerpt. Read-only: do not rerun jobs, push, comment, merge or edit files. ${a.noBuilds ? 'Do not run builds or tests; read logs and code.' : 'Only if the job log cannot explain the failure, reproduce with a cheap focused command.'}
 ${LOGS}`,
     { label: `classify:${check.name || 'check'}`, phase: 'Classify', schema: CLASS, agentType: 'doctrine:debugger', model: CLASSIFY_AT.model, effort: CLASSIFY_AT.effort }
   )
@@ -192,14 +192,14 @@ ${excerpt}
 Add or keep a test that would have caught it. Do not skip, weaken or loosen any test and do not widen a tolerance; if an old expectation was truly wrong, say why in the commit message. Change nothing beyond the failure.`
   : `Resolve the merge conflict of the PR branch against ${a.base || 'origin/main'}${a.head ? ` (PR head ${a.head})` : ''}: merge the base into the branch, resolve every conflict, and record in the commit message what each side intended and why the resolution keeps both intents. Do not drop either side's behaviour silently. Change nothing beyond the conflict.`
 // Preflight checks run under a lease when one can be had; a refused lease is reported, never waited on, and CI must cover them.
-const PREFLIGHT_RULE = PREFLIGHT.length
+const PREFLIGHT_RULE = !a.noBuilds && PREFLIGHT.length
   ? `\nBefore you finish, run these preflight checks in the worktree under a hardware lock lease: ${PREFLIGHT.map((c) => `\`${c}\``).join(', ')}. This round does not wait for a lease: if it is refused, do not run them, set leaseRefused to true and list each one you did not run in notRun.`
   : ''
 const SLOT_RULE = SLOT
   ? `\nApply the slot assignment "${SLOT.name || 'slot'}": in ${SLOT.file}, change "${SLOT.from}" to "${SLOT.to}" and nothing else. Then search the worktree for "${SLOT.from}" and report the matches left as slotLeftovers (0 when none).`
   : ''
 const SLOT_CHECK = SLOT ? `\n4. The slot assignment: search ${SLOT.file} and the rest of the worktree for "${SLOT.from}"; any remaining match is a finding.` : ''
-const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Cite the PR run for the pushed SHA as your validation.`
+const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Report the commit SHA. Root pushes the reviewed SHA and CI judges it.`
 
 const rounds = []
 let open = []

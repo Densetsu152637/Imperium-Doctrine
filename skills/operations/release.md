@@ -16,6 +16,8 @@ Release gates, each checked and recorded before publishing:
 6. After publishing, install the released version from the registry in a clean environment and run a smoke check.
 7. Record a rollback note: how to yank, deprecate or supersede the version, and what cannot be undone.
 
+To collect the evidence for gates 1 to 4 before the publish, and gates 6 and 7 after it, run `workflow release-gates` (script: [release-gates](../../workflows/release-gates.js)); if no runner or not permitted, follow the gates above by hand. It returns one row per gate and package (`pass`, `fail` or `unverified`), is read-only, takes only dry-run commands and returns `published: false`. Gate 5 (the owner's authorization) and the tag push stay with root: the workflow never publishes, tags or pushes, and a row it returns is evidence, not authorization.
+
 For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.
 
 ## Changelog fragments

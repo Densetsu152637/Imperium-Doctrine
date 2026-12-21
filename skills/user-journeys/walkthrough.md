@@ -6,6 +6,8 @@ Behavioral mechanics (readiness, evidence, redaction, external effects, cleanup)
 
 ## Walk
 
+Run `workflow walk-journeys` (script: [walk-journeys](../../workflows/walk-journeys.js)) for this walk; if no runner or not permitted, follow the steps below by hand. The script keeps the steps and heuristics here as its policy.
+
 1. Pick the journeys: those the change touched, plus journeys that share its screens or components; for a full UX review, the whole index.
 2. Start each journey from its entry state and preconditions at the stated build and revision. Where the UI is a browser, desktop, mobile or terminal app, use the matching driver; report what could not be driven as unverified.
 3. For each step, observe before acting. Perform the action as written, by the real input (click, key, tap, command), not by calling internal APIs.

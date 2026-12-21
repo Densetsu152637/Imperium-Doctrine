@@ -4,6 +4,8 @@ Role: shared. Lane: core. Load when: upgrading libraries, toolchains, base image
 
 Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules).
 
+For this procedure, run `workflow upgrade-deps`. If no runner is available or execution is not permitted, follow the steps below.
+
 1. Run the suite on the current revision first and record preexisting failures, so the upgrade is judged against a known baseline.
 2. Read the changelog and migration notes between the current and target versions before editing; list breaking changes that touch this project.
 3. Upgrade one dependency (or one coupled group that must move together) per step and commit each step separately, so any step can be reverted alone.

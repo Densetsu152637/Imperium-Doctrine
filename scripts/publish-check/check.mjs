@@ -25,9 +25,23 @@ function git(repo, args) {
 const norm = (p) => slashed(p).replace(/^\.\//, '');
 const bounded = (list) => [...new Set(list)].sort().slice(0, LIST_MAX);
 
+// The report renders two unquoted push arguments. Keep both names literal and reject refspecs and options.
+function checkedOutHead(repo, remote, branch) {
+  if (typeof remote !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(remote) || remote.includes('..') || remote.endsWith('.')) {
+    return err('expected a plain remote name');
+  }
+  if (typeof branch !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}_./+-]*$/u.test(branch) || branch.startsWith('refs/')) {
+    return err('expected a local branch name');
+  }
+  const current = git(repo, ['symbolic-ref', '--quiet', 'HEAD']);
+  if (!current.ok || current.value !== `refs/heads/${branch}`) return err('branch must be the checked-out local branch');
+  return git(repo, ['rev-parse', '--verify', 'HEAD^{commit}']);
+}
+
 /** The integration ref the branch is compared against: `<remote>/<branch>` when it exists, else `<remote>/HEAD`, else `<remote>/main`. */
 function baseRef(repo, remote, branch) {
-  for (const ref of [`${remote}/${branch}`, `${remote}/HEAD`, `${remote}/main`]) {
+  for (const name of [branch, 'HEAD', 'main']) {
+    const ref = `refs/remotes/${remote}/${name}`;
     if (git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).ok) return ref;
   }
   return null;
@@ -77,12 +91,12 @@ function checkPointer(resultFile, pointer, env) {
 export function runCheck(o) {
   const { repo, branch, reviewedHead, claimedResult } = o;
   const claimedPaths = o.claimedPaths ?? [];
-  const remote = o.remote || 'origin';
+  const remote = o.remote ?? 'origin';
   if (!repo || !branch || !reviewedHead || !claimedResult) return err('repo, branch, reviewedHead and claimedResult are required');
   if (!fs.existsSync(repo)) return err(`repo ${slashed(repo)} does not exist`);
-  const head = git(repo, ['rev-parse', '--verify', `${branch}^{commit}`]);
-  if (!head.ok) return err(`branch ${branch}: ${head.error}`);
-  const reviewed = git(repo, ['rev-parse', '--verify', `${reviewedHead}^{commit}`]);
+  const head = checkedOutHead(repo, remote, branch);
+  if (!head.ok) return head;
+  const reviewed = git(repo, ['rev-parse', '--verify', '--end-of-options', `${reviewedHead}^{commit}`]);
   if (!reviewed.ok) return err(`reviewedHead ${reviewedHead}: ${reviewed.error}`);
   const status = git(repo, ['status', '--porcelain', '--untracked-files=all']);
   if (!status.ok) return err(`git status: ${status.error}`);
@@ -106,7 +120,7 @@ export function runCheck(o) {
   const prOk = pr.value.every((f) => f.ok);
   const report = {
     clean, head: head.value, reviewedHeadMatches, aheadOfReviewed, pathsClaimedNotInCommit, pathsInCommitNotClaimed,
-    pointerMatchesFile: pointer.match, prBodyFields: pr.value, pushRef: `${remote} ${head.value}:refs/heads/${branch}`,
+    pointerMatchesFile: pointer.match, prBodyFields: pr.value, pushRef: `${remote} HEAD:refs/heads/${branch}`,
     ready: clean && reviewedHeadMatches && aheadOfReviewed === 0 && pathsClaimedNotInCommit.length === 0
       && pathsInCommitNotClaimed.length === 0 && pointer.match && prOk,
   };
