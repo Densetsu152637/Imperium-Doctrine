@@ -2,7 +2,9 @@
 
 Earlier releases appear in [CHANGELOG-0.15.md](CHANGELOG-0.15.md).
 
-### 0.16.0 (unreleased)
+### 0.16.0
+
+Release date: 2026-12-21
 
 #### Guides and host support
 
@@ -44,6 +46,7 @@ Earlier releases appear in [CHANGELOG-0.15.md](CHANGELOG-0.15.md).
 - DCT-ORIGWF/1b. `review-changes` and `implement-node` support optional ranked improvements after convergence, combined review and small-diff rules. See [Workflow scripts](guides/workflow-scripts.md) and [review gates](skills/review-gates/SKILL.md).
 - DCT-ORIGWF/22. [fix-round](orchestrations/fix-round/contract.json) and [debug-failure](orchestrations/debug-failure/contract.json) now have contracts, failure cases and golden traces for every tier.
 - DCT-ORIGWF/24. A read-only conformance review covered publication checks, task IDs, prompt scope, lease handling and shepherd tool limits.
+- Large tool output can now be indexed locally per session, with bounded previews and commands to search or read retained evidence. See [Large tool output and evidence lookup](guides/context-output.md) for host coverage, limits, privacy controls, and CLI usage.
 - DCT-ORIGWF/3. `land-chain` plans resolutions across related PRs, allocates conflicting values and sends conflicts to `fix-round`. Root handles merges.
 - DCT-ORIGWF/5. `plan-check` computes readiness and critical paths, gates plan graphs and drafts consolidated plans without writing them.
 - DCT-ORIGWF/6. `roadmap-sync` reconciles plan rows against PR evidence and reports skipped updates, dependency gaps and format drift.
@@ -59,6 +62,7 @@ Earlier releases appear in [CHANGELOG-0.15.md](CHANGELOG-0.15.md).
 - #110. The Codex marketplace fixture covers rollback and setup with a fresh directory through a temporary path alias, including refusal when the new cache is missing.
 - #111. An offline owner-overrides reporter demonstrates root code edit and concurrent writer counts with synthetic inputs. Actual transcript counts remain unverified.
 - #112. Static checks cover Ratio adapter declarations and Innovate ideation prompts. Ratio fixtures cover mapping ideator replies into the judge brief. Live trace parity remains unverified.
+- #115. Hosted migration validation partitions cover WF-DCT/SPEC, and swarm regression tests cover the workflow changes.
 
 - DCT-ORIGWF/1. Docs rule 16 checks workflow class and nesting, explicit agent models, prompt scope and task IDs for fixes and gates. See [Workflow scripts](guides/workflow-scripts.md).
 - DCT-ORIGWF/23. `fix-round` classifies a head's failures together, skips stale failures, reports refused leases in `ciMustCover`, verifies slot renames and routes formatting fixes to Economy. See [Workflow scripts](guides/workflow-scripts.md).
