@@ -1,0 +1,693 @@
+{
+  "plugin": {
+    "name": "doctrine",
+    "keys": [
+      "author",
+      "description",
+      "displayName",
+      "homepage",
+      "keywords",
+      "license",
+      "name",
+      "repository",
+      "userConfig",
+      "version",
+      "workflows"
+    ],
+    "workflows": [
+      "./workflows/debug-failure.js",
+      "./workflows/fix-round.js",
+      "./workflows/capture-rule.js",
+      "./workflows/implement-node.js",
+      "./workflows/innovate.js",
+      "./workflows/plan-check.js",
+      "./workflows/land-chain.js",
+      "./workflows/inspect-media.js",
+      "./workflows/pr-backlog-sweep.js",
+      "./workflows/release-gates.js",
+      "./workflows/research.js",
+      "./workflows/review-changes.js",
+      "./workflows/review-fix.js",
+      "./workflows/roadmap-sync.js",
+      "./workflows/shepherd-local.js",
+      "./workflows/swarm-review.js",
+      "./workflows/swarm-roadmap.js",
+      "./workflows/triage-ci.js",
+      "./workflows/validate-queue.js",
+      "./workflows/digest-links.js",
+      "./workflows/memory-prune.js",
+      "./workflows/migrate.js",
+      "./workflows/upgrade-deps.js",
+      "./workflows/walk-journeys.js",
+      "./workflows/salvage-leaf.js",
+      "./workflows/security-assess.js"
+    ],
+    "userConfig": {
+      "personality": {
+        "type": "string",
+        "title": "Root personality",
+        "default": ""
+      },
+      "workflowDir": {
+        "type": "string",
+        "title": "Workflow directory",
+        "default": ""
+      },
+      "trimChars": {
+        "type": "number",
+        "title": "Tool output trim threshold",
+        "default": 12000,
+        "min": 0
+      }
+    }
+  },
+  "hooks": [
+    {
+      "event": "UserPromptSubmit",
+      "matcher": null,
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/prompt-reminder.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash|PowerShell",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"
+          ],
+          "timeout": 15
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Agent|Task",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/leaf-guard.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "SubagentHandback",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/result-gate.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "mcp__imperium__respond_permission|mcp__imperium__answer_questions",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/answer-guard.mjs"
+          ],
+          "timeout": 15
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Edit|Write|NotebookEdit",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs",
+            "--mode",
+            "pre"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Skill",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/skill-guard.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-hint.mjs",
+            "--host",
+            "claude"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Agent|mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash|PowerShell",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/output-trim.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Bash|PowerShell",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-ci.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Read|Grep",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/intake-gate.mjs",
+            "--mode",
+            "post"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "SubagentHandback",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/lesson-capture.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-output.mjs",
+            "--host",
+            "claude"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PermissionDenied",
+      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreCompact",
+      "matcher": "manual|auto",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pre-compact.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "SubagentStart",
+      "matcher": "^doctrine:",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "SubagentStop",
+      "matcher": null,
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/result-gate.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "SessionStart",
+      "matcher": "startup|resume|clear|compact|fork",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.mjs",
+            "--part",
+            "persona"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.mjs",
+            "--part",
+            "ledger"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.mjs",
+            "--part",
+            "workflow"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.mjs",
+            "--part",
+            "instructions"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session-start.mjs",
+            "--part",
+            "skills"
+          ],
+          "timeout": 10
+        }
+      ]
+    }
+  ],
+  "agents": {
+    "analyst": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "analyst",
+      "description": "Doctrine leaf: analyses datasets and statistical claims reproducibly; returns the answer, calculation paths, uncertainty and limitations.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "architect": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "architect",
+      "description": "Doctrine leaf: compares design alternatives and decides an architecture without implementing; returns a decision record and migration plan.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "auditor": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "auditor",
+      "description": "Doctrine leaf: reviews threats and vulnerabilities in an authorized scope; returns substantiated findings, coverage and residual risk.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "critic": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "critic",
+      "description": "Doctrine leaf: independently challenges an artifact for defects that could change acceptance; returns findings or a no-findings verdict.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "debugger": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "debugger",
+      "description": "Doctrine leaf: reproduces a failure and establishes its cause with evidence; returns reproduction, causal chain and proposed repair.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "documenter": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "documenter",
+      "description": "Doctrine leaf: writes or updates project docs from the final implementation; returns doc paths or a no-impact reason, plus defects found.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "explorer": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "explorer",
+      "description": "Doctrine leaf: read-only discovery of relevant code and evidence; returns a focused map of symbols, call sites, contracts and locators.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "implementer": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "implementer",
+      "description": "Doctrine leaf: implements an agreed change in the assigned checkout with focused checks; returns behavior, changed paths and commits.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "innovator": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "innovator",
+      "description": "Doctrine leaf: invents new approaches for an open problem and tiers every idea; proposes only, for a critic to review.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "inspector": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "inspector",
+      "description": "Doctrine leaf: inspects actual images, audio or video; returns per-artifact or per-range verdicts with locators and coverage.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "model-scout": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "model-scout",
+      "description": "Doctrine leaf: probes local hardware, ranks local models for a task and benchmarks them; returns a ranked choice and download proposals.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "navigator": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "navigator",
+      "description": "Doctrine leaf: drives real user journeys in a browser or app; returns per-journey verdicts with steps, outcomes and evidence.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "researcher": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model",
+        "skills"
+      ],
+      "name": "researcher",
+      "description": "Doctrine leaf: gathers and assesses external evidence for a subquestion; returns a cited evidence ledger with confidence and gaps.",
+      "tier": "specialist",
+      "model": "sonnet"
+    },
+    "tester": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "tester",
+      "description": "Doctrine leaf: writes behavior tests and regression reproductions in assigned test paths; returns tests, run results and coverage gaps.",
+      "tier": "economy",
+      "model": "haiku"
+    },
+    "validator": {
+      "keys": [
+        "name",
+        "description",
+        "tier",
+        "model"
+      ],
+      "name": "validator",
+      "description": "Doctrine leaf: runs assigned acceptance checks without repairing; returns a verdict per criterion with reproducible procedures.",
+      "tier": "economy",
+      "model": "haiku"
+    }
+  },
+  "skills": {
+    "architecture": {
+      "name": "architecture",
+      "description": "Use when designing or reviewing architecture, interface contracts, API compatibility, schemas or migrations: alternatives, rollout, decision records, handoff."
+    },
+    "browser-verification": {
+      "name": "browser-verification",
+      "description": "Use when verifying a website or interactive app through real user journeys: states, viewports, accessibility, UX review, console/network evidence, verdicts."
+    },
+    "ci-and-hardware": {
+      "name": "ci-and-hardware",
+      "description": "Use when building, testing or linting: CI-first checks, build output, parallel CI, shared hardware and its lock."
+    },
+    "coding": {
+      "name": "coding",
+      "description": "Use when writing or changing code: change-size rule, docs alignment, tests, language defaults, pattern guides."
+    },
+    "containers": {
+      "name": "containers",
+      "description": "Application containers and Compose services: discovery, lifecycle, checks, cleanup."
+    },
+    "data-analysis": {
+      "name": "data-analysis",
+      "description": "Use when a task involves datasets, statistical claims, numerical analysis or ML experiments: reproducibility, uncertainty, independent checks."
+    },
+    "debugging": {
+      "name": "debugging",
+      "description": "Use when investigating incorrect behavior, regressions, exceptions, intermittent failures or incidents, including build, test and container failures: reproduction, hypotheses, cause, repair, incident records."
+    },
+    "dispatch": {
+      "name": "dispatch",
+      "description": "Root only. Delegating, assigning, redirecting or accepting subagent work: ceilings, model and effort, briefs, handoff, pool, budgets, usage."
+    },
+    "environment-configuration": {
+      "name": "environment-configuration",
+      "description": "Use when changing config, env files or secrets: wiring, config output, secret handling."
+    },
+    "everyday-tasks": {
+      "name": "everyday-tasks",
+      "description": "Use when the deliverable is personal, non-project work: letters, messages, learning, errands, life decisions."
+    },
+    "git-publication": {
+      "name": "git-publication",
+      "description": "Root only. Pushes, pull requests and merges: starting-on-main authorization, root session-end push, PR and merge rules."
+    },
+    "git-usage": {
+      "name": "git-usage",
+      "description": "Use when editing files or running Git mutations: preflight, branches, commits."
+    },
+    "github-actions": {
+      "name": "github-actions",
+      "description": "Writing or changing GitHub Actions workflows, plus local rehearsal with act."
+    },
+    "implementation-planning": {
+      "name": "implementation-planning",
+      "description": "Root only. Plan pickup at intake, dependency-graph plan documents, node table, consolidation and completion."
+    },
+    "media-analysis": {
+      "name": "media-analysis",
+      "description": "Use when a task inspects actual images, rendered pages or screens, audio recordings, or video and moving-image content: visual QA, listening checks, transcripts and digests, temporal coverage and synchronization."
+    },
+    "operations": {
+      "name": "operations",
+      "description": "Use when upgrading dependencies, migrating code at scale, releasing, applying infrastructure as code, tuning performance or running long loops."
+    },
+    "pursue": {
+      "name": "pursue",
+      "description": "Root only. Goal files whose command checks must all pass to close; a register tying exact CI failures to their fix PR."
+    },
+    "recovery": {
+      "name": "recovery",
+      "description": "Root only. Checkpoints and recovery after compaction, persistent memory hygiene (stale recalls, periodic prune), plus stalled or failed leaves: missing inputs, limits, replacement and ownership transfer."
+    },
+    "research": {
+      "name": "research",
+      "description": "Use when a task needs external evidence, source verification, comparison of external options, a research plan, or a paper-versus-implementation check. Covers evidence gathering, critique and delivery."
+    },
+    "review-gates": {
+      "name": "review-gates",
+      "description": "Root only. Review gates before closing non-trivial work or after writing a plan: critic brief, triage, improvement pass, self-check, learning (triage lesson candidates)."
+    },
+    "security-assessment": {
+      "name": "security-assessment",
+      "description": "Use when the task covers threats, vulnerabilities, security review or vetting agent tooling (plugins, hooks, MCP servers): threat models, scanner triage, findings."
+    },
+    "swarm": {
+      "name": "swarm",
+      "description": "Root only. Use when the owner says swarm, cook, ultracode, go wide, fan out or similar slang: run an efficient workflow swarm."
+    },
+    "user-journeys": {
+      "name": "user-journeys",
+      "description": "Use when implementing or tweaking any user interface (web, desktop, mobile, TUI): update the affected journeys, then walk them."
+    },
+    "worktrees": {
+      "name": "worktrees",
+      "description": "Git worktrees for parallel writers: admission, records, worker boundary, handoff gate, integration, safe cleanup. Use when creating, working in, merging or removing a worktree."
+    }
+  },
+  "agentsMdSha256": "3f4cc839f8545ebf9fccceba337c500307ab266eec0be4acf4641898263f35fa"
+}

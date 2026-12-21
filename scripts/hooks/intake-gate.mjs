@@ -11,6 +11,7 @@ import {
 import {
   denyMessage, intakeState, isDelegationFile, logFailOpen, markIntake, unknownReason,
 } from './lib/intake-state.mjs';
+import { isDocumentation, readOwnerOverrides, ROOT_EDIT_REASON } from './lib/owner-overrides.mjs';
 
 const PRE_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 
@@ -36,6 +37,10 @@ export function handle(input, env = process.env, mode = 'pre') {
     return null;
   }
   if (!PRE_TOOLS.has(tool)) return null;
+  const target = str(input.tool_input?.file_path ?? input.tool_input?.notebook_path);
+  if (readOwnerOverrides(env).root_edits_code === false && !isDocumentation(target)) {
+    return preToolDecision('deny', ROOT_EDIT_REASON);
+  }
   const state = intakeState(input.session_id, env);
   if (state === 'unknown') {
     logFailOpen('intake-gate', input, unknownReason(input.session_id, env), env);
@@ -62,8 +67,11 @@ async function main() {
     const out = handle(input, process.env, mode);
     trace('intake-gate', input, { mode, out: out ? 'deny' : 'none' });
     if (out) process.stdout.write(JSON.stringify(out) + '\n');
-  } catch (e) {
-    logFailOpen('intake-gate', input, `error: ${String(e?.message ?? e)}`);
+  } catch (error) {
+    logFailOpen('intake-gate', input, `error: ${String(error?.message ?? error)}`);
+    if (mode === 'pre' && PRE_TOOLS.has(str(input?.tool_name)) && !isSubagent(input)) {
+      process.stdout.write(JSON.stringify(preToolDecision('deny', 'DOCTRINE-DENY:owner-overrides: Cannot read owner overrides.')) + '\n');
+    }
   }
   process.exitCode = 0;
 }

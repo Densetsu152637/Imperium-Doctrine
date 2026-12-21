@@ -20,6 +20,7 @@ import {
   checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
   writeInvalidStub,
 } from './lib/report-inbox.mjs';
+import { handle as updateWriterRegistry } from './writer-cap.mjs';
 
 export const MAX_BLOCKS = 1;
 export const POINTER_MAX_DENIALS = 3;
@@ -155,4 +156,10 @@ export function handle(input, env = process.env) {
   return null;
 }
 
-if (isMain(import.meta.url)) await runHook('result-gate', handle);
+if (isMain(import.meta.url)) {
+  await runHook('result-gate', async (input, env) => {
+    const verdict = handle(input, env);
+    if (!verdict && input.hook_event_name === 'SubagentStop') await updateWriterRegistry(input, env);
+    return verdict;
+  });
+}

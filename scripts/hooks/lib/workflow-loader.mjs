@@ -117,12 +117,12 @@ const HOW_ANY = { ...HOW, clear: 'cleared' };
 export function directive(source, root) {
   const resumed = Object.hasOwn(HOW, source);
   const lines = [
-    `[Imperium Doctrine workflow loader, source=${source || 'startup'}] You are the top-level root; subagents ignore this message. The root workflow ${root}/workflows/AGENTS.root.md follows; its relative links and the paths here resolve from its folder. It applies in every working and added directory, not just this repository.`,
+    `[Imperium Doctrine workflow loader, source=${source || 'startup'}] Root only; subagents ignore this message. The root workflow ${root}/workflows/AGENTS.root.md follows; its relative links and the paths here resolve from its folder. It applies in every working and added directory, not just this repository.`,
   ];
   if (resumed) {
-    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow \`doctrine:recovery\` (Context recovery) before substantive execution, dispatch or publication.`);
+    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow \`doctrine:recovery\` (Context recovery) before taking action.`);
   }
-  lines.push(`${resumed ? 'Before substantive work, re-read' : 'Before acting on the request, read'} the intake owners named in its owner index for this request (at least root-delegation.md#delegation-default), then load further owners by trigger, even if the host demands another first call (do both).`);
+  lines.push(`${resumed ? 'Before work, re-read' : 'Before acting, read'} the intake owners named in its owner index (at least root-delegation.md#delegation-default), then load owners by trigger, even if the host demands another first call.`);
   return lines.join('\n');
 }
 
@@ -145,7 +145,7 @@ export function buildWorkflowPart(source, env = process.env) {
   // directive names the install path once; a longer install path grows every use, so the header stays relative.
   const body = text;
   return {
-    full: `${head}\n\n===== AGENTS.root.md =====\n${body}`,
+    full: `${head}\n\n${body}`,
     pointer: `${head}\nThe root workflow is too large to inject here: read ${file} in full before acting.`,
   };
 }
@@ -179,6 +179,6 @@ export function buildInstructionsPart(source, env = process.env) {
   const tail = 'Reread any section you hold only as a summary before acting. Subagents ignore this message.';
   if (!seen) return mk(`${head} Read ${both} before acting. ${tail}`);
   const named = reached ? ` (${seen.has(norm(wfAgents)) ? both : `CLAUDE.md in ${root}/`})` : '';
-  const extra = reached ? '' : ` Also read ${both}, which it does not import.`;
-  return mk(`${head} Your ${userFile} and the files it imports${named} are the rules again; the host reloads them.${extra} ${tail}`);
+  const extra = reached ? '' : ` Also read ${both}.`;
+  return mk(`${head} Your ${userFile} and the files it imports${named} apply again; the host reloads them.${extra} ${tail}`);
 }

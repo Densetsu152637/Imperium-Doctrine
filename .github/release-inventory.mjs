@@ -1,0 +1,132 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// Reviewed v0.16.0 lock sizes. The comparison uses the locked paths, not these counts.
+const REVIEWED_LOCK_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
+const HOSTS = Object.keys(REVIEWED_LOCK_COUNTS);
+const LOCK_NAME = 'generated.lock';
+
+// Deliberate changes from the pinned release: { host: { add: [...], remove: [...] } }.
+const PURSUE_P4_PATHS = [
+  'scripts/pursue-checkin.mjs',
+  'scripts/pursue/check-in/collect.mjs',
+  'scripts/pursue/check-in/doctrine.mjs',
+  'scripts/pursue/check-in/files.mjs',
+  'scripts/pursue/check-in/github.mjs',
+  'scripts/pursue/check-in/hardware.mjs',
+  'scripts/pursue/check-in/imperium.mjs',
+  'scripts/pursue/check-in/records.mjs',
+  'scripts/pursue/check-in/report.mjs',
+  'scripts/pursue/check-in/snapshot.mjs',
+  'skills/pursue/check-in.md',
+];
+const PURSUE_P5_PATHS = [
+  'scripts/pursue/check-in/pool-plan.mjs',
+  'scripts/pursue/check-in/pool-policy.mjs',
+  'scripts/pursue/check-in/pool-read.mjs',
+  'scripts/pursue/check-in/pool-shape.mjs',
+  'scripts/pursue/check-in/pool.mjs',
+  'skills/pursue/pool-keeper.md',
+];
+const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS];
+// The Claude baseline already ships the ledger. The portable collector now needs it on every host.
+const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
+// DCT-ORIGWF/12 ships one new workflow script in every package.
+const WORKFLOW_PATHS = ['workflows/security-assess.js'];
+const REVIEWED_PATH_CHANGES = {
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
+};
+
+function difference(left, right) {
+  const other = new Set(right);
+  return left.filter((name) => !other.has(name)).toSorted();
+}
+
+function mismatches(expected, actual, label) {
+  return [
+    ...difference(expected, actual).map((name) => `${label}: missing ${name}`),
+    ...difference(actual, expected).map((name) => `${label}: unexpected ${name}`),
+  ];
+}
+
+function readInventory(directory, label) {
+  try {
+    const entries = readdirSync(directory);
+    const issues = mismatches(HOSTS, entries, `${label} package`);
+    if (issues.length) return { issues };
+    const locks = HOSTS.map((host) => readLock(join(directory, host, LOCK_NAME), host, label));
+    const lockIssues = locks.flatMap(({ issues }) => issues);
+    return { issues: lockIssues, paths: Object.fromEntries(HOSTS.map((host, index) => [host, locks[index].paths])) };
+  } catch (error) {
+    return { issues: [`${label} package directory: ${error.message}`] };
+  }
+}
+
+function readLock(file, host, label) {
+  const prefix = `${label} ${host}/${LOCK_NAME}`;
+  try {
+    const lock = JSON.parse(readFileSync(file, 'utf8'));
+    if (lock?.schema !== 'doctrine-pack/1' || lock.host !== host ||
+        !lock.files || typeof lock.files !== 'object' || Array.isArray(lock.files)) {
+      return { issues: [`${prefix}: invalid package lock`] };
+    }
+    if (!Array.isArray(lock.missingInclude) || lock.missingInclude.length) {
+      return { issues: [`${prefix}: package lock has unmatched or invalid includes`] };
+    }
+    return { issues: [], paths: Object.keys(lock.files) };
+  } catch (error) {
+    return { issues: [`${prefix}: ${error.message}`] };
+  }
+}
+
+function compareHost(host, reference, candidate, adjustment = {}) {
+  const { add = [], remove = [] } = adjustment;
+  const label = `${host} reviewed adjustment`;
+  const referencePaths = new Set(reference);
+  const stale = [
+    ...add.filter((path) => referencePaths.has(path)).map((path) => `${label}: already present ${path}`),
+    ...difference(remove, reference).map((path) => `${label}: already absent ${path}`),
+  ];
+  if (stale.length) return stale;
+
+  return mismatches([...difference(reference, remove), ...add], candidate, host);
+}
+
+function failure(issues) {
+  return { code: 1, out: issues.map((issue) => `error: ${issue}\n`).join('') };
+}
+
+/** Compare the two package roots given as CLI arguments and return an exit code and diagnostic text. */
+export function run(argv, changes = REVIEWED_PATH_CHANGES) {
+  if (argv.length !== 2 || argv.some((arg) => !arg)) {
+    return { code: 2, out: 'usage: release-inventory.mjs <reviewed-packages> <candidate-packages>\n' };
+  }
+  const [reviewed, candidate] = argv;
+  const reference = readInventory(reviewed, 'reviewed');
+  const current = readInventory(candidate, 'candidate');
+  const readIssues = [...reference.issues, ...current.issues];
+  if (readIssues.length) return failure(readIssues);
+
+  const unexpectedHosts = difference(Object.keys(changes), HOSTS);
+  if (unexpectedHosts.length) {
+    return failure(unexpectedHosts.map((host) => `reviewed adjustment: unknown host ${host}`));
+  }
+  const wrongCounts = HOSTS.filter((host) => reference.paths[host].length !== REVIEWED_LOCK_COUNTS[host]);
+  if (wrongCounts.length) {
+    return failure(wrongCounts.map((host) =>
+      `reviewed ${host}: expected ${REVIEWED_LOCK_COUNTS[host]} locked files, got ${reference.paths[host].length}`));
+  }
+
+  const issues = HOSTS.flatMap((host) => compareHost(host, reference.paths[host], current.paths[host], changes[host]));
+  return issues.length ? failure(issues) : { code: 0, out: `ok: exact package paths match for ${HOSTS.join(', ')}\n` };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const { code, out } = run(process.argv.slice(2));
+  (code === 0 ? process.stdout : process.stderr).write(out);
+  process.exitCode = code;
+}

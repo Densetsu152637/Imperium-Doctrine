@@ -55,4 +55,9 @@ function decide(input, env, overrides, tool, command) {
   return null;
 }
 
-if (isMain(import.meta.url)) await runHook('git-guard', handle);
+/** Run from a plugin launcher or directly, with an explicit host taking precedence. */
+export async function runGitGuard(host) {
+  await runHook('git-guard', handle, process.env, host);
+}
+
+if (isMain(import.meta.url)) await runGitGuard(process.argv[2] === '--host' ? process.argv[3] : undefined);

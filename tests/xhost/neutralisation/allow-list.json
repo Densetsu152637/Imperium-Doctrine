@@ -1,0 +1,9 @@
+{
+  "description": "Host tokens that remain in core prose after DCT-XHOST/XH3, each with its reason. A hit outside this list, or a listed hit that is gone, fails the test. The plugin-root token is not listed: the pack builder rewrites it.",
+  "tokens": [
+    { "file": "skills/ci-and-hardware/SKILL.md", "token": "/hwlock", "count": 1, "reason": "The shared hardware rule names the exact owner-only command agents must never use." }
+  ],
+  "rootTokenProse": [
+    { "location": "guides/plan-tool.md:15", "reason": "The Claude Code subsection gives the exact plugin-root environment variable for the plan command." }
+  ]
+}

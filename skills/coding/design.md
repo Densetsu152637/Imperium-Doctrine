@@ -27,7 +27,7 @@ When the set of cases is closed and compile-time checking matters, prefer an exh
 
 ### Hosted-loader exception
 
-In a host whose loader refuses `$` (the plugin API object) unless it is passed a named function declaration, as Claude Code plugin hooks modules do, handlers cannot be injected or resolved by a factory. Command and action dispatch there stays a `switch` of one-line delegations to named function declarations: each arm is a single call, with no logic, and the arms hold no inline functions. This form is allowed at any arm count; the review does not flag it as a [large dispatch](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#large-dispatch). Any logic in an arm moves into the named function; a dispatch outside such a host still follows the fix above.
+In a host whose loader refuses `$` (the plugin API object) unless it is passed a named function declaration, as hooks modules of some hosts do, handlers cannot be injected or resolved by a factory. Command and action dispatch there stays a `switch` of one-line delegations to named function declarations: each arm is a single call, with no logic, and the arms hold no inline functions. This form is allowed at any arm count; the review does not flag it as a [large dispatch](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#large-dispatch). Any logic in an arm moves into the named function; a dispatch outside such a host still follows the fix above.
 
 ## Decoupling and interfaces
 

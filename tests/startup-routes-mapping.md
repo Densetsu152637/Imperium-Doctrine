@@ -82,3 +82,7 @@ Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-u
 | workflows/AGENTS.root.md | prose | report resulting behavior, goal status, relevant | (same) | doctrine:coding | same |
 | workflows/AGENTS.root.md | prose | for a substantial verified completion, a | - | doctrine:review-gates | REMOVED |
 | workflows/AGENTS.root.md | prose | for substantial tasks or an explicit | close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md#root-timing-and-token-report | reworded |
+
+## DCT-LANES
+
+The shared entry now routes to the Claude and Imperium entries. The Claude entry routes to its adapter’s Root, Leaf and Results sections and to the Imperium session dispatch guide. The Imperium entry adds its adapter route and the floor owner links. The shared root and leaf host-control rows use the host entry’s router. The hardware row keeps the shared validation target and the personality paragraph keeps the selection target.

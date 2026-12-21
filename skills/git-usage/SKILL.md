@@ -9,6 +9,8 @@ Role: shared. Lane: core. Load when: editing files or running Git mutations; rea
 
 ## Scope and preflight
 
+Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs git "<command>"` from the pack root before proceeding. Exit 2 indicates denial.
+
 Load this core before local edits or Git mutations. Read-only work needs none of it. Use skill `doctrine:worktrees` for parallel write streams, integration or worktree cleanup; use skill `doctrine:git-publication` for pushing, PR/merge operations and root session-end publication (root only). Publication beyond the root session-end push and contacting reviewers need separate task authorization; PRs merge by default under the git-publication skill unless the user asks to hold them.
 
 Before edits or Git mutations:
@@ -54,6 +56,7 @@ Authorization to work in an assigned checkout includes scoped local commits on i
 
 - Only an implementer leaf pushes, and only once its work is committed. It pushes its own feature branch with an explicit destination (`git push -u origin HEAD:refs/heads/<branch>`), then opens a draft PR against the base named in its brief, the integration branch or the open release train branch (`gh pr create --draft`) with a description of the goals, scope, validation and the node ID, and reports the PR URL. Later commits push to the same branch while the PR is a draft.
 - Never: the default branch, `main`, `master`, `experimental` or the integration branch; a force flag or `+` refspec; `--all`, `--mirror`, `--tags` or `--delete` or a `:` deletion refspec; tags; another agent's branch; `gh pr merge`; `gh pr ready`. A hook denies most of these in a subagent (protected branches, force and delete forms, tags, `gh pr merge` and `gh pr ready`) and any push it cannot read as a plain feature-branch push to `origin`; it cannot tell whose branch it is, so staying on your own is a rule you follow.
+- Changelog: on a release train, the node PR adds exactly one file, `changelog.d/<node-id-slug>.md`, and does not edit `CHANGELOG-<x.y>.md`. The fragment format and the rule are in [changelog fragments](../operations/release.md#changelog-fragments); name the fragment's section in the PR description.
 - Root owns everything after the draft opens: the critic gate, `gh pr ready`, PR auto-fix, CI fix rounds (on a ready PR the implementer commits and root pushes the reviewed head) and the merge.
 - Any other leaf, and an implementer whose work ends in no PR, commits and reports the SHA without pushing.
 

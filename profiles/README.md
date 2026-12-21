@@ -2,7 +2,7 @@
 
 Role: root. Lane: core. Load when: choosing the profile for an assignment.
 
-Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf reads just its agent file `agents/<profile>.md` in the plugin root folder (`${CLAUDE_PLUGIN_ROOT}` in its links means that folder). Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
+Profiles describe execution focus, not delegation authority. Every leaf assignment names exactly one profile from these tables; if none fits exactly, name the closest and report the recurring gap as a candidate profile. Each profile is a plugin agent (`agents/<profile>.md`): dispatch it as `doctrine:<profile>` (for example `doctrine:implementer`), whose body is the profile and whose domain skill is preloaded; where that agent type is unavailable, dispatch `general-purpose` and the leaf reads just its agent file `agents/<profile>.md` in the plugin root folder (a plugin-root variable in its links means that folder). Every subagent is a leaf and loads the [leaf entrance](../workflows/AGENTS.leaf.md); a profile suits a narrow or wide goal alike. Root may use these profiles for direct execution.
 
 | Assignment | Profile | Expected result |
 | ---------- | ------- | --------------- |
@@ -29,7 +29,7 @@ Each domain profile pre-binds one workflow (or modality set) to a recurring assi
 | Review threats and vulnerabilities | [Auditor](../agents/auditor.md) | skill `doctrine:security-assessment` | Substantiated findings and coverage |
 | Drive real user journeys | [Navigator](../agents/navigator.md) | skill `doctrine:browser-verification` | Per-journey verdicts with evidence |
 | Inspect actual visual, audio, or video media | [Inspector](../agents/inspector.md) | skill `doctrine:media-analysis` | Per-artifact verdicts with coverage |
-| Probe hardware, rank and benchmark local models | [Model scout](../agents/model-scout.md) | [local models](../skills/dispatch/local-models.md) | Ranked choice, benchmarks, download proposals |
+| Probe hardware, rank and benchmark local models | [Model scout](../agents/model-scout.md) | Host entry’s local-model route | Ranked choice, benchmarks, download proposals |
 
 Follow an Innovator with a critic, which may re-tier its ideas, and optionally an architect to decide among the Strong ones; it never certifies its own ideas. When the owner says "innovation loop", alternate the same Innovator and a fresh-context critic until they converge, per [innovation loop](../skills/review-gates/critic-rounds.md#innovation-loop).
 

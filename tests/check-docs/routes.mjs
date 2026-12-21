@@ -15,7 +15,7 @@ import { stripCode } from '../../scripts/check-docs.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SNAPSHOT = join(ROOT, 'tests/startup-routes.json');
 // The always-loaded files.
-export const FILES = ['CLAUDE.md', 'AGENTS.md', 'workflows/AGENTS.leaf.md', 'workflows/AGENTS.root.md'];
+export const FILES = ['CLAUDE.md', 'IMPERIUM.md', 'AGENTS.md', 'workflows/AGENTS.leaf.md', 'workflows/AGENTS.root.md'];
 const LINK = /\[[^\]]*\]\(([^)\s]+)\)/g;
 const SKILL = /doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)`?(?: \(([^)]*)\))?/g;
 const readRepo = (f) => readFileSync(join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');

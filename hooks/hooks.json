@@ -10,6 +10,12 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"], "timeout": 15 }
@@ -44,9 +50,21 @@
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/skill-guard.mjs"], "timeout": 10 }
         ]
+      },
+      {
+        "matcher": "^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-hint.mjs", "--host", "claude"], "timeout": 10 }
+        ]
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Agent|mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
+      },
       {
         "matcher": "Bash|PowerShell",
         "hooks": [
@@ -70,6 +88,20 @@
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/lesson-capture.mjs"], "timeout": 10 }
         ]
+      },
+      {
+        "matcher": "^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/context-output.mjs", "--host", "claude"], "timeout": 10 }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
       }
     ],
     "PreCompact": [
@@ -84,7 +116,8 @@
       {
         "matcher": "^doctrine:",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"], "timeout": 10 }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"], "timeout": 10 },
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
         ]
       }
     ],

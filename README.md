@@ -28,6 +28,19 @@ Install the `doctrine` plugin, which ships the enforcement hooks (git guards, le
 
 Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine`, then `claude plugin install doctrine@imperium-doctrine`. Run `claude plugin update doctrine` after pulling so the installed copy matches your checkout.
 
+### Other hosts (Codex, Antigravity, generic)
+
+Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection found 24 plugin skill paths and two hooks. This checks discovery. It does not exercise a model session. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
+
+```text
+node scripts/hosts/host-build.mjs --list
+node scripts/hosts/host-build.mjs --build --host codex --out dist/hosts
+node scripts/hosts/host-build.mjs --verify dist/hosts/codex
+node scripts/hosts/host-install.mjs --pack dist/hosts/codex --target <your project> --dry-run
+```
+
+Drop `--dry-run` to install into a project. For a Codex plugin, use the marketplace guide above instead. The installer verifies the package against its `generated.lock`, refuses paths that escape the target, and refuses to overwrite a differing file unless `--overwrite` is given (the original is then backed up). Agents inherit the host's model and effort; pass `--tiers <file>` to `--build` to pin a tier to a model or effort. The root persona is opt-in on these hosts, and each adapter lists which guards run as hooks, commands or manual checks. Per-host details: [`hosts/README.md`](hosts/README.md), [Codex](hosts/codex.md), [Antigravity](hosts/antigravity.md), [generic](hosts/generic.md).
+
 ### Link-reference alternative
 
 If your personal instruction file or host does not support `@` imports, reference the entry point with a link instead:
@@ -66,8 +79,8 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-See [CHANGELOG-0.15.md](CHANGELOG-0.15.md), which also links every earlier changelog.
+See [CHANGELOG-0.17.md](CHANGELOG-0.17.md) for the 0.17.0 train and earlier releases. The eight [Ratio workflow adapters](orchestrations/README.md#ratio-packages) are experimental. Exact trace parity and live integration with the Imperium pack loader remain unverified.
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT + No AI License](LICENSE)

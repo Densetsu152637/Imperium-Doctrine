@@ -1,12 +1,13 @@
 // Shared hook IO: stdin parsing, output helpers, paths, trace logging.
-// Every hook fails open: any error, malformed input or IO problem ends in exit 0 with no output.
+import { dataDir } from './data-dir.mjs';
+import { portableHook } from './portable-hook.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const RESULT_SCHEMA_ID = 'doctrine-result/1';
-export const PLUGIN_DIR_ID = 'doctrine-imperium-doctrine';
+export { dataDir, PLUGIN_DIR_ID } from './data-dir.mjs';
 
 const STDIN_TIMEOUT_MS = 10000;
 const STDIN_MAX_BYTES = 8 * 1024 * 1024;
@@ -21,9 +22,10 @@ export function readStdin() {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      resolve(Buffer.concat(chunks).toString('utf8'));
+      process.stdin.pause();
+      resolve(size > STDIN_MAX_BYTES ? '' : Buffer.concat(chunks).toString('utf8'));
     };
-    const timer = setTimeout(finish, STDIN_TIMEOUT_MS);
+    const timer = setTimeout(() => { size = Infinity; finish(); }, STDIN_TIMEOUT_MS);
     timer.unref?.();
     try {
       process.stdin.on('data', (c) => {
@@ -70,12 +72,6 @@ export function pluginRoot(env = process.env) {
 /** The user's home folder; the one place hooks read it, so path logic elsewhere stays free of OS lookups. */
 export function homeDir() {
   return os.homedir();
-}
-
-/** The plugin data directory: CLAUDE_PLUGIN_DATA, else the default under the user's Claude folder. */
-export function dataDir(env = process.env) {
-  if (env.CLAUDE_PLUGIN_DATA) return env.CLAUDE_PLUGIN_DATA;
-  return path.join(homeDir(), '.claude', 'plugins', 'data', PLUGIN_DIR_ID);
 }
 
 /** Path of the lesson candidates file in the data directory. */
@@ -139,13 +135,14 @@ export function preToolDecision(decision, reason) {
 }
 
 /** Run a hook: read stdin, call handler(input, env), print its JSON result, always exit 0. */
-export async function runHook(name, handler, env = process.env) {
+export async function runHook(name, handler, env = process.env, host = env.DOCTRINE_HOST || 'claude') {
   process.exitCode = 0;
   let input = null;
   try {
     input = parseInput(await readStdin());
-    if (!input) return;
-    const out = await handler(input, env);
+    const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
+    if (!input && !portable) return;
+    const out = portable ? await portableHook(host, input) : await handler(input, env);
     if (out && typeof out === 'object') {
       trace(name, input, { out: summarize(out) }, env);
       process.stdout.write(JSON.stringify(out) + '\n');
@@ -154,6 +151,11 @@ export async function runHook(name, handler, env = process.env) {
     }
   } catch (e) {
     trace(name, input, { error: String(e?.message ?? e) }, env);
+    if (['git-guard', 'leaf-guard', 'skill-guard', 'intake-gate', 'result-gate'].includes(name)) {
+      const reason = 'DOCTRINE-DENY:guard-error: Guard failed.';
+      const deny = name === 'result-gate' ? { decision: 'block', reason } : preToolDecision('deny', reason);
+      process.stdout.write(JSON.stringify(deny) + '\n');
+    }
   }
   process.exitCode = 0;
 }

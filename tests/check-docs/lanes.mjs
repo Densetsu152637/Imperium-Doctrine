@@ -34,11 +34,11 @@ const baseline = (...entries) => ({ [BASE]: { entries } });
 
 // ---- the Role line tag ------------------------------------------------
 
-test('lane tag: optional on a Role line, one of core, claude, imperium', () => {
-  for (const lane of ['core', 'claude', 'imperium', '']) assert.equal(run({ 'workflows/a.md': doc(lane) }).code, 0, lane);
+test('lane tag: optional on a Role line, one of core, claude, imperium, codex, antigravity', () => {
+  for (const lane of ['core', 'claude', 'imperium', 'codex', 'antigravity', '']) assert.equal(run({ 'workflows/a.md': doc(lane) }).code, 0, lane);
   const bad = run({ 'workflows/a.md': doc('mixed') });
   assert.equal(bad.code, 1);
-  assert.match(bad.out, /line 3 must match "Role: .*Lane: \(core\|claude\|imperium\)\./);
+  assert.match(bad.out, /line 3 must match "Role: .*Lane: \(core\|claude\|imperium\|codex\|antigravity\)\./);
   assert.equal(run({ 'workflows/a.md': '# T\n\nRole: shared. Lane: core.\n' }).code, 1, 'Load when stays required');
 });
 
@@ -77,7 +77,7 @@ test('purity: a host token in core text is an error; a clean core file and a hos
 });
 
 test('purity: every host token is detected, phrases ignoring case, and frontmatter is not scanned', () => {
-  for (const t of ['subagent_type', 'SendMessage', 'SubagentHandback', 'TaskStop', 'mcp__x__y', 'hardware_lock', '/hwlock', 'the Skill tool', 'a Plugin Hook', '${CLAUDE_PLUGIN_ROOT}', 'spawn_agent', 'context_load', 'respond_permission', 'wait_for_turn']) {
+  for (const t of ['subagent_type', 'SendMessage', 'SubagentHandback', 'TaskStop', 'mcp__x__y', 'hardware_lock', '/hwlock', 'the Skill tool', 'a Plugin Hook', 'spawn_agent', 'context_load', 'respond_permission', 'wait_for_turn']) {
     assert.equal(run({ 'workflows/a.md': doc('core', `Text ${t} more.\n`) }).code, 1, t);
   }
   const fm = '---\nname: a\nsubagent_type: x\n---\n# T\n\nRole: shared. Lane: core. Load when: x.\n';
@@ -149,10 +149,10 @@ function fakeRepo(files) {
 }
 const OWNER = '# Owner\n\nRole: shared. Lane: core. Load when: x.\n\n## Scope\n\nA leaf stays inside its owned scope.\n\n## Other\n\nOther text.\n';
 
-test('floor markers: inactive by default and while the Lane B entry is absent', () => {
+test('floor markers: can be disabled explicitly and skip an absent Lane B entry', () => {
   const stale = '# I\n\nA rule. <!-- floor: AGENTS.md#scope 00000000 -->\n';
   const r = fakeRepo({ 'IMPERIUM.md': stale, 'AGENTS.md': OWNER });
-  checkFloorMarkers(r);
+  checkFloorMarkers(r, { active: false });
   assert.deepEqual(r.errors, []);
   const none = fakeRepo({ 'AGENTS.md': OWNER });
   checkFloorMarkers(none, { active: true });

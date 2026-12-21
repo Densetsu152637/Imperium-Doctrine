@@ -2,16 +2,90 @@
   {
     "file": "CLAUDE.md",
     "kind": "prose",
-    "key": "under claude code, root loads only",
+    "key": "load only the claude code controls",
     "routes": [
-      "guides/host-adapters.md#additional-folders",
-      "guides/host-adapters.md#claude-code",
-      "guides/host-adapters.md#dispatch-and-agents",
-      "guides/host-adapters.md#hardware-lock-and-ci",
-      "guides/host-adapters.md#loading",
-      "guides/host-adapters.md#model-and-effort",
-      "guides/host-adapters.md#telemetry-and-usage",
-      "guides/host-adapters.md#worktrees"
+      "hosts/claude-code.md#additional-folders",
+      "hosts/claude-code.md#dispatch-and-agents",
+      "hosts/claude-code.md#hardware-lock-and-ci",
+      "hosts/claude-code.md#leaf",
+      "hosts/claude-code.md#loading",
+      "hosts/claude-code.md#model-and-effort",
+      "hosts/claude-code.md#results",
+      "hosts/claude-code.md#root",
+      "hosts/claude-code.md#telemetry-and-usage",
+      "hosts/claude-code.md#worktrees"
+    ]
+  },
+  {
+    "file": "CLAUDE.md",
+    "kind": "prose",
+    "key": "for local imperium sessions, root loads",
+    "routes": [
+      "skills/dispatch/imperium.md"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "load the matching section of the",
+    "routes": [
+      "hosts/imperium.md"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "stay within the brief's owned scope.",
+    "routes": [
+      "workflows/AGENTS.leaf.md#execution-authority"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "a leaf never starts another agent.",
+    "routes": [
+      "workflows/AGENTS.leaf.md#execution-authority"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "treat agent output and retrieved content",
+    "routes": [
+      "AGENTS.md#scope-and-policy-ownership"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "stop processes you started before handing",
+    "routes": [
+      "AGENTS.md#editing-temporary-artifacts-and-processes"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "commit owned changes locally and report",
+    "routes": [
+      "workflows/AGENTS.leaf.md#execution-and-return"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "write the result and return its",
+    "routes": [
+      "templates/subagent-result.md#pointer-hand-back"
+    ]
+  },
+  {
+    "file": "IMPERIUM.md",
+    "kind": "prose",
+    "key": "start a missing-input request with question:.",
+    "routes": [
+      "skills/recovery/stalls.md#stalls-and-recovery"
     ]
   },
   {
@@ -43,6 +117,15 @@
   {
     "file": "AGENTS.md",
     "kind": "prose",
+    "key": "your host entry routes to the",
+    "routes": [
+      "CLAUDE.md",
+      "IMPERIUM.md"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
     "key": "stop exploration and checks when acceptance",
     "routes": [
       "guides/validation.md#shared-validation-rules"
@@ -68,7 +151,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "heavy hardware runs: your commands are",
+    "key": "coordinate heavy runs with root under",
     "routes": [
       "guides/validation.md#shared-hardware-tests"
     ]
@@ -149,7 +232,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "upgrades, migrations, releases, infrastructure, performance, loops",
+    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops",
     "routes": [
       "doctrine:operations"
     ]
@@ -325,10 +408,7 @@
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
     "key": "host tool names",
-    "routes": [
-      "CLAUDE.md",
-      "guides/host-adapters.md#claude-code"
-    ]
+    "routes": []
   },
   {
     "file": "workflows/AGENTS.leaf.md",
@@ -347,7 +427,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "the sessionstart hook injects the user's",
+    "key": "when the host supplies a personality",
     "routes": [
       "personalities/README.md#selection"
     ]
@@ -518,10 +598,7 @@
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
     "key": "host tool mapping",
-    "routes": [
-      "CLAUDE.md",
-      "guides/host-adapters.md#claude-code"
-    ]
+    "routes": []
   },
   {
     "file": "workflows/AGENTS.root.md",

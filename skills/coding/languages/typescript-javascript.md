@@ -13,7 +13,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Errors are values: every fallible operation, sync or async, returns a `Result<T, E>` (a discriminated union, or the project's `Result` or `Either` type) or another monadic value. Compose with `map`, `flatMap`, `andThen` and `match`, never `try`/`catch` chains. Programmer errors and invariant violations are Results too; there is no separate throw path and no throwing assert helper.
 - `throw` appears only inside async code, where it becomes a rejected Promise; the boundary that awaits it converts it with a `toResult(promise)` helper, so callers never see an exception. Synchronous code never throws; wrap third-party code that throws synchronously at the edge in a `tryCatch(() => ...)` helper that returns a Result.
 - Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module.
-- In a host whose loader refuses `$` unless it is passed a named function declaration, as Claude Code plugin hooks modules do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
+- In a host whose loader refuses `$` unless it is passed a named function declaration, as hooks modules of some hosts do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
 
 ## Conventions
 

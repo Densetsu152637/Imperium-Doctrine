@@ -33,7 +33,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
 - Pass the tier to the workflow as `tier`; every library workflow enforces it (tests dry-run each one at tier 1 and assert at most 3 agents). What tier 3 adds per workflow:
   - `swarm-review`: a third verify lens, and the completeness critic loops until dry (at most 3 rounds per repo).
   - `review-changes`: a third verify lens.
-  - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
+  - `implement-node` and `swarm-roadmap`: Up to five critic rounds per node, with the same PR critic handling each delta.
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
   - `capture-rule`: 5 critic rounds in the edit child, and the diff audit runs (tier 1 leaves it undone).
@@ -41,7 +41,12 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `triage-ci`: the same as tier 2.
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
+  - `release-gates`: tier 1 checks the first package in dependency order with one validator and returns `verified: false`; tier 3 is the same as tier 2.
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
+  - `plan-check`: tier 1 checks no in-progress row and runs no refuting pass; tier 2 checks the first 8 in-progress rows and adds the refuting pass; tier 3 checks every row.
+  - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
+  - `walk-journeys`: tier 1 runs one navigator for every journey and no verifier (at most 2 agents); tier 3 adds a refuting critic per flagged journey.
+  - `inspect-media`: tier 1 is one inspector on one unit, unverified; tier 2 adds the Select explorer and a second inspector on fail and unable items; tier 3 verifies every item.
   - `security-assess`: tier 1 handles one unit (the model and the first surface, or the first component); tier 3 adds a coverage critic (review) or a critic on enable verdicts too (vet-tooling).
 
 ## Swarm sizing
@@ -72,7 +77,7 @@ A swarm must not overload the owner's machine; three swarms at once (about 35 ag
 4. Auditors on security boundaries: untrusted input, permissions, sandboxing, IPC or network surfaces, secrets, process spawning.
 5. Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree.
 6. A completeness critic per repository looks for cross-partition gaps (protocol versus client, spec versus implementation), verified the same way.
-7. Synthesize into PR-sized nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, with boolean acceptance checks.
+7. Synthesize into nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks.
 8. Pipeline by default: each item flows through its stages without waiting for the others. Use a barrier only for a cross-item need: deduplication before expensive verification, an early exit on zero results, or grouping by shared cause.
 9. Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as [machine load](#machine-load) requires.
 10. Honest coverage: every workflow returns what it covered, what failed and what it skipped. Never cap silently, and never report a partial run as complete.
@@ -97,7 +102,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | -------- | ----- | --- |
 | [swarm-review](../../workflows/swarm-review.js) | review or audit | Whole-repo or multi-repo review: scout partitions, critics plus auditors, two-lens verify, completeness, fix nodes |
 | [review-changes](../../workflows/review-changes.js) | review | The critic gate on one diff range: dimensions, find, dedupe, adversarial verify, verdict |
-| [implement-node](../../workflows/implement-node.js) | one node | One implementer in a worktree, then the critic loop until convergence; returns the commit |
+| [implement-node](../../workflows/implement-node.js) | one node | One implementer and one initial critic. Root resumes the recorded pair with any outstanding work. |
 | [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
@@ -107,7 +112,18 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
+| [release-gates](../../workflows/release-gates.js) | per package | Release gates 1 to 4 before and 6 and 7 after a release, one evidence row per gate and package decided in code; a critic reads only unverified rows; never publishes or tags |
+| [inspect-media](../../workflows/inspect-media.js) | per media batch | Select the units (pages, screens, time segments), inspect the actual media with verified capability, verify fail and unable items with a second inspector; verdicts bound to one revision, edits nothing |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
+| [digest-links](../../workflows/digest-links.js) | per shared link | Fetch each link's transcript, fit it against the roadmap and prior decisions, and run research for a real technique that fits; returns digests and writes nothing |
+| [memory-prune](../../workflows/memory-prune.js) | per memory batch of ten | Check each memory's dated claims against current state, one disposition per entry; returns dispositions and writes nothing, root applies every change |
+| [migrate](../../workflows/migrate.js) | per independent file set | Inventory callers, transform in isolated worktrees, validate tests, docs and callers, then review integration |
+| [upgrade-deps](../../workflows/upgrade-deps.js) | per independent file set via migrate | Review release notes and baseline, delegate changes to migrate, then verify lockfile and suite evidence |
+| [plan-check](../../workflows/plan-check.js) | per plan | Pickup computes the ready set and critical path in code and checks in-progress rows; gate lints the graph and runs one critic; consolidate drafts one merged plan and gates it; writes nothing |
+| [land-chain](../../workflows/land-chain.js) | per PR in a chain | Read each PR for the slots it claims and their derived mentions, give each the next free slot in merge order, resolve it through `fix-round` (one PR per wave by default), and verify no old slot string is left; root merges between waves |
+| [roadmap-sync](../../workflows/roadmap-sync.js) | plan node table | Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes |
+| [walk-journeys](../../workflows/walk-journeys.js) | per journey set | Map a diff to its journeys, walk each in the running app with one navigator (variants inside), verify only failing and friction steps; returns verdicts, findings and unverified external-effect steps |
+| [salvage-leaf](../../workflows/salvage-leaf.js) | one stalled leaf | Preserves the stalled worktree's diff outside the repository, classifies the stall, debugs only an unknown cause, and drafts the replacement brief for root to dispatch |
 | [security-assess](../../workflows/security-assess.js) | per surface or component | A threat review (model, trace per surface, two-lens verify) or an agent-tooling vetting with a verdict and evidence per component; installs and enables nothing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
@@ -118,4 +134,4 @@ Where the host has no workflow runner, run the same policy by hand: root dispatc
 
 ## Mechanics (Claude lane)
 
-Under Claude Code the library runs through the Workflow tool or as `/doctrine:<name>`; arguments, examples and the host's opt-in rules are in [workflow scripts](../../guides/workflow-scripts.md), whose [procedure workflows](../../guides/workflow-scripts.md#procedure-workflows) section sets the standing opt-in, tiers and nesting. The lease is the `hardware_lock` tool (`acquire` with cpu, ram and disk, plus gpu and vram for local models; `release` after; a refusal queues the agent), and its `status` action is the pre-launch load check. Workflow agents that build, test or run local models take their own lease the same way.
+Under Claude Code the library runs through the Workflow tool or as `/doctrine:<name>`; arguments, examples and the host's opt-in rules are in [workflow scripts](../../guides/workflow-scripts.md), whose [procedure workflows](../../guides/workflow-scripts.md#procedure-workflows) section sets the standing opt-in, tiers and nesting. The lease is the host's hardware lock tool (`acquire` with cpu, ram and disk, plus gpu and vram for local models; `release` after; a refusal queues the agent), and its `status` action is the pre-launch load check. Workflow agents that build, test or run local models take their own lease the same way.

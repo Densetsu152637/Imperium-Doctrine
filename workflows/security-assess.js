@@ -11,6 +11,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: security-assess. class: procedure. nesting: none (no child workflows).
  * Read-only: it never installs, enables, runs or changes a component, never probes a live target, edits files, commits,
@@ -27,9 +31,9 @@ export const meta = {
  *
  * args (object):
  *   mode               string    'review' (default) or 'vet-tooling'
- *   repo               string    review: absolute checkout path of the scope (required for review)
+ *   repo               string    optional; review: absolute checkout path of the scope (review runs nothing without it)
  *   scope              string    optional review objective, revision and the parts of the system in scope
- *   components         [{ name, path, kind?, boundary? }]   vet-tooling: each hook, MCP server, skill or plugin by
+ *   components         [{ name, path, kind?, boundary? }]   optional; vet-tooling: each hook, MCP server, skill or plugin by
  *                                path or install manifest; kind is hook, mcp, skill or plugin; boundary true marks one
  *                                that is an authorization or sandbox boundary
  *   authorizedTargets  [string]  optional targets, environments and methods that active tests may use; absent means source
@@ -37,7 +41,7 @@ export const meta = {
  *   securityBoundary   boolean   optional: the scope includes an authorization or sandbox boundary (default false)
  *   ceiling            string    optional light | balanced | heavy (case-insensitive; default heavy): clamps every stage's
  *                                model (light = Economy, balanced = Specialist, heavy = Frontier); a clamped stage is logged
- *   models             object    optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
+ *   models             { economy, specialist, frontier }  optional host model names (default: the host models for those tiers)
  *   tier               number    optional intensity 1-3 (default 2): tier 1 handles one unit (the model and the first surface
  *                                with one critic, or the first component) in at most 3 agents and returns verified false with
  *                                the rest under remaining; tier 3 adds a coverage critic (review) or a critic on enable
@@ -57,10 +61,11 @@ export const meta = {
  *   components: [{ name, kind, verdict ('enable' | 'enable-with-conditions' | 'do-not-enable' | 'unverified'), evidence, residual, disputed }],
  *   rejected: [{ id, reason }],             review findings a lens refuted
  *   coverage: { surfaces, traced, untraced, components, audited },
- *   notRun,                                 checks and stages that did not run, with the reason
+ *   notRun,                                 the checks and stages that did not run and why
  *   residual,                               residual risk text from the auditors
  *   models: { stage: modelName },           the model each stage used
  *   verified, remaining,                    false when tier 1 left units out or a stage failed; remaining names the units left
+ *                                           (surfaces, components, or 'coverage' when the tier 3 coverage critic failed)
  *   pushed: false,
  * }
  */
@@ -68,7 +73,7 @@ export const meta = {
 const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : {}
 const MODE = a.mode === 'vet-tooling' ? 'vet-tooling' : 'review'
 const TIER = a.tier || 2
-const MODELS = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus', ...(a.models || {}) }
+const MODELS = { economy: TIERS.economy, specialist: TIERS.specialist, frontier: TIERS.frontier, ...(a.models || {}) }
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
 const CEIL = { light: 0, economy: 0, balanced: 1, specialist: 1, heavy: 2, frontier: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2
 const NAMES = ['economy', 'specialist', 'frontier']
@@ -227,24 +232,29 @@ Findings: ${JSON.stringify(findings.map((f) => ({ id: f.id, locator: f.locator, 
   }
 
   // Tier 3: a coverage critic reads the model and the traced surfaces for anything missed.
+  const failedStages = []
   if (TIER >= 3) {
     const cov = await agent(
       `Check the coverage of a security review. Given the model and the surfaces that were traced, list entry points, trust boundaries or data flows that no traced surface covers. Name only what the model itself lists as uncovered or what a traced surface plainly omits; do not invent surfaces. ${RULES}\nEntry points: ${model.entryPoints.join('; ')}\nBoundaries: ${model.boundaries.join('; ')}\nTraced surfaces: ${surfaces.map((s) => `${s.id} ${s.name}`).join('; ')}\n${scope}`,
       { label: 'coverage', phase: 'Verify', schema: COVERAGE, agentType: 'doctrine:critic', ...stage('Verify:coverage', 'specialist', 'medium') }
     )
     if (cov) for (const m of cov.missed) notRun.push(`not covered: ${m}`)
-    else notRun.push('the coverage critic returned nothing')
+    else {
+      failedStages.push('coverage')
+      notRun.push('the coverage critic returned nothing')
+    }
   }
 
   // Report: computed by code from what ran.
-  const remaining = [...untraced, ...failedSurfaces]
+  const unreviewed = [...untraced, ...failedSurfaces]
+  const remaining = [...unreviewed, ...failedStages]
   const unverifiedLeft = kept.some((f) => f.status !== 'verified')
   return {
     ...base,
     model: { assets: model.assets, boundaries: model.boundaries },
     findings: kept,
     rejected,
-    coverage: { surfaces: all.length, traced: surfaces.length - failedSurfaces.length, untraced: remaining, components: 0, audited: 0 },
+    coverage: { surfaces: all.length, traced: surfaces.length - failedSurfaces.length, untraced: unreviewed, components: 0, audited: 0 },
     notRun,
     residual: residuals.join('\n'),
     verified: all.length > 0 && remaining.length === 0 && !unverifiedLeft && (findings.length === 0 || answered.length === lensList.length),

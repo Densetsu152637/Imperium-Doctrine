@@ -24,16 +24,25 @@ const agent = (name, tier, model) => [
 function withFixture(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-models-'));
   try {
-    mkdirSync(join(dir, 'guides'), { recursive: true });
+    mkdirSync(join(dir, 'hosts'), { recursive: true });
     mkdirSync(join(dir, 'agents'), { recursive: true });
-    writeFileSync(join(dir, 'guides/host-adapters.md'), `# H\n\n${MAP_LINE}`);
+    writeFileSync(join(dir, 'hosts/claude-code.md'), `# H\n\n${MAP_LINE}`);
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, 'agents', name), text);
     return fn(dir);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('the Claude tier map is read from guides/host-adapters.md', () => {
+test('the Claude tier map is read from hosts/claude-code.md', () => {
   assert.deepEqual(readTierMap(root), { economy: 'haiku', specialist: 'sonnet', frontier: 'opus' });
+});
+
+test('host checks validate every shipped tier and reject unknown or writable selections', () => {
+  const parsed = parseArgs(['--check', '--host', 'all']);
+  assert.equal(parsed.host, 'all');
+  assert.deepEqual(syncAgentModels(root, parsed).problems, []);
+  assert.match(syncAgentModels(root, { host: 'unknown' }).problems[0], /no host/);
+  assert.match(parseArgs(['--host']).error, /needs/);
+  assert.match(parseArgs(['--write', '--host', 'all']).error, /check-only/);
 });
 
 test('every shipped agent has a canonical tier and a model derived from it', () => {

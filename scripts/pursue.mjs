@@ -10,6 +10,7 @@
 //   pursue question add --id <id> --text "<text>" [--blocks <node,node>] | checkin [--blocked <id,id>] | list
 //   pursue answer <id> "<verbatim text>"   (or --text <text>): appends the owner's answer to the ledger with today's date
 //   pursue ledger list [--brief <topic>]
+//   For foreground snapshots, see node scripts/pursue-checkin.mjs --help.
 import { parseArgs } from 'node:util';
 import { isMain } from './hooks/lib/hook-io.mjs';
 import { goalCommand } from './pursue/cli-goal.mjs';
@@ -34,7 +35,7 @@ export async function main(argv, env = process.env) {
     case 'question': return questionCommand(parsed.value, env);
     case 'answer': return answerCommand(parsed.value, env);
     case 'ledger': return ledgerCommand(parsed.value, env);
-    default: return { code: 2, out: 'usage: pursue goal|sig|question|answer|ledger <subcommand> (see scripts/pursue.mjs)' };
+    default: return { code: 2, out: 'usage: pursue goal|sig|question|answer|ledger <subcommand> (check-in snapshots: node scripts/pursue-checkin.mjs --help)' };
   }
 }
 
