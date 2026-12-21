@@ -67,7 +67,7 @@ test('concurrent edits to separate fields of one node both survive', async t => 
   ]);
   results.forEach(result => assert.equal(result.code, 0, result.stderr));
   const node = command(dir, 'show', 'A');
-  assert.deepEqual([node.title, node.status], ['Updated', 'in-progress']);
+  assert.deepEqual([node.title, node.status], ['Updated', 'in progress']);
 });
 
 test('two guarded writers sharing a revision produce exactly one winner', async t => {
@@ -96,7 +96,7 @@ test('invalid guards never fall back to unguarded execution', t => {
     [...edit, '--if-revision'],
     [...edit, '--if-revision', 'invalid'],
     [...edit, '--if-revision', base, '--if-revision', base],
-    ['render', '--if-revision', base],
+    ['check', '--if-revision', base],
   ]) {
     const result = run(['--plan', dir, ...args]);
     assert.equal(result.ok, false);
@@ -107,6 +107,24 @@ test('invalid guards never fall back to unguarded execution', t => {
   const result = run([...IMPORT, '--plan', missing, '--if-revision', base]);
   assert.equal(result.ok, false);
   assert.equal(fs.existsSync(missing), false);
+});
+
+test('guarded reads never expose an intervening change even if the original state returns', t => {
+  const dir = seed(t);
+  const base = revision(dir);
+  const guard = ['--if-revision', base];
+  command(dir, 'set', 'A', 'title', 'Intervening');
+  for (const args of [['show', 'A'], ['list'], ['ready'], ['oversplit'], ['render']]) {
+    const result = run([...args, '--plan', dir, ...guard]);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /stale revision/i);
+  }
+  assert.equal(fs.existsSync(path.join(dir, 'render')), false);
+  command(dir, 'set', 'A', 'title', 'Original');
+  assert.equal(revision(dir), base);
+  assert.equal(command(dir, 'show', 'A', ...guard).title, 'Original');
+  command(dir, 'set', 'A', 'title', 'Accepted', ...guard);
+  assert.equal(command(dir, 'show', 'A').title, 'Accepted');
 });
 
 test('plan metadata invalidates guards and stale edits and imports leave every file intact', t => {
