@@ -109,7 +109,7 @@ test('path traversal, absolute and odd paths in a lock are refused', () => {
   for (const bad of ['../escape.txt', 'a/../../escape.txt', '/etc/passwd', 'C:/escape.txt', 'a\\b.txt', 'a//b.txt', './a.txt', `${BACKUP_DIR}/x`, MANIFEST_NAME, 'a\0b']) {
     refused(() => safeSegments(bad), /unsafe path|reserved path/);
   }
-  for (const bad of ['a/x:stream', 'a:b/c.txt', '.Doctrine-Backup/x', 'DOCTRINE-BACKUP/x']) refused(() => safeSegments(bad), /unsafe path|reserved path/);
+  for (const bad of ['a/x:stream', 'a:b/c.txt', '.Doctrine-Backup/x', '.DOCTRINE-BACKUP/x']) refused(() => safeSegments(bad), /unsafe path|reserved path/);
   refused(() => safeSegments('.DOCTRINE-INSTALL.json'), /reserved path/);
   const target = fresh();
   const outside = join(target, '..', 'escape.txt');
