@@ -19,7 +19,11 @@ The local tier needs a connected local-model harness and an approved model in th
 
 ## Permission envelope
 
-Root constructs the envelope from the brief only when the running host exposes it for `start_session`. Limit it to the assigned worktree paths, the named check commands and, for eligible writing work, scoped staging and local commit. Set a session-bound expiry. Exclude push, merge, settings, secrets and all unassigned paths. The daemon's safety floor, deny rules and plan mode still apply. The envelope belongs to that session alone and must not be inherited. Check its ID in the permission audit. If the host cannot attach and audit an envelope for the acting leaf, route mechanical fixes to the hosted implementer. Read-only sessions can continue with live root vetting.
+`permission_envelope` is an optional `start_session` field. Use it only when the running host explicitly announces support for the field. Its presence in the protocol documentation does not establish support in a deployed host. If support is absent or uncertain, omit it and use the ordinary permission flow.
+
+The local creator may include an envelope only when the user has already authorized every requested path, exact foreground command line, Git action, and expiry time for that session. Derive its contents from that authorization and the brief; never create an approval from the brief alone, infer consent, or broaden the approved scope. Paths are relative to the session working folder; a trailing slash grants that subtree. A Git command requires both the exact command line and its Git verb. Exclude push, merge, settings, secrets, and unassigned paths. The normal host safety controls still apply.
+
+The envelope is bound to that session, expires at its stated time, and is not inherited by child or resumed sessions. The daemon's safety floor, deny rules, ask-every-time rules, plan mode, and workspace controls take precedence. Nonmatching requests and requests after expiry follow the ordinary permission approval flow. When an envelope is used, verify the returned `permission_envelope_id` in the permission audit. Do not include secrets or command-executing examples in instructions.
 
 ## Shepherding a local session
 
