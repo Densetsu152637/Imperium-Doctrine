@@ -7,7 +7,7 @@ import { updateSnapshot } from './snapshot.mjs';
 import { err } from '../result.mjs';
 
 const FILE_READERS = {
-  goal: readGoal, leaves: readLeaves, imperium: readImperium,
+  leaves: readLeaves, imperium: readImperium,
   leases: readLeases, waiters: readWaiters,
 };
 
@@ -32,12 +32,19 @@ export function collect(input, env, { clock = Date.now, launch } = {}) {
       return [key, sourceRecord(readSource(reader, input, now), now)];
     });
     const gh = await github;
-    const at = clock();
+    const ghAt = clock();
+    const goal = sourceRecord(readSource(readGoal, input, ghAt), ghAt);
     const sources = {
-      ...Object.fromEntries([...files, ...Object.entries(gh).map(([key, result]) => [key, sourceRecord(result, at)])]),
+      ...Object.fromEntries([...files, ...Object.entries(gh).map(([key, result]) => [key, sourceRecord(result, ghAt)])]),
+      goal,
       claude: sourceRecord(transcripts, claudeAt),
       claudeLive: sourceRecord(live, claudeAt),
     };
-    return { schema: 'doctrine-pursue-checkin/1', session: input.session, at, silentAfterMin: input.silentAfterMin, sources };
+    if (input.poolJson) {
+      const { readPool } = await import('./pool-read.mjs');
+      const pool = readSource(() => readPool(input, env, goal, clock), input, ghAt);
+      sources.pool = sourceRecord(pool, clock());
+    }
+    return { schema: 'doctrine-pursue-checkin/1', session: input.session, at: clock(), silentAfterMin: input.silentAfterMin, sources };
   });
 }

@@ -1,4 +1,5 @@
 import { isId, isTimestamp, MAX_ROWS } from './files.mjs';
+import { validPoolSnapshot } from './pool-shape.mjs';
 
 /** Current session.list status values. Only working indicates a turn is active. */
 export const IMPERIUM_STATUSES = ['idle', 'working', 'needs_attention', 'paused', 'needs_model', 'watching', 'merged'];
@@ -19,11 +20,15 @@ export const SOURCE_LABELS = {
   imperium: 'Imperium sessions',
   leases: 'Hardware Lock v2 leases',
   waiters: 'Hardware Lock waiters',
+  pool: 'Worker pool',
 };
 
 const REASONS = [
   'changed while reading', 'invalid data', 'missing', 'no input', 'over limit', 'stale input', 'timed out',
   'tool failed', 'tool unavailable', 'unreadable', 'unsupported record',
+  'active goal unavailable', 'incomplete pool evidence', 'incomplete worker and PR evidence', 'invalid ledger',
+  'invalid question queue', 'ledger missing', 'overrides unavailable', 'plan unavailable', 'plan revision changed',
+  'question queue missing',
 ];
 
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -67,6 +72,7 @@ const VALIDATORS = {
   imperium: (value, now) => listOf(value, (row) => imperiumRow(row, now)),
   leases: (value) => listOf(value, (row) => ['held', 'reserved', 'stale heartbeat'].includes(row?.status) && resourcesOf(row.resources)),
   waiters: (value) => listOf(value, resourcesOf),
+  pool: validPoolSnapshot,
 };
 
 /** Convert a source result to a persisted envelope. Only fixed error reasons may leave the reader. */
@@ -75,10 +81,10 @@ export function sourceRecord(result, at) {
   return { at, reason: REASONS.includes(result.error) ? result.error : 'unreadable' };
 }
 
-/** Treat an earlier snapshot with no live-worker field as missing liveness evidence. */
+/** Treat absent newer source fields in an earlier snapshot as missing evidence. */
 export function sectionOf(snapshot, key) {
   const section = snapshot.sources[key];
-  if (key === 'claudeLive' && section === undefined) return { at: snapshot.at, reason: 'no input' };
+  if (['claudeLive', 'pool'].includes(key) && section === undefined) return { at: snapshot.at, reason: 'no input' };
   return section;
 }
 

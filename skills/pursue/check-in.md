@@ -15,6 +15,7 @@ older than 120 seconds as stale. Set a different display threshold with `report 
 | `--claude-live-json <absolute path>` with `--claude-project <absolute path>` | Caller-confirmed active subagent IDs and their transcript times |
 | `--imperium-json <absolute path>` | Session list metadata scoped by the caller |
 | `--hardware-root <absolute path>` | Leases and live queue records for the exact session |
+| `--pool-json <absolute path>` with `--goal <id>` | [Advisory worker pool offers](pool-keeper.md) from root facts, the pinned plan and owner decisions |
 
 The collector also reads the session's report inbox for latest leaf verdict counts. Hardware Lock
 uses its default home location when no root is supplied. Transcript metadata can be added when the
