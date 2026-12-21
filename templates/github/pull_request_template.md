@@ -40,5 +40,6 @@ Train PR: the full suite must be green on the train head (in this repository: ev
 
 - [ ] Base is the current `release/<version>` train branch for a node PR, or `main`, the integration branch (a repository with a different integration branch names it here), for a train PR
 - [ ] Affected docs are updated, or the PR says why none need it
+- [ ] On a release train, the PR adds one `changelog.d/<node-id-slug>.md` fragment and leaves `CHANGELOG-<x.y>.md` untouched (see Changelog fragments in `skills/operations/release.md`); a PR whose base is `main` follows the non-train rule there
 - [ ] No secrets, tokens, keys or private paths are in the diff or the description
 - [ ] If this is a security PR, the description names the OS coverage it needs and the result on each
