@@ -558,9 +558,9 @@ describe('safety', () => {
       fs.utimesSync(lockFile(dir), old, old);
       refused(go(dir, ...add('B')), /another writer holds/);
       assert.equal(fs.readFileSync(lockFile(dir), 'utf8'), token);
-      assert.equal(go(dir, 'show', 'B').ok, false);
       return { ok: true, value: null };
     }));
+    refused(go(dir, 'show', 'B'), /no node B/);
   });
 
   test('a lock taken over by another writer is not deleted by the first one', () => {
@@ -580,9 +580,14 @@ describe('safety', () => {
     must(go(dir, ...add('CONSOLE')));
   });
 
-  test('reads need no lock', () => {
+  test('reads preserve a held lock and succeed after release', () => {
     const dir = seed([add('A')]);
-    fs.writeFileSync(lockFile(dir), '12345\n');
+    must(withLock(dir, () => {
+      const token = fs.readFileSync(lockFile(dir), 'utf8');
+      refused(go(dir, 'list'), /another writer holds/);
+      assert.equal(fs.readFileSync(lockFile(dir), 'utf8'), token);
+      return { ok: true, value: null };
+    }));
     assert.deepEqual(json(dir, 'list').map((n) => n.id), ['A']);
   });
 
