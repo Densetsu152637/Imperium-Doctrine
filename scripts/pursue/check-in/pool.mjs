@@ -8,7 +8,7 @@ function validJoin(worker, pull, joins) {
   const role = worker.prRole;
   if (role === 'train-implementer' && !pull.train) return false;
   const repo = pull.id.split('#')[0];
-  if (role !== 'critic' && !worker.writes.some((write) => write.repo === repo)) return false;
+  if (worker.stage !== 'idle' && role !== 'critic' && !worker.writes.some((write) => write.repo === repo)) return false;
   return !joins.has(worker.pr + ':' + role);
 }
 
@@ -27,8 +27,10 @@ function workerState(facts, plan, ledger) {
     const pull = pulls.get(worker.pr);
     if (worker.pr !== null) {
       if (!validJoin(worker, pull, joins)) return err('incomplete worker and PR evidence');
-      joins.set(worker.pr + ':' + worker.prRole, worker.id);
+      joins.set(worker.pr + ':' + worker.prRole, worker);
     }
+    // Stopped workers keep their role binding. The open pull request holds the reservation.
+    if (worker.stage === 'idle') continue;
     if (worker.node !== null && worker.writes.length) {
       const canonical = plan.nodes.has(worker.node) ? worker.node : (aliases.get(worker.node) ?? worker.node);
       nodeWriters.set(canonical, [...(nodeWriters.get(canonical) ?? []), worker]);
@@ -70,7 +72,8 @@ function prScope(node, candidate, workers) {
   // The fixer handles train-wide work. A component keeps its own author.
   const role = pull.train ? 'train-implementer' : 'author';
   const worker = workers.joins.get(pull.id + ':' + role);
-  return worker === undefined ? { reason: 'pr-unstaffed' } : { reason: 'pr-worker', worker };
+  if (worker === undefined) return { reason: 'pr-unstaffed' };
+  return { reason: worker.stage === 'idle' ? 'pr-idle-worker' : 'pr-worker', worker: worker.id };
 }
 
 function dispatchPolicy(candidate, node, context) {

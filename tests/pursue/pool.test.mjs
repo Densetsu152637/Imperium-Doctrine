@@ -357,14 +357,14 @@ export const CASES = [
       pull({ id: train, train: true, ci: 'other', catchUp: 'needed', writes: writes('src/train') }),
     ];
     const unstaffed = await fixture.collect(facts);
-    assert.match(unstaffed, /propose NEXT: confirm the pull request implementer/);
+    assert.match(unstaffed, /propose NEXT: no pull request implementer observed/);
     assert.doesNotMatch(unstaffed, /existing assignment/);
     assertNoDispatch(unstaffed);
 
     const critic = worker({ id: 'critic-only', pr: first, prRole: 'critic', writes: [] });
     facts.workers = [critic];
     const criticOnly = await fixture.collect(facts);
-    assert.match(criticOnly, /propose NEXT: confirm the pull request implementer/);
+    assert.match(criticOnly, /propose NEXT: no pull request implementer observed/);
     assert.doesNotMatch(criticOnly, /existing assignment/);
 
     const author = worker({ id: 'first-author', pr: first, prRole: 'author', writes: writes('src/next') });
@@ -375,7 +375,7 @@ export const CASES = [
     const withoutFixer = await fixture.collect(facts);
     assert.match(withoutFixer, /existing assignment NEXT: [^\n]+\(first-author\)/);
     assert.match(withoutFixer, /existing assignment COMPONENT: [^\n]+\(second-author\)/);
-    assert.match(withoutFixer, /propose TRAIN: confirm the pull request implementer/);
+    assert.match(withoutFixer, /propose TRAIN: no pull request implementer observed/);
     assert.doesNotMatch(withoutFixer, /existing assignment TRAIN/);
 
     const fixer = worker({ id: 'train-fixer', pr: train, prRole: 'train-implementer', writes: writes('src/train') });
@@ -388,6 +388,85 @@ export const CASES = [
 
     facts.workers[3] = { ...otherAuthor, id: fixer.id };
     assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+  }),
+
+  replay('pool-idle-pr-bindings', async (t) => {
+    const fixture = setup(t);
+    const pr = REPO + '#17';
+    const train = REPO + '#18';
+    fixture.putNode(node('NEXT', { prs: [pr], paths: ['src/current'] }));
+    fixture.putNode(node('TRAIN', { prs: [train], paths: ['src/train'] }));
+    fixture.putNode(node('OVERLAP', { paths: ['src/current/nested'] }));
+    fixture.putNode(node('PARALLEL', { repos: [OTHER] }));
+    fixture.putNode(node('DISJOINT', { paths: ['src/disjoint'] }));
+    const facts = fixture.facts([
+      { ...candidate('NEXT', 'src/current'), pr },
+      { ...candidate('TRAIN', 'src/train'), pr: train },
+      candidate('OVERLAP', 'src/current/nested'),
+      candidate('PARALLEL', 'src/next', OTHER),
+      candidate('DISJOINT', 'src/disjoint'),
+    ]);
+    facts.pool.cap = 1;
+    facts.pool.writerCap = 1;
+    facts.pulls = [pull({ id: pr }), pull({ id: train, train: true, writes: writes('src/train') })];
+    const idle = (id, prId, prRole) => worker({
+      id, pr: prId, prRole, stage: 'idle', poolSlot: false, writes: [],
+    });
+    const author = idle('idle-author', pr, 'author');
+    facts.workers = [
+      author,
+      idle('idle-critic', pr, 'critic'),
+      idle('idle-train-author', train, 'author'),
+      idle('idle-train-critic', train, 'critic'),
+      idle('idle-train-fixer', train, 'train-implementer'),
+    ];
+    const observed = await fixture.collect(facts);
+    assert.match(observed, /free slots 1/);
+    assert.match(observed, /existing assignment NEXT: verify renewed admission[^\n]+\(idle-author\)/);
+    assert.match(observed, /existing assignment TRAIN: verify renewed admission[^\n]+\(idle-train-fixer\)/);
+    assert.match(observed, /dispatch PARALLEL/);
+    assert.doesNotMatch(observed, /dispatch OVERLAP|dispatch NEXT|dispatch TRAIN/);
+
+    facts.pool.eligible = facts.pool.eligible.filter(({ node: id }) => id !== 'PARALLEL');
+    const sameRepo = await fixture.collect(facts);
+    assert.match(sameRepo, /dispatch DISJOINT/);
+    assert.doesNotMatch(sameRepo, /dispatch OVERLAP/);
+
+    facts.workers[0] = { ...author, id: 'waiting-author', stage: 'waiting', poolSlot: true, writes: writes('src/current') };
+    const waiting = await fixture.collect(facts);
+    assert.match(waiting, /free slots 0/);
+    assert.match(waiting, /existing assignment NEXT: reconcile or reuse[^\n]+\(waiting-author\)/);
+    assertNoDispatch(waiting);
+  }),
+
+  replay('pool-rejects-contradictory-idle-bindings', async (t) => {
+    const fixture = setup(t);
+    const pr = REPO + '#17';
+    const facts = fixture.facts();
+    facts.pulls = [pull({ id: pr })];
+    const idle = worker({ id: 'idle-owner', stage: 'idle', pr, prRole: 'author', poolSlot: false, writes: [] });
+    const malformed = [
+      { pr: null, prRole: null },
+      { prRole: null },
+      { wait: 'ci-only' },
+      { poolSlot: true },
+      { poolSlot: undefined },
+      { writes: writes('src/current') },
+    ];
+    for (const patch of malformed) {
+      facts.workers = [{ ...idle, ...patch }];
+      assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+    }
+
+    facts.workers = [{ ...idle, pr: REPO + '#99' }];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
+    facts.workers = [idle, worker({ id: 'current-author', pr, prRole: 'author' })];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
+    facts.workers = [{ ...idle, prRole: 'train-implementer' }];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
+    facts.workers = [idle];
+    facts.pulls = [pull({ id: pr, state: 'closed', ci: 'other', writes: [] })];
+    assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
   }),
 
   replay('pool-requires-active-assignment-policy', async (t) => {

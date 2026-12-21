@@ -4,7 +4,7 @@ import { isId, isPathId, isTimestamp, localPath, MAX_ROWS } from './files.mjs';
 
 const REPOSITORY = /^[a-z\d](?:[a-z\d-]{0,38})\/[a-z\d_.-]{1,100}$/;
 const PR_NUMBER = /^[1-9]\d{0,15}$/;
-const WRITABLE_STAGES = ['pending', 'active', 'resuming', 'waiting'];
+const WORKER_STAGES = ['pending', 'active', 'resuming', 'waiting', 'idle'];
 const CLASSES = ['feature', 'maintenance'];
 const PR_STATES = ['open', 'merged', 'closed'];
 const PR_ROLES = ['author', 'critic', 'train-implementer'];
@@ -48,13 +48,17 @@ function isCandidate(row) {
 }
 
 function isPrJoin(row) {
+  if (row.stage === 'idle') {
+    return isPrId(row.pr) && PR_ROLES.includes(row.prRole) && row.poolSlot === false &&
+      row.wait === null && row.writes.length === 0;
+  }
   if (row.pr === null) return row.prRole === null;
   if (!isPrId(row.pr) || !PR_ROLES.includes(row.prRole)) return false;
   return row.prRole === 'critic' ? row.writes.length === 0 : row.writes.length > 0;
 }
 
 function isWorker(row) {
-  return isId(row?.id) && isId(row.parent) && WRITABLE_STAGES.includes(row.stage) && isBool(row.poolSlot) &&
+  return isId(row?.id) && isId(row.parent) && WORKER_STAGES.includes(row.stage) && isBool(row.poolSlot) &&
     (row.wait === null || (row.wait === 'ci-only' && row.stage === 'waiting')) &&
     (row.node === null || isNodeId(row.node)) && isWriteSet(row.writes) && isPrJoin(row);
 }
@@ -117,8 +121,9 @@ export const POOL_PROPOSALS = {
   'catch-up': 'open pull requests need attention first',
   'eligibility': 'current host, profile or model eligibility needs confirmation',
   'pr-worker': 'reconcile or reuse the existing pull request implementer',
+  'pr-idle-worker': 'verify renewed admission before reusing the idle pull request implementer',
   'node-worker': 'reconcile or reuse the existing node writer',
-  'pr-unstaffed': 'confirm the pull request implementer and recheck reservations before assigning catch-up work',
+  'pr-unstaffed': 'no pull request implementer observed. Check existing ownership and reservations before appointing one',
   'pr-selection': 'confirm which open pull request needs catch-up work',
   'node-ownership': 'reconcile the current node writers before assigning work',
   'scope': 'confirm the node write scope against the pinned plan',
@@ -136,6 +141,6 @@ export function validPoolSnapshot(value) {
 
 function isFollowUp(row) {
   if (!isNodeId(row?.node)) return false;
-  if (['node-worker', 'pr-worker'].includes(row.reason)) return isId(row.worker);
+  if (['node-worker', 'pr-worker', 'pr-idle-worker'].includes(row.reason)) return isId(row.worker);
   return row.worker === null && ['pr-unstaffed', 'pr-selection', 'node-ownership'].includes(row.reason);
 }

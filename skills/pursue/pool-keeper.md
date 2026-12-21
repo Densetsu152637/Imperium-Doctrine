@@ -110,14 +110,19 @@ when the ledger permits releasing a worker that waits solely on CI.
   verified it has no such outstanding work. Each open pull request supplies its write reservations
   in that repository. Closed or merged rows use `other`, `clear` and an empty write list.
 - Include each current **worker** once by stable ID, including workers under other parents that can
-  hold a slot or a reservation. A worker's stage is `pending`, `active`, `resuming` or `waiting`.
+  hold a slot or a reservation, plus recorded idle workers with verified open PR roles. A worker's
+  stage is `pending`, `active`, `resuming`, `waiting` or `idle`.
   Use `node: null` when there is no node join. For a PR join use role `author`, `critic` or
   `train-implementer`. The last role requires a train PR. PR roles have one distinct worker each.
-  Use `pr: null` and `prRole: null` when there is no PR join. Authors and train implementers supply
+  Use `pr: null` and `prRole: null` when there is no PR join. Working authors and train implementers supply
   reservations for the joined repository. Confirmed non-writers, including critics, use
   `writes: []`. Use `poolSlot: false` for workers outside the supplied host cap that still need their
   write reservations counted. Set `wait: "ci-only"` only when the joined open pull request has
   pending CI and root verified CI is the only outstanding step. Otherwise use `wait: null`.
+  Use `stage: "idle"` only for an author, critic or train fixer that root has verified stopped and
+  reusable, with an authoritative role binding to an open PR. Record `poolSlot: false`,
+  `wait: null` and `writes: []`. The open PR continues to reserve its write paths. Silence,
+  missing observations and CI waits do not establish an idle binding.
 - Supply the effective total **cap** and **writerCap**, including zero when the current limits
   permit no new work. Reconcile current usage, budget and host limits under the
   [agent pool rules](../dispatch/pool.md) before setting them. For each eligible tuple, set
@@ -176,10 +181,12 @@ For example, these are typed policy fields on an owner entry, using the example'
 The per-repository writer cap comes from `implementers_per_repo` in the owner overrides, with a
 default of one. Work is offered across distinct eligible reservations. For catch-up on a component
 pull request, the report identifies its joined author. For train-wide catch-up, it identifies the
-separate fixer joined to the train pull request. An unstaffed pull request or a candidate pointing
-to multiple open pull requests without a selected one yields a proposal to reconcile ownership.
-These follow-ups preserve the current reservations and do not allocate a new slot. Existing-worker
-reuse remains visible while the review rule blocks new workers.
+separate fixer joined to the train pull request. If there is no observed implementer, or several
+open pull requests with no selected one, root checks existing ownership before appointing anyone.
+Follow-ups preserve current reservations and do not allocate a new slot. Existing-worker reuse
+remains visible while the review rule blocks new workers. Before resuming an idle worker, root
+verifies that it still holds the recorded role and rechecks current admission, including capacity,
+eligibility, write reservations and permissions.
 
 ## Acting on a report
 
