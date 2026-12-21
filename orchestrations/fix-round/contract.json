@@ -22,6 +22,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string" },
+          "checkId": { "type": "string" },
           "os": { "type": "string" },
           "log": { "type": "string" },
           "logPath": { "type": "string" },

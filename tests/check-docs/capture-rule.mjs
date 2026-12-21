@@ -140,3 +140,34 @@ test('a bound edit preserves its version and claims audit without dispatching an
   assert.equal(completed.result.verified, true);
   assert.deepEqual(completed.calls.agents.map((agent) => agent.opts.label), ['locate']);
 });
+
+test('resumption preserves the initial criteria when its draft appears in version claims', async () => {
+  const branch = CHILD.branch;
+  const owners = { implementer: 'writer', critic: 'critic' };
+  const initial = await run({ branch }, { child: { status: 'handoff', commit: CHILD.commit,
+    handoff: { action: 'bind-reviewed-pair' } } });
+  assert.equal(initial.result.version, '0.13.3');
+  assert.ok(initial.result.checkpoint.acceptance.some((check) => check.includes('0.13.3')));
+  const checkpoint = initial.result.checkpoint;
+  const ownClaim = { branch: `refs/heads/${branch}`, version: checkpoint.version };
+  const draftAppears = { ...LOCATE, openClaims: [checkpoint.version],
+    fresh: false, duplicateAt: LOCATE.targets[0].path, targets: [] };
+  const child = { ...CHILD, handoff: { owners } };
+  const resumed = await run({
+    branch, checkpoint, openClaims: [ownClaim], audit: { ...AUDIT, actor: 'critic', claims: [ownClaim] },
+    assignment: { owners, completion: { head: CHILD.commit } },
+  }, { child, locate: draftAppears });
+  assert.equal(resumed.calls.agents.length, 0);
+  assert.deepEqual(resumed.calls.children[0].childArgs.acceptance, initial.calls.children[0].childArgs.acceptance);
+  assert.equal(resumed.result.status, 'ready');
+  assert.equal(resumed.result.version, checkpoint.version);
+  const collision = await run({
+    branch, checkpoint, audit: { ...AUDIT, actor: 'critic',
+      claims: [ownClaim, { branch: 'docs/other-rule', version: checkpoint.version }] },
+  }, { child, locate: draftAppears });
+  assert.equal(collision.result.status, 'renumber');
+  assert.deepEqual(collision.result.renumber, { from: '0.13.3', to: '0.13.4' });
+  const reworded = await run({ branch, checkpoint, rule: 'a different rule' }, { child });
+  assert.equal(reworded.calls.children.length, 0);
+  assert.equal(reworded.result.status, 'unconverged');
+});

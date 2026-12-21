@@ -25,7 +25,7 @@ async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThr
     workflow: async (name, input) => {
       seen.children.push({ name, input });
       if (triageThrows) throw new Error('boom');
-      return { checks: input.pullRequests.flatMap((pr) => pr.checks.map((c) => ({ name: c.name, class: triageClass, signature: 'sig', cause: 'c' }))) };
+      return { checks: input.pullRequests.flatMap((pr) => pr.checks.map((c) => ({ name: c.name, checkId: c.checkId, repo: pr.repo, pr: pr.pr, head: pr.head, class: typeof triageClass === 'function' ? triageClass(c) : triageClass, signature: 'sig', cause: 'c' }))) };
     },
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
@@ -189,4 +189,16 @@ test('a mixed PR with one real failure and one outage never takes act-fallback',
   const p = pr(66, { checks: [...outage(), { name: 'lint', os: 'linux', state: 'failure', outageCause: '', required: false }] });
   const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'real' });
   assert.equal(find(r, 66).action, 'fix-round');
+});
+
+test('same-name OS jobs use different backlog identities and retain their own classifications', async () => {
+  const p = pr(75, { checks: [
+    { checkId: 'gha-41', name: 'unit', os: 'ubuntu', state: 'failure', url: 'https://example.invalid/job/41' },
+    { checkId: 'gha-42', name: 'unit', os: 'windows', state: 'failure', url: 'https://example.invalid/job/42' },
+  ] });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: (job) => job.os === 'ubuntu' ? 'real' : 'infra' });
+  const checks = r.seen.children[0].input.pullRequests[0].checks;
+  assert.equal(checks[0].name, checks[1].name);
+  assert.notEqual(checks[0].checkId, checks[1].checkId);
+  assert.match(find(r, 75).evidence, /unit \(ubuntu\): real.*unit \(windows\): infra/);
 });

@@ -562,6 +562,27 @@ test('CI triage keeps tenant identities separate and aggregates real failures on
   assert.equal(stale.result.handoffs[0].critic, PR_OWNERS.critic);
 });
 
+test('same-name jobs require distinct diagnosis and critic confirmation', async () => {
+  const linux = { name: 'unit', os: 'ubuntu', url: 'https://example.invalid/job/41' };
+  const windows = { name: 'unit', os: 'windows', url: 'https://example.invalid/job/42' };
+  const real = { ...linux, class: 'real', signature: 'assertion', evidence: 'ubuntu assertion', cause: 'test failed', confidence: 'high' };
+  const infra = { ...windows, class: 'infra', signature: 'timeout', evidence: 'windows runner outage', cause: 'runner stopped', confidence: 'high' };
+  const request = { pr: '35', head: PR_HEAD, headBranch: 'topic/fix', owners: PR_OWNERS,
+    checks: [linux, windows], classifications: { head: PR_HEAD, checks: [real, infra] },
+    review: { head: PR_HEAD, critic: PR_OWNERS.critic, checks: [real, infra] },
+  };
+  const { result } = await dryRun('triage-ci', request);
+  assert.deepEqual(result.checks.map(({ os, class: classification }) => [os, classification]), [['ubuntu', 'real'], ['windows', 'infra']]);
+  assert.notEqual(result.groups[0].checkIds[0], result.groups[1].checkIds[0]);
+  const partial = await dryRun('triage-ci', { ...request, classifications: { head: PR_HEAD, checks: [real] },
+    review: { ...request.review, checks: [real] } });
+  assert.equal(partial.result.checks.length, 0);
+  assert.equal(partial.result.handoffs[0].unresolved.length, 1);
+  assert.equal(partial.result.groups[0].route.action, 'hold');
+  const unreviewed = await dryRun('triage-ci', { ...request, review: { ...request.review, checks: [real] } });
+  assert.ok(unreviewed.result.groups.every((group) => group.route.action === 'hold'));
+});
+
 test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
   const repos = { R1: 'F:/r1', R2: 'F:/r2' };
   const { result } = await dryRun('review-fix', { findings: FINDINGS, repos, ownedElsewhere: ['src/b.js', { path: 'docs', owner: 'other PR' }], writers: { default: 2 } });

@@ -17,8 +17,10 @@ const pr = (ref, extra = {}) => ({
   derived: [{ slot: 'version', path: `docs/${ref}.md`, text: 'version 0.16.1' }],
   ...extra,
 });
-const CLAIMS = { taken: [{ slot: 'version', values: ['0.16.0'] }], prs: [pr('11'), pr('12'), pr('13')] };
-const VERIFY = { heads: [{ pr: '12', head: 'h-node/12' }, { pr: '13', head: 'h-node/13' }], leftovers: [], checks: [] };
+const BASE_SHA = '2'.repeat(40);
+const CHAIN_HEADS = { 12: '3'.repeat(40), 13: '4'.repeat(40) };
+const CLAIMS = { baseSha: BASE_SHA, taken: [{ slot: 'version', values: ['0.16.0'] }], prs: [pr('11'), pr('12'), pr('13')] };
+const VERIFY = { baseSha: BASE_SHA, heads: [{ pr: '12', head: CHAIN_HEADS[12] }, { pr: '13', head: CHAIN_HEADS[13] }], leftovers: [], checks: [] };
 const ARGS = { repo: 'F:/d', chain: [{ pr: '11' }, { pr: '12' }, { pr: '13' }], slots: [SLOT] };
 
 /** Run land-chain.js with stub hooks; `claims` and `verify` set what the two agents return, `child` what fix-round returns. */
@@ -35,7 +37,7 @@ async function run(args, { claims = CLAIMS, verify = VERIFY, child = null } = {}
     workflow: async (ref, childArgs) => {
       calls.children.push({ ref, childArgs });
       if (child) return typeof child === 'function' ? child(childArgs) : child;
-      return { kind: 'conflict', status: 'fixed', commit: `c-${childArgs.branch}`, head: `h-${childArgs.branch}`, worktree: `F:/w/${childArgs.branch}`, rounds: [{ round: 1, confirmed: [] }], open: [], pushed: false };
+      return { kind: 'conflict', status: 'fixed', commit: `c-${childArgs.branch}`, head: CHAIN_HEADS[childArgs.branch.split('/').at(-1)] || `h-${childArgs.branch}`, worktree: `F:/w/${childArgs.branch}`, rounds: [{ round: 1, confirmed: [] }], open: [], pushed: false };
     },
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
@@ -60,7 +62,7 @@ test('B2 and B7: wave defaults to true and resolves one PR, returning the rest f
   assert.deepEqual(result.resolved.map((r) => r.pr), ['12']);
   assert.deepEqual(result.remaining, ['13']);
   assert.equal(result.status, 'wave-done');
-  assert.equal(result.resolved[0].head, 'h-node/12', 'the validator must confirm the reviewed head');
+  assert.equal(result.resolved[0].head, CHAIN_HEADS[12], 'the validator must confirm the reviewed head');
 });
 
 test('B8: slotAssignment is passed to fix-round from the allocation', async () => {
@@ -72,8 +74,8 @@ test('B8: slotAssignment is passed to fix-round from the allocation', async () =
 test('wave false resolves the whole chain and merges each earlier head into the next PR', async () => {
   const { result, calls } = await run({ wave: false });
   assert.equal(calls.children.length, 2);
-  assert.equal(calls.children[0].childArgs.base, 'origin/main');
-  assert.equal(calls.children[1].childArgs.base, 'h-node/12');
+  assert.equal(calls.children[0].childArgs.base, BASE_SHA);
+  assert.equal(calls.children[1].childArgs.base, CHAIN_HEADS[12]);
   assert.deepEqual(result.remaining, []);
   assert.equal(result.status, 'resolved');
 });
@@ -115,7 +117,7 @@ test('tier 1 resolves one PR with only the claims agent here, and leaves verify 
 });
 
 test('with no slots and no conflicts nothing is resolved and every PR is clean', async () => {
-  const claims = { taken: [], prs: [pr('11', { claims: [], derived: [] }), pr('12', { claims: [], derived: [] })] };
+  const claims = { baseSha: BASE_SHA, taken: [], prs: [pr('11', { claims: [], derived: [] }), pr('12', { claims: [], derived: [] })] };
   const { result, calls } = await run({ chain: [{ pr: '11' }, { pr: '12' }], slots: [] }, { claims });
   assert.equal(result.status, 'nothing-to-do');
   assert.deepEqual(result.clean, ['11', '12']);
@@ -123,7 +125,7 @@ test('with no slots and no conflicts nothing is resolved and every PR is clean',
 });
 
 test('a conflicting PR with slots [] is the integrate-leaves case', async () => {
-  const claims = { taken: [], prs: [pr('11', { claims: [], derived: [], conflicts: true })] };
+  const claims = { baseSha: BASE_SHA, taken: [], prs: [pr('11', { claims: [], derived: [], conflicts: true })] };
   const { result, calls } = await run({ chain: [{ pr: '11' }], slots: [] }, { claims });
   assert.equal(calls.children.length, 1);
   assert.equal(calls.children[0].childArgs.slotAssignment, undefined);
@@ -137,7 +139,7 @@ test('an order argument sets the merge order and the allocation follows it', asy
 });
 
 test('a blocked PR or an unparseable claim is returned under blocked and takes no slot', async () => {
-  const claims = { taken: CLAIMS.taken, prs: [pr('11', { blocked: 'branch is missing' }), pr('12', { claims: [{ slot: 'version', value: 'next', file: 'CHANGELOG-0.16.md' }] }), pr('13')] };
+  const claims = { baseSha: BASE_SHA, taken: CLAIMS.taken, prs: [pr('11', { blocked: 'branch is missing' }), pr('12', { claims: [{ slot: 'version', value: 'next', file: 'CHANGELOG-0.16.md' }] }), pr('13')] };
   const { result } = await run({}, { claims });
   assert.deepEqual(result.blocked.map((b) => b.pr).sort(), ['11', '12']);
   assert.deepEqual(result.slots, []);
@@ -182,21 +184,27 @@ test('a pending resolution retains current and later units, slot files, CI check
 
 test('a reviewed current continuation goes straight to slot verification and a moved head cannot pass', async () => {
   const head = 'a'.repeat(40);
-  const base = 'b'.repeat(40);
-  const claims = { taken: [], prs: [pr('12', { head, claims: [], derived: [] })] };
+  const base = BASE_SHA;
+  const claims = { baseSha: BASE_SHA, taken: [], prs: [pr('12', { head, claims: [], derived: [] })] };
   const continuations = { 12: {
     branch: 'node/12', head, reviewedHead: head, base, reviewedBase: base, worktree: 'F:/w/12',
     slots: [{ name: 'version', file: 'CHANGELOG-0.16.md', from: '0.16.1', to: '0.16.2', derived: ['docs/12.md'] }],
   } };
-  const args = { base, chain: [{ pr: '12' }], continuations };
+  const args = { chain: [{ pr: '12' }], continuations };
   const good = await run(args, { claims, verify: { ...VERIFY, heads: [{ pr: '12', head }] } });
   assert.equal(good.calls.children.length, 0);
   assert.equal(good.result.verified, true);
   assert.equal(good.result.verify[0].pass, true);
+  const changedBase = await run(args, { claims: { ...claims, baseSha: '9'.repeat(40) } });
+  assert.equal(changedBase.calls.children.length, 0);
+  assert.equal(changedBase.result.handoff.current.baseRef, 'origin/main');
+  assert.equal(changedBase.result.handoff.current.base, '9'.repeat(40));
   const moved = await run(args, { claims, verify: { ...VERIFY, heads: [{ pr: '12', head: base }] } });
   assert.equal(moved.result.status, 'verify-failed');
   assert.equal(moved.result.resolved[0].head, head);
-  const stale = await run(args, { claims: { taken: [], prs: [pr('12', { head: base, claims: [], derived: [] })] } });
+  const baseMovedDuringVerify = await run(args, { claims, verify: { ...VERIFY, baseSha: '9'.repeat(40), heads: [{ pr: '12', head }] } });
+  assert.equal(baseMovedDuringVerify.result.status, 'verify-failed');
+  const stale = await run(args, { claims: { baseSha: BASE_SHA, taken: [], prs: [pr('12', { head: base, claims: [], derived: [] })] } });
   assert.equal(stale.calls.children.length, 0);
   assert.equal(stale.result.handoff.action, 'recheck-chain-revision');
 });

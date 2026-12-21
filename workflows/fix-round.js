@@ -26,7 +26,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (branch and repository also identify the assignment)
  *   kind            string     optional 'ci' (default) or 'conflict'
- *   check           { name, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
+ *   check           { name, checkId?, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
  *   base            string     optional, kind conflict: the base ref to merge, e.g. "origin/main"
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
@@ -142,8 +142,8 @@ const handoff = (action, classification, evidence) => {
       base: a.base || 'origin/main',
       head: a.head || null,
       worktree: a.worktree || null,
-      checks: checks.map(({ name, os, log, logPath, url }) => ({
-        name, os, logPath, url, excerpt: typeof log === 'string' ? log.slice(-2000) : null,
+      checks: checks.map(({ name, checkId, os, log, logPath, url }) => ({
+        name, checkId, os, logPath, url, excerpt: typeof log === 'string' ? log.slice(-2000) : null,
       })),
       evidence,
     },
@@ -163,7 +163,7 @@ if (invalidSlot >= 0) {
 log(`fix-round ${KIND}${a.pr ? ` (PR ${a.pr})` : ''}: tier ${TIER}, up to ${MAX} round(s)${KIND === 'ci' ? ', CI evidence first' : ''}`)
 
 // Stage 1 (ci only): classify. Only a real failure goes on to a fix. Every failing job of the head is read in one pass.
-const nameOf = (c) => `"${c.name || '(unnamed)'}"`
+const nameOf = (c) => `"${c.name || '(unnamed)'}"${c.checkId ? ` [${c.checkId}]` : ''}`
 const CLASSIFY_HEAD = checks.length > 1
   ? `Classify the ${checks.length} failing CI checks ${checks.map(nameOf).join(', ')} together, from every log below`
   : `Classify the failing CI check ${nameOf(check)}${check.os ? ` on ${check.os}` : ''}`
@@ -235,7 +235,7 @@ ${LOGS}`,
 }
 
 const brief = KIND === 'ci'
-  ? `Fix the failing CI ${checks.length > 1 ? 'checks' : 'check'} ${checks.length > 1 ? checks.map((c) => `"${c.name || ''}"`).join(', ') : `"${check.name || ''}"`}${check.os && checks.length === 1 ? ` (${check.os})` : ''} at its cause, not its symptom.${a.head ? ` It failed on head ${a.head}.` : ''}
+  ? `Fix the failing CI ${checks.length > 1 ? 'checks' : 'check'} ${checks.length > 1 ? checks.map(nameOf).join(', ') : `"${check.name || ''}"`}${check.os && checks.length === 1 ? ` (${check.os})` : ''} at its cause, not its symptom.${a.head ? ` It failed on head ${a.head}.` : ''}
 Cause found: ${cls.cause}
 Decisive log excerpt:
 ${excerpt}

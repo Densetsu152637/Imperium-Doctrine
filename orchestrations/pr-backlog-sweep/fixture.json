@@ -34,7 +34,11 @@
     "doctrine:triage-ci": {
       "checks": [
         {
-          "name": "example/app#4 test",
+          "name": "test",
+          "checkId": "[\"example/app#4\",[\"test\",\"\",\"/logs/test\"]]",
+          "repo": "example/app",
+          "pr": "4",
+          "head": "1111111111111111111111111111111111111111",
           "class": "real",
           "confidence": "high",
           "cause": "Empty input",

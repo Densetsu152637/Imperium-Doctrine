@@ -24,6 +24,7 @@
           "type": "object",
           "properties": {
             "name": { "type": "string" },
+            "checkId": { "type": "string" },
             "os": { "type": "string" },
             "log": { "type": "string", "description": "log excerpt" },
             "logPath": { "type": "string", "description": "path of a saved log" },
@@ -49,13 +50,17 @@
           "type": "object",
           "properties": {
             "name": { "type": "string" },
+            "checkId": { "type": "string" },
             "os": { "type": ["string", "null"] },
             "class": { "type": "string", "enum": ["flake", "infra", "real", "unknown"] },
             "confidence": { "type": "string", "enum": ["high", "medium", "low"] },
             "cause": { "type": "string" },
             "signature": { "type": "string" },
             "evidence": { "type": "string" },
-            "disputed": { "type": "boolean" }
+            "disputed": { "type": "boolean" },
+            "repo": { "type": ["string", "null"] },
+            "pr": { "type": ["string", "null"] },
+            "head": { "type": ["string", "null"] }
           },
           "required": ["name", "class", "confidence", "cause", "signature", "evidence", "disputed"]
         }
@@ -68,6 +73,7 @@
             "signature": { "type": "string" },
             "class": { "type": "string", "enum": ["flake", "infra", "real", "unknown"] },
             "checks": { "type": "array", "items": { "type": "string" } },
+            "checkIds": { "type": "array", "items": { "type": "string" } },
             "route": {
               "type": "object",
               "properties": {

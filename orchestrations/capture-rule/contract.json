@@ -22,7 +22,8 @@
       "branch": { "type": "string" },
       "worktree": { "type": "string" },
       "currentVersion": { "type": "string" },
-      "openClaims": { "type": "array", "items": { "type": "string" } },
+      "openClaims": { "type": "array", "items": { "type": ["string", "object"] } },
+      "checkpoint": { "type": "object" },
       "implementNode": {
         "type": ["string", "object"],
         "properties": { "scriptPath": { "type": "string" } },
@@ -35,6 +36,7 @@
     "type": "object",
     "properties": {
       "handoff": { "type": "object" },
+      "checkpoint": { "type": "object" },
       "status": {
         "type": "string",
         "enum": ["ready", "unconverged", "duplicate", "needs-replaces", "no-target", "violation", "renumber", "failed"]

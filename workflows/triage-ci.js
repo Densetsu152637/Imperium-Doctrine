@@ -21,14 +21,14 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * release-train PR the real routes merge into one implementer brief, so one fix round covers the whole train.
  *
  * args (object; an array is read as `checks`):
- *   checks      [{ name, os?, log?, logPath?, url? }]   optional when pullRequests is given; failing checks with the log text, a saved log file or a run URL
+ *   checks      [{ name, checkId?, os?, log?, logPath?, url? }]   optional when pullRequests is given; failing checks with the log text, a saved log file or a run URL
  *   repo        string     optional absolute checkout path at the failing commit
  *   pr          string     optional PR number or URL
  *   head        string     optional exact SHA of the failed PR head
  *   headBranch  string     optional PR head branch; only release/* head branches are release trains
  *   base        string     optional PR base branch for context
  *   owners      { ... }     optional root-recorded PR role locators
- *   classifications { ... } optional root diagnosis containing the failed head and check classifications
+ *   classifications { ... }  optional root diagnosis containing the failed head and check classifications
  *   review      { ... }     optional root-recorded classification review from the designated critic
  *   pullRequests [object]  optional multiple independent PR input records
  *   register    string     optional path of the project's flake register or failure-signature register
@@ -92,6 +92,8 @@ const exactHead = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9
 
 const recorded = (value) => typeof value === 'string' && value.trim() !== ''
 
+const jobKey = (job) => recorded(job.checkId) ? job.checkId : JSON.stringify([job.name, job.os || '', job.url || job.logPath || ''])
+
 const routePr = (input) => {
   const jobs = Array.isArray(input.checks) ? input.checks : []
   const train = /^(?:refs\/heads\/)?release\/.+$/.test(input.headBranch || '')
@@ -102,20 +104,27 @@ const routePr = (input) => {
   const exact = Boolean(input.pr && input.headBranch) && exactHead(input.head)
   const diagnoses = exact && input.classifications?.head === input.head && Array.isArray(input.classifications.checks)
     ? input.classifications.checks : []
+  const identities = jobs.map(jobKey)
   const classified = jobs.flatMap((job) => {
-    const matches = diagnoses.filter((item) => item.name === job.name)
+    const checkId = jobKey(job)
+    if (identities.indexOf(checkId) !== identities.lastIndexOf(checkId)) return []
+    const matches = diagnoses.filter((item) => item && jobKey(item) === checkId && item.name === job.name
+      && (!item.os || item.os === job.os))
     if (matches.length !== 1) return []
     const item = matches[0]
     return CLASSES.includes(item.class) && recorded(item.signature) && recorded(item.evidence)
-      ? [{ ...item, os: job.os || null, disputed: false }] : []
+      ? [{ ...item, checkId, os: job.os || null, disputed: false }] : []
   })
-  const failed = jobs.filter((job) => !classified.some((item) => item.name === job.name)).map((job) => job.name)
-  const unresolved = [...failed, ...classified.filter((job) => job.class === 'unknown').map((job) => job.name)]
+  const failed = identities.filter((checkId) => !classified.some((item) => item.checkId === checkId))
+  const unresolved = [...failed, ...classified.filter((job) => job.class === 'unknown').map((job) => job.checkId)]
   const accepted = input.review?.checks
   const verified = exact && paired && input.review?.head === input.head && input.review.critic === critic
-    && Array.isArray(accepted) && classified.every((item) =>
-      accepted.some((vote) => vote.name === item.name && vote.class === item.class
-        && vote.signature === item.signature && vote.evidence === item.evidence))
+    && Array.isArray(accepted) && classified.every((item) => {
+      const votes = accepted.filter((vote) => vote && jobKey(vote) === item.checkId)
+      const vote = votes[0]
+      return votes.length === 1 && vote.name === item.name && (!vote.os || vote.os === item.os)
+        && vote.class === item.class && vote.signature === item.signature && vote.evidence === item.evidence
+    })
 
   // Group real release-train failures together regardless of their signatures. Other groups stay within this PR.
   const grouped = new Map()
@@ -132,12 +141,13 @@ const routePr = (input) => {
       signature: key === 'train-real' ? key : first.signature,
       class: first.class,
       checks: group.map((job) => job.name),
+      checkIds: group.map((job) => job.checkId),
       route: {
         action: !canRoute ? 'hold' : isReal ? 'fix-round' : first.class === 'unknown' ? 'investigate' : 'rerun',
         profile: isReal ? 'doctrine:implementer' : 'root',
         owner: isReal ? implementer || null : null,
         role: isReal && train ? 'train-implementer' : isReal ? 'pr-implementer' : 'root',
-        brief: group.map((job) => `${job.name}: ${job.cause}. Evidence: ${job.evidence}`).join('\n'),
+        brief: group.map((job) => `${job.name}${job.os ? ` (${job.os})` : ''}: ${job.cause}. Evidence: ${job.evidence}`).join('\n'),
         test: isReal ? 'Keep or add a regression check for each distinct cause on this exact head.' : '',
       },
     }
@@ -147,13 +157,14 @@ const routePr = (input) => {
   return {
     checks: verified && !unresolved.length ? classified : [],
     groups,
-    failed: verified ? unresolved : jobs.map((job) => job.name),
+    failed: verified ? unresolved : identities,
     handoff: {
       action, train, repo: input.repo || null, pr: input.pr || null, head: input.head || null,
       headBranch: input.headBranch || null, base: input.base || null, implementer: implementer || null, critic: critic || null,
       classified, unresolved,
-      checks: jobs.map(({ name, os, log, logPath, url }) => ({
-        name, os, logPath, url, excerpt: typeof log === 'string' ? log.slice(-2000) : null,
+      checks: jobs.map((job) => ({
+        name: job.name, checkId: jobKey(job), os: job.os, logPath: job.logPath, url: job.url,
+        excerpt: typeof job.log === 'string' ? job.log.slice(-2000) : null,
       })),
       next: 'Root checks the exact PR head. Resolve missing or unknown diagnoses before fixes and reuse the recorded critic to confirm the full classification set.',
     },
@@ -165,7 +176,8 @@ if (a.pr != null || Array.isArray(a.pullRequests)) {
   const records = Array.isArray(a.pullRequests) ? a.pullRequests : [a]
   const results = records.filter((record) => record && typeof record === 'object').map(routePr)
   return {
-    checks: results.flatMap((entry) => entry.checks),
+    checks: results.flatMap((entry) => entry.checks.map((check) =>
+      ({ ...check, repo: entry.handoff.repo, pr: entry.handoff.pr, head: entry.handoff.head }))),
     groups: results.flatMap((entry) => entry.groups.map((group) =>
       ({ ...group, repo: entry.handoff.repo, pr: entry.handoff.pr, head: entry.handoff.head }))),
     failed: results.flatMap((entry) => entry.failed),

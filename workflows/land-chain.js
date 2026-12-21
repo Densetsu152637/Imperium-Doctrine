@@ -41,7 +41,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                               "number" (an integer, next free is the next integer); [] means conflicts only
  *   order            [string]   optional merge order as PR numbers or branch names (default: grouped by shared slot file,
  *                               ready PRs first, then chain order)
- *   continuations    { ... }    optional root-reviewed commits keyed by chain unit, with current head, reviewed head, base and prior slots
+ *   continuations    { ... }    optional reviewed heads keyed by unit, each with the exact base and prior slots
  *   wave             boolean    optional (default true): resolve only the first unblocked PR that needs work and return the
  *                               rest for root to merge between waves; false pre-resolves the whole chain, each PR with the
  *                               earlier heads merged in (OD9 is open, so true stays the default)
@@ -73,6 +73,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 const a = args || {}
 const TIER = a.tier || 2
 const BASE = a.base || 'origin/main'
+const sha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
 const WAVE = a.wave !== false
 const ORDER = [TIERS.economy, TIERS.specialist, TIERS.frontier]
 const CEIL = { light: TIERS.economy, balanced: TIERS.specialist, heavy: TIERS.frontier }
@@ -98,6 +99,7 @@ const slotOf = new Map(slots.map((s) => [s.name, s]))
 const CLAIMS = {
   type: 'object',
   properties: {
+    baseSha: { type: 'string' },
     taken: { type: 'array', items: { type: 'object', properties: { slot: { type: 'string' }, values: { type: 'array', items: { type: 'string' } } }, required: ['slot', 'values'] } },
     prs: {
       type: 'array',
@@ -118,16 +120,17 @@ const CLAIMS = {
       },
     },
   },
-  required: ['taken', 'prs'],
+  required: ['baseSha', 'taken', 'prs'],
 }
 const VERIFY = {
   type: 'object',
   properties: {
+    baseSha: { type: 'string' },
     heads: { type: 'array', items: { type: 'object', properties: { pr: { type: 'string' }, head: { type: 'string' } }, required: ['pr', 'head'] } },
     leftovers: { type: 'array', items: { type: 'object', properties: { pr: { type: 'string' }, slot: { type: 'string' }, path: { type: 'string' }, line: { type: 'string' } }, required: ['pr', 'slot', 'path', 'line'] } },
     checks: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' }, unverified: { type: 'boolean' }, note: { type: 'string' } }, required: ['check', 'pass', 'unverified', 'note'] } },
   },
-  required: ['heads', 'leftovers', 'checks'],
+  required: ['baseSha', 'heads', 'leftovers', 'checks'],
 }
 
 // Slot arithmetic in code: parse a value of a kind into integer parts, show it in the claimed style, take the next free.
@@ -161,6 +164,7 @@ log(`land-chain: tier ${TIER}: ${ids.length} PR(s), ${slots.length} slot spec(s)
 phase('Claims')
 const found = await agent(
   `Read the PR chain against the base ${BASE} in the checkout ${a.repo}. ${RO}
+Resolve ${BASE} to its full commit SHA with git rev-parse, return it as baseSha, and use that same snapshot for conflicts, diffs and taken slots.
 Chain (each entry is a PR number or URL, a branch, or both): ${JSON.stringify(chain.map((c) => ({ pr: c.pr || null, branch: c.branch || null })))}
 Slot specs (name, file, pattern as a regex, kind): ${JSON.stringify(slots.map(({ name, file, pattern, kind }) => ({ name, file, pattern, kind })))}${slots.length ? '' : '\nNo slot specs were given: return empty claims, derived and taken lists and report conflicts only.'}
 For every PR in the chain, in the given order, report: ref (exactly as it appears in the chain: the PR number or the branch name); branch (its head branch name); head (the actual head SHA, from git); conflicts (true when a merge of ${BASE} into it conflicts, computed with git, e.g. git merge-tree); ready (true when it is not a draft and its latest checks on that head are green); blocked (empty, or the reason a PR cannot be handled, for example the branch is missing); files (the paths it changes against ${BASE}); claims (for each slot spec, the value the PR's diff sets in the slot's file, found with the spec's pattern, as slot, value and file; no entry when the PR leaves that slot alone); derived (every other changed file or doc that mentions a claimed value: docs, bindings, test pins, changelog headings, each as slot, path and the mentioning line).
@@ -169,6 +173,11 @@ Compute every fact from git and gh, not from a PR description. Everything you re
   { label: 'claims', phase: 'Claims', schema: CLAIMS, agentType: 'doctrine:explorer', model: ECONOMY, effort: 'low' }
 )
 if (!found) return result('failed', { reason: 'the claims stage failed', remaining: ids })
+const observedBase = found.baseSha
+if (!sha(observedBase) || (sha(BASE) && observedBase !== BASE)) {
+  return result('unconverged', { remaining: ids, reason: 'The claims stage did not resolve the requested base to its exact commit.',
+    handoff: { action: 'verify-chain-base', baseRef: BASE, baseSha: observedBase || null } })
+}
 
 phase('Allocate')
 const read = found.prs || []
@@ -234,7 +243,6 @@ for (const id of order) {
 
 const continued = a.continuations || {}
 const stated = (a.checks || []).map(String).filter(Boolean)
-const sha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
 const needsWork = (id) => Object.hasOwn(continued, id)
   || !!infoOf.get(id)?.conflicts || allocations.some((x) => x.pr === id)
 const live = order.filter((id) => !isBlocked.has(id))
@@ -254,6 +262,7 @@ for (const id of units) {
   const info = infoOf.get(id)
   const entry = chainOf.get(id) || {}
   const mine = allocations.filter((x) => x.pr === id).map(({ slot, file, from, to, derived }) => ({ name: slot, file, from, to, derived }))
+  const unitBase = !WAVE && TIER > 1 && prevHead ? prevHead : observedBase
   const childArgs = {
     kind: 'conflict',
     repo: a.repo,
@@ -262,7 +271,7 @@ for (const id of units) {
     ...(entry.worktree ? { worktree: entry.worktree } : {}),
     ...(entry.pr ? { pr: String(entry.pr) } : {}),
     // Whole-chain mode merges the previous PR's head (which already holds the base), so each PR is resolved against the earlier ones.
-    base: !WAVE && TIER > 1 && prevHead ? prevHead : BASE,
+    base: unitBase,
     head: info.head,
     ...(a.securityBoundary ? { securityBoundary: true } : {}),
     ...(a.noBuilds ? { noBuilds: true } : {}),
@@ -277,7 +286,7 @@ for (const id of units) {
   if (resume) {
     const valid = !info.conflicts && mine.length === 0 && resume.branch === childArgs.branch && resume.head === info.head
       && sha(resume.head) && resume.reviewedHead === resume.head
-      && sha(childArgs.base) && resume.base === childArgs.base && resume.reviewedBase === resume.base
+      && sha(unitBase) && resume.base === unitBase && resume.reviewedBase === unitBase
       && typeof resume.worktree === 'string' && resume.worktree.trim() !== ''
       && (!entry.worktree || entry.worktree === resume.worktree)
       && Array.isArray(resume.slots) && resume.slots.every((slot) =>
@@ -293,7 +302,7 @@ for (const id of units) {
       child = { status: 'fixed', head: resume.head, commit: resume.head, worktree: resume.worktree }
     } else {
       child = { status: 'handoff', handoff: { action: 'recheck-chain-revision', head: info.head,
-        base: childArgs.base, branch: childArgs.branch } }
+        base: unitBase, baseRef: BASE, branch: childArgs.branch } }
     }
   } else {
     child = await fixRoundChild({ ...childArgs, ...(entry.standalone === true && !entry.pr ? { standalone: true } : {}) })
@@ -311,7 +320,8 @@ for (const id of units) {
       ...base0, resolved: resolved.map(({ worktree, ...prior }) => prior), blocked,
       remaining,
       handoff: {
-        ...child.handoff, repo: a.repo, wave: WAVE, current: { ...pending(id), base: childArgs.base },
+        ...child.handoff, repo: a.repo, wave: WAVE, baseRef: BASE, baseSha: observedBase,
+        current: { ...pending(id), base: unitBase, baseRef: BASE },
         later: remaining.filter((candidate) => candidate !== id).map(pending),
         verify: { completed: resolved, checks: stated, noBuilds: Boolean(a.noBuilds), validateSlots: true },
         merge: { order, clean, after: ['exact-head critic review', 'slot verification', 'required CI'] },
@@ -343,6 +353,7 @@ if (TIER <= 1 || !resolved.length) {
 const verifyWorktrees = resolved.map((r) => `${r.pr}: worktree ${r.worktree || '(find it from the branch)'}, reported head ${r.head}`).join('; ')
 const verdict = await agent(
   `Verify the resolved PRs of a landing chain against the base ${BASE} in ${a.repo}. ${RO}
+Return baseSha as the current full SHA of ${BASE}. Use the originally observed base ${observedBase} for the diff and slot checks.
 Resolved PRs: ${verifyWorktrees}.
 1. heads: for each PR, the actual head SHA of its branch (git rev-parse), not the reported one.
 2. leftovers: for each reassigned slot below, grep the OLD value in the files that PR changes against ${BASE} and in the derived files named; report every line that still holds it as pr, slot, path and the line (none when clean). Reassigned slots: ${JSON.stringify(reassigned.map(({ pr, slot, from, to, derived }) => ({ pr, slot, from, to, derived })))}.
@@ -365,6 +376,7 @@ for (const c of stated) {
   verify.push({ check: c, pass: !!r && !!r.pass && !r.unverified })
 }
 for (const movedPr of moved) verify.push({ check: `verified head still current on ${movedPr.pr}`, pass: false })
+if (verdict.baseSha !== observedBase) verify.push({ check: `verified base still current on ${BASE}`, pass: false })
 const failedVerify = verify.some((v) => !v.pass)
 const unconverged = resolved.some((r) => !r.converged)
 const status = failedVerify ? 'verify-failed' : unconverged ? 'unconverged' : remaining.length ? 'wave-done' : 'resolved'

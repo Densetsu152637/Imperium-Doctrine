@@ -87,6 +87,7 @@ const PR_FACTS = {
         type: 'object',
         properties: {
           name: { type: 'string' },
+          checkId: { type: 'string' },
           os: { type: 'string' },
           state: { type: 'string', enum: ['success', 'failure', 'pending', 'cancelled'] },
           ageHours: { type: 'number' },
@@ -114,7 +115,7 @@ const filter = only.length ? ` Only these PRs: ${only.map((p) => (p.repo ? `${p.
 const read = await pipeline(
   repos,
   (r) => agent(
-    `Read the open pull requests of ${r.slug} (checkout ${r.path}, base ${r.base || 'main'}).${filter} For each PR give: number, title, labels, mergeable (CONFLICTING when the forge says so), how many commits it is behind the base, the head branch and current head SHA, the head SHA of the latest check run (a CONFLICTING PR has no pull_request run: use an empty string), the changed file paths, every check with its OS (when the name shows one), state, and for a cancelled check its age in hours, a saved log path or run URL for each failure, for each failing check the cause the run or job records when it did not run for a reason outside the code (runner outage, billing, quota; empty when none is recorded), whether each check is required by branch protection, whether it is a dependency bump (dependabot or renovate) with its bump size (patch, minor, major, none) and whether the bump changes a data or file format. Report what the forge shows; do not judge. ${RULES}`,
+    `Read the open pull requests of ${r.slug} (checkout ${r.path}, base ${r.base || 'main'}).${filter} For each PR give: number, title, labels, mergeable (CONFLICTING when the forge says so), how many commits it is behind the base, the head branch and current head SHA, the head SHA of the latest check run (a CONFLICTING PR has no pull_request run: use an empty string), the changed file paths, every check with its forge check-run identifier as checkId when available, its OS (when the name shows one), state, and for a cancelled check its age in hours, a saved log path or run URL for each failure, for each failing check the cause the run or job records when it did not run for a reason outside the code (runner outage, billing, quota; empty when none is recorded), whether each check is required by branch protection, whether it is a dependency bump (dependabot or renovate) with its bump size (patch, minor, major, none) and whether the bump changes a data or file format. Report what the forge shows; do not judge. ${RULES}`,
     { label: `facts:${r.name}`, phase: 'Facts', schema: FACTS, agentType: 'doctrine:explorer', model: modelFor('economy'), effort: 'low' }
   )
 )
@@ -143,6 +144,8 @@ for (const p of prs) {
 
 // Keep each record scoped to one repository, PR and check-run head.
 const keyOf = (p) => `${p.slug}#${p.n}`
+const checkKey = (pr, check) => JSON.stringify([keyOf(pr), typeof check.checkId === 'string' && check.checkId.trim()
+  ? check.checkId : [check.name, check.os || '', check.url || check.logPath || '']])
 const observed = (p) => a.triageRecords?.[keyOf(p)]
 const sha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
 phase('Classify')
@@ -162,7 +165,7 @@ if (failing.length) {
         checks: [],
       })
     }
-    options.get(key).checks.push({ name: `${key} ${check.name}`, os: check.os, logPath: check.logPath, url: check.url })
+    options.get(key).checks.push({ name: check.name, checkId: checkKey(pr, check), os: check.os, logPath: check.logPath, url: check.url })
   }
   const input = { checks: [], pullRequests: [...options.values()], register: a.register,
     tier: TIER <= 1 ? 1 : Math.min(TIER, 2) }
@@ -179,7 +182,11 @@ const triageHandoffs = (triage?.handoffs || []).map((handoff) => ({
   routes: (triage.groups || []).filter((route) =>
     route.repo === handoff.repo && route.pr === handoff.pr && route.head === handoff.head),
 }))
-const classOf = new Map((triage?.checks || []).map((c) => [c.name, c]))
+const classOf = new Map()
+for (const check of triage?.checks || []) {
+  if (typeof check.checkId !== 'string') continue
+  classOf.set(check.checkId, classOf.has(check.checkId) ? null : check)
+}
 
 // Stage 3: route in code.
 phase('Route')
@@ -215,10 +222,11 @@ const rows = prs.map((p) => {
   for (const c of p.checks) {
     if (isOldMacCancel(c)) { verdicts.push('infra'); notes.push(`${c.name}: macOS cancellation ${c.ageHours}h old (infra by rule)`); continue }
     if (c.state !== 'failure' && c.state !== 'cancelled') continue
-    const t = classOf.get(`${keyOf(p)} ${c.name}`)
-    if (!t) { verdicts.push('unknown'); notes.push(`${c.name}: no triage result`); unverified.push(`${p.repo}#${p.n} ${c.name}: not triaged`); continue }
+    const t = classOf.get(checkKey(p, c))
+    const show = c.os ? `${c.name} (${c.os})` : c.name
+    if (!t || t.repo !== p.slug || t.pr !== String(p.n) || t.head !== p.headSha) { verdicts.push('unknown'); notes.push(`${show}: no triage result`); unverified.push(`${p.repo}#${p.n} ${show}: not triaged`); continue }
     verdicts.push(t.class)
-    notes.push(`${c.name}: ${t.class} (${t.signature || t.cause || ''})`)
+    notes.push(`${show}: ${t.class} (${t.signature || t.cause || ''})`)
   }
   const bad = worst(verdicts)
   if (bad) {
