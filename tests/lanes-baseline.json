@@ -77,51 +77,6 @@
       "count": 4
     },
     {
-      "file": "guides/host-adapters.md",
-      "key": "/hwlock",
-      "count": 1
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "${CLAUDE_PLUGIN_ROOT}",
-      "count": 1
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "hardware_lock",
-      "count": 1
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "link:hooks/README.md",
-      "count": 1
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "link:hooks/report-inbox.md",
-      "count": 1
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "mcp__",
-      "count": 11
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "SendMessage",
-      "count": 2
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "subagent_type",
-      "count": 4
-    },
-    {
-      "file": "guides/host-adapters.md",
-      "key": "TaskStop",
-      "count": 1
-    },
-    {
       "file": "learning/README.md",
       "key": "plugin hook",
       "count": 1
