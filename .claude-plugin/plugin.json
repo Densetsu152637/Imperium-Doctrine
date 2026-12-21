@@ -24,6 +24,7 @@
     "./workflows/plan-check.js",
     "./workflows/land-chain.js",
     "./workflows/pr-backlog-sweep.js",
+    "./workflows/release-gates.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",
     "./workflows/review-fix.js",

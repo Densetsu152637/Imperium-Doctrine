@@ -41,6 +41,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `triage-ci`: the same as tier 2.
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
+  - `release-gates`: tier 1 checks the first package in dependency order with one validator and returns `verified: false`; tier 3 is the same as tier 2.
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
   - `plan-check`: tier 1 checks no in-progress row and runs no refuting pass; tier 2 checks the first 8 in-progress rows and adds the refuting pass; tier 3 checks every row.
   - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
@@ -109,6 +110,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
+| [release-gates](../../workflows/release-gates.js) | per package | Release gates 1 to 4 before and 6 and 7 after a release, one evidence row per gate and package decided in code; a critic reads only unverified rows; never publishes or tags |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
 | [digest-links](../../workflows/digest-links.js) | per shared link | Fetch each link's transcript, fit it against the roadmap and prior decisions, and run research for a real technique that fits; returns digests and writes nothing |
 | [memory-prune](../../workflows/memory-prune.js) | per memory batch of ten | Check each memory's dated claims against current state, one disposition per entry; returns dispositions and writes nothing, root applies every change |

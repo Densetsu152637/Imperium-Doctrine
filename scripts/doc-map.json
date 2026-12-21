@@ -54,6 +54,7 @@
     { "path": "workflows/swarm-roadmap.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/fix-round.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/pr-backlog-sweep.js", "kind": "reference", "target": null, "status": "done" },
+    { "path": "workflows/release-gates.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/shepherd-local.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/triage-ci.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/validate-queue.js", "kind": "reference", "target": null, "status": "done" },
