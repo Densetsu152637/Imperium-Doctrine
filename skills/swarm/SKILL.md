@@ -120,6 +120,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [land-chain](../../workflows/land-chain.js) | per PR in a chain | Read each PR for the slots it claims and their derived mentions, give each the next free slot in merge order, resolve it through `fix-round` (one PR per wave by default), and verify no old slot string is left; root merges between waves |
 | [roadmap-sync](../../workflows/roadmap-sync.js) | plan node table | Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes |
 | [walk-journeys](../../workflows/walk-journeys.js) | per journey set | Map a diff to its journeys, walk each in the running app with one navigator (variants inside), verify only failing and friction steps; returns verdicts, findings and unverified external-effect steps |
+| [salvage-leaf](../../workflows/salvage-leaf.js) | one stalled leaf | Preserves the stalled worktree's diff outside the repository, classifies the stall, debugs only an unknown cause, and drafts the replacement brief for root to dispatch |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 

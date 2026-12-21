@@ -37,7 +37,8 @@
     "./workflows/validate-queue.js",
     "./workflows/digest-links.js",
     "./workflows/memory-prune.js",
-    "./workflows/walk-journeys.js"
+    "./workflows/walk-journeys.js",
+    "./workflows/salvage-leaf.js"
   ],
   "userConfig": {
     "personality": {
