@@ -262,6 +262,27 @@ test('a stopped native writer requires an exact ID for SendMessage in its parent
   await expectFull(env);
 });
 
+test('a padded active ID cannot bypass the exact recipient requirement with a stopped writer present', async (t) => {
+  const env = fixture(t);
+  const stopped = launch('stopped-launch');
+  const active = launch('active-launch');
+  assert.equal(await writer(stopped, env), null);
+  await writer(completed(stopped, 'stopped-agent'), env);
+  assert.equal(await writer(active, env), null);
+  await writer(nativeEvent('SubagentStart'), env);
+
+  const padded = await writer(send('padded-recipient', ` ${WORKER} `), env);
+  assert.equal(padded?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(padded?.hookSpecificOutput?.permissionDecisionReason ?? '', /exact writer ID/i);
+
+  const exact = send('exact-recipient');
+  assert.equal(await writer(exact, env), null);
+  await expectFull(env);
+  await writer(denied(exact), env);
+  await writer(completed(active), env);
+  assert.equal(await writer(contender(), env), null);
+});
+
 test('an owner-verified stop clears an ambiguous send and allows an exact resume', async (t) => {
   const env = fixture(t);
   const request = launch();
