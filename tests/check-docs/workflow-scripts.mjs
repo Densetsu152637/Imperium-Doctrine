@@ -624,6 +624,10 @@ test('validate-queue: the lease derives from cores, never the host (B3), and eve
   const { result } = await dryRun('validate-queue', { branches: VQ, cores: 6, leaseWaitMin: 3 }, { agents: 0, agent });
   assert.deepEqual(result.lease, { cpu: 6, ram: 12288, resources: ['cpu', 'ram', 'disk'], waitMin: 3 });
   assert.match(seen[0].prompt, /"cpu": 6, "ram": 12288/);
+  assert.match(seen[0].prompt, /Never poll\. Do not retry acquire/);
+  await dryRun('validate-queue', { branches: VQ, leaseWaitMin: 3, onTimeout: 'retry-once' }, { agents: 0, agent });
+  assert.match(seen[1].prompt, /queue.*at most 3 minute.*Never poll.*once only when hardware_lock explicitly tells you to retry before that deadline/);
+  assert.match(seen[1].prompt, /doctrine-result\/1 fenced JSON block/);
   const huge = await dryRun('validate-queue', { branches: VQ, cores: 1000 }, { agents: 0, agent: holderReply() });
   assert.equal(huge.result.lease.cpu, 64);
   for (const s of seen) assert.ok(s.opts.model && s.opts.effort, JSON.stringify(s.opts));

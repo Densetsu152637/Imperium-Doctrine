@@ -20,7 +20,7 @@ export const meta = {
  *                                                         label = unique name for the branch in the result
  *   leaseWaitMin  number     optional minutes to wait for the lease (default 10, 1-120)
  *   cores         number     optional cores the commands need (default 2, 1-64); the lease asks for this, never the host's core count
- *   onTimeout     string     optional 'unverified' (default) or 'retry-once' (one more wait of leaseWaitMin before giving up)
+ *   onTimeout     string     optional 'unverified' (default) or 'retry-once' (one notified retry within leaseWaitMin)
  *   cleanup       boolean    optional remove each created worktree after its commands (default true)
  *   worktreeRoot  string     optional folder for the throwaway worktrees (default: the owner's worktree root, one folder per repo, `validate-<label>`)
  *   ceiling       string     optional highest model any stage may use ('haiku', 'sonnet' or 'opus'; default none)
@@ -56,7 +56,7 @@ const remaining = all.filter((b) => !queue.includes(b)).map((b) => b.label)
 // Lease sized to the commands: cores asked for, RAM at 2 GiB a core, plus the default disk share. Never the host's core count.
 const lease = { cpu: CORES, ram: CORES * 2048, resources: ['cpu', 'ram', 'disk'], waitMin: WAIT }
 
-const RULES = 'Never push, merge, tag, publish, commit or edit tracked files in a branch under test. Never use /hwlock break and never message other sessions. Do not weaken or skip a command to get a pass.'
+const RULES = 'Never push, merge, tag, publish, commit or edit tracked files in a branch under test. Never use /hwlock break and never message other sessions. Do not weaken or skip a command to get a pass. End the separate leaf report with a valid doctrine-result/1 fenced JSON block. Return only the supplied stage schema in the structured response.'
 
 const RUN = {
   type: 'object',
@@ -94,7 +94,7 @@ phase('Lease')
 const plan = queue.map((b) => `- label ${b.label}: repo ${b.repo}, ref ${b.ref}${b.os ? `, needs OS ${b.os}` : ''}\n${b.commands.map((c, i) => `    ${i + 1}. ${c}`).join('\n')}`).join('\n')
 const run = await agent(
   `You are the one lease holder for this validation batch. Steps, in order:
-1. Call hardware_lock with action "acquire", resources ${JSON.stringify(lease.resources)}, amounts {"cpu": ${lease.cpu}, "ram": ${lease.ram}} (disk takes its default share), expectedMinutes ${WAIT * 3}, reason "validate-queue batch". Do not ask for more than these amounts. If it is refused or queued, do other ready work only: wait at most ${WAIT} minute(s) in total${RETRY ? `, then try the acquire once more and wait at most ${WAIT} more minute(s)` : ''}. If it is still not granted, run nothing, set leaseGranted false and put the holder named in the denial in holder.
+1. Call hardware_lock with action "acquire", resources ${JSON.stringify(lease.resources)}, amounts {"cpu": ${lease.cpu}, "ram": ${lease.ram}} (disk takes its default share), expectedMinutes ${WAIT * 3}, reason "validate-queue batch". Do not ask for more than these amounts. If refused or queued, stay in the queue and do other ready work for at most ${WAIT} minute(s) total. Never poll. ${RETRY ? 'Retry acquire once only when hardware_lock explicitly tells you to retry before that deadline. Never restart the wait timer.' : 'Do not retry acquire.'} If no grant arrives by the deadline, run nothing, set leaseGranted false and put the holder named in the denial in holder.
 2. Once granted, handle each branch below one after another, never in parallel. For each: if it names an OS that differs from this host's, run nothing for it and put the reason in skipped. Otherwise create a detached worktree of its repo at its ref${a.worktreeRoot ? ` under ${a.worktreeRoot}` : ' in the owner worktree location'} (folder name validate-<label>), run its commands in order inside that worktree, and record every command's exact cmd text as given and exact exit code; for a command that exits non-zero also put the last 40 lines of its output in tail, captured before any worktree is removed. Keep going after a failing command only when a later command is independent; otherwise stop that branch and leave its remaining commands out.
 3. ${CLEANUP ? 'After each branch remove its worktree (git worktree remove -f, then prune) and set removed to whether that worked.' : 'Leave the worktrees in place and set removed false.'} Report each worktree path.
 4. Release the lease with hardware_lock action "release" before you return, also after a failure. Do not hold any other lease.

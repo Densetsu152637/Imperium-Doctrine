@@ -27,7 +27,11 @@
       },
       "leaseWaitMin": { "type": "integer" },
       "cores": { "type": "integer" },
-      "onTimeout": { "type": "string", "enum": ["unverified", "retry-once"] },
+      "onTimeout": {
+        "type": "string",
+        "enum": ["unverified", "retry-once"],
+        "description": "A retry requires an explicit hardware_lock notification within the original wait limit. Never poll."
+      },
       "cleanup": { "type": "boolean" },
       "worktreeRoot": { "type": "string" },
       "ceiling": { "type": "string", "enum": ["haiku", "sonnet", "opus"] },

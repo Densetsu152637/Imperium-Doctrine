@@ -19,6 +19,25 @@
   },
   "workflows": {},
   "failures": {
+    "release-failed": {
+      "tier": 1,
+      "agents": {
+        "drive": { "outcome": "done", "turns": 1, "calls": [], "requests": [] },
+        "close": { "released": false }
+      },
+      "expect": {
+        "labels": ["setup", "drive", "close"],
+        "return": { "outcome": "error", "claimsVerified": false, "metrics": { "turns": 1, "requests": 0, "leaseReleased": false } }
+      }
+    },
+    "close-missing-on-escalation": {
+      "tier": 1,
+      "agents": { "close": null },
+      "expect": {
+        "labels": ["setup", "drive", "close"],
+        "return": { "outcome": "needs-root", "answered": [], "metrics": { "turns": 2, "requests": 1, "leaseReleased": false } }
+      }
+    },
     "setup-failed": {
       "tier": 2,
       "agents": { "setup": null },
