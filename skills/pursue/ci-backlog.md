@@ -4,7 +4,8 @@ Role: root. Lane: core. Load when deciding how to handle queued CI in a pursued 
 
 The [check-in report](check-in.md) flags the saved GitHub Actions queue when more than 10 runs
 were queued or the oldest observed run was created more than 30 minutes before collection.
-`collect --backlog-queued` and `collect --backlog-minutes` set those thresholds for the saved
+`collect --backlog-queued` (1 to 50, the most the queue query can show exceeded) and
+`collect --backlog-minutes` set those thresholds for the saved
 snapshot. Counts equal to the limits leave the corresponding threshold clear.
 
 The report groups observed runs by numeric workflow ID. The age measures time since GitHub
@@ -28,15 +29,15 @@ minutes old. The report retains that limit for proposals when a longer display t
 | `id`, `workflow`, `number`, `sha` | Positive numeric IDs and run number plus the full 40-hex head SHA |
 | `changeClass`, `securityBoundary`, `promotion` | `feature` or `maintenance`, and booleans for boundary changes and release or tag promotion |
 | `affectedOnly`, `affectedOnlySafe` | Booleans for the queued run's coverage and whether narrowing PR checks demonstrably preserves every required check |
-| `plannedOs`, `requiredOs` | Arrays of `linux`, `windows`, and `macos`. Include all required OS legs, including branch protection |
+| `jobFamilies` | 1 to 16 entries, each with a unique `family` ID and `plannedOs` and `requiredOs` arrays of `linux`, `windows`, and `macos`. Include all required OS legs, including branch protection |
 | `queueReason` | Optional verified reason, one of `runner capacity`, `concurrency`, or `approval` |
 | `replacement` | Optional verified newer run of the same workflow and branch or PR, with `id`, `workflow`, `number`, `sha`, and `coversRequiredChecks: true` |
-| `local` | Optional `kind` of `script build`, `script test`, or `GPU model`, a policy-matching `environment` ID, and an `authorized` boolean for that run |
+| `local` | Optional `kind` of `script build`, `script test`, or `GPU model`, a policy-matching `environment` ID, an `authorized` boolean for that run, and `checks`, 1 to 16 unique check IDs to name in the local plan |
 
 Report proposals rely on active, applicable owner decisions. For integration work,
 `ci.affectedOnly: true` allows a proposal to narrow PR checks only with verified coverage.
-`ci.macosOnlyOnPromotion: true` permits deferring macOS when the explicit required OS legs
-and `ci.experimentalOs` minimum are preserved. Security-boundary and promotion work retain
+`ci.macosOnlyOnPromotion: true` permits deferring macOS only when every job family keeps its
+required OS legs, and every family that plans macOS keeps the `ci.experimentalOs` minimum. Security-boundary and promotion work retain
 all OS coverage. Active `ci.securityOs` can add OS legs to the integration boundary floor.
 Replacement proposals require explicit supersession evidence. A newer number or different
 SHA alone cannot establish supersession.

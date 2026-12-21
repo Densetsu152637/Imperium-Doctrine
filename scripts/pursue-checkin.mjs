@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dataDir } from './hooks/lib/data-dir.mjs';
-import { BACKLOG_DEFAULTS } from './pursue/check-in/backlog-runs.mjs';
+import { BACKLOG_DEFAULTS, BACKLOG_QUEUED_MAX } from './pursue/check-in/backlog-runs.mjs';
 import { isPathId, localPath } from './pursue/check-in/files.mjs';
 import { isRepository } from './pursue/check-in/records.mjs';
 import { report } from './pursue/check-in/report.mjs';
@@ -16,7 +16,7 @@ const USAGE = [
   '  [--claude-live-json <absolute path>] [--imperium-json <absolute path>] [--hardware-root <absolute path>]',
   '  [--repo <owner/name> | --github-json <absolute path>] [--silent-after-min <1..1440>]',
   '  [--pool-json <absolute path>] [--backlog-json <absolute path>]',
-  '  [--backlog-queued <1..1000>] [--backlog-minutes <1..1440>]',
+  '  [--backlog-queued <1..' + BACKLOG_QUEUED_MAX + '>] [--backlog-minutes <1..1440>]',
   'node scripts/pursue-checkin.mjs report --session <id> [--data-dir <absolute path>] [--max-age-sec <1..86400>]',
 ].join('\n');
 
@@ -49,7 +49,7 @@ function parseCollect(values, shared) {
   if (values.repo && mapped.githubJson) return err('choose --repo or --github-json');
   const silentAfterMin = integer(values['silent-after-min'], 20, 1440);
   if (silentAfterMin === null) return err('invalid --silent-after-min');
-  const queued = integer(values['backlog-queued'], BACKLOG_DEFAULTS.queued, 1000);
+  const queued = integer(values['backlog-queued'], BACKLOG_DEFAULTS.queued, BACKLOG_QUEUED_MAX);
   const minutes = integer(values['backlog-minutes'], BACKLOG_DEFAULTS.minutes, 1440);
   if (queued === null || minutes === null) return err('invalid backlog threshold');
   const backlogThresholds = { queued, minutes };

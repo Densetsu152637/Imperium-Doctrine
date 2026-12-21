@@ -7,6 +7,19 @@ export const BACKLOG_ADVICE_MAX_AGE_MS = 120_000;
 const OS = ['linux', 'windows', 'macos'];
 const QUEUE_REASONS = ['runner capacity', 'concurrency', 'approval'];
 const LOCAL_KINDS = ['script build', 'script test', 'GPU model'];
+const MAX_LIST = 16;
+
+/** Validate a non-empty, bounded list of unique check identifiers. */
+function validChecks(value) {
+  return Array.isArray(value) && value.length > 0 && value.length <= MAX_LIST && value.every(isId) &&
+    new Set(value).size === value.length;
+}
+
+function validJobFamilies(value) {
+  return Array.isArray(value) && value.length > 0 && value.length <= MAX_LIST &&
+    value.every((job) => isId(job?.family) && validOs(job.plannedOs) && validOs(job.requiredOs)) &&
+    new Set(value.map(({ family }) => family)).size === value.length;
+}
 
 /** Validate a bounded list of supported operating systems. */
 export function validOs(value) {
@@ -16,7 +29,7 @@ export function validOs(value) {
 
 /** Validate a bounded lock resource list from typed policy. */
 export function validLocks(value) {
-  return Array.isArray(value) && value.length <= 16 && value.every(isId) &&
+  return Array.isArray(value) && value.length <= MAX_LIST && value.every(isId) &&
     new Set(value).size === value.length;
 }
 
@@ -27,13 +40,14 @@ function validReplacement(value, run) {
 }
 
 function validLocalFact(value) {
-  return LOCAL_KINDS.includes(value?.kind) && isId(value.environment) && typeof value.authorized === 'boolean';
+  return LOCAL_KINDS.includes(value?.kind) && isId(value.environment) && typeof value.authorized === 'boolean' &&
+    validChecks(value.checks);
 }
 
 function validCoverageFact(run) {
   return ['feature', 'maintenance'].includes(run.changeClass) && typeof run.securityBoundary === 'boolean' &&
     typeof run.promotion === 'boolean' && typeof run.affectedOnly === 'boolean' &&
-    typeof run.affectedOnlySafe === 'boolean' && validOs(run.plannedOs) && validOs(run.requiredOs);
+    typeof run.affectedOnlySafe === 'boolean' && validJobFamilies(run.jobFamilies);
 }
 
 function validFact(run) {
@@ -52,7 +66,7 @@ export function validBacklogFacts(value, session) {
 }
 
 function validLocalAdvice(value) {
-  return LOCAL_KINDS.includes(value?.kind) && validLocks(value.locks) &&
+  return LOCAL_KINDS.includes(value?.kind) && validLocks(value.locks) && validChecks(value.checks) &&
     typeof value.waived === 'boolean' &&
     (value.kind === 'GPU model'
       ? !value.waived && ['gpu', 'vram'].every((lock) => value.locks.includes(lock))
