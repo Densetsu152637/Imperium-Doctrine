@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { pluginRoot } from '../../scripts/hooks/lib/hook-io.mjs';
 import { handleHint } from '../../scripts/hooks/context-hint.mjs';
+import { makeTmp, rmTmp } from './helpers.mjs';
+
+function readFixture(t, size = 16 * 1024 + 1, file = 'docs/large.md') {
+  const cwd = makeTmp('doctrine-context-read-');
+  t.after(() => rmTmp(cwd));
+  const target = path.join(cwd, file);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'x'.repeat(size), 'utf8');
+  return { cwd, target, input: { hook_event_name: 'PreToolUse', tool_name: 'Read', cwd, tool_input: { file_path: target } } };
+}
 
 describe('context hint', () => {
   test('advises on unbounded whole-file shell reads without changing permissions', () => {
@@ -41,5 +52,45 @@ describe('context hint', () => {
     assert.equal(handleHint(input, { DOCTRINE_CONTEXT: '0' }), null);
     assert.equal(handleHint(input, { DOCTRINE_CONTEXT: 'off' }), null);
     assert.equal(handleHint(input, { CLAUDE_PLUGIN_OPTION_TRIMCHARS: '0' }), null);
+  });
+
+  test('Claude Read denies a blind large workspace text file with exact page guidance', (t) => {
+    const fixture = readFixture(t);
+    const result = handleHint(fixture.input, {}, 'claude');
+    assert.equal(result.hookSpecificOutput.permissionDecision, 'deny');
+    assert.match(result.hookSpecificOutput.permissionDecisionReason, /offset: 1.*limit: 200/);
+    assert.match(result.hookSpecificOutput.permissionDecisionReason, /No file contents were inspected/);
+  });
+
+  test('Claude Read skips the 16 KiB boundary, pages, media, other hosts, and disabled capture', (t) => {
+    const boundary = readFixture(t, 16 * 1024);
+    const large = readFixture(t);
+    assert.equal(handleHint(boundary.input, {}, 'claude'), null);
+    assert.equal(handleHint({ ...large.input, tool_input: { file_path: large.target, offset: 1, limit: 200 } }, {}, 'claude'), null);
+    assert.equal(handleHint({ ...large.input, tool_input: { file_path: large.target, unknown: true } }, {}, 'claude'), null);
+    assert.equal(handleHint({ ...large.input, tool_input: { file_path: large.target.replace(/\.md$/, '.png') } }, {}, 'claude'), null);
+    assert.equal(handleHint(large.input, {}, 'codex'), null);
+    assert.equal(handleHint(large.input, { DOCTRINE_CONTEXT: 'off' }, 'claude'), null);
+    assert.equal(handleHint(large.input, { CLAUDE_PLUGIN_OPTION_TRIMCHARS: '0' }, 'claude'), null);
+  });
+
+  test('Claude Read skips outside-root and sensitive targets', (t) => {
+    const fixture = readFixture(t);
+    assert.equal(handleHint({ ...fixture.input, tool_input: { file_path: path.join(fixture.cwd, '..', 'outside.md') } }, {}, 'claude'), null);
+    const sensitive = readFixture(t, 16 * 1024 + 1, '.aws/config.md');
+    assert.equal(handleHint(sensitive.input, {}, 'claude'), null);
+    assert.equal(handleHint({ ...fixture.input, tool_input: { file_path: path.join(fixture.cwd, 'missing.md') } }, {}, 'claude'), null);
+  });
+
+  test('Claude Read skips symlink targets', (t) => {
+    const fixture = readFixture(t);
+    const link = path.join(fixture.cwd, 'docs', 'linked.md');
+    try {
+      fs.symlinkSync(fixture.target, link);
+    } catch {
+      t.skip('symlink creation is unavailable');
+      return;
+    }
+    assert.equal(handleHint({ ...fixture.input, tool_input: { file_path: link } }, {}, 'claude'), null);
   });
 });
