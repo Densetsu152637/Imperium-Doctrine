@@ -60,6 +60,8 @@
     { "path": "workflows/validate-queue.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/digest-links.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/memory-prune.js", "kind": "reference", "target": null, "status": "done" },
+    { "path": "workflows/migrate.js", "kind": "reference", "target": null, "status": "done" },
+    { "path": "workflows/upgrade-deps.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/plan-check.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/land-chain.js", "kind": "reference", "target": null, "status": "done" },
     { "path": "workflows/roadmap-sync.js", "kind": "reference", "target": null, "status": "done" },

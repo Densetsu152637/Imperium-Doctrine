@@ -217,6 +217,8 @@ const CASES = {
     { links: ['https://x.example.org/one'] },
   ],
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
+  'migrate': [{ transform: 'Rename f to g' }],
+  'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
   'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
   // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
   'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
@@ -1025,6 +1027,56 @@ test('DCT-ORIGWF/17b: with no memoryDir the script returns a problem and starts 
   assert.equal(result.pushed, false);
 });
 
+test('migrate partitions writers by worktree and never certifies a partial run', async () => {
+  const counts = [];
+  for (const tier of [1, 2, 3]) {
+    const calls = [];
+    const { result, agents } = await dryRun('migrate', { transform: 'Rename f to g', tier, ceiling: 'light' }, { agents: 0, calls });
+    counts.push(agents);
+    assert.equal(result.remaining.length, tier === 1 ? 1 : 0);
+    assert.equal(result.verified, tier > 1);
+    assert.equal(result.pushed, false);
+    assert.ok(calls.every(({ opts }) => opts.model === 'haiku' && opts.effort === 'low'));
+    assert.equal(calls.filter(({ opts }) => opts.isolation === 'worktree').length, tier === 1 ? 1 : 2);
+    assert.equal(calls.at(-1).opts.agentType, 'doctrine:critic');
+  }
+  assert.deepEqual(counts, [3, 6, 7]);
+});
+
+test('migrate refuses unsafe or overlapping sets before writing', async () => {
+  for (const path of ['../x', 'src/../x', 'C:/x', '/tmp/x', 'SRC/X']) {
+    const { result, agents } = await dryRun('migrate', { transform: 'Rename' }, { agents: 0 },
+      { respond: () => ({ sets: [['src/x'], [path]], report: 'inventory' }) });
+    assert.equal(agents, 1);
+    assert.equal(result.verified, false);
+  }
+});
+
+test('upgrade-deps delegates once, limits tier 1 to one bump and clamps all stages', async () => {
+  const bumps = ['alpha 1 to 2', 'beta 2 to 3'];
+  for (const tier of [1, 2, 3]) {
+    const calls = [];
+    const children = [];
+    const { result, agents } = await dryRun('upgrade-deps', { bumps, tier, ceiling: 'light' }, { agents: 0, calls, children });
+    assert.equal(children.length, 1);
+    assert.equal(children[0].transform.includes(bumps[1]), tier !== 1);
+    assert.equal(agents, [0, 3, 8, 9][tier]);
+    assert.equal(calls[0].opts.agentType, 'doctrine:researcher');
+    assert.equal(calls.at(-1).opts.agentType, 'doctrine:validator');
+    assert.ok(calls.every(({ opts }) => opts.model === 'haiku' && opts.effort === 'low'));
+    assert.deepEqual(result.remaining, tier === 1 ? bumps.slice(1) : []);
+    assert.equal(result.verified, tier !== 1);
+    assert.equal(result.pushed, false);
+  }
+});
+
+test('upgrade-deps blocks failed migration without another writer or a validation pass', async () => {
+  const calls = [];
+  const counter = { agents: 0, calls, agent: (_, opts) => opts.label === 'write:1' ? null : fake(opts.schema) };
+  const { result } = await dryRun('upgrade-deps', { tier: 1, bumps: ['alpha 1 to 2'] }, counter);
+  assert.deepEqual(calls.map(({ opts }) => opts.label), ['notes', 'write:1']);
+  assert.equal(result.verified, false);
+});
 const PLAN_TABLE = `| ID | Status | Depends on | Owner | Paths | PR |
 | -- | -- | -- | -- | -- | -- |
 | N1 | pending | none | | | |
