@@ -6,20 +6,33 @@ import { chunkText } from './chunks.mjs';
 import { allowCapture, resolveScope } from './policy.mjs';
 import { openStore } from './store.mjs';
 
-/** Default character threshold shared by the Claude trim hook and stdin reducer. */
+/** Default character threshold for the legacy Claude raw-file trim hook. */
 export const DEFAULT_TRIM_CHARS = 12000;
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024;
-const MAX_PREVIEW_BYTES = 4600;
+/** Index tool output above this UTF-8 byte threshold unless a trim override is set. */
+export const DEFAULT_CAPTURE_BYTES = 4096;
 const TOOL_NAME = /^[a-zA-Z0-9_.-]{1,256}$/;
-const RETRIEVAL_SCRIPT = /(?:^|[\\/\s"'])context\.mjs(?=$|[\s"'])/i;
+const RETRIEVAL_SCRIPT = /(?:^|[\\/\s"'])(?:context\.mjs|scripts[\\/]context[\\/](?:aggregate|reduce)\.mjs)(?=$|[\s"';|&])/i;
 const ERROR_WORD = /\b(?:error|failed|fatal|exception|panic)\b/i;
 
-/** Read the trim option. Zero disables capture and invalid values use the default. */
-export function trimThreshold(env = process.env) {
+function configuredTrimChars(env) {
   const raw = str(env.CLAUDE_PLUGIN_OPTION_TRIMCHARS).trim();
-  if (!raw) return DEFAULT_TRIM_CHARS;
+  if (!raw) return null;
   const number = Number(raw);
-  return Number.isFinite(number) && number >= 0 ? Math.floor(number) : DEFAULT_TRIM_CHARS;
+  return Number.isFinite(number) && number >= 0 ? Math.floor(number) : null;
+}
+
+/** Read the legacy raw-file trim option, defaulting to a character threshold. */
+export function trimThreshold(env = process.env) {
+  return configuredTrimChars(env) ?? DEFAULT_TRIM_CHARS;
+}
+
+/** Check index size eligibility using UTF-8 bytes unless a character override is configured. */
+export function shouldCapture(text, env = process.env) {
+  if (typeof text !== 'string') return false;
+  const chars = configuredTrimChars(env);
+  if (chars === null) return Buffer.byteLength(text) > DEFAULT_CAPTURE_BYTES;
+  return chars > 0 && text.length > chars;
 }
 
 function isRetrieval(input) {
@@ -88,7 +101,8 @@ function makePreview(chunks, bytes, id, key, host) {
   const sections = previewSections(chunks);
   const header = previewHeader(bytes, bytes, id, key, host);
   const labels = sections.map(({ label }) => label + ' ');
-  const remaining = MAX_PREVIEW_BYTES - Buffer.byteLength([...header, ...labels].join('\n'));
+  const previewLimit = Math.min(DEFAULT_CAPTURE_BYTES, bytes) - 1;
+  const remaining = previewLimit - Buffer.byteLength([...header, ...labels].join('\n'));
   const target = sections.reduce((total, { budget = 1550 }) => total + budget, 0);
   const scale = Math.min(1, remaining / target);
   if (scale <= 0) return null;
@@ -101,12 +115,11 @@ function makePreview(chunks, bytes, id, key, host) {
     ...previewHeader(bytes, shownBytes, id, key, host),
     ...excerpts.map(({ line }) => line),
   ].join('\n');
-  return Buffer.byteLength(preview) <= MAX_PREVIEW_BYTES ? { preview, shownBytes } : null;
+  return shownBytes > 0 && Buffer.byteLength(preview) <= previewLimit ? { preview, shownBytes } : null;
 }
 
 function captureOutput(input, text, env, host) {
-  const threshold = trimThreshold(env);
-  if (threshold === 0 || text.length <= threshold || text.length > MAX_SOURCE_BYTES) return null;
+  if (text.length > MAX_SOURCE_BYTES || !shouldCapture(text, env)) return null;
   const bytes = Buffer.byteLength(text);
   if (bytes > MAX_SOURCE_BYTES || !text.isWellFormed() || !allowCapture(input, text, env)) return null;
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { capture } from '../../scripts/context/core.mjs';
+import { capture, shouldCapture, trimThreshold } from '../../scripts/context/core.mjs';
 import { openScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
 import { makeTmp, rmTmp } from './helpers.mjs';
@@ -31,7 +31,7 @@ test('capture preserves exact source bytes and shows bounded quoted head, error,
     assert.match(output.id, /^[a-f0-9]{64}$/);
     assert.match(output.key, /^[a-f0-9]{64}$/);
     assert.equal(output.bytes, Buffer.byteLength(source));
-    assert.ok(Buffer.byteLength(output.preview) <= 4600);
+    assert.ok(Buffer.byteLength(output.preview) < 4096);
     assert.match(output.preview, /BEGIN/);
     assert.match(output.preview, /Error: fixture failed/);
     assert.match(output.preview, /END/);
@@ -65,15 +65,57 @@ test('capture leaves storage untouched for threshold, privacy, recursion and inp
   const request = input(process.cwd());
   const large = 'ordinary output\n'.repeat(1500);
   try {
-    assert.equal(capture(request, 'x'.repeat(12000), env), null);
+    assert.equal(capture(request, 'x'.repeat(4096), env), null);
     assert.equal(capture(request, large, { ...env, CLAUDE_PLUGIN_OPTION_TRIMCHARS: '0' }), null);
     assert.equal(capture(request, large, { ...env, DOCTRINE_CONTEXT: 'off' }), null);
     assert.equal(capture(request, '😀'.repeat(1024 * 1024 + 1), env), null);
     assert.equal(capture(request, large + '\ud800', env), null);
     assert.equal(capture({ ...request, tool_use_id: '' }, large, env), null);
-    const retrieval = { ...request, tool_input: { command: 'node "C:\\plugin root\\scripts\\context.mjs" read --part 0' } };
-    assert.equal(capture(retrieval, large, env), null);
+    const retrievalCommands = [
+      'node "C:\\plugin root\\scripts\\context.mjs" read --part 0',
+      'node "C:\\plugin root\\scripts\\context\\aggregate.mjs" stats',
+      'node "/opt/plugin root/scripts/context/reduce.mjs" --help',
+    ];
+    for (const command of retrievalCommands) {
+      const retrieval = { ...request, tool_input: { command } };
+      assert.equal(capture(retrieval, large, { ...env, CLAUDE_PLUGIN_OPTION_TRIMCHARS: '1' }), null);
+    }
     assert.deepEqual(fs.readdirSync(dir), []);
+  } finally {
+    rmTmp(dir);
+  }
+});
+
+test('index eligibility uses UTF-8 bytes by default and retains character overrides', () => {
+  assert.equal(shouldCapture('é'.repeat(2048), {}), false);
+  assert.equal(shouldCapture('é'.repeat(2049), {}), true);
+  assert.equal(shouldCapture('😀'.repeat(1024), {}), false);
+  assert.equal(shouldCapture('😀'.repeat(1025), {}), true);
+  assert.equal(shouldCapture('😀'.repeat(1025), { CLAUDE_PLUGIN_OPTION_TRIMCHARS: 'invalid' }), true);
+  assert.equal(shouldCapture('😀', { CLAUDE_PLUGIN_OPTION_TRIMCHARS: '2' }), false);
+  assert.equal(shouldCapture('😀x', { CLAUDE_PLUGIN_OPTION_TRIMCHARS: '2.9' }), true);
+  assert.equal(shouldCapture('😀'.repeat(2000), { CLAUDE_PLUGIN_OPTION_TRIMCHARS: '0' }), false);
+  assert.equal(trimThreshold({}), 12000);
+});
+
+test('capture indexes a multibyte result above 4096 bytes and skips an expanding preview', () => {
+  const dir = fs.realpathSync(makeTmp());
+  const env = { CODEX_HOME: dir };
+  const request = input(process.cwd());
+  try {
+    const raw = 'é'.repeat(2049);
+    const indexed = capture(request, raw, env);
+    assert.ok(indexed);
+    assert.equal(indexed.bytes, 4098);
+    assert.ok(Buffer.byteLength(indexed.preview) < 4096);
+    assert.equal(capture(request, 'éx', { ...env, CLAUDE_PLUGIN_OPTION_TRIMCHARS: '1' }), null);
+
+    const store = openStore(openScope(indexed.key, env, 'codex'));
+    try {
+      assert.deepEqual(store.list(10).map(({ id }) => id), [indexed.id]);
+    } finally {
+      store.close();
+    }
   } finally {
     rmTmp(dir);
   }
