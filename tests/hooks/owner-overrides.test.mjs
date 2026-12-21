@@ -171,5 +171,5 @@ test('migration retains old reservations whose time limit had passed', async (t)
   assert.equal(await writer(dispatch('native', 'local-fixer', 'repo: owner/native-stopped'), env), null);
   const release = runHookScript('writer-cap', '', env, { args: ['release-verified-stopped', 'parent', 'old-stop-ack'] });
   assert.equal(release.status, 0);
-  assert.equal(await writer(dispatch('remote-after-release', 'local-fixer', 'repo: owner/remote'), env), null);
+  assert.equal(await writer(dispatch('remote-after-release', 'local-fixer', 'repo: owner/remote', 'other-parent'), env), null);
 });
