@@ -213,6 +213,7 @@ const CASES = {
   ],
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'migrate': [{ transform: 'Rename f to g' }],
+  'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -1000,4 +1001,30 @@ test('migrate refuses unsafe or overlapping sets before writing', async () => {
     assert.equal(agents, 1);
     assert.equal(result.verified, false);
   }
+});
+
+test('upgrade-deps delegates once, limits tier 1 to one bump and clamps all stages', async () => {
+  const bumps = ['alpha 1 to 2', 'beta 2 to 3'];
+  for (const tier of [1, 2, 3]) {
+    const calls = [];
+    const children = [];
+    const { result, agents } = await dryRun('upgrade-deps', { bumps, tier, ceiling: 'light' }, { agents: 0, calls, children });
+    assert.equal(children.length, 1);
+    assert.equal(children[0].transform.includes(bumps[1]), tier !== 1);
+    assert.equal(agents, [0, 3, 8, 9][tier]);
+    assert.equal(calls[0].opts.agentType, 'doctrine:researcher');
+    assert.equal(calls.at(-1).opts.agentType, 'doctrine:validator');
+    assert.ok(calls.every(({ opts }) => opts.model === 'haiku' && opts.effort === 'low'));
+    assert.deepEqual(result.remaining, tier === 1 ? bumps.slice(1) : []);
+    assert.equal(result.verified, tier !== 1);
+    assert.equal(result.pushed, false);
+  }
+});
+
+test('upgrade-deps blocks failed migration without another writer or a validation pass', async () => {
+  const calls = [];
+  const counter = { agents: 0, calls, agent: (_, opts) => opts.label === 'write:1' ? null : fake(opts.schema) };
+  const { result } = await dryRun('upgrade-deps', { tier: 1, bumps: ['alpha 1 to 2'] }, counter);
+  assert.deepEqual(calls.map(({ opts }) => opts.label), ['notes', 'write:1']);
+  assert.equal(result.verified, false);
 });
