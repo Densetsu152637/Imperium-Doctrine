@@ -30,7 +30,8 @@
     "./workflows/swarm-roadmap.js",
     "./workflows/triage-ci.js",
     "./workflows/validate-queue.js",
-    "./workflows/digest-links.js"
+    "./workflows/digest-links.js",
+    "./workflows/memory-prune.js"
   ],
   "userConfig": {
     "personality": {

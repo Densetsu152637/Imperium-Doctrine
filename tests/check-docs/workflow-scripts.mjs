@@ -211,6 +211,7 @@ const CASES = {
     { links: ['https://video.example.org/a', 'https://blog.example.org/b'], records: [{ link: 'https://blog.example.org/b', decision: 'rejected', reason: 'superseded' }], roadmap: 'r' },
     { links: ['https://x.example.org/one'] },
   ],
+  'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -903,4 +904,74 @@ test('DCT-ORIGWF/13b: every agent sets model and effort, and ceiling clamps the 
   await dryRun('digest-links', { links: [DL[0]], tier: 2, ceiling: 'light' }, { agents: 0, opts: light, children: [] });
   assert.equal(light.find((o) => o.label === 'fit:1').model, 'haiku');
   assert.equal(light.find((o) => o.label === 'fetch:1').model, 'haiku');
+});
+
+// --- DCT-ORIGWF/17b: memory-prune. Read-only; one disposition per entry; a failed batch is unchecked, never kept.
+const memories = (n) => Array.from({ length: n }, (_, i) => ({ file: `note-${i + 1}.md`, hook: `hook ${i + 1}` }));
+const memoryIds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `m${from + i}`);
+const dispositionsFor = (ids) => ids.map((id, i) => ({ id, disposition: i % 2 ? 'delete' : 'keep', evidence: 'checked', correction: '' }));
+
+test('DCT-ORIGWF/17b: every entry gets exactly one disposition; a failed batch leaves its entries unchecked, never kept (B2)', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(12) };
+    if (o.label === 'check:1') return { dispositions: dispositionsFor(memoryIds(1, 10)), contradictions: [] };
+    if (o.label === 'check:2') return null;
+    return undefined;
+  };
+  const { result } = await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 2 }, { agents: 0 }, { respond });
+  const all = [...result.keep, ...result.update, ...result.delete, ...result.unchecked].map((r) => r.id);
+  assert.equal(all.length, 12);
+  assert.equal(new Set(all).size, 12, 'one disposition per entry');
+  assert.deepEqual(result.unchecked.map((u) => u.id), ['m11', 'm12']);
+  assert.match(result.unchecked[0].reason, /check stage failed/);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
+test('DCT-ORIGWF/17b: tier 1 checks one batch of ten in at most 2 agents and lists the rest as unchecked for this tier (A2)', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(12) };
+    if (o.label === 'check:1') return { dispositions: dispositionsFor(memoryIds(1, 10)), contradictions: [] };
+    return undefined;
+  };
+  const { agents, result } = await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 1 }, { agents: 0 }, { respond });
+  assert.equal(agents, 2, 'the list and one check');
+  assert.deepEqual(result.unchecked.map((u) => u.id), ['m11', 'm12']);
+  assert.match(result.unchecked[0].reason, /not run at tier 1/);
+  assert.equal(result.verified, false);
+});
+
+test('DCT-ORIGWF/17b: a contradiction is kept only when every id it names is an entry of this run', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(2) };
+    if (o.label === 'check:1') return {
+      dispositions: dispositionsFor(['m1', 'm2']),
+      contradictions: [{ ids: ['m1', 'm2'], evidence: 'both claim the same path' }, { ids: ['m1', 'zz9'], evidence: 'names an unknown entry' }],
+    };
+    return undefined;
+  };
+  const { result } = await dryRun('memory-prune', { memoryDir: 'F:/memory' }, { agents: 0 }, { respond });
+  assert.deepEqual(result.contradictions, [{ ids: ['m1', 'm2'], evidence: 'both claim the same path' }]);
+  assert.equal(result.verified, true);
+});
+
+test('DCT-ORIGWF/17b: every stage is read-only (no write, commit or push instruction; no root-only skill) and sets model and effort (B1, A6)', async () => {
+  const calls = [];
+  const opts = [];
+  await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 3, ceiling: 'light' }, { agents: 0, opts }, { calls });
+  assert.ok(calls.length > 0);
+  for (const c of calls) {
+    assert.doesNotMatch(c.prompt, /\b(write|commit|push)\b/i);
+    assert.doesNotMatch(c.prompt, /\b(recovery|dispatch|implementation-planning|review-gates|git-publication)\b/i);
+    assert.ok(c.opts.model && c.opts.effort, c.opts.label);
+  }
+  assert.equal(calls[0].opts.model, 'haiku');
+});
+
+test('DCT-ORIGWF/17b: with no memoryDir the script returns a problem and starts no agent', async () => {
+  const { agents, result } = await dryRun('memory-prune', { memoryDir: '' }, { agents: 0 });
+  assert.equal(agents, 0);
+  assert.equal(result.problem, 'memoryDir is required');
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
 });

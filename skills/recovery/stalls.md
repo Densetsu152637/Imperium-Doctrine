@@ -8,6 +8,7 @@ Role: shared. Lane: core. Load when: a dispatched agent's inputs, authority or p
 - Retry transient failures; change approach for deterministic ones. Allow at most two recovery retries after a failed milestone unless the brief sets another number; rescoping or iteration allowances do not reset the count.
 - At the limit or on missing authority, root repairs scope/context/tools, then replaces the child (never a feature's implementer for context size or compaction alone, except the small-fix case in root's fix routing) with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability in skill `doctrine:dispatch`); ask the user only for what root cannot supply.
 - Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons.
+- A stale persistent memory is not a stalled leaf: root checks it before acting on it, and at period start or at 50 entries runs `workflow memory-prune` (skill `doctrine:recovery`, Persistent memory) for the per-entry check.
 
 ## Stuck triggers
 
