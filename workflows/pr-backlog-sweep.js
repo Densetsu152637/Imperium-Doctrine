@@ -21,7 +21,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * Tier 1 sweeps one repository in at most 2 agents, including any standalone child allowance.
  *
  * `class` is green | stale-green | pending | flake | infra | real | unknown | conflicting. Actions: merge-train,
- * update-branch (to the update-branch node or fix-round), fix-round, close, park, wait, rerun, hand-merge-security,
+ * update-branch (to the update-branch node or fix-round), fix-round, resume-train-fixer, close, park, wait, rerun, hand-merge-security,
  * act-fallback. act-fallback (Local act fallback rule): every failing check is on the current head, has a recorded
  * cause outside the revision (runner outage, billing, quota), none is required by branch protection, and no local
  * act rehearsal of that head failed. Root then runs the act rehearsal and decides; the script never runs act.
@@ -218,6 +218,7 @@ const rows = prs.map((p) => {
   const fallback = actFallback(p)
   if (fallback) return { ...out, class: 'infra', evidence: fallback, action: 'act-fallback' }
   const verdicts = []
+  const realCheckIds = []
   const notes = []
   for (const c of p.checks) {
     if (isOldMacCancel(c)) { verdicts.push('infra'); notes.push(`${c.name}: macOS cancellation ${c.ageHours}h old (infra by rule)`); continue }
@@ -226,10 +227,26 @@ const rows = prs.map((p) => {
     const show = c.os ? `${c.name} (${c.os})` : c.name
     if (!t || t.repo !== p.slug || t.pr !== String(p.n) || t.head !== p.headSha) { verdicts.push('unknown'); notes.push(`${show}: no triage result`); unverified.push(`${p.repo}#${p.n} ${show}: not triaged`); continue }
     verdicts.push(t.class)
+    if (t.class === 'real') realCheckIds.push(t.checkId)
     notes.push(`${show}: ${t.class} (${t.signature || t.cause || ''})`)
   }
   const bad = worst(verdicts)
   if (bad) {
+    const train = /^(?:refs\/heads\/)?release\/.+$/.test(p.headBranch || '')
+    if (bad === 'real' && !p.headBranch?.trim()) {
+      unverified.push(`${p.repo}#${p.n}: confirm the PR head branch before routing a CI fix`)
+      return { ...out, class: bad, evidence: notes.join('; '), action: 'park' }
+    }
+    if (bad === 'real' && train) {
+      const reviewedRoutes = (triage?.groups || []).filter((group) =>
+        group.repo === p.slug && group.pr === String(p.n) && group.head === p.headSha
+        && group.class === 'real' && group.route?.action === 'resume-train-fixer'
+        && group.route.role === 'train-implementer' && group.route.owner
+        && Array.isArray(group.checkIds) && group.checkIds.length === realCheckIds.length && realCheckIds.every((id) => group.checkIds.includes(id)))
+      const authorized = !verdicts.includes('unknown') && reviewedRoutes.length === 1
+      if (!authorized) unverified.push(`${p.repo}#${p.n}: train CI needs an authorized aggregate fix route`)
+      return { ...out, class: bad, evidence: notes.join('; '), action: authorized ? 'resume-train-fixer' : 'park' }
+    }
     const action = bad === 'real' ? 'fix-round' : bad === 'unknown' ? 'park' : 'rerun'
     return { ...out, class: bad, evidence: notes.join('; '), action }
   }

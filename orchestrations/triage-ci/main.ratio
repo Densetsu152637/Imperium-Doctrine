@@ -177,7 +177,7 @@ fn route_pr_groups(input: PRInput, classified: [Classified], train: Bool, owner:
     let first = group[0]
     let is_real = first.class == real
     let can_route = verified and (not is_real or list.is_empty(unresolved))
-    let action = if not can_route { "hold" } else if is_real { "fix-round" }
+    let action = if not can_route { "hold" } else if is_real { if train { "resume-train-fixer" } else { "fix-round" } }
       else if first.class == unknown { "investigate" } else { "rerun" }
     let role = if is_real and train { "train-implementer" } else if is_real { "pr-implementer" } else { "root" }
     let profile = if is_real { "doctrine:implementer" } else { "root" }
@@ -344,8 +344,10 @@ test "a train requires three distinct recorded roles" {
   }
   let ready = route_pr({..input, owners: {implementer: "writer", critic: "critic", trainImplementer: "train"}})
   assert_eq(ready.handoff.action, "apply-reviewed-routes")
+  assert(text.contains(json.stringify(ready.groups[0].route), "resume-train-fixer"))
   let node = route_pr({..input, headBranch: "topic/fix", owners: {implementer: "writer", critic: "critic"}})
   assert_eq(node.handoff.action, "apply-reviewed-routes")
+  assert(text.contains(json.stringify(node.groups[0].route), "fix-round"))
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

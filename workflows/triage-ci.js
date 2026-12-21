@@ -146,7 +146,7 @@ const routePr = (input) => {
       checks: group.map((job) => job.name),
       checkIds: group.map((job) => job.checkId),
       route: {
-        action: !canRoute ? 'hold' : isReal ? 'fix-round' : first.class === 'unknown' ? 'investigate' : 'rerun',
+        action: !canRoute ? 'hold' : isReal ? (train ? 'resume-train-fixer' : 'fix-round') : first.class === 'unknown' ? 'investigate' : 'rerun',
         profile: isReal ? 'doctrine:implementer' : 'root',
         owner: isReal ? implementer || null : null,
         role: isReal && train ? 'train-implementer' : isReal ? 'pr-implementer' : 'root',

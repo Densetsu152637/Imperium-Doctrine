@@ -23,7 +23,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repo            string     absolute path of the main checkout
  *   repoKey         string     optional stable owner/repository identifier for writer-cap enforcement
  *   worktree        string     optional absolute path of the PR's worktree (root assigns one if absent)
- *   branch          string     the PR branch
+ *   branch          string     the PR head branch
+ *   headBranch      string     optional forge-reported head branch to check against branch
  *   pr              string     optional PR number or URL (branch and repository also identify the assignment)
  *   kind            string     optional 'ci' (default) or 'conflict'
  *   check           { name, checkId?, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
@@ -59,6 +60,10 @@ const a = args || {}
 const KIND = a.kind === 'conflict' ? 'conflict' : 'ci'
 const TIER = a.tier || 2
 const standalone = a.standalone === true && !a.pr
+const branchName = (value) => typeof value === 'string' ? value.trim().replace(/^refs\/heads\//, '') : ''
+const branch = branchName(a.branch)
+const reportedBranch = branchName(a.headBranch)
+const headBranch = reportedBranch || branch
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
 const checks = (Array.isArray(a.checks) && a.checks.length ? a.checks : [a.check]).map((job) => job || {})
 const check = checks[0]
@@ -139,6 +144,7 @@ const handoff = (action, classification, evidence) => {
       repoKey: a.repoKey || null,
       pr: a.pr || null,
       branch: a.branch || null,
+      headBranch: headBranch || null,
       base: a.base || 'origin/main',
       head: a.head || null,
       worktree: a.worktree || null,
@@ -161,6 +167,21 @@ if (invalidSlot >= 0) {
 }
 
 log(`fix-round ${KIND}${a.pr ? ` (PR ${a.pr})` : ''}: tier ${TIER}, up to ${MAX} round(s)${KIND === 'ci' ? ', CI evidence first' : ''}`)
+
+// Train CI goes through triage even for a single job or an existing diagnosis.
+if (KIND === 'ci' && !standalone) {
+  if (!headBranch || (reportedBranch && branch && reportedBranch !== branch)) {
+    return handoff('verify-pr-head', null, {
+      next: 'Confirm the PR head branch and failed SHA before routing CI evidence.',
+    })
+  }
+  if (/^release\/.+$/.test(headBranch)) {
+    return handoff('triage-train-ci', null, {
+      reportedClassification: a.classification?.head === a.head && a.head ? a.classification : null,
+      next: 'Send every failing job on this release head to triage-ci, including a single failure. Route a verified result to the dedicated train-wide fixer.',
+    })
+  }
+}
 
 // Stage 1 (ci only): classify. Only a real failure goes on to a fix. Every failing job of the head is read in one pass.
 const nameOf = (c) => `"${c.name || '(unnamed)'}"${c.checkId ? ` [${c.checkId}]` : ''}`

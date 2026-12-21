@@ -10,7 +10,7 @@ const SRC = readFileSync(join(root, 'workflows', 'pr-backlog-sweep.js'), 'utf8')
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /** Run the script; `facts` is what the explorer returns per repo, `verdicts` maps "repo#n" to a dependency verdict. */
-async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThrows = false, rootConfirmed = true } = {}) {
+async function run(args, { facts, verdicts = {}, triageClass = 'real', triageGroups = () => [], triageThrows = false, rootConfirmed = true } = {}) {
   const seen = { agents: [], children: [] };
   const hooks = {
     agent: async (prompt, opts = {}) => {
@@ -25,7 +25,7 @@ async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThr
     workflow: async (name, input) => {
       seen.children.push({ name, input });
       if (triageThrows) throw new Error('boom');
-      return { checks: input.pullRequests.flatMap((pr) => pr.checks.map((c) => ({ name: c.name, checkId: c.checkId, repo: pr.repo, pr: pr.pr, head: pr.head, class: typeof triageClass === 'function' ? triageClass(c) : triageClass, signature: 'sig', cause: 'c' }))) };
+      return { groups: triageGroups(input), checks: input.pullRequests.flatMap((pr) => pr.checks.map((c) => ({ name: c.name, checkId: c.checkId, repo: pr.repo, pr: pr.pr, head: pr.head, class: typeof triageClass === 'function' ? triageClass(c) : triageClass, signature: 'sig', cause: 'c' }))) };
     },
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
@@ -201,4 +201,21 @@ test('same-name OS jobs use different backlog identities and retain their own cl
   assert.equal(checks[0].name, checks[1].name);
   assert.notEqual(checks[0].checkId, checks[1].checkId);
   assert.match(find(r, 75).evidence, /unit \(ubuntu\): real.*unit \(windows\): infra/);
+});
+
+test('backlog routes a single release-head failure only to an authorized train fixer', async () => {
+  const failure = [{ checkId: 'job1', name: 'unit', os: 'linux', state: 'failure' }];
+  const facts = { R: [pr(81, { headBranch: 'release/0.17.1', checks: failure })] };
+  const held = await run({ repos: REPOS }, { facts });
+  assert.equal(find(held, 81).action, 'park');
+  const reviewed = await run({ repos: REPOS }, { facts, triageGroups: ({ pullRequests }) => {
+    const p = pullRequests[0];
+    return [{ repo: p.repo, pr: p.pr, head: p.head, class: 'real', checkIds: p.checks.map((job) => job.checkId),
+      route: { action: 'resume-train-fixer', role: 'train-implementer', owner: 'train-worker' } }];
+  } });
+  assert.equal(find(reviewed, 81).action, 'resume-train-fixer');
+  const node = await run({ repos: [{ ...REPOS[0], base: 'release/0.17.1' }] }, {
+    facts: { R: [pr(82, { headBranch: 'topic/fix', checks: failure })] },
+  });
+  assert.equal(find(node, 82).action, 'fix-round');
 });

@@ -46,7 +46,7 @@ See each script header for its full contract. For PR review, give `review-change
 
 One-shot reviews stay pending until root supplies recorded `owners` and verified `completion` for the branch, worktree and revisions. Use `handoffOnly` or `owners` for direct root dispatch. Composite workflows forward these options. A run ID resumes the script. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle) for worker locators.
 
-Triage takes the PR, failed SHA and head branch. A `release/` head uses its PR pair and a separate train-wide fixer for the aggregate fix. Keep each `checkId` through diagnosis and confirmation. Otherwise use exact name, OS and log locator. Duplicate identities stay unresolved. Backlog records use `owner/repo#PR` keys. Outside a PR, `fix-round` uses `standalone: true` for independent implementation and review.
+Triage takes the PR, failed SHA and head branch. Every failing `release/` head goes through triage, including a single job. The recorded PR pair and distinct train-wide fixer handle the aggregate. Keep each `checkId` through diagnosis and confirmation. Otherwise use exact name, OS and log locator. Duplicate identities stay unresolved. Backlog records use `owner/repo#PR` keys. Outside a PR, `fix-round` uses `standalone: true` for independent implementation and review.
 
 Resume a landing chain with `continuations` by unit, including its worktree, reviewed base and head, and original slots. Verification checks both observed commits before publication.
 

@@ -398,6 +398,23 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
 });
 
+test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
+  const classification = { ...FIX_REAL, head: CI_HEAD };
+  const train = await fixRun({ branch: 'release/0.17.1', headBranch: 'refs/heads/release/0.17.1',
+    base: 'main', classification });
+  assert.deepEqual(train.calls, []);
+  assert.equal(train.result.status, 'handoff');
+  assert.equal(train.result.handoff.action, 'triage-train-ci');
+  assert.equal(train.result.handoff.checks.length, 1);
+  assert.equal(train.result.handoff.evidence.implementerBrief, undefined);
+  const inferred = await fixRun({ branch: 'release/0.17.1', classification });
+  assert.equal(inferred.result.handoff.action, 'triage-train-ci');
+  const node = await fixRun({ branch: 'topic/fix', base: 'release/0.17.1', classification });
+  assert.equal(node.result.handoff.action, 'resume-pr-fix');
+  const mismatch = await fixRun({ headBranch: 'release/0.17.1', classification });
+  assert.equal(mismatch.result.handoff.action, 'verify-pr-head');
+});
+
 test('fix-round leaves missing or stale CI evidence untouched and prepares conflicts without a new worker', async () => {
   const missing = await fixRun({ checks: [{ name: 'lint', log: 'err' }, { name: 'test' }] });
   assert.equal(missing.calls.length, 0);
@@ -553,7 +570,7 @@ test('CI triage keeps tenant identities separate and aggregates real failures on
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0].checks, ['linux', 'windows']);
   assert.equal(groups[0].route.owner, 'worker-train-1');
-  assert.equal(groups[0].route.action, 'fix-round');
+  assert.equal(groups[0].route.action, 'resume-train-fixer');
   assert.equal(result.groups.filter((group) => group.repo === 'owner/two').length, 2);
   const stale = await dryRun('triage-ci', { ...context, pr: '42', headBranch: 'release/0.17.1',
     review: { ...context.review, head: PR_BASE } });

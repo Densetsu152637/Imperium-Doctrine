@@ -16,6 +16,7 @@
       "repoKey": { "type": "string", "description": "stable owner/repository identifier for writer-cap enforcement in writer briefs" },
       "worktree": { "type": "string" },
       "branch": { "type": "string" },
+      "headBranch": { "type": "string" },
       "pr": { "type": "string" },
       "kind": { "type": "string" },
       "check": {

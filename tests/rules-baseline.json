@@ -2856,7 +2856,15 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Only the recorded implementer handles a PR CI fix, and the same critic reviews the fix diff."
+      "text": "Only the recorded PR implementer handles a node PR CI fix."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "A release-head CI failure must go through triage even when just one job failed."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Only the dedicated train-wide fixer handles the resulting train fix after three-role triage."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3641,6 +3649,10 @@
     {
       "file": "skills/review-gates/SKILL.md",
       "text": "On (b) or (c) with open acceptance-changing findings, or a rejected acceptance-changing finding the critic maintains after root's rebuttal, report them to the user as blockers or open risks with both positions; never drop them silently or vote them away."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Every release-head CI fix must have a three-role triage outcome, even for one check."
     },
     {
       "file": "skills/review-gates/SKILL.md",
