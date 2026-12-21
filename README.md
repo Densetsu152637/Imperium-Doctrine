@@ -30,7 +30,7 @@ Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine
 
 ### Other hosts (Codex, Antigravity, generic)
 
-Claude Code installs are unchanged. For OpenAI Codex, Google Antigravity or any host that reads `AGENTS.md`, build a package from this checkout and install it locally. Nothing is published, and the Codex and Antigravity formats were built offline from their documentation, so they are marked unverified until checked on a live host (tracked in the follow-up issues).
+Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection found 24 plugin skill paths and two hooks. This checks discovery. It does not exercise a model session. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
 
 ```text
 node scripts/hosts/host-build.mjs --list
@@ -39,7 +39,7 @@ node scripts/hosts/host-build.mjs --verify dist/hosts/codex
 node scripts/hosts/host-install.mjs --pack dist/hosts/codex --target <your project> --dry-run
 ```
 
-Drop `--dry-run` to install. The installer verifies the package against its `generated.lock`, refuses paths that escape the target, and refuses to overwrite a differing file unless `--overwrite` is given (the original is then backed up). Agents inherit the host's model and effort; pass `--tiers <file>` to `--build` to pin a tier to a model or effort. The root persona is opt-in on these hosts, and the guards that Claude runs as hooks are documented text rules there. Per-host details: [`hosts/README.md`](hosts/README.md), [Codex](hosts/codex.md), [Antigravity](hosts/antigravity.md), [generic](hosts/generic.md).
+Drop `--dry-run` to install into a project. For a Codex plugin, use the marketplace guide above instead. The installer verifies the package against its `generated.lock`, refuses paths that escape the target, and refuses to overwrite a differing file unless `--overwrite` is given (the original is then backed up). Agents inherit the host's model and effort; pass `--tiers <file>` to `--build` to pin a tier to a model or effort. The root persona is opt-in on these hosts, and each adapter lists which guards run as hooks, commands or manual checks. Per-host details: [`hosts/README.md`](hosts/README.md), [Codex](hosts/codex.md), [Antigravity](hosts/antigravity.md), [generic](hosts/generic.md).
 
 ### Link-reference alternative
 

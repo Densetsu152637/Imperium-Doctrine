@@ -36,6 +36,15 @@ test('the Claude tier map is read from hosts/claude-code.md', () => {
   assert.deepEqual(readTierMap(root), { economy: 'haiku', specialist: 'sonnet', frontier: 'opus' });
 });
 
+test('host checks validate every shipped tier and reject unknown or writable selections', () => {
+  const parsed = parseArgs(['--check', '--host', 'all']);
+  assert.equal(parsed.host, 'all');
+  assert.deepEqual(syncAgentModels(root, parsed).problems, []);
+  assert.match(syncAgentModels(root, { host: 'unknown' }).problems[0], /no host/);
+  assert.match(parseArgs(['--host']).error, /needs/);
+  assert.match(parseArgs(['--write', '--host', 'all']).error, /check-only/);
+});
+
 test('every shipped agent has a canonical tier and a model derived from it', () => {
   const { problems } = syncAgentModels(root);
   assert.deepEqual(problems, []);

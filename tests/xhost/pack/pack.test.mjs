@@ -86,6 +86,11 @@ test('non-Claude packages hold the core and no Claude-lane file', () => {
       assert.ok(files.includes(must), `${id} has ${must}`);
     }
     for (const bad of ['CLAUDE.md', 'hosts/claude-code.md', '.claude-plugin/plugin.json', 'hooks/hooks.json', 'scripts/hooks/answer-guard.mjs', 'scripts/hooks/hosts/claude.mjs']) {
+      if (id === 'codex' && bad === 'hooks/hooks.json') {
+        assert.ok(built[id].lock.generated.includes(bad));
+        assert.doesNotMatch(readFileSync(join(built[id].dir, bad), 'utf8'), /CLAUDE_PLUGIN_ROOT/);
+        continue;
+      }
       assert.ok(!files.includes(bad), `${id} must not hold ${bad}`);
     }
     assert.ok(!files.some((f) => f.startsWith('tests/') || f.startsWith('evals/')), `${id} holds no tests or evals`);
@@ -211,4 +216,44 @@ test('host-build --build and --verify work through the command line entry', () =
 test('hosts/README.md links no adapter document: each is a code span (F28)', () => {
   const text = stripCode(readFileSync(join(root, 'hosts/README.md'), 'utf8')).join('\n');
   for (const m of text.matchAll(LINK_RE)) assert.doesNotMatch(m[1], /hosts\/[a-z-]+\.md|^[a-z-]+\.md$/, m[0]);
+});
+
+test('the adapter matrix tracks the capability fields in registry order', () => {
+  const rows = hosts.map((h) => [h.name, `\`${h.doc}\``, h.lane, h.entry.mode, h.agents.format, h.tiers.mode, h.status]);
+  const matrix = rows.map((fields) => `| ${fields.join(' | ')} |`).join('\n');
+  assert.ok(readFileSync(join(root, 'hosts/README.md'), 'utf8').replaceAll('\r\n', '\n').includes(matrix));
+});
+
+test('non-Claude entries route to the installed adapter and avoid host-specific bootstrap assumptions', () => {
+  for (const h of hosts.filter((h) => h.entry.mode !== 'plugin')) {
+    const read = (file) => readFileSync(join(built[h.id].dir, file), 'utf8');
+    for (const owner of ['root', 'leaf']) {
+      const text = read(`workflows/AGENTS.${owner}.md`);
+      assert.ok(text.includes(`(../${h.doc})`), h.id);
+      assert.match(text, /skills\/<name>\/SKILL\.md/);
+      assert.doesNotMatch(text, /CLAUDE|SessionStart|Skill tool|hardware_lock/);
+    }
+    assert.doesNotMatch(read('profiles/README.md'), /general-purpose|preloaded/);
+    assert.doesNotMatch(read('agents/critic.md'), /^model:/m);
+    assert.match(read(h.doc), /## Hardware lock and CI/);
+    assert.match(read(h.doc), /## Telemetry and usage/);
+  }
+});
+
+test('lint checks fresh packages and reports damaged instructions independently of lock hashes', () => {
+  const result = run(['--lint']);
+  assert.equal(result.code, 0, result.out);
+  const dir = built.codex.dir;
+  const lint = () => run(['--lint', '--pack-dir', dir]);
+  assert.equal(lint().code, 0);
+  const path = join(dir, 'AGENTS.md');
+  const original = readFileSync(path, 'utf8');
+  try {
+    writeFileSync(path, original + '\n[bad](missing.md) [outside](../x) [anchor](#absent) `TaskStop`\n');
+    const failure = lint();
+    assert.equal(failure.code, 1);
+    for (const token of ['missing.md', '../x', '#absent', 'TaskStop']) assert.ok(failure.out.includes(token));
+  } finally {
+    writeFileSync(path, original);
+  }
 });

@@ -8,6 +8,9 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRegistry } from './hosts/lib/registry.mjs';
+import { frontmatterObject } from './hosts/lib/frontmatter.mjs';
+import { renderPackage } from './hosts/lib/pack.mjs';
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_TIERS = ['economy', 'specialist'];
@@ -36,7 +39,7 @@ function keyLine(lines, end, key) {
  * Checks (and with `write`, fixes) every agents/*.md. Returns the problems that remain and the files it changed.
  * Problems: a missing frontmatter, a missing or non-default tier (frontier included), or a `model:` that disagrees.
  */
-export function syncAgentModels(root, { write = false } = {}) {
+export function syncAgentModels(root, { write = false, host = null } = {}) {
   const map = readTierMap(root);
   const dir = join(root, 'agents');
   const problems = [];
@@ -67,27 +70,64 @@ export function syncAgentModels(root, { write = false } = {}) {
     writeFileSync(join(dir, f), next.join('\n'));
     changed.push(rel);
   }
+  if (host && !problems.length) problems.push(...hostModelProblems(root, map, host));
   return { problems, changed };
 }
 
-const USAGE = 'usage: node scripts/agent-models.mjs [--check | --write] [--root <dir>]';
+function hostModelProblems(root, map, selector) {
+  const { hosts, errors } = loadRegistry(root);
+  if (errors.length) return errors;
+  const selected = hosts.filter((h) => selector === 'all' || h.id === selector);
+  if (!selected.length) return [`no host "${selector}"`];
+  const agents = readdirSync(join(root, 'agents')).filter((name) => name.endsWith('.md'));
+  if (!agents.length) return ['no agent profiles'];
+  return selected.flatMap((h) => {
+    if (h.entry.mode === 'plugin') {
+      return Object.entries(map).filter(([tier, model]) => h.tiers.mode !== 'claude-map' || h.tiers.map?.[tier] !== model)
+        .map(([tier, model]) => `${h.id}: ${tier} should map to ${model}`);
+    }
+    if (h.tiers.mode !== 'inherit') return [`${h.id}: expected inherited tier defaults`];
+    const { contents } = renderPackage(h, { root });
+    return agents.flatMap((name) => inheritedModelProblems(h, name, contents));
+  });
+}
+
+function inheritedModelProblems(host, name, contents) {
+  const { format, dir } = host.agents;
+  if (!contents.has(`agents/${name}`)) return [`${host.id}: missing profile ${name}`];
+  if (format === 'none') return [];
+  const path = `${dir}/doctrine-${name.slice(0, -3)}.${format === 'toml' ? 'toml' : 'md'}`;
+  const text = contents.get(path)?.toString();
+  if (!text) return [`${host.id}: missing ${path}`];
+  const inherits = format === 'toml' ? !/^(?:model|model_reasoning_effort)\s*=/m.test(text)
+    : frontmatterObject(text).model === 'inherit';
+  return inherits ? [] : [`${host.id}: ${path} must inherit the host model`];
+}
+
+const USAGE = 'usage: node scripts/agent-models.mjs [--check [--host <id>|all] | --write] [--root <dir>]';
 
 /** Parses the CLI flags; returns { write, root } or { error } for usage errors (exit 2). */
 export function parseArgs(args, defaultRoot = DEFAULT_ROOT) {
   let check = false;
   let write = false;
   let root = defaultRoot;
+  let host;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--check') check = true;
     else if (a === '--write') write = true;
+    else if (a === '--host') {
+      if (!args[i + 1] || args[i + 1].startsWith('--')) return { error: '--host needs a host id or all' };
+      host = args[++i];
+    }
     else if (a === '--root') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) return { error: '--root needs a directory' };
       root = resolve(args[++i]);
     } else return { error: `unknown argument "${a}"` };
   }
   if (check && write) return { error: '--check and --write cannot be combined' };
-  return { write, root };
+  if (write && host) return { error: '--host is check-only' };
+  return host ? { write, root, host } : { write, root };
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -99,7 +139,7 @@ if (isMain) {
   }
   let result;
   try {
-    result = syncAgentModels(parsed.root, { write: parsed.write });
+    result = syncAgentModels(parsed.root, parsed);
   } catch (e) {
     console.error(`agent-models: cannot read ${parsed.root}: ${e.message}\n${USAGE}`);
     process.exit(2);
