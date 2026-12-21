@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { allowCapture, openScope, resolveScope } from '../../scripts/context/policy.mjs';
+import { openStore } from '../../scripts/context/store.mjs';
 
 const input = { session_id: 'session-a', tool_use_id: 'tool-a', cwd: process.cwd() };
 
@@ -50,22 +51,56 @@ test('rejects storage reached through a directory link', (t) => {
   assert.deepEqual(fs.readdirSync(target), []);
 });
 
-test('prunes expired index databases while preserving unrelated and journaled files', (t) => {
+test('Windows accepts the private fixture and rejects a configured root outside the profile', {
+  skip: process.platform !== 'win32',
+}, (t) => {
   const { env } = fixture(t);
-  const expired = resolveScope(input, env);
-  const journaled = resolveScope({ ...input, session_id: 'journaled' }, env);
-  const unrelated = path.join(path.dirname(expired.file), 'unrelated.sqlite');
+  assert.ok(resolveScope(input, env));
+  const profile = fs.realpathSync.native(os.userInfo().homedir);
+  const sharedRoot = path.join(path.dirname(profile), 'context-policy-shared-fixture');
+  assert.equal(resolveScope(input, { DOCTRINE_DATA_DIR: sharedRoot }), null);
+});
+
+test('prunes expired rows without unlinking databases or discarding fresh rows', (t) => {
+  const { env } = fixture(t);
+  const stale = resolveScope(input, env);
+  const unrelated = path.join(path.dirname(stale.file), 'unrelated.sqlite');
   const past = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-  for (const file of [expired.file, journaled.file, unrelated]) {
-    fs.writeFileSync(file, '');
-    fs.utimesSync(file, past, past);
+  const staleId = 'a'.repeat(64);
+  const freshId = 'b'.repeat(64);
+  const store = openStore(stale);
+  try {
+    for (const id of [staleId, freshId]) {
+      assert.equal(store.put({
+        id, tool: 'Bash', time: Date.now(), bytes: 7,
+        chunks: [{ part: 0, start: 1, end: 1, text: 'fixture' }],
+      }), true);
+    }
+  } finally {
+    store.close();
   }
-  fs.writeFileSync(journaled.file + '-journal', '');
-  assert.equal(openScope(expired.key, env), null);
-  resolveScope({ ...input, session_id: 'new' }, env);
-  assert.equal(fs.existsSync(expired.file), false);
-  assert.equal(fs.existsSync(journaled.file), true);
-  assert.equal(fs.existsSync(unrelated), true);
+
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
+  const before = new DatabaseSync(stale.file);
+  try {
+    before.prepare('UPDATE sources SET time = ? WHERE id = ?').run(past.getTime(), staleId);
+  } finally {
+    before.close();
+  }
+  fs.writeFileSync(unrelated, 'unrelated');
+  for (const file of [stale.file, unrelated]) fs.utimesSync(file, past, past);
+  assert.deepEqual(openScope(stale.key, env), stale);
+
+  assert.ok(resolveScope({ ...input, session_id: 'new' }, env));
+  assert.equal(fs.existsSync(stale.file), true);
+  assert.equal(fs.readFileSync(unrelated, 'utf8'), 'unrelated');
+  const after = new DatabaseSync(stale.file, { readOnly: true });
+  try {
+    assert.deepEqual(after.prepare('SELECT id FROM sources').all().map(({ id }) => id), [freshId]);
+    assert.deepEqual(after.prepare('SELECT source_id FROM chunks').all().map(({ source_id }) => source_id), [freshId]);
+  } finally {
+    after.close();
+  }
 });
 
 test('capture guards deny likely credentials, binary text and opt-outs', () => {

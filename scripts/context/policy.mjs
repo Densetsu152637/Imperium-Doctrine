@@ -4,14 +4,17 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { dataDir } from '../hooks/lib/data-dir.mjs';
 import { tryCatch } from '../pursue/result.mjs';
+import { pruneStore } from './store.mjs';
 
 const HOSTS = new Set(['codex', 'claude']);
 const KEY = /^[a-f0-9]{64}$/;
 const KEY_LENGTH = 64;
-const DB_NAME = /^scope-[a-f0-9]{64}\.sqlite$/;
+const DB_NAME = /^scope-([a-f0-9]{64})\.sqlite$/;
 const SIDECARS = ['-journal', '-wal', '-shm'];
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const PRUNE_SCAN_LIMIT = 256;
+const PRUNE_SCAN_LIMIT = 64;
+const PRUNE_DB_LIMIT = 2;
+const PRUNE_BUDGET_MS = 75;
 const CONTROL = /[\u0000-\u0008\u000b\u000e-\u001a\u001c-\u001f\u007f-\u009f]/u;
 const CREDENTIAL_VALUE = /(?:-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk-(?:proj-)?)[a-z0-9_-]{16,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+\b|https?:\/\/[^/\s@]+:[^/\s@]+@)/i;
 const CREDENTIAL_FIELD = /\b(?:authorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+\S+|(?:[a-z0-9_]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret(?:[_-]?(?:access[_-]?)?key)?|private[_-]?key|password|passwd)|token)["']?\s*[:=]\s*["']?[^"'\s,;}]{4,})/i;
@@ -38,7 +41,13 @@ function indexRoot(env, host) {
     ? dataDir({ ...env, DOCTRINE_HOST: 'claude' })
     : path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'imperium-doctrine'));
   const absolute = absolutePath(base);
-  return absolute && path.join(absolute, 'context-index', host);
+  if (!absolute) return null;
+  if (process.platform === 'win32') {
+    // Node cannot enforce a Windows DACL. Inherit protection only inside the OS user's profile.
+    const profile = fs.realpathSync.native(os.userInfo().homedir);
+    if (!contains(profile, absolute)) return null;
+  }
+  return path.join(absolute, 'context-index', host);
 }
 
 function stats(file) {
@@ -87,19 +96,27 @@ function insideWorkspace(cwd, dir) {
   return contains(physicalCwd, dir);
 }
 
+function safeSidecars(file) {
+  return SIDECARS.every((suffix) => safeFile(stats(file + suffix)));
+}
+
 function pruneExpired(dir, active, now) {
+  const deadline = now + PRUNE_BUDGET_MS;
   const contents = fs.opendirSync(dir);
+  let attempted = 0;
   try {
-    for (let scanned = 0; scanned < PRUNE_SCAN_LIMIT; scanned++) {
+    for (let scanned = 0; scanned < PRUNE_SCAN_LIMIT && attempted < PRUNE_DB_LIMIT && Date.now() < deadline; scanned++) {
       const entry = contents.readSync();
       if (!entry) break;
-      if (!entry.isFile() || entry.name === active || !DB_NAME.test(entry.name)) continue;
-      const candidate = path.join(dir, entry.name);
-      const meta = stats(candidate);
-      if (meta && safeFile(meta) && now - meta.mtimeMs > RETENTION_MS
-        && SIDECARS.every((suffix) => !stats(candidate + suffix))) {
-        // A concurrent process or a Windows lock can make a stale file unavailable for removal.
-        tryCatch(() => fs.unlinkSync(candidate));
+      if (!entry.isFile() || entry.name === active) continue;
+      const match = DB_NAME.exec(entry.name);
+      if (!match || match[0] !== entry.name) continue;
+      const file = path.join(dir, entry.name);
+      const meta = stats(file);
+      // File age is only a hint to avoid opening active databases. SQLite rechecks individual row ages.
+      if (meta && safeFile(meta) && now - meta.mtimeMs > RETENTION_MS && safeSidecars(file)) {
+        attempted++;
+        tryCatch(() => pruneStore({ file, key: match[1] }, now));
       }
     }
   } finally {
@@ -112,13 +129,12 @@ function locateScope(dir, key, create) {
   const name = 'scope-' + key + '.sqlite';
   const file = path.join(dir, name);
   const meta = stats(file);
-  if ((!create && !meta) || !safeFile(meta) || !SIDECARS.every((suffix) => safeFile(stats(file + suffix)))) return null;
-  if (!create && Date.now() - meta.mtimeMs > RETENTION_MS) return null;
+  if ((!create && !meta) || !safeFile(meta) || !safeSidecars(file)) return null;
   if (create) tryCatch(() => pruneExpired(dir, name, Date.now()));
   return { file, key };
 }
 
-/** Resolve an isolated scope, creating only the private index directory. Unavailable or unsafe storage returns null. */
+/** Resolve an isolated scope. Capture may create the private directory and prune stale rows. Unsafe storage returns null. */
 export function resolveScope(input, env = process.env, host = 'codex', { create = true } = {}) {
   if (disabled(env) || !HOSTS.has(host) || !identity(input?.session_id)) return null;
   const agent = input.agent_id ?? '';
@@ -134,7 +150,7 @@ export function resolveScope(input, env = process.env, host = 'codex', { create 
   return located.ok ? located.value : null;
 }
 
-/** Open an existing scope selected by its opaque key. Invalid, disabled, expired or unsafe scopes return null. */
+/** Open an existing scope selected by its opaque key. Invalid, disabled, missing or unsafe scopes return null. */
 export function openScope(key, env = process.env, host = 'codex') {
   if (disabled(env) || !HOSTS.has(host) || typeof key !== 'string' || key.length !== KEY_LENGTH || !KEY.test(key)) return null;
   const located = tryCatch(() => {
