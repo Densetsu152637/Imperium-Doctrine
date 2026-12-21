@@ -166,10 +166,10 @@ if (!found) return result('failed', { reason: 'the claims stage failed', remaini
 phase('Allocate')
 const read = found.prs || []
 const infoOf = new Map()
-ids.forEach((id, i) => {
-  const hit = read.find((p) => String(p.ref).trim() === id || String(p.ref).replace(/^#/, '') === id.replace(/^#/, '')) || read[i]
+for (const id of ids) {
+  const hit = read.find((p) => String(p.ref).trim() === id || String(p.ref).replace(/^#/, '') === id.replace(/^#/, ''))
   infoOf.set(id, hit || null)
-})
+}
 const blocked = []
 const isBlocked = new Set()
 const block = (pr, reason) => { if (!isBlocked.has(pr)) { isBlocked.add(pr); blocked.push({ pr, reason }) } }

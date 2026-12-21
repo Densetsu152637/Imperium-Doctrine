@@ -21,6 +21,7 @@
     "./workflows/capture-rule.js",
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
+    "./workflows/land-chain.js",
     "./workflows/pr-backlog-sweep.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",
@@ -29,8 +30,7 @@
     "./workflows/swarm-review.js",
     "./workflows/swarm-roadmap.js",
     "./workflows/triage-ci.js",
-    "./workflows/validate-queue.js",
-    "./workflows/land-chain.js"
+    "./workflows/validate-queue.js"
   ],
   "userConfig": {
     "personality": {
