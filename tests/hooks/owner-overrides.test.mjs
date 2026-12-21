@@ -205,5 +205,10 @@ test('adding completion proof does not grant eligibility to pre-existing native 
   assert.match(reason(await writer(dispatch('contender', 'tester'), env)), /Writer cap/);
 
   await writer(event('SubagentStop'), env);
+  const resume = pre('SendMessage', { to: 'worker', message: 'Resume' }, 'legacy-resume');
+  assert.equal(await writer(resume, env), null);
+  await writer(event('SubagentStart'), env);
+  assert.match(reason(await writer(dispatch('contender', 'tester'), env)), /Writer cap/);
+  await writer(event('SubagentStop'), env);
   assert.equal(await writer(dispatch('contender', 'tester'), env), null);
 });

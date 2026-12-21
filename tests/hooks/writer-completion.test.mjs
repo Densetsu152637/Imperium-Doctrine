@@ -165,26 +165,37 @@ test('send before completion keeps one slot through ambiguous completion and acc
   assert.equal(await writer(contender('another-parent'), env), null);
 });
 
-test('completion before send reacquires capacity and earlier proof cannot retire a resume', async (t) => {
-  const env = fixture(t);
-  const request = launch();
-  const resume = send('resume');
-  assert.equal(await writer(request, env), null);
-  await writer(nativeEvent('SubagentStart'), env);
-  await writer(completed(request), env);
-  assert.equal(await writer(resume, env), null);
+test('a delayed stop cannot free a resumed writer whose launch slot was released by completion', async (t) => {
+  for (const timing of ['before resumed start', 'after resumed start']) {
+    await t.test(timing, async (subtest) => {
+      const env = fixture(subtest);
+      const request = launch();
+      const resume = send('resume');
+      assert.equal(await writer(request, env), null);
+      await writer(nativeEvent('SubagentStart'), env);
+      await writer(completed(request), env);
+      assert.equal(await writer(contender(), env), null, 'completion freed the original slot without a stop');
+      await writer(denied(contender()), env);
+      assert.equal(await writer(resume, env), null);
+      await expectFull(env);
 
-  await writer(completed(request), env);
-  await writer(completed({ ...request, tool_use_id: resume.tool_use_id }), env);
-  acceptStop(env);
-  await expectFull(env);
+      await writer(completed(request), env);
+      await writer(completed({ ...request, tool_use_id: resume.tool_use_id }), env);
+      if (timing === 'before resumed start') acceptStop(env);
+      await expectFull(env);
 
-  await writer(nativeEvent('SubagentStart'), env);
-  await writer(completed(request), env);
-  await expectFull(env);
+      await writer(nativeEvent('SubagentStart'), env);
+      if (timing === 'after resumed start') acceptStop(env);
+      await writer(completed(request), env);
+      await expectFull(env);
 
-  acceptStop(env);
-  assert.equal(await writer(contender(), env), null);
+      const release = runHookScript('writer-cap', '', env, {
+        args: ['release-verified-stopped', PARENT, resume.tool_use_id],
+      });
+      assert.equal(release.status, 0);
+      assert.equal(await writer(contender(), env), null);
+    });
+  }
 });
 
 test('exact denial of a resume frees its slot and stale denial cannot undo the next resume', async (t) => {
@@ -230,6 +241,25 @@ test('an alias send fences terminal proof for both pending and bound foreground 
       assert.equal(await writer(contender(), env, later + 3), null);
     });
   }
+});
+
+test('a stopped native writer requires an exact ID for SendMessage in its parent session', async (t) => {
+  const env = fixture(t);
+  const request = launch();
+  const alias = send('alias-send', 'worker-friendly-name');
+  assert.equal(await writer(request, env), null);
+  await writer(completed(request), env);
+
+  const deniedAlias = await writer(alias, env);
+  assert.equal(deniedAlias?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.match(deniedAlias?.hookSpecificOutput?.permissionDecisionReason ?? '', /exact writer ID/i);
+  assert.equal(await writer({ ...alias, session_id: 'another-parent' }, env), null);
+
+  assert.equal(await writer(contender(), env), null);
+  await expectFull(env, send('exact-while-full'));
+  await writer(denied(contender()), env);
+  assert.equal(await writer(send('exact-resume'), env), null);
+  await expectFull(env);
 });
 
 test('an owner-verified stop clears an ambiguous send and allows an exact resume', async (t) => {
