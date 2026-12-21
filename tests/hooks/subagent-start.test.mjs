@@ -20,6 +20,9 @@ describe('subagent-start', () => {
     const text = ctx(r);
     const leaf = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.leaf.md'), 'utf8').replace(/\r\n/g, '\n').trim();
     assert.ok(text.includes(leaf), 'entrance injected whole');
+    assert.match(text, /### Leaf\n/);
+    assert.match(text, /The SubagentStart hook injects this section/);
+    assert.doesNotMatch(text, /### Root|### Dispatch and agents|IMPERIUM\.md/);
     assert.match(text, /doctrine:implementer/);
     assert.ok(text.length < MAX_CHARS, `${text.length} characters`);
     assert.ok(MAX_CHARS <= 9500);
@@ -50,6 +53,21 @@ describe('subagent-start', () => {
   test('other events get nothing', () => {
     const r = runHookScript('subagent-start', { hook_event_name: 'SessionStart', agent_id: 'a1', agent_type: 'doctrine:critic' });
     assert.equal(r.stdout, '');
+  });
+
+  test('an older workflow override still injects its entrance without Claude adapter controls', () => {
+    const tmp = makeTmp();
+    try {
+      fs.mkdirSync(path.join(tmp, 'workflows'));
+      fs.mkdirSync(path.join(tmp, 'hosts'));
+      fs.writeFileSync(path.join(tmp, 'workflows', 'AGENTS.leaf.md'), '# Old workflow entrance');
+      fs.writeFileSync(path.join(tmp, 'hosts', 'claude-code.md'), '# Claude\n\n### Loading\n\nOld adapter only');
+      const text = ctx(start('doctrine:critic', { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: tmp }));
+      assert.match(text, /# Old workflow entrance/);
+      assert.doesNotMatch(text, /Claude leaf controls|Old adapter only/);
+    } finally {
+      rmTmp(tmp);
+    }
   });
 
   test('an oversized entrance becomes a pointer; an unreadable one a read instruction', () => {

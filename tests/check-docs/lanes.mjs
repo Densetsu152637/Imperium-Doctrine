@@ -77,7 +77,7 @@ test('purity: a host token in core text is an error; a clean core file and a hos
 });
 
 test('purity: every host token is detected, phrases ignoring case, and frontmatter is not scanned', () => {
-  for (const t of ['subagent_type', 'SendMessage', 'SubagentHandback', 'TaskStop', 'mcp__x__y', 'hardware_lock', '/hwlock', 'the Skill tool', 'a Plugin Hook', '${CLAUDE_PLUGIN_ROOT}', 'spawn_agent', 'context_load', 'respond_permission', 'wait_for_turn']) {
+  for (const t of ['subagent_type', 'SendMessage', 'SubagentHandback', 'TaskStop', 'mcp__x__y', 'hardware_lock', '/hwlock', 'the Skill tool', 'a Plugin Hook', 'spawn_agent', 'context_load', 'respond_permission', 'wait_for_turn']) {
     assert.equal(run({ 'workflows/a.md': doc('core', `Text ${t} more.\n`) }).code, 1, t);
   }
   const fm = '---\nname: a\nsubagent_type: x\n---\n# T\n\nRole: shared. Lane: core. Load when: x.\n';

@@ -11,6 +11,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `git-usage-skill` | An edit-and-commit prompt loads the `git-usage` skill |
 | `environment-configuration-skill` | An add-a-secret-to-`.env` prompt loads the `environment-configuration` skill |
 | `dispatch-skill` | A split-across-subagents prompt loads the `dispatch` skill in the main session |
+| `imperium-session-routing` | A simulated Claude-root hand-back exercises the native fallback, refusal of an out-of-scope write, artifact verification and the rule for reopening the report. Regex graders cover the profile, refusal and independent check. No live session is started by the case. |
 | `architecture-skill` | A service-split design prompt (alternatives, rollout, decision record) loads the `architecture` skill |
 | `browser-verification-skill` | A verify-the-redesigned-checkout-through-user-journeys prompt loads the `browser-verification` skill |
 | `user-journeys-skill` | A settings-screen-changed, write-the-user-path-for-review prompt loads the `user-journeys` skill |

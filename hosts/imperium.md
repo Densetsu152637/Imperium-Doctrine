@@ -34,7 +34,7 @@ The daemon schedules local models. Use the project hardware rules for shared tes
 
 ## Results
 
-Use the session report area when the host names one and can read [result pointers](../templates/subagent-result.md#pointer-hand-back). Otherwise return the compact result inline. A result is evidence for root's acceptance check under the dispatch skill.
+Write in the leaf’s designated session Scratch area when the host names it and can read [result pointers](../templates/subagent-result.md#pointer-hand-back). The session file reader is `read_session_file` where exposed. Otherwise return the compact result inline. A result is evidence for root's acceptance check under the dispatch skill.
 
 ## Edit lane
 

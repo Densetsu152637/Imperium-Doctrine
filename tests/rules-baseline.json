@@ -68,7 +68,7 @@
     },
     {
       "file": "CLAUDE.md",
-      "text": "Under Claude Code, root loads only the relevant section of the Claude Code adapter: dispatch and agents, model and effort, worktrees, telemetry or usage, added folders, checkpoint or recovery, shared tests, parallel CI or CI waits."
+      "text": "Load only the Claude Code controls that apply."
     },
     {
       "file": "CLAUDE.md",
@@ -525,10 +525,6 @@
     {
       "file": "hosts/README.md",
       "text": "offline only"
-    },
-    {
-      "file": "hosts/claude-code.md",
-      "text": "The doctrine plugin's SessionStart hook loads this workflow into the main session (never subagents) on startup, clear, compact, resume and fork: the root workflow (workflows/AGENTS.root.md) with a short \"read the intake owners before acting\" directive, plus a skills index (one line per doctrine skill from its SKILL.md frontmatter, because over its listing budget the host shows unused skills by name only) and a pointer-only instructions part: no CLAUDE.md text is injected, because the host loads CLAUDE.md itself and reloads it after clear, compact, resume and fork, so a copy would only duplicate it."
     },
     {
       "file": "hosts/claude-code.md",
@@ -2472,7 +2468,7 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "Never accept a task whose hand-back starts with INVALID or that the inbox rollup shows as INVALID: its claims have no valid result file behind them."
+      "text": "Never accept a task marked INVALID."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -2484,7 +2480,7 @@
     },
     {
       "file": "skills/dispatch/budgets.md",
-      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier exists) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
+      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier is available) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
     },
     {
       "file": "skills/dispatch/budgets.md",
@@ -2644,7 +2640,7 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
+      "text": "It starts every local agent in the environment the user designates for local agents, never another."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -2716,7 +2712,7 @@
     },
     {
       "file": "skills/dispatch/usage.md",
-      "text": "At the close of a substantial task, review cost only from what host telemetry exposes (Claude Code): window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
+      "text": "At the close of a substantial task, review cost only from what host telemetry exposes: window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
     },
     {
       "file": "skills/dispatch/usage.md",
@@ -3384,7 +3380,7 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the host git guard, where available, denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
     },
     {
       "file": "skills/operations/release.md",
@@ -3429,10 +3425,6 @@
     {
       "file": "skills/recovery/SKILL.md",
       "text": "Clarify only missing authority, blocking only the affected action."
-    },
-    {
-      "file": "skills/recovery/SKILL.md",
-      "text": "Before substantive work, make sure the root workflow is in context in full: the plugin's session start loader re-injects it after compaction, so reread it only when it is absent."
     },
     {
       "file": "skills/recovery/SKILL.md",
@@ -4120,7 +4112,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the agent file agents/<profile>.md in the plugin root, which ${CLAUDE_PLUGIN_ROOT} in its links names) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise agents/<profile>.md in the Doctrine pack) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -4196,7 +4188,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Only the sub-section of the running host's host adapters section that the brief names (for Claude Code, per CLAUDE.md)"
+      "text": "Your host entry’s router, only for controls named in the brief"
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -4208,7 +4200,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "When one was injected, apply it to root's user-facing conversation only, as its injected voice rules require."
+      "text": "When the host supplies a personality selection, apply it to root's user-facing conversation only, as its voice rules require."
     },
     {
       "file": "workflows/AGENTS.root.md",
@@ -4220,7 +4212,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "The host may list a skill by name only (over its listing budget it keeps descriptions for the skills used most), so take each doctrine skill's trigger from this index, the leaf index or the SessionStart skills index, never from its absence in the host listing; do not read the stub files at the old paths."
+      "text": "The host may list a skill by name only, so take each doctrine skill's trigger from this index or the leaf index, never from its absence in the host listing; do not read the stub files at the old paths."
     },
     {
       "file": "workflows/AGENTS.root.md",
