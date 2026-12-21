@@ -197,7 +197,8 @@ test('the library in plugin.json is the set of orchestrations plus the pending-c
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));
   const fromManifest = manifest.workflows.map((p) => p.replace(/^\.\/workflows\//, '').replace(/\.js$/, '')).sort();
   assert.deepEqual([...orchestrations, ...PENDING_CONTRACTS].sort(), fromManifest);
-  assert.equal(orchestrations.length, 7, 'the seven 0.13.0 scripts');
+  // The seven 0.13.0 scripts keep their contracts; later nodes add theirs (walk-journeys, DCT-ORIGWF/11), so the count is not pinned.
+  for (const n of ['implement-node', 'innovate', 'research', 'review-changes', 'swarm-review', 'swarm-roadmap', 'triage-ci']) assert.ok(orchestrations.includes(n), `${n} has a contract`);
   for (const n of PENDING_CONTRACTS) assert.ok(!orchestrations.includes(n), `${n} has a contract: remove it from PENDING_CONTRACTS`);
 });
 
