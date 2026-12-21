@@ -6,7 +6,7 @@ import { hostTokens, loadRegistry } from '../../../scripts/hosts/lib/registry.mj
 
 export const SCAN_DIRS = ['guides', 'learning', 'profiles', 'skills', 'templates', 'workflows'];
 export const ROOT_TOKEN = '${CLAUDE_PLUGIN_ROOT}';
-const LANE_RE = /^Role: (?:root|leaf|shared)\. Lane: (claude|imperium)\./m;
+const LANE_RE = /^Role: (?:root|leaf|shared)\. Lane: (claude|imperium|codex|gemini)\./m;
 
 function* walk(root, dir) {
   for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {

@@ -22,8 +22,8 @@
     "status": "unverified"
   },
   "hooks": {
-    "mode": "native",
-    "status": "unverified"
+    "mode": "none",
+    "status": "offline only"
   },
   "guards": {
     "git-guard": "text",
@@ -37,15 +37,9 @@
   },
   "package": {
     "manifest": ".codex-plugin/plugin.json",
-    "include": [
-      "scripts/hooks/lib",
-      "scripts/hooks/doctrine-check.mjs",
-      "scripts/hooks/hosts/codex.mjs"
-    ],
+    "include": [],
     "exclude": [
       "scripts/hooks/answer-guard.mjs",
-      "scripts/hooks/hosts/claude.mjs",
-      "scripts/hooks/hosts/antigravity.mjs",
       "hosts/claude-code.md",
       "hosts/antigravity.md"
     ],

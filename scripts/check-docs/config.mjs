@@ -15,7 +15,7 @@ export const CONFIG = {
   // Skill folders are exempt: SKILL.md uses frontmatter and supporting files load through it.
   roleDirs: ['workflows', 'guides', 'templates', 'profiles'],
   // The Lane tag is optional until every file carries one; a tagged line keeps its role word first.
-  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium)\.)? Load when: .+/,
+  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium|codex|gemini)\.)? Load when: .+/,
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
   optionalMissingPrefixes: ['local-paths/'],

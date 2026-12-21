@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { CONFIG } from './config.mjs';
 import { LINK_RE, body, collectAnchors, linkRel, normalizeRule, slugify } from './markdown.mjs';
 
-const LANE_TAG_RE = /^Role: (?:root|leaf|shared)\. Lane: (core|claude|imperium)\./;
+const LANE_TAG_RE = /^Role: (?:root|leaf|shared)\. Lane: (core|claude|imperium|codex|gemini)\./;
 const HEADING_RE = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/;
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 

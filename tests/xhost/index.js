@@ -4,3 +4,4 @@ import('./registry/registry.test.mjs');
 import('./neutralisation/neutralisation.test.mjs');
 import('./pack/pack.test.mjs');
 import('./install/install.test.mjs');
+import('./codex/codex.test.mjs');

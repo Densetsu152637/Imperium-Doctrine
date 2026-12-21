@@ -93,7 +93,7 @@ export function rewriteLinks(text, file, known, { rewriteRoot = true } = {}) {
 }
 
 /** Build the package of `host` into `<out>/<host.id>`; returns { dir, lock }. Refuses to clear a directory it did not make. */
-export function buildPackage(host, { root, out }) {
+export function buildPackage(host, { root, out, tiers = null }) {
   const dir = join(out, host.id);
   if (existsSync(dir)) {
     if (!existsSync(join(dir, LOCK_NAME))) throw new Error(`${dir} exists and is not a generated package (no ${LOCK_NAME}); refusing to clear it`);
@@ -103,7 +103,7 @@ export function buildPackage(host, { root, out }) {
   const plugin = host.entry.mode === 'plugin';
   const contents = new Map(files.map((f) => [f, readFileSync(join(root, f))]));
   const generated = [];
-  for (const [path, body] of adapterFiles(host, contents)) { contents.set(path, Buffer.from(body, 'utf8')); generated.push(path); }
+  for (const [path, body] of adapterFiles(host, contents, { root, tiers })) { contents.set(path, Buffer.from(body, 'utf8')); generated.push(path); }
   const known = knownPaths([...contents.keys()]);
   const unlinked = [];
   let rewritten = 0;
