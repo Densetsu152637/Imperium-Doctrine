@@ -36,6 +36,8 @@
       "./workflows/validate-queue.js",
       "./workflows/digest-links.js",
       "./workflows/memory-prune.js",
+      "./workflows/migrate.js",
+      "./workflows/upgrade-deps.js",
       "./workflows/walk-journeys.js",
       "./workflows/salvage-leaf.js"
     ],

@@ -149,7 +149,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "upgrades, migrations, releases, infrastructure, performance, loops",
+    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops",
     "routes": [
       "doctrine:operations"
     ]
