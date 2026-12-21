@@ -2,4 +2,4 @@
 section: Added
 ---
 
-Imperium local sessions can use a session-scoped permission envelope when the host announces support and the user has explicitly authorized its complete scope and expiry.
+Imperium MCP sessions can use an operator-approved, single-use permission reference when the connected host supports it. The local CLI displays the full scope and project path for confirmation before creating a reference; ordinary permission checks still apply.
