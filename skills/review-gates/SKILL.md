@@ -71,6 +71,7 @@ Route each implementation-gate fix assignment by cost; its task ID is `<node>/fi
 
 ## Improvement pass
 
+- Script first: run `workflow review-changes` with `improve` set ([review-changes](../../workflows/review-changes.js)); its `combined` and `smallDiff` arguments cover the combined round and the small-diff self-check. It applies the skip rules below and returns the proposals for root to adopt. Without a workflow runner, follow the steps below.
 - Starts only when a gate's triage stops on (a) convergence, never on no-progress or limits. Reuse the same critic. Skip it for mechanical edits and for docs-only artifacts that carry no behavioural rules (policy and instruction text does carry them) unless the user asks. Also skip it for implementation diffs under 150 changed lines unless the user asks.
 - What the critic returns in each improvement round (at most 3 ranked in-scope improvements, with out-of-scope suggestions listed separately) is in [critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#improvement-rounds), a shared file the critic profile links.
 - Root adopts in-scope suggestions whose benefit outweighs cost and declines the rest with a reason. Out-of-scope suggestions are never adopted; collect them for the user.

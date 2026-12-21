@@ -13,6 +13,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: debug-failure. It investigates and proposes; it never edits product code,
+ * Class: procedure. Nesting: none (no child workflows).
  * commits, pushes, merges, mitigates a live system or declares the symptom resolved. Root chooses to repair (the
  * repair goes to an implementer through implement-node) and decides when the symptom is resolved.
  *

@@ -5,21 +5,27 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
+import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENTS = new Set(['critic', 'implementer']);
 
-/** A minimal valid script, with optional overrides of its meta text and body. */
-const script = ({ meta, body } = {}) => `export const meta = ${meta ?? `{
+/** The header comment every script declares (DCT-ORIGWF/1: class and nesting). */
+const HEADER = `/*
+ * Imperium Doctrine built-in workflow: demo. Class: procedure. Nesting: none.
+ */`;
+
+/** A minimal valid script, with optional overrides of its meta text, body and header (false drops the header). */
+const script = ({ meta, body, header } = {}) => `export const meta = ${meta ?? `{
   name: 'demo',
   description: 'demo workflow',
   whenToUse: 'testing',
   phases: [{ title: 'Find', detail: 'x' }, { title: 'Fix', detail: 'y' }],
 }`}
-${body ?? `phase('Find')
-const r = await agent('find', { phase: 'Find', agentType: 'doctrine:critic' })
-await agent('fix', { phase: 'Fix', agentType: r ? 'doctrine:implementer' : 'doctrine:critic' })
+${header === false ? '' : `${header ?? HEADER}
+`}${body ?? `phase('Find')
+const r = await agent('find', { phase: 'Find', model: 'haiku', agentType: 'doctrine:critic' })
+await agent('fix', { phase: 'Fix', model: 'sonnet', agentType: r ? 'doctrine:implementer' : 'doctrine:critic' })
 return r`}
 `;
 const problems = (src) => workflowProblems('workflows/demo.js', src, AGENTS).map(([, m]) => m);
@@ -58,15 +64,15 @@ test('meta fields: name equals stem, one-line description and whenToUse', () => 
 });
 
 test('phases must match the phase() calls and options both ways', () => {
-  const extra = problems(script({ body: "phase('Find')\nphase('Ship')\nawait agent('x', { phase: 'Fix' })" }));
+  const extra = problems(script({ body: "phase('Find')\nphase('Ship')\nawait agent('x', { phase: 'Fix', model: 'haiku' })" }));
   assert.deepEqual(extra, ['phase "Ship" is not in meta.phases']);
   const unused = problems(script({ body: "phase('Find')" }));
   assert.deepEqual(unused, ['meta phase "Fix" has no phase() call or phase option']);
-  assert.ok(problems(script({ body: "phase('Find')\nphase(t)\nawait agent('x', { phase: 'Fix' })" })).some((m) => /literal title/.test(m)));
+  assert.ok(problems(script({ body: "phase('Find')\nphase(t)\nawait agent('x', { phase: 'Fix', model: 'haiku' })" })).some((m) => /literal title/.test(m)));
 });
 
 test('agentType must be a doctrine agent literal (or a ternary of two) with an agents/ file', () => {
-  const base = "phase('Find')\nawait agent('x', { phase: 'Fix', agentType: ";
+  const base = "phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku', agentType: ";
   assert.deepEqual(problems(script({ body: `${base}'doctrine:nobody' })` })), ['agentType "doctrine:nobody": no agents/nobody.md']);
   assert.deepEqual(problems(script({ body: `${base}'general-purpose' })` })), ['agentType "general-purpose" must be a doctrine:<agent> type']);
   assert.match(problems(script({ body: `${base}KIND })` }))[0], /must be a 'doctrine:<agent>' literal/);
@@ -75,9 +81,41 @@ test('agentType must be a doctrine agent literal (or a ternary of two) with an a
 
 test('the script API excludes imports and clock or random calls, and the body must compile', () => {
   for (const [line, re] of [["import fs from 'node:fs'", /import is not available/], ['const t = Date.now()', /Date\.now/], ['const r = Math.random()', /Math\.random/], ['const d = new Date()', /new Date/], ["const m = await import('x')", /import\(\)/]]) {
-    assert.ok(problems(script({ body: `${line}\n${"phase('Find')\nawait agent('x', { phase: 'Fix' })"}` })).some((m) => re.test(m)), line);
+    assert.ok(problems(script({ body: `${line}\n${"phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' })"}` })).some((m) => re.test(m)), line);
   }
-  assert.ok(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix' }" })).some((m) => /does not compile/.test(m)));
+  assert.ok(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' }" })).some((m) => /does not compile/.test(m)));
+});
+
+test('DCT-ORIGWF/1: every agent() call passes model, literally or through a same-file helper that sets it', () => {
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix' })" })), ['every agent() call must pass `model` (a stage model, not an inherited one)']);
+  assert.deepEqual(problems(script({ body: "phase('Find')\nconst stage = (w) => ({ model: 'haiku', effort: w })\nawait agent('x', { phase: 'Fix', ...stage('low') })" })), []);
+  // A model named only inside a string or a comment is not a model key.
+  assert.equal(problems(script({ body: "phase('Find')\nawait agent('model: haiku', { phase: 'Fix' }) // model: haiku" })).length, 1);
+  // Text inside comments and strings is not an agent() call.
+  assert.deepEqual(problems(script({ body: "// await agent('x', { phase: 'Fix' })\nphase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' })" })), []);
+  assert.equal(agentCalls("const s = 'agent(x)'\n// agent(y)\nawait agent('z', { model: 'haiku' })").length, 1);
+});
+
+test('DCT-ORIGWF/1: the header comment declares class and nesting', () => {
+  assert.deepEqual(problems(script({ header: false })), ['the header comment must name the built-in workflow (Imperium Doctrine built-in workflow)']);
+  assert.deepEqual(problems(script({ header: '/* Imperium Doctrine built-in workflow: demo. nesting: none. */' })), ['the header must declare `class: procedure` or `class: feature swarm`']);
+  assert.deepEqual(problems(script({ header: '/* Imperium Doctrine built-in workflow: demo. class: procedure. */' })), ['the header must declare `nesting:`']);
+});
+
+test('DCT-ORIGWF/1: a stage prompt names no root-only skill', () => {
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('Apply the Doctrine implementation-planning rule', { phase: 'Fix', model: 'haiku' })" })),
+    ['a stage prompt must not name a root-only skill (subagents are denied them); state the rule in the brief']);
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('Dispatch the work', { phase: 'Fix', model: 'haiku' })" })), []);
+});
+
+test('DCT-ORIGWF/1: fix and gate stages carry a task ID in the usage-report form', () => {
+  const fix = (taskId) => script({ body: `phase('Find')\nawait agent('x', { label: 'fix:r1', phase: 'Fix', model: 'haiku', ${taskId} })` });
+  assert.deepEqual(problems(fix('taskId: `${id}/fix-r${round}`')), []);
+  assert.ok(problems(fix("taskId: 'n/fix-r1'")).some((m) => /a fix stage must pass `taskId`/.test(m)));
+  assert.ok(problems(fix('')).some((m) => /a fix stage must pass `taskId`/.test(m)));
+  const gate = (taskId) => script({ body: `phase('Find')\nawait agent('x', { label: 'gate:impl', phase: 'Fix', model: 'haiku', ${taskId} })` });
+  assert.deepEqual(problems(gate('taskId: `${id}/gate-impl-r${round}`')), []);
+  assert.ok(problems(gate('')).some((m) => /a gate stage must pass `taskId`/.test(m)));
 });
 
 test('every shipped workflow script passes and plugin.json lists exactly them', () => {
@@ -169,6 +207,11 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
+  'digest-links': [
+    { links: ['https://video.example.org/a', 'https://blog.example.org/b'], records: [{ link: 'https://blog.example.org/b', decision: 'rejected', reason: 'superseded' }], roadmap: 'r' },
+    { links: ['https://x.example.org/one'] },
+  ],
+  'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -398,6 +441,77 @@ test('fix-round: a failed critic or fixer is an open entry, never a clean unrevi
 });
 
 
+// DCT-ORIGWF/23: the fix-round delta. Every new argument is optional; the default flow is covered above.
+const FIX_REAL = { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the line' };
+const isClassify = (o) => o.phase === 'Classify' && 'cause' in o.schema.properties;
+const fixRun = async (args, fix = {}, classify = FIX_REAL) => {
+  const calls = [];
+  const respond = (p, o) => (isClassify(o) ? classify : o.phase === 'Fix' ? { worktree: 'F:/a', branch: 'b', commit: 'c1', summary: 's', ...fix } : o.phase === 'Review' ? { findings: [] } : undefined);
+  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond, calls });
+  return { result, calls };
+};
+
+test('fix-round: a refused lease returns unverified with the checks CI must cover, and a held lease is fixed', async () => {
+  const refused = await fixRun({ preflight: ['cargo fmt --check', 'cargo clippy'] }, { leaseRefused: true, notRun: ['cargo clippy'] });
+  assert.equal(refused.result.status, 'unverified');
+  assert.ok(refused.result.ciMustCover.length > 0);
+  assert.ok(refused.result.ciMustCover.includes('cargo fmt --check'));
+  assert.ok(refused.result.ciMustCover.includes('c'));
+  assert.equal(refused.result.pushed, false);
+  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /preflight checks[^]*cargo fmt --check/);
+  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /do not run them/);
+  const held = await fixRun({ preflight: ['cargo fmt --check'] }, { leaseRefused: false, notRun: [] });
+  assert.equal(held.result.status, 'fixed');
+  assert.deepEqual(held.result.ciMustCover, []);
+  const plain = await fixRun({});
+  assert.doesNotMatch(byType(plain.calls, 'doctrine:implementer')[0].prompt, /preflight/);
+});
+
+test('fix-round: a moved PR head is a stale failure and spawns no agent', async () => {
+  const stale = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'def' }, { agents: 0 });
+  assert.equal(stale.result.status, 'skipped-stale');
+  assert.equal(stale.agents, 0);
+  assert.equal(stale.result.pushed, false);
+  const current = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'abc' }, { agents: 0 });
+  assert.notEqual(current.result.status, 'skipped-stale');
+  assert.ok(current.agents > 0);
+});
+
+test('fix-round: a slot rename is applied, grepped by the implementer and critic, and a leftover fails the round', async () => {
+  const slotAssignment = { name: 's1', file: 'src/a.js', from: 'OLD', to: 'NEW' };
+  const leftover = await fixRun({ slotAssignment }, { slotLeftovers: 2 });
+  assert.equal(leftover.result.status, 'failed');
+  assert.ok(leftover.result.open.some((f) => /slot string "OLD"/.test(f.title)));
+  assert.equal(byType(leftover.calls, 'doctrine:critic').length, 0);
+  const missing = await fixRun({ slotAssignment }, {});
+  assert.equal(missing.result.status, 'failed');
+  const clean = await fixRun({ slotAssignment }, { slotLeftovers: 0 });
+  assert.equal(clean.result.status, 'fixed');
+  assert.match(byType(clean.calls, 'doctrine:implementer')[0].prompt, /change "OLD" to "NEW"/);
+  assert.match(byType(clean.calls, 'doctrine:critic')[0].prompt, /"OLD"; any remaining match is a finding/);
+  const bad = await dryRun('fix-round', { ...FIX_CI, slotAssignment: { name: 's1', to: 'NEW' } }, { agents: 0 });
+  assert.equal(bad.result.status, 'failed');
+  assert.equal(bad.agents, 0);
+});
+
+test('fix-round: a format-only failure runs the implementer at Economy, a real failure at Specialist', async () => {
+  const modelOf = async (classify) => byType((await fixRun({}, {}, classify)).calls, 'doctrine:implementer')[0].opts.model;
+  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: true }), 'haiku');
+  assert.equal(await modelOf(FIX_REAL), 'sonnet');
+  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: false }), 'sonnet');
+});
+
+test('fix-round classifies every failing job of the head in one pass', async () => {
+  const checks = [{ name: 'lint', log: 'lint err' }, { name: 'test', log: 'test err' }];
+  const { calls, result } = await fixRun({ checks });
+  const classify = calls.filter((c) => c.opts.phase === 'Classify');
+  assert.equal(classify.length, 1);
+  assert.match(classify[0].prompt, /"lint", "test" together/);
+  assert.match(classify[0].prompt, /lint err/);
+  assert.match(classify[0].prompt, /test err/);
+  assert.equal(result.status, 'fixed');
+});
+
 test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
   const repos = { R1: 'F:/r1', R2: 'F:/r2' };
   const { result } = await dryRun('review-fix', { findings: FINDINGS, repos, ownedElsewhere: ['src/b.js', { path: 'docs', owner: 'other PR' }], writers: { default: 2 } });
@@ -525,4 +639,339 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
+
+// --- DCT-ORIGWF/1b: the improvement pass, the combined round and the small-diff self-check. Every new argument is
+// optional; with none set, the flow is the default one covered above.
+const critics = (calls) => calls.filter((c) => /^doctrine:(critic|auditor)$/.test(c.opts.agentType));
+const IMP = (rank, title) => ({ rank, title, benefit: 'b', cost: 'c', risk: 'r', change: 'x', location: 'a.js:1' });
+/** Review-changes stubs: a line count, find critics that return `find`, and verifiers that confirm every finding. */
+const gate = (ins, del, find = {}) => (p, o) => {
+  if (o.label === 'diffstat') return { insertions: ins, deletions: del };
+  if (o.label?.startsWith('find:')) return { findings: [], improvements: [], outOfScope: [], ...find };
+  if (o.label?.startsWith('verify-')) return { verdicts: [{ id: 'D1-1', real: true, severity: 'low', reason: 'ok' }] };
+  return undefined;
+};
+const RC = { repo: 'F:/a', range: 'x...y' };
+
+test('DCT-ORIGWF/1b: with no new argument review-changes counts nothing and adds no key', async () => {
+  const calls = [];
+  const { result } = await dryRun('review-changes', RC, { agents: 0 }, { respond: gate(0, 0), calls });
+  assert.equal(calls.some((c) => c.opts.label === 'diffstat' || c.opts.label === 'improve'), false);
+  for (const key of ['gate', 'mergeGate', 'diffLines', 'improvements', 'outOfScope', 'skipped']) assert.equal(key in result, false, key);
+});
+
+test('DCT-ORIGWF/1b: improve runs one critic pass on a 150-line diff and is skipped under-150-lines at 149', async () => {
+  const calls = [];
+  const yes = await dryRun('review-changes', { ...RC, improve: true }, { agents: 0 }, { respond: gate(100, 50, { improvements: [IMP(1, 'a')] }), calls });
+  assert.equal(calls.filter((c) => c.opts.label === 'improve').length, 1);
+  assert.equal(calls.find((c) => c.opts.label === 'improve').opts.agentType, 'doctrine:critic');
+  assert.equal(yes.result.skipped, undefined);
+  assert.equal(yes.result.diffLines, 150);
+  assert.ok(yes.result.improvements.length >= 1 && yes.result.improvements.length <= 3);
+  const no = [];
+  const under = await dryRun('review-changes', { ...RC, improve: true }, { agents: 0 }, { respond: gate(100, 49), calls: no });
+  assert.deepEqual(under.result.improvements, []);
+  assert.equal(under.result.skipped, 'under-150-lines');
+  assert.equal(no.some((c) => c.opts.label === 'improve'), false);
+});
+
+test('DCT-ORIGWF/1b: improve skips mechanical and docs-only diffs, but policy text is not skipped for size', async () => {
+  for (const diffKind of ['mechanical', 'docs']) {
+    const calls = [];
+    const { result } = await dryRun('review-changes', { ...RC, improve: true, diffKind }, { agents: 0 }, { respond: gate(300, 0), calls });
+    assert.equal(calls.some((c) => c.opts.label === 'improve'), false, diffKind);
+    assert.equal(result.skipped, diffKind === 'mechanical' ? 'mechanical' : 'docs-only');
+  }
+  const calls = [];
+  const { result } = await dryRun('review-changes', { ...RC, improve: true, diffKind: 'policy' }, { agents: 0 }, { respond: gate(60, 40), calls });
+  assert.equal(calls.some((c) => c.opts.label === 'improve'), true);
+  assert.equal(result.skipped, undefined);
+});
+
+test('DCT-ORIGWF/1b: smallDiff self-checks at 60 lines with the two flags, and runs a critic otherwise or on a plan gate', async () => {
+  const base = { ...RC, smallDiff: true, boundaryTouched: false, checksGreen: true };
+  const calls = [];
+  const small = await dryRun('review-changes', base, { agents: 0 }, { respond: gate(40, 20), calls });
+  assert.equal(small.result.gate, 'self-check');
+  assert.equal(small.result.mergeGate, false);
+  assert.equal(small.result.verdict, 'self-check');
+  assert.equal(small.result.diffLines, 60);
+  assert.equal(critics(calls).length, 0);
+  const at61 = [];
+  const big = await dryRun('review-changes', base, { agents: 0 }, { respond: gate(41, 20), calls: at61 });
+  assert.equal(big.result.gate, 'critic');
+  assert.ok(critics(at61).length > 0);
+  for (const override of [{ boundaryTouched: true }, { boundaryTouched: undefined }, { checksGreen: false }, { checksGreen: undefined }]) {
+    const c = [];
+    const r = await dryRun('review-changes', { ...base, ...override }, { agents: 0 }, { respond: gate(10, 0), calls: c });
+    assert.equal(r.result.gate, 'critic', JSON.stringify(override));
+    assert.ok(critics(c).length > 0, JSON.stringify(override));
+  }
+  const plan = [];
+  const p = await dryRun('review-changes', { ...base, gate: 'plan' }, { agents: 0 }, { respond: gate(10, 0), calls: plan });
+  assert.equal(plan.some((c) => c.opts.label === 'diffstat'), false);
+  assert.equal('gate' in p.result, false);
+  assert.ok(critics(plan).length > 0);
+});
+
+test('DCT-ORIGWF/1b: combined asks for improvements only on a 200-line diff and keeps them when the round converges', async () => {
+  const find = { improvements: [IMP(2, 'b'), IMP(1, 'a')], outOfScope: ['later'] };
+  const asked = [];
+  const big = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(150, 50, find), calls: asked });
+  const findCalls = asked.filter((c) => c.opts.label?.startsWith('find:'));
+  assert.ok(findCalls.length > 0 && findCalls.every((c) => c.prompt.includes('Also return at most 3')));
+  assert.equal(asked.some((c) => c.opts.label === 'improve'), false, 'the combined round replaces the separate pass');
+  assert.equal(big.result.improvements[0].rank, 1);
+  assert.deepEqual(big.result.outOfScope, ['later']);
+  const small = [];
+  const under = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(100, 0, find), calls: small });
+  assert.equal(small.filter((c) => c.opts.label?.startsWith('find:')).some((c) => c.prompt.includes('Also return at most 3')), false);
+  assert.equal(under.result.skipped, 'under-150-lines');
+});
+
+test('DCT-ORIGWF/1b: a combined round that does not converge discards its improvements and runs no separate pass', async () => {
+  const calls = [];
+  const find = { findings: [{ id: 'D1-1', severity: 'low', title: 't', location: 'a.js:1', evidence: 'e', fix: 'f' }], improvements: [IMP(1, 'a')] };
+  const { result } = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(150, 50, find), calls });
+  assert.equal(result.verdict, 'findings');
+  assert.deepEqual(result.improvements, []);
+  assert.equal(result.skipped, 'not-converged');
+  assert.equal(calls.some((c) => c.opts.label === 'improve'), false);
+});
+
+test('DCT-ORIGWF/1b: implement-node improve runs after convergence on a 150-line diff, skips under 150, and is off by default', async () => {
+  const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true };
+  const respond = (ins, del) => (p, o) => {
+    if (o.label === 'diffstat:N') return { insertions: ins, deletions: del };
+    if (o.label?.startsWith('critic:')) return { findings: [] };
+    return undefined;
+  };
+  const yes = [];
+  const run = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 50), calls: yes });
+  assert.equal(yes.filter((c) => c.opts.label === 'improve:N').length, 1);
+  assert.equal(run.result.status, 'converged');
+  assert.ok(run.result.improvements.length >= 1);
+  assert.equal(run.result.diffLines, 150);
+  const no = [];
+  const under = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 49), calls: no });
+  assert.deepEqual(under.result.improvements, []);
+  assert.equal(under.result.skipped, 'under-150-lines');
+  assert.equal(no.some((c) => c.opts.label === 'improve:N'), false);
+  const off = [];
+  const plain = await dryRun('implement-node', { ...base, improve: undefined }, { agents: 0 }, { respond: respond(100, 50), calls: off });
+  assert.equal(off.some((c) => c.opts.label === 'diffstat:N' || c.opts.label === 'improve:N'), false);
+  for (const key of ['improvements', 'outOfScope', 'skipped', 'diffLines']) assert.equal(key in plain.result, false, key);
+  const tier1 = [];
+  const t1 = await dryRun('implement-node', { ...base, tier: 1 }, { agents: 0 }, { respond: respond(100, 50), calls: tier1 });
+  assert.equal(t1.result.skipped, 'tier-1-budget');
+  assert.equal(tier1.some((c) => c.opts.label === 'diffstat:N'), false);
+});
+
+test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improvements and runs no separate pass', async () => {
+  const calls = [];
+  const respond = (p, o) => {
+    if (o.label === 'diffstat:N') return { insertions: 200, deletions: 0 };
+    if (o.label?.startsWith('critic:')) return { findings: [], improvements: [IMP(1, 'a'), IMP(2, 'b')], outOfScope: ['o'] };
+    return undefined;
+  };
+  const { result } = await dryRun('implement-node', { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true, combined: true }, { agents: 0 }, { respond, calls });
+  assert.ok(calls.filter((c) => c.opts.label?.startsWith('critic:')).every((c) => c.prompt.includes('Also return at most 3')));
+  assert.equal(calls.some((c) => c.opts.label === 'improve:N'), false);
+  assert.equal(result.improvements[0].rank, 1);
+  assert.deepEqual(result.outOfScope, ['o']);
+});
+
+test('DCT-ORIGWF/13: with blindCritic unset there is no draft critic and the first critic prompt has no blind note', async () => {
+  const seen = [];
+  const { result } = await dryRun('research', { question: 'q', tier: 2 }, { agents: 0 }, { calls: seen });
+  assert.ok(result.answer !== undefined);
+  assert.equal(seen.some((c) => c.opts.label === 'draft-critic'), false);
+  const first = seen.find((c) => c.opts.label === 'completeness:1');
+  assert.ok(first, 'completeness:1 ran');
+  assert.doesNotMatch(first.prompt, /no answer has been written yet/);
+});
+
+test('DCT-ORIGWF/13: blindCritic keeps the first critic blind to the answer and gives the finished answer to a second critic', async () => {
+  const seen = [];
+  const respond = (p, o) => (o.label === 'synthesize' ? { answer: 'SYNTH-ANSWER-XYZ', confidence: 'high', claims: [], gaps: [] } : undefined);
+  const { result } = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond, calls: seen });
+  const first = seen.find((c) => c.opts.label === 'completeness:1');
+  assert.ok(first, 'completeness:1 ran');
+  assert.match(first.prompt, /no answer has been written yet/);
+  assert.doesNotMatch(first.prompt, /SYNTH-ANSWER-XYZ/);
+  assert.doesNotMatch(first.prompt, /Answer:/);
+  const second = seen.filter((c) => c.opts.label === 'draft-critic');
+  assert.equal(second.length, 1);
+  assert.match(second[0].prompt, /SYNTH-ANSWER-XYZ/);
+  assert.equal(second[0].opts.agentType, 'doctrine:critic');
+  assert.equal(second[0].opts.model, 'sonnet');
+  assert.ok(seen.indexOf(second[0]) > seen.indexOf(seen.find((c) => c.opts.label === 'synthesize')), 'the second critic reads the finished answer');
+  assert.equal(result.answer, 'SYNTH-ANSWER-XYZ');
+});
+
+test('DCT-ORIGWF/13: disagreements from the second critic are kept as gaps, not voted on, and a failed critic is recorded', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'synthesize') return { answer: 'A', confidence: 'medium', claims: [], gaps: ['own gap'] };
+    if (o.label === 'draft-critic') return { disagreements: ['claim 2 goes beyond the ledger', 'confidence is too high'] };
+    return undefined;
+  };
+  const { result } = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond });
+  assert.deepEqual(result.gaps, ['own gap', 'draft critic disagreement: claim 2 goes beyond the ledger', 'draft critic disagreement: confidence is too high']);
+  assert.equal(result.confidence, 'medium');
+  const failed = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond: (p, o) => (o.label === 'draft-critic' ? null : respond(p, o)) });
+  assert.ok(failed.result.gaps.includes('draft critic failed; the answer was not checked against the ledger'));
+});
+
+test('DCT-ORIGWF/13: blindCritic is ignored at tier 1, which keeps its two agents', async () => {
+  const { agents } = await dryRun('research', { question: 'q', tier: 1, blindCritic: true });
+  assert.equal(agents, 2);
+});
+
+test('DCT-ORIGWF/13: record returns the paper-research record built from the run, and nothing is returned without it', async () => {
+  const withRecord = await dryRun('research', { question: 'q', context: 'c', tier: 2, record: true }, { agents: 0 });
+  const rec = withRecord.result.record;
+  assert.equal(rec.goal, 'q');
+  assert.deepEqual(rec.prompt, { question: 'q', context: 'c' });
+  assert.match(rec.methods, /search angles/);
+  assert.ok(Array.isArray(rec.dates) && Array.isArray(rec.sources) && Array.isArray(rec.limitations));
+  assert.equal(rec.sources.length, withRecord.result.coverage.read);
+  const plain = await dryRun('research', { question: 'q', tier: 2 }, { agents: 0 });
+  assert.equal('record' in plain.result, false);
+});
+
+// --- DCT-ORIGWF/13b: digest-links. A link is judged from its fetched transcript only; tier 1 digests one link.
+const DL = ['https://video.example.org/watch?v=alpha', 'https://blog.example.org/beta'];
+const DL_RECORDS = [{ link: 'https://www.blog.example.org/beta/', decision: 'rejected', reason: 'superseded' }];
+
+test('DCT-ORIGWF/13b: a link with no transcript is not judged: fetch only, transcript false, unverified-from-title, no research (B1)', async () => {
+  const children = [];
+  const counter = { agents: 0, children };
+  const respond = (p, o) => (o.label === 'fetch:1' ? { title: 't', source: 's', description: 'd', transcript: false, technique: true, summary: 'x' } : undefined);
+  const { result } = await dryRun('digest-links', { links: [DL[0]], tier: 2 }, counter, { respond });
+  assert.equal(result.digests[0].transcript, false);
+  assert.equal(result.digests[0].verdict, 'unverified-from-title');
+  assert.equal(counter.agents, 1, 'only the fetch ran: no fit without a transcript');
+  assert.equal(children.length, 0, 'a link without a transcript starts no research');
+});
+
+test('DCT-ORIGWF/13b: a rejected record matched by normalised URL returns priorRejection; an unmatched link does not (B2)', async () => {
+  const { result } = await dryRun('digest-links', { links: DL, records: DL_RECORDS, tier: 2 }, { agents: 0 });
+  assert.equal(result.digests.find((d) => d.link === DL[1]).priorRejection, 'superseded');
+  assert.equal('priorRejection' in result.digests.find((d) => d.link === DL[0]), false);
+});
+
+test('DCT-ORIGWF/13b: tier 1 digests the first link in at most 2 agents, starts no research and lists the rest as unverified (A2)', async () => {
+  const children = [];
+  const { agents, result } = await dryRun('digest-links', { links: DL, records: DL_RECORDS, roadmap: 'r', tier: 1 }, { agents: 0, children });
+  assert.ok(agents >= 1 && agents <= 2, `agents ${agents}`);
+  assert.equal(children.length, 0);
+  assert.deepEqual(result.digests.map((d) => d.link), [DL[0]]);
+  assert.deepEqual(result.unverified.map((u) => u.link), [DL[1]]);
+  assert.match(result.unverified[0].reason, /tier 1/);
+  assert.equal(result.pushed, false);
+});
+
+test('DCT-ORIGWF/13b: research runs as the child only for a transcript that shows a technique and fits, with the link in its context', async () => {
+  const children = [];
+  const respond = (p, o) => (o.label === 'fit:1' ? { verdict: 'reject', confidence: 'low', fit: 'no fit', reason: 'no fit' } : undefined);
+  const { result } = await dryRun('digest-links', { links: DL, tier: 2 }, { agents: 0, children }, { respond });
+  assert.equal(children.length, 1, 'only the adopted technique starts research');
+  assert.equal(children[0].tier, 2);
+  assert.match(children[0].context, /blog\.example\.org\/beta/);
+  assert.equal(result.digests[0].evidence, undefined);
+  assert.ok(Array.isArray(result.digests[1].evidence.gaps));
+});
+
+test('DCT-ORIGWF/13b: a watch verdict returns a watchEntry for root to record; a failed fetch is unverified, never a digest', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'fit:1') return { verdict: 'watch', confidence: 'medium', fit: 'later', reason: 'revisit after the 0.16 train' };
+    if (o.label === 'fetch:2') return null;
+    return undefined;
+  };
+  const { result } = await dryRun('digest-links', { links: DL, tier: 2 }, { agents: 0, children: [] }, { respond });
+  assert.deepEqual(result.digests[0].watchEntry, { link: DL[0], reason: 'revisit after the 0.16 train' });
+  assert.deepEqual(result.unverified, [{ link: DL[1], reason: 'the fetch stage failed' }]);
+  assert.equal(result.digests.length, 1);
+});
+
+test('DCT-ORIGWF/13b: every agent sets model and effort, and ceiling clamps the stage models', async () => {
+  const opts = [];
+  await dryRun('digest-links', { links: DL, tier: 3 }, { agents: 0, opts, children: [] });
+  assert.ok(opts.length > 0);
+  for (const o of opts) assert.ok(o.model && o.effort, o.label);
+  const light = [];
+  await dryRun('digest-links', { links: [DL[0]], tier: 2, ceiling: 'light' }, { agents: 0, opts: light, children: [] });
+  assert.equal(light.find((o) => o.label === 'fit:1').model, 'haiku');
+  assert.equal(light.find((o) => o.label === 'fetch:1').model, 'haiku');
+});
+
+// --- DCT-ORIGWF/17b: memory-prune. Read-only; one disposition per entry; a failed batch is unchecked, never kept.
+const memories = (n) => Array.from({ length: n }, (_, i) => ({ file: `note-${i + 1}.md`, hook: `hook ${i + 1}` }));
+const memoryIds = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `m${from + i}`);
+const dispositionsFor = (ids) => ids.map((id, i) => ({ id, disposition: i % 2 ? 'delete' : 'keep', evidence: 'checked', correction: '' }));
+
+test('DCT-ORIGWF/17b: every entry gets exactly one disposition; a failed batch leaves its entries unchecked, never kept (B2)', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(12) };
+    if (o.label === 'check:1') return { dispositions: dispositionsFor(memoryIds(1, 10)), contradictions: [] };
+    if (o.label === 'check:2') return null;
+    return undefined;
+  };
+  const { result } = await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 2 }, { agents: 0 }, { respond });
+  const all = [...result.keep, ...result.update, ...result.delete, ...result.unchecked].map((r) => r.id);
+  assert.equal(all.length, 12);
+  assert.equal(new Set(all).size, 12, 'one disposition per entry');
+  assert.deepEqual(result.unchecked.map((u) => u.id), ['m11', 'm12']);
+  assert.match(result.unchecked[0].reason, /check stage failed/);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
+test('DCT-ORIGWF/17b: tier 1 checks one batch of ten in at most 2 agents and lists the rest as unchecked for this tier (A2)', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(12) };
+    if (o.label === 'check:1') return { dispositions: dispositionsFor(memoryIds(1, 10)), contradictions: [] };
+    return undefined;
+  };
+  const { agents, result } = await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 1 }, { agents: 0 }, { respond });
+  assert.equal(agents, 2, 'the list and one check');
+  assert.deepEqual(result.unchecked.map((u) => u.id), ['m11', 'm12']);
+  assert.match(result.unchecked[0].reason, /not run at tier 1/);
+  assert.equal(result.verified, false);
+});
+
+test('DCT-ORIGWF/17b: a contradiction is kept only when every id it names is an entry of this run', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'list') return { entries: memories(2) };
+    if (o.label === 'check:1') return {
+      dispositions: dispositionsFor(['m1', 'm2']),
+      contradictions: [{ ids: ['m1', 'm2'], evidence: 'both claim the same path' }, { ids: ['m1', 'zz9'], evidence: 'names an unknown entry' }],
+    };
+    return undefined;
+  };
+  const { result } = await dryRun('memory-prune', { memoryDir: 'F:/memory' }, { agents: 0 }, { respond });
+  assert.deepEqual(result.contradictions, [{ ids: ['m1', 'm2'], evidence: 'both claim the same path' }]);
+  assert.equal(result.verified, true);
+});
+
+test('DCT-ORIGWF/17b: every stage is read-only (no write, commit or push instruction; no root-only skill) and sets model and effort (B1, A6)', async () => {
+  const calls = [];
+  const opts = [];
+  await dryRun('memory-prune', { memoryDir: 'F:/memory', tier: 3, ceiling: 'light' }, { agents: 0, opts }, { calls });
+  assert.ok(calls.length > 0);
+  for (const c of calls) {
+    assert.doesNotMatch(c.prompt, /\b(write|commit|push)\b/i);
+    assert.doesNotMatch(c.prompt, /\b(recovery|dispatch|implementation-planning|review-gates|git-publication)\b/i);
+    assert.ok(c.opts.model && c.opts.effort, c.opts.label);
+  }
+  assert.equal(calls[0].opts.model, 'haiku');
+});
+
+test('DCT-ORIGWF/17b: with no memoryDir the script returns a problem and starts no agent', async () => {
+  const { agents, result } = await dryRun('memory-prune', { memoryDir: '' }, { agents: 0 });
+  assert.equal(agents, 0);
+  assert.equal(result.problem, 'memoryDir is required');
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
 });

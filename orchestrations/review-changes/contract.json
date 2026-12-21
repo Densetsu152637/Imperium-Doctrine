@@ -17,7 +17,15 @@
       "brief": { "type": "string", "description": "what the change is meant to do" },
       "dimensions": { "type": "array", "items": { "type": "string" }, "description": "overrides the scout's dimensions" },
       "batch": { "type": "integer", "description": "findings per verifier batch, default 12" },
-      "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" }
+      "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
+      "gate": { "type": "string", "description": "implementation (default) or plan; smallDiff applies to the implementation gate only" },
+      "diffKind": { "type": "string", "description": "implementation (default), mechanical, docs or policy; sets the improvement-pass skip rule" },
+      "improve": { "type": ["boolean", "string"], "description": "after convergence, at most 3 ranked improvements; \"force\" overrides the skip rules" },
+      "combined": { "type": "boolean", "description": "needs improve: the find critics return improvements in the same call" },
+      "smallDiff": { "type": "boolean", "description": "a diff of at most 60 lines with boundaryTouched false and checksGreen true is a root self-check" },
+      "boundaryTouched": { "type": "boolean", "description": "unset counts as touched" },
+      "checksGreen": { "type": "boolean", "description": "unset counts as not green" },
+      "agentBudget": { "type": "integer", "description": "agent cap; a tier 1 improvement pass needs at least 4" }
     }
   },
   "argsShorthand": "a string is read as the range in the current checkout",
@@ -27,7 +35,7 @@
       "range": { "type": "string" },
       "dimensions": { "type": "array", "items": { "type": "string" } },
       "securityBoundary": { "type": ["boolean", "null"] },
-      "verdict": { "type": "string", "enum": ["no-findings", "findings", "incomplete"] },
+      "verdict": { "type": "string", "enum": ["no-findings", "findings", "incomplete", "self-check"] },
       "findings": {
         "type": "array",
         "items": {
@@ -55,7 +63,29 @@
         },
         "required": ["failedDimensions", "unverifiedBatches"]
       },
-      "error": { "type": "string" }
+      "error": { "type": "string" },
+      "gate": { "type": "string", "enum": ["critic", "self-check"] },
+      "mergeGate": { "type": "boolean" },
+      "note": { "type": "string" },
+      "diffLines": { "type": ["integer", "null"] },
+      "improvements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "rank": { "type": "number" },
+            "title": { "type": "string" },
+            "benefit": { "type": "string" },
+            "cost": { "type": "string" },
+            "risk": { "type": "string" },
+            "change": { "type": "string" },
+            "location": { "type": "string" }
+          },
+          "required": ["rank", "title", "benefit", "cost", "risk", "change", "location"]
+        }
+      },
+      "outOfScope": { "type": "array", "items": { "type": "string" } },
+      "skipped": { "type": "string" }
     },
     "required": ["range", "verdict", "findings"]
   },

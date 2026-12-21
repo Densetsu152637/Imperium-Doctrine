@@ -28,7 +28,10 @@
       "agentBudget": { "type": "integer", "description": "cap on agents in total" },
       "close": { "type": "boolean", "description": "after the loop, a documenter drafts the PR title and body and a scout lists lesson candidates" },
       "model": { "type": "string", "description": "model for the implementer, fixer and documenter, default haiku" },
-      "criticModel": { "type": "string", "description": "model for the critic, default haiku" }
+      "criticModel": { "type": "string", "description": "model for the critic, default haiku" },
+      "improve": { "type": ["boolean", "string"], "description": "after convergence, at most 3 ranked improvements; \"force\" overrides the skip rules" },
+      "combined": { "type": "boolean", "description": "needs improve: the critic rounds return improvements in the same call" },
+      "diffKind": { "type": "string", "description": "implementation (default), mechanical, docs or policy; sets the improvement-pass skip rule" }
     },
     "required": ["id", "brief", "acceptance", "branch"]
   },
@@ -91,7 +94,26 @@
       },
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
-      "close": { "type": "object" }
+      "close": { "type": "object" },
+      "improvements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "rank": { "type": "number" },
+            "title": { "type": "string" },
+            "benefit": { "type": "string" },
+            "cost": { "type": "string" },
+            "risk": { "type": "string" },
+            "change": { "type": "string" },
+            "location": { "type": "string" }
+          },
+          "required": ["rank", "title", "benefit", "cost", "risk", "change", "location"]
+        }
+      },
+      "outOfScope": { "type": "array", "items": { "type": "string" } },
+      "skipped": { "type": "string" },
+      "diffLines": { "type": ["integer", "null"] }
     },
     "required": ["id", "status", "rounds", "open", "pushed"]
   },

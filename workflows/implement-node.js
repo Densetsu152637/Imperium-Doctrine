@@ -12,6 +12,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
+ * Class: procedure. Nesting: none (no child workflows).
  * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. The implementer commits, pushes its own feature branch and opens a draft PR (its last step); it and the fixer never push the default or integration branch, force, push tags, mark ready or merge: root runs the gate, marks the PR ready, turns on Auto-fix and merges.
  *
  * args (object):
@@ -36,6 +37,11 @@ export const meta = {
  *                          inherits root's and runs the swarm on root's tier.
  *   criticModel string     optional model for the critic (default "haiku"; raise it for security nodes). Scout and verifier
  *                          always run on haiku.
+ *   improve     boolean    optional (or "force"): after convergence one critic returns at most 3 ranked in-scope improvements
+ *                          and a separate out-of-scope list; skipped for mechanical edits, docs-only diffs and implementation
+ *                          diffs under 150 changed lines, unless "force". At tier 1 it needs agentBudget; the diff count and the critic each take one agent
+ *   combined    boolean    optional, needs improve: the critic rounds also return improvements in the same call, kept only when that round converges, else discarded
+ *   diffKind    string     optional: "implementation" (default), "mechanical", "docs" or "policy" (policy text carries behavioural rules, so it is never skipped for size)
  *
  * returns {
  *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance: [{ check, pass }],
@@ -44,6 +50,9 @@ export const meta = {
  *   close: only with `close: true` (else the key is absent), { ran: boolean, skipped?: string, pr: { title, body } | null,
  *          docs: [path], noImpactReason: string | null, lessonCandidates: [{ pattern, evidence, matchesExisting }] },
  *          for root to apply to the draft PR (marking it ready, the failure catalog and the lesson decisions stay with root)
+ *   improvements: [{ rank, title, benefit, cost, risk, change, location }], outOfScope: [string] (only with improve),
+ *   skipped: string (only with improve: why the pass did not run, e.g. under-150-lines, not-converged, agent-budget),
+ *   diffLines: number or null (only when the diff was counted for improve)
  * }
  */
 
@@ -84,6 +93,16 @@ const VERDICTS = {
   properties: { verdicts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, real: { type: 'boolean' }, reason: { type: 'string' } }, required: ['id', 'real', 'reason'] } } },
   required: ['verdicts'],
 }
+// DCT-ORIGWF/1b: improvement pass (F3) and combined round (F4). Unset arguments leave the flow below unchanged.
+const IMPROVE_ITEM = { type: 'object', properties: { rank: { type: 'number' }, title: { type: 'string' }, benefit: { type: 'string' }, cost: { type: 'string' }, risk: { type: 'string' }, change: { type: 'string' }, location: { type: 'string' } }, required: ['rank', 'title', 'benefit', 'cost', 'risk', 'change', 'location'] }
+const IMPROVE_FIELDS = { improvements: { type: 'array', items: IMPROVE_ITEM }, outOfScope: { type: 'array', items: { type: 'string' } } }
+const IMPROVE = { type: 'object', properties: IMPROVE_FIELDS, required: ['improvements', 'outOfScope'] }
+const FINDINGS_IMPROVE = { type: 'object', properties: { ...FINDINGS.properties, ...IMPROVE_FIELDS }, required: FINDINGS.required }
+const STAT = { type: 'object', properties: { insertions: { type: 'number' }, deletions: { type: 'number' } }, required: ['insertions', 'deletions'] }
+const ASK_IMPROVE = ' Also return at most 3 ranked in-scope improvements (rank 1 is best; benefit, cost, risk, the smallest change and a location path:line), and list ideas outside the node scope in outOfScope. Improvements never replace findings.'
+const KIND = ['mechanical', 'docs', 'policy'].includes(a.diffKind) ? a.diffKind : 'implementation'
+const topThree = (list) => [...(list || [])].sort((x, y) => x.rank - y.rank).slice(0, 3)
+const uniq = (list) => [...new Set(list || [])]
 
 log(`${id}: tier ${TIER}: 1 node -> 1 implementer, then up to ${MAX} critic round(s)${BUDGET < Infinity ? `, at most ${BUDGET} agents in total` : ' (1 critic + 1 verifier + 1 fixer each)'}`)
 
@@ -107,6 +126,39 @@ Return the absolute worktree path, the branch, the head commit SHA, the draft PR
 )
 if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, pr: null, rounds: [], open: [], pushed: false }
 
+// Improvement gating (DCT-ORIGWF/1b). The diff is counted by one Economy explorer on the implementer's branch, because a
+// script has no shell; the count is taken at most once.
+const IMPROVE_ON = Boolean(a.improve)
+let lines
+let counted = false
+const countLines = async () => {
+  if (!counted) {
+    counted = true
+    spent++
+    const stat = await agent(
+      `Read-only. In the worktree ${head.worktree}, run git diff --shortstat ${base}...${head.commit} and return the number of insertions and the number of deletions as whole numbers (0 when a count is absent). Do not edit, commit or push.`,
+      { label: `diffstat:${id}`, phase: 'Review', schema: STAT, agentType: 'doctrine:explorer', model: SCOUT_MODEL }
+    )
+    lines = typeof stat?.insertions === 'number' && typeof stat?.deletions === 'number' ? stat.insertions + stat.deletions : undefined
+  }
+  return lines
+}
+let improveSkip = null
+if (IMPROVE_ON) {
+  if (TIER <= 1 && !a.agentBudget) improveSkip = 'tier-1-budget'
+  else if (a.improve !== 'force' && KIND === 'mechanical') improveSkip = 'mechanical'
+  else if (a.improve !== 'force' && KIND === 'docs') improveSkip = 'docs-only'
+  else if (a.improve !== 'force' && KIND === 'implementation') {
+    if (left() < 2) improveSkip = 'agent-budget'
+    else {
+      const n = await countLines()
+      if (n !== undefined && n < 150) improveSkip = 'under-150-lines'
+    }
+  }
+}
+const combinedOn = IMPROVE_ON && Boolean(a.combined) && !improveSkip
+let pool = null
+
 const rounds = []
 let open = []
 let converged = false
@@ -120,10 +172,11 @@ for (let round = 1; round <= MAX; round++) {
 Brief:
 ${a.brief || ''}
 Acceptance checks:
-${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => r.confirmed.map((f) => f.title)).join('; ')}` : ''}`,
-    { label: `critic:${id}:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
+${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => r.confirmed.map((f) => f.title)).join('; ')}` : ''}${combinedOn ? ASK_IMPROVE : ''}`,
+    { label: `critic:${id}:r${round}`, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
   if (!review) { log(`${id}: critic round ${round} failed; stopping unconverged`); break }
+  pool = combinedOn ? { improvements: review.improvements || [], outOfScope: review.outOfScope || [] } : null
   // Without a verifier (budget) every finding counts as confirmed.
   let confirmed = review.findings
   // The verifier runs only when the budget still leaves room for a fixer after it.
@@ -149,11 +202,33 @@ ${JSON.stringify(review.findings, null, 1)}`,
 Findings:
 ${JSON.stringify(confirmed, null, 1)}
 Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,
-    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL }
+    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, taskId: `${id}/fix-r${round}` }
   )
   if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
   head = fixed
   fixedUnreviewed = true
+}
+
+// Improvement pass (DCT-ORIGWF/1b, F3, F4): after convergence only. A combined round's improvements count only when the
+// round that returned them converged; otherwise they are discarded.
+let improvement = null
+if (IMPROVE_ON) {
+  if (improveSkip) improvement = { improvements: [], outOfScope: [], skipped: improveSkip }
+  else if (!converged) improvement = { improvements: [], outOfScope: [], skipped: 'not-converged' }
+  else if (combinedOn) improvement = { improvements: topThree(pool?.improvements), outOfScope: uniq(pool?.outOfScope) }
+  else if (left() < 1) improvement = { improvements: [], outOfScope: [], skipped: 'agent-budget' }
+  else {
+    spent++
+    const r = await agent(
+      `Improvement pass for plan node ${id} (read-only: do not edit, commit, push or merge; no builds). The critic rounds left no open defect on branch ${head.branch} (head ${head.commit}) in ${head.worktree} against ${base}. Return at most 3 ranked in-scope improvements (rank 1 is best; benefit, cost, risk, the smallest change and a location path:line), and list ideas outside the node scope in outOfScope. Improvements are optional and never change the acceptance checks.
+Brief:
+${a.brief || ''}
+Acceptance checks:
+${acceptance}`,
+      { label: `improve:${id}`, phase: 'Review', schema: IMPROVE, agentType: 'doctrine:critic', model: CRITIC_MODEL }
+    )
+    improvement = r ? { improvements: topThree(r.improvements), outOfScope: r.outOfScope || [] } : { improvements: [], outOfScope: [], skipped: 'improve-failed' }
+  }
 }
 
 // Close stage: PR draft and lesson candidates, only on request and only when the budget holds both agents.
@@ -221,4 +296,6 @@ return {
   fixedUnreviewed,
   pushed: Boolean(head.pr),
   ...(close ? { close } : {}),
+  ...(improvement || {}),
+  ...(counted ? { diffLines: lines ?? null } : {}),
 }
