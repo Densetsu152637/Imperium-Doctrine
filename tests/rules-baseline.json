@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "2385ae5",
+  "source": "3df14a7",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -4296,11 +4296,7 @@
     },
     {
       "file": "agents/implementer.md",
-      "text": "Do not run builds, test suites or linters locally for routine validation: push the node branch and rely on CI, citing the PR run for the pushed SHA in your result (CI-first checks)."
-    },
-    {
-      "file": "agents/implementer.md",
-      "text": "Reproduce the failure locally only when its log cannot explain it (the owner's exception in CI-first checks), then fix its cause, and add or keep a test that would have caught it."
+      "text": "On a CI fix brief, read the failing job logs; reproduce locally only when they cannot explain the failure, then fix its cause, and add or keep a test that would have caught it."
     },
     {
       "file": "agents/validator.md",
