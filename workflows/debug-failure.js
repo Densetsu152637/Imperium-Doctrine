@@ -16,6 +16,11 @@ export const meta = {
  * commits, pushes, merges, mitigates a live system or declares the symptom resolved. Root chooses to repair (the
  * repair goes to an implementer through implement-node) and decides when the symptom is resolved.
  *
+ * A defect's outcome is a GitHub issue in the affected repository, never a roadmap or plan node: the script returns
+ * the issue text as `issue` (title, body with observed, expected, cause, proposed repair and boolean acceptance
+ * checks, and labels ['bug']) for root to file. Root adds `security` only for a security boundary, and then leaves
+ * exploit detail out of a public repository. The script files nothing.
+ *
  * Swarm size: default is one debugger and one critic (with the explorer, 3 agents). hypotheses: 3 adds debuggers;
  * oldRev and newRev add a tester and a validator; incident adds a documenter. Tier 1 is 2 agents (one debugger, one
  * critic; no explorer, no proof, no record).
@@ -46,6 +51,7 @@ export const meta = {
  *   regressionReason,
  *   incidentRecord,                  a draft (timeline, impact, causal chain, action items) or null
  *   unresolved: [string],            open questions, refutations, skipped stages
+ *   issue: { title, body, labels } | null   the defect's issue text for root to file, null with no investigation result
  *   pushed: false,
  * }
  */
@@ -141,7 +147,7 @@ const found = (await parallel(families.map((n) => () => agent(
 )))).filter(Boolean)
 
 if (!found.length) {
-  return { cause: null, confidence: 'low', causalChain: [], evidence: [], rejected: [], repair: null, regression: null, regressionReason: 'no investigation result', incidentRecord: null, unresolved: ['every debugger failed'], pushed: false }
+  return { cause: null, confidence: 'low', causalChain: [], evidence: [], rejected: [], repair: null, regression: null, regressionReason: 'no investigation result', incidentRecord: null, unresolved: ['every debugger failed'], issue: null, pushed: false }
 }
 const lead = found.slice().sort((x, y) => (RANKC[y.confidence] - RANKC[x.confidence]) || ((y.reproduced ? 1 : 0) - (x.reproduced ? 1 : 0)))[0]
 for (const f of found) for (const u of f.unresolved || []) unresolved.push(u)
@@ -223,6 +229,26 @@ Cause: ${lead.cause} (${confidence})\nChain: ${lead.causalChain.join(' -> ')}\nE
   }
 }
 
+// Issue: the defect's outcome is filed as a GitHub issue, never as a plan or roadmap node; the text is returned for root to file.
+const oneLine = (s) => String(s || '').replace(/\s+/g, ' ').trim()
+const checks = [
+  `The symptom no longer occurs on the repaired revision: ${oneLine(a.repro) || 'the reproduction steps above'} gives the expected result`,
+  regression
+    ? `The regression test \`${regression.test}\` fails on the last failing revision and passes on the repaired one`
+    : 'A regression test for this cause fails before the repair and passes after it',
+]
+const issue = {
+  title: `Bug: ${oneLine(a.symptom).slice(0, 80) || '(symptom not given)'}`,
+  body: [
+    `## Observed\n${oneLine(a.symptom) || '(not given)'}${a.repro ? `\n\nReproduction: ${oneLine(a.repro)}` : ''}${a.oldRev ? `\n\nLast known working revision: ${a.oldRev}` : ''}${a.newRev ? `\n\nFailing or repaired revision: ${a.newRev}` : ''}`,
+    `## Expected\n${oneLine(a.expected) || '(not given)'}`,
+    `## Cause\n${lead.cause} (confidence: ${confidence}${lead.reproduced ? '' : '; not reproduced, so provisional'})\n\nCausal chain: ${lead.causalChain.join(' -> ')}`,
+    `## Proposed repair\n${lead.repair}`,
+    `## Acceptance checks\n${checks.map((c) => `- [ ] ${c}`).join('\n')}`,
+  ].join('\n\n'),
+  labels: ['bug'],
+}
+
 return {
   cause: lead.cause,
   confidence,
@@ -234,5 +260,6 @@ return {
   regressionReason,
   incidentRecord,
   unresolved,
+  issue,
   pushed: false,
 }

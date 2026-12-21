@@ -274,12 +274,18 @@ test('debug-failure: default is one debugger and one critic, hypotheses add debu
   assert.equal(base.regression, null);
   assert.match(base.regressionReason, /oldRev and newRev/);
   assert.equal(base.pushed, false);
+  // A defect's outcome is an issue, not a plan node: the shape is title, body with acceptance checks, and the bug label.
+  assert.equal(base.issue.title, 'Bug: s');
+  assert.deepEqual(base.issue.labels, ['bug']);
+  assert.match(base.issue.body, /## Observed[\s\S]*## Expected[\s\S]*## Cause[\s\S]*## Acceptance checks\n- \[ \] /);
+  assert.doesNotMatch(base.issue.body, /roadmap|plan node/i);
   calls.length = 0;
   await run({ symptom: 's', hypotheses: 3 });
   assert.equal(count('doctrine:debugger'), 3);
   calls.length = 0;
   const full = await run({ symptom: 's', oldRev: 'a', newRev: 'b' });
   assert.deepEqual(full.regression, { test: 'v.test', failsOnOld: true, passesOnNew: true });
+  assert.match(full.issue.body, /`v.test` fails on the last failing revision/);
   const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8');
   assert.ok(!calls.includes('doctrine:implementer'));
   assert.doesNotMatch(src, /doctrine:implementer/);
