@@ -11,8 +11,7 @@ const SHARED = 'shared';
 const NO_INHERITANCE = 'no-inheritance';
 const FIXTURE_DACL = String.raw`
 $ErrorActionPreference = 'Stop'
-[Console]::InputEncoding = [Text.UTF8Encoding]::new($false, $true)
-$root = [Console]::In.ReadToEnd()
+$root = [Environment]::GetEnvironmentVariable('DOCTRINE_TEST_ACL_ROOT')
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
 $noInheritance = [Security.AccessControl.InheritanceFlags]::None
@@ -47,6 +46,7 @@ $localAllow = [Security.AccessControl.FileSystemAccessRule]::new(
 $localAcl.AddAccessRule($localAllow)
 $local = [IO.Directory]::CreateDirectory([IO.Path]::Combine($root, 'no-inheritance'))
 $local.SetAccessControl($localAcl)
+exit 10
 `;
 
 test('Windows directory ACL check rejects a relative path', () => {
@@ -59,17 +59,25 @@ test('Windows directory ACL check accepts private inheritance and rejects unveri
   const root = makeContextTmp('context-windows-');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const powershell = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const setup = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', FIXTURE_DACL], {
-    input: root,
-    encoding: 'utf8',
+  const command = Buffer.from(FIXTURE_DACL, 'utf16le').toString('base64');
+  const setup = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', command], {
+    env: { ...process.env, DOCTRINE_TEST_ACL_ROOT: root },
+    stdio: 'ignore',
     windowsHide: true,
+    killSignal: 'SIGKILL',
     timeout: 15000,
-    maxBuffer: 4096,
   });
-  assert.ifError(setup.error);
-  assert.equal(setup.status, 0, setup.stderr);
-  assert.equal(privateWindowsDirectory(path.join(root, PRIVATE)), true);
-  assert.equal(privateWindowsDirectory(path.join(root, SHARED, 'evidence')), false);
-  assert.equal(privateWindowsDirectory(path.join(root, NO_INHERITANCE)), false);
-  assert.equal(privateWindowsDirectory(path.join(root, 'missing')), false);
+  assert.equal(Boolean(setup.error), false, 'Windows ACL fixture process could not complete');
+  assert.equal(setup.status, 10, 'Windows ACL fixture setup did not finish');
+  assertPrivacy(path.join(root, PRIVATE), true, 'private');
+  assertPrivacy(path.join(root, SHARED, 'evidence'), false, 'untrusted-ace');
+  assertPrivacy(path.join(root, NO_INHERITANCE), false, 'user-inheritance');
+  assertPrivacy(path.join(root, 'missing'), false, 'directory');
 });
+
+function assertPrivacy(dir, expected, expectedStatus) {
+  let status;
+  const accepted = privateWindowsDirectory(dir, (reported) => { status = reported; });
+  assert.equal(status, expectedStatus);
+  assert.equal(accepted, expected);
+}
