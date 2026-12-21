@@ -967,10 +967,6 @@
       "text": "No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk."
     },
     {
-      "file": "skills/coding/SKILL.md",
-      "text": "Broaden or repeat only for relevant changes, failures, unresolved concerns, or mandatory gates."
-    },
-    {
       "file": "skills/coding/conventions.md",
       "text": "FP by default: pure functions, immutable data, injected dependencies, Result values over exceptions; modules/components for structure; classes only where a framework requires them or for resource lifecycles"
     },
@@ -4321,6 +4317,14 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Build farm: hosted CI is the build farm, because agents do not build locally for routine validation."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation (CI-first checks)."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
     }
   ]
 }

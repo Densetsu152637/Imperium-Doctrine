@@ -22,7 +22,7 @@ export const meta = {
  *   base        string     optional base ref (default "origin/main")
  *   branch      string     branch to create, e.g. "feat/swarm-workflows"
  *   worktree    string     optional absolute path of an existing worktree to work in (else a fresh one is made)
- *   checks      [string]   optional focused check commands the implementer must run green before each commit
+ *   checks      [string]   optional focused checks that PR CI judges on the pushed branch (not run locally)
  *   noBuilds    boolean    optional: the machine is CPU-bound; skip builds and heavy tests and rely on CI
  *   tier        number     optional intensity 1-3 (default 2): critic rounds 1, 3 or 5 unless maxRounds is set
  *   maxRounds   number     optional critic rounds
@@ -67,7 +67,7 @@ const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
   : 'Do not run builds, test suites or linters locally for routine validation: rely on CI. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 const checks = (a.checks || []).length ? ` CI judges these checks on the pushed branch; do not run them locally: ${a.checks.join('; ')}.` : ''
-const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${checks}`
+const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW} Cite the PR run for the pushed SHA as your validation.${checks}`
 
 const DONE = {
   type: 'object',
