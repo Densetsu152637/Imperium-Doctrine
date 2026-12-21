@@ -7,4 +7,7 @@ const { pathToFileURL } = require('node:url');
 (async () => {
   const files = fs.readdirSync(__dirname).filter((f) => f.endsWith('.test.mjs')).sort();
   for (const f of files) await import(pathToFileURL(path.join(__dirname, f)).href);
-})();
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

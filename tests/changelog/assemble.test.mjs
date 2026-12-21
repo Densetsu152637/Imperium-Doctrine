@@ -95,6 +95,16 @@ describe('assemble', () => {
     assert.match(fs.readFileSync(path.join(root, 'CHANGELOG-0.17.md'), 'utf8'), /^# Changelog 0\.17\n[\s\S]*### 0\.17\.0 \(unreleased\)\n\n#### Added\n\n- New\./);
   });
 
+  test('a second run for the same version appends another Added block under the same heading (pins current behaviour, see release.md)', () => {
+    put('a.md', frag('Added', 'First.'));
+    assert.equal(assemble(root, '0.16.0').ok, true);
+    put('b.md', frag('Added', 'Second.'));
+    assert.equal(assemble(root, '0.16.0').ok, true);
+    const text = changelog();
+    assert.equal(text.split('#### Added').length - 1, 2, 'a second run merges into the existing subsection, but the doc says it appends');
+    assert.ok(text.indexOf('- First.') < text.indexOf('- Second.'));
+  });
+
   test('deletes the fragments it consumed', () => {
     put('a.md', frag('Added', 'x'));
     assert.deepEqual(fs.readdirSync(dir()), ['a.md']);

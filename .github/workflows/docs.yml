@@ -38,6 +38,8 @@ jobs:
         run: node --test tests/retire
       - name: Test changelog assembler
         run: node --test tests/changelog
+      - name: Validate changelog fragments
+        run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
       - name: Test merge train
         run: node --test tests/merge-train
       - name: Test shepherd classifier
