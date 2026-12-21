@@ -30,6 +30,8 @@ export const meta = {
  *   expected    string   optional expected behaviour
  *   repro       string   optional reproduction steps, command or evidence locators
  *   repo        string   optional absolute checkout path
+ *   build       string   optional build id or commit the failure was seen on (the issue's Observed section names it;
+ *                        when neither build nor a revision is known the issue says "unknown (fill in before filing)")
  *   oldRev      string   optional revision that shows the failure (the old revision)
  *   newRev      string   optional revision with the repair applied (the repaired revision)
  *   incident    boolean  optional: also draft an incident record (tier 2 and up)
@@ -240,10 +242,10 @@ const checks = [
 const issue = {
   title: `Bug: ${oneLine(a.symptom).slice(0, 80) || '(symptom not given)'}`,
   body: [
-    `## Observed\n${oneLine(a.symptom) || '(not given)'}${a.repro ? `\n\nReproduction: ${oneLine(a.repro)}` : ''}${a.oldRev ? `\n\nLast known working revision: ${a.oldRev}` : ''}${a.newRev ? `\n\nFailing or repaired revision: ${a.newRev}` : ''}`,
+    `## Observed\n${oneLine(a.symptom) || '(not given)'}\n\nBuild or commit: ${oneLine(a.build) || [a.oldRev, a.newRev].filter(Boolean).join(' / ') || 'unknown (fill in before filing)'}${a.repro ? `\n\nReproduction: ${oneLine(a.repro)}` : ''}${a.oldRev ? `\n\nLast known working revision: ${a.oldRev}` : ''}${a.newRev ? `\n\nFailing or repaired revision: ${a.newRev}` : ''}`,
     `## Expected\n${oneLine(a.expected) || '(not given)'}`,
     `## Cause\n${lead.cause} (confidence: ${confidence}${lead.reproduced ? '' : '; not reproduced, so provisional'})\n\nCausal chain: ${lead.causalChain.join(' -> ')}`,
-    `## Proposed repair\n${lead.repair}`,
+    `## Proposed repair\n${String(lead.repair || '').trim() || 'No repair established yet; see the hypothesis ledger.'}`,
     `## Acceptance checks\n${checks.map((c) => `- [ ] ${c}`).join('\n')}`,
   ].join('\n\n'),
   labels: ['bug'],
