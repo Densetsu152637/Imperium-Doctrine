@@ -44,7 +44,7 @@ SHA alone cannot establish supersession.
 
 Local proposals require `hostedOnly: false`, explicit per-run authorization, and applicable
 `local.environment` and `local.requireLocks` owner decisions. For a script build or test,
-an active `builds_use_hardware_lock: false` override waives the Doctrine-managed lease.
+an active owner override that turns off build and test locks waives the Doctrine-managed lease.
 GPU model work requires both `gpu` and `vram` in `local.requireLocks`. Host-enforced locks
 and required hosted CI still apply. Historical ledger entries supply no active policy.
 
