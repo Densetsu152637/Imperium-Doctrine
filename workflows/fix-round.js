@@ -21,9 +21,9 @@ export const meta = {
  *   worktree        string     optional absolute path of the PR's worktree (else a fresh one is made for `branch`)
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (context only)
- *   kind            string     'ci' (default) or 'conflict'
- *   check           object     kind ci: { name, os?, log?, logPath?, url? } the failing check with its log text, a saved log file or a run URL
- *   base            string     kind conflict: the base ref to merge, e.g. "origin/main"
+ *   kind            string     optional 'ci' (default) or 'conflict'
+ *   check           { name, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
+ *   base            string     optional, kind conflict: the base ref to merge, e.g. "origin/main"
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
  *   known           boolean    optional: the signature matches a register entry, so the classifier runs at Economy
@@ -36,15 +36,15 @@ export const meta = {
  *   checks          [object]   optional, kind ci: every failing job of the head, each { name, os?, log?, logPath?, url? }; classified in one pass (instead of check)
  *   worktreeHead    string     optional: the PR worktree's current head; when it differs from head the failure is stale and no agent runs
  *   preflight       [string]   optional commands the implementer runs under a hardware lock lease before finishing, e.g. "cargo fmt --check"; a refused lease returns unverified
- *   slotAssignment  object     optional { name, file, from, to }: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
+ *   slotAssignment  { name, file, from, to }  optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
  *
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),
  *   status: 'fixed' | 'unverified' | 'rerun-recommended' | 'unconverged' | 'failed' | 'skipped-stale',
- *   commit, head (the reviewed head commit; null when no fix ran), worktree,
+ *   commit, head: (the reviewed head commit; null when no fix ran), worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], rerun: [check name], registerEntry (a proposed new flake entry, unwritten, or null),
- *   ciMustCover: [check name or preflight command] when a lease was refused (CI must cover them), else [],
+ *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
+ *   ciMustCover: [check name or preflight command] when a lease was refused (CI must cover them) or [],
  *   pushed: false,
  * }
  * unverified: the fix converged and was reviewed, but a lease was refused so the preflight checks did not run locally.
