@@ -78,7 +78,7 @@ describe('plugin wiring', () => {
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
     assert.equal(plugin.version, '0.15.0');
-    assert.equal(plugin.license, 'MIT');
+    assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
     assert.equal(market.plugins[0].name, 'doctrine');

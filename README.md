@@ -70,4 +70,4 @@ See [CHANGELOG-0.15.md](CHANGELOG-0.15.md), which also links every earlier chang
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT + No AI License](LICENSE)
