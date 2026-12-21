@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { capture, shouldCapture, trimThreshold } from '../../scripts/context/core.mjs';
 import { openScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
-import { makeTmp, rmTmp } from './helpers.mjs';
+import { rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const input = (cwd, extra = {}) => ({
   session_id: 'test-session',
@@ -17,7 +18,7 @@ const input = (cwd, extra = {}) => ({
 });
 
 test('capture preserves exact source bytes and shows bounded quoted head, error, and tail excerpts', () => {
-  const dir = fs.realpathSync(makeTmp());
+  const dir = makeContextTmp();
   const cwd = path.join(dir, 'project');
   const env = { CODEX_HOME: path.join(dir, 'data'), PLUGIN_ROOT: cwd };
   const source = 'BEGIN\n' + '😀'.repeat(3500) + '\nError: fixture failed\n'
@@ -60,7 +61,7 @@ test('capture preserves exact source bytes and shows bounded quoted head, error,
 });
 
 test('capture leaves storage untouched for threshold, privacy, recursion and input exclusions', () => {
-  const dir = makeTmp();
+  const dir = makeContextTmp();
   const env = { CODEX_HOME: dir };
   const request = input(process.cwd());
   const large = 'ordinary output\n'.repeat(1500);
@@ -99,7 +100,7 @@ test('index eligibility uses UTF-8 bytes by default and retains character overri
 });
 
 test('capture indexes a multibyte result above 4096 bytes and skips an expanding preview', () => {
-  const dir = fs.realpathSync(makeTmp());
+  const dir = makeContextTmp();
   const env = { CODEX_HOME: dir };
   const request = input(process.cwd());
   try {

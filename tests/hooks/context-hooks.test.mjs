@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { test } from 'node:test';
 import path from 'node:path';
 import { handleContext } from '../../scripts/hooks/context-output.mjs';
-import { makeTmp, rmTmp } from './helpers.mjs';
+import { rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const MCP_READ = 'mcp__filesystem__read_text_file';
 const TEXT = 'Application output with ordinary searchable evidence.\n'.repeat(310);
@@ -22,7 +22,7 @@ function fixture(dir, toolName, response) {
 }
 
 function createTempRoot(context) {
-  const dir = fs.realpathSync.native(makeTmp('doctrine-context-output-'));
+  const dir = makeContextTmp('doctrine-context-output-');
   context.after(() => rmTmp(dir));
   return dir;
 }
