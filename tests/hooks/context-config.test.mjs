@@ -7,7 +7,7 @@ import { handleHint } from '../../scripts/hooks/context-hint.mjs';
 import { makeTmp, rmTmp } from './helpers.mjs';
 
 function readFixture(t, size = 16 * 1024 + 1, file = 'docs/large.md') {
-  const cwd = makeTmp('doctrine-context-read-');
+  const cwd = fs.realpathSync.native(makeTmp('doctrine-context-read-'));
   t.after(() => rmTmp(cwd));
   const target = path.join(cwd, file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
