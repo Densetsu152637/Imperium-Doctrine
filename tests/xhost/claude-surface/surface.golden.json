@@ -193,7 +193,7 @@
     },
     {
       "event": "PostToolUse",
-      "matcher": "mcp__imperium__start_session|mcp__imperium__send_message",
+      "matcher": "Agent|mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
         {
           "type": "command",
