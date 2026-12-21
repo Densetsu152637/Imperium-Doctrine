@@ -44,12 +44,12 @@ export function hostTokens(hosts) {
 /** The heading-suffix pattern, such as /\((?:Claude) lane\)\s*$/, built from the hosts' lane labels. */
 export function sectionSuffix(hosts) {
   const labels = hosts.map((h) => h.laneLabel).filter(Boolean);
-  return new RegExp(`\((?:${labels.join('|')}) lane\)\s*$`);
+  return new RegExp(`\\((?:${labels.join('|')}) lane\\)\\s*$`);
 }
 
 /** Whether repo-relative `path` belongs in the package of `host`: the lane filter, `include` and then `exclude` win. */
 export function inPackage(host, path, laneOf) {
-  const p = path.replace(/\/g, '/');
+  const p = path.replace(/\\/g, '/');
   const under = (list) => list.some((e) => p === e || p.startsWith(`${e}/`));
   if (under(host.package.exclude)) return false;
   if (under(host.package.include)) return true;

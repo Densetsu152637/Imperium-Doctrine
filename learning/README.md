@@ -11,7 +11,7 @@ This guide owns selection and maintenance of reusable failure lessons. Task-loca
 
 ## Capturing candidates
 
-- The plugin hook appends each returned lesson to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one JSON line per lesson (`ts`, `session_id`, `agent_id`, `task_id`, `cwd`, `trigger`, `lesson`, `evidence`). The path is also injected into root's session at start. The file is user-local and never committed.
+- The host's lesson hook appends each returned lesson to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one JSON line per lesson (`ts`, `session_id`, `agent_id`, `task_id`, `cwd`, `trigger`, `lesson`, `evidence`). The path is also injected into root's session at start. The file is user-local and never committed.
 - Root triages the candidates at close, in the [review-gate learning step](../workflows/root-review.md#learning). Each line becomes one of: an entry in [failure-catalog.md](failure-catalog.md) written with the [entry template](../templates/failure-entry.md) (workflow policy, reusable across users); an entry in Claude Code auto memory (the lesson is specific to this user or machine, not workflow policy); or dropped (transient, duplicate or unsupported). Delete every triaged line from the candidates file.
 
 ## Maintaining lessons

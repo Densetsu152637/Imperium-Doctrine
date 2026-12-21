@@ -1,3 +1,4 @@
 // Entry point so `node --test tests/xhost` runs every cross-host suite (DCT-XHOST): Node resolves the directory to this file.
 import('./claude-surface/surface.test.mjs');
 import('./registry/registry.test.mjs');
+import('./neutralisation/neutralisation.test.mjs');

@@ -70,7 +70,7 @@ test('F31: the Claude host reproduces the docs checker lists unchanged', () => {
   assert.deepEqual(hostTokens(hosts), CONFIG.lanes.hostTokens);
   assert.ok(hostEntries(hosts).every((e) => CONFIG.lanes.hostEntries.includes(e)));
   assert.deepEqual(hostEntries(hosts), ['CLAUDE.md']);
-  assert.equal(sectionSuffix(hosts).source, '\((?:Claude) lane\)\s*$');
+  assert.equal(sectionSuffix(hosts).source, '\\((?:Claude) lane\\)\\s*$');
   assert.ok(CONFIG.lanes.sectionSuffix.test('## Hooks (Claude lane)'));
   assert.ok(sectionSuffix(hosts).test('## Hooks (Claude lane)'));
   assert.ok(!sectionSuffix(hosts).test('## Hooks (Codex lane)'));

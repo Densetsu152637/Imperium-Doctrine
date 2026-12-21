@@ -28,6 +28,8 @@ A host with no adapter of its own uses the generic fallback. A control that is a
 | Guard | a rule enforced by the host as a hook where it has hooks, else a documented text rule | the registry `guards` map and the host's adapter |
 | Worktree | a separate checkout for one writer | the host's adapter, section on worktrees |
 | Cancellation | stopping a running leaf | the host's adapter, section on dispatch and agents |
+| Send-message control | message a listed peer or a returned agent ID; the agent-listing control resolves listed peers | the host's adapter, section on dispatch and agents |
+| Hardware lock tool | the cross-session lease on cpu, ram, gpu, vram and disks | the host's adapter, section on the hardware lock |
 
 Where a host has no native control for a term, its adapter says so and Doctrine's text rule applies.
 

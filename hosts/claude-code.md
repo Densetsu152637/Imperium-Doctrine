@@ -24,7 +24,7 @@ Adapters change no policy, authority, or priority; host system instructions and 
 | Plugin agent confirmation | The `Agent` call form `subagent_type: "doctrine:<profile>"` and the `skills:` naming in agent frontmatter (plain skill names such as `research`; the host resolver tries the exact name first, then `doctrine:<name>`) are confirmed at the local install of the plugin release that ships `agents/`. |
 | Generic agent types | Never dispatch a leaf as `general-purpose`, `claude` or another non-`doctrine:` type: they load no profile, so the leaf re-derives its role and owners at full cost. Use the closest `doctrine:<profile>`. |
 | Fresh context | Any non-`fork` `subagent_type`. `fork` inherits the parent transcript; use it only when inheritance is justified under dispatch (skill `doctrine:dispatch`). |
-| Reuse a worker | `SendMessage` to the agent ID returned at dispatch. |
+| Reuse a worker; send-message | `SendMessage` to the agent ID returned at dispatch. |
 | Start ready assignments in parallel | Several `Agent` calls in one message; they notify on completion. Do not poll. |
 | Cancellation | `TaskStop`. |
 | Depth limit | Three subagent layers below the main conversation by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`). The workflow uses one: only root dispatches, and leaves never call `Agent`. |

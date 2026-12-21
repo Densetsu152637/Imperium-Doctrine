@@ -77,86 +77,6 @@
       "count": 4
     },
     {
-      "file": "learning/README.md",
-      "key": "plugin hook",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.analyst.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.architect.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.auditor.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.critic.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.debugger.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.documenter.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.explorer.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.implementer.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.innovator.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.inspector.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.navigator.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.researcher.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.tester.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/AGENTS.validator.md",
-      "key": "subagent_type",
-      "count": 1
-    },
-    {
-      "file": "profiles/README.md",
-      "key": "${CLAUDE_PLUGIN_ROOT}",
-      "count": 1
-    },
-    {
       "file": "profiles/README.md",
       "key": "link:skills/dispatch/local-models.md",
       "count": 1
@@ -173,18 +93,8 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "key": "/hwlock",
-      "count": 1
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
       "count": 10
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "key": "hardware_lock",
-      "count": 1
     },
     {
       "file": "skills/coding/conventions.md",
@@ -195,11 +105,6 @@
       "file": "skills/coding/design.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
       "count": 17
-    },
-    {
-      "file": "skills/coding/design.md",
-      "key": "plugin hook",
-      "count": 1
     },
     {
       "file": "skills/coding/languages/c.md",
@@ -307,11 +212,6 @@
       "count": 4
     },
     {
-      "file": "skills/coding/languages/typescript-javascript.md",
-      "key": "plugin hook",
-      "count": 1
-    },
-    {
       "file": "skills/coding/languages/vbnet.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
       "count": 2
@@ -325,11 +225,6 @@
       "file": "skills/coding/maintainability.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
       "count": 11
-    },
-    {
-      "file": "skills/coding/maintainability.md",
-      "key": "plugin hook",
-      "count": 1
     },
     {
       "file": "skills/coding/onboarding.md",
