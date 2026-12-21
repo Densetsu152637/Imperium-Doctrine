@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { googleAgentMarkdown, googleTierProblems } from './google.mjs';
 
 const AGENT_RE = /^agents\/([^/]+)\.md$/;
-/** The documented cap on one rules file, in bytes; the instruction entry must stay under it. */
+/** An assumed, unverified cap on one rules file (no research source is cited; treat it as a conservative local limit, not a documented host feature). */
 export const RULES_CAP_BYTES = 24000;
 
 /** The package manifest: what a user points Antigravity at. */

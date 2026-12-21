@@ -9,7 +9,7 @@
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
     "name": { "type": "string" },
     "doc": { "type": "string", "description": "Path of the human adapter doc, or empty when the host has none." },
-    "lane": { "enum": ["claude", "codex", "gemini", "core"] },
+    "lane": { "enum": ["claude", "codex", "antigravity", "core"] },
     "status": { "enum": ["verified live", "offline only", "unverified"] },
     "entry": {
       "type": "object",

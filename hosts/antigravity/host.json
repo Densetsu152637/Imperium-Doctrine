@@ -2,7 +2,7 @@
   "id": "antigravity",
   "name": "Google Antigravity",
   "doc": "hosts/antigravity.md",
-  "lane": "gemini",
+  "lane": "antigravity",
   "status": "unverified",
   "entry": {
     "file": "AGENTS.md",

@@ -30,7 +30,7 @@ function checkRoleLine(ctx, f, text, isSkill) {
   if (isSkill || !CONFIG.roleDirs.includes(top) || !f.includes('/')) return;
   const ls = text.split('\n');
   if (!/^# \S/.test(ls[0] ?? '')) ctx.add('error', f, 1, 'line 1 must be an H1');
-  if (!CONFIG.roleLine.test(ls[2] ?? '')) ctx.add('error', f, 3, 'line 3 must match "Role: (root|leaf|shared). [Lane: (core|claude|imperium|codex|gemini).] Load when: <text>"');
+  if (!CONFIG.roleLine.test(ls[2] ?? '')) ctx.add('error', f, 3, 'line 3 must match "Role: (root|leaf|shared). [Lane: (core|claude|imperium|codex|antigravity).] Load when: <text>"');
 }
 
 /** Rule 4 (name): present, kebab-case and equal to the folder. */

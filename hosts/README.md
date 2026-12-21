@@ -13,7 +13,7 @@ Adapter documents are named here as code spans, not links, because each is packa
 | Claude Code | `hosts/claude-code.md` | claude | verified live; the plugin install is unchanged |
 | Any host that reads AGENTS.md | `hosts/generic.md` | core | offline only |
 | OpenAI Codex | `hosts/codex.md` | codex | unverified |
-| Google Antigravity | `hosts/antigravity.md` | gemini | unverified |
+| Google Antigravity | `hosts/antigravity.md` | antigravity | unverified |
 
 A host with no adapter of its own uses the generic fallback. A control that is absent from the live tool list is unavailable, whatever the adapter says.
 

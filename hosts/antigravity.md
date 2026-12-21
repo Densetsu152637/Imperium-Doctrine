@@ -1,6 +1,6 @@
 # Google Antigravity host adapter
 
-Role: shared. Lane: gemini. Load when: running Doctrine in Google Antigravity, or mapping a host-neutral term to an Antigravity control.
+Role: shared. Lane: antigravity. Load when: running Doctrine in Google Antigravity, or mapping a host-neutral term to an Antigravity control.
 
 Adapters change no policy, authority or priority; host system instructions and user settings take precedence. A control absent from the live tool list is unavailable. Host-neutral terms and the other adapters are indexed in `hosts/README.md`. Everything here follows the documented Antigravity formats and is unverified against a live host: the build is offline, so treat each path and field name below as a documented expectation and check it on first use.
 

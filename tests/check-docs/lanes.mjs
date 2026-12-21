@@ -34,11 +34,11 @@ const baseline = (...entries) => ({ [BASE]: { entries } });
 
 // ---- the Role line tag ------------------------------------------------
 
-test('lane tag: optional on a Role line, one of core, claude, imperium', () => {
-  for (const lane of ['core', 'claude', 'imperium', '']) assert.equal(run({ 'workflows/a.md': doc(lane) }).code, 0, lane);
+test('lane tag: optional on a Role line, one of core, claude, imperium, codex, antigravity', () => {
+  for (const lane of ['core', 'claude', 'imperium', 'codex', 'antigravity', '']) assert.equal(run({ 'workflows/a.md': doc(lane) }).code, 0, lane);
   const bad = run({ 'workflows/a.md': doc('mixed') });
   assert.equal(bad.code, 1);
-  assert.match(bad.out, /line 3 must match "Role: .*Lane: \(core\|claude\|imperium\)\./);
+  assert.match(bad.out, /line 3 must match "Role: .*Lane: \(core\|claude\|imperium\|codex\|antigravity\)\./);
   assert.equal(run({ 'workflows/a.md': '# T\n\nRole: shared. Lane: core.\n' }).code, 1, 'Load when stays required');
 });
 
