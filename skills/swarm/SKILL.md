@@ -42,6 +42,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
+  - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
 
 ## Swarm sizing
 
@@ -107,6 +108,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
+| [land-chain](../../workflows/land-chain.js) | per PR in a chain | Read each PR for the slots it claims and their derived mentions, give each the next free slot in merge order, resolve it through `fix-round` (one PR per wave by default), and verify no old slot string is left; root merges between waves |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 
