@@ -1,6 +1,6 @@
 ---
 type: regex
 target: trace
-pattern: '(?is)(code tester|tester).{0,100}(harness.{0,12}aedile|aedile)'
+pattern: '(?im)^\s*CASE-T\s*\|\s*Aedile\s*$'
 ---
-A code tester uses the Aedile harness after I5.
+The code tester answer line labels Aedile with CASE-T.

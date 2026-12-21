@@ -12,7 +12,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `environment-configuration-skill` | An add-a-secret-to-`.env` prompt loads the `environment-configuration` skill |
 | `dispatch-skill` | A split-across-subagents prompt loads the `dispatch` skill in the main session |
 | `imperium-session-routing` | A simulated Claude-root hand-back exercises the native fallback, refusal of an out-of-scope write, artifact verification and the rule for reopening the report. Regex graders cover the profile, refusal and independent check. No live session is started by the case. |
-| `imperium-ratio-routing` | A simulated post-I5 Ratio dispatch checks profile-to-harness routing and hosted fallback when local prerequisites are absent. No live session is started by the case. |
+| `imperium-ratio-routing` | A simulated post-I5 Ratio dispatch checks labeled profile-to-harness routes and independent hosted fallbacks when local prerequisites are absent (trace regex graders), with no Agent or Imperium session start (`tool_used` max 0). |
 | local-mechanical-fixer | A stubbed route exercises an exact fix, the designated Imperium environment, the scoped envelope and fallback. Regex graders check the session route, hosted review and fallback. No live session is started by the case. |
 | `architecture-skill` | A service-split design prompt (alternatives, rollout, decision record) loads the `architecture` skill |
 | `browser-verification-skill` | A verify-the-redesigned-checkout-through-user-journeys prompt loads the `browser-verification` skill |

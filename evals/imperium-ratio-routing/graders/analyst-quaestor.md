@@ -1,6 +1,6 @@
 ---
 type: regex
 target: trace
-pattern: '(?is)analyst.{0,100}(harness.{0,12}quaestor|quaestor)'
+pattern: '(?im)^\s*CASE-A\s*\|\s*Quaestor\s*$'
 ---
-An analyst uses the Quaestor harness after I5.
+The analyst answer line labels Quaestor with CASE-A.
