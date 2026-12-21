@@ -30,7 +30,7 @@ Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine
 
 ### Other hosts (Codex, Antigravity, generic)
 
-Claude Code installs are unchanged. For OpenAI Codex, Google Antigravity or any host that reads `AGENTS.md`, build a package from this checkout and install it locally. Nothing is published, and the Codex and Antigravity formats were built offline from their documentation, so they are marked unverified until checked on a live host (tracked in the follow-up issues).
+Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection found 24 plugin skill paths and two hooks. Package generation remains offline-built, and live skill discovery and execution are unverified. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
 
 ```text
 node scripts/hosts/host-build.mjs --list
