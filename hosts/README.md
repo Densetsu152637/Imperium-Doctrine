@@ -38,3 +38,7 @@ Where a host has no native control for a term, its adapter says so and Doctrine'
 1. Add `hosts/<id>/host.json` (validated against `hosts/host.schema.json`) and an adapter document.
 2. Tag the adapter document with the host's lane on its Role line, and keep host tool names inside it and out of core text.
 3. Name the adapter document here as a code span.
+
+## Building packages
+
+`node scripts/hosts/host-build.mjs --build [--host <id>] [--out <dir>]` builds one package per host into `<out>/<id>` (default `dist/hosts`). A file is packaged when its lane is `core` or the host's own lane, or the host's `package.include` names it, unless `package.exclude` names it (exclude wins). For hosts that do not load a Claude plugin, a link written through the plugin-root variable becomes a relative link, and a link to a file the package does not hold becomes plain text, so no packaged link points to a missing file. Hosts whose skill root is not `skills` get one generated stub per skill that points at the real skill file. Each package carries a `generated.lock` of SHA-256 hashes; `--verify <dir>` checks a package against it. The Claude Code package is the lane selection copied unchanged.
