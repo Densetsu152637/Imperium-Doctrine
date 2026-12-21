@@ -45,6 +45,7 @@ test('no stage prompt gives an agent respond_permission to use', async () => {
   const { prompts } = await run(START, (l) => (l === 'setup' ? setup : l === 'close' ? { released: true } : l === 'turn:1' ? { outcome: 'done', requests: [], calls: [] } : { loop: false }));
   assert.ok(prompts.length >= 3);
   for (const p of prompts) {
+    assert.match(p, /doctrine-result\/1 fenced JSON block/);
     assert.match(p, /Never call respond_permission/);
     assert.doesNotMatch(p, /call respond_permission for/);
     assert.doesNotMatch(p, /allow_for_session/);
@@ -87,6 +88,8 @@ test('claimsVerified comes from git, not the session report', async () => {
   assert.equal((await run(START, mk('fffffff0000000', false))).result.claimsVerified, false);
   assert.equal((await run(START, mk('abc1234deadbeef', true))).result.claimsVerified, false);
   assert.equal((await run({ start: START.start }, mk(undefined, undefined))).result.claimsVerified, false);
+  assert.equal((await run({ start: START.start }, mk('abc1234deadbeef', false))).result.claimsVerified, false);
+  assert.equal((await run(START, mk('abc1234 invalid', false))).result.claimsVerified, false);
 });
 
 test('close runs git with fsmonitor and hooks off', async () => {
