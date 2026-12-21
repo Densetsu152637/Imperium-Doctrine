@@ -10,6 +10,7 @@ import { evaluateGitCommand } from '../../../scripts/hooks/lib/git-rules.mjs';
 import { dataDir } from '../../../scripts/hooks/lib/data-dir.mjs';
 import { buildPackage } from '../../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
+import { hookFiles } from '../../../scripts/hosts/adapters/hooks.mjs';
 import { validResult, reportWith } from '../../hooks/helpers.mjs';
 
 const force = 'git push --force origin main';
@@ -59,6 +60,41 @@ test('seeded Git decisions retain the Claude wire format and host-specific denia
       }
     }
   }
+});
+
+test('context hooks register only eligible Codex tools and leave Antigravity unchanged', () => {
+  const { hosts } = loadRegistry();
+  const codex = hosts.find(host => host.id === 'codex');
+  const [[codexPath, codexManifest]] = hookFiles(codex);
+  assert.equal(codexPath, 'hooks/hooks.json');
+  const { hooks } = JSON.parse(codexManifest);
+  assert.equal(codex.guards['context-hint'], 'hook');
+  assert.equal(codex.guards['context-output'], 'hook');
+  const hint = hooks.PreToolUse.find(group => group.hooks[0].command.includes('/context-hint.mjs'));
+  const [output] = hooks.PostToolUse;
+  assert.match(hint.hooks[0].command, /runContextHint\('codex'\)/);
+  assert.match(output.hooks[0].command, /runContextHook\('codex'\)/);
+
+  for (const { matcher } of [hint, output]) {
+    const pattern = new RegExp(matcher);
+    for (const name of [
+      'Bash', 'PowerShell', 'mcp__filesystem__read_file', 'mcp__filesystem__read_text_file',
+      'mcp__filesystem__list_directory', 'mcp__filesystem__search_files',
+    ]) {
+      assert.match(name, pattern);
+    }
+    for (const name of [
+      'NotBash', 'write_stdin', 'mcp__filesystem__write_file',
+      'mcp__filesystem__read_file_other', 'mcp__other__read_file', 'mcp__imperium__start_session',
+    ]) {
+      assert.doesNotMatch(name, pattern);
+    }
+  }
+
+  const antigravity = hosts.find(host => host.id === 'antigravity');
+  const [[, antigravityManifest]] = hookFiles(antigravity);
+  assert.deepEqual(Object.keys(JSON.parse(antigravityManifest)['doctrine-git']), ['PreToolUse']);
+  assert.doesNotMatch(antigravityManifest, /context-(hint|output)/);
 });
 
 test('portable pack checks, plugin launcher and seeded intake fallback', t => {
