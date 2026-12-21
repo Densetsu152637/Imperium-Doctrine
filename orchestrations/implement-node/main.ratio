@@ -71,7 +71,7 @@ fn implement(options: Settings, adapter: Host) -> Head? {
   let scope = if let worktree = a.worktree { "Work only in the existing isolated worktree {worktree}." } else if let repo = a.repo {
     "Use the isolated worktree for {repo} and branch {branch} from {options.base}."
   } else { "In the isolated worktree, create branch {branch} from {options.base}." }
-  let repository = if let key = a.repoKey { "repo: {key}\\n" } else { "" }
+  let repository = if let key = a.repoKey { "repo: {key}\n" } else { "" }
   let brief = "Implement plan node {options.id}.\n{repository}{scope}\nBrief:\n{a.brief}\nAcceptance checks:\n{options.criteria}\n{writer_rules()}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false."
   adapter.write_head({run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}, brief)
 }

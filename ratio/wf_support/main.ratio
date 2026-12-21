@@ -1,7 +1,7 @@
 meta {
   name: "user:wf_support",
   version: "1.0.0",
-  description: "Typed delegation and fake-host fixture access for Doctrine workflow packages",
+  description: "Typed delegation and branch settlement for Doctrine workflow packages",
 }
 
 import std:workflow
@@ -26,26 +26,6 @@ pub fn settled<T>(branch: Result<T?>) -> T? {
       none
     },
   }
-}
-
-/// Read a scripted reply by label. Its trace records the actual request supplied by the program.
-pub fn fake(fixture: Json, opts: workflow.AgentOpts, brief: Untrusted<Str>, schema: Json) -> Json? {
-  session.emit("doctrine.fixture.agent", json.encode({
-    phase: opts.phase,
-    label: opts.label,
-    profile: "doctrine:{opts.profile}",
-    isolation: if (opts.access ?? read) is write { "worktree" } else { "" },
-    schema,
-    brief,
-  }))
-  let key = text.replace(text.replace(opts.label, "~", "~0"), "/", "~1")
-  if let candidate = json.get(fixture, "/agents/{key}") {
-    if json.equal(candidate, json.parse("null")) {
-      return none
-    }
-    return candidate
-  }
-  raise fail("MissingFixture", "No fixture response for {opts.label}")
 }
 
 /// Format array rows for briefs using the one-space indentation of the Claude Code adapter.

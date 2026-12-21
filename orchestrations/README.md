@@ -127,4 +127,8 @@ ratio check orchestrations/migrate ratio/wf_support
 ratio test orchestrations/migrate --with ratio/wf_support
 ```
 
-These packages are experimental until the pinned Ratio release and Imperium pack loader are available. The Ratio tests exercise workflow decisions with injected fake agents. The existing JavaScript adapter and its golden traces remain the contract tests for the Claude Code implementation. The Ratio ports currently cover the core tier flows, with gaps in optional improvement and reporting features, native child discovery, live writer reservation and recorded trace parity.
+These packages are experimental pending the Ratio release and Imperium pack loader. The Ratio tests exercise workflow decisions with injected fake agents. Claude Code's fixtures and golden traces continue to check the JavaScript adapters.
+
+The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
+
+The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. A release gate needs a pinned Ratio release and a fake host that can answer typed agent calls and record their requests.
