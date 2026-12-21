@@ -40,7 +40,7 @@ export const meta = {
  *   hypotheses  number   optional debuggers, one per hypothesis family (default 1; at most 3, and 1 at tier 1)
  *   ceiling     string   optional light | balanced | heavy (case-insensitive; default heavy, as in fix-round): clamps every stage's model
  *                        (light = Economy, balanced = Specialist, heavy = Frontier); a clamped stage is logged
- *   models      object   optional host model names { economy, specialist, frontier } (default haiku, sonnet, opus)
+ *   models      { economy, specialist, frontier }  optional host model names (default haiku, sonnet, opus)
  *   tier        number   optional intensity 1-3 (default 2); tier 3 adds a second, independent refuting critic
  *
  * Models by stage, at the minimum capable tier: Locate Economy; Investigate Specialist (root re-runs with a
@@ -48,14 +48,14 @@ export const meta = {
  * Economy; Record Specialist.
  *
  * returns {
- *   cause, confidence ('high' | 'medium' | 'low'), causalChain: [string], evidence: [string],
+ *   cause, confidence: 'high' | 'medium' | 'low', causalChain: [string], evidence: [string],
  *   rejected: [{ hypothesis, why }],
- *   repair,                          the smallest repair as a proposal, never applied
+ *   repair: the smallest repair as a proposal (never applied),
  *   regression: { test, failsOnOld, passesOnNew } | null,   null carries regressionReason
  *   regressionReason,
  *   incidentRecord,                  a draft (timeline, impact, causal chain, action items) or null
- *   unresolved: [string],            open questions, refutations, skipped stages
- *   issue: { title, body, labels } | null   the defect's issue text for root to file, null with no investigation result
+ *   unresolved: [string] (open questions, refutations, skipped stages),
+ *   issue: { title, body, labels } | null (the issue text of the defect for root to file, or null with no investigation result),
  *   pushed: false,
  * }
  */

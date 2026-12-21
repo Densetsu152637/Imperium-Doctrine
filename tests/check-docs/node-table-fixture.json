@@ -1,0 +1,37 @@
+{
+  "description": "Shared node-table fixture for the table parser of roadmap-sync (DCT-ORIGWF/6) and plan-check (DCT-ORIGWF/5). The facts are the explorer's structured read of a plan node table and its PR cells; expected holds the ready, blocked, dangling and flip sets that any parser must return for them.",
+  "facts": {
+    "table": {
+      "columns": ["ID", "Status", "Depends on", "Owner", "Paths", "PR"],
+      "rows": [
+        { "id": "N1", "status": "done", "deps": [], "pr": "#10", "prRepo": "roadmap" },
+        { "id": "N2", "status": "in progress", "deps": ["N1"], "pr": "#12", "prRepo": "roadmap" },
+        { "id": "N3", "status": "pending", "deps": ["N2"], "pr": "#15", "prRepo": "roadmap" },
+        { "id": "N4", "status": "pending", "deps": ["N3"], "pr": "", "prRepo": "roadmap" },
+        { "id": "N5", "status": "pending", "deps": ["N9"], "pr": "", "prRepo": "roadmap" },
+        { "id": "N6", "status": "pending", "deps": ["N2"], "pr": "", "prRepo": "roadmap" }
+      ],
+      "crlf": true,
+      "revisionLine": "Revision r1",
+      "countsLine": "Counts: 4 total (done 1, in progress 1, pending 2)",
+      "declaredCounts": [
+        { "status": "total", "count": 4 },
+        { "status": "done", "count": 1 },
+        { "status": "in progress", "count": 1 },
+        { "status": "pending", "count": 2 }
+      ],
+      "snapshotReady": ["N4", "N6"]
+    },
+    "prs": [
+      { "repo": "roadmap", "number": 10, "state": "MERGED", "draft": false, "headRef": "node/n1", "headOid": "1111111" },
+      { "repo": "roadmap", "number": 12, "state": "MERGED", "draft": false, "headRef": "node/n2", "headOid": "2222222" },
+      { "repo": "roadmap", "number": 15, "state": "OPEN", "draft": true, "headRef": "node/n3", "headOid": "3333333" }
+    ]
+  },
+  "expected": {
+    "ready": ["N6"],
+    "blocked": [{ "id": "N4", "by": ["N3"] }],
+    "dangling": [{ "id": "N5", "dep": "N9" }],
+    "flips": [{ "id": "N2", "to": "done" }, { "id": "N3", "to": "in progress" }]
+  }
+}

@@ -37,7 +37,7 @@ export const meta = {
  *                          inherits root's and runs the swarm on root's tier.
  *   criticModel string     optional model for the critic (default "haiku"; raise it for security nodes). Scout and verifier
  *                          always run on haiku.
- *   improve     boolean    optional (or "force"): after convergence one critic returns at most 3 ranked in-scope improvements
+ *   improve     boolean | string  optional (true, false or "force"): after convergence one critic returns at most 3 ranked in-scope improvements
  *                          and a separate out-of-scope list; skipped for mechanical edits, docs-only diffs and implementation
  *                          diffs under 150 changed lines, unless "force". At tier 1 it needs agentBudget; the diff count and the critic each take one agent
  *   combined    boolean    optional, needs improve: the critic rounds also return improvements in the same call, kept only when that round converges, else discarded

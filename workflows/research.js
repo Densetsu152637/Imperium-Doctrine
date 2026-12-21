@@ -37,7 +37,7 @@ export const meta = {
  *   question, answer, confidence: 'high' | 'medium' | 'low',
  *   claims: [{ claim, sources: [url], strength }], gaps: [string],
  *   coverage: { modalities: [string], failedModalities: [string], sources: number, read: number, dropped: number },
- *   record?: { goal, prompt: { question, context }, methods, dates: [string], sources: [url], limitations: [string] },
+ *   record: optional { goal, prompt: { question, context }, methods, dates: [string], sources: [url], limitations: [string] },
  * }
  */
 

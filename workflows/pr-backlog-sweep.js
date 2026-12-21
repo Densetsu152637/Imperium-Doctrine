@@ -21,27 +21,6 @@ export const meta = {
  * critic Economy for a patch bump, Specialist for a minor or major bump; refuting critic Specialist. The child
  * triage-ci sets its own models. Every agent call passes `model` and `effort`.
  *
- * args (object):
- *   repos           [{ name, slug, base, path }]   repositories to sweep (slug is owner/name, path an absolute checkout)
- *   prs             [number | { repo, n }]         optional: only these PRs (a bare number applies to every repo)
- *   mode            'backlog' | 'deps'             default 'backlog'; deps adds a verdict per dependency bump
- *   register        string                         optional flake or failure-signature register path (passed to triage-ci)
- *   securityLabels  [string]                       labels that make a PR security-boundary: root hand-merges it
- *   macosCancelHours number                        optional: a macOS cancellation older than this is infra (default 6)
- *   actRehearsals  [{ repo, n, head, passed }]     optional: local act rehearsals root already ran, one per exact head
- *                                                  (passed false means the failure reproduced in act)
- *   ceiling         'economy' | 'specialist' | 'frontier'   optional cap on every model (default frontier)
- *   tier            number                         optional intensity 1-3 (default 2)
- *
- * returns {
- *   prs: [{ repo, n, class, evidence, action, after }],
- *   chains: [[{ repo, n }]],        PRs that touch a common file, in merge order
- *   closeCandidates: [{ repo, n, reason }],
- *   ownerDecisions: [string],
- *   unverified: [string],
- *   verified: boolean,              false at tier 1 or whenever anything is unverified
- *   pushed: false,
- * }
  * `class` is green | stale-green | pending | flake | infra | real | unknown | conflicting. Actions: merge-train,
  * update-branch (to the update-branch node or fix-round), fix-round, close, park, wait, rerun, hand-merge-security,
  * act-fallback. act-fallback (Local act fallback rule): every failing check is on the current head, has a recorded
@@ -49,6 +28,28 @@ export const meta = {
  * act rehearsal of that head failed. Root then runs the act rehearsal and decides; the script never runs act.
  * Root alone reruns, closes, merges and hand-merges security PRs. Facts (heads, counts, files) come from the
  * explorer's reads of the forge, not from a leaf's opinion; routing and ordering are computed here.
+ *
+ * args (object):
+ *   repos           [{ name, slug, base, path }]   repositories to sweep (slug is owner/name, path an absolute checkout)
+ *   prs             [number | { repo, n }]         optional: only these PRs (a bare number applies to every repo)
+ *   mode            string                         default 'backlog'. 'deps' adds a verdict per dependency bump
+ *   register        string                         optional flake or failure-signature register path (passed to triage-ci)
+ *   securityLabels  [string]                       optional labels that make a PR security-boundary: root hand-merges it
+ *   macosCancelHours number                        optional: a macOS cancellation older than this is infra (default 6)
+ *   actRehearsals  [{ repo, n, head, passed }]     optional: local act rehearsals root already ran, one per exact head
+ *                                                  (passed false means the failure reproduced in act)
+ *   ceiling         string                         optional cap (economy, specialist or frontier, default frontier)
+ *   tier            number                         optional intensity 1-3 (default 2)
+ *
+ * returns {
+ *   prs: [{ repo, n, class, evidence, action, after }],
+ *   chains: [[{ repo, n }]],        (PRs that touch a common file, in merge order)
+ *   closeCandidates: [{ repo, n, reason }],
+ *   ownerDecisions: [string],
+ *   unverified: [string],
+ *   verified: boolean,              (false at tier 1 or whenever anything is unverified)
+ *   pushed: false,
+ * }
  */
 
 const a = args || {}

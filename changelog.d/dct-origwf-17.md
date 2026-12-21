@@ -1,0 +1,4 @@
+---
+section: Added
+---
+- DCT-ORIGWF/17, salvage a stalled leaf. A new `salvage-leaf` workflow preserves a stalled leaf's uncommitted diff and untracked list in a folder outside its worktree before anything else, classifies the stall (missing inputs, a limit, repeated failure, or unknown) with one Economy inspector, and runs one Specialist debugger only for an unknown cause. It drafts a replacement brief carrying the goals, acceptance checks and failed attempts' findings, withheld until the work is preserved. It never stops a writer, transfers ownership or dispatches; root makes those decisions. [Recovery stalls](skills/recovery/stalls.md#stalls-and-recovery) points to it, and the [workflow scripts guide](guides/workflow-scripts.md) and the [swarm library](skills/swarm/SKILL.md#workflow-library) list it.

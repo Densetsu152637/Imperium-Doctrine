@@ -25,7 +25,7 @@ export const meta = {
  *
  * args (object):
  *   rule          string     the owner's words, verbatim
- *   memoryIndex   string     absolute path of the memory index (MEMORY.md) to check for a duplicate or contradiction (read only)
+ *   memoryIndex   string     optional absolute path of the memory index (MEMORY.md) to check for a duplicate or contradiction (read only)
  *   repo          string     absolute path of the Doctrine checkout
  *   base          string     optional base ref (default "origin/main")
  *   ceiling       string     optional capability ceiling: light, balanced or heavy (default heavy)

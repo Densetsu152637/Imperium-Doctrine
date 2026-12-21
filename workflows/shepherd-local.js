@@ -23,12 +23,12 @@ export const meta = {
  * loop validator. The run stops at the first escalation, question, end or error (the session is blocked on it).
  *
  * args (object):
- *   session   string   an existing session id root started (else `start`)
- *   start     { env, profile, model, prompt }   environment name or id, Ratio profile, model, first prompt
+ *   session   string   optional if `start` is given, otherwise an existing session id root started
+ *   start     { env, profile, model, prompt }   optional if `session` is given, otherwise environment name or id, Ratio profile, model, first prompt
  *   worktree  string   optional absolute path of the session's git worktree, for claim verification
- *   folders   [string] optional: must resolve to the same set as the environment record, else the run refuses
+ *   folders   [string]  optional: must resolve to the same set as the environment record, else the run refuses
  *   maxTurns  number   optional cap on waits (default 20)
- *   ceiling   'haiku' | 'sonnet' | 'opus'   optional highest model for this script's own agents
+ *   ceiling   string   optional highest model for this script's own agents (haiku, sonnet or opus)
  *   tier      number   optional intensity 1-3 (default 2)
  *
  * returns {

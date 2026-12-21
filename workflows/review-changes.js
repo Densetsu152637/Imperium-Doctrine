@@ -24,7 +24,7 @@ export const meta = {
  *                          verifier, no scout); tier 3 adds a third verify lens and the majority decides
  *   gate        string     optional: "implementation" (default) or "plan"; smallDiff applies to the implementation gate only
  *   diffKind    string     optional: "implementation" (default), "mechanical", "docs" or "policy" (policy text carries behavioural rules); sets the improvement-pass skip rule
- *   improve     boolean    optional (or "force"): after convergence (verdict no-findings) one critic returns at most 3 ranked in-scope improvements and a separate out-of-scope list; skipped for mechanical edits, docs-only diffs and implementation diffs under 150 changed lines, unless "force"; at tier 1 it needs agentBudget of at least 4
+ *   improve     boolean | string  optional (true, false or "force"): after convergence (verdict no-findings) one critic returns at most 3 ranked in-scope improvements and a separate out-of-scope list; skipped for mechanical edits, docs-only diffs and implementation diffs under 150 changed lines, unless "force"; at tier 1 it needs agentBudget of at least 4
  *   combined    boolean    optional, needs improve: the find critics return improvements in the same call; kept only when the gate converges, else discarded
  *   smallDiff   boolean    optional: an explorer counts insertions plus deletions from git diff --shortstat against the range; at most 60 lines, boundaryTouched false and checksGreen true returns gate "self-check" and runs no critic
  *   boundaryTouched boolean  optional; unset counts as touched

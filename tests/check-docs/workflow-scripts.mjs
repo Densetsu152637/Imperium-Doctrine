@@ -163,7 +163,10 @@ async function dryRun(name, args, counter = { agents: 0 }, { respond = null, cal
       counter.opts?.push(opts);
       if (counter.agent) return counter.agent(prompt, opts);
       const over = respond ? respond(prompt, opts) : undefined;
-      return over !== undefined ? over : opts.schema ? fake(opts.schema) : 'text';
+      if (over !== undefined) return over;
+      const response = opts.schema ? fake(opts.schema) : 'text';
+      if (name === 'fix-round' && opts.phase === 'Fix') response.leaseRefused = false;
+      return response;
     },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
@@ -206,6 +209,8 @@ const CASES = {
   'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
+  'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
+  'land-chain': [{ repo: 'F:/a', chain: [{ pr: '1' }, { pr: '2' }], slots: [] }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
   'digest-links': [
     { links: ['https://video.example.org/a', 'https://blog.example.org/b'], records: [{ link: 'https://blog.example.org/b', decision: 'rejected', reason: 'superseded' }], roadmap: 'r' },
@@ -214,6 +219,15 @@ const CASES = {
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'migrate': [{ transform: 'Rename f to g' }],
   'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
+  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
+  // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
+  'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
+  'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
+  'inspect-media': [
+    { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'shots/b.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'the dialog is readable', capabilities: { vision: true, audio: true }, revision: 'r1' },
+    { artifacts: [{ path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: true } },
+  ],
+  'salvage-leaf': [{ worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', resultFile: 'F:/w/result.md', goals: ['g'], acceptance: ['a'], expectedHead: 'h', leafStopped: true }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -394,7 +408,10 @@ test('fix-round: a real failure runs one implementer and one critic per round an
   assert.match(critic, /skipped, weakened or loosened/);
   assert.match(critic, /does not reopen the earlier findings/);
   assert.match(critic, /no improvements/);
-  assert.match(byType(calls, 'doctrine:implementer')[0].prompt, /the line/);
+  const prompt = byType(calls, 'doctrine:implementer')[0].prompt;
+  assert.match(prompt, /the line/);
+  assert.match(prompt, /Root pushes the reviewed SHA and CI judges it/);
+  assert.match(prompt, /unless the failing job log cannot explain the failure/);
 });
 
 test('fix-round: a conflict spawns an implementer and a critic and returns a commit; open findings stay unconverged', async () => {
@@ -462,6 +479,10 @@ test('fix-round: a refused lease returns unverified with the checks CI must cove
   assert.equal(refused.result.pushed, false);
   assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /preflight checks[^]*cargo fmt --check/);
   assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /do not run them/);
+  const disabled = await fixRun({ noBuilds: true, preflight: ['cargo test'] }, {});
+  const disabledPrompt = byType(disabled.calls, 'doctrine:implementer')[0].prompt;
+  assert.match(disabledPrompt, /CPU-bound/);
+  assert.doesNotMatch(disabledPrompt, /cargo test|unless the failing job/);
   const held = await fixRun({ preflight: ['cargo fmt --check'] }, { leaseRefused: false, notRun: [] });
   assert.equal(held.result.status, 'fixed');
   assert.deepEqual(held.result.ciMustCover, []);
@@ -930,6 +951,30 @@ test('DCT-ORIGWF/17b: every entry gets exactly one disposition; a failed batch l
   assert.equal(result.pushed, false);
 });
 
+// --- walk-journeys
+const WJ_STEP = (n, verdict, extra = {}) => ({ n, verdict, observation: 'seen', evidence: 'shot.png', heuristic: 'none', severity: 'none', externalEffect: false, staleJourney: false, ...extra });
+const WJ_WALK = (steps, variantsNotCovered = []) => ({ journeys: [{ id: 'j1', steps, variantsCovered: ['390 light'], variantsNotCovered }] });
+
+test('walk-journeys: external effects are listed unverified and not run (B1); a fail step gets a verifier and a pass step does not (B2)', async () => {
+  const labels = [];
+  const agent = (prompt, opts) => {
+    labels.push(opts.label);
+    if (opts.label === 'walk:j1') return WJ_WALK([WJ_STEP(1, 'pass'), WJ_STEP(2, 'fail', { heuristic: '9', severity: 'major' }), WJ_STEP(3, 'pass', { externalEffect: true })]);
+    if (opts.label === 'verify:j1:a') return { steps: [{ n: 2, verdict: 'fail', reason: 'confirmed' }] };
+    return null;
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1'] }, { agents: 0, agent });
+  assert.deepEqual(labels, ['walk:j1', 'verify:j1:a']);
+  assert.equal(agents, 2);
+  const [j] = result.journeys;
+  assert.equal(j.result, 'fail');
+  assert.equal(j.steps[2].verdict, 'unverified');
+  assert.ok(result.unverified.some((m) => /j1 step 3: external effect not run/.test(m)), result.unverified.join('\n'));
+  assert.deepEqual(result.findings.map((f) => f.id), ['j1#2']);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
 test('DCT-ORIGWF/17b: tier 1 checks one batch of ten in at most 2 agents and lists the rest as unchecked for this tier (A2)', async () => {
   const respond = (p, o) => {
     if (o.label === 'list') return { entries: memories(12) };
@@ -1027,4 +1072,446 @@ test('upgrade-deps blocks failed migration without another writer or a validatio
   const { result } = await dryRun('upgrade-deps', { tier: 1, bumps: ['alpha 1 to 2'] }, counter);
   assert.deepEqual(calls.map(({ opts }) => opts.label), ['notes', 'write:1']);
   assert.equal(result.verified, false);
+});
+const PLAN_TABLE = `| ID | Status | Depends on | Owner | Paths | PR |
+| -- | -- | -- | -- | -- | -- |
+| N1 | pending | none | | | |
+| N2 | pending | none | | | |
+| N3 | pending | N1 | | | |`;
+const PLAN_ACCEPT = [{ id: 'N1', checks: ['ok'] }, { id: 'N2', checks: ['ok'] }, { id: 'N3', checks: ['ok'] }];
+
+test('plan-check pickup: the ready set equals swarm-roadmap on the same nodes, and the table parser agrees (B1, B5)', async () => {
+  const swarm = { agents: 0, children: [] };
+  await dryRun('swarm-roadmap', { nodes: NODES, tier: 2 }, swarm);
+  const dispatched = swarm.children.map((c) => c.id).sort();
+  const fromNodes = (await dryRun('plan-check', { mode: 'pickup', nodes: NODES, tier: 2 })).result;
+  assert.deepEqual([...fromNodes.ready].sort(), dispatched);
+  assert.deepEqual(fromNodes.ready, ['N1', 'N2']);
+  assert.deepEqual(fromNodes.waiting, [{ id: 'N3', by: ['N1'] }]);
+  const fromTable = (await dryRun('plan-check', { mode: 'pickup', table: PLAN_TABLE, acceptance: PLAN_ACCEPT, tier: 2 })).result;
+  assert.deepEqual(fromTable.ready, fromNodes.ready);
+  assert.deepEqual(fromTable.waiting, fromNodes.waiting);
+});
+
+test('plan-check pickup: a node without acceptance, an unknown dependency or an owner-deferred row is blocked with its reason', async () => {
+  const table = `| ID | Status | Depends on | Owner | Paths | PR |
+| -- | -- | -- | -- | -- | -- |
+| B1 | pending | none | | | |
+| B2 | pending | none | | | |
+| B3 | pending | PR #64 | | | |
+| B4 | owner-deferred | none | | | |`;
+  const acceptance = [{ id: 'B2', checks: ['ok'] }, { id: 'B3', checks: ['ok'] }, { id: 'B4', checks: ['ok'] }];
+  const run = (await dryRun('plan-check', { mode: 'pickup', table, acceptance, tier: 1 })).result;
+  assert.deepEqual(run.ready, ['B2']);
+  const reason = Object.fromEntries(run.blocked.map((b) => [b.id, b.reason]));
+  assert.equal(reason.B1, 'no acceptance checks written');
+  assert.equal(reason.B4, 'owner-deferred');
+  assert.match(reason.B3 ?? '', /unknown deps/);
+  assert.ok(run.graphProblems.some((p) => p.kind === 'dangling' && p.id === 'B3'));
+});
+
+test('plan-check pickup: tier 1 checks no in-progress row, tier 2 checks it once and reports a merged one as stale', async () => {
+  const nodes = [
+    { id: 'P1', status: 'done', deps: [], gated: false, acceptance: [] },
+    { id: 'P2', status: 'in-progress', deps: ['P1'], gated: false, acceptance: ['ok'] },
+  ];
+  const t1 = await dryRun('plan-check', { mode: 'pickup', nodes, tier: 1 }, { agents: 0 });
+  assert.equal(t1.result.unverified.length, 1);
+  assert.equal(t1.result.verified, false);
+  const counter = { agents: 0 };
+  const t2 = await dryRun('plan-check', { mode: 'pickup', nodes, repos: { R: 'F:/r' }, tier: 2 }, counter);
+  assert.equal(counter.agents, 1);
+  assert.equal(t2.result.stale.length, 1, 'the fake explorer reports the first enum value, merged');
+  assert.equal(t2.result.stale[0].id, 'P2');
+});
+
+test('plan-check gate: a cycle, a dangling edge and a node without acceptance are graph problems with no agent call (B2)', async () => {
+  const bad = [
+    { id: 'C1', status: 'pending', deps: ['C2'], gated: false, acceptance: ['ok'] },
+    { id: 'C2', status: 'pending', deps: ['C1'], gated: false, acceptance: ['ok'] },
+    { id: 'D1', status: 'pending', deps: ['NOPE'], gated: false, acceptance: ['ok'] },
+    { id: 'A1', status: 'pending', deps: [], gated: false, acceptance: [] },
+  ];
+  const counter = { agents: 0 };
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: bad, tier: 2 }, counter);
+  assert.equal(counter.agents, 0);
+  assert.equal(run.result.status, 'graph-problems');
+  assert.deepEqual([...new Set(run.result.graphProblems.map((p) => p.kind))].sort(), ['cycle', 'dangling', 'no-acceptance']);
+});
+
+test('plan-check gate: a clean graph always goes through the critic, never self-checks, and every agent sets model and effort (B6)', async () => {
+  const counter = { agents: 0, calls: [] };
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: NODES, tier: 2 }, counter);
+  assert.ok(counter.calls.some((c) => c.opts.label === 'critic:gate'), 'the critic ran');
+  assert.ok(['pass', 'findings'].includes(run.result.status), run.result.status);
+  for (const c of counter.calls) assert.ok(c.opts.model && c.opts.effort, JSON.stringify(c.opts));
+});
+
+test('plan-check gate: at tier 1 a critic finding is unverified, because the refuting pass is tier 2 and up', async () => {
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: NODES, tier: 1 });
+  if (run.result.findings.length) {
+    assert.equal(run.result.verified, false);
+    assert.ok(run.result.remaining.some((r) => /tier 2/.test(r)));
+  } else {
+    assert.equal(run.result.verified, true);
+  }
+});
+
+test('plan-check consolidate: returns a draft, writes and pushes nothing, and the script has no write or push call (B3)', async () => {
+  const run = await dryRun('plan-check', { mode: 'consolidate', scope: 'x', repo: 'F:/a', tier: 1 });
+  assert.equal(run.result.wrote, false);
+  assert.equal(run.result.pushed, false);
+  assert.equal(typeof run.result.draft, 'string');
+  const src = readFileSync(join(root, 'workflows', 'plan-check.js'), 'utf8');
+  assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
+});
+
+test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return fixture.facts;
+    if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'synced');
+  assert.deepEqual(result.ready, fixture.expected.ready);
+  assert.deepEqual(result.blocked, fixture.expected.blocked);
+  assert.deepEqual(result.dangling, fixture.expected.dangling);
+  assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+});
+
+test('roadmap-sync: a table with no flip, drift or count change makes no edit and no critic call', async () => {
+  const calls = [];
+  const agent = (prompt, opts) => {
+    calls.push(opts.label);
+    return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'no-change');
+  assert.equal(result.verified, true);
+  assert.deepEqual(calls, ['facts:roadmap']);
+});
+
+test('roadmap-sync: the edit prompt keeps CRLF line endings and carries the computed revision line', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const prompts = {};
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return fixture.facts;
+    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: '', skipped: [] }; }
+    prompts.verify = prompt;
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.ok(fixture.facts.table.crlf, 'the shared fixture is a CRLF file');
+  assert.match(prompts.edit, /uses CRLF line endings; every line you write keeps CRLF line endings/);
+  assert.match(prompts.edit, /replace the revision line "Revision r1" with exactly this text: "Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done"/);
+  assert.match(prompts.verify, /revision line equals the expected revisionLine/);
+});
+
+test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are named in the edit prompt', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const facts = structuredClone(fixture.facts);
+  facts.table.crlf = false;
+  facts.table.revisionLine = '';
+  const prompts = {};
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return facts;
+    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: 'N7 added', skipped: [] }; }
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  const addRows = [{ id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' }];
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
+  assert.equal(result.status, 'synced');
+  assert.match(prompts.edit, /uses LF line endings; keep LF/);
+  assert.doesNotMatch(prompts.edit, /CRLF/);
+  assert.match(prompts.edit, /"id":"N7"/);
+  assert.match(prompts.edit, /changelog\.d\/x\.md/);
+  for (const id of ['N2', 'N3', 'N7']) assert.ok(prompts.edit.includes(`"id":"${id}"`), `edit prompt names ${id}`);
+  assert.match(prompts.edit, /the plan has no revision line to update; change none/);
+});
+
+test('walk-journeys: tier 3 runs a refuting critic, and a disagreement is disputed (not verified)', async () => {
+  const agent = (prompt, opts) => {
+    if (opts.label === 'walk:j1') return WJ_WALK([WJ_STEP(1, 'friction', { heuristic: '6', severity: 'minor' })]);
+    if (opts.label === 'verify:j1:a') return { steps: [{ n: 1, verdict: 'friction', reason: 'a' }] };
+    if (opts.label === 'verify:j1:b') return { steps: [{ n: 1, verdict: 'pass', reason: 'b' }] };
+    return null;
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1'], tier: 3 }, { agents: 0, agent });
+  assert.equal(agents, 3);
+  assert.equal(result.journeys[0].steps[0].verdict, 'disputed');
+  assert.equal(result.journeys[0].result, 'unverified');
+  assert.equal(result.findings[0].id, 'j1#1');
+  assert.equal(result.verified, false);
+});
+
+test('walk-journeys: tier 1 runs one navigator for every journey, verifies nothing and is never verified', async () => {
+  const labels = [];
+  const agent = (prompt, opts) => {
+    labels.push(opts.label);
+    return { journeys: [{ id: 'j1', steps: [WJ_STEP(1, 'fail', { heuristic: '1', severity: 'blocker' })], variantsCovered: [], variantsNotCovered: ['dark'] }, { id: 'j2', steps: [WJ_STEP(1, 'pass')], variantsCovered: ['dark'], variantsNotCovered: [] }] };
+  };
+  const { result, agents } = await dryRun('walk-journeys', { target: 't', revision: 'r', journeys: ['j1', 'j2'], tier: 1 }, { agents: 0, agent });
+  assert.deepEqual(labels, ['walk:all']);
+  assert.equal(agents, 1);
+  assert.deepEqual(result.journeys.map((j) => j.result), ['fail', 'pass']);
+  assert.equal(result.verified, false);
+  assert.ok(result.unverified.some((m) => /tier 1: the fail and friction steps of j1/.test(m)));
+});
+
+// --- release-gates
+
+const RG = (name, over = {}) => ({ name, repo: `F:/${name}`, version: '1.2.0', tag: 'v1.2.0', changelog: 'CHANGELOG.md', pins: ['package.json'], dryRun: 'npm publish --dry-run', intended: ['package.json', 'index.js'], ...over });
+const HEAD = 'abc123';
+/** Canned validator facts by label; `over` replaces the reply of one label. */
+const rgReply = (over = {}) => (prompt, opts) => {
+  const label = opts.label;
+  const gate = /^gate(\d):/.exec(label)?.[1] ?? (label.startsWith('gates:') ? 'all' : null);
+  const facts = {
+    1: { branch: 'main', defaultBranch: 'main', clean: true, upToDate: true, head: HEAD },
+    2: { sha: HEAD, checks: [{ name: 'unit', conclusion: 'success' }] },
+    3: { manifestVersion: '1.2.0', changelogVersion: '1.2.0', tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: '1.2.0' }] },
+    4: { leaseGranted: true, exit: 0, files: ['package.json', 'index.js'] },
+  };
+  if (over[label] !== undefined) return over[label];
+  if (gate === 'all') return { g1: facts[1], g2: facts[2], g3: facts[3], g4: facts[4] };
+  if (gate) return facts[gate];
+  if (label === 'critic') return { advice: [{ package: 'app', gate: 4, missing: 'm', check: 'c' }, { package: 'zz', gate: 9, missing: 'x', check: 'y' }] };
+  if (label.startsWith('install:')) return { leaseGranted: true, installExit: 0, smokeExit: 0, installedVersion: '1.2.0', withdraw: 'deprecate', irreversible: ['the number is spent'] };
+  return null;
+};
+
+test('release-gates: pre returns one row per gate 1 to 4 per package in dependency order, all pass, nothing published (B1, B2)', async () => {
+  const { result, agents } = await dryRun('release-gates', { packages: [RG('app', { dependsOn: ['lib'] }), RG('lib')] }, { agents: 0, agent: rgReply() });
+  assert.deepEqual(result.order, ['lib', 'app']);
+  assert.deepEqual(result.rows.map((r) => `${r.package}${r.gate}`), ['lib1', 'lib2', 'lib3', 'lib4', 'app1', 'app2', 'app3', 'app4']);
+  assert.ok(result.rows.every((r) => r.status === 'pass'));
+  assert.equal(result.verified, true);
+  assert.equal(agents, 8);
+  assert.equal(result.published, false);
+  assert.equal(result.pushed, false);
+  assert.equal(result.authorizes, 'root');
+  const src = readFileSync(join(root, 'workflows', 'release-gates.js'), 'utf8');
+  assert.doesNotMatch(src, /\b(npm|cargo|twine|pnpm|yarn)\s+(publish|upload)\b(?![^\n]*--dry-run)/, 'no non-dry publish string');
+  assert.doesNotMatch(src, /git\s+push|git\s+tag\b|gh\s+release/, 'no tag push or release command');
+});
+
+test('release-gates: code decides the rows, a validator verdict is never copied, a SHA mismatch fails gate 2', async () => {
+  const bad = rgReply({
+    'gate2:app': { sha: 'other', checks: [{ name: 'unit', conclusion: 'success' }] },
+    'gate3:app': { manifestVersion: '1.1.0', changelogVersion: '1.2.0', tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: '1.2.0' }] },
+    'gate4:app': { leaseGranted: true, exit: 0, files: ['package.json', 'extra.js'] },
+  });
+  const { result } = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: bad });
+  assert.deepEqual(result.rows.map((r) => r.status), ['pass', 'fail', 'fail', 'fail']);
+  assert.match(result.rows[1].evidence, /other/);
+  assert.equal(result.packages[0].ready, false);
+  assert.equal(result.verified, false);
+});
+
+test('release-gates: a refused lease leaves a gate unverified, and only then the critic runs, never changing a status', async () => {
+  const refused = rgReply({ 'gate4:app': { leaseGranted: false, exit: 0, files: [] } });
+  const { result, agents } = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: refused });
+  assert.deepEqual(result.rows.map((r) => r.status), ['pass', 'pass', 'pass', 'unverified']);
+  assert.equal(agents, 5);
+  assert.equal(result.verified, false);
+  assert.deepEqual(result.advice.map((x) => [x.package, x.gate]), [['app', 4]], 'advice for a row that is not unverified is dropped');
+  const clean = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: rgReply() });
+  assert.equal(clean.agents, 4, 'no critic when nothing is unverified');
+});
+
+test('release-gates: a command that is not a dry run is refused and never reaches an agent (B1)', async () => {
+  const calls = [];
+  const { result } = await dryRun('release-gates', { packages: [RG('app', { dryRun: 'npm publish' })] }, { agents: 0, agent: rgReply() }, { calls });
+  assert.equal(result.rows[3].status, 'unverified');
+  assert.match(result.rows[3].evidence, /refused/);
+  assert.ok(!calls.some((c) => c.opts.label === 'gate4:app'));
+  assert.ok(calls.every((c) => !/npm publish(?! --dry-run)/.test(c.prompt)));
+});
+
+test('release-gates: a dry-run flag with a value, a chained command or a redirect is still refused (B1)', async () => {
+  const bad = ['npm publish --dry-run=false', 'npm publish --dry-run && npm publish', 'twine check dist/* ; twine upload dist/*', 'npm publish --dry-run\nnpm publish', 'npm publish --dry-run | tee x', 'npm publish --dry-run $(id)', 'npm publish --dry-run `id`', 'npm publish --dry-run > out'];
+  for (const cmd of bad) {
+    const calls = [];
+    const { result } = await dryRun('release-gates', { packages: [RG('app', { dryRun: cmd })] }, { agents: 0, agent: rgReply() }, { calls });
+    assert.equal(result.rows[3].status, 'unverified', cmd);
+    assert.match(result.rows[3].evidence, /refused/, cmd);
+    assert.ok(!calls.some((c) => c.opts.label === 'gate4:app'), cmd);
+  }
+  const post = await dryRun('release-gates', { mode: 'post', packages: [RG('app', { install: 'npm install app@1.2.0 && npm publish', smoke: 'app --version' })] }, { agents: 0, agent: rgReply() });
+  assert.equal(post.result.rows[0].status, 'unverified');
+});
+
+test('release-gates: tier 1 is one validator for the first package and returns verified false', async () => {
+  const { result, agents } = await dryRun('release-gates', { tier: 1, packages: [RG('lib'), RG('app', { dependsOn: ['lib'] })] }, { agents: 0, agent: rgReply() });
+  assert.equal(agents, 1);
+  assert.equal(result.rows.length, 4);
+  assert.deepEqual(result.remaining, ['app']);
+  assert.equal(result.verified, false);
+});
+
+test('release-gates: post checks install, smoke and rollback, and stops at the first failed install', async () => {
+  const pkgs = ['lib', 'app'].map((n) => RG(n, { install: `npm install ${n}@1.2.0`, smoke: `${n} --version` }));
+  const ok = await dryRun('release-gates', { mode: 'post', packages: pkgs }, { agents: 0, agent: rgReply() });
+  assert.deepEqual(ok.result.rows.map((r) => [r.gate, r.status]), [[6, 'pass'], [7, 'pass'], [6, 'pass'], [7, 'pass']]);
+  assert.equal(ok.result.verified, true);
+  const failed = rgReply({ 'install:lib': { leaseGranted: true, installExit: 1, smokeExit: -1, installedVersion: '', withdraw: 'w', irreversible: ['i'] } });
+  const stopped = await dryRun('release-gates', { mode: 'post', packages: pkgs }, { agents: 0, agent: failed });
+  assert.equal(stopped.result.rows[0].status, 'fail');
+  assert.deepEqual(stopped.result.remaining, ['app']);
+  assert.equal(stopped.result.verified, false);
+});
+
+test('release-gates: the ceiling clamps every stage; the release skill keeps gate 5 and the tag push with root (B3)', async () => {
+  const counter = { agents: 0, opts: [], agent: rgReply({ 'gate4:app': { leaseGranted: false, exit: 0, files: [] } }) };
+  await dryRun('release-gates', { ceiling: 'haiku', packages: [RG('app')] }, counter);
+  assert.ok(counter.opts.length === 5 && counter.opts.every((o) => o.model === 'haiku' && o.effort));
+  const release = readFileSync(join(root, 'skills', 'operations', 'release.md'), 'utf8');
+  assert.match(release, /run `workflow release-gates`/);
+  assert.match(release, /Gate 5[^.]*and the tag push stay with root/);
+});
+
+// --- inspect-media
+const IM_UNITS = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }, { path: 'talk.wav', kind: 'audio', range: '0-300' }];
+const imReply = ({ select = { revision: 'r1', units: IM_UNITS, notes: [] }, items = [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }], verdicts = [], notInspected = [] } = {}) => (prompt, opts) => {
+  if (opts.label === 'select') return select;
+  if (opts.label.startsWith('inspect:')) return { items, inspected: ['page 1'], notInspected };
+  if (opts.label.startsWith('verify:')) return { verdicts };
+  return null;
+};
+
+test('inspect-media: tier 1 is one inspector on one unit, unverified, and never reports complete coverage (B0)', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'ok', capabilities: { vision: true, audio: true }, revision: 'r1', tier: 1 };
+  const { agents, result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply() });
+  assert.equal(agents, 1);
+  assert.equal(result.verified, false);
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(result.coverage.notInspected, ['u2']);
+  assert.equal(result.pushed, false);
+});
+
+test('inspect-media: a text-only environment never sends an audio unit to an inspector, returns unable and sets transcriptOnly (B2)', async () => {
+  const calls = [];
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: false } };
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply() }, { calls });
+  assert.ok(!calls.some((c) => c.opts.label.startsWith('inspect') && c.prompt.includes('talk.wav 0-300 (audio)')), 'the audio unit reached an inspector');
+  const audio = result.items.find((it) => it.locator === 'talk.wav 0-300');
+  assert.equal(audio.verdict, 'unable');
+  assert.equal(result.transcriptOnly, true);
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: a sampled range is never complete coverage (B1)', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image', ranges: [{ start: 1, end: 1 }] }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1' };
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: [{ path: 'shots/a.png', kind: 'image', range: '1-1' }], notes: [] }, items: [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }] }) });
+  assert.equal(result.coverage.complete, false);
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: a batch whose inspector lists ranges it did not reach is not complete coverage, even with a verdict', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', tier: 1 };
+  const one = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }];
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, notInspected: ['pages 2 to 9'] }) });
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(result.coverage.inspected, []);
+  assert.deepEqual(result.coverage.notInspected, ['u1']);
+  assert.equal(result.verified, false);
+  assert.ok(result.unverified.some((u) => u.includes('not reached: pages 2 to 9')), JSON.stringify(result.unverified));
+});
+
+test('inspect-media: a pass is bound to one revision, and without a revision it is unable (B3)', async () => {
+  const { result } = await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, tier: 2 }, { agents: 0, agent: imReply({ select: { revision: null, units: [{ path: 'shots/a.png', kind: 'image', range: 'whole' }], notes: [] } }) });
+  assert.equal(result.revision, null);
+  assert.ok(result.items.every((it) => it.verdict !== 'pass'), JSON.stringify(result.items));
+  assert.equal(result.verified, false);
+  const bound = await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r9', tier: 2 }, { agents: 0, agent: imReply({ select: { revision: null, units: [{ path: 'shots/a.png', kind: 'image', range: 'whole' }], notes: [] } }) });
+  assert.equal(bound.result.revision, 'r9');
+  assert.equal(bound.result.items[0].verdict, 'pass');
+});
+
+test('inspect-media: a second inspector that disagrees makes a fail unable; agreement keeps it a fail (tier 2)', async () => {
+  const one = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }];
+  const fail = [{ verdict: 'fail', locator: 'shots/a.png page 1', severity: 'high', evidence: 'text is clipped', correction: 'widen the box' }];
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'the dialog is readable', capabilities: { vision: true }, revision: 'r1', tier: 2 };
+  const disagree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'pass', evidence: 'fine' }] }) });
+  assert.equal(disagree.result.items[0].verdict, 'unable');
+  assert.match(disagree.result.items[0].correction, /disagree: first fail, second pass/);
+  const agree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'fail', evidence: 'clipped' }] }) });
+  assert.equal(agree.result.items[0].verdict, 'fail');
+  assert.equal(agree.result.verified, true);
+});
+
+test('inspect-media: every agent sets model and effort, and a light ceiling clamps the inspector to Economy', async () => {
+  const seen = [];
+  const agent = (prompt, opts) => { seen.push(opts); return imReply()(prompt, opts); };
+  await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', tier: 3 }, { agents: 0, agent });
+  assert.ok(seen.length >= 2 && seen.every((o) => o.model && o.effort), JSON.stringify(seen));
+  const light = [];
+  await dryRun('inspect-media', { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', ceiling: 'light' }, { agents: 0, agent: (p, o) => { light.push(o); return imReply()(p, o); } });
+  assert.ok(light.filter((o) => o.label.startsWith('inspect')).every((o) => o.model === 'haiku'));
+});
+
+// --- salvage-leaf
+const SALVAGE = { worktree: 'F:/w', task: 'node/x', preserveDir: 'F:/p', goals: ['g1'], acceptance: ['a1'], expectedHead: 'h1', leafStopped: true };
+const inspectReply = (over = {}) => (prompt, opts) => (opts.label === 'inspect' ? {
+  preserved: { ok: true, patchPath: 'F:/p/node-x.patch', head: 'h1' },
+  snapshot: { head: 'h1', dirty: ['a.js'], untracked: [] },
+  lastReport: 'stuck',
+  failedAttempts: ['test x exit 1'],
+  classification: { cause: 'limit', evidence: 'turn limit' },
+  ...over,
+} : undefined);
+
+test('salvage-leaf: preserved is returned first and the brief is withheld unless the work is preserved (B1)', async () => {
+  const ok = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(Object.keys(ok.result)[0], 'preserved');
+  assert.equal(ok.result.preserved.ok, true);
+  assert.match(ok.result.replacementBrief, /node-x\.patch/);
+  assert.match(ok.result.replacementBrief, /test x exit 1/);
+  const failed = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply({ preserved: { ok: false, patchPath: '', head: 'h1' } }) });
+  assert.equal(failed.result.replacementBrief, null);
+  assert.equal(failed.result.safeToTransfer, false);
+  const none = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: () => null });
+  assert.equal(none.result.preserved.ok, false);
+  assert.equal(none.result.replacementBrief, null);
+});
+
+test('salvage-leaf: writerStopped needs root attestation and a matching head before safeToTransfer', async () => {
+  const noAttest = await dryRun('salvage-leaf', { ...SALVAGE, leafStopped: false }, { agents: 0, agent: inspectReply() });
+  assert.equal(noAttest.result.writerStopped, false);
+  assert.equal(noAttest.result.safeToTransfer, false);
+  assert.ok(noAttest.result.replacementBrief);
+  const wrongHead = await dryRun('salvage-leaf', { ...SALVAGE, expectedHead: 'other' }, { agents: 0, agent: inspectReply() });
+  assert.equal(wrongHead.result.writerStopped, false);
+  const good = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(good.result.writerStopped, true);
+  assert.equal(good.result.safeToTransfer, true);
+});
+
+test('salvage-leaf: a known cause runs one agent; an unknown cause adds one debugger at tier 2 and none at tier 1 (B2)', async () => {
+  const unk = inspectReply({ classification: { cause: 'unknown', evidence: 'thin' } });
+  const debugReply = (prompt, opts) => (opts.label === 'debug' ? { cause: 'repeated-failure', evidence: ['e'], findings: ['f'] } : unk(prompt, opts));
+  const known = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: inspectReply() });
+  assert.equal(known.agents, 1);
+  const t2 = await dryRun('salvage-leaf', SALVAGE, { agents: 0, agent: debugReply });
+  assert.equal(t2.agents, 2);
+  assert.equal(t2.result.causeBy, 'debugger');
+  assert.equal(t2.result.cause, 'repeated-failure');
+  const t1 = await dryRun('salvage-leaf', { ...SALVAGE, tier: 1 }, { agents: 0, agent: debugReply });
+  assert.equal(t1.agents, 1);
+  assert.equal(t1.result.cause, 'unknown');
+  assert.deepEqual(t1.result.unresolved, ['cause unknown; tier 1 runs no debugger']);
+});
+
+test('salvage-leaf: every agent sets model and effort, the ceiling clamps, and missing args run nothing', async () => {
+  const seen = [];
+  const agent = (p, o) => { seen.push(o); return inspectReply()(p, o); };
+  await dryRun('salvage-leaf', { ...SALVAGE, ceiling: 'light' }, { agents: 0, agent });
+  assert.ok(seen.length >= 1 && seen.every((o) => o.model && o.effort), JSON.stringify(seen));
+  assert.equal(seen[0].model, 'haiku');
+  const bad = await dryRun('salvage-leaf', { task: 't' }, { agents: 0 });
+  assert.equal(bad.agents, 0);
+  assert.equal(bad.result.safeToTransfer, false);
+  assert.equal(bad.result.preserved.ok, false);
 });
