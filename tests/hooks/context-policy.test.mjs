@@ -138,11 +138,36 @@ test('prunes expired rows without unlinking databases or discarding fresh rows',
   assert.deepEqual(retained(stale), { sources: [freshId], chunks: [freshId] });
 });
 
+/** The first clock read starts a claim; every later read reports a claim that took 100 ms, past the old 75 ms budget. */
+function slowClaim(t) {
+  let reads = 0;
+  t.mock.method(performance, 'now', () => (reads++ === 0 ? 0 : 100));
+}
+
+test('a claim that takes longer than 75 ms still prunes the claimed scopes', (t) => {
+  const { env } = fixture(t);
+  const now = Date.now();
+  const past = now - EIGHT_DAYS_MS;
+  t.mock.timers.enable({ apis: ['Date'], now: past });
+  const stale = resolveScope(input, env);
+  const staleId = 'a'.repeat(64);
+  const freshId = 'b'.repeat(64);
+  t.mock.timers.setTime(now);
+  putFixture(stale, staleId, freshId);
+  expire(stale, staleId, past);
+
+  slowClaim(t);
+  assert.ok(resolveScope({ ...input, session_id: 'new' }, env));
+  assert.deepEqual(retained(stale), { sources: [freshId], chunks: [freshId] });
+});
+
 test('the fair sweep reaches beyond 65 registered scopes despite earlier failures and no-ops', (t) => {
   const { env } = fixture(t);
   const now = Date.now();
   const past = now - EIGHT_DAYS_MS;
   t.mock.timers.enable({ apis: ['Date'], now: past });
+  // Passes must not depend on runner speed: every claim below is slow, and the sweep still reaches the last scope.
+  slowClaim(t);
   const scopes = Array.from({ length: 68 }, (_, index) => resolveScope({
     ...input, session_id: 'sweep-' + index,
   }, env)).toSorted((left, right) => left.key.localeCompare(right.key));
