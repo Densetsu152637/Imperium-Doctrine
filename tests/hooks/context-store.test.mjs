@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openStore, pruneStore } from '../../scripts/context/store.mjs';
-import { makeTmp, rmTmp } from './helpers.mjs';
+import { rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -19,7 +20,7 @@ function source(number, time, ...texts) {
 }
 
 function scopeFor(t) {
-  const directory = makeTmp();
+  const directory = makeContextTmp();
   t.after(() => rmTmp(directory));
   return { file: join(directory, 'context # store.sqlite') };
 }

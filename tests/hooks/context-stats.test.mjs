@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { makeTmp, REPO_ROOT, rmTmp } from './helpers.mjs';
+import { REPO_ROOT, rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const REDUCER = path.join(REPO_ROOT, 'scripts', 'context', 'reduce.mjs');
 const CONTEXT_CLI = path.join(REPO_ROOT, 'scripts', 'context.mjs');
@@ -25,7 +26,7 @@ function reduce(input, flags = SCOPE_FLAGS, env) {
 }
 
 function fixture(t) {
-  const root = fs.realpathSync.native(makeTmp('doctrine-reducer-'));
+  const root = makeContextTmp('doctrine-reducer-');
   t.after(() => rmTmp(root));
   const cwd = path.join(root, 'checkout');
   const data = path.join(root, 'plugin-data');

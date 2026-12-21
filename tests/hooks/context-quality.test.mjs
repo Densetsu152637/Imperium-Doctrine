@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { realpathSync } from 'node:fs';
 import { test } from 'node:test';
 import { capture } from '../../scripts/context/core.mjs';
 import { openScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
-import { makeTmp, REPO_ROOT, rmTmp } from './helpers.mjs';
+import { REPO_ROOT, rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const PADDING_LINES = 320;
 const PADDING = 'trace scheduler tick completed without a state transition\n'.repeat(PADDING_LINES);
@@ -13,9 +13,9 @@ const PREVIEW_LIMIT_BYTES = 4_600;
 const SEARCH_LIMIT = 5;
 
 function fixtureEnv(t) {
-  const temp = makeTmp('doctrine-context-quality-');
+  const temp = makeContextTmp('doctrine-context-quality-');
   t.after(() => rmTmp(temp));
-  return { CODEX_HOME: realpathSync(temp) };
+  return { CODEX_HOME: temp };
 }
 
 function paddedLog(line) {

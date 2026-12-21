@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { makeTmp, REPO_ROOT, rmTmp, runHookScript } from './helpers.mjs';
+import { REPO_ROOT, rmTmp, runHookScript } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const FILE_READER = 'mcp__filesystem__read_text_file';
 const FACT = 'The calibration seal is vermilion-arrow-791.';
@@ -14,7 +15,7 @@ const REQUEST_PATH = 'request-only-locator.txt';
 const CONTEXT_CLI = path.join(REPO_ROOT, 'scripts', 'context.mjs');
 
 function fixture(t) {
-  const root = fs.realpathSync.native(makeTmp('doctrine-context-wire-'));
+  const root = makeContextTmp('doctrine-context-wire-');
   t.after(() => rmTmp(root));
   const cwd = path.join(root, 'checkout');
   const data = path.join(root, 'plugin-data');

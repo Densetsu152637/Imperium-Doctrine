@@ -6,7 +6,8 @@ import { resolveScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
 import { handleContextRestore } from '../../scripts/hooks/context-restore.mjs';
 import { build, ledgerPath, MAX_CHARS } from '../../scripts/hooks/pre-compact.mjs';
-import { makeTmp, rmTmp, runHookScript } from './helpers.mjs';
+import { rmTmp, runHookScript } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const ROOT = { session_id: 'session-one' };
 const AGENT = { ...ROOT, agent_id: 'worker-one' };
@@ -15,7 +16,7 @@ const AGENT_ID = 'b'.repeat(64);
 const RAW_EVIDENCE = 'RAW TEXT MUST NOT ENTER THE COMPACTION PROMPT';
 
 function setup(t) {
-  const directory = fs.realpathSync.native(makeTmp());
+  const directory = makeContextTmp();
   t.after(() => rmTmp(directory));
   const cwd = path.join(directory, 'workspace');
   fs.mkdirSync(cwd);

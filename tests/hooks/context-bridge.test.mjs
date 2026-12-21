@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { openScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
 import { handle, trimResponse } from '../../scripts/hooks/output-trim.mjs';
-import { makeTmp, REPO_ROOT, rmTmp } from './helpers.mjs';
+import { REPO_ROOT, rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const failure = 'catalog_missing: cannot load the manifest';
 const stderr = `Preparing build\n${'Checking source modules\n'.repeat(350)}${failure}\n${'Rolling back changes\n'.repeat(350)}Build stopped\n`;
@@ -22,7 +23,7 @@ const lookup = /--scope ([a-f0-9]{64}) --host claude --id ([a-f0-9]{64}) --part 
 const savedFile = /\[trimmed \d+ chars; full output: (.+); read it with tail\/grep\]$/;
 
 test('shell trimming keeps failure status and retrieves stderr omitted from the preview', () => {
-  const dir = fs.realpathSync.native(makeTmp());
+  const dir = makeContextTmp();
   const env = { DOCTRINE_DATA_DIR: dir };
   try {
     const result = handle(input, env).hookSpecificOutput.updatedToolOutput;
@@ -46,7 +47,7 @@ test('shell trimming keeps failure status and retrieves stderr omitted from the 
 });
 
 test('legacy file recovery remains available with capture disabled or a rewritten pursue-ci response', () => {
-  const dir = fs.realpathSync.native(makeTmp());
+  const dir = makeContextTmp();
   try {
     const env = { DOCTRINE_DATA_DIR: dir };
     const disabled = trimResponse(input, input.tool_response, { ...env, DOCTRINE_CONTEXT: 'off' });
@@ -62,7 +63,7 @@ test('legacy file recovery remains available with capture disabled or a rewritte
 });
 
 test('the default threshold uses combined UTF-8 bytes and keeps short stderr intact', () => {
-  const dir = fs.realpathSync.native(makeTmp());
+  const dir = makeContextTmp();
   const env = { DOCTRINE_DATA_DIR: dir };
   try {
     const atThreshold = { ...input.tool_response, stdout: '界'.repeat(1364), stderr: 'warn' };
@@ -83,7 +84,7 @@ test('the default threshold uses combined UTF-8 bytes and keeps short stderr int
 });
 
 test('denied capture and the explicit character override leave the new band untouched', () => {
-  const dir = fs.realpathSync.native(makeTmp());
+  const dir = makeContextTmp();
   const env = { DOCTRINE_DATA_DIR: dir };
   try {
     const text = { ...input.tool_response, stdout: 'Building modules\n'.repeat(300), stderr: 'warn' };
