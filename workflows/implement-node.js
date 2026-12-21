@@ -1,12 +1,12 @@
 export const meta = {
   name: 'implement-node',
-  description: 'Doctrine node delivery: one implementer in its own worktree, then the critic loop (find, refute, fix) until convergence; the implementer pushes its own branch and opens a draft PR, returns the branch, commit and PR URL, never merges or marks ready',
-  whenToUse: 'One plan node (a minor set of related edits, a few medium features or one large feature) with written acceptance checks: implement, gate and fix it to a reviewed commit on a draft PR that root then marks ready and merges.',
+  description: 'Implement and review a node once, then return its PR ownership and any outstanding work',
+  whenToUse: 'Before building a plan node as one PR, prepare its worktree brief and independent review for root.',
   phases: [
-    { title: 'Implement', detail: 'one implementer in a fresh worktree commits the node' },
-    { title: 'Review', detail: 'critic on the branch, then a refuting verifier on its findings' },
-    { title: 'Fix', detail: 'the implementer fixes confirmed findings in the same worktree' },
-    { title: 'Close', detail: 'optional: a documenter drafts the PR title and body, a scout lists lesson candidates' },
+    { title: 'Implement', detail: 'one initial implementer creates the node in its worktree' },
+    { title: 'Review', detail: 'one independent critic reviews the initial head' },
+    { title: 'Close', detail: 'optional documenter and scout prepare PR copy and lesson candidates' },
+    { title: 'Handoff', detail: 'return the proposed implementation and review work to root to bind reusable workers' },
   ],
 }
 
@@ -15,49 +15,36 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 // doctrine:tiers:end
 
 /*
- * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
+ * Imperium Doctrine built-in workflow: implement-node.
  * Class: procedure. Nesting: none (no child workflows).
- * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. The implementer commits, pushes its own feature branch and opens a draft PR (its last step); it and the fixer never push the default or integration branch, force, push tags, mark ready or merge: root runs the gate, marks the PR ready, turns on Auto-fix and merges.
+ * Runs the initial PR pair only. When root will bind resumable workers itself, handoffOnly prepares an assignment without dispatching.
+ * Tier 1 keeps the caller's maximum cap of 3 agents, including the initial pair and optional close work.
  *
  * args (object):
- *   id          string     node id, e.g. "DCT-SWARM/1"
- *   brief       string     the node's goal and scope (what to build, owned paths, interfaces)
- *   acceptance  [string]   boolean acceptance checks, each verifiable by a named command or observation
- *   repo        string     optional absolute path of the main checkout (default: the session's repository)
- *   repoKey     string     optional stable owner/repository identifier for writer-cap enforcement
- *   base        string     optional base ref (default "origin/main")
- *   branch      string     branch to create, e.g. "feat/swarm-workflows"
- *   worktree    string     optional absolute path of an existing worktree to work in (else a fresh one is made)
- *   checks      [string]   optional focused checks that PR CI judges on the pushed branch (not run locally)
- *   noBuilds    boolean    optional: the machine is CPU-bound; skip builds and heavy tests and rely on CI
- *   tier        number     optional intensity 1-3 (default 2): critic rounds 1, 3 or 5 unless maxRounds is set
- *   maxRounds   number     optional critic rounds
- *   agentBudget number     optional cap on agents in total (tier 1 default 3: implementer, critic, fixer, no verifier;
- *                          a fix made with the last agent is reported unconverged because it is not re-reviewed)
- *   close       boolean    optional (default false): after the loop, one documenter drafts the PR title and body and one
- *                          scout lists lesson candidates; needs 2 agents of budget left after the loop, so at tier 1 it is skipped unless
- *                          `agentBudget` is raised. It never pushes, opens or readies a PR or writes learning/ (the implementer already opened the draft PR).
- *   model       string     optional model for the implementer, fixer and documenter (default "economy": the lowest tier
- *                          that fits; raise it for hard nodes). Every agent() call sets a model, because an omitted one
- *                          inherits root's and runs the swarm on root's tier.
- *   criticModel string     optional model for the critic (default "economy"; raise it for security nodes). Scout and verifier
- *                          always run on economy.
- *   improve     boolean | string  optional (true, false or "force"): after convergence one critic returns at most 3 ranked in-scope improvements
- *                          and a separate out-of-scope list; skipped for mechanical edits, docs-only diffs and implementation
- *                          diffs under 150 changed lines, unless "force". At tier 1 it needs agentBudget; the diff count and the critic each take one agent
- *   combined    boolean    optional, needs improve: the critic rounds also return improvements in the same call, kept only when that round converges, else discarded
- *   diffKind    string     optional: "implementation" (default), "mechanical", "docs" or "policy" (policy text carries behavioural rules, so it is never skipped for size)
- *
+ *   id          string     node ID
+ *   brief       string     goal, scope and owned paths
+ *   acceptance  [string]   boolean checks verifiable by named observations
+ *   handoffOnly boolean    optional prepare the brief before root binds the host workers
+ *   branch      string     feature branch
+ *   repo        string     optional absolute repository path
+ *   repoKey     string     optional stable owner/repository for writer-cap enforcement
+ *   base        string     optional base ref (default origin/main)
+ *   worktree    string     optional assigned worktree
+ *   checks      [string]   optional focused checks to run in hosted CI
+ *   noBuilds    boolean    optional skip local builds and tests
+ *   tier        number     optional intensity 1-3 (default 2)
+ *   maxRounds   number     optional maximum critic rounds
+ *   agentBudget number     optional host agent limit
+ *   close       boolean    optional ask root for PR copy and lesson candidates
+ *   model       string     optional implementer model
+ *   criticModel string     optional critic model
+ *   improve     boolean | string  optional improvement pass (or "force")
+ *   combined    boolean    optional combined review and improvement pass
+ *   diffKind    string     optional implementation, mechanical, docs or policy
  * returns {
- *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance: [{ check, pass }],
- *   rounds: [{ round, raw, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], fixedUnreviewed: boolean (the open findings were fixed but the fix was not re-reviewed), pushed: boolean (a draft PR was opened, so the branch is on origin; the PR URL is the evidence),
- *   close: only with `close: true` (else the key is absent), { ran: boolean, skipped?: string, pr: { title, body } | null,
- *          docs: [path], noImpactReason: string | null, lessonCandidates: [{ pattern, evidence, matchesExisting }] },
- *          for root to apply to the draft PR (marking it ready, the failure catalog and the lesson decisions stay with root)
- *   improvements: [{ rank, title, benefit, cost, risk, change, location }], outOfScope: [string] (only with improve),
- *   skipped: string (only with improve: why the pass did not run, e.g. under-150-lines, not-converged, agent-budget),
- *   diffLines: number or null (only when the diff was counted for improve)
+ *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
+ *   handoff: worker task locators, current head, findings and next action,
+ *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  * }
  */
 
@@ -66,12 +53,12 @@ const id = a.id || 'node'
 const TIER = a.tier || 2
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
 // Agent budget: tier 1 is at most 3 agents in total (implementer, critic, one fixer; no separate verifier).
-const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
+const BUDGET = a.agentBudget ?? (TIER <= 1 ? 3 : Infinity)
 let spent = 0
 const left = () => BUDGET - spent
 const base = a.base || 'origin/main'
 // Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: economy everywhere by default, raised by args.
-// Minimum model per stage: scout and verify on economy; implement, fix and close take `model`; the critic `criticModel`.
+// Scope and lesson scouts use Economy; the initial pair uses the requested models.
 const MODEL = a.model || TIERS.economy
 const CRITIC_MODEL = a.criticModel || TIERS.economy
 const SCOUT_MODEL = TIERS.economy
@@ -93,15 +80,9 @@ const FINDINGS = {
   properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix'] } } },
   required: ['findings'],
 }
-const VERDICTS = {
-  type: 'object',
-  properties: { verdicts: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, real: { type: 'boolean' }, reason: { type: 'string' } }, required: ['id', 'real', 'reason'] } } },
-  required: ['verdicts'],
-}
 // DCT-ORIGWF/1b: improvement pass (F3) and combined round (F4). Unset arguments leave the flow below unchanged.
 const IMPROVE_ITEM = { type: 'object', properties: { rank: { type: 'number' }, title: { type: 'string' }, benefit: { type: 'string' }, cost: { type: 'string' }, risk: { type: 'string' }, change: { type: 'string' }, location: { type: 'string' } }, required: ['rank', 'title', 'benefit', 'cost', 'risk', 'change', 'location'] }
 const IMPROVE_FIELDS = { improvements: { type: 'array', items: IMPROVE_ITEM }, outOfScope: { type: 'array', items: { type: 'string' } } }
-const IMPROVE = { type: 'object', properties: IMPROVE_FIELDS, required: ['improvements', 'outOfScope'] }
 const FINDINGS_IMPROVE = { type: 'object', properties: { ...FINDINGS.properties, ...IMPROVE_FIELDS }, required: FINDINGS.required }
 const STAT = { type: 'object', properties: { insertions: { type: 'number' }, deletions: { type: 'number' } }, required: ['insertions', 'deletions'] }
 const ASK_IMPROVE = ' Also return at most 3 ranked in-scope improvements (rank 1 is best; benefit, cost, risk, the smallest change and a location path:line), and list ideas outside the node scope in outOfScope. Improvements never replace findings.'
@@ -109,17 +90,13 @@ const KIND = ['mechanical', 'docs', 'policy'].includes(a.diffKind) ? a.diffKind 
 const topThree = (list) => [...(list || [])].sort((x, y) => x.rank - y.rank).slice(0, 3)
 const uniq = (list) => [...new Set(list || [])]
 
-log(`${id}: tier ${TIER}: 1 node -> 1 implementer, then up to ${MAX} critic round(s)${BUDGET < Infinity ? `, at most ${BUDGET} agents in total` : ' (1 critic + 1 verifier + 1 fixer each)'}`)
-
-phase('Implement')
 const repoLine = a.repoKey ? `repo: ${a.repoKey}\n` : ''
 const where = a.worktree
   ? `Work in the existing worktree ${a.worktree}.`
   : a.repo
     ? `Create a worktree of ${a.repo} for branch ${a.branch || `a new branch named for ${id}`} from ${base} under the Doctrine worktree rules (the project's worktree location) and work only there.`
     : `You run in a fresh worktree: create branch ${a.branch || `a new branch named for ${id}`} from ${base} in it.`
-spent++
-let head = await agent(
+const head = await agent(
   `Implement plan node ${id}.
 ${repoLine}${where}
 Brief:
@@ -127,10 +104,43 @@ ${a.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
 ${acceptance}
 ${RULES}
-Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`,
-  { label: `implement:${id}`, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`
+
+const criticTask = `${id}/gate-impl-r1`
+const ownership = (head, action, findings = []) => {
+  phase('Handoff')
+  return {
+    action, id, repo: a.repo || null, repoKey: a.repoKey || null, base,
+    branch: head?.branch || a.branch || null, worktree: head?.worktree || a.worktree || null,
+    head: head?.commit || null, pr: head?.pr || null,
+    workerTasks: { implementer: id, critic: criticTask },
+    workerLabels: { implementer: `implement:${id}`, critic: `critic:${id}:r1` },
+    implementerBrief, reviewBrief: a.brief, acceptance: a.acceptance || [], findings,
+    options: { maxRounds: MAX, agentBudget: a.agentBudget ?? null, improve: a.improve ?? false,
+      combined: Boolean(a.combined), diffKind: KIND, close: Boolean(a.close),
+      model: MODEL, criticModel: CRITIC_MODEL },
+    next: 'Record the actual host worker handles. Task IDs and labels are locators, not resume handles. Use the same pair for fixes and delta review. If the host cannot resume a role, hold the PR until root can establish a safe recorded transfer.',
+  }
+}
+
+const empty = {
+  id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null,
+  commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
+}
+if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
+if (a.handoffOnly || left() < 2) {
+  return { ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') }
+}
+
+phase('Implement')
+spent++
+const head = await agent(
+  implementerBrief,
+  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
 )
-if (!head) return { id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null, commit: null, pr: null, rounds: [], open: [], pushed: false }
+if (!head?.commit || !head.worktree || !head.branch) {
+  return { ...empty, handoff: ownership(null, 'recover-implementer') }
+}
 
 // Improvement gating (DCT-ORIGWF/1b). The diff is counted by one Economy explorer on the implementer's branch, because a
 // script has no shell; the count is taken at most once.
@@ -163,80 +173,29 @@ if (IMPROVE_ON) {
   }
 }
 const combinedOn = IMPROVE_ON && Boolean(a.combined) && !improveSkip
-let pool = null
 
-const rounds = []
-let open = []
-let converged = false
-let fixedUnreviewed = false
-for (let round = 1; round <= MAX; round++) {
-  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent before critic round ${round}; the last fix is not re-reviewed`); break }
-  spent++
-  fixedUnreviewed = false
-  const review = await agent(
-    `Critic gate, round ${round}, for plan node ${id}: review branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.
+const round = 1
+phase('Review')
+spent++
+const review = await agent(
+  `Critic gate, round ${round}, for plan node ${id}: review branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.
 Brief:
 ${a.brief || ''}
 Acceptance checks:
-${acceptance}${rounds.length ? `\nEarlier rounds fixed: ${rounds.flatMap((r) => r.confirmed.map((f) => f.title)).join('; ')}` : ''}${combinedOn ? ASK_IMPROVE : ''}`,
-    { label: `critic:${id}:r${round}`, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
+${acceptance}${combinedOn ? ASK_IMPROVE : ''}`,
+    { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
-  if (!review) { log(`${id}: critic round ${round} failed; stopping unconverged`); break }
-  pool = combinedOn ? { improvements: review.improvements || [], outOfScope: review.outOfScope || [] } : null
-  // Without a verifier (budget) every finding counts as confirmed.
-  let confirmed = review.findings
-  // The verifier runs only when the budget still leaves room for a fixer after it.
-  if (review.findings.length && left() >= 2) {
-    spent++
-    const v = await agent(
-      `Refuting verifier for the critic findings on branch ${head.branch} (head ${head.commit}) in ${head.worktree} (read-only). For EACH finding, open the code and try to refute it: is it real, reachable and in this node's scope? Default real=false when the evidence does not hold.
-${JSON.stringify(review.findings, null, 1)}`,
-      { label: `verify:${id}:r${round}`, phase: 'Review', schema: VERDICTS, agentType: 'doctrine:critic', model: SCOUT_MODEL }
-    )
-    const real = new Set((v?.verdicts || []).filter((x) => x.real).map((x) => x.id))
-    // A failed verifier keeps every finding: unverified findings are fixed, not silently dropped.
-    confirmed = review.findings.filter((f) => !v || real.has(f.id))
-  }
-  rounds.push({ round, raw: review.findings.length, confirmed: confirmed.map(({ id: fid, severity, title, location, fix }) => ({ id: fid, severity, title, location, fix })) })
-  open = confirmed
-  if (!confirmed.length) { converged = true; break }
-  if (round === MAX && !(TIER <= 1 && left() >= 1)) { log(`${id}: ${confirmed.length} finding(s) still open after ${MAX} rounds`); break }
-  if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent; ${confirmed.length} finding(s) left open`); break }
-  spent++
-  const fixed = await agent(
-    `${repoLine}Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
-Findings:
-${JSON.stringify(confirmed, null, 1)}
-Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,
-    { label: `fix:${id}:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, taskId: `${id}/fix-r${round}` }
-  )
-  if (!fixed) { log(`${id}: fix round ${round} failed; stopping unconverged`); break }
-  head = fixed
-  fixedUnreviewed = true
-}
 
-// Improvement pass (DCT-ORIGWF/1b, F3, F4): after convergence only. A combined round's improvements count only when the
-// round that returned them converged; otherwise they are discarded.
-let improvement = null
-if (IMPROVE_ON) {
-  if (improveSkip) improvement = { improvements: [], outOfScope: [], skipped: improveSkip }
-  else if (!converged) improvement = { improvements: [], outOfScope: [], skipped: 'not-converged' }
-  else if (combinedOn) improvement = { improvements: topThree(pool?.improvements), outOfScope: uniq(pool?.outOfScope) }
-  else if (left() < 1) improvement = { improvements: [], outOfScope: [], skipped: 'agent-budget' }
-  else {
-    spent++
-    const r = await agent(
-      `Improvement pass for plan node ${id} (read-only: do not edit, commit, push or merge; no builds). The critic rounds left no open defect on branch ${head.branch} (head ${head.commit}) in ${head.worktree} against ${base}. Return at most 3 ranked in-scope improvements (rank 1 is best; benefit, cost, risk, the smallest change and a location path:line), and list ideas outside the node scope in outOfScope. Improvements are optional and never change the acceptance checks.
-Brief:
-${a.brief || ''}
-Acceptance checks:
-${acceptance}`,
-      { label: `improve:${id}`, phase: 'Review', schema: IMPROVE, agentType: 'doctrine:critic', model: CRITIC_MODEL }
-    )
-    improvement = r ? { improvements: topThree(r.improvements), outOfScope: r.outOfScope || [] } : { improvements: [], outOfScope: [], skipped: 'improve-failed' }
-  }
-}
-
+const open = review?.findings || []
+const rounds = review ? [{ round, raw: open.length, confirmed: [] }] : []
+const failing = (head.acceptance || []).filter((c) => !c.pass)
+const converged = Boolean(review) && !open.length && !failing.length
+const action = !review ? 'resume-pr-review' : open.length ? 'triage-pr-findings'
+  : failing.length ? 'verify-acceptance' : 'record-pr-pair'
+const improvement = !IMPROVE_ON ? {} : improveSkip ? { improvements: [], outOfScope: [], skipped: improveSkip }
+  : !converged ? { improvements: [], outOfScope: [], skipped: 'not-converged' }
+  : combinedOn ? { improvements: topThree(review.improvements), outOfScope: uniq(review.outOfScope) }
+  : { improvements: [], outOfScope: [], skipped: 'resume-same-critic' }
 // Close stage: PR draft and lesson candidates, only on request and only when the budget holds both agents.
 const CLOSE = {
   type: 'object',
@@ -287,21 +246,14 @@ ${JSON.stringify(findingsSeen)}`,
   }
 }
 
-const failing = (head.acceptance || []).filter((c) => !c.pass)
-if (failing.length) log(`${id}: acceptance checks not passing: ${failing.map((c) => c.check).join('; ')}`)
+
 return {
-  id,
-  status: converged && !failing.length ? 'converged' : 'unconverged',
-  branch: head.branch,
-  worktree: head.worktree,
-  commit: head.commit,
-  pr: head.pr || null,
-  acceptance: head.acceptance,
-  rounds,
-  open,
-  fixedUnreviewed,
-  pushed: Boolean(head.pr),
+  ...empty,
+  status: converged ? 'converged' : 'unconverged',
+  branch: head.branch, worktree: head.worktree, commit: head.commit, pr: head.pr || null,
+  acceptance: head.acceptance, rounds, open, pushed: Boolean(head.pr),
+  handoff: ownership(head, action, open),
   ...(close ? { close } : {}),
-  ...(improvement || {}),
+  ...improvement,
   ...(counted ? { diffLines: lines ?? null } : {}),
 }

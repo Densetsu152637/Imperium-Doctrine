@@ -43,6 +43,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   implementNode string | { scriptPath }   optional child workflow (default: 'doctrine:implement-node', then 'implement-node')
  *
  * returns {
+ *   handoff: root-owned PR assignment when the edit is pending,
  *   status: 'ready' | 'unconverged' | 'duplicate' | 'needs-replaces' | 'no-target' | 'violation' | 'renumber' | 'failed',
  *   class: 'policy' | 'procedure' | 'reference' | null, target: [path], branch, commit, version, replaced: [locator],
  *   contradictions: [{ locator, text, why }]  (a contradiction not named in replaces blocks the edit: no commit is made),
@@ -178,11 +179,17 @@ const childArgs = {
 const runChild = async () => {
   if (a.implementNode) return workflow(a.implementNode, childArgs)
   try { return await workflow('doctrine:implement-node', childArgs) } catch (e) {
+    if (!/^(?:unknown workflow\b|workflow not found\b|workflow .+ is not registered$)/i.test(e?.message || '')) throw e
     log(`workflow('doctrine:implement-node') failed (${e?.message || e}); trying 'implement-node'`)
     return workflow('implement-node', childArgs)
   }
 }
 const child = await runChild()
+if (child?.status === 'handoff') {
+  return result('unconverged', { class: ruleClass, target, branch, version, contradictions, memoryDuplicate: mem,
+    handoff: child.handoff, reason: 'Root must bind the PR pair before the edit.',
+    remaining: ['edit', 'diff audit', 'version-claims recheck'] })
+}
 if (!child || child.status === 'failed' || !child.commit) {
   return result('failed', { class: ruleClass, target, branch, contradictions, memoryDuplicate: mem, reason: 'the edit stage failed', remaining: ['edit'] })
 }

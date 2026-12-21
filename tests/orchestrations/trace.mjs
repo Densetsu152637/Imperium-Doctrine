@@ -214,9 +214,9 @@ test('a child that makes more agents than its allowance is seen by running it, n
   try {
     const clean = await checkOrchestration(library, 'swarm-roadmap');
     assert.deepEqual(clean.problems, []);
-    // implement-node ignores its agentBudget: at tier 1 it now spends 4 agents (a verifier joins) while the parent still
+    // implement-node ignores its agentBudget: at tier 1 it now spends 4 agents (both optional close agents join) while the parent still
     // declares an allowance of 2 beside the plan read.
-    editCopy(library, 'workflows/implement-node.js', 'const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)', 'const BUDGET = Infinity');
+    editCopy(library, 'workflows/implement-node.js', 'const BUDGET = a.agentBudget ?? (TIER <= 1 ? 3 : Infinity)', 'const BUDGET = Infinity; a.close = true');
     const { problems } = await checkOrchestration(library, 'swarm-roadmap');
     assert.ok(problems.some((p) => /child implement-node made 4 agents, its agentBudget was 2/.test(p)), problems.join('\n'));
     assert.ok(problems.some((p) => /tier 1: 5 agents \(1 direct, 4 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));

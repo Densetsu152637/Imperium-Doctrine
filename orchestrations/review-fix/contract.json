@@ -58,6 +58,7 @@
             "repo": { "type": "string" },
             "findings": { "type": "array", "items": { "type": "string" } },
             "commit": { "type": ["string", "null"] },
+            "handoff": { "type": "object" },
             "status": { "type": "string" },
             "branch": { "type": ["string", "null"] },
             "worktree": { "type": ["string", "null"] }

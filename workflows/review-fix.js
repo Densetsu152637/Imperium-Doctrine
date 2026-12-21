@@ -147,7 +147,7 @@ const acceptanceOf = (g) => [
 ]
 
 // The child workflow's registered name is unverified on a live host: `doctrine:implement-node` is tried first, then
-// the bare name on any error (logged).
+// the bare name only on a name-resolution error (logged).
 const runGroup = async (g) => {
   const specialist = at('specialist')
   const child = {
@@ -158,6 +158,7 @@ const runGroup = async (g) => {
     ...(TIER <= 1 ? { agentBudget: 3 - explorerAgents } : {}),
   }
   try { return await workflow('doctrine:implement-node', child) } catch (e) {
+    if (!/^(?:unknown workflow\b|workflow not found\b|workflow .+ is not registered$)/i.test(e?.message || '')) throw e
     log(`workflow('doctrine:implement-node') failed (${e?.message || e}); trying 'implement-node'`)
     return workflow('implement-node', child)
   }
@@ -190,6 +191,6 @@ for (const g of queue) {
 const nodes = toRun.filter((g) => results.has(g.id)).map((g) => {
   const r = results.get(g.id) || { status: 'failed' }
   if (r.status !== 'converged') log(`${g.id}: ${r.status}; root decides on its findings`)
-  return { id: g.id, repo: g.repo, findings: g.findings.map((f) => f.id), commit: r.commit || null, status: r.status || 'failed', branch: r.branch || null, worktree: r.worktree || null }
+  return { id: g.id, repo: g.repo, findings: g.findings.map((f) => f.id), commit: r.commit || null, status: r.status || 'failed', branch: r.branch || null, worktree: r.worktree || null, ...(r.handoff ? { handoff: r.handoff } : {}) }
 })
 return { nodes, skipped, handedToRoot, remaining: remaining.map((g) => g.id), verified: TIER > 1 && !remaining.length && nodes.every((n) => n.status === 'converged'), pushed: false }

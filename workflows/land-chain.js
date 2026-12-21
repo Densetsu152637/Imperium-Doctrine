@@ -63,7 +63,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   blocked: [{ pr, reason }],
  *   verify: [{ check, pass }],
  *   verified: boolean,
- *   reason: string, pushed: false,
+ *   reason: string, pushed: false, handoff: optional pending PR conflict or slot fix,
  * }
  * For fix-round, step 2 passes `slotAssignment` ({ name, file, from, to, derived }, or an array of them for a PR that moves
  * more than one slot); until fix-round applies it, the verify stage still fails a leftover old string.
@@ -149,6 +149,7 @@ const nextFree = (parts, taken) => {
 const fixRoundChild = async (childArgs) => {
   if (a.fixRound) return workflow(a.fixRound, childArgs)
   try { return await workflow('doctrine:fix-round', childArgs) } catch (e) {
+    if (!/^(?:unknown workflow\b|workflow not found\b|workflow .+ is not registered$)/i.test(e?.message || '')) throw e
     log(`workflow('doctrine:fix-round') failed (${e?.message || e}); trying 'fix-round'`)
     return workflow('fix-round', childArgs)
   }
@@ -267,6 +268,13 @@ for (const id of units) {
     tier: TIER,
   }
   const child = await fixRoundChild(childArgs)
+  if (child?.status === 'handoff') {
+    return result('unconverged', {
+      ...base0, resolved: resolved.map(({ worktree, ...prior }) => prior), blocked,
+      remaining: work.filter((id) => !resolved.some((r) => r.pr === id) && !isBlocked.has(id)),
+      handoff: child.handoff, verified: false, reason: 'Root must resume the recorded PR workers and verify the resulting slot changes.',
+    })
+  }
   if (!child || child.status === 'failed' || !child.commit) {
     block(id, `fix-round did not produce a commit${child && child.open && child.open[0] ? `: ${child.open[0].title}` : ''}`)
     break

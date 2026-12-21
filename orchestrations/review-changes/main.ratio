@@ -7,7 +7,7 @@ meta {
 import std:workflow
 import user:wf_support as host
 
-type Args = { range?: Str, repo?: Str, brief?: Str, dimensions?: [Str], tier?: Int, batch?: Int }
+type Args = { pr?: Str, head?: Str, range?: Str, repo?: Str, brief?: Str, dimensions?: [Str], tier?: Int, batch?: Int }
 type Settings = { range: Str, checkout: Str, intent: Str, tier: Int, batch: Int, dimensions: [Str]? }
 type Dimension = { name: Str, focus: Str }
 type Scope = { files: Int, summary: Str, securityBoundary: Bool, dimensions: [Dimension] }
@@ -21,7 +21,8 @@ type Votes = { verdicts: [Vote] }
 type Disputed = { finding: Candidate, a: Vote?, b: Vote? }
 type Batch = { confirmed: [Confirmed], incomplete: Bool }
 type Coverage = { files: Int?, failedDimensions: [Str], unverifiedBatches: Int }
-type Output = { range: Str, dimensions: [Str], securityBoundary: Bool?, verdict: Str, findings: [Confirmed], rejected: Int, coverage: Coverage, error?: Str }
+type Handoff = { action: Str, pr: Str, repo: Str?, head: Str?, range: Str, brief: Str?, dimensions: [Str]? }
+type Output = { range: Str, dimensions: [Str], securityBoundary: Bool?, verdict: Str, findings: [Confirmed], rejected: Int, coverage: Coverage, error?: Str, handoff?: Handoff }
 type Host = {
   scope: fn(workflow.AgentOpts, Untrusted<Str>) -> Scope?,
   find: fn(workflow.AgentOpts, Untrusted<Str>) -> Findings?,
@@ -172,6 +173,11 @@ fn expanded(s: Settings, adapter: Host, scope: Scope) -> Output {
 fn execute(a: Args, adapter: Host) -> Output {
   let s: Settings = { range: a.range ?? "origin/main...HEAD", checkout: if let repo = a.repo { "the checkout at {repo}" } else { "the current checkout" },
     intent: if let brief = a.brief { " Intended behaviour: {brief}" } else { "" }, tier: a.tier ?? 2, batch: math.max(1, a.batch ?? 12), dimensions: a.dimensions }
+  if let pr = a.pr {
+    return {range: s.range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
+      coverage: {files: none, failedDimensions: [], unverifiedBatches: 0},
+      handoff: {action: "resume-pr-review", pr, repo: a.repo, head: a.head, range: s.range, brief: a.brief, dimensions: a.dimensions}}
+  }
   if s.tier <= 1 { return compact(s, adapter) }
   workflow.phase("review-changes", "Scope")
   let intent = if let brief = a.brief { " against this intent: {brief}" } else { "" }

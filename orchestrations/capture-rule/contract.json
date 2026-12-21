@@ -31,6 +31,7 @@
   "returns": {
     "type": "object",
     "properties": {
+      "handoff": { "type": "object" },
       "status": {
         "type": "string",
         "enum": ["ready", "unconverged", "duplicate", "needs-replaces", "no-target", "violation", "renumber", "failed"]

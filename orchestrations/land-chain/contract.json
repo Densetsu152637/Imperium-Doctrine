@@ -58,6 +58,7 @@
   "returns": {
     "type": "object",
     "properties": {
+      "handoff": { "type": "object" },
       "status": {
         "type": "string",
         "enum": ["resolved", "wave-done", "nothing-to-do", "verify-failed", "unconverged", "failed"]
