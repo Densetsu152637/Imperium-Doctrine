@@ -776,3 +776,61 @@ test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improveme
   assert.equal(result.improvements[0].rank, 1);
   assert.deepEqual(result.outOfScope, ['o']);
 });
+
+test('DCT-ORIGWF/13: with blindCritic unset there is no draft critic and the first critic prompt has no blind note', async () => {
+  const seen = [];
+  const { result } = await dryRun('research', { question: 'q', tier: 2 }, { agents: 0 }, { calls: seen });
+  assert.ok(result.answer !== undefined);
+  assert.equal(seen.some((c) => c.opts.label === 'draft-critic'), false);
+  const first = seen.find((c) => c.opts.label === 'completeness:1');
+  assert.ok(first, 'completeness:1 ran');
+  assert.doesNotMatch(first.prompt, /no answer has been written yet/);
+});
+
+test('DCT-ORIGWF/13: blindCritic keeps the first critic blind to the answer and gives the finished answer to a second critic', async () => {
+  const seen = [];
+  const respond = (p, o) => (o.label === 'synthesize' ? { answer: 'SYNTH-ANSWER-XYZ', confidence: 'high', claims: [], gaps: [] } : undefined);
+  const { result } = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond, calls: seen });
+  const first = seen.find((c) => c.opts.label === 'completeness:1');
+  assert.ok(first, 'completeness:1 ran');
+  assert.match(first.prompt, /no answer has been written yet/);
+  assert.doesNotMatch(first.prompt, /SYNTH-ANSWER-XYZ/);
+  assert.doesNotMatch(first.prompt, /Answer:/);
+  const second = seen.filter((c) => c.opts.label === 'draft-critic');
+  assert.equal(second.length, 1);
+  assert.match(second[0].prompt, /SYNTH-ANSWER-XYZ/);
+  assert.equal(second[0].opts.agentType, 'doctrine:critic');
+  assert.equal(second[0].opts.model, 'sonnet');
+  assert.ok(seen.indexOf(second[0]) > seen.indexOf(seen.find((c) => c.opts.label === 'synthesize')), 'the second critic reads the finished answer');
+  assert.equal(result.answer, 'SYNTH-ANSWER-XYZ');
+});
+
+test('DCT-ORIGWF/13: disagreements from the second critic are kept as gaps, not voted on, and a failed critic is recorded', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'synthesize') return { answer: 'A', confidence: 'medium', claims: [], gaps: ['own gap'] };
+    if (o.label === 'draft-critic') return { disagreements: ['claim 2 goes beyond the ledger', 'confidence is too high'] };
+    return undefined;
+  };
+  const { result } = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond });
+  assert.deepEqual(result.gaps, ['own gap', 'draft critic disagreement: claim 2 goes beyond the ledger', 'draft critic disagreement: confidence is too high']);
+  assert.equal(result.confidence, 'medium');
+  const failed = await dryRun('research', { question: 'q', tier: 2, blindCritic: true }, { agents: 0 }, { respond: (p, o) => (o.label === 'draft-critic' ? null : respond(p, o)) });
+  assert.ok(failed.result.gaps.includes('draft critic failed; the answer was not checked against the ledger'));
+});
+
+test('DCT-ORIGWF/13: blindCritic is ignored at tier 1, which keeps its two agents', async () => {
+  const { agents } = await dryRun('research', { question: 'q', tier: 1, blindCritic: true });
+  assert.equal(agents, 2);
+});
+
+test('DCT-ORIGWF/13: record returns the paper-research record built from the run, and nothing is returned without it', async () => {
+  const withRecord = await dryRun('research', { question: 'q', context: 'c', tier: 2, record: true }, { agents: 0 });
+  const rec = withRecord.result.record;
+  assert.equal(rec.goal, 'q');
+  assert.deepEqual(rec.prompt, { question: 'q', context: 'c' });
+  assert.match(rec.methods, /search angles/);
+  assert.ok(Array.isArray(rec.dates) && Array.isArray(rec.sources) && Array.isArray(rec.limitations));
+  assert.equal(rec.sources.length, withRecord.result.coverage.read);
+  const plain = await dryRun('research', { question: 'q', tier: 2 }, { agents: 0 });
+  assert.equal('record' in plain.result, false);
+});

@@ -46,4 +46,5 @@ Use root dispatch (skill `doctrine:dispatch`) for delegated research, the [leaf 
 
 - Lead with the answer; explain recommendation tradeoffs and what evidence would change them.
 - Verify citations, decisive calculations, and draft/source consistency under [shared validation rules](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules). Agreement between agents alone cannot establish independent verification.
+- DCT-ORIGWF/13, blind-first critic. Script first: run `workflow research` with `blindCritic` set, so the critic assesses the evidence ledger before reading the conclusion; a second critic then reads the finished answer, and its disagreements are kept as gaps, never voted on. Set `record` when the manuscript scope applies: the script returns the paper-research record (goal, exact prompt, methods, dates, sources, limitations) and writes nothing. Without a workflow runner, follow the steps above by hand.
 - Return concise reports to root through the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return).
