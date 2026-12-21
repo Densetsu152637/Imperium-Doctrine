@@ -61,7 +61,17 @@ function manifest(root) {
   return `${JSON.stringify({
     name: 'doctrine',
     version: claude.version,
-    description: 'Imperium Doctrine for OpenAI Codex: workflow skills and doctrine agents (unverified offline build).',
+    description: 'Imperium Doctrine workflow skills and agent profiles for OpenAI Codex.',
+    author: claude.author,
+    homepage: claude.homepage,
+    repository: claude.repository,
+    license: claude.license,
+    keywords: ['workflow', 'agents', 'skills'],
+    interface: {
+      displayName: claude.displayName,
+      shortDescription: 'Plan, implement and review changes with Doctrine.',
+      developerName: claude.author.name,
+    },
     skills: './skills/',
   }, null, 2)}\n`;
 }

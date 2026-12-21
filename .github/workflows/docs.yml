@@ -31,9 +31,6 @@ jobs:
         run: node scripts/workflow-trace.mjs
       - name: Test usage report
         run: node --test tests/usage-report
-      - name: Test hooks
-        if: hashFiles('tests/hooks/**') != ''
-        run: node --test tests/hooks
       - name: Test retire step
         run: node --test tests/retire
       - name: Test changelog assembler
@@ -83,7 +80,13 @@ jobs:
           node-version: 24
       - name: Check host registry
         run: node scripts/hosts/host-build.mjs --check
-      - name: Test cross-host suites
+      - name: Lint host packages
+        run: node scripts/hosts/host-build.mjs --lint
+      - name: Test Claude hooks
+        run: node --test tests/hooks
+      - name: Replay workflow fixtures offline
+        run: node scripts/workflows/run.mjs --backend fake --all
+      - name: Test cross-host suites including generated hooks and portable CLI
         run: node --test tests/xhost
       - name: Build every host package
         run: node scripts/hosts/host-build.mjs --build --out dist/hosts

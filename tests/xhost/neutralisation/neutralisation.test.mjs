@@ -65,8 +65,8 @@ test('a new host token in a profile is reported', () => {
 
 test('a stale allow-list entry is reported', () => {
   const found = mutatedDrift((d) => {
-    const f = join(d, 'workflows/AGENTS.root.md');
-    writeFileSync(f, readFileSync(f, 'utf8').replace('Skill tool', 'skill-load control'));
+    const f = join(d, 'skills/ci-and-hardware/SKILL.md');
+    writeFileSync(f, readFileSync(f, 'utf8').replace('/hwlock', 'the manual lock control'));
   });
   assert.equal(found.length, 1);
   assert.ok(found[0].includes('no longer present'));

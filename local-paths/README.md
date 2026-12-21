@@ -4,7 +4,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 
 ## How it works
 
-- Each owner guide links the one file it needs and reads it only when its trigger applies. Agents never read this README.
+- Each owner guide links the one file it needs and reads it only when its trigger applies. Agents use the owner override contract below when routing fixes, dispatching writers or coordinating builds.
 - A missing file means the owner's default rule applies.
 - Agents never create or edit these files unless you ask.
 
@@ -16,7 +16,8 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 | `plan.md` | [Agent pool](../skills/dispatch/pool.md), when setting the session cap | none | Default subagent peak of 8 |
 | `storage.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees) and [build output](../skills/ci-and-hardware/SKILL.md#build-output), when creating a worktree or building | `<repository-name>`, `<branch>` | Each missing line takes its default: worktrees at `worktrees.md`'s path, build output in the checkout, free-space floor 50 GB, build-cache cap 20 GB |
 
-| `local-models.md` | [Local models](../skills/dispatch/local-models.md), when a local model might serve an assignment; written by `doctrine:model-scout` only when you ask | none | No local tier: hosted tiers only |
+| `imperium.md` | [Imperium sessions](../skills/dispatch/imperium.md), when starting or steering a session from Claude Code | none | Use the environment already named in the local models file, or leave the session unstarted if the user has named no environment |
+| `local-models.md` | [Local model eligibility](../skills/dispatch/imperium.md#eligibility); written by the model scout only when you ask | none | Hosted tiers only |
 
 Configured paths still follow the owner's other rules; for worktrees, the path must end in `<repository-name>/<branch>` and stay outside every other checkout. In the Claude Code desktop app, keep Settings → Claude Code → worktree location matching `worktrees.md`; agents report a mismatch rather than picking one.
 
@@ -90,9 +91,23 @@ Harness: `imperium mcp-serve`
 Eligible: extraction, summarizing supplied text, classification
 ```
 
+Imperium sessions use the environment you designate in `imperium.md`. The model and profile entries are optional. The dispatch profile rules still apply to Doctrine-governed sessions.
+
+```markdown
+# Imperium sessions
+
+Environment: `my-local-workspace`
+Model: `qwen3-8b-instruct-q4_k_m`
+Profile: `native`
+```
+
 ## Adding a setting
 
 - One setting per file; keep each file to a couple of lines.
 - Link the exact file from the owning guide, at the point the setting is used, with its placeholders and fallback.
 - Add a row to the table above.
 - Never link this README from agent-facing owners.
+
+## Owner overrides
+
+See the [owner override settings](../guides/owner-overrides.md).

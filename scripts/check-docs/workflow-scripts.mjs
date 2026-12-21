@@ -2,6 +2,9 @@
 // without running it, so meta must be a pure literal; phase titles must match the phase() calls; every agentType must
 // name a plugin agent; the script must compile as an async body and stay inside the script API (no import, require
 // or clock and random calls, which break resume); plugin.json `workflows` must list exactly these scripts.
+// DCT-ORIGWF/1 adds: every agent() call passes `model` (or spreads a same-file helper that returns one); the header
+// comment declares `class` and `nesting`; a stage prompt names no root-only skill; a fix stage (label `fix...`) or a
+// gate stage (label `gate...`) carries a task ID in one of the two usage-report forms.
 import { Script } from 'node:vm';
 import { CONFIG } from './config.mjs';
 
@@ -102,6 +105,136 @@ export function phaseUses(src) {
   return uses;
 }
 
+/** Index just after the string, template or comment that starts at `i`, or -1 when none starts there. */
+function skipTrivia(src, i) {
+  const c = src[i];
+  if (c === '"' || c === "'") return skipQuoted(src, i);
+  if (c === '`') return skipTemplate(src, i);
+  if (c === '/' && src[i + 1] === '/') { const e = src.indexOf('\n', i); return e < 0 ? src.length : e; }
+  if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); return e < 0 ? src.length : e + 2; }
+  return -1;
+}
+
+/** Index just after a quoted string that starts at `i`. */
+function skipQuoted(src, i) {
+  const q = src[i];
+  let j = i + 1;
+  while (j < src.length && src[j] !== q) j += src[j] === '\\' ? 2 : 1;
+  return Math.min(j + 1, src.length);
+}
+
+/** Index just after a template literal that starts at `i`; `${...}` expressions may nest templates. */
+function skipTemplate(src, i) {
+  let j = i + 1;
+  while (j < src.length && src[j] !== '`') {
+    if (src[j] === '\\') j += 2;
+    else if (src[j] === '$' && src[j + 1] === '{') j = skipBraces(src, j + 2);
+    else j++;
+  }
+  return Math.min(j + 1, src.length);
+}
+
+/** Index just after the `}` that closes a `${` expression whose body starts at `i`. */
+function skipBraces(src, i) {
+  let depth = 1;
+  let j = i;
+  while (j < src.length) {
+    const t = skipTrivia(src, j);
+    if (t >= 0) { j = t; continue; }
+    if (src[j] === '{') depth++;
+    else if (src[j] === '}' && --depth === 0) return j + 1;
+    j++;
+  }
+  return src.length;
+}
+
+/** Index just after the `)` that closes the `(` at `open`, skipping strings, templates and comments. */
+function closeParen(src, open) {
+  let depth = 0;
+  let j = open;
+  while (j < src.length) {
+    const t = skipTrivia(src, j);
+    if (t >= 0) { j = t; continue; }
+    if (src[j] === '(') depth++;
+    else if (src[j] === ')' && --depth === 0) return j + 1;
+    j++;
+  }
+  return src.length;
+}
+
+/** The source with comments blanked and every string or template body replaced by "", so only code remains. */
+function codeOnly(src) {
+  let out = '';
+  let i = 0;
+  while (i < src.length) {
+    const t = skipTrivia(src, i);
+    if (t >= 0) { out += src[i] === '/' ? ' ' : '""'; i = t; continue; }
+    out += src[i++];
+  }
+  return out;
+}
+
+/** Every agent( call in the code, with its offset and its full text (callee through the closing parenthesis). */
+export function agentCalls(src) {
+  const out = [];
+  let i = 0;
+  while (i < src.length) {
+    const t = skipTrivia(src, i);
+    if (t >= 0) { i = t; continue; }
+    if (src.startsWith('agent(', i) && !/[\w$.]/.test(src[i - 1] ?? '')) {
+      const open = i + 5;
+      out.push({ at: i, text: src.slice(i, closeParen(src, open)) });
+      i = open + 1;
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+/** Whether a same-file helper (`const name = ...` or `function name(`) sets a `model` key, so a spread of it is a model. */
+function helperSetsModel(code, name) {
+  const at = code.search(new RegExp(`(?:const|let|var|function)\\s+${name}\\b`));
+  return at >= 0 && /\bmodel\s*:/.test(code.slice(at, at + 400));
+}
+
+/** The header comment of a workflow script: the block comment that names the built-in workflow. */
+function headerOf(src) {
+  const at = src.indexOf('Imperium Doctrine built-in workflow');
+  if (at < 0) return null;
+  return src.slice(src.lastIndexOf('/*', at), src.indexOf('*/', at));
+}
+
+/** Task-ID forms of the usage report (dispatch skill): a fix stage `<node>/fix-r<N>`, a gate `<node>/gate-<plan|impl>-r<N>`. */
+const TASK_FIX = /\/fix-r\$\{/;
+const TASK_GATE = /\/gate-(?:plan|impl)-r\$\{/;
+const ROOT_ONLY_SKILL = /\b(?:implementation-planning|review-gates|git-publication)\b|\bdoctrine:(?:recovery|dispatch)\b/;
+
+/** DCT-ORIGWF/1 contract problems of one script, as [line, message]: models, header, prompts and task IDs. */
+export function contractProblems(src) {
+  const out = [];
+  const add = (at, msg) => out.push([lineAt(src, at), msg]);
+  const header = headerOf(src);
+  if (header === null) out.push([1, 'the header comment must name the built-in workflow (Imperium Doctrine built-in workflow)']);
+  else {
+    if (!/\bclass:\s*(?:procedure|feature swarm)\b/i.test(header)) out.push([1, 'the header must declare `class: procedure` or `class: feature swarm`']);
+    if (!/\bnesting:/i.test(header)) out.push([1, 'the header must declare `nesting:`']);
+  }
+  const code = codeOnly(src);
+  for (const call of agentCalls(src)) {
+    const codeText = codeOnly(call.text);
+    const spread = /\.\.\.\s*([A-Za-z_$][\w$]*)\s*\(/.exec(codeText);
+    const modelKey = /(?:^|[\s,{(])model\s*[,:}]/.test(codeText);
+    if (!modelKey && !(spread && helperSetsModel(code, spread[1]))) add(call.at, 'every agent() call must pass `model` (a stage model, not an inherited one)');
+    const label = /\blabel:\s*['"`]([^'"`]*)/.exec(call.text)?.[1] ?? '';
+    const taskId = /\btaskId:\s*(`[^`]*`|'[^']*'|"[^"]*"|[^,}\n]+)/.exec(call.text)?.[1] ?? '';
+    if (/^fix\b/.test(label) && !TASK_FIX.test(taskId)) add(call.at, 'a fix stage must pass `taskId` as `<node>/fix-r<N>` (usage-report form)');
+    if (/^gate\b/.test(label) && !TASK_GATE.test(taskId)) add(call.at, 'a gate stage must pass `taskId` as `<node>/gate-<plan|impl>-r<N>` (usage-report form)');
+    if (ROOT_ONLY_SKILL.test(call.text)) add(call.at, 'a stage prompt must not name a root-only skill (subagents are denied them); state the rule in the brief');
+  }
+  return out;
+}
+
 /** Problems of one workflow script's text, as [line, message]; `agents` is the set of plugin agent names. */
 export function workflowProblems(file, src, agents) {
   const out = [];
@@ -125,6 +258,7 @@ export function workflowProblems(file, src, agents) {
   for (const u of used) if (!titles.includes(u.title)) add(u.line, `phase "${u.title}" is not in meta.phases`);
   for (const t of titles) if (!used.some((u) => u.title === t)) add(1, `meta phase "${t}" has no phase() call or phase option`);
   if (/\bphase\(\s*[^'"`\s)]/.test(src)) add(lineAt(src, src.search(/\bphase\(\s*[^'"`\s)]/)), 'phase() needs a literal title');
+  for (const [line, msg] of contractProblems(src)) add(line, msg);
   // agentType is a string literal, or a ternary whose two results are string literals; each names a plugin agent.
   for (const m of src.matchAll(/\bagentType:\s*([^,}\n]+)/g)) {
     const line = lineAt(src, m.index);

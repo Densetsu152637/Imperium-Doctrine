@@ -115,12 +115,14 @@ test('the package has the manifest, skill stubs, rules entry under the cap, its 
   for (const other of ['claude-code', 'codex', 'gemini-cli']) assert.equal(existsSync(join(dir, `hosts/${other}.md`)), false, other);
   assert.equal(existsSync(join(dir, '.codex')), false);
   assert.equal(existsSync(join(dir, 'hooks')), false);
-  assert.equal(existsSync(join(dir, 'scripts/hooks')), false);
+  assert.equal(existsSync(join(dir, 'hooks.example.json')), true);
+  assert.equal(existsSync(join(dir, 'scripts/hooks/git-guard.mjs')), true);
 });
 
-test('registry: Antigravity declares text guards, inherited tiers, opt-in persona and no hook claim', () => {
-  assert.equal(anti.hooks.mode, 'none');
-  assert.ok(Object.values(anti.guards).every((g) => g === 'text'));
+test('registry: Antigravity declares the opt-in shell guard, inherited tiers, opt-in persona', () => {
+  assert.equal(anti.hooks.mode, 'native');
+  assert.equal(anti.guards['git-guard'], 'hook');
+  assert.equal(anti.guards['skill-guard'], 'command');
   assert.equal(anti.tiers.mode, 'inherit');
   assert.equal(anti.persona.optIn, true);
   assert.equal(anti.status, 'unverified');

@@ -10,6 +10,12 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"], "timeout": 15 }
@@ -48,6 +54,12 @@
     ],
     "PostToolUse": [
       {
+        "matcher": "mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/output-trim.mjs"], "timeout": 10 }
@@ -72,6 +84,14 @@
         ]
       }
     ],
+    "PermissionDenied": [
+      {
+        "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "matcher": "manual|auto",
@@ -84,7 +104,8 @@
       {
         "matcher": "^doctrine:",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"], "timeout": 10 }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/subagent-start.mjs"], "timeout": 10 },
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"], "timeout": 10 }
         ]
       }
     ],

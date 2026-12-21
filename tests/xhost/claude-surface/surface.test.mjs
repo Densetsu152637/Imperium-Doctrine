@@ -32,8 +32,8 @@ test('the live tree matches the Claude surface golden', () => {
 });
 
 test('the surface covers the expected counts', () => {
-  assert.equal(golden.plugin.workflows.length, 14);
-  assert.equal(golden.hooks.length, 15);
+  assert.equal(golden.plugin.workflows.length, 25);
+  assert.equal(golden.hooks.length, 18);
   assert.equal(Object.keys(golden.agents).length, 15);
   assert.equal(Object.keys(golden.skills).length, 24);
   assert.match(golden.agentsMdSha256, /^[0-9a-f]{64}$/);

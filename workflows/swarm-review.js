@@ -11,8 +11,13 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: swarm-review (the REVIEW-2 pattern). Read-only; never edits, pushes or merges.
+ * Class: feature swarm (a whole-repo audit, opt-in). Nesting: none (no child workflows).
  *
  * args (object; a string or string array is read as repo roots):
  *   repos       [{ name, root, ref? }] or [root, ...]   checkouts to review (detached snapshot worktrees are best)
@@ -35,6 +40,13 @@ export const meta = {
  *   synthesis:    { summary, nodes: [{ id, title, repo, severity, security, findings: [id], acceptance: [string] }] } | null,
  * }
  */
+
+// Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
+// sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
+// auditor on a boundary.
+const ECON = { model: TIERS.economy, effort: 'low' }
+const SPEC = { model: TIERS.specialist, effort: 'medium' }
+const FRONT = { model: TIERS.frontier, effort: 'high' }
 
 const input = typeof args === 'string' ? { repos: [args] } : Array.isArray(args) ? { repos: args } : (args || {})
 const repos = (input.repos || []).map((r, i) => (typeof r === 'string' ? { name: r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || `repo-${i + 1}`, root: r } : r))
@@ -96,34 +108,34 @@ const NODES = {
 
 const scout = (repo) => agent(
   `Scout for a swarm review of ${repo.name} at ${repo.root}${repo.ref ? ` @ ${repo.ref}` : ''} (read-only). Size the reviewable code (source, tests, specs; skip vendored, generated and lock files) and cut it into partitions of about ${BUDGET} lines each, one reviewer's reading budget, along module boundaries so each partition is coherent. Mark sec=true for partitions that hold a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning). Ids are ${repo.name}-01, -02, ... List anything you skipped and why. ${RULES}`,
-  { label: `scout:${repo.name}`, phase: 'Scout', schema: PARTS, agentType: 'doctrine:explorer' }
+  { label: `scout:${repo.name}`, phase: 'Scout', schema: PARTS, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 
 const review = (u) => agent(
   `Swarm review, partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Review every file in scope for defects that matter: security, correctness, concurrency (deadlocks, races, cancellation), data loss, reliability (swallowed errors, missing timeouts), resource leaks, tests that do not test what they claim, stale docs and paradigm violations. ${RULES}
 Prefix finding ids with ${u.id}-. Report honest coverage: what you read and what you skipped.`,
-  { label: `review:${u.id}`, phase: 'Review', schema: REVIEW, agentType: 'doctrine:critic' }
+  { label: `review:${u.id}`, phase: 'Review', schema: REVIEW, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 const audit = (u) => agent(
   `Swarm review, SECURITY pass on partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Enumerate the trust boundaries in scope, then hunt for authority widening, fail-open paths, injection (shell, path, prompt-to-tool), TOCTOU, symlink escapes, unbounded resource use a peer can trigger, unsafe defaults and secret handling. Think like an attacker who controls model output, repository content or a remote peer. ${RULES}
 Prefix ids with ${u.id}-S.`,
-  { label: `audit:${u.id}`, phase: 'Review', schema: REVIEW, agentType: 'doctrine:auditor' }
+  { label: `audit:${u.id}`, phase: 'Review', schema: REVIEW, model: FRONT.model, effort: FRONT.effort, agentType: 'doctrine:auditor' }
 )
 
 const verify = (u, findings, lens) => agent(
   `Independent verifier (${lens} lens) for partition ${u.id} of ${u.repo}, checkout ${u.root} (read-only). For EACH finding, open the cited code and try to REFUTE it under the ${lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
-  { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+  { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 const arbitrate = (u, disputed) => agent(
   `Arbiter for disputed findings in ${u.id} of ${u.repo} (checkout ${u.root}, read-only). Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.
 ${JSON.stringify(disputed, null, 1)}`,
-  { label: `arbiter:${u.id}`, phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+  { label: `arbiter:${u.id}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 // Lenses verify the whole partition batch at once (not one agent per finding). Tier 2: two lenses must agree, an
@@ -187,7 +199,7 @@ Coverage:
 ${parts.map((p) => `${p.id}: ${p.coverage}`).join('\n')}
 Already confirmed:
 ${[...confirmed, ...found.map((f) => `${f.id} ${f.severity} ${f.location} ${f.title}`)].join('\n') || '(none)'}`,
-      { label: `complete:${repo.name}:${round}`, phase: 'Complete', schema: REVIEW, agentType: 'doctrine:critic' }
+      { label: `complete:${repo.name}:${round}`, phase: 'Complete', schema: REVIEW, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )
     const fresh = await decide({ id: `${repo.name}-X${round}`, repo: repo.name, root: repo.root, sec: true }, extra?.findings || [])
     found.push(...fresh)
@@ -212,9 +224,9 @@ if (TIER <= 1) {
   const findings = parts.flatMap((p) => p.confirmed.map((f) => ({ ...f, repo: p.repo })))
   phase('Synthesize')
   const synthesis = findings.length ? await agent(
-    `Group these unverified swarm-review findings into fix nodes under the Doctrine implementation-planning rule (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
+    `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
 ${JSON.stringify(findings, null, 1)}`,
-    { label: 'synthesize', phase: 'Synthesize', schema: NODES, agentType: 'doctrine:architect' }
+    { label: 'synthesize', phase: 'Synthesize', schema: NODES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
   ) : null
   return {
     coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: dropped.map((d) => `${d}: tier-1 cap`) },
@@ -259,12 +271,12 @@ log(`Confirmed ${findings.length} findings across ${parts.length} partitions (+ 
 const synthesis = findings.length ? await agent(
   `Synthesize swarm-review results for ${repos.map((r) => `${r.name} (${r.root}${r.ref ? ` @ ${r.ref}` : ''})`).join(', ')}.
 1. Deduplicate findings that are the same defect.
-2. Group them into fix nodes under the Doctrine implementation-planning rule (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.
+2. Group them into fix nodes (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.
 ${input.report ? `3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to ${input.report}; write nothing else.` : '3. Write no files.'}
 Do not edit code, commit, push or merge.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
-  { label: 'synthesize', phase: 'Synthesize', schema: NODES, agentType: 'doctrine:architect' }
+  { label: 'synthesize', phase: 'Synthesize', schema: NODES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
 ) : null
 
 return {

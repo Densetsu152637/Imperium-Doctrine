@@ -2,4 +2,5 @@
 import('./schema.mjs');
 import('./contracts.mjs');
 import('./trace.mjs');
+import('./owner-overrides.mjs');
 import('./cli.mjs');

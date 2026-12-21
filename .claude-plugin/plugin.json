@@ -21,15 +21,26 @@
     "./workflows/capture-rule.js",
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
+    "./workflows/plan-check.js",
+    "./workflows/land-chain.js",
+    "./workflows/inspect-media.js",
     "./workflows/pr-backlog-sweep.js",
+    "./workflows/release-gates.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",
     "./workflows/review-fix.js",
+    "./workflows/roadmap-sync.js",
     "./workflows/shepherd-local.js",
     "./workflows/swarm-review.js",
     "./workflows/swarm-roadmap.js",
     "./workflows/triage-ci.js",
-    "./workflows/validate-queue.js"
+    "./workflows/validate-queue.js",
+    "./workflows/digest-links.js",
+    "./workflows/memory-prune.js",
+    "./workflows/migrate.js",
+    "./workflows/upgrade-deps.js",
+    "./workflows/walk-journeys.js",
+    "./workflows/salvage-leaf.js"
   ],
   "userConfig": {
     "personality": {

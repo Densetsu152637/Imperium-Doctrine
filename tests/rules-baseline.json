@@ -68,7 +68,7 @@
     },
     {
       "file": "CLAUDE.md",
-      "text": "Under Claude Code, root loads only the matching sub-section of the Claude Code adapter: dispatching or agent controls, selecting a model or effort, using worktrees, reading plan telemetry or usage, working in an added directory, writing the first checkpoint or recovering, shared hardware tests, parallel CI or waiting on a CI run."
+      "text": "Load only the Claude Code controls that apply."
     },
     {
       "file": "CLAUDE.md",
@@ -328,11 +328,15 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "The seven shipped scripts do not set per-stage models yet, so their stages inherit root's model; retrofitting them is a separate change."
+      "text": "Every agent() call in a shipped script must pass model, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model."
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
+      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child."
+    },
+    {
+      "file": "guides/workflow-scripts.md",
+      "text": "Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
     },
     {
       "file": "guides/workflow-scripts.md",
@@ -521,10 +525,6 @@
     {
       "file": "hosts/README.md",
       "text": "offline only"
-    },
-    {
-      "file": "hosts/claude-code.md",
-      "text": "The doctrine plugin's SessionStart hook loads this workflow into the main session (never subagents) on startup, clear, compact, resume and fork: the root workflow (workflows/AGENTS.root.md) with a short \"read the intake owners before acting\" directive, plus a skills index (one line per doctrine skill from its SKILL.md frontmatter, because over its listing budget the host shows unused skills by name only) and a pointer-only instructions part: no CLAUDE.md text is injected, because the host loads CLAUDE.md itself and reloads it after clear, compact, resume and fork, so a copy would only duplicate it."
     },
     {
       "file": "hosts/claude-code.md",
@@ -2384,10 +2384,6 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "A local model might serve a read-only, low-risk text assignment, or the user asks to set one up"
-    },
-    {
-      "file": "skills/dispatch/SKILL.md",
       "text": "Root is the only coordinator."
     },
     {
@@ -2472,7 +2468,7 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "Never accept a task whose hand-back starts with INVALID or that the inbox rollup shows as INVALID: its claims have no valid result file behind them."
+      "text": "Never accept a task marked INVALID."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -2484,7 +2480,7 @@
     },
     {
       "file": "skills/dispatch/budgets.md",
-      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier exists) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
+      "text": "Day shaping: while the owner is absent, prefer local-model work (when a local tier is available) and merge-on-green watchers; spend Frontier only on assignments that name a closed-list trigger, while the owner is present."
     },
     {
       "file": "skills/dispatch/budgets.md",
@@ -2532,18 +2528,6 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
-      "text": "A local tier exists only when both hold: an MCP harness that runs local models is connected, and the user's local models file names an approved model."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Eligibility: read-only, low-risk text work that would otherwise go to Economy under tier selection: extraction, summarizing supplied text, classification, reformatting, first-pass search of supplied files."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Never edits, commits, external effects, security judgments, critic gates, or a result that decides acceptance without a hosted check."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
       "text": "Do not retry the local model in a loop."
     },
     {
@@ -2551,12 +2535,8 @@
       "text": "Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks."
     },
     {
-      "file": "skills/dispatch/local-models.md",
-      "text": "It is escalate-only for now: the answer-guard hook denies a subagent's allow unless code verifies it, and no verifiable source exists yet, so every request returns to root as escalated, and root vets and answers it (agent pool)."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
-      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders. scripts/shepherd/classify.mjs decides that in code and is tested; the answer-guard hook already runs it on the daemon's own record of a request; it passes a subagent's allow only when that record exists and classifies as confined, which needs Imperium puts structured arguments in permission_requested."
+      "file": "skills/dispatch/imperium.md",
+      "text": "Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders."
     },
     {
       "file": "skills/dispatch/local-models.md",
@@ -2656,15 +2636,11 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "It starts every local agent in the environment the user designates for local agents (named in the local models file), never another."
+      "text": "It starts every local agent in the environment the user designates for local agents, never another."
     },
     {
       "file": "skills/dispatch/pool.md",
       "text": "It allows only what the brief's envelope covers (the paths and commands the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Local agents are read-only today, so the envelope holds no writes or Git actions until the local implementer lane (roadmap node DCT-AEDILE-IMPL) widens their eligibility."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -2728,7 +2704,7 @@
     },
     {
       "file": "skills/dispatch/usage.md",
-      "text": "At the close of a substantial task, review cost only from what host telemetry exposes (Claude Code): window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
+      "text": "At the close of a substantial task, review cost only from what host telemetry exposes: window percentage deltas between readings, leaf counts by tier, and tokens where a leaf result returns them."
     },
     {
       "file": "skills/dispatch/usage.md",
@@ -3396,7 +3372,7 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the git guard denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
+      "text": "Root runs a tag push or publish only after the user authorizes it (gate 5) or under release autonomy; the host git guard, where available, denies subagents the commands listed under its publish rule and does not prompt root, so root checks the authorization itself for every publish command."
     },
     {
       "file": "skills/operations/release.md",
@@ -3441,10 +3417,6 @@
     {
       "file": "skills/recovery/SKILL.md",
       "text": "Clarify only missing authority, blocking only the affected action."
-    },
-    {
-      "file": "skills/recovery/SKILL.md",
-      "text": "Before substantive work, make sure the root workflow is in context in full: the plugin's session start loader re-injects it after compaction, so reread it only when it is absent."
     },
     {
       "file": "skills/recovery/SKILL.md",
@@ -3668,7 +3640,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Root makes a mechanical fix of up to about 10 changed lines itself, closes every instance of that finding's defect class in the diff and the rest of the revised artifact under review (its closure artifact, defined under triage), not only the cited line, then re-validates."
+      "text": "The assigned fixer must close every instance of the finding's defect class in the closure artifact, then re-validates."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -4132,7 +4104,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise the agent file agents/<profile>.md in the plugin root, which ${CLAUDE_PLUGIN_ROOT} in its links names) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
+      "text": "With AGENTS.md, your brief, your profile (for a doctrine:<profile> agent, its system prompt; otherwise agents/<profile>.md in the Doctrine pack) and the owners your manifest names, this file is all a leaf loads up front; open anything else only through the leaf index."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -4208,7 +4180,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Only the sub-section of the running host's host adapters section that the brief names (for Claude Code, per CLAUDE.md)"
+      "text": "Your host entry’s router, only for controls named in the brief"
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -4220,7 +4192,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "When one was injected, apply it to root's user-facing conversation only, as its injected voice rules require."
+      "text": "When the host supplies a personality selection, apply it to root's user-facing conversation only, as its voice rules require."
     },
     {
       "file": "workflows/AGENTS.root.md",
@@ -4232,7 +4204,7 @@
     },
     {
       "file": "workflows/AGENTS.root.md",
-      "text": "The host may list a skill by name only (over its listing budget it keeps descriptions for the skills used most), so take each doctrine skill's trigger from this index, the leaf index or the SessionStart skills index, never from its absence in the host listing; do not read the stub files at the old paths."
+      "text": "The host may list a skill by name only, so take each doctrine skill's trigger from this index or the leaf index, never from its absence in the host listing; do not read the stub files at the old paths."
     },
     {
       "file": "workflows/AGENTS.root.md",
@@ -4333,6 +4305,10 @@
     {
       "file": "skills/coding/SKILL.md",
       "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Accept only with green tests and a hosted critic or validator reviewing the actual diff."
     }
   ]
 }

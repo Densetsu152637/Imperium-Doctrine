@@ -108,9 +108,9 @@ export function listWorkflows(env = process.env) {
 
 /** Saved workflows that run as routine procedures without a trigger word. Names only; a workflow not listed here is a
  * feature swarm. Keep this in step with the Procedure workflows section of guides/workflow-scripts.md. */
-export const PROCEDURE_WORKFLOWS = ['implement-node', 'review-changes', 'triage-ci'];
+export const PROCEDURE_WORKFLOWS = ['capture-rule', 'debug-failure', 'digest-links', 'fix-round', 'implement-node', 'inspect-media', 'land-chain', 'memory-prune', 'migrate', 'plan-check', 'pr-backlog-sweep', 'release-gates', 'review-changes', 'review-fix', 'roadmap-sync', 'salvage-leaf', 'shepherd-local', 'triage-ci', 'upgrade-deps', 'validate-queue', 'walk-journeys'];
 
-const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only; load a doctrine skill with the Skill tool when its line here matches.';
+const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may show skills by name only. Load matching skills with the Skill tool.';
 
 /** The skills part: { full, pointer } or null when the plugin has no readable skills. */
 export function buildSkillsPart(env = process.env) {

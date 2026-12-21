@@ -7,6 +7,7 @@ import('./eval-cases.mjs');
 import('./workflow-scripts.mjs');
 import('./capture-rule.mjs');
 import('./pr-backlog-sweep.mjs');
+import('./land-chain.mjs');
 import('./ledger-contract.mjs');
 import('./threat-model-gate.mjs');
 import('./agent-models.mjs');

@@ -22,18 +22,26 @@ Tiers inherit the host's current model and effort: Doctrine names a tier and the
 
 ## Guards
 
-Without hooks, every guard is a written rule that the agent follows and that a reviewer checks:
+Use command checks where Node is available. Review the remaining rules manually.
 
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch.
 - Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.
 
-A command-line `doctrine-check` that tests these rules after the fact is planned as follow-up work; until it exists, a reviewer reads the diff.
+From the pack root run `node scripts/hooks/doctrine-check.mjs` with `git "git status"`, `result <report-file>`, `skill-role <name> <role>` or `intake status`. Exit 2 gives a denial on stderr. Set `DOCTRINE_ROLE=leaf` for leaf commands. Intake reads an existing marker for `DOCTRINE_SESSION_ID`. If the host has no marker writer, verify intake manually. Set `DOCTRINE_HOST=generic` to use `~/.doctrine`. Explicit `DOCTRINE_DATA_DIR` then `CLAUDE_PLUGIN_DATA` take priority. Shell checks are best effort and leave the host sandbox in control.
 
 ## Worktrees
 
 Create one checkout per writer with plain `git worktree add <path> -b <branch>` under the worktree location in `guides/git-worktrees.md`, and remove it only after its branch is merged and clean.
+
+## Hardware lock and CI
+
+Assume no automatic lease. Before heavy runs, use the shared hardware fallback in `skills/ci-and-hardware/SKILL.md`. If session messaging is unavailable, tell root which resources need coordination. Use a host wait control if available or check the CI result before reporting success.
+
+## Telemetry and usage
+
+Use only the usage data the session exposes. When it is absent, follow the unknown-usage rule in `skills/dispatch/pool.md`. Give leaves a writable report location in the brief or use the inline result fallback.
 
 ## State
 
