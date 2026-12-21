@@ -61,7 +61,7 @@ test('every host builds, and each package matches its generated.lock', () => {
 });
 
 test('packed workflow commands resolve and the ledger reads an isolated board', async () => {
-  const commands = ['changelog-assemble', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
+  const commands = ['changelog-assemble', 'context', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
   for (const host of ['codex', 'antigravity', 'generic']) {
     const dir = built[host].dir;
     const modules = await Promise.all(commands.map((name) => import(pathToFileURL(join(dir, 'scripts', `${name}.mjs`)).href)));
@@ -71,6 +71,27 @@ test('packed workflow commands resolve and the ledger reads an isolated board', 
     const env = { DOCTRINE_HOST: host, DOCTRINE_DATA_DIR: join(out, `${host}-state`) };
     assert.deepEqual(ledger.run(['board'], { env }), { ok: true, value: 'no items' });
   }
+});
+
+test('every pack carries the context runtime, and Codex can import both hook entry points', async () => {
+  const paths = [
+    'scripts/context.mjs',
+    'scripts/context/chunks.mjs',
+    'scripts/context/core.mjs',
+    'scripts/context/policy.mjs',
+    'scripts/context/ranking.mjs',
+    'scripts/context/reduce.mjs',
+    'scripts/context/store.mjs',
+    'scripts/hooks/context-hint.mjs',
+    'scripts/hooks/context-output.mjs',
+  ];
+  for (const { id } of hosts) {
+    for (const path of paths) assert.ok(built[id].lock.files[path], `${id} is missing ${path}`);
+  }
+  const hint = await import(pathToFileURL(join(built.codex.dir, 'scripts/hooks/context-hint.mjs')).href);
+  const output = await import(pathToFileURL(join(built.codex.dir, 'scripts/hooks/context-output.mjs')).href);
+  assert.equal(typeof hint.runContextHint, 'function');
+  assert.equal(typeof output.runContextHook, 'function');
 });
 
 test('no packaged link points to an absent file, and no root-variable link survives outside Claude', () => {
