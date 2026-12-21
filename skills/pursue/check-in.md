@@ -16,6 +16,7 @@ older than 120 seconds as stale. Set a different display threshold with `report 
 | `--imperium-json <absolute path>` | Session list metadata scoped by the caller |
 | `--hardware-root <absolute path>` | Leases and live queue records for the exact session |
 | `--pool-json <absolute path>` with `--goal <id>` | [Advisory worker pool offers](pool-keeper.md) from root facts, the pinned plan and owner decisions |
+| `--backlog-json <absolute path>` with a GitHub queue source | [CI backlog proposals](ci-backlog.md) from verified run facts and active owner policy |
 
 The collector also reads the session's report inbox for latest leaf verdict counts. Hardware Lock
 uses its default home location when no root is supplied. Transcript metadata can be added when the
@@ -39,8 +40,11 @@ back to file modification time. Preserve the original export time when copying a
 
 - GitHub needs `repo` in `owner/name` form. Each optional key holds the corresponding list output.
   `pulls` holds rows with `number`, `isDraft`, `mergeable` and `statusCheckRollup`.
-  `queued` and `in_progress` hold rows with `databaseId` and `status`. Supply complete arrays up
-  to 50 records per query. Omitted lists are unknown. Per-job failure signature classification
+  `queued` and `in_progress` hold rows with `databaseId` and `status`. The backlog section also accepts
+  `createdAt`, `workflowDatabaseId`, `number` and `headSha` for queued rows. Supply complete arrays up
+  to 50 records per query or mark a partial queue export with `queued_complete: false`.
+  A queued list of 51 records is treated as a lower bound. Omitted lists are unknown.
+  Per-job failure signature classification
   is unknown because pull request status alone cannot establish a match.
 - A Claude live list needs the exact `session_id`, `observed_at` and `live_agent_ids`, an array
   of up to 50 unique agent IDs. Supply the time when the IDs were confirmed active. The list is

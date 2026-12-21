@@ -228,6 +228,7 @@ export const CASES = [
     assert.deepEqual(calls.map(({ argv }) => argv.slice(0, 4)), [
       ['pr', 'list', '--state', 'open'], ['run', 'list', '--status', 'queued'], ['run', 'list', '--status', 'in_progress'],
     ]);
+    assert.equal(calls[1].argv[5], 'databaseId,workflowDatabaseId,number,headSha,createdAt,status');
     for (const { bin, argv: args, options } of calls) {
       assert.equal(bin, fs.realpathSync(executable));
       assert.deepEqual(args.slice(-4), ['--limit', '51', '--repo', 'github.com/example/repo']);

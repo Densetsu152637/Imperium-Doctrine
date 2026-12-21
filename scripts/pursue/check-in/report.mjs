@@ -1,3 +1,4 @@
+import { renderBacklog } from './backlog-report.mjs';
 import { POOL_MAX_AGE_MS, POOL_PROPOSALS } from './pool-shape.mjs';
 import { sectionOf, SOURCE_LABELS } from './records.mjs';
 import { loadSnapshot } from './snapshot.mjs';
@@ -21,8 +22,9 @@ function formatPulls({ repo, rows }) {
   }), 'Failed-job signature classification unknown'];
 }
 
-function formatRunCount({ repo, rows }) {
-  return [repo + ' ' + rows];
+function formatRunCount({ repo, rows, queue }) {
+  const partial = queue?.limited || queue?.invalid || queue?.incomplete;
+  return [repo + ' ' + (partial ? (rows ? 'at least ' + rows : 'unknown') : rows)];
 }
 
 function formatLeaves(rows) {
@@ -116,5 +118,6 @@ export function report(input, now = Date.now()) {
   const stale = snapshot.at > now || now - snapshot.at > input.maxAgeSec * SEC;
   const title = 'Pursue check-in ' + input.session + ' | snapshot ' + ageOf(snapshot.at, now) + (stale ? ' | stale' : '');
   const observed = Object.entries(SOURCE_LABELS).flatMap(([key, label]) => showSection(key, label, sectionOf(snapshot, key), now, stale));
-  return { code: 0, out: [title, ...observed, ...silentReport(snapshot)].join('\n') };
+  const backlog = renderBacklog(snapshot, now, input.maxAgeSec * SEC);
+  return { code: 0, out: [title, ...observed, ...backlog, ...silentReport(snapshot)].join('\n') };
 }
