@@ -44,7 +44,7 @@ test('an unmutated copy equals the golden (the mutation harness is sound)', () =
 });
 
 test('a plugin.json key change is detected', () => {
-  const s = mutated((d) => edit(d, '.claude-plugin/plugin.json', (t) => t.replace('"license": "MIT"', '"license": "MIT",\n  "extraKey": 1')));
+  const s = mutated((d) => edit(d, '.claude-plugin/plugin.json', (t) => JSON.stringify({ ...JSON.parse(t), extraKey: 1 }, null, 2)));
   assert.notDeepEqual(s.plugin, golden.plugin);
 });
 
