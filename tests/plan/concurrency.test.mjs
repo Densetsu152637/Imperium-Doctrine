@@ -109,32 +109,53 @@ for (let i = 0; i < Number(rounds); i++) {
 process.stdout.write(JSON.stringify(report));
 `;
 
-function writer(file, dir, rounds) {
-  return new Promise((resolve, reject) => {
-    execFile(process.execPath, [file, dir, String(rounds)], { timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
-      if (error) reject(new Error(`${error.message}\n${stderr}`));
-      else resolve(JSON.parse(stdout));
+// Both writers wait at the barrier and are released together, so both contend for the dead owner's files.
+async function contend(file, dir, rounds) {
+  const jobs = [0, 1].map(() => {
+    const ready = Promise.withResolvers();
+    const done = Promise.withResolvers();
+    const argv = ['--import', barrier, file, dir, String(rounds)];
+    const child = execFile(process.execPath, argv, { timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+      ready.resolve(false);
+      done.resolve({ error, stdout, stderr });
     });
+    child.stdout.once('data', () => ready.resolve(true));
+    return { child, ready: ready.promise, done: done.promise };
+  });
+  const ready = await Promise.all(jobs.map(job => job.ready));
+  jobs.forEach(job => job.child.stdin.end());
+  const results = await Promise.all(jobs.map(job => job.done));
+  assert.ok(ready.every(Boolean), JSON.stringify(results));
+  return results.map(({ error, stdout, stderr }) => {
+    assert.equal(error, null, stderr);
+    assert.match(stdout, /^ready/);
+    return JSON.parse(stdout.slice('ready'.length));
   });
 }
 
-test('two waiters on a lock left by a dead owner never write at the same time', async t => {
-  const dir = seed(t);
-  const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
-  assert.equal(owner.status, 0);
-  const lock = path.join(dir, '.plan.lock');
-  fs.writeFileSync(lock, `${owner.pid}-dead\n`);
-  const old = new Date(Date.now() - 120000);
-  fs.utimesSync(lock, old, old);
-  const file = path.join(path.dirname(dir), 'writer.mjs');
-  fs.writeFileSync(file, WRITER);
-  const reports = await Promise.all([writer(file, dir, 5), writer(file, dir, 5)]);
-  for (const report of reports) assert.deepEqual(report.errors, []);
-  assert.equal(reports.reduce((sum, r) => sum + r.overlaps, 0), 0, JSON.stringify(reports));
-  assert.equal(reports.reduce((sum, r) => sum + r.done, 0), 10);
-  assert.equal(fs.existsSync(lock), false, 'the lock is released when both writers finish');
-  assert.equal(fs.existsSync(`${dir}.critical`), false);
-});
+for (const [left, names] of [
+  ['lock', ['.plan.lock']],
+  ['lock and recovery guard', ['.plan.lock', '.plan.lock.reap']],
+]) {
+  test(`two waiters on a ${left} left by a dead owner never write at the same time`, async t => {
+    const dir = seed(t);
+    const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+    assert.equal(owner.status, 0);
+    const old = new Date(Date.now() - 120000);
+    for (const name of names) {
+      fs.writeFileSync(path.join(dir, name), `${owner.pid}-dead\n`);
+      fs.utimesSync(path.join(dir, name), old, old);
+    }
+    const file = path.join(path.dirname(dir), 'writer.mjs');
+    fs.writeFileSync(file, WRITER);
+    const reports = await contend(file, dir, 5);
+    for (const report of reports) assert.deepEqual(report.errors, []);
+    assert.equal(reports.reduce((sum, r) => sum + r.overlaps, 0), 0, JSON.stringify(reports));
+    assert.equal(reports.reduce((sum, r) => sum + r.done, 0), 10);
+    const leftovers = fs.readdirSync(dir).filter(name => name.startsWith('.plan.lock'));
+    assert.deepEqual(leftovers, [], 'the lock and every guard are removed when both writers finish');
+  });
+}
 
 function snapshot(dir) {
   const files = fs.readdirSync(dir, { recursive: true }).filter(name => fs.statSync(path.join(dir, name)).isFile());

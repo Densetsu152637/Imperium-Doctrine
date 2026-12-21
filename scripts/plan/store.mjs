@@ -73,20 +73,37 @@ function orphaned(file) {
   return fs.readFileSync(file, 'utf8') === text;
 }
 
+/** What tells one guard file from another written under the same name: its modification time and text. */
+const identity = (file) => `${fs.statSync(file).mtimeMs}\n${fs.readFileSync(file, 'utf8')}`;
+
 /**
- * Take the exclusive recovery guard. A guard left by a reaper that died inside its section is orphaned and is removed
- * once, then the guard is taken again. Throws when the guard is busy, which the caller reports as not taken.
+ * Take the exclusive recovery guard and return the guard files to remove afterwards, in order. An orphaned guard is
+ * never removed to take it over, since a slower contender would then remove the replacement. Contenders claim a
+ * successor name derived from that orphan with the exclusive-create flag (and so on while successors are orphaned),
+ * so only one wins. Throws when the guard is busy, which the caller reports as not taken.
  */
 function takeGuard(recovery, token) {
-  for (let attemptNo = 0; ; attemptNo++) {
+  const dead = [];
+  let file = recovery;
+  for (;;) {
     try {
-      fs.writeFileSync(recovery, token, { flag: 'wx' });
-      return;
+      fs.writeFileSync(file, token, { flag: 'wx' });
+      break;
     } catch (e) {
-      if (e.code !== 'EEXIST' || attemptNo > 0 || !orphaned(recovery)) throw e;
-      fs.unlinkSync(recovery);
+      if (e.code !== 'EEXIST') throw e;
+      const seen = identity(file);
+      if (!orphaned(file)) throw e;
+      dead.push({ file, seen });
+      const orphan = createHash('sha256').update(`${file}\n${seen}`).digest('hex').slice(0, 16);
+      file = `${recovery}.${orphan}`;
     }
   }
+  // An earlier winner removes the orphans before its own successor. If any is gone or replaced, this claim is late.
+  if (!dead.every((d) => attempt(() => identity(d.file) === d.seen).value === true)) {
+    fs.unlinkSync(file);
+    throw new Error('the recovery guard changed while it was being taken');
+  }
+  return [...dead.map((d) => d.file), file];
 }
 
 function reclaimStaleLock(lock) {
@@ -105,8 +122,8 @@ function reclaimStaleLock(lock) {
     });
     return removed.ok && removed.value;
   } finally {
-    // Our own guard names this live process, so no other reaper removes it while this section runs.
-    attempt(() => fs.unlinkSync(recovery));
+    // Orphans first and our own last, the order takeGuard's late-claim check relies on.
+    for (const file of guard.value) attempt(() => fs.unlinkSync(file));
   }
 }
 
