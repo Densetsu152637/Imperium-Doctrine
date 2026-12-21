@@ -31,14 +31,38 @@ function evidence(status, fields) {
   return { code: 0, out: { status, ...fields } };
 }
 
-function findQueryTerm(text, query) {
-  const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
-  for (const term of new Set([query.trim(), ...terms])) {
+function findQueryTerm(text, terms) {
+  for (const term of new Set(terms.filter(Boolean))) {
     const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const match = new RegExp(literal, 'iu').exec(text);
     if (match) return match;
   }
   return null;
+}
+
+function dropDiacritics(text) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+function locateQueryAnchor(text, query) {
+  const terms = [query.trim(), ...(query.match(/[\p{L}\p{N}_]+/gu) ?? [])];
+  const direct = findQueryTerm(text, terms);
+  if (direct) {
+    return { kind: 'literal', start: direct.index, end: direct.index + direct[0].length };
+  }
+
+  // Index each normalized code unit back to its original base character and marks.
+  const original = [];
+  const folded = Array.from(text.matchAll(/\P{M}\p{M}*|\p{M}+/gu), (segment) => {
+    const value = dropDiacritics(segment[0]);
+    for (let offset = 0; offset < value.length; offset += 1) original.push(segment);
+    return value;
+  }).join('');
+  const normalized = findQueryTerm(folded, terms.map(dropDiacritics));
+  if (!normalized) return null;
+  const first = original[normalized.index];
+  const last = original[normalized.index + normalized[0].length - 1];
+  return { kind: 'accent-folded', start: first.index, end: last.index + last[0].length };
 }
 
 function snippetWindow(bytes, center) {
@@ -53,9 +77,19 @@ function snippetWindow(bytes, center) {
 
 function searchSnippet(match, query) {
   const bytes = Buffer.from(match.text);
-  const term = findQueryTerm(match.text, query);
-  const center = term ? Buffer.byteLength(match.text.slice(0, term.index))
-    + Math.floor(Buffer.byteLength(term[0]) / 2) : 0;
+  const anchor = locateQueryAnchor(match.text, query);
+  if (!anchor) {
+    return {
+      ...match,
+      text: '',
+      anchor: 'unlocated',
+      notice: 'No literal or accent-insensitive match was located. Use read with this id and part.',
+      partial: true,
+      omittedBytes: { before: 0, after: bytes.length },
+    };
+  }
+  const center = Buffer.byteLength(match.text.slice(0, anchor.start))
+    + Math.floor(Buffer.byteLength(match.text.slice(anchor.start, anchor.end)) / 2);
   const { start, end } = snippetWindow(bytes, center);
   const text = bytes.toString('utf8', start, end);
   const before = bytes.toString('utf8', 0, start);
@@ -67,6 +101,7 @@ function searchSnippet(match, query) {
     start: startLine,
     end: endLine,
     text,
+    anchor: anchor.kind,
     partial: start > 0 || omittedAfter > 0,
     omittedBytes: { before: start, after: omittedAfter },
   };
