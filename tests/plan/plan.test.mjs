@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { makeTmp, rmTmp, REPO_ROOT } from '../hooks/helpers.mjs';
 import { run } from '../../scripts/plan.mjs';
+import { withLock } from '../../scripts/plan/store.mjs';
 
 const CLI = path.join(REPO_ROOT, 'scripts', 'plan.mjs');
 const FIXTURE = path.join(REPO_ROOT, 'tests', 'plan', 'fixture');
@@ -377,6 +378,42 @@ describe('check', () => {
   });
 });
 
+describe('gates follow node changes', () => {
+  const gates = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).gates;
+  const build = () => seed([add('A', '--accept', 'a1', '--accept', 'a2'), add('B'), add('C'), ['gate', 'add', 'GB', '--node', 'B']]);
+
+  test('merging a gated node moves the hold to the target', () => {
+    const dir = build();
+    must(go(dir, 'merge', 'A', 'B', '--as', 'A'));
+    assert.deepEqual(gates(dir)[0].nodes, ['A']);
+    assert.equal(json(dir, 'check').errors, 0);
+    assert.deepEqual(json(dir, 'ready'), ['C']);
+  });
+
+  test('merging two nodes the gate names leaves one entry', () => {
+    const dir = build();
+    must(go(dir, 'gate', 'add', 'GA', '--node', 'A', '--node', 'B'));
+    must(go(dir, 'merge', 'A', 'B', '--as', 'A'));
+    assert.deepEqual(gates(dir).map((g) => g.nodes), [['A'], ['A']]);
+  });
+
+  test('splitting a gated node holds the new parts too', () => {
+    const dir = build();
+    must(go(dir, 'gate', 'add', 'GA', '--node', 'A'));
+    must(go(dir, 'split', 'A', '--part', 'A2=2'));
+    assert.deepEqual(gates(dir).find((g) => g.id === 'GA').nodes, ['A', 'A2']);
+    assert.deepEqual(json(dir, 'ready'), ['C']);
+    assert.equal(json(dir, 'check').errors, 0);
+  });
+
+  test('moving a gated node to an issue drops it from the gate', () => {
+    const dir = build();
+    must(go(dir, 'move-to-issue', 'B', 'o/r#3'));
+    assert.deepEqual(gates(dir)[0].nodes, []);
+    assert.equal(json(dir, 'check').errors, 0);
+  });
+});
+
 describe('render', () => {
   const renderTo = (planDir, out) => must(run(['render', '--plan', planDir, '--out', out], { now: NOW }));
 
@@ -391,6 +428,24 @@ describe('render', () => {
         `${name} differs from tests/plan/golden (regenerate: node scripts/plan.mjs render --plan tests/plan/fixture/plan --out tests/plan/golden)`,
       );
     }
+  });
+
+  test('shows the fixture counts, a table row and the graph edges (hand-written expectations)', () => {
+    const out = path.join(path.dirname(fresh()), 'hand');
+    renderTo(FIXTURE_PLAN, out);
+    const read = (f) => fs.readFileSync(path.join(out, f), 'utf8').replace(/\r\n/g, '\n');
+    const md = read('plan.md');
+    assert.match(md, /Nodes: 6\./);
+    assert.match(md, /\| pending \| 3 \|/);
+    assert.match(md, /\| blocked \| 1 \|/);
+    assert.match(md, /\| done \| 1 \|/);
+    assert.match(md, /Open gates: G1 \(Security review first\)/);
+    assert.match(md, /\| UI\/1 \| Dashboard \| pr \| large \| blocked \| API\/1 \|/);
+    assert.match(md, /\| SEC\/1 \| Token signing \| pr \| large \| pending \| none \| yes \|/);
+    const mmd = read('plan.mmd');
+    assert.match(mmd, /n2 --> n0\n/); // DB/1 --> API/1
+    assert.match(mmd, /n0 --> n1\n/); // API/1 --> API/2
+    assert.match(mmd, /n0 --> n5\n/); // API/1 --> UI/1
   });
 
   test('is deterministic, marked generated and free of clocks', () => {
@@ -491,6 +546,23 @@ describe('safety', () => {
     assert.ok(!fs.existsSync(lockFile(dir)));
     refused(go(dir, ...add('B')), /already a node/);
     assert.ok(!fs.existsSync(lockFile(dir)), 'released after an error too');
+  });
+
+  test('a lock taken over by another writer is not deleted by the first one', () => {
+    const dir = seed([add('A')]);
+    const r = withLock(dir, () => {
+      fs.writeFileSync(lockFile(dir), 'someone-else'); // the lock was stolen while this writer ran
+      return { ok: true, value: 'done' };
+    });
+    assert.equal(r.ok, true);
+    assert.equal(fs.readFileSync(lockFile(dir), 'utf8'), 'someone-else');
+  });
+
+  test('IDs whose file name is a Windows device name are refused', () => {
+    const dir = seed([add('A', '--accept', 'a1', '--accept', 'a2')]);
+    for (const id of ['CON', 'nul', 'Aux', 'COM1', 'lpt9', 'con.x']) refused(go(dir, ...add(id)), /reserved device name/);
+    refused(go(dir, 'split', 'A', '--part', 'NUL=2'), /reserved device name/);
+    must(go(dir, ...add('CONSOLE')));
   });
 
   test('reads need no lock', () => {

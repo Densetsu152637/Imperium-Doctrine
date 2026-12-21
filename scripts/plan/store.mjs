@@ -21,6 +21,9 @@ export const planPaths = (dir) => ({
 
 /** File-name form of an ID: lower case, anything outside a-z 0-9 . _ - becomes a dash. */
 export const slug = (id) => String(id).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+/** True when the file name for this ID is a Windows device name (con.json cannot be created there, even with an extension). */
+export const isReservedSlug = (id) => WIN_RESERVED.test(slug(id).split('.')[0]);
 export const nodeFile = (dir, id) => path.join(planPaths(dir).nodes, `${slug(id)}.json`);
 
 /** Copy with every object's keys sorted, so output does not depend on insertion order. */
@@ -38,26 +41,39 @@ function sleep(ms) {
 
 /**
  * Run fn (which returns a Result) while holding the plan lock, a file created exclusively in the plan directory.
- * A lock older than 30 s is a dead holder's and is taken over. It is released when fn ends and on process exit.
+ * A lock older than 30 s is a dead holder's and is taken over by renaming it aside (one waiter wins, and a live lock
+ * grabbed by mistake is put back). The lock holds a unique token and is removed only by the process whose token it holds,
+ * when fn ends and on normal process exit; after SIGINT or SIGTERM it stays until it goes stale.
  * opts.lockWaitMs: how long to wait for a busy lock (default 5 s).
  */
 export function withLock(dir, fn, opts = {}) {
   const lock = planPaths(dir).lock;
   const waitMs = opts.lockWaitMs ?? LOCK_WAIT_MS;
+  const token = `${process.pid}-${Math.random().toString(36).slice(2)}\n`;
   if (!fs.existsSync(dir)) return err(`no plan directory ${dir}`);
   const got = attempt(() => {
     const start = Date.now();
     for (;;) {
       try {
         const fd = fs.openSync(lock, 'wx');
-        fs.writeSync(fd, `${process.pid}\n`);
+        fs.writeSync(fd, token);
         fs.closeSync(fd);
         return;
       } catch (e) {
         if (!['EEXIST', 'EPERM', 'EACCES'].includes(e.code)) throw e;
         try {
           if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) {
-            fs.unlinkSync(lock);
+            const aside = `${lock}.stale-${token.trim()}`;
+            fs.renameSync(lock, aside);
+            if (Date.now() - fs.statSync(aside).mtimeMs > LOCK_STALE_MS) fs.unlinkSync(aside);
+            else {
+              try {
+                fs.linkSync(aside, lock); // we grabbed a live lock by mistake: put it back
+              } catch {
+                /* a newer lock already exists */
+              }
+              fs.unlinkSync(aside);
+            }
             continue;
           }
         } catch {
@@ -71,9 +87,9 @@ export function withLock(dir, fn, opts = {}) {
   if (!got.ok) return got;
   const release = () => {
     try {
-      fs.unlinkSync(lock);
+      if (fs.readFileSync(lock, 'utf8') === token) fs.unlinkSync(lock);
     } catch {
-      /* already gone */
+      /* already gone or not ours */
     }
   };
   process.once('exit', release);

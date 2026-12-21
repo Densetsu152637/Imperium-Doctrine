@@ -3,7 +3,7 @@
 import { findCycle } from './graph.mjs';
 import { err, idCompare, ok, uniqSorted } from './result.mjs';
 import { GROUP_RE, ID_RE, KINDS, REF_RE, SIZES, STATUSES, newNode } from './schema.mjs';
-import { slug } from './store.mjs';
+import { isReservedSlug, slug } from './store.mjs';
 
 const SIZE_RANK = Object.fromEntries(SIZES.map((s, i) => [s, i]));
 const day = (now) => now.toISOString().slice(0, 10);
@@ -19,6 +19,7 @@ export function logRevision(state, now, op, note, extra = {}) {
 /** Every ID the plan already knows: node IDs, aliases, moved IDs, and the file names they would take. */
 function idTaken(state, id) {
   const s = slug(id);
+  if (isReservedSlug(id)) return `${id} would be the file nodes/${s}.json, a reserved device name on Windows; choose another ID`;
   for (const n of state.nodes.values()) {
     if (n.id === id || n.aliases.includes(id) || slug(n.id) === s) return `${id} is already a node ID or alias (${n.id})`;
   }
@@ -176,6 +177,9 @@ export function mergeNodes(state, ids, as, now) {
   };
   for (const id of ids) state.nodes.delete(id);
   state.nodes.set(as, merged);
+  for (const g of state.plan.gates) {
+    if (g.nodes.some((x) => set.has(x))) g.nodes = uniqSorted(g.nodes.map((x) => (set.has(x) ? as : x)));
+  }
   for (const n of state.nodes.values()) {
     if (n.id !== as && n.depends.some((d) => set.has(d))) n.depends = uniqSorted(n.depends.map((d) => (set.has(d) ? as : d)));
   }
@@ -220,6 +224,12 @@ export function splitNode(state, id, parts, now) {
   for (const o of state.nodes.values()) {
     if (o.id !== id && !newIds.includes(o.id) && o.depends.includes(id)) o.depends = uniqSorted([...o.depends, ...newIds]);
   }
+  for (const g of state.plan.gates) {
+    if (g.nodes.includes(id)) g.nodes = uniqSorted([...g.nodes, ...newIds]);
+  }
+  for (const g of state.plan.gates) {
+    if (g.nodes.includes(id)) g.nodes = uniqSorted([...g.nodes, ...newIds]);
+  }
   logRevision(state, now, 'split', `split ${newIds.join(', ')} out of ${id}`, { from: id, into: newIds });
   return ok({ text: `split ${newIds.join(', ')} out of ${id}`, data: { from: id, parts: newIds } });
 }
@@ -231,6 +241,7 @@ export function moveToIssue(state, id, ref, now) {
   if (!REF_RE.test(ref ?? '')) return err(`${ref ?? '(none)'} is not an issue reference (owner/repo#N)`);
   if (!['pending', 'blocked', 'owner-deferred'].includes(n.status)) return err(`cannot move ${id}: its status is ${n.status} (only pending, blocked or owner-deferred nodes move)`);
   state.nodes.delete(id);
+  for (const g of state.plan.gates) g.nodes = g.nodes.filter((x) => x !== id);
   const dependents = [];
   for (const o of state.nodes.values()) {
     if (!o.depends.includes(id)) continue;

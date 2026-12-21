@@ -6,7 +6,7 @@ Role: root. Lane: core. Load when: a plan has grown past a handful of nodes, or 
 
 ## Running it
 
-- From any checkout of Doctrine: `node <doctrine>/scripts/plan.mjs <command> --plan <dir> [--json]`, where `<doctrine>` is the checkout, or the installed plugin folder, that holds `scripts/plan.mjs`. Node 18 or newer.
+- From any checkout of Doctrine: `node <doctrine>/scripts/plan.mjs <command> --plan <dir> [--json]`, where `<doctrine>` is the checkout, or the installed plugin folder, that holds `scripts/plan.mjs`. Node 24 or later.
 - Give the plan folder with `--plan <dir>` or the `DOCTRINE_PLAN_DIR` environment variable. Add `--json` for output an agent can parse; without it the output is for people.
 - Exit codes: 0 success, 1 an error or a failed `check`, 2 a usage error. Errors are one-line messages on stderr (a JSON object with `--json`).
 
@@ -48,7 +48,7 @@ Every command takes `--plan <dir>`. An edit either changes the plan or changes n
 
 ## Safety
 
-- A command that writes holds a lock file (`.plan.lock`) in the plan folder, so two writers never run at once; a second writer waits a few seconds and then fails with a message. The lock is released when the command ends and on process exit; one older than 30 seconds is taken over. Reads take no lock.
+- A command that writes holds a lock file (`.plan.lock`) in the plan folder, so two writers never run at once; a second writer waits a few seconds and then fails with a message. The lock is released when the command ends and on normal process exit, and only by the process that took it; after SIGINT or SIGTERM it stays until it is 30 seconds old, then the next writer takes it over (or delete the file if no plan command is running). Reads take no lock.
 - Every file is written to a temp file and renamed. A command that changes several files (a merge touches at least three) stages them all first and restores the originals if any step fails, so a failure leaves the plan as it was.
 - Windows and POSIX paths both work: a backslash in `--path` is stored as `/`.
 - Rendered output is a view. Never edit it; run `render` again after changing the plan. Commit the data (and, if the project wants a readable copy, the render output) with the change that caused it.
