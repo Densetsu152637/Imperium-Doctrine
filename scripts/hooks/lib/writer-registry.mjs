@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir } from './data-dir.mjs';
 
-const FOREGROUND_PROOF_COLUMN = "foreground_proof_eligible INTEGER NOT NULL DEFAULT 0 CHECK (foreground_proof_eligible IN (0, 1))";
+const FOREGROUND_PROOF_COLUMNS = ['foreground_proof_eligible', 'foreground_completion_used'];
+const proofColumn = (name) => `${name} INTEGER NOT NULL DEFAULT 0 CHECK (${name} IN (0, 1))`;
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS writers (
     parent TEXT NOT NULL, profile TEXT NOT NULL, repo TEXT NOT NULL,
     call TEXT NOT NULL, agent TEXT NOT NULL DEFAULT '',
     phase TEXT NOT NULL CHECK (phase IN ('pending', 'active', 'resuming', 'stopped')),
     updated_at INTEGER NOT NULL,
-    ${FOREGROUND_PROOF_COLUMN},
+    ${FOREGROUND_PROOF_COLUMNS.map(proofColumn).join(',\n    ')},
     PRIMARY KEY (parent, call)
   )
 `;
@@ -19,8 +20,12 @@ function ensureSchema(db) {
   const columns = db.prepare('PRAGMA table_info(writers)').all();
   if (columns.some(({ name }) => name === 'live_until')) {
     migrateLegacyWriters(db);
-  } else if (!columns.some(({ name }) => name === 'foreground_proof_eligible')) {
-    db.exec(`ALTER TABLE writers ADD COLUMN ${FOREGROUND_PROOF_COLUMN}`);
+  } else {
+    for (const proofName of FOREGROUND_PROOF_COLUMNS) {
+      if (!columns.some(({ name }) => name === proofName)) {
+        db.exec(`ALTER TABLE writers ADD COLUMN ${proofColumn(proofName)}`);
+      }
+    }
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS writer_send_intents (
@@ -107,7 +112,7 @@ export function completeNativeWriter(db, { parent, call, profile, agent, now }) 
   if (typeof agent !== 'string' || !agent || agent.trim() !== agent) return null;
   db.prepare(`
     UPDATE writers AS writer SET agent = $agent, phase = 'stopped',
-      foreground_proof_eligible = 0, updated_at = $now
+      foreground_proof_eligible = 0, foreground_completion_used = 1, updated_at = $now
     WHERE writer.parent = $parent AND writer.call = $call AND writer.profile = $profile
       AND writer.profile <> 'aedile' AND writer.foreground_proof_eligible = 1
       AND ${NO_SEND_INTENT}
@@ -122,12 +127,14 @@ export function completeNativeWriter(db, { parent, call, profile, agent, now }) 
   return null;
 }
 
-/** Apply an accepted native stop unless a send could have started further work. */
+/** Apply an accepted native stop when it can establish that the current work ended. */
 export function stopWriter(db, { parent, agent, profile, now }) {
+  // After completion proof replaces a stop, a later uncorrelated stop may belong to that launch.
+  // Keep the marker through reuse and owner recovery because the old stop can still arrive.
   db.prepare(`
     UPDATE writers AS writer SET phase = 'stopped', foreground_proof_eligible = 0, updated_at = ?
     WHERE writer.parent = ? AND writer.agent = ? AND writer.profile = ?
-      AND writer.phase = 'active' AND ${NO_SEND_INTENT}
+      AND writer.phase = 'active' AND writer.foreground_completion_used = 0 AND ${NO_SEND_INTENT}
   `).run(now, parent, agent, profile);
 }
 
@@ -163,6 +170,9 @@ export function resumeWriter(db, { parent, agent, call, cap, now, remote }) {
     : db.prepare("SELECT parent, call, repo, phase FROM writers WHERE parent = ? AND agent = ? AND profile <> 'aedile'")
       .get(parent, agent);
   if (!remote && (!writer || writer.phase === 'active')) {
+    if (!writer && db.prepare(
+      "SELECT 1 FROM writers WHERE parent = ? AND profile <> 'aedile' AND phase = 'stopped'"
+    ).get(parent)) return 'Use the exact writer ID when sending to a stopped writer in this session.';
     recordNativeSend(db, { parent, call, writerCall: writer?.call ?? null });
     return null;
   }
