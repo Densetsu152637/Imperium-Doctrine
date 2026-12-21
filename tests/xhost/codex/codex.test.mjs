@@ -4,10 +4,13 @@
 // no Claude-only or Antigravity files, and the package installs cleanly.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { agentToml, readTierOverrides, tierOverrideProblems } from '../../../scripts/hosts/adapters/codex.mjs';
 import { run } from '../../../scripts/hosts/host-build.mjs';
 import { install } from '../../../scripts/hosts/lib/install.mjs';
@@ -134,4 +137,61 @@ test('the Codex package installs into a project directory and the files match th
   install(join(work, 'plain/codex'), target);
   assert.ok(existsSync(join(target, '.codex/agents/doctrine-critic.toml')));
   assert.ok(existsSync(join(target, 'AGENTS.md')));
+});
+
+test('the installed Pursue CLI renders a stale snapshot with source files and network unavailable', async () => {
+  const target = realpathSync(mkdtempSync(join(work, 'checkin-install-')));
+  const relativeCli = 'scripts/pursue-checkin.mjs';
+  const installed = install(join(work, 'plain/codex'), target);
+  assert.ok(installed.written.includes(relativeCli));
+  const cli = join(target, relativeCli);
+  const { main } = await import(pathToFileURL(cli).href);
+  const data = realpathSync(mkdtempSync(join(work, 'checkin-')));
+  const original = join(mkdtempSync(join(work, 'checkin-source-')), 'imperium.json');
+  const now = Date.now();
+  const capturedAt = now - 240_000;
+  const sourceAt = capturedAt - 60_000;
+  writeFileSync(original, JSON.stringify({
+    observed_at: sourceAt, sessions: [{ session_id: 'observed-test-worker', status: 'working', last_turn_at: sourceAt }],
+  }));
+  const session = 'codex-session';
+  const args = ['--session', session, '--data-dir', data];
+  const env = { DOCTRINE_HOST: 'codex' };
+  const collected = await main([
+    'collect', ...args, '--imperium-json', original, '--hardware-root', join(data, 'empty-hardware-lock'),
+  ], env, { clock: () => capturedAt });
+  assert.equal(collected.code, 0, collected.out);
+  const key = createHash('sha256').update(session).digest('hex');
+  const state = join(data, 'pursue', 'check-ins', key, 'state.json');
+  const snapshotBytes = readFileSync(state);
+  unlinkSync(original);
+
+  const noNetwork = [
+    "import { Socket } from 'node:net';",
+    "import { Socket as DatagramSocket } from 'node:dgram';",
+    "const rejectNetwork = () => process.exit(125);",
+    "Socket.prototype.connect = rejectNetwork;",
+    "DatagramSocket.prototype.connect = rejectNetwork;",
+    "DatagramSocket.prototype.send = rejectNetwork;",
+    "globalThis.fetch = rejectNetwork;",
+  ].join('\n');
+  const nodeOptions = [
+    '--permission',
+    '--allow-fs-read=' + target,
+    '--allow-fs-read=' + data,
+    '--import=data:text/javascript,' + encodeURIComponent(noNetwork),
+  ];
+  const start = performance.now();
+  const report = spawnSync(process.execPath, [...nodeOptions, cli, 'report', ...args], {
+    cwd: target, env: { ...process.env, ...env, NODE_OPTIONS: '' }, encoding: 'utf8', timeout: 1000,
+  });
+  const elapsed = performance.now() - start;
+
+  assert.ifError(report.error);
+  assert.equal(report.status, 0, report.stderr);
+  assert.ok(elapsed < 1000, 'process entry and report took ' + elapsed + ' ms');
+  assert.match(report.stdout, /Pursue check-in codex-session \| snapshot \d+s old \| stale/);
+  assert.match(report.stdout, /Imperium sessions \(\d+s old\)\n  observed-test-worker working/);
+  assert.deepEqual(readFileSync(state), snapshotBytes);
+  assert.doesNotMatch(readFileSync(join(target, 'hooks/hooks.json'), 'utf8'), /pursue-checkin/);
 });

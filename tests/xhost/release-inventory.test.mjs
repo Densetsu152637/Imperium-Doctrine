@@ -2,15 +2,18 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { run } from '../../.github/release-inventory.mjs';
+import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
+import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 
 const HOST_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
 const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 
-function packageFixture(directory, host, count, { hash, first = ORIGINAL }) {
-  const paths = Array.from({ length: count }, (_, index) => index === 0 ? first : `data/file-${index}.txt`);
+function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [] }) {
+  const paths = Array.from({ length: count }, (_, index) => index === 0 ? first : `data/file-${index}.txt`).concat(added);
   const lock = {
     schema: 'doctrine-pack/1',
     host,
@@ -21,7 +24,7 @@ function packageFixture(directory, host, count, { hash, first = ORIGINAL }) {
   writeFileSync(join(directory, host, 'generated.lock'), JSON.stringify(lock));
 }
 
-function inventories(t, { rename = false } = {}) {
+function inventories(t, { rename = false, additions = {} } = {}) {
   const temp = mkdtempSync(join(tmpdir(), 'doctrine-release-inventory-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const reviewed = join(temp, 'reviewed');
@@ -31,17 +34,18 @@ function inventories(t, { rename = false } = {}) {
     packageFixture(candidate, host, count, {
       hash: 'b'.repeat(64),
       first: rename && host === 'codex' ? REPLACEMENT : ORIGINAL,
+      added: additions[host],
     });
   }
   return [reviewed, candidate];
 }
 
 test('accepts the same locked paths with different content hashes across all hosts', (t) => {
-  assert.equal(run(inventories(t)).code, 0);
+  assert.equal(run(inventories(t), {}).code, 0);
 });
 
 test('rejects a same-count file replacement and reports both paths', (t) => {
-  const result = run(inventories(t, { rename: true }));
+  const result = run(inventories(t, { rename: true }), {});
   assert.equal(result.code, 1);
   assert.equal(result.out, `error: codex: missing ${ORIGINAL}\nerror: codex: unexpected ${REPLACEMENT}\n`);
 });
@@ -59,7 +63,7 @@ test('rejects a same-count host replacement', (t) => {
   const roots = inventories(t);
   rmSync(join(roots[1], 'generic'), { recursive: true, force: true });
   mkdirSync(join(roots[1], 'unreviewed'));
-  const result = run(roots);
+  const result = run(roots, {});
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: candidate package: missing generic\nerror: candidate package: unexpected unreviewed\n');
 });
@@ -67,7 +71,38 @@ test('rejects a same-count host replacement', (t) => {
 test('fails closed when an expected package has no lock', (t) => {
   const roots = inventories(t);
   rmSync(join(roots[1], 'generic', 'generated.lock'));
-  const result = run(roots);
+  const result = run(roots, {});
   assert.equal(result.code, 1);
   assert.match(result.out, /^error: candidate generic\/generated\.lock:/);
+});
+
+
+function pursuePathsByHost() {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
+    const { files } = selectFiles(host, root);
+    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' ||
+      file === 'skills/pursue/check-in.md' || file.startsWith('scripts/pursue/check-in/'));
+    return [host.id, added];
+  }));
+}
+
+test('the reviewed adjustment matches the actual Pursue paths selected for every host', (t) => {
+  const additions = pursuePathsByHost();
+  for (const host of Object.keys(HOST_COUNTS)) {
+    assert.equal(additions[host].length, 11, host);
+    assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
+    assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
+  }
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 0, result.out);
+});
+
+test('the reviewed adjustment reports a missing Pursue runtime file in one host', (t) => {
+  const additions = pursuePathsByHost();
+  const missing = 'scripts/pursue/check-in/hardware.mjs';
+  additions.codex = additions.codex.filter((file) => file !== missing);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, 'error: codex: missing ' + missing + '\n');
 });

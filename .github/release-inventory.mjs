@@ -8,7 +8,25 @@ const HOSTS = Object.keys(REVIEWED_LOCK_COUNTS);
 const LOCK_NAME = 'generated.lock';
 
 // Deliberate changes from the pinned release: { host: { add: [...], remove: [...] } }.
-const REVIEWED_PATH_CHANGES = {};
+const PURSUE_P4_PATHS = [
+  'scripts/pursue-checkin.mjs',
+  'scripts/pursue/check-in/collect.mjs',
+  'scripts/pursue/check-in/doctrine.mjs',
+  'scripts/pursue/check-in/files.mjs',
+  'scripts/pursue/check-in/github.mjs',
+  'scripts/pursue/check-in/hardware.mjs',
+  'scripts/pursue/check-in/imperium.mjs',
+  'scripts/pursue/check-in/records.mjs',
+  'scripts/pursue/check-in/report.mjs',
+  'scripts/pursue/check-in/snapshot.mjs',
+  'skills/pursue/check-in.md',
+];
+const REVIEWED_PATH_CHANGES = {
+  antigravity: { add: PURSUE_P4_PATHS },
+  'claude-code': { add: PURSUE_P4_PATHS },
+  codex: { add: PURSUE_P4_PATHS },
+  generic: { add: PURSUE_P4_PATHS },
+};
 
 function difference(left, right) {
   const other = new Set(right);
