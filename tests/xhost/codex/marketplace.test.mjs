@@ -1,13 +1,14 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { run } from '../../../scripts/hosts/codex-marketplace.mjs';
 import { buildPackage, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 
-const work = mkdtempSync(join(tmpdir(), 'codex market-'));
+// Match the CLI's canonical home and marketplace paths when macOS aliases /var to /private/var.
+const work = mkdtempSync(join(realpathSync(tmpdir()), 'codex market-'));
 const market = join(work, 'market');
 const plugin = join(market, 'plugins/codex');
 const agent = '.codex/agents/doctrine-critic.toml';
