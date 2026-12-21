@@ -189,15 +189,15 @@ export function headerReturnKeys(source) {
   return { ok: true, value: keys };
 }
 
-// Workflows merged in the 0.15.0 train that have no contract and golden trace yet (node /22 follow-up). Each must still be
-// listed in plugin.json; the list shrinks to empty as contracts land, and no entry may keep a contract directory.
-const PENDING_CONTRACTS = ['capture-rule', 'debug-failure', 'fix-round', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue'];
+// Workflows merged in the 0.15.0 train that have no contract and golden trace yet. Each must still be listed in
+// plugin.json; the list shrinks to empty as contracts land, and no entry may keep a contract directory.
+const PENDING_CONTRACTS = ['capture-rule', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue'];
 
 test('the library in plugin.json is the set of orchestrations plus the pending-contract list', () => {
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));
   const fromManifest = manifest.workflows.map((p) => p.replace(/^\.\/workflows\//, '').replace(/\.js$/, '')).sort();
   assert.deepEqual([...orchestrations, ...PENDING_CONTRACTS].sort(), fromManifest);
-  assert.equal(orchestrations.length, 7, 'the seven 0.13.0 scripts');
+  assert.equal(orchestrations.length, 9, 'the seven 0.13.0 scripts plus fix-round and debug-failure (node DCT-ORIGWF/22)');
   for (const n of PENDING_CONTRACTS) assert.ok(!orchestrations.includes(n), `${n} has a contract: remove it from PENDING_CONTRACTS`);
 });
 
