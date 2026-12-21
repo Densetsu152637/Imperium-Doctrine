@@ -66,3 +66,30 @@ jobs:
           node-version: 24
       - name: Test plan tool on Windows
         run: node --test tests/plan
+  xhost:
+    # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check host registry
+        run: node scripts/hosts/host-build.mjs --check
+      - name: Test cross-host suites
+        run: node --test tests/xhost
+      - name: Build every host package
+        run: node scripts/hosts/host-build.mjs --build --out dist/hosts
+      - name: Verify generated.lock of every package
+        shell: bash
+        run: |
+          for d in dist/hosts/*/; do
+            node scripts/hosts/host-build.mjs --verify "$d"
+          done

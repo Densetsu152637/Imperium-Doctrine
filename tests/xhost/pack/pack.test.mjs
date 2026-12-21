@@ -1,0 +1,214 @@
+// The pack builder: per-host packages from the core plus the registry, link rewriting, the lane and exclude filters,
+// the generic adapter's skill stubs and the generated.lock hashes. No packaged link may point to an absent file.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LINK_RE, linkRel, stripCode } from '../../../scripts/check-docs/markdown.mjs';
+import { run } from '../../../scripts/hosts/host-build.mjs';
+import { LOCK_NAME, buildPackage, knownPaths, rewriteLinks, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
+import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
+
+const root = process.cwd();
+const { hosts } = loadRegistry();
+const byId = Object.fromEntries(hosts.map((h) => [h.id, h]));
+let out;
+const built = {};
+
+before(() => {
+  out = mkdtempSync(join(tmpdir(), 'xhost-pack-'));
+  for (const h of hosts) built[h.id] = buildPackage(h, { root, out });
+});
+after(() => rmSync(out, { recursive: true, force: true }));
+
+/** Every file of a package directory, posix paths. */
+function walk(dir, prefix = '') {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]));
+}
+
+/** The Markdown a generated file carries: the file itself, or the unescaped instructions of a Codex agent TOML. */
+function markdownOf(dir, f) {
+  const text = readFileSync(join(dir, f), 'utf8');
+  if (!f.endsWith('.toml')) return text;
+  const m = /^developer_instructions = (".*")$/m.exec(text);
+  assert.ok(m, `${f} has no developer_instructions`);
+  return JSON.parse(m[1]);
+}
+
+/** Links of a package that point to a file absent from it (Markdown files and the text of agent TOMLs), found with the docs checker's own resolver. */
+function dangling(dir) {
+  const bad = [];
+  for (const f of walk(dir).filter((p) => p.endsWith('.md') || p.endsWith('.toml'))) {
+    const lines = stripCode(markdownOf(dir, f));
+    for (const line of lines) {
+      for (const m of line.matchAll(LINK_RE)) {
+        const rel = linkRel(dir, f, m[1]);
+        if (rel !== null && !existsSync(join(dir, rel))) bad.push(`${f} -> ${m[1]}`);
+      }
+    }
+  }
+  return bad;
+}
+
+test('every host builds, and each package matches its generated.lock', () => {
+  for (const h of hosts) {
+    assert.deepEqual(verifyLock(built[h.id].dir), [], h.id);
+    assert.equal(built[h.id].lock.host, h.id);
+    assert.ok(Object.keys(built[h.id].lock.files).length > 100, `${h.id} package has content`);
+  }
+});
+
+test('no packaged link points to an absent file, and no root-variable link survives outside Claude', () => {
+  for (const h of hosts) {
+    if (h.entry.mode === 'plugin') continue; // the Claude package is the unchanged lane copy; its pre-existing dangling links are out of scope
+    assert.deepEqual(dangling(built[h.id].dir), [], `dangling links in ${h.id}`);
+    for (const f of walk(built[h.id].dir).filter((p) => p.endsWith('.md'))) {
+      const text = stripCode(readFileSync(join(built[h.id].dir, f), 'utf8')).join('\n');
+      assert.doesNotMatch(text, /\]\(\s*<?\$\{CLAUDE_PLUGIN_ROOT\}/, `${h.id}: ${f}`);
+    }
+  }
+});
+
+test('the Codex agent TOMLs hold links relative to their own location, and none dangles', () => {
+  const dir = built.codex.dir;
+  const toml = walk(dir).filter((p) => p.endsWith('.toml'));
+  assert.ok(toml.length > 5, 'the Codex package has agent TOMLs');
+  const text = markdownOf(dir, '.codex/agents/doctrine-critic.toml');
+  assert.match(text, /\]\(\.\.\/\.\.\/skills\/user-journeys\/SKILL\.md#when-a-journey-is-required\)/);
+  assert.doesNotMatch(markdownOf(dir, '.codex/agents/doctrine-innovator.toml'), /\]\(\.\.\/skills\//);
+});
+
+test('non-Claude packages hold the core and no Claude-lane file', () => {
+  for (const id of ['generic', 'codex', 'antigravity']) {
+    const files = Object.keys(built[id].lock.files);
+    for (const must of ['AGENTS.md', 'workflows/AGENTS.leaf.md', 'workflows/AGENTS.root.md', 'skills/coding/SKILL.md', 'profiles/AGENTS.implementer.md', 'hosts/README.md']) {
+      assert.ok(files.includes(must), `${id} has ${must}`);
+    }
+    for (const bad of ['CLAUDE.md', 'hosts/claude-code.md', '.claude-plugin/plugin.json', 'hooks/hooks.json', 'scripts/hooks/answer-guard.mjs', 'scripts/hooks/hosts/claude.mjs']) {
+      assert.ok(!files.includes(bad), `${id} must not hold ${bad}`);
+    }
+    assert.ok(!files.some((f) => f.startsWith('tests/') || f.startsWith('evals/')), `${id} holds no tests or evals`);
+  }
+});
+
+test('the exclude list wins over include and lane: Codex and Antigravity hold no sibling adapter (F32)', () => {
+  const files = (id) => Object.keys(built[id].lock.files);
+  assert.ok(!files('antigravity').some((f) => /scripts\/hooks\/hosts\/(gemini-cli|codex)\.mjs$/.test(f) || f === 'hosts/gemini-cli.md' || f === 'hosts/codex.md'));
+  assert.ok(!files('codex').some((f) => /scripts\/hooks\/hosts\/(antigravity|gemini-cli)\.mjs$/.test(f) || f === 'hosts/antigravity.md'));
+});
+
+test('the generic package is AGENTS.md plus .agents/skills stubs that point at real skills', () => {
+  const dir = built.generic.dir;
+  const files = Object.keys(built.generic.lock.files);
+  const skills = files.filter((f) => /^skills\/[^/]+\/SKILL\.md$/.test(f));
+  assert.ok(skills.length >= 20);
+  for (const s of skills) {
+    const name = s.split('/')[1];
+    const stub = `.agents/skills/${name}/SKILL.md`;
+    assert.ok(files.includes(stub), stub);
+    const text = readFileSync(join(dir, stub), 'utf8');
+    assert.match(text, new RegExp(`^---\\nname: ${name}\\ndescription: ".*"\\n---\\n`));
+    assert.match(text, new RegExp(`\\]\\(\\.\\./\\.\\./\\.\\./skills/${name}/SKILL\\.md\\)`));
+  }
+  assert.equal(built.generic.lock.generated.length, skills.length);
+});
+
+test('Claude Code gets no stubs and its package is the source files, byte for byte', () => {
+  const lock = built['claude-code'].lock;
+  assert.deepEqual(lock.generated, []);
+  assert.equal(lock.rewritten, 0);
+  assert.deepEqual(lock.unlinked, []);
+  for (const f of ['AGENTS.md', 'CLAUDE.md', '.claude-plugin/plugin.json', 'hooks/hooks.json', 'agents/critic.md', 'hosts/claude-code.md']) {
+    assert.equal(lock.files[f], sha256(readFileSync(join(root, f))), f);
+  }
+});
+
+test('links through ${CLAUDE_PLUGIN_ROOT} are rewritten relative to the file that holds them', () => {
+  const cp = readFileSync(join(root, 'agents/critic.md'), 'utf8');
+  assert.match(cp, /\$\{CLAUDE_PLUGIN_ROOT\}/);
+  assert.ok(built.generic.lock.rewritten > 0);
+  const text = readFileSync(join(built.generic.dir, 'agents/critic.md'), 'utf8');
+  assert.doesNotMatch(stripCode(text).join('\n'), /\]\(\s*\$\{CLAUDE_PLUGIN_ROOT\}/);
+});
+
+test('rewriteLinks: relative form, unlinking, anchors and code are handled', () => {
+  const known = knownPaths(['b/x.md', 'b/y.md', 'b/z/w.md']);
+  const r = rewriteLinks([
+    'See [y](${CLAUDE_PLUGIN_ROOT}/b/y.md#top) and [gone](../nope.md) and [ext](https://e.com/x).',
+    'In code `[c](${CLAUDE_PLUGIN_ROOT}/nope.md)` stays.',
+    '```',
+    '[f](${CLAUDE_PLUGIN_ROOT}/nope.md)',
+    '```',
+    'Self [here](#sec), dir [d](z/), ok [w](z/w.md).',
+  ].join('\n'), 'b/x.md', known);
+  const lines = r.text.split('\n');
+  assert.equal(lines[0], 'See [y](y.md#top) and gone and [ext](https://e.com/x).');
+  assert.equal(lines[1], 'In code `[c](${CLAUDE_PLUGIN_ROOT}/nope.md)` stays.');
+  assert.equal(lines[3], '[f](${CLAUDE_PLUGIN_ROOT}/nope.md)');
+  assert.equal(lines[5], 'Self [here](#sec), dir [d](z/), ok [w](z/w.md).');
+  assert.equal(r.rewritten, 1);
+  assert.deepEqual(r.unlinked, ['../nope.md']);
+});
+
+test('rewriteLinks with a destination rewrites every link relative to it', () => {
+  const known = knownPaths(['agents/a.md', 'skills/s/SKILL.md', 'skills/s/w.md']);
+  const r = rewriteLinks('[a](../skills/s/SKILL.md#x) [b](${CLAUDE_PLUGIN_ROOT}/skills/s/w.md) [c](#here) [d](../nope.md)', 'agents/a.md', known, { to: '.codex/agents/doctrine-a.toml' });
+  assert.equal(r.text, '[a](../../skills/s/SKILL.md#x) [b](../../skills/s/w.md) [c](#here) d');
+  assert.equal(r.rewritten, 2);
+  assert.deepEqual(r.unlinked, ['../nope.md']);
+});
+
+test('the lock is deterministic and catches a changed, removed or extra file', () => {
+  const again = mkdtempSync(join(tmpdir(), 'xhost-pack2-'));
+  try {
+    const second = buildPackage(byId.generic, { root, out: again });
+    assert.deepEqual(second.lock, built.generic.lock);
+    assert.equal(readFileSync(join(second.dir, LOCK_NAME), 'utf8'), readFileSync(join(built.generic.dir, LOCK_NAME), 'utf8'));
+    writeFileSync(join(second.dir, 'AGENTS.md'), 'tampered');
+    writeFileSync(join(second.dir, 'extra.txt'), 'x');
+    rmSync(join(second.dir, 'LICENSE'));
+    const problems = verifyLock(second.dir);
+    assert.ok(problems.some((p) => p.startsWith('AGENTS.md: hash differs')));
+    assert.ok(problems.some((p) => p.startsWith('extra.txt: not in the lock')));
+    assert.ok(problems.some((p) => p.startsWith('LICENSE: listed in the lock but missing')));
+  } finally {
+    rmSync(again, { recursive: true, force: true });
+  }
+});
+
+test('the builder will not clear a directory it did not make', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'xhost-pack3-'));
+  try {
+    writeFileSync(join(dir, 'keep.txt'), 'mine');
+    const target = join(dir, 'generic');
+    rmSync(target, { recursive: true, force: true });
+    assert.throws(() => {
+      writeFileSync(join(dir, 'generic'), 'a file, not a package');
+      buildPackage(byId.generic, { root, out: dir });
+    });
+    assert.equal(readFileSync(join(dir, 'keep.txt'), 'utf8'), 'mine');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('host-build --build and --verify work through the command line entry', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'xhost-pack4-'));
+  try {
+    const b = run(['--build', '--host', 'generic', '--out', dir]);
+    assert.equal(b.code, 0);
+    assert.match(b.out, /^generic\t\d+ files/);
+    assert.deepEqual(run(['--verify', join(dir, 'generic')]).code, 0);
+    assert.equal(run(['--build', '--host', 'nope', '--out', dir]).code, 2);
+    writeFileSync(join(dir, 'generic', 'AGENTS.md'), 'x');
+    assert.equal(run(['--verify', join(dir, 'generic')]).code, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('hosts/README.md links no adapter document: each is a code span (F28)', () => {
+  const text = stripCode(readFileSync(join(root, 'hosts/README.md'), 'utf8')).join('\n');
+  for (const m of text.matchAll(LINK_RE)) assert.doesNotMatch(m[1], /hosts\/[a-z-]+\.md|^[a-z-]+\.md$/, m[0]);
+});

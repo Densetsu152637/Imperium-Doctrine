@@ -82,4 +82,4 @@ Read-only end-of-week survey of branches, worktrees and storage: see [week-surve
 
 ## agent-models
 
-`node scripts/agent-models.mjs --check` checks that each `agents/*.md` `model:` line matches its canonical `tier:` (economy or specialist, never frontier) through the Claude tier map in [host adapters](../guides/host-adapters.md#model-and-effort); `--write` regenerates the `model:` lines. CI runs the check through `node --test tests/check-docs`.
+`node scripts/agent-models.mjs --check` checks that each `agents/*.md` `model:` line matches its canonical `tier:` (economy or specialist, never frontier) through the Claude tier map in [host adapters](../hosts/claude-code.md#model-and-effort); `--write` regenerates the `model:` lines. CI runs the check through `node --test tests/check-docs`.

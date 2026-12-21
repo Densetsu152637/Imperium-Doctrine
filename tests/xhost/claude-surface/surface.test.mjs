@@ -1,0 +1,71 @@
+// The Claude-visible surface of the plugin must not change when the cross-host work lands. The snapshot test compares
+// the live tree to surface.golden.json; the mutation tests prove that each kind of edit it guards is noticed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { GOLDEN, computeSurface } from './surface.mjs';
+
+const golden = JSON.parse(readFileSync(GOLDEN, 'utf8'));
+
+/** Copy just the files the snapshot reads into a temp tree, run `mutate(dir)`, return the new surface. */
+function mutated(mutate) {
+  const dir = mkdtempSync(join(tmpdir(), 'xhost-surface-'));
+  try {
+    cpSync('.claude-plugin', join(dir, '.claude-plugin'), { recursive: true });
+    cpSync('hooks/hooks.json', join(dir, 'hooks/hooks.json'));
+    cpSync('agents', join(dir, 'agents'), { recursive: true });
+    cpSync('skills', join(dir, 'skills'), { recursive: true, filter: (src) => !/\.md$/.test(src) || /SKILL\.md$/.test(src) });
+    cpSync('AGENTS.md', join(dir, 'AGENTS.md'));
+    mutate(dir);
+    return computeSurface(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const edit = (dir, file, fn) => writeFileSync(join(dir, file), fn(readFileSync(join(dir, file), 'utf8')));
+
+test('the live tree matches the Claude surface golden', () => {
+  assert.deepEqual(computeSurface(), golden);
+});
+
+test('the surface covers the expected counts', () => {
+  assert.equal(golden.plugin.workflows.length, 14);
+  assert.equal(golden.hooks.length, 15);
+  assert.equal(Object.keys(golden.agents).length, 15);
+  assert.equal(Object.keys(golden.skills).length, 24);
+  assert.match(golden.agentsMdSha256, /^[0-9a-f]{64}$/);
+});
+
+test('an unmutated copy equals the golden (the mutation harness is sound)', () => {
+  assert.deepEqual(mutated(() => {}), golden);
+});
+
+test('a plugin.json key change is detected', () => {
+  const s = mutated((d) => edit(d, '.claude-plugin/plugin.json', (t) => JSON.stringify({ ...JSON.parse(t), extraKey: 1 }, null, 2)));
+  assert.notDeepEqual(s.plugin, golden.plugin);
+});
+
+test('a hooks.json matcher change is detected', () => {
+  const s = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace('Bash|PowerShell', 'Bash')));
+  assert.notDeepEqual(s.hooks, golden.hooks);
+});
+
+test('an agent frontmatter key or model change is detected', () => {
+  const s = mutated((d) => edit(d, 'agents/critic.md', (t) => t.replace('model: sonnet', 'model: opus')));
+  assert.notDeepEqual(s.agents, golden.agents);
+  const k = mutated((d) => edit(d, 'agents/critic.md', (t) => t.replace('tier: specialist\n', 'tier: specialist\nextra: x\n')));
+  assert.notDeepEqual(k.agents.critic.keys, golden.agents.critic.keys);
+});
+
+test('a skill description change is detected', () => {
+  const s = mutated((d) => edit(d, 'skills/coding/SKILL.md', (t) => t.replace('Use when writing', 'Use when you are writing')));
+  assert.notDeepEqual(s.skills, golden.skills);
+});
+
+test('one byte of AGENTS.md is detected', () => {
+  const s = mutated((d) => edit(d, 'AGENTS.md', (t) => `${t} `));
+  assert.notEqual(s.agentsMdSha256, golden.agentsMdSha256);
+});

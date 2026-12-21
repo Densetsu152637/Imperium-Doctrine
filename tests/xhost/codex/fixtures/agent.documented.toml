@@ -1,0 +1,7 @@
+# Hand-written from the documented Codex custom-agent format (name, description, developer_instructions, optional
+# model and model_reasoning_effort). Not captured from a live host: unverified.
+name = "example"
+description = "A documented example agent."
+model = "example-model"
+model_reasoning_effort = "medium"
+developer_instructions = "Read the brief and return a result."

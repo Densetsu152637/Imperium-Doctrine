@@ -17,7 +17,7 @@ export const CONFIG = {
   // GitHub issue and PR templates are copied into each repository's .github/ and are not Doctrine docs: no H1 or Role line.
   githubTemplateDirs: ['templates/github'],
   // The Lane tag is optional until every file carries one; a tagged line keeps its role word first.
-  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium)\.)? Load when: .+/,
+  roleLine: /^Role: (root|leaf|shared)\.( Lane: (core|claude|imperium|codex|antigravity)\.)? Load when: .+/,
   forbiddenSkillKeys: ['context', 'disable-model-invocation', 'allowed-tools'],
   excludeDirs: ['tests', 'node_modules', '.git'],
   optionalMissingPrefixes: ['local-paths/'],
