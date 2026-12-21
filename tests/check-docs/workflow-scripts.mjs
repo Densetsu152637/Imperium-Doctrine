@@ -560,6 +560,21 @@ test('CI triage keeps tenant identities separate and aggregates real failures on
   assert.equal(stale.agents, 0);
   assert.equal(stale.result.groups[0].route.action, 'hold');
   assert.equal(stale.result.handoffs[0].critic, PR_OWNERS.critic);
+  for (const owners of [
+    { critic: PR_OWNERS.critic, trainImplementer: 'worker-train-1' },
+    PR_OWNERS,
+    { ...PR_OWNERS, implementer: PR_OWNERS.critic, trainImplementer: 'worker-train-1' },
+    { ...PR_OWNERS, trainImplementer: PR_OWNERS.implementer },
+    { ...PR_OWNERS, trainImplementer: ` ${PR_OWNERS.critic} ` },
+  ]) {
+    const pending = await dryRun('triage-ci', { ...context, owners, pr: '42', headBranch: 'release/0.17.1' });
+    assert.equal(pending.agents, 0);
+    assert.equal(pending.result.handoffs[0].action, 'bind-pr-owners');
+    assert.equal(pending.result.groups[0].route.action, 'hold');
+  }
+  const node = await dryRun('triage-ci', { ...context, owners: PR_OWNERS, pr: '42', headBranch: 'topic/fix' });
+  assert.equal(node.result.handoffs[0].action, 'apply-reviewed-routes');
+  assert.ok(node.result.groups.every((group) => group.route.owner === PR_OWNERS.implementer));
 });
 
 test('same-name jobs require distinct diagnosis and critic confirmation', async () => {

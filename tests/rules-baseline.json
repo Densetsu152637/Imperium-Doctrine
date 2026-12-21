@@ -2524,7 +2524,7 @@
     },
     {
       "file": "skills/dispatch/coordination.md",
-      "text": "A feature's implementer is the exception for context: its size or compaction never triggers a replacement, except that a small fix on a context of about 150k tokens or more goes to a fresh fixer (fix routing); otherwise replace it only when it is unavailable, the work needs a different profile, or it fails repeatedly under stalls and recovery."
+      "text": "Context size, compaction and idle time never change PR ownership."
     },
     {
       "file": "skills/dispatch/local-models.md",
@@ -2604,7 +2604,7 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "A reused agent keeps its model only when the round needs the same capability."
+      "text": "A reused standalone agent keeps its model only when the round needs the same capability."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -2840,7 +2840,11 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "The implementer commits at each working milestone in its worktree and, while the PR is a draft, pushes each milestone and each gate fix to its own feature branch; it never pushes anywhere else, never marks the PR ready and never merges."
+      "text": "The implementer commits working milestones in the assigned worktree and pushes or opens the feature draft only when authorized."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The implementer never pushes to another branch, marks the PR ready or merges it."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -2852,7 +2856,11 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Each failure goes through a CI fix round: the fix is made under fix routing (by the implementer, or by root for a small mechanical fix), the same critic reviews the fix diff, and only the reviewed head is pushed."
+      "text": "Only the recorded implementer handles a PR CI fix, and the same critic reviews the fix diff."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Root pushes only the reviewed head and verifies hosted CI on it."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3584,7 +3592,11 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "A leaf with Profile: critic, fresh context (never a fork or inherited history), and never the agent that authored the artifact."
+      "text": "For the initial assignment, use a critic with fresh context, never a fork or inherited history."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "The author can never serve as gate critic."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3600,11 +3612,15 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Delta and CI fix rounds keep the gate critic's model only when the round needs the same capability; a mechanical round may go to a fresh lower-tier critic, unless it needs the earlier critic's context."
+      "text": "The same critic must review a PR's delta and CI fixes."
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "At most one gate critic runs at a time: a replacement starts only after the prior critic has finished or been stopped."
+      "text": "Only one gate critic runs on a PR at a time."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "A replacement can start only after the previous critic has stopped and root has recorded the transfer."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3628,7 +3644,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Use a fresh-context critic only when the original is unavailable."
+      "text": "Replace the PR critic only after irrecoverable loss and a recorded one-for-one transfer under the feature PR lifecycle."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3636,7 +3652,11 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "The critic reviews root's own small fixes too; the small-diff self-check never replaces a CI fix round."
+      "text": "Standalone fixes that require a critic must remain independently reviewed, including small fixes by root."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "The small-diff self-check never replaces a CI fix round."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -3648,7 +3668,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Dispatch a fresh implementer only when the feature's implementer is unavailable or the work needs a different profile; its brief also carries the original goals and acceptance checks."
+      "text": "Replace a PR implementer only after irrecoverable loss and a recorded one-for-one transfer under the feature PR lifecycle."
     },
     {
       "file": "skills/review-gates/SKILL.md",

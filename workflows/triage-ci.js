@@ -1,10 +1,10 @@
 export const meta = {
   name: 'triage-ci',
-  description: 'Doctrine CI triage: classify each failing check as flake, infra or real with a refuting second opinion, group shared causes and propose fix routing; reruns, pushes and merges nothing',
+  description: 'Doctrine CI triage: classify standalone failures or route exact-head PR evidence to the recorded workers',
   whenToUse: 'Red CI on a PR or main with several failing jobs: separate flakes and runner trouble from real failures before dispatching fixes.',
   phases: [
-    { title: 'Classify', detail: 'one debugger per failing check reads its log and classifies it' },
-    { title: 'Verify', detail: 'a refuting critic per classification; disagreement becomes unknown' },
+    { title: 'Classify', detail: 'a debugger classifies standalone failures' },
+    { title: 'Verify', detail: 'a critic checks standalone classifications; disagreement becomes unknown' },
     { title: 'Route', detail: 'group checks by cause and propose one route per group' },
   ],
 }
@@ -15,10 +15,10 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 
 /*
  * Imperium Doctrine built-in workflow: triage-ci. Class: procedure. Nesting: none (no child workflows).
- * Read-only: it never reruns jobs, pushes, comments or merges; root
- * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check,
- * plus one router; tier 1 is one debugger for everything. Classification stays per check (triage comes first); on a
- * release-train PR the real routes merge into one implementer brief, so one fix round covers the whole train.
+ * Read-only: root acts on the proposed routes. Standalone triage uses one debugger
+ * and verifier per check plus a router, or one debugger at tier 1. PR triage uses
+ * the recorded PR pair. A release-train PR also requires a distinct train-wide
+ * fixer and returns one aggregate fix route for its real failures.
  *
  * args (object; an array is read as `checks`):
  *   checks      [{ name, checkId?, os?, log?, logPath?, url? }]   optional when pullRequests is given; failing checks with the log text, a saved log file or a run URL
@@ -97,10 +97,13 @@ const jobKey = (job) => recorded(job.checkId) ? job.checkId : JSON.stringify([jo
 const routePr = (input) => {
   const jobs = Array.isArray(input.checks) ? input.checks : []
   const train = /^(?:refs\/heads\/)?release\/.+$/.test(input.headBranch || '')
-  const implementer = train ? input.owners?.trainImplementer : input.owners?.implementer
-  const critic = input.owners?.critic
-  const paired = recorded(implementer) && recorded(critic) && implementer !== critic
-    && (!train || !input.owners?.implementer || input.owners.implementer !== implementer)
+  const locator = (value) => recorded(value) ? value.trim() : ''
+  const prImplementer = locator(input.owners?.implementer)
+  const critic = locator(input.owners?.critic)
+  const trainImplementer = locator(input.owners?.trainImplementer)
+  const implementer = train ? trainImplementer : prImplementer
+  const paired = recorded(prImplementer) && recorded(critic) && prImplementer !== critic
+    && (!train || (recorded(trainImplementer) && trainImplementer !== prImplementer && trainImplementer !== critic))
   const exact = Boolean(input.pr && input.headBranch) && exactHead(input.head)
   const diagnoses = exact && input.classifications?.head === input.head && Array.isArray(input.classifications.checks)
     ? input.classifications.checks : []
@@ -118,7 +121,7 @@ const routePr = (input) => {
   const failed = identities.filter((checkId) => !classified.some((item) => item.checkId === checkId))
   const unresolved = [...failed, ...classified.filter((job) => job.class === 'unknown').map((job) => job.checkId)]
   const accepted = input.review?.checks
-  const verified = exact && paired && input.review?.head === input.head && input.review.critic === critic
+  const verified = exact && paired && input.review?.head === input.head && locator(input.review.critic) === critic
     && Array.isArray(accepted) && classified.every((item) => {
       const votes = accepted.filter((vote) => vote && jobKey(vote) === item.checkId)
       const vote = votes[0]
@@ -152,7 +155,7 @@ const routePr = (input) => {
       },
     }
   })
-  const action = !exact ? 'verify-pr-head' : unresolved.length ? 'classify-pr-ci'
+  const action = !exact ? 'verify-pr-head' : !paired ? 'bind-pr-owners' : unresolved.length ? 'classify-pr-ci'
     : !verified ? 'confirm-classifications' : 'apply-reviewed-routes'
   return {
     checks: verified && !unresolved.length ? classified : [],
@@ -161,7 +164,7 @@ const routePr = (input) => {
     handoff: {
       action, train, repo: input.repo || null, pr: input.pr || null, head: input.head || null,
       headBranch: input.headBranch || null, base: input.base || null, implementer: implementer || null, critic: critic || null,
-      classified, unresolved,
+      prImplementer: prImplementer || null, trainImplementer: train ? trainImplementer || null : null, classified, unresolved,
       checks: jobs.map((job) => ({
         name: job.name, checkId: jobKey(job), os: job.os, logPath: job.logPath, url: job.url,
         excerpt: typeof job.log === 'string' ? job.log.slice(-2000) : null,

@@ -25,16 +25,16 @@ Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs resu
 
 ## Critic brief
 
-- Choose a critic independent of the author, with fresh context for the initial assignment. Reuse that critic for PR follow-ups.
+- For the initial assignment, use a critic with fresh context, never a fork or inherited history. The author can never serve as gate critic. Reuse that critic for PR follow-ups.
 - The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean [goals](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.root.md#goals), scope and non-goals, relevant paths, and validation evidence locators, plus, on a Frontier-trigger task with a threat-model or prototype step, that step's items (see the Attack first bullet below). In delta and CI fix rounds it also carries each accepted finding with its defect class and the closure artifact (see [triage](#triage)), so the critic can check the whole class. Omit root's rationale and preferred conclusions to avoid anchoring.
 - Ask for findings that could change acceptance, each with location, impact, confidence, and smallest fix or check, per the critic profile.
 - Task ID: `<node>/gate-<plan|impl>-r<N>` for round N, per the [task-ID convention](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids).
-- Use the lowest capable model for the scope under [model and effort selection](../dispatch/model-and-effort.md#model-and-effort-selection). A PR keeps its assigned critic across all delta and CI rounds.
+- Model: the lowest tier that can judge the artifact, per [model and effort selection](../dispatch/model-and-effort.md#model-and-effort-selection): Economy for small non-boundary diffs, Specialist only when Economy cannot, and the brief states why. Frontier only on a trigger from the closed list in [model and effort selection](../dispatch/model-and-effort.md#tier-selection), which the brief names. The same critic must review a PR's delta and CI fixes.
 - Attack first on a Frontier-trigger task: when a [pre-implementation threat model](#gates) or prototype ran, the brief carries its items verbatim and says to attack them first, then to report each defect class that is not on the list. The critic treats the list as a floor, not a ceiling.
 
 ## Agent pool
 
-The gate critic does not count toward the [agent pool](../dispatch/pool.md) cap. One independent critic reviews a given PR. Critics on distinct PRs can run concurrently within host limits. If a PR critic is unavailable, report the blocker and keep its gate open. Standalone work follows the [self-check](#self-check) rules.
+The gate critic does not count toward the [agent pool](../dispatch/pool.md) cap. Only one gate critic runs on a PR at a time. A replacement can start only after the previous critic has stopped and root has recorded the transfer. Critics on distinct PRs can run concurrently within host limits. If a PR critic is unavailable, report the blocker and keep its gate open. Standalone work follows the [self-check](#self-check) rules.
 
 ## Triage
 
@@ -54,23 +54,23 @@ The gate critic does not count toward the [agent pool](../dispatch/pool.md) cap.
 <a id="ci-fix-rounds"></a>A required check that fails after the gate converged, or a merge conflict, reopens triage on the same PR. Script-first: run the [fix-round](../../workflows/fix-round.js) workflow (`kind` `ci` or `conflict`, with `repoKey` when the owner caps writers), which hands the evidence to root to classify or use with the recorded PR pair. An independent classifier runs only when the caller explicitly identifies standalone work. Root follows these steps, including when the workflow runner is unavailable:
 
 - Several red checks: script first, [`triage-ci`](../../workflows/triage-ci.js), which collects exact-head PR evidence and routes classification and independent confirmation to the recorded pair. Root still decides each fix and each flake-register entry. Without a workflow runner, handle each check with the steps below.
-- Aggregate failures for the same train head, then reuse the recorded train implementer and critic under [release trains](../git-publication/SKILL.md#release-trains).
+- Aggregate failures for the same train head, then reuse the dedicated train-wide fixer and the recorded PR critic under [release trains](../git-publication/SKILL.md#release-trains).
 - Root reads the failing job's log, or the conflict, and records the cause. A failure from outside the revision (runner outage, quota, a flaky test that passes on rerun at the same head, recorded in the [flake register](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#flake-register), where a first occurrence gets a new entry) gets a rerun, not a fix; say so in the PR.
 - Route real PR failures to the recorded implementer with task ID `<node>/ci-fix-r<N>`. Include the failed SHA and each decisive excerpt or log locator. Collect missing evidence before dispatch.
-- Send the fix diff since the failed head to the same gate critic. Root applies triage, stop rules and revision checks. A lost worker follows the recorded one-for-one transfer in the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle).
+- Send the fix diff since the failed head to the same gate critic. Root applies triage, stop rules and revision checks. Replace the PR critic only after irrecoverable loss and a recorded one-for-one transfer under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle).
 - Root pushes only once the round converges, then waits for CI on the new head. The loop repeats until CI is green.
 - A merge of the base branch that resolves no conflicts needs no round. A conflict resolution goes through a round like a fix.
-- The small-diff self-check never replaces a CI fix round.
+- Standalone fixes that require a critic must remain independently reviewed, including small fixes by root. The small-diff self-check never replaces a CI fix round.
 
 ### Fix routing
 
 Route each implementation-gate fix assignment by cost; its task ID is `<node>/fix-r<N>` ([task IDs](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/SKILL.md#task-ids)):
 
-- Read the [owner overrides](../../guides/owner-overrides.md). For PR work the assigned implementer handles each fix, including mechanical edits. For a standalone mechanical fix of about 10 changed lines or fewer, root may edit where permitted. Otherwise use an eligible [local mechanical fixer](../dispatch/pool.md#local-mechanical-fixer) or the assigned implementer.
+- Read the [owner overrides](../../guides/owner-overrides.md). For PR work the assigned implementer handles each fix, including mechanical edits. For a standalone mechanical fix of about 10 changed lines or fewer, root may edit where permitted. Otherwise use an eligible [local mechanical fixer](../dispatch/pool.md#local-mechanical-fixer) or the assigned implementer. The assigned fixer must close every instance of the finding's defect class in the closure artifact, then re-validates.
 - Send the same implementer a compact delta with each accepted finding, its location and decisive excerpt, and root’s decision. Reuse counts toward the pool while the worker runs.
 - The fix brief names each accepted finding's defect class and asks the implementer to close every instance of that class in the diff and the rest of the revised artifact under review (its closure artifact, defined under [triage](#triage)), not only the cited line: search that artifact for the same pattern, fix each instance, and report the instances found and closed.
 - Standalone work may use a fresh fixer for a small fix of up to 50 changed lines when the original context is about 150k tokens or more. Host compaction or a long idle period leaves PR ownership with the same worker.
-- When a PR worker becomes irrecoverable, apply the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle) transfer and preserve the original goals, accepted defect classes and validation evidence.
+- Replace a PR implementer only after irrecoverable loss and a recorded one-for-one transfer under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Preserve the original goals, accepted defect classes and validation evidence.
 
 ## Improvement pass
 

@@ -27,7 +27,7 @@ type Group = { signature: Str, class: Class, checks: [Str], checkIds?: [Str], ro
 type Routes = { groups: [Group] }
 type Triage = { checks: [NamedClass], groups: [Group] }
 type Handoff = { action: Str, train: Bool, repo: Str?, pr: Str?, head: Str?, headBranch: Str?, base: Str?,
-  implementer: Str?, critic: Str?, classified: [Classified], unresolved: [Str], checks: [Check] }
+  implementer: Str?, prImplementer: Str?, trainImplementer: Str?, critic: Str?, classified: [Classified], unresolved: [Str], checks: [Check] }
 type Output = { checks: [Classified], groups: [Group], failed: [Str], handoffs?: [Handoff] }
 type PRResult = { checks: [Classified], groups: [Group], failed: [Str], handoff: Handoff }
 type Host = {
@@ -158,7 +158,7 @@ fn pr_classifications(input: PRInput, head: Str, exact: Bool) -> [Classified] {
 
 fn checked_review(review: RecordedReview?, head: Str, critic: Str, classified: [Classified]) -> Bool {
   if let checked = review {
-    return checked.head == head and checked.critic == critic and list.all(classified, |item| {
+    return checked.head == head and text.trim(checked.critic) == text.trim(critic) and list.all(classified, |item| {
       let matches = list.filter(checked.checks, |vote|
         job_key(vote.checkId, vote.name, vote.os, vote.url, vote.logPath) == (item.checkId ?? ""))
       if list.len(matches) != 1 { return false }
@@ -194,22 +194,29 @@ fn route_pr(input: PRInput) -> PRResult {
   let head = input.head ?? ""
   let train = re.is_match("^(refs/heads/)?release/.+$", input.headBranch ?? "")
   let exact = (input.pr ?? "") != "" and (input.headBranch ?? "") != "" and re.is_match("^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", head)
-  let owner = if let pair = input.owners { if train { pair.trainImplementer } else { pair.implementer } } else { none }
+  let pr_owner = if let pair = input.owners { pair.implementer } else { none }
   let critic = if let pair = input.owners { pair.critic } else { none }
-  let node_owner = if let pair = input.owners { pair.implementer ?? "" } else { "" }
-  let paired = (owner ?? "") != "" and (critic ?? "") != "" and owner != critic and (not train or (owner ?? "") != node_owner)
+  let train_owner = if let pair = input.owners { pair.trainImplementer } else { none }
+  let owner = if train { train_owner } else { pr_owner }
+  let pr_locator = text.trim(pr_owner ?? "")
+  let critic_locator = text.trim(critic ?? "")
+  let train_locator = text.trim(train_owner ?? "")
+  let paired = pr_locator != "" and critic_locator != "" and pr_locator != critic_locator
+    and (not train or (train_locator != "" and train_locator != pr_locator and train_locator != critic_locator))
   let classified = pr_classifications(input, head, exact)
   let unresolved = list.map(list.filter(input.checks, |job|
     not list.any(classified, |item| (item.checkId ?? "") == check_key(job) and item.class != unknown)), |job| check_key(job))
   let verified = exact and paired and checked_review(input.review, head, critic ?? "", classified)
-  let action = if not exact { "verify-pr-head" } else if not list.is_empty(unresolved) { "classify-pr-ci" }
+  let action = if not exact { "verify-pr-head" } else if not paired { "bind-pr-owners" }
+    else if not list.is_empty(unresolved) { "classify-pr-ci" }
     else if not verified { "confirm-classifications" } else { "apply-reviewed-routes" }
   let checks = list.map(input.checks, |job| { {..job, checkId: check_key(job), log: if let value = job.log { text.slice(value, -2000) } else { none }} })
   {checks: if verified and list.is_empty(unresolved) { classified } else { [] },
     groups: route_pr_groups(input, classified, train, owner, verified, unresolved),
     failed: if verified { unresolved } else { list.map(input.checks, |job| check_key(job)) },
     handoff: {action, train, repo: input.repo, pr: input.pr, head: input.head, headBranch: input.headBranch,
-      base: input.base, implementer: owner, critic, classified, unresolved, checks}}
+      base: input.base, implementer: owner, prImplementer: pr_owner, trainImplementer: if train { train_owner } else { none },
+      critic, classified, unresolved, checks}}
 }
 
 fn route_prs(inputs: [PRInput]) -> Output {
@@ -316,6 +323,29 @@ test "same-name PR jobs need independently matching evidence" {
   let partial = route_pr({..input, review: {head, critic: "critic", checks: [votes[0]]}})
   assert(list.is_empty(partial.checks))
   assert_eq(partial.handoff.action, "confirm-classifications")
+}
+
+test "a train requires three distinct recorded roles" {
+  let head = "1111111111111111111111111111111111111111"
+  let row: NamedClass = {name: "unit", class: real, confidence: high, cause: "assertion", signature: "sig", evidence: "line"}
+  let vote: ReviewItem = {name: "unit", class: real, signature: "sig", evidence: "line"}
+  let input: PRInput = {pr: "84", head, headBranch: "release/0.17.1", checks: [{name: "unit"}],
+    classifications: {head, checks: [row]}, review: {head, critic: "critic", checks: [vote]}}
+  let owners: [Owners] = [
+    {critic: "critic", trainImplementer: "train"},
+    {implementer: "critic", critic: "critic", trainImplementer: "train"},
+    {implementer: "writer", critic: "critic", trainImplementer: "writer"},
+    {implementer: "writer", critic: "critic", trainImplementer: " critic "},
+  ]
+  for pair in owners {
+    let pending = route_pr({..input, owners: pair})
+    assert_eq(pending.handoff.action, "bind-pr-owners")
+    assert(list.is_empty(pending.checks))
+  }
+  let ready = route_pr({..input, owners: {implementer: "writer", critic: "critic", trainImplementer: "train"}})
+  assert_eq(ready.handoff.action, "apply-reviewed-routes")
+  let node = route_pr({..input, headBranch: "topic/fix", owners: {implementer: "writer", critic: "critic"}})
+  assert_eq(node.handoff.action, "apply-reviewed-routes")
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

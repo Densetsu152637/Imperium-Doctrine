@@ -2,12 +2,12 @@
 
 Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctrine workflow script.
 
-The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scripts, listed in `.claude-plugin/plugin.json` under `workflows`. The [swarm skill](../skills/swarm/SKILL.md) decides when to run one and how big it is; this guide covers how they run and how to add one.
+The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude-plugin/plugin.json`. The [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
 
 ## Running
 
 - Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
-- Opt-in: the host runs workflows when the user asks, types `ultracode`, or sets `/effort ultracode`. Procedure workflows run without a trigger word under the Doctrine default ([below](#procedure-workflows)); feature swarms still need one. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
+- The host accepts `ultracode` or `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine’s opt-in rules. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
 - A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
 - One swarm at a time. Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
 - A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
@@ -15,7 +15,7 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 | Script | Main args | Returns |
 | ------ | --------- | ------- |
 | `swarm-review` | `repos`, optional `partitions`, `budget`, `known`, `report`, `tier` | coverage, per-partition counts, confirmed findings, PR-sized fix nodes |
-| `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate` (`implementation` or `plan`), `diffKind`, `improve` (or `force`), `combined`, `smallDiff`, `boundaryTouched`, `checksGreen`, `agentBudget` | verdict (`no-findings`, `findings`, `incomplete`, or `self-check` on the small-diff path), confirmed findings; with `smallDiff`, `gate` (`critic` or `self-check`) and `mergeGate` (false on a self-check); with `improve`, up to 3 `improvements` and `outOfScope`, or `skipped` with the reason (`under-150-lines`, `mechanical`, `docs-only`, `not-converged`, `tier-1-budget`); `diffLines` when the diff was counted |
+| `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
 | `implement-node` | Node, brief, acceptance, branch, worktree, CI and review options, optional `handoffOnly` and root-supplied `diffLines` | Initial implementation and critic evidence, or an initial handoff for root to bind the pair. Open findings go back to root without another dispatch. |
 | `review-fix` | `findings` or `reportPaths`, `repos`, optional `writers`, `maxWriters`, `ownedElsewhere`, `branchPrefix`, `notes`, `noBuilds`, `ceiling`, `tier` | nodes (finding ids, commit, status), skipped with reasons, handed to root; `pushed: false` |
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
@@ -42,15 +42,15 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 
 When a repository writer cap applies, pass its stable `owner/repository` identifier as `repoKey` to `implement-node` or `fix-round`. The workflow adds it to its writer briefs.
 
-The full contract of each script is its header comment. For PR review, pass the exact base and head SHAs to `review-changes` with the PR. The supplied range must be the three-dot diff between those SHAs. If root has a fresh remote head, pass it as `currentHead` so a moved revision stops the handoff. Root checks both revisions before sending the brief.
+See each script header for its full contract. For PR review, give `review-changes` the PR, exact base and head SHAs and their three-dot range. Pass `currentHead` if available. Root verifies both revisions before dispatch.
 
-One-shot output carries the initial review and remains pending until root supplies its recorded `owners` and checked `completion`. Root confirms the branch, worktree, reviewed base, reviewed head, and current revisions before resubmitting. For direct root-owned dispatch use `handoffOnly` or supply `owners`. Composite callers forward these options and any assignment completion. A workflow run ID resumes the script only. Root records the actual worker locators under the [feature PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+One-shot reviews stay pending until root supplies recorded `owners` and verified `completion` for the branch, worktree and revisions. Use `handoffOnly` or `owners` for direct root dispatch. Composite workflows forward these options. A run ID resumes the script. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle) for worker locators.
 
-For CI triage, pass the PR identity, the failed SHA and its head branch. A head branch under `release/` uses the recorded train implementer for one aggregate fix. The PR pair supplies the classifications and review for the same head. Use `standalone: true` with `fix-round` only for work outside a PR. That path keeps a standalone implementer and independent review. Keep each `checkId` from the handoff in the diagnosis and critic confirmation. Without a forge check-run ID, the exact name, operating system and log locator identify the job. Repeated identities remain unresolved. For backlog sweeps, key `triageRecords` by `owner/repo#PR` and copy the per-job IDs from that PR’s handoff.
+Triage takes the PR, failed SHA and head branch. A `release/` head uses its PR pair and a separate train-wide fixer for the aggregate fix. Keep each `checkId` through diagnosis and confirmation. Otherwise use exact name, OS and log locator. Duplicate identities stay unresolved. Backlog records use `owner/repo#PR` keys. Outside a PR, `fix-round` uses `standalone: true` for independent implementation and review.
 
-A landing-chain handoff carries each remaining unit, its slot changes, and the verification and merge steps. Root can resubmit `continuations` keyed by unit with its worktree, reviewed base and head, and original slot assignments after confirming the current head. The workflow resolves the base ref to a commit before assigning a fix. The verifier checks that both the PR head and base still match their observed commits before root pushes or merges.
+Resume a landing chain with `continuations` by unit, including its worktree, reviewed base and head, and original slots. Verification checks both observed commits before publication.
 
-Resume a rule capture by returning its `checkpoint` with the worker assignment or completion. It preserves the initial target, version and acceptance checks. Pass `ownPr` as a full PR URL or `owner/repo#number`, or supply the capture head’s full `headRepository` with its branch. The final audit retains same-named fork branches and claims with uncertain ownership.
+Resume rule capture with its `checkpoint` to preserve the target, version and checks. Identify its claim by `ownPr` (full URL or `owner/repo#number`) or the complete `headRepository` and branch. The audit keeps same-named fork and ambiguous claims.
 
 ## Procedure workflows
 
