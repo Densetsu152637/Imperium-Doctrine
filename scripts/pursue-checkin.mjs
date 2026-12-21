@@ -14,13 +14,14 @@ const USAGE = [
   '  [--goal <id> [--goal-file <absolute path>]] [--claude-project <absolute path>]',
   '  [--claude-live-json <absolute path>] [--imperium-json <absolute path>] [--hardware-root <absolute path>]',
   '  [--repo <owner/name> | --github-json <absolute path>] [--silent-after-min <1..1440>]',
+  '  [--pool-json <absolute path>]',
   'node scripts/pursue-checkin.mjs report --session <id> [--data-dir <absolute path>] [--max-age-sec <1..86400>]',
 ].join('\n');
 
 const PATHS = {
   'goal-file': 'goalFile', 'claude-project': 'claudeProject', 'claude-live-json': 'claudeLiveJson',
   'imperium-json': 'imperiumJson',
-  'hardware-root': 'hardwareRoot', 'github-json': 'githubJson',
+  'hardware-root': 'hardwareRoot', 'github-json': 'githubJson', 'pool-json': 'poolJson',
 };
 const SHARED = ['session', 'data-dir'];
 const COLLECT = [...Object.keys(PATHS), 'goal', 'repo', 'silent-after-min'];

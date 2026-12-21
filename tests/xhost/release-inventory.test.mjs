@@ -82,7 +82,8 @@ function pursuePathsByHost() {
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
     const { files } = selectFiles(host, root);
     const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' ||
-      file === 'skills/pursue/check-in.md' || file.startsWith('scripts/pursue/check-in/'));
+      file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
+      file.startsWith('scripts/pursue/check-in/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
     return [host.id, added];
   }));
 }
@@ -90,9 +91,11 @@ function pursuePathsByHost() {
 test('the reviewed adjustment matches the actual Pursue paths selected for every host', (t) => {
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
-    assert.equal(additions[host].length, 11, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 17 : 18, host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
+    assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);
+    assert.ok(additions[host].includes('scripts/pursue/check-in/pool-read.mjs'), host);
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);
@@ -105,4 +108,13 @@ test('the reviewed adjustment reports a missing Pursue runtime file in one host'
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: codex: missing ' + missing + '\n');
+});
+
+test('the portable pool cannot ship without the decision ledger', (t) => {
+  const additions = pursuePathsByHost();
+  const missing = 'scripts/pursue/ledger.mjs';
+  additions.generic = additions.generic.filter((file) => file !== missing);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, 'error: generic: missing ' + missing + '\n');
 });

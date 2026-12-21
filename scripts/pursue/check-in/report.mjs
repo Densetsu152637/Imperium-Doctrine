@@ -1,3 +1,4 @@
+import { POOL_MAX_AGE_MS, POOL_PROPOSALS } from './pool-shape.mjs';
 import { sectionOf, SOURCE_LABELS } from './records.mjs';
 import { loadSnapshot } from './snapshot.mjs';
 
@@ -39,7 +40,21 @@ function formatImperium(rows, at) {
   });
 }
 
+function formatPool({ revision, host, free, offers, followUps }) {
+  return [
+    host + ' | free slots ' + free + ' | plan revision ' + revision,
+    ...offers.map(({ kind, node, profile, model, reason }) => kind === 'dispatch'
+      ? 'dispatch ' + node + ' as ' + profile + ', ' + model + ' (advisory)'
+      : 'propose ' + node + ': ' + POOL_PROPOSALS[reason]),
+    ...followUps.map(({ node, reason, worker }) => worker === null
+      ? 'propose ' + node + ': ' + POOL_PROPOSALS[reason]
+      : 'existing assignment ' + node + ': ' + POOL_PROPOSALS[reason] + ' (' + worker + ')'),
+    ...(offers.length || followUps.length ? ['Root verifies current eligibility, reservations and plan revision before acting.'] : []),
+  ];
+}
+
 const FORMATTERS = {
+  pool: formatPool,
   goal: formatGoal,
   pulls: formatPulls,
   queued: formatRunCount,
@@ -52,9 +67,12 @@ const FORMATTERS = {
   waiters: (rows) => rows.map((resources) => resources.join(', ')),
 };
 
-function showSection(key, label, source, now) {
+function showSection(key, label, source, now, stale) {
   const heading = label + ' (' + ageOf(source.at, now) + ')';
   if (source.reason) return [heading + ': unknown: ' + source.reason];
+  if (key === 'pool' && (stale || source.at > now || now - source.at > POOL_MAX_AGE_MS)) {
+    return [heading + ': unknown: stale pool evidence'];
+  }
   const lines = FORMATTERS[key](source.value, source.at);
   if (!lines.length) return [heading + ': none observed'];
   return [heading, ...lines.map((line) => '  ' + line)];
@@ -97,6 +115,6 @@ export function report(input, now = Date.now()) {
   const snapshot = loaded.value;
   const stale = snapshot.at > now || now - snapshot.at > input.maxAgeSec * SEC;
   const title = 'Pursue check-in ' + input.session + ' | snapshot ' + ageOf(snapshot.at, now) + (stale ? ' | stale' : '');
-  const observed = Object.entries(SOURCE_LABELS).flatMap(([key, label]) => showSection(key, label, sectionOf(snapshot, key), now));
+  const observed = Object.entries(SOURCE_LABELS).flatMap(([key, label]) => showSection(key, label, sectionOf(snapshot, key), now, stale));
   return { code: 0, out: [title, ...observed, ...silentReport(snapshot)].join('\n') };
 }

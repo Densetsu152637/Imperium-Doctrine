@@ -27,8 +27,14 @@ function validateQuestion(q) {
 export function readQuestions(env) {
   const t = readText(questionsPath(env));
   if (!t.ok) return t.error === 'missing' ? ok([]) : t;
-  const j = parseJson(t.value);
+  return parseQuestions(t.value);
+}
+
+/** Validate the question queue JSON. A caller can require the documented schema explicitly. */
+export function parseQuestions(text, schema) {
+  const j = parseJson(text);
   if (!j.ok) return j;
+  if (schema !== undefined && j.value?.schema !== schema) return err('questions.json: invalid schema');
   if (!Array.isArray(j.value?.questions)) return err('questions.json: questions must be an array');
   const seen = new Set();
   for (const q of j.value.questions) {
