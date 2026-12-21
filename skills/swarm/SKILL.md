@@ -71,7 +71,7 @@ A swarm must not overload the owner's machine; three swarms at once (about 35 ag
 4. Auditors on security boundaries: untrusted input, permissions, sandboxing, IPC or network surfaces, secrets, process spawning.
 5. Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree.
 6. A completeness critic per repository looks for cross-partition gaps (protocol versus client, spec versus implementation), verified the same way.
-7. Synthesize into PR-sized nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, with boolean acceptance checks.
+7. Synthesize into nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks.
 8. Pipeline by default: each item flows through its stages without waiting for the others. Use a barrier only for a cross-item need: deduplication before expensive verification, an early exit on zero results, or grouping by shared cause.
 9. Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as [machine load](#machine-load) requires.
 10. Honest coverage: every workflow returns what it covered, what failed and what it skipped. Never cap silently, and never report a partial run as complete.
@@ -107,6 +107,8 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
+| [digest-links](../../workflows/digest-links.js) | per shared link | Fetch each link's transcript, fit it against the roadmap and prior decisions, and run research for a real technique that fits; returns digests and writes nothing |
+| [memory-prune](../../workflows/memory-prune.js) | per memory batch of ten | Check each memory's dated claims against current state, one disposition per entry; returns dispositions and writes nothing, root applies every change |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 

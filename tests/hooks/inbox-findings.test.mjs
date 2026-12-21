@@ -162,4 +162,42 @@ describe('inbox --findings', () => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /A B\/1 r1 \(json form, 3 findings\)/);
   });
+
+  test('--details needs --findings', () => {
+    assert.equal(parseArgs(['--session', 'sess-1', '--details'], env).ok, false);
+    assert.equal(parseArgs(['--session', 'sess-1', '--findings', 'R', '--details'], env).ok, true);
+  });
+
+  test('without --details the named details file is never opened, even when it cannot be read', () => {
+    const missing = path.join(tmp, 'no-such-dir', 'D-details.md');
+    put('D.r1.md', reportWith(jsonFindings({ task_id: 'D', details: missing })));
+    const r = run('--session', 'sess-1', '--findings', 'D');
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /details/);
+    assert.equal(JSON.parse(run('--session', 'sess-1', '--findings', 'D', '--json').stdout).details, null);
+  });
+
+  test('with --details the named file content is printed under the findings', () => {
+    const file = path.join(tmp, 'D-details.md');
+    fs.writeFileSync(file, 'Log line one\nLog line two\n');
+    put('E.r1.md', reportWith(jsonFindings({ task_id: 'E', details: file })));
+    const r = run('--session', 'sess-1', '--findings', 'E', '--details');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /details: .*D-details\.md\nLog line one\nLog line two\n?$/);
+    const j = JSON.parse(run('--session', 'sess-1', '--findings', 'E', '--details', '--json').stdout);
+    assert.equal(j.details.text, 'Log line one\nLog line two\n');
+  });
+
+  test('--details with no details field says so, and an unreadable named file exits 1', () => {
+    put('F.r1.md', reportWith(jsonFindings({ task_id: 'F' })));
+    const none = run('--session', 'sess-1', '--findings', 'F', '--details');
+    assert.equal(none.status, 0, none.stderr);
+    assert.match(none.stdout, /details: none named in the block/);
+
+    const gone = path.join(tmp, 'absent.md');
+    put('G.r1.md', reportWith(jsonFindings({ task_id: 'G', details: gone })));
+    const bad = run('--session', 'sess-1', '--findings', 'G', '--details');
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /the details file .* cannot be read/);
+  });
 });

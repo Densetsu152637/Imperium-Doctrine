@@ -13,6 +13,8 @@ Selection and updates are governed by [maintenance guidance](README.md); entry s
 | FAIL-005 | A cargo target dir shared across worktrees is mtime-based; the first build in a new worktree reuses stale artifacts | candidate | [FAIL-005](failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts) | 2026-12-14 |
 | FAIL-007 | Removing a worktree fails with "Permission denied" because a shell's current directory is inside it | verified | [FAIL-007](failure-catalog-ci.md#fail-007-worktree-removal-fails-while-a-shell-is-inside-it) | 2026-12-20 |
 | FAIL-006 | A self-hosted runner that shares the owner's cargo, rustup and uv homes has its toolchain deleted or switched by CI actions | verified | [FAIL-006](failure-catalog-ci.md#fail-006-self-hosted-runner-mutates-the-owners-toolchain-profile) | 2026-12-14 |
+| FAIL-008 | A rule or fix arising while a node PR is open is folded into that PR, or no node is given to ad hoc work, and the PR is titled from its last commit | candidate | [FAIL-008](failure-catalog-process.md#fail-008-folded-node-and-commit-titled-pr) | 2026-12-21 |
+| FAIL-009 | A plan splits small related changes into one node each (one-flag nodes), so reviewers see tiny PRs, and the roadmap review passes them | candidate | [FAIL-009](failure-catalog-process.md#fail-009-over-split-plan-nodes) | 2026-12-21 |
 
 ## Entries
 
@@ -166,3 +168,4 @@ Recurrence/evidence links; last verified date; maintainer/owner: as Evidence; 20
   workflow maintainer.
 Supersedes / superseded by: none.
 ```
+

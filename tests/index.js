@@ -7,3 +7,5 @@ import('./usage-report/index.js');
 import('./hooks/index.js');
 import('./xhost/index.js');
 import('./retire/index.js');
+import('./changelog/index.js');
+import('./plan/index.js');

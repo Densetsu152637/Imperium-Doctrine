@@ -128,3 +128,54 @@ test('tier 3: a failed refuting critic is listed as unverified', async () => {
   const r = await run({ repos: REPOS, mode: 'deps', tier: 3 }, { facts, refuteNull: true });
   assert.ok(r.result.unverified.some((u) => /R#50: refuting critic failed/.test(u)));
 });
+
+// act-fallback (node /8b): a hosted outage on the current head, not required by branch protection, with no failed act rehearsal.
+const outage = (over = {}) => [{ name: 'test', os: 'linux', state: 'failure', outageCause: 'runner outage', required: false, ...over }];
+
+test('a PR whose hosted checks did not run for a recorded runner outage returns act-fallback, with triage-ci called once', async () => {
+  const p = pr(60, { checks: outage() });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'infra' });
+  assert.equal(find(r, 60).action, 'act-fallback');
+  assert.equal(find(r, 60).class, 'infra');
+  assert.match(find(r, 60).evidence, /runner outage.*not yet run/);
+  assert.equal(r.seen.children.length, 1);
+  assert.equal(r.result.pushed, false);
+});
+
+test('a failed local act rehearsal of the same head means the failure reproduces, so no act-fallback', async () => {
+  const p = pr(61, { checks: outage() });
+  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 61, head: 'h', passed: false }] }, { facts: { R: [p] }, triageClass: 'real' });
+  assert.notEqual(find(r, 61).action, 'act-fallback');
+  assert.equal(find(r, 61).action, 'fix-round');
+});
+
+test('a passed local act rehearsal of the same head is recorded in the evidence', async () => {
+  const p = pr(62, { checks: outage() });
+  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 62, head: 'h', passed: true }] }, { facts: { R: [p] }, triageClass: 'infra' });
+  assert.equal(find(r, 62).action, 'act-fallback');
+  assert.match(find(r, 62).evidence, /passed/);
+});
+
+test('a check required by branch protection never takes act-fallback', async () => {
+  const p = pr(63, { checks: outage({ required: true }) });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'infra' });
+  assert.equal(find(r, 63).action, 'rerun');
+});
+
+test('a failure with no recorded outside cause never takes act-fallback', async () => {
+  const p = pr(64, { checks: outage({ outageCause: '' }) });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'real' });
+  assert.equal(find(r, 64).action, 'fix-round');
+});
+
+test('a stale head with a recorded outage never takes act-fallback', async () => {
+  const p = pr(65, { lastRunHeadSha: 'old', checks: outage() });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'infra' });
+  assert.notEqual(find(r, 65).action, 'act-fallback');
+});
+
+test('a mixed PR with one real failure and one outage never takes act-fallback', async () => {
+  const p = pr(66, { checks: [...outage(), { name: 'lint', os: 'linux', state: 'failure', outageCause: '', required: false }] });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'real' });
+  assert.equal(find(r, 66).action, 'fix-round');
+});

@@ -135,3 +135,11 @@ test('tests/ fixtures are excluded from the scan; --paths scopes checks', () => 
   assert.equal(run(files, ['--paths', 'b']).code, 0);
   assert.equal(run(files, ['--paths', 'a/*.md']).code, 1);
 });
+
+test('a changelog fragment link resolves from the repository root, where its text is assembled', () => {
+  const ok = run({ 'changelog.d/a.md': '---\nsection: Added\n---\n- See [r](skills/operations/release.md#changelog-fragments).\n', 'skills/operations/release.md': role('\n\n## Changelog fragments\n') });
+  assert.equal(ok.code, 0, ok.out);
+  const bad = run({ 'changelog.d/a.md': '---\nsection: Added\n---\n- See [r](skills/missing.md).\n' });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /changelog\.d\/a\.md:4: link target not found: skills\/missing\.md/);
+});

@@ -28,6 +28,8 @@ export const meta = {
  *   register        string                         optional flake or failure-signature register path (passed to triage-ci)
  *   securityLabels  [string]                       labels that make a PR security-boundary: root hand-merges it
  *   macosCancelHours number                        optional: a macOS cancellation older than this is infra (default 6)
+ *   actRehearsals  [{ repo, n, head, passed }]     optional: local act rehearsals root already ran, one per exact head
+ *                                                  (passed false means the failure reproduced in act)
  *   ceiling         'economy' | 'specialist' | 'frontier'   optional cap on every model (default frontier)
  *   tier            number                         optional intensity 1-3 (default 2)
  *
@@ -41,7 +43,10 @@ export const meta = {
  *   pushed: false,
  * }
  * `class` is green | stale-green | pending | flake | infra | real | unknown | conflicting. Actions: merge-train,
- * update-branch (to the update-branch node or fix-round), fix-round, close, park, wait, rerun, hand-merge-security.
+ * update-branch (to the update-branch node or fix-round), fix-round, close, park, wait, rerun, hand-merge-security,
+ * act-fallback. act-fallback (Local act fallback rule): every failing check is on the current head, has a recorded
+ * cause outside the revision (runner outage, billing, quota), none is required by branch protection, and no local
+ * act rehearsal of that head failed. Root then runs the act rehearsal and decides; the script never runs act.
  * Root alone reruns, closes, merges and hand-merges security PRs. Facts (heads, counts, files) come from the
  * explorer's reads of the forge, not from a leaf's opinion; routing and ordering are computed here.
  */
@@ -83,6 +88,8 @@ const PR_FACTS = {
           os: { type: 'string' },
           state: { type: 'string', enum: ['success', 'failure', 'pending', 'cancelled'] },
           ageHours: { type: 'number' },
+          outageCause: { type: 'string' },
+          required: { type: 'boolean' },
           logPath: { type: 'string' },
           url: { type: 'string' },
         },
@@ -115,7 +122,7 @@ const filter = only.length ? ` Only these PRs: ${only.map((p) => (p.repo ? `${p.
 const read = await pipeline(
   repos,
   (r) => agent(
-    `Read the open pull requests of ${r.slug} (checkout ${r.path}, base ${r.base || 'main'}).${filter} For each PR give: number, title, labels, mergeable (CONFLICTING when the forge says so), how many commits it is behind the base, the current head SHA, the head SHA of the latest check run (a CONFLICTING PR has no pull_request run: use an empty string), the changed file paths, every check with its OS (when the name shows one), state, and for a cancelled check its age in hours, a saved log path or run URL for each failure, whether it is a dependency bump (dependabot or renovate) with its bump size (patch, minor, major, none) and whether the bump changes a data or file format. Report what the forge shows; do not judge. ${RULES}`,
+    `Read the open pull requests of ${r.slug} (checkout ${r.path}, base ${r.base || 'main'}).${filter} For each PR give: number, title, labels, mergeable (CONFLICTING when the forge says so), how many commits it is behind the base, the current head SHA, the head SHA of the latest check run (a CONFLICTING PR has no pull_request run: use an empty string), the changed file paths, every check with its OS (when the name shows one), state, and for a cancelled check its age in hours, a saved log path or run URL for each failure, for each failing check the cause the run or job records when it did not run for a reason outside the code (runner outage, billing, quota; empty when none is recorded), whether each check is required by branch protection, whether it is a dependency bump (dependabot or renovate) with its bump size (patch, minor, major, none) and whether the bump changes a data or file format. Report what the forge shows; do not judge. ${RULES}`,
     { label: `facts:${r.name}`, phase: 'Facts', schema: FACTS, agentType: 'doctrine:explorer', model: modelFor('economy'), effort: 'low' }
   )
 )
@@ -168,6 +175,19 @@ const classOf = new Map((triage?.checks || []).map((c) => [c.name, c]))
 // Stage 3: route in code.
 phase('Route')
 const worst = (list) => ['real', 'unknown', 'flake', 'infra'].find((k) => list.includes(k))
+// Local act fallback (F9): every failing check ran on the current head, recorded an outside cause, is not required by
+// branch protection, and no local act rehearsal of that head failed. Returns the evidence line, or null.
+const actRehearsals = a.actRehearsals || []
+const actFallback = (p) => {
+  const broken = p.checks.filter((c) => c.state === 'failure' || c.state === 'cancelled')
+  if (!broken.length || !p.fresh) return null
+  if (!broken.every((c) => c.outageCause && c.required === false)) return null
+  const rehearsal = actRehearsals.find((x) => x.repo === p.repo && x.n === p.n && x.head === p.headSha)
+  if (rehearsal && rehearsal.passed !== true) return null
+  const causes = [...new Set(broken.map((c) => c.outageCause))].join(', ')
+  const state = rehearsal ? `local act rehearsal of ${p.headSha} passed` : `local act rehearsal of ${p.headSha} not yet run`
+  return `hosted checks did not run (${causes}); ${state}`
+}
 const rows = prs.map((p) => {
   const labels = (p.labels || []).map((l) => String(l).toLowerCase())
   const secure = SEC.length > 0 && labels.some((l) => SEC.includes(l))
@@ -175,6 +195,8 @@ const rows = prs.map((p) => {
   if (p.mergeable === 'CONFLICTING') {
     return { ...out, class: 'conflicting', evidence: `CONFLICTING with ${p.behind} commits behind; no pull_request run exists, so no checks were read`, action: 'update-branch' }
   }
+  const fallback = actFallback(p)
+  if (fallback) return { ...out, class: 'infra', evidence: fallback, action: 'act-fallback' }
   const verdicts = []
   const notes = []
   for (const c of p.checks) {
