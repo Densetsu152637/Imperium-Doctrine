@@ -107,6 +107,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
+| [roadmap-sync](../../workflows/roadmap-sync.js) | plan node table | Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 

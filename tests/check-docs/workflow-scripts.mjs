@@ -169,6 +169,7 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
+  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -525,4 +526,31 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
+
+test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const agent = (prompt, opts) => {
+    if (opts.label.startsWith('facts:')) return fixture.facts;
+    if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
+    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'synced');
+  assert.deepEqual(result.ready, fixture.expected.ready);
+  assert.deepEqual(result.blocked, fixture.expected.blocked);
+  assert.deepEqual(result.dangling, fixture.expected.dangling);
+  assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+});
+
+test('roadmap-sync: a table with no flip, drift or count change makes no edit and no critic call', async () => {
+  const calls = [];
+  const agent = (prompt, opts) => {
+    calls.push(opts.label);
+    return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
+  };
+  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  assert.equal(result.status, 'no-change');
+  assert.equal(result.verified, true);
+  assert.deepEqual(calls, ['facts:roadmap']);
 });
