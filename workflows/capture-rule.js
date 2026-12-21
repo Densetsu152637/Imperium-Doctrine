@@ -157,12 +157,12 @@ Rule class: ${ruleClass}. Edit these paths: ${target.join(', ')}. Existing text 
 ${(found.existing || []).map((e) => `- ${e.locator}: ${clip(e.text, 300)}`).join('\n') || '(none)'}
 replaces (the only existing rules you may remove or weaken): ${replaces.length ? replaces.join('; ') : '(none)'}.
 ${GUARD}
-Use plugin version ${version} (the next free slot; open PR claims: ${claims.join(', ') || 'none'}) in .claude-plugin/plugin.json and the changelog heading, and add one changelog line.
+Use plugin version ${version} (the next free slot; open PR claims: ${claims.join(', ') || 'none'}) in .claude-plugin/plugin.json. Add one changelog fragment, changelog.d/<node-id-slug>.md, with front matter "section: <name>" and one bullet; never edit CHANGELOG-<x.y>.md directly (skills/operations/release.md#changelog-fragments).
 Run node scripts/check-docs.mjs and the repository's test suites per directory green before committing. Commit only; never push.`
 const acceptance = [
   `The rule text appears in ${target.join(' or ')} as the owner stated it, neither stronger nor weaker.`,
   `The diff against ${base} removes or rewrites no existing line other than those under replaces (${replaces.length ? replaces.join('; ') : 'none named'}); a removed or weakened sentence not named there fails the round.`,
-  `.claude-plugin/plugin.json version and the changelog heading are ${version}.`,
+  `.claude-plugin/plugin.json version is ${version}, and the diff adds exactly one changelog.d fragment and leaves CHANGELOG-<x.y>.md untouched.`,
   'node scripts/check-docs.mjs exits 0 and the per-directory test suites pass.',
 ]
 const childArgs = {

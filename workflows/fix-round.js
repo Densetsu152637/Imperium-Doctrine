@@ -65,8 +65,8 @@ const REVIEW_AT = pick(a.securityBoundary ? 2 : 1)
 if (a.securityBoundary && CAP < 2) log('fix-round: securityBoundary is set but the ceiling forbids Frontier; the critic runs at the best allowed tier')
 
 const HW = a.noBuilds
-  ? 'The machine is CPU-bound: do not run builds or full test suites; run only cheap focused checks and rely on CI.'
-  : 'Builds, tests and local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+  ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
+  : 'Do not run builds, test suites or linters locally: rely on CI. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 const NOACT = 'Never push, rerun CI, merge, comment on the PR or write the flake register.'
 const logOf = (c) => (c.log ? `Log excerpt:\n${String(c.log).slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 const prior = (a.prior || []).length ? `\nEarlier gate findings the fix must not reopen:\n${a.prior.map((p) => `- ${typeof p === 'string' ? p : JSON.stringify(p)}`).join('\n')}` : ''
@@ -145,7 +145,7 @@ Decisive log excerpt:
 ${excerpt}
 Add or keep a test that would have caught it. Do not skip, weaken or loosen any test and do not widen a tolerance; if an old expectation was truly wrong, say why in the commit message. Change nothing beyond the failure.`
   : `Resolve the merge conflict of the PR branch against ${a.base || 'origin/main'}${a.head ? ` (PR head ${a.head})` : ''}: merge the base into the branch, resolve every conflict, and record in the commit message what each side intended and why the resolution keeps both intents. Do not drop either side's behaviour silently. Change nothing beyond the conflict.`
-const RULES = `${prior}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW}`
+const RULES = `${prior}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Cite the PR run for the pushed SHA as your validation.`
 
 const rounds = []
 let open = []

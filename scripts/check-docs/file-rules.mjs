@@ -28,6 +28,7 @@ function checkBudget(ctx, f, text, isSkill) {
 function checkRoleLine(ctx, f, text, isSkill) {
   const top = f.split('/')[0];
   if (isSkill || !CONFIG.roleDirs.includes(top) || !f.includes('/')) return;
+  if (CONFIG.githubTemplateDirs.some((d) => f.startsWith(`${d}/`))) return;
   const ls = text.split('\n');
   if (!/^# \S/.test(ls[0] ?? '')) ctx.add('error', f, 1, 'line 1 must be an H1');
   if (!CONFIG.roleLine.test(ls[2] ?? '')) ctx.add('error', f, 3, 'line 3 must match "Role: (root|leaf|shared). [Lane: (core|claude|imperium|codex|antigravity).] Load when: <text>"');
@@ -98,7 +99,9 @@ function checkLink(ctx, f, ln, raw) {
   const anchor = hashAt >= 0 ? target.slice(hashAt + 1) : '';
   pathPart = pathPart.split('?')[0];
   try { pathPart = decodeURIComponent(pathPart); } catch { /* keep */ }
-  const base = raw.startsWith(PLUGIN_ROOT_PREFIX) ? ctx.root : resolve(ctx.root, dirname(f));
+  // A changelog fragment is assembled into a root-level CHANGELOG file, so its links resolve from the repository root.
+  const fromRoot = raw.startsWith(PLUGIN_ROOT_PREFIX) || f.startsWith('changelog.d/');
+  const base = fromRoot ? ctx.root : resolve(ctx.root, dirname(f));
   const rel = pathPart === '' ? f : toPosix(relative(ctx.root, resolve(base, pathPart)));
   if (rel.startsWith('..')) { ctx.add('error', f, ln, `link "${raw}" escapes the repository`); return; }
   const relClean = rel.replace(/\/$/, '') || '.';

@@ -45,22 +45,11 @@ jobs:
 
 Syntax and events: [GitHub workflow reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax). Checkout requirements: [actions/checkout](https://github.com/actions/checkout).
 
-## Fast local checks
+## Fast CI checks
 
-Run the project's own build and test scripts through CI under [CI-first checks](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#ci-first-checks). Use [actionlint](https://github.com/rhysd/actionlint) for workflow syntax and expression errors; plain YAML validation does not understand Actions semantics.
+Run the project's own build and test scripts through PR CI under [CI-first checks](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#ci-first-checks). Workflow syntax and expression errors are caught by [actionlint](https://github.com/rhysd/actionlint) in CI; plain YAML validation does not understand Actions semantics, so do not substitute it.
 
-```text
-actionlint
-```
-
-Use [pre-commit](https://pre-commit.com/) for fast formatter, lint, whitespace, and workflow checks, adding hooks to the project's `.pre-commit-config.yaml` with its existing pinned versions; actionlint documents a [pre-commit integration](https://github.com/rhysd/actionlint/blob/main/docs/usage.md#pre-commit). After pre-commit and hook dependencies are installed:
-
-```text
-pre-commit install
-pre-commit run --all-files
-```
-
-Keep expensive integration tests and full container runs outside the default fast hook; run the same relevant checks in CI as well.
+Do not run actionlint or [pre-commit](https://pre-commit.com/) hooks locally for routine validation. Configure the project's `.pre-commit-config.yaml` with its existing pinned versions so CI runs the same fast formatter, lint, whitespace and workflow checks on the PR. Keep expensive integration tests and full container runs out of the default fast hook; CI runs them on the node or train PR.
 
 ## Control hosted runtime
 
