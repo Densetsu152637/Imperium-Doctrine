@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when code runs work in parallel, passes data between stages, or moves bytes through files, pipes or sockets. Existing project conventions win. Pair with [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md). Examples use Rust terms (channels, tasks), but the rules hold in any language.
+Load under the [coding standards loading rule](../SKILL.md#apply-these-rules) when code runs work in parallel, passes data between stages, or moves bytes through files, pipes or sockets. Existing project conventions win. Pair with [function and class structure](structure.md). Examples use Rust terms (channels, tasks), but the rules hold in any language.
 
 ## Use when / avoid when
 
