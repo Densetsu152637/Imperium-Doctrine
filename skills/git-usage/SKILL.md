@@ -9,6 +9,8 @@ Role: shared. Lane: core. Load when: editing files or running Git mutations; rea
 
 ## Scope and preflight
 
+Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs git "<command>"` from the pack root before proceeding. Exit 2 indicates denial.
+
 Load this core before local edits or Git mutations. Read-only work needs none of it. Use skill `doctrine:worktrees` for parallel write streams, integration or worktree cleanup; use skill `doctrine:git-publication` for pushing, PR/merge operations and root session-end publication (root only). Publication beyond the root session-end push and contacting reviewers need separate task authorization; PRs merge by default under the git-publication skill unless the user asks to hold them.
 
 Before edits or Git mutations:

@@ -57,6 +57,7 @@
       "additionalProperties": false,
       "properties": {
         "mode": { "enum": ["native", "none"] },
+        "matcher": { "enum": ["^Bash$", "^run_command$"] },
         "status": { "enum": ["verified live", "offline only", "unverified"] }
       }
     },

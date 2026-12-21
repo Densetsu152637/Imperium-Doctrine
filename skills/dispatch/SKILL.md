@@ -54,6 +54,8 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 
 ## Dispatch and acceptance
 
+Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skill-role <skill> <role>` from the pack root before proceeding. Exit 2 indicates denial.
+
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
 - Before spawning anything for a node, run `node scripts/ledger.mjs board` (the work ledger) for an existing item, branch, worktree or PR for it. If one exists, resume, reassign or close it; never start a second agent on the same node or branch, and check the remote for pushes by other sessions (cloud or local) first. Then `ledger add` or `set` it as running with its locators and agent ids.

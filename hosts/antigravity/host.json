@@ -22,22 +22,30 @@
     "status": "unverified"
   },
   "hooks": {
-    "mode": "none",
-    "status": "offline only"
+    "mode": "native",
+    "status": "offline only",
+    "matcher": "^run_command$"
   },
   "guards": {
-    "git-guard": "text",
+    "git-guard": "hook",
     "leaf-guard": "text",
-    "result-gate": "text",
-    "intake-gate": "text",
-    "skill-guard": "text",
+    "result-gate": "command",
+    "intake-gate": "command",
+    "skill-guard": "command",
     "output-trim": "text",
     "prompt-reminder": "text",
     "lesson-capture": "text"
   },
   "package": {
     "manifest": "antigravity-package.json",
-    "include": [],
+    "include": [
+      "scripts/hooks/doctrine-check.mjs",
+      "scripts/hooks/lib",
+      "scripts/hooks/skill-guard.mjs",
+      "templates/subagent-result.schema.json",
+      "scripts/hooks/git-guard.mjs",
+      "scripts/hooks/hosts/antigravity.mjs"
+    ],
     "exclude": [
       "scripts/hooks/answer-guard.mjs",
       "scripts/hooks/hosts/claude.mjs",

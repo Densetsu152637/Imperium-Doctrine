@@ -1,3 +1,4 @@
+import { hookFiles } from './hooks.mjs';
 // Per-host generated files (DCT-XHOST). `adapterFiles(host, contents)` returns [path, text] pairs to add to the package;
 // `contents` maps the selected repository paths to their bytes. The Codex and Antigravity adapters (XH6, XH7) add their
 // manifests and agent files here; the skill stubs apply to every host whose skill roots differ from `skills`.
@@ -11,7 +12,7 @@ const TIER_CHECKS = { codex: tierOverrideProblems, antigravity: googleTierProble
 
 export function adapterFiles(host, contents, opts = {}) {
   const gen = GENERATORS[host.id];
-  return [...skillStubs(host, contents), ...(gen ? gen(host, contents, opts) : [])];
+  return [...hookFiles(host), ...skillStubs(host, contents), ...(gen ? gen(host, contents, opts) : [])];
 }
 
 /** The problems a tier override object has for `host`; hosts with no agent files take any valid object. */

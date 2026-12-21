@@ -6,3 +6,6 @@ import('./pack/pack.test.mjs');
 import('./install/install.test.mjs');
 import('./codex/codex.test.mjs');
 import('./antigravity/antigravity.test.mjs');
+import('./hooks/index.js');
+import('./codex/validator.test.mjs');
+import('./antigravity/validator.test.mjs');
