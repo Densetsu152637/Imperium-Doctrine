@@ -11,6 +11,7 @@ const MCP_TOOLS = new Set([
   'mcp__filesystem__search_files',
 ]);
 const PAGINATION = /(?:^|\s)(?:--(?:head|tail|max-count|maxdepth|limit|offset|page|start|end|lines|first|last)(?:=|\s|$)|-(?:TotalCount|First|Last|Skip|Head|Tail)(?:\s|$)|-L\s*\d|(?:limit|offset|page|page_size|pageSize|cursor|page_token|continuation_token|start_line|end_line)\s*[:=])/i;
+const BOUNDED_STDOUT_PIPE = /\|\s*(?:head|tail)\b/i;
 const LARGE_PATH = /\.(?:log|jsonl|csv|tsv|xml|ndjson|trace|dump|lock)$/i;
 const RETRIEVAL_OR_REDUCER = /(?:scripts[\\/]context[\\/]reduce\.mjs|scripts[\\/]context\.mjs\s+(?:search|read|list|stats|forget)\b|\bcontext\s+(?:search|read|list|stats|forget)\b)/i;
 const READ_THRESHOLD_BYTES = 16 * 1024;
@@ -78,7 +79,7 @@ function largeReadDecision(input) {
 
 function shellLooksUnbounded(tool, input) {
   const command = [input?.command, input?.script, input?.code].find((value) => typeof value === 'string');
-  if (!command || command.length < 20 || PAGINATION.test(command) || RETRIEVAL_OR_REDUCER.test(command)) return false;
+  if (!command || command.length < 20 || PAGINATION.test(command) || BOUNDED_STDOUT_PIPE.test(command) || RETRIEVAL_OR_REDUCER.test(command)) return false;
   if (tool === 'Bash') {
     return /(?:^|[|;&]\s*)(?:cat|tac)\s+(?:--\s+)?(?:[^|;&\s]*\*[^|;&\s]*|[^|;&\s]+\.(?:log|jsonl|csv|tsv|xml|ndjson|trace|dump|lock)|\S+\s+\S+)/im.test(command)
       || /(?:^|[|;&]\s*)find\s+\S+\s+-type\s+f(?:\s|$)/m.test(command);
@@ -92,7 +93,7 @@ function shellLooksUnbounded(tool, input) {
 function hasPagination(args) {
   if (PAGINATION.test(JSON.stringify(args))) return true;
   return Object.entries(args).some(([key, value]) =>
-    /^(?:limit|max_results|max_lines|offset|page|page_size|pagesize|cursor|next_cursor|page_token|continuation_token|start_line|end_line|startline|endline)$/i.test(key)
+    /^(?:limit|max_results|max_lines|head|tail|offset|page|page_size|pagesize|cursor|next_cursor|page_token|continuation_token|start_line|end_line|startline|endline)$/i.test(key)
       && value !== null && value !== undefined && value !== '' && value !== false);
 }
 

@@ -31,12 +31,15 @@ describe('context hint', () => {
 
   test('skips bounded, probe, retrieval, and unrelated calls', () => {
     assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'cat /tmp/session.log | head -n 20' } }), null);
+    assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'cat /tmp/session.log | tail -n 20' } }), null);
     assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'cat README.md' } }), null);
     assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'git status --short' } }), null);
     assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'cat /tmp/session.log | node scripts/context.mjs search --scope abc --host codex --query key' } }), null);
     assert.equal(handleHint({ tool_name: 'Bash', tool_input: { command: 'cat /tmp/session.log | node scripts/context/reduce.mjs --host codex --session abc' } }), null);
     assert.equal(handleHint({ tool_name: 'mcp__filesystem__read_file', tool_input: { path: 'src/app.js', start_line: 5, end_line: 12 } }), null);
     assert.equal(handleHint({ tool_name: 'mcp__filesystem__read_file', tool_input: { path: 'logs/session.jsonl', start_line: 5, end_line: 12 } }), null);
+    assert.equal(handleHint({ tool_name: 'mcp__filesystem__read_file', tool_input: { path: 'logs/session.jsonl', head: 20 } }), null);
+    assert.equal(handleHint({ tool_name: 'mcp__filesystem__read_file', tool_input: { path: 'logs/session.jsonl', tail: 20 } }), null);
     assert.equal(handleHint({ tool_name: 'mcp__filesystem__search_files', tool_input: { pattern: '*.js' } }), null);
     assert.equal(handleHint({ tool_name: 'mcp__filesystem__write_file', tool_input: { path: 'large.log' } }), null);
   });
