@@ -10,14 +10,12 @@ const SRC = readFileSync(join(root, 'workflows', 'pr-backlog-sweep.js'), 'utf8')
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /** Run the script; `facts` is what the explorer returns per repo, `verdicts` maps "repo#n" to a dependency verdict. */
-async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThrows = false, refuteNull = false } = {}) {
+async function run(args, { facts, verdicts = {}, triageClass = 'real', triageGroups = () => [], triageThrows = false, rootConfirmed = true } = {}) {
   const seen = { agents: [], children: [] };
   const hooks = {
     agent: async (prompt, opts = {}) => {
       seen.agents.push(opts);
       if (opts.label?.startsWith('facts:')) return { prs: facts[opts.label.slice(6)] || [] };
-      if (opts.label?.startsWith('bump:')) return verdicts[opts.label.slice(5)] || { verdict: 'merge', reason: 'ok' };
-      if (opts.label?.startsWith('refute:')) return refuteNull ? null : { agree: true, reason: 'ok' };
       return null;
     },
     parallel: (t) => Promise.all(t.map((f) => f())),
@@ -27,16 +25,24 @@ async function run(args, { facts, verdicts = {}, triageClass = 'real', triageThr
     workflow: async (name, input) => {
       seen.children.push({ name, input });
       if (triageThrows) throw new Error('boom');
-      return { checks: input.checks.map((c) => ({ name: c.name, class: triageClass, signature: 'sig', cause: 'c' })) };
+      return { groups: triageGroups(input), checks: input.pullRequests.flatMap((pr) => pr.checks.map((c) => ({ name: c.name, checkId: c.checkId, repo: pr.repo, pr: pr.pr, head: pr.head, class: typeof triageClass === 'function' ? triageClass(c) : triageClass, signature: 'sig', cause: 'c' }))) };
     },
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
-  const result = await new AsyncFunction(...Object.keys(hooks), 'args', SRC)(...Object.values(hooks), args);
+  const records = Object.fromEntries(Object.entries(verdicts).map(([key, verdict]) => {
+    const [label, id] = key.split('#');
+    const repository = args.repos.find((repo) => repo.name === label);
+    const observed = facts[label].find((item) => String(item.n) === id);
+    return [`${repository.slug}#${id}`, { owners: { critic: `critic-${id}` },
+      dependencyReview: { ...verdict, critic: `critic-${id}`, head: observed.headSha, rootConfirmed } }];
+  }));
+  const result = await new AsyncFunction(...Object.keys(hooks), 'args', SRC)(...Object.values(hooks), { ...args, triageRecords: { ...records, ...args.triageRecords } });
   return { result, seen };
 }
 
 const REPOS = [{ name: 'R', slug: 'o/R', base: 'main', path: 'F:/R' }];
-const pr = (n, over = {}) => ({ n, title: `pr${n}`, labels: [], mergeable: 'MERGEABLE', behind: 0, headSha: 'h', lastRunHeadSha: 'h', files: [`f${n}`], dependency: false, bump: 'none', dataFormat: false, checks: [{ name: 'test', os: 'linux', state: 'success' }], ...over });
+const HEAD = 'a'.repeat(40);
+const pr = (n, over = {}) => ({ n, title: `pr${n}`, labels: [], mergeable: 'MERGEABLE', behind: 0, headSha: HEAD, headBranch: 'topic/x', lastRunHeadSha: HEAD, files: [`f${n}`], dependency: false, bump: 'none', dataFormat: false, checks: [{ name: 'test', os: 'linux', state: 'success' }], ...over });
 const find = (r, n) => r.result.prs.find((p) => p.n === n);
 
 test('a PR green on a stale head is unverified, not green', async () => {
@@ -65,7 +71,8 @@ test('triage-ci is called exactly once with every failing check of every PR', as
   const failing = (n) => pr(n, { checks: [{ name: 'a', os: 'linux', state: 'failure' }, { name: 'b', os: 'windows', state: 'failure' }] });
   const r = await run({ repos: REPOS }, { facts: { R: [failing(5), failing(6), pr(7)] } });
   assert.equal(r.seen.children.length, 1);
-  assert.equal(r.seen.children[0].input.checks.length, 4);
+  assert.deepEqual(r.seen.children[0].input.pullRequests.map((pr) => [pr.repo, pr.pr, pr.head, pr.checks.length]),
+    [['o/R', '5', HEAD, 2], ['o/R', '6', HEAD, 2]]);
   assert.equal(find(r, 5).action, 'fix-round');
   assert.equal(find(r, 7).action, 'merge-train');
 });
@@ -85,12 +92,11 @@ test('PRs that touch the same file are chained in number order', async () => {
   assert.deepEqual(r.result.chains, [[{ repo: 'R', n: 9 }, { repo: 'R', n: 10 }]]);
 });
 
-test('deps mode: model by bump size, close candidates and major data-format flag, ceiling caps models', async () => {
+test('deps mode applies only recorded dependency verdicts and retains the major data-format flag', async () => {
   const facts = { R: [pr(20, { dependency: true, bump: 'patch' }), pr(21, { dependency: true, bump: 'major', dataFormat: true }), pr(22, { dependency: true, bump: 'minor' })] };
   const r = await run({ repos: REPOS, mode: 'deps' }, { facts, verdicts: { 'R#22': { verdict: 'close', reason: 'superseded' } } });
-  const model = (label) => r.seen.agents.find((o) => o.label === label).model;
-  assert.equal(model('bump:R#20'), 'haiku');
-  assert.equal(model('bump:R#21'), 'sonnet');
+  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:R']);
+  assert.equal(find(r, 20).action, 'park');
   assert.deepEqual(r.result.closeCandidates, [{ repo: 'R', n: 22, reason: 'superseded' }]);
   assert.equal(find(r, 22).action, 'close');
   assert.ok(r.result.ownerDecisions.some((d) => /R#21.*data format/.test(d)));
@@ -109,12 +115,12 @@ test('tier 1 sweeps one repository, runs no verdicts and lists the rest as unver
 
 test('every agent call sets model and effort', () => {
   const calls = SRC.match(/\bagent\(/g) || [];
-  assert.ok(calls.length >= 3);
+  assert.equal(calls.length, 1);
   assert.equal((SRC.match(/\bmodel: modelFor\(/g) || []).length, calls.length);
   assert.equal((SRC.match(/\beffort: /g) || []).length, calls.length);
 });
 
-test('a triage-ci that fails twice parks the failing PRs and is listed as unverified', async () => {
+test('a triage-ci that fails parks the failing PRs and is listed as unverified', async () => {
   const p = pr(40, { checks: [{ name: 'a', os: 'linux', state: 'failure' }] });
   const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageThrows: true });
   assert.equal(find(r, 40).class, 'unknown');
@@ -123,10 +129,15 @@ test('a triage-ci that fails twice parks the failing PRs and is listed as unveri
   assert.equal(r.result.verified, false);
 });
 
-test('tier 3: a failed refuting critic is listed as unverified', async () => {
+test('tier 3 leaves an unconfirmed dependency verdict with the assigned critic and root', async () => {
   const facts = { R: [pr(50, { dependency: true, bump: 'patch' })] };
-  const r = await run({ repos: REPOS, mode: 'deps', tier: 3 }, { facts, refuteNull: true });
-  assert.ok(r.result.unverified.some((u) => /R#50: refuting critic failed/.test(u)));
+  const r = await run({ repos: REPOS, mode: 'deps', tier: 3 }, {
+    facts, verdicts: { 'R#50': { verdict: 'close', reason: 'superseded' } }, rootConfirmed: false,
+  });
+  assert.equal(find(r, 50).action, 'park');
+  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:R']);
+  assert.equal(r.result.triageHandoffs[0].critic, 'critic-50');
+  assert.equal(r.result.triageHandoffs[0].head, HEAD);
 });
 
 // act-fallback (node /8b): a hosted outage on the current head, not required by branch protection, with no failed act rehearsal.
@@ -144,14 +155,14 @@ test('a PR whose hosted checks did not run for a recorded runner outage returns 
 
 test('a failed local act rehearsal of the same head means the failure reproduces, so no act-fallback', async () => {
   const p = pr(61, { checks: outage() });
-  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 61, head: 'h', passed: false }] }, { facts: { R: [p] }, triageClass: 'real' });
+  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 61, head: HEAD, passed: false }] }, { facts: { R: [p] }, triageClass: 'real' });
   assert.notEqual(find(r, 61).action, 'act-fallback');
   assert.equal(find(r, 61).action, 'fix-round');
 });
 
 test('a passed local act rehearsal of the same head is recorded in the evidence', async () => {
   const p = pr(62, { checks: outage() });
-  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 62, head: 'h', passed: true }] }, { facts: { R: [p] }, triageClass: 'infra' });
+  const r = await run({ repos: REPOS, actRehearsals: [{ repo: 'R', n: 62, head: HEAD, passed: true }] }, { facts: { R: [p] }, triageClass: 'infra' });
   assert.equal(find(r, 62).action, 'act-fallback');
   assert.match(find(r, 62).evidence, /passed/);
 });
@@ -178,4 +189,33 @@ test('a mixed PR with one real failure and one outage never takes act-fallback',
   const p = pr(66, { checks: [...outage(), { name: 'lint', os: 'linux', state: 'failure', outageCause: '', required: false }] });
   const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: 'real' });
   assert.equal(find(r, 66).action, 'fix-round');
+});
+
+test('same-name OS jobs use different backlog identities and retain their own classifications', async () => {
+  const p = pr(75, { checks: [
+    { checkId: 'gha-41', name: 'unit', os: 'ubuntu', state: 'failure', url: 'https://example.invalid/job/41' },
+    { checkId: 'gha-42', name: 'unit', os: 'windows', state: 'failure', url: 'https://example.invalid/job/42' },
+  ] });
+  const r = await run({ repos: REPOS }, { facts: { R: [p] }, triageClass: (job) => job.os === 'ubuntu' ? 'real' : 'infra' });
+  const checks = r.seen.children[0].input.pullRequests[0].checks;
+  assert.equal(checks[0].name, checks[1].name);
+  assert.notEqual(checks[0].checkId, checks[1].checkId);
+  assert.match(find(r, 75).evidence, /unit \(ubuntu\): real.*unit \(windows\): infra/);
+});
+
+test('backlog routes a single release-head failure only to an authorized train fixer', async () => {
+  const failure = [{ checkId: 'job1', name: 'unit', os: 'linux', state: 'failure' }];
+  const facts = { R: [pr(81, { headBranch: 'release/0.17.1', checks: failure })] };
+  const held = await run({ repos: REPOS }, { facts });
+  assert.equal(find(held, 81).action, 'park');
+  const reviewed = await run({ repos: REPOS }, { facts, triageGroups: ({ pullRequests }) => {
+    const p = pullRequests[0];
+    return [{ repo: p.repo, pr: p.pr, head: p.head, class: 'real', checkIds: p.checks.map((job) => job.checkId),
+      route: { action: 'resume-train-fixer', role: 'train-implementer', owner: 'train-worker' } }];
+  } });
+  assert.equal(find(reviewed, 81).action, 'resume-train-fixer');
+  const node = await run({ repos: [{ ...REPOS[0], base: 'release/0.17.1' }] }, {
+    facts: { R: [pr(82, { headBranch: 'topic/fix', checks: failure })] },
+  });
+  assert.equal(find(node, 82).action, 'fix-round');
 });

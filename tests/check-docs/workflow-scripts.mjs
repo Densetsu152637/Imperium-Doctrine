@@ -164,9 +164,7 @@ async function dryRun(name, args, counter = { agents: 0 }, { respond = null, cal
       if (counter.agent) return counter.agent(prompt, opts);
       const over = respond ? respond(prompt, opts) : undefined;
       if (over !== undefined) return over;
-      const response = opts.schema ? fake(opts.schema) : 'text';
-      if (name === 'fix-round' && opts.phase === 'Fix') response.leaseRefused = false;
-      return response;
+      return opts.schema ? fake(opts.schema) : 'text';
     },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
@@ -207,7 +205,11 @@ const CASES = {
   'shepherd-local': [{ start: { env: 'e', profile: 'aedile', model: 'm', prompt: 'p' }, worktree: 'F:/w' }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
   'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
-  'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
+  // The fake writer returns v.branch from its schema. Match it so both cases reach the critic.
+  'fix-round': [
+    { kind: 'ci', repo: 'F:/a', branch: 'v.branch', standalone: true, check: { name: 'c', log: 'err' } },
+    { kind: 'conflict', repo: 'F:/a', branch: 'v.branch', standalone: true, base: 'origin/main' },
+  ],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
   'land-chain': [{ repo: 'F:/a', chain: [{ pr: '1' }, { pr: '2' }], slots: [] }],
@@ -238,8 +240,14 @@ test('every shipped workflow has a dry-run case', () => {
 test('tier 1 ("cook") runs at most 3 agents in total, children included', async () => {
   for (const [name, cases] of Object.entries(CASES)) {
     for (const args of cases) {
-      const { agents } = await dryRun(name, { ...args, tier: 1 });
+      const counter = { agents: 0, opts: [] };
+      const { agents } = await dryRun(name, { ...args, tier: 1 }, counter);
       assert.ok(agents >= 1 && agents <= 3, `${name} ${JSON.stringify(args).slice(0, 60)}: ${agents} agents at tier 1`);
+      if (name === 'fix-round') {
+        const roles = counter.opts.map(({ agentType }) => agentType);
+        const expected = args.kind === 'ci' ? ['doctrine:debugger'] : [];
+        assert.deepEqual(roles, [...expected, 'doctrine:implementer', 'doctrine:critic']);
+      }
     }
   }
 });
@@ -265,28 +273,15 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   assert.equal(src.result.size.ready, 2);
 });
 
-test('implement-node close stage: PR draft and lesson candidates at tier 2, no change without close', async () => {
+test('implement-node leaves optional close work with root without dispatching another role', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
   const plain = await dryRun('implement-node', args);
   assert.equal('close' in plain.result, false);
   const closed = await dryRun('implement-node', { ...args, close: true });
-  const c = closed.result.close;
-  assert.equal(c.ran, true);
-  assert.deepEqual(Object.keys(c.pr).sort(), ['body', 'title']);
-  assert.ok(Array.isArray(c.docs) && Array.isArray(c.lessonCandidates) && c.lessonCandidates.length > 0);
-  assert.equal(closed.agents, plain.agents + 2);
-  assert.equal(closed.result.pushed, plain.result.pushed);
-});
-
-test('implement-node close stage is skipped at tier 1 unless agentBudget is raised', async () => {
-  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 1, close: true };
-  const skipped = await dryRun('implement-node', args);
-  assert.equal(skipped.agents <= 3, true);
-  assert.equal(skipped.result.close.ran, false);
-  assert.match(skipped.result.close.skipped, /needs 2/);
-  const raised = await dryRun('implement-node', { ...args, agentBudget: 7 });
-  assert.equal(raised.result.close.ran, true);
-  assert.ok(raised.agents <= 7);
+  assert.equal(closed.result.close.ran, false);
+  assert.equal(closed.result.close.skipped, 'root-owned');
+  assert.equal(closed.result.handoff.options.close, true);
+  assert.equal(closed.agents, 2);
 });
 
 test('implement-node and swarm-roadmap set an explicit minimum model on every agent', async () => {
@@ -301,12 +296,10 @@ test('implement-node and swarm-roadmap set an explicit minimum model on every ag
   assert.ok(low.length > 0 && low.every((c) => c.opts.model === 'haiku'), 'default is haiku for every call');
   const high = await run('implement-node', { ...base, model: 'sonnet', criticModel: 'opus' });
   assert.ok(byType(high, 'implementer').every((c) => c.opts.model === 'sonnet'));
-  assert.ok(byType(high, 'documenter').every((c) => c.opts.model === 'sonnet'));
-  assert.ok(byType(high, 'explorer').every((c) => c.opts.model === 'haiku'));
   const critics = high.filter((c) => /^critic:/.test(c.opts.label));
   const verifiers = high.filter((c) => /^verify:/.test(c.opts.label));
   assert.ok(critics.length && critics.every((c) => c.opts.model === 'opus'));
-  assert.ok(verifiers.length && verifiers.every((c) => c.opts.model === 'haiku'));
+  assert.equal(verifiers.length, 0);
   const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 });
   assert.ok(roadmap.every((c) => c.opts.model), 'every agent has a model');
   assert.ok(roadmap.some((c) => c.opts.model === 'sonnet') && roadmap.some((c) => c.opts.model === 'opus'));
@@ -379,62 +372,109 @@ test('debug-failure: default is one debugger and one critic, hypotheses add debu
   assert.doesNotMatch(src, /doctrine:implementer/);
 });
 
-// --- fix-round: routing by classification, stage prompts and the no-act rules.
-const FIX_CI = { kind: 'ci', repo: 'F:/a', branch: 'b', head: 'abc', check: { name: 'c', log: 'err' } };
-const byType = (calls, type) => calls.filter((c) => c.opts.agentType === type);
-
-test('fix-round: a flake spawns no implementer and recommends a rerun', async () => {
+// PR continuations preserve the existing roles and return the current evidence.
+const CI_HEAD = 'c'.repeat(40);
+const FIX_CI = { kind: 'ci', repo: 'F:/a', branch: 'b', head: CI_HEAD, pr: '#27', check: { name: 'c', log: 'error' } };
+const FIX_REAL = { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the decisive line' };
+const fixRun = async (args, classification = FIX_REAL) => {
   const calls = [];
-  const flake = (p, o) => (o.phase === 'Classify' && o.schema.properties.class ? { class: 'flake', confidence: 'high', cause: 'timing', signature: 'sig', excerpt: 'x' } : o.phase === 'Classify' ? { agree: true, class: 'flake', reason: 'ok' } : undefined);
-  const { result } = await dryRun('fix-round', FIX_CI, { agents: 0 }, { respond: flake, calls });
-  assert.equal(result.status, 'rerun-recommended');
+  const respond = (prompt, options) => {
+    if (options.label?.startsWith('refute:')) return { agree: true, class: classification.class, reason: 'matching evidence' };
+    if (options.phase === 'Classify') return classification;
+    if (options.phase === 'Fix') return { branch: 'b', worktree: 'F:/w', commit: 'new', summary: 'fixed' };
+    if (options.phase === 'Review') return { findings: [] };
+  };
+  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond, calls });
+  return { result, calls };
+};
+
+test('fix-round aggregates evidence for a single handoff without dispatching another PR pair', async () => {
+  const { result, calls } = await fixRun({
+    checks: [{ name: 'lint', log: 'lint error' }, { name: 'test', log: 'test error' }],
+    worktree: 'F:/w', classification: { ...FIX_REAL, head: CI_HEAD },
+    preflight: ['cargo fmt --check'],
+    slotAssignment: { name: 's1', file: 'src/a.js', from: 'OLD', to: 'NEW' },
+  });
+  assert.deepEqual(calls, []);
+  assert.equal(result.status, 'handoff');
+  assert.equal(result.commit, null);
   assert.equal(result.pushed, false);
-  assert.deepEqual(result.rerun, ['c']);
-  assert.equal(result.registerEntry.signature, 'sig');
-  assert.equal(byType(calls, 'doctrine:implementer').length, 0);
+  assert.equal(result.handoff.action, 'resume-pr-fix');
+  assert.equal(result.handoff.head, CI_HEAD);
+  assert.equal(result.handoff.worktree, 'F:/w');
+  assert.deepEqual(result.handoff.checks.map(({ name, excerpt }) => [name, excerpt]), [['lint', 'lint error'], ['test', 'test error']]);
+  assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
+  assert.match(result.handoff.evidence.implementerBrief, /if it is refused, do not run them, set leaseRefused to true/);
+  assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
 });
 
-test('fix-round: a real failure runs one implementer and one critic per round and converges on no findings', async () => {
-  const calls = [];
-  const real = (p, o) => (o.phase === 'Classify' ? { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the line' } : o.phase === 'Review' ? { findings: [] } : undefined);
-  const { result } = await dryRun('fix-round', FIX_CI, { agents: 0 }, { respond: real, calls });
-  assert.equal(result.status, 'fixed');
-  assert.equal(byType(calls, 'doctrine:implementer').length, 1);
-  assert.equal(byType(calls, 'doctrine:critic').length, 1);
-  assert.equal(result.rounds.length, 1);
-  assert.ok(result.commit);
-  const critic = byType(calls, 'doctrine:critic')[0].prompt;
-  assert.match(critic, /cause the log shows, not only the symptom/);
-  assert.match(critic, /skipped, weakened or loosened/);
-  assert.match(critic, /does not reopen the earlier findings/);
-  assert.match(critic, /no improvements/);
-  const prompt = byType(calls, 'doctrine:implementer')[0].prompt;
-  assert.match(prompt, /the line/);
-  assert.match(prompt, /Root pushes the reviewed SHA and CI judges it/);
-  assert.match(prompt, /unless the failing job log cannot explain the failure/);
+test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
+  const classification = { ...FIX_REAL, head: CI_HEAD };
+  const train = await fixRun({ branch: 'release/0.17.1', headBranch: 'refs/heads/release/0.17.1',
+    base: 'main', classification });
+  assert.deepEqual(train.calls, []);
+  assert.equal(train.result.status, 'handoff');
+  assert.equal(train.result.handoff.action, 'triage-train-ci');
+  assert.equal(train.result.handoff.checks.length, 1);
+  assert.equal(train.result.handoff.evidence.implementerBrief, undefined);
+  const inferred = await fixRun({ branch: 'release/0.17.1', classification });
+  assert.equal(inferred.result.handoff.action, 'triage-train-ci');
+  const node = await fixRun({ branch: 'topic/fix', base: 'release/0.17.1', classification });
+  assert.equal(node.result.handoff.action, 'resume-pr-fix');
+  const mismatch = await fixRun({ headBranch: 'release/0.17.1', classification });
+  assert.equal(mismatch.result.handoff.action, 'verify-pr-head');
 });
 
-test('fix-round: a conflict spawns an implementer and a critic and returns a commit; open findings stay unconverged', async () => {
-  const calls = [];
-  const { result } = await dryRun('fix-round', { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }, { agents: 0 }, { respond: (p, o) => (o.phase === 'Review' ? { findings: [] } : undefined), calls });
-  assert.equal(result.status, 'fixed');
-  assert.ok(result.commit);
-  assert.equal(byType(calls, 'doctrine:implementer').length, 1);
-  assert.equal(byType(calls, 'doctrine:critic').length, 1);
-  assert.equal(byType(calls, 'doctrine:debugger').length, 0);
-  const open = await dryRun('fix-round', { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main', tier: 2 });
-  assert.equal(open.result.status, 'unconverged');
-  assert.ok(open.result.open.length > 0);
+test('fix-round leaves missing or stale CI evidence untouched and prepares conflicts without a new worker', async () => {
+  const missing = await fixRun({ checks: [{ name: 'lint', log: 'err' }, { name: 'test' }] });
+  assert.equal(missing.calls.length, 0);
+  assert.equal(missing.result.handoff.action, 'collect-ci-evidence');
+  assert.deepEqual(missing.result.handoff.evidence.missing, ['test']);
+  const stale = await fixRun({ worktreeHead: 'def' });
+  assert.equal(stale.calls.length, 0);
+  assert.equal(stale.result.status, 'skipped-stale');
+  const unclassified = await fixRun({});
+  assert.equal(unclassified.calls.length, 0);
+  assert.equal(unclassified.result.handoff.action, 'classify-pr-ci');
+  const conflict = await fixRun({ kind: 'conflict', base: 'origin/release/example', noBuilds: true, preflight: ['cargo test'] });
+  assert.equal(conflict.calls.length, 0);
+  assert.equal(conflict.result.handoff.action, 'resume-pr-fix');
+  assert.match(conflict.result.handoff.evidence.implementerBrief, /origin\/release\/example/);
+  assert.doesNotMatch(conflict.result.handoff.evidence.implementerBrief, /cargo test/);
+  assert.equal(conflict.result.commit, null);
 });
 
-test('fix-round: the ceiling clamps every stage model and securityBoundary picks Frontier only when allowed', async () => {
-  const real = (p, o) => (o.phase === 'Classify' ? { class: 'real', confidence: 'high', cause: 'c', signature: 's', excerpt: 'e' } : o.phase === 'Review' ? { findings: [] } : undefined);
-  const run = async (extra) => { const calls = []; await dryRun('fix-round', { ...FIX_CI, ...extra }, { agents: 0 }, { respond: real, calls }); return calls.map((c) => c.opts.model); };
-  assert.deepEqual(await run({}), ['sonnet', 'sonnet', 'sonnet']);
-  assert.deepEqual(await run({ securityBoundary: true }), ['sonnet', 'sonnet', 'opus']);
-  assert.deepEqual(await run({ securityBoundary: true, ceiling: 'balanced' }), ['sonnet', 'sonnet', 'sonnet']);
-  assert.deepEqual(await run({ ceiling: 'light' }), ['haiku', 'haiku', 'haiku']);
-  assert.deepEqual(await run({ known: true }), ['haiku', 'sonnet', 'sonnet']);
+test('fix-round preserves rerun outcomes and routes corroboration to the existing critic', async () => {
+  const flake = { ...FIX_REAL, class: 'flake' };
+  const simple = await fixRun({ tier: 1, pr: null, standalone: true }, flake);
+  assert.equal(simple.result.status, 'rerun-recommended');
+  assert.deepEqual(simple.result.rerun, ['c']);
+  const checked = await fixRun({ tier: 2, classification: { ...flake, head: CI_HEAD } });
+  assert.equal(checked.calls.length, 0);
+  assert.equal(checked.result.handoff.action, 'confirm-classification');
+  assert.deepEqual(checked.result.rerun, []);
+  const standalone = await fixRun({ pr: null, standalone: true }, flake);
+  assert.deepEqual(standalone.calls.map(({ opts }) => opts.label), ['classify:c', 'refute:c']);
+  assert.equal(standalone.result.status, 'rerun-recommended');
+  const unknown = await fixRun({ pr: null, standalone: true }, { ...FIX_REAL, class: 'unknown' });
+  assert.equal(unknown.result.status, 'failed');
+  assert.equal(unknown.result.commit, null);
+});
+
+test('fix-round forwards security capability limits and rejects invalid slot assignments before classification', async () => {
+  const limited = await fixRun({ pr: null, standalone: true, ceiling: 'light', securityBoundary: true });
+  assert.equal(limited.calls[0].opts.model, 'haiku');
+  assert.deepEqual(limited.calls.map(({ opts }) => opts.phase), ['Classify', 'Fix', 'Review']);
+  assert.equal(limited.result.status, 'fixed');
+  const protectedPr = await fixRun({ ceiling: 'light', securityBoundary: true, classification: { ...FIX_REAL, head: CI_HEAD } });
+  assert.equal(protectedPr.result.handoff.evidence.ceiling, 'light');
+  assert.equal(protectedPr.result.handoff.evidence.securityBoundary, true);
+  const conflict = await fixRun({ pr: null, standalone: true, kind: 'conflict' });
+  assert.deepEqual(conflict.calls.map(({ opts }) => opts.phase), ['Fix', 'Review']);
+  assert.equal(conflict.result.status, 'fixed');
+  const invalid = await fixRun({ slotAssignment: { name: 's1', to: 'NEW' } });
+  assert.equal(invalid.calls.length, 0);
+  assert.equal(invalid.result.status, 'failed');
 });
 
 test('fix-round never reruns, writes the register or pushes', () => {
@@ -443,96 +483,146 @@ test('fix-round never reruns, writes the register or pushes', () => {
   assert.match(src, /pushed: false/);
 });
 
-test('fix-round: a failed critic or fixer is an open entry, never a clean unreviewed commit', async () => {
-  const conflict = { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' };
-  const noCritic = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Review' ? null : undefined) });
-  assert.equal(noCritic.result.status, 'unconverged');
-  assert.ok(noCritic.result.open.some((f) => /review failed/.test(f.title)));
-  const noFixer = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Fix' ? null : undefined) });
-  assert.notEqual(noFixer.result.status, 'fixed');
-  assert.ok(noFixer.result.open.length > 0);
-  assert.equal(noFixer.result.commit, null);
-  // A fixer failing in a later round keeps the earlier commit but reports the failure.
-  let fixes = 0;
-  const late = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Fix' && ++fixes > 1 ? null : undefined) });
-  assert.equal(late.result.status, 'unconverged');
-  assert.ok(late.result.open.some((f) => /fix agent failed/.test(f.title)));
-});
-
-
-// DCT-ORIGWF/23: the fix-round delta. Every new argument is optional; the default flow is covered above.
-const FIX_REAL = { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the line' };
-const isClassify = (o) => o.phase === 'Classify' && 'cause' in o.schema.properties;
-const fixRun = async (args, fix = {}, classify = FIX_REAL) => {
+test('implement-node returns the initial pair and the unaccepted finding without starting replacements', async () => {
+  const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' };
   const calls = [];
-  const respond = (p, o) => (isClassify(o) ? classify : o.phase === 'Fix' ? { worktree: 'F:/a', branch: 'b', commit: 'c1', summary: 's', ...fix } : o.phase === 'Review' ? { findings: [] } : undefined);
-  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond, calls });
-  return { result, calls };
-};
-
-test('fix-round: a refused lease returns unverified with the checks CI must cover, and a held lease is fixed', async () => {
-  const refused = await fixRun({ preflight: ['cargo fmt --check', 'cargo clippy'] }, { leaseRefused: true, notRun: ['cargo clippy'] });
-  assert.equal(refused.result.status, 'unverified');
-  assert.ok(refused.result.ciMustCover.length > 0);
-  assert.ok(refused.result.ciMustCover.includes('cargo fmt --check'));
-  assert.ok(refused.result.ciMustCover.includes('c'));
-  assert.equal(refused.result.pushed, false);
-  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /preflight checks[^]*cargo fmt --check/);
-  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /do not run them/);
-  const disabled = await fixRun({ noBuilds: true, preflight: ['cargo test'] }, {});
-  const disabledPrompt = byType(disabled.calls, 'doctrine:implementer')[0].prompt;
-  assert.match(disabledPrompt, /CPU-bound/);
-  assert.doesNotMatch(disabledPrompt, /cargo test|unless the failing job/);
-  const held = await fixRun({ preflight: ['cargo fmt --check'] }, { leaseRefused: false, notRun: [] });
-  assert.equal(held.result.status, 'fixed');
-  assert.deepEqual(held.result.ciMustCover, []);
-  const plain = await fixRun({});
-  assert.doesNotMatch(byType(plain.calls, 'doctrine:implementer')[0].prompt, /preflight/);
+  const finding = { id: 'F1', severity: 'high', title: 'open', location: 'a.js:1', evidence: 'the defect', fix: 'repair' };
+  const { result } = await dryRun('implement-node', base, { agents: 0 }, {
+    calls, respond: (p, o) => o.phase === 'Review' ? { findings: [finding] } : undefined,
+  });
+  assert.deepEqual(calls.map((call) => call.opts.agentType), ['doctrine:implementer', 'doctrine:critic']);
+  assert.equal(result.status, 'unconverged');
+  assert.deepEqual(result.open, [finding]);
+  assert.equal(result.handoff.head, result.commit);
+  assert.equal(result.handoff.action, 'triage-pr-findings');
+  assert.deepEqual(result.handoff.workerTasks, { implementer: 'N', critic: 'N/gate-impl-r1' });
+  const prepared = await dryRun('implement-node', { ...base, handoffOnly: true });
+  assert.equal(prepared.agents, 0);
+  assert.equal(prepared.result.handoff.action, 'bind-pr-pair');
+  assert.equal(prepared.result.commit, null);
 });
 
-test('fix-round: a moved PR head is a stale failure and spawns no agent', async () => {
-  const stale = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'def' }, { agents: 0 });
-  assert.equal(stale.result.status, 'skipped-stale');
+const PR_BASE = 'a'.repeat(40);
+const PR_HEAD = 'b'.repeat(40);
+const PR_OWNERS = { implementer: 'worker-writer-1', critic: 'worker-critic-1' };
+
+test('one-shot clean review remains pending; prebound and current completed records never dispatch another pair', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' };
+  const review = (p, o) => o.phase === 'Review' ? { findings: [] } : undefined;
+  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond: review });
+  assert.equal(initial.agents, 2);
+  assert.equal(initial.result.status, 'handoff');
+  assert.equal(initial.result.handoff.action, 'bind-reviewed-pair');
+  assert.deepEqual(initial.result.handoff.initialReview, { head: initial.result.commit, findingCount: 0 });
+  const owned = await dryRun('implement-node', { ...args, owners: PR_OWNERS });
+  assert.equal(owned.agents, 0);
+  assert.equal(owned.result.handoff.action, 'resume-implementer');
+  const completion = {
+    branch: 'b', worktree: 'F:/w', baseRef: 'origin/main', base: PR_BASE, reviewedBase: PR_BASE,
+    head: PR_HEAD, reviewedHead: PR_HEAD, open: [], acceptance: [{ check: 'ok', pass: true }],
+  };
+  const resolved = await dryRun('implement-node', { ...args, owners: PR_OWNERS, completion });
+  assert.equal(resolved.agents, 0);
+  assert.equal(resolved.result.status, 'converged');
+  assert.equal(resolved.result.commit, PR_HEAD);
+  for (const changes of [{ reviewedHead: PR_BASE }, { reviewedBase: PR_HEAD }, { acceptance: [] }, { branch: 'unrelated' }]) {
+    const stale = await dryRun('implement-node', { ...args, owners: PR_OWNERS, completion: { ...completion, ...changes } });
+    assert.equal(stale.agents, 0);
+    assert.equal(stale.result.status, 'handoff');
+    assert.equal(stale.result.handoff.action, 'verify-completion');
+  }
+});
+
+test('swarm hands off prebound nodes and leaves dependents blocked while the initial review is pending', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', {
+    nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } },
+  }, counter);
+  assert.deepEqual(counter.children.map((node) => node.id).sort(), ['N1', 'N2']);
+  assert.ok(counter.children.every((node) => node.handoffOnly));
+  assert.deepEqual(counter.children.find((node) => node.id === 'N1').owners, PR_OWNERS);
+  assert.equal(result.delivered.find((node) => node.id === 'N1').handoff.action, 'resume-implementer');
+});
+
+test('review-changes only hands off an exact PR range and rejects a moving or mismatched head', async () => {
+  const args = { pr: '#27', repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_HEAD,
+    smallDiff: true, boundaryTouched: false, checksGreen: true };
+  const { result, agents } = await dryRun('review-changes', args);
+  assert.equal(agents, 0);
+  assert.equal(result.verdict, 'incomplete');
+  assert.equal(result.handoff.action, 'resume-pr-review');
+  assert.equal(result.handoff.range, `${PR_BASE}...${PR_HEAD}`);
+  for (const invalid of [{ base: undefined }, { head: 'HEAD' }, { currentHead: PR_BASE }, { range: `${PR_BASE}...HEAD` }, { range: `${PR_BASE}..${PR_HEAD}` }]) {
+    const run = await dryRun('review-changes', { ...args, ...invalid });
+    assert.equal(run.agents, 0);
+    assert.equal(run.result.verdict, 'incomplete');
+    assert.ok(run.result.error);
+    assert.equal(run.result.handoff, undefined);
+  }
+});
+
+test('CI triage keeps tenant identities separate and aggregates real failures only for a release head', async () => {
+  const log = (name) => ({ name, class: 'real', signature: name, evidence: `the ${name} assertion`, cause: `cause for ${name}`, confidence: 'high' });
+  const failures = ['linux', 'windows'].map(log);
+  const context = {
+    head: PR_HEAD, checks: failures.map(({ name }) => ({ name, log: name })),
+    owners: { ...PR_OWNERS, trainImplementer: 'worker-train-1' },
+    classifications: { head: PR_HEAD, checks: failures },
+    review: { head: PR_HEAD, critic: PR_OWNERS.critic, checks: failures },
+  };
+  const { result, agents } = await dryRun('triage-ci', { pullRequests: [
+    { ...context, repo: 'owner/one', pr: '42', headBranch: 'release/0.17.1', base: 'main' },
+    { ...context, repo: 'owner/two', pr: '42', headBranch: 'topic/fix', base: 'release/0.17.1' },
+  ] });
+  assert.equal(agents, 0);
+  assert.deepEqual(result.handoffs.map((pending) => pending.train), [true, false]);
+  const groups = result.groups.filter((group) => group.repo === 'owner/one');
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].checks, ['linux', 'windows']);
+  assert.equal(groups[0].route.owner, 'worker-train-1');
+  assert.equal(groups[0].route.action, 'resume-train-fixer');
+  assert.equal(result.groups.filter((group) => group.repo === 'owner/two').length, 2);
+  const stale = await dryRun('triage-ci', { ...context, pr: '42', headBranch: 'release/0.17.1',
+    review: { ...context.review, head: PR_BASE } });
   assert.equal(stale.agents, 0);
-  assert.equal(stale.result.pushed, false);
-  const current = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'abc' }, { agents: 0 });
-  assert.notEqual(current.result.status, 'skipped-stale');
-  assert.ok(current.agents > 0);
+  assert.equal(stale.result.groups[0].route.action, 'hold');
+  assert.equal(stale.result.handoffs[0].critic, PR_OWNERS.critic);
+  for (const owners of [
+    { critic: PR_OWNERS.critic, trainImplementer: 'worker-train-1' },
+    PR_OWNERS,
+    { ...PR_OWNERS, implementer: PR_OWNERS.critic, trainImplementer: 'worker-train-1' },
+    { ...PR_OWNERS, trainImplementer: PR_OWNERS.implementer },
+    { ...PR_OWNERS, trainImplementer: ` ${PR_OWNERS.critic} ` },
+  ]) {
+    const pending = await dryRun('triage-ci', { ...context, owners, pr: '42', headBranch: 'release/0.17.1' });
+    assert.equal(pending.agents, 0);
+    assert.equal(pending.result.handoffs[0].action, 'bind-pr-owners');
+    assert.equal(pending.result.groups[0].route.action, 'hold');
+  }
+  const node = await dryRun('triage-ci', { ...context, owners: PR_OWNERS, pr: '42', headBranch: 'topic/fix' });
+  assert.equal(node.result.handoffs[0].action, 'apply-reviewed-routes');
+  assert.ok(node.result.groups.every((group) => group.route.owner === PR_OWNERS.implementer));
 });
 
-test('fix-round: a slot rename is applied, grepped by the implementer and critic, and a leftover fails the round', async () => {
-  const slotAssignment = { name: 's1', file: 'src/a.js', from: 'OLD', to: 'NEW' };
-  const leftover = await fixRun({ slotAssignment }, { slotLeftovers: 2 });
-  assert.equal(leftover.result.status, 'failed');
-  assert.ok(leftover.result.open.some((f) => /slot string "OLD"/.test(f.title)));
-  assert.equal(byType(leftover.calls, 'doctrine:critic').length, 0);
-  const missing = await fixRun({ slotAssignment }, {});
-  assert.equal(missing.result.status, 'failed');
-  const clean = await fixRun({ slotAssignment }, { slotLeftovers: 0 });
-  assert.equal(clean.result.status, 'fixed');
-  assert.match(byType(clean.calls, 'doctrine:implementer')[0].prompt, /change "OLD" to "NEW"/);
-  assert.match(byType(clean.calls, 'doctrine:critic')[0].prompt, /"OLD"; any remaining match is a finding/);
-  const bad = await dryRun('fix-round', { ...FIX_CI, slotAssignment: { name: 's1', to: 'NEW' } }, { agents: 0 });
-  assert.equal(bad.result.status, 'failed');
-  assert.equal(bad.agents, 0);
-});
-
-test('fix-round: a format-only failure runs the implementer at Economy, a real failure at Specialist', async () => {
-  const modelOf = async (classify) => byType((await fixRun({}, {}, classify)).calls, 'doctrine:implementer')[0].opts.model;
-  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: true }), 'haiku');
-  assert.equal(await modelOf(FIX_REAL), 'sonnet');
-  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: false }), 'sonnet');
-});
-
-test('fix-round classifies every failing job of the head in one pass', async () => {
-  const checks = [{ name: 'lint', log: 'lint err' }, { name: 'test', log: 'test err' }];
-  const { calls, result } = await fixRun({ checks });
-  const classify = calls.filter((c) => c.opts.phase === 'Classify');
-  assert.equal(classify.length, 1);
-  assert.match(classify[0].prompt, /"lint", "test" together/);
-  assert.match(classify[0].prompt, /lint err/);
-  assert.match(classify[0].prompt, /test err/);
-  assert.equal(result.status, 'fixed');
+test('same-name jobs require distinct diagnosis and critic confirmation', async () => {
+  const linux = { name: 'unit', os: 'ubuntu', url: 'https://example.invalid/job/41' };
+  const windows = { name: 'unit', os: 'windows', url: 'https://example.invalid/job/42' };
+  const real = { ...linux, class: 'real', signature: 'assertion', evidence: 'ubuntu assertion', cause: 'test failed', confidence: 'high' };
+  const infra = { ...windows, class: 'infra', signature: 'timeout', evidence: 'windows runner outage', cause: 'runner stopped', confidence: 'high' };
+  const request = { pr: '35', head: PR_HEAD, headBranch: 'topic/fix', owners: PR_OWNERS,
+    checks: [linux, windows], classifications: { head: PR_HEAD, checks: [real, infra] },
+    review: { head: PR_HEAD, critic: PR_OWNERS.critic, checks: [real, infra] },
+  };
+  const { result } = await dryRun('triage-ci', request);
+  assert.deepEqual(result.checks.map(({ os, class: classification }) => [os, classification]), [['ubuntu', 'real'], ['windows', 'infra']]);
+  assert.notEqual(result.groups[0].checkIds[0], result.groups[1].checkIds[0]);
+  const partial = await dryRun('triage-ci', { ...request, classifications: { head: PR_HEAD, checks: [real] },
+    review: { ...request.review, checks: [real] } });
+  assert.equal(partial.result.checks.length, 0);
+  assert.equal(partial.result.handoffs[0].unresolved.length, 1);
+  assert.equal(partial.result.groups[0].route.action, 'hold');
+  const unreviewed = await dryRun('triage-ci', { ...request, review: { ...request.review, checks: [real] } });
+  assert.ok(unreviewed.result.groups.every((group) => group.route.action === 'hold'));
 });
 
 test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
@@ -767,42 +857,40 @@ test('DCT-ORIGWF/1b: a combined round that does not converge discards its improv
   assert.equal(calls.some((c) => c.opts.label === 'improve'), false);
 });
 
-test('DCT-ORIGWF/1b: implement-node improve runs after convergence on a 150-line diff, skips under 150, and is off by default', async () => {
+test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the same critic on a 150-line diff, skips under 150, and is off by default', async () => {
   const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true };
-  const respond = (ins, del) => (p, o) => {
-    if (o.label === 'diffstat:N') return { insertions: ins, deletions: del };
+  const respond = (p, o) => {
     if (o.label?.startsWith('critic:')) return { findings: [] };
     return undefined;
   };
   const yes = [];
-  const run = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 50), calls: yes });
-  assert.equal(yes.filter((c) => c.opts.label === 'improve:N').length, 1);
-  assert.equal(run.result.status, 'converged');
-  assert.ok(run.result.improvements.length >= 1);
+  const run = await dryRun('implement-node', { ...base, diffLines: 150 }, { agents: 0 }, { respond, calls: yes });
+  assert.equal(yes.filter((c) => c.opts.label === 'improve:N').length, 0);
+  assert.equal(run.result.status, 'handoff');
+  assert.equal(run.result.skipped, 'resume-same-critic');
   assert.equal(run.result.diffLines, 150);
   const no = [];
-  const under = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 49), calls: no });
+  const under = await dryRun('implement-node', { ...base, diffLines: 149 }, { agents: 0 }, { respond, calls: no });
   assert.deepEqual(under.result.improvements, []);
   assert.equal(under.result.skipped, 'under-150-lines');
   assert.equal(no.some((c) => c.opts.label === 'improve:N'), false);
   const off = [];
-  const plain = await dryRun('implement-node', { ...base, improve: undefined }, { agents: 0 }, { respond: respond(100, 50), calls: off });
+  const plain = await dryRun('implement-node', { ...base, improve: undefined }, { agents: 0 }, { respond, calls: off });
   assert.equal(off.some((c) => c.opts.label === 'diffstat:N' || c.opts.label === 'improve:N'), false);
   for (const key of ['improvements', 'outOfScope', 'skipped', 'diffLines']) assert.equal(key in plain.result, false, key);
   const tier1 = [];
-  const t1 = await dryRun('implement-node', { ...base, tier: 1 }, { agents: 0 }, { respond: respond(100, 50), calls: tier1 });
-  assert.equal(t1.result.skipped, 'tier-1-budget');
+  const t1 = await dryRun('implement-node', { ...base, tier: 1 }, { agents: 0 }, { respond, calls: tier1 });
+  assert.equal(t1.result.skipped, 'needs-diffstat');
   assert.equal(tier1.some((c) => c.opts.label === 'diffstat:N'), false);
 });
 
 test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improvements and runs no separate pass', async () => {
   const calls = [];
   const respond = (p, o) => {
-    if (o.label === 'diffstat:N') return { insertions: 200, deletions: 0 };
     if (o.label?.startsWith('critic:')) return { findings: [], improvements: [IMP(1, 'a'), IMP(2, 'b')], outOfScope: ['o'] };
     return undefined;
   };
-  const { result } = await dryRun('implement-node', { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true, combined: true }, { agents: 0 }, { respond, calls });
+  const { result } = await dryRun('implement-node', { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true, combined: true, diffLines: 200 }, { agents: 0 }, { respond, calls });
   assert.ok(calls.filter((c) => c.opts.label?.startsWith('critic:')).every((c) => c.prompt.includes('Also return at most 3')));
   assert.equal(calls.some((c) => c.opts.label === 'improve:N'), false);
   assert.equal(result.improvements[0].rank, 1);
