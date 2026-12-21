@@ -1,0 +1,59 @@
+meta {
+  name: "user:wf_support",
+  version: "1.0.0",
+  description: "Typed delegation and fake-host fixture access for Doctrine workflow packages",
+}
+
+import std:workflow
+
+/// Ask a Doctrine agent for a typed report. A missing report leaves the stage unverified.
+pub fn ask<T>(opts: workflow.AgentOpts, answer: fn(SpawnOpts) -> T) -> T? {
+  try {
+    workflow.agent(opts, answer)
+  } catch error {
+    if cancelled() { raise error }
+    workflow.log(opts.run, "Agent did not return a valid report: {opts.label}")
+    none
+  }
+}
+
+/// Unwrap an independent branch after the settlement barrier, propagating cancellation.
+pub fn settled<T>(branch: Result<T?>) -> T? {
+  match branch {
+    Ok { value } => value,
+    Err { error } => {
+      if cancelled() { raise error }
+      none
+    },
+  }
+}
+
+/// Read a scripted reply by label. Its trace records the actual request supplied by the program.
+pub fn fake(fixture: Json, opts: workflow.AgentOpts, brief: Untrusted<Str>, schema: Json) -> Json? {
+  session.emit("doctrine.fixture.agent", json.encode({
+    phase: opts.phase,
+    label: opts.label,
+    profile: "doctrine:{opts.profile}",
+    isolation: if (opts.access ?? read) is write { "worktree" } else { "" },
+    schema,
+    brief,
+  }))
+  let key = text.replace(text.replace(opts.label, "~", "~0"), "/", "~1")
+  if let candidate = json.get(fixture, "/agents/{key}") {
+    if json.equal(candidate, json.parse("null")) {
+      return none
+    }
+    return candidate
+  }
+  raise fail("MissingFixture", "No fixture response for {opts.label}")
+}
+
+/// Format array rows for briefs using the one-space indentation of the Claude Code adapter.
+pub fn pretty(value: Json) -> Untrusted<Str> {
+  let rows = text.lines(json.stringify(value, pretty: true))
+  text.join(list.map(rows, |row| {
+    let trimmed = text.trim_start(row)
+    let depth = (text.len(row) - text.len(trimmed)) / 2
+    text.slice(row, depth)
+  }), "\n")
+}
