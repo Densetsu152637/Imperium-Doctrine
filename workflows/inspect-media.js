@@ -30,7 +30,8 @@ export const meta = {
  *   deliverable   string     optional verdict (the default), transcript or digest; transcript puts timestamped transcript
  *                            lines in each item's evidence, digest a short digest per unit
  *   capabilities  { vision, audio }   optional booleans the host's model table verifies for this session (default: none verified)
- *   batch         number     optional units per inspector call for image, pdf and screen units (1 to 12, default 4); audio and video units get one call each
+ *   batch         number     optional units per inspector call for image, pdf and screen units (1 to 12, default 4); audio and video units get one call each.
+ *                            batch is a unit count, not sized to resolution or the context window: a caller with large pages or images lowers it
  *   ceiling       string     optional light, balanced or heavy (default heavy): clamps every stage's model; a clamped stage is logged
  *   tier          number     optional intensity 1 to 3 (default 2)
  *
@@ -232,7 +233,11 @@ vbatches.forEach((b, k) => {
   for (const it of b) {
     const v = vm.get(it.id)
     if (!v) { it.verdict = 'unable'; it.correction = 'the second inspector gave no verdict'; unverified.push(`${it.id}: no second verdict`); continue }
-    if (v.verdict !== it.verdict) { it.verdict = 'unable'; it.correction = `inspectors disagree: first ${it.verdict}, second ${v.verdict}; re-inspect` }
+    if (v.verdict !== it.verdict) {
+      const first = it.verdict
+      it.verdict = 'unable'
+      it.correction = `inspectors disagree: first ${first}, second ${v.verdict}; re-inspect`
+    }
   }
 })
 

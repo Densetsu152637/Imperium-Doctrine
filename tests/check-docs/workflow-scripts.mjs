@@ -171,7 +171,7 @@ const CASES = {
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
   'inspect-media': [
     { artifacts: [{ path: 'shots/a.png', kind: 'image' }, { path: 'shots/b.png', kind: 'image' }, { path: 'talk.wav', kind: 'audio' }], acceptance: 'the dialog is readable', capabilities: { vision: true, audio: true }, revision: 'r1' },
-    { artifacts: [{ path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: false } },
+    { artifacts: [{ path: 'talk.wav', kind: 'audio' }], acceptance: 'the audio is clear', capabilities: { vision: true, audio: true } },
   ],
 };
 
@@ -584,7 +584,7 @@ test('inspect-media: a second inspector that disagrees makes a fail unable; agre
   const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'the dialog is readable', capabilities: { vision: true }, revision: 'r1', tier: 2 };
   const disagree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'pass', evidence: 'fine' }] }) });
   assert.equal(disagree.result.items[0].verdict, 'unable');
-  assert.match(disagree.result.items[0].correction, /disagree/);
+  assert.match(disagree.result.items[0].correction, /disagree: first fail, second pass/);
   const agree = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, items: fail, verdicts: [{ id: 'i1', verdict: 'fail', evidence: 'clipped' }] }) });
   assert.equal(agree.result.items[0].verdict, 'fail');
   assert.equal(agree.result.verified, true);
