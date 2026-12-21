@@ -3,7 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceFile = /^tests\/orchestrations\/[A-Za-z0-9][A-Za-z0-9.-]{0,79}\.m?js(?![\s\S])/;
-const unsafeTitle = /[^A-Za-z0-9 ._,'":()?!-]/;
+const workflowIds = [
+  'capture-rule', 'debug-failure', 'digest-links', 'fix-round', 'implement-node', 'innovate',
+  'inspect-media', 'land-chain', 'memory-prune', 'migrate', 'plan-check', 'pr-backlog-sweep',
+  'release-gates', 'research', 'review-changes', 'review-fix', 'roadmap-sync', 'salvage-leaf',
+  'shepherd-local', 'swarm-review', 'swarm-roadmap', 'triage-ci', 'upgrade-deps', 'validate-queue',
+  'walk-journeys',
+];
 const fallbackTitle = 'Orchestration test failed';
 
 function repositoryFile(file) {
@@ -26,11 +32,9 @@ export default async function* annotations(events) {
     const path = repositoryFile(file);
     if (!path) continue;
 
-    // Only the test declaration's name can supply text for the annotation.
-    const label = typeof name === 'string' && !unsafeTitle.test(name)
-      ? name.replace(/[,:]/g, '').trim().slice(0, 96).trimEnd()
-      : '';
+    // Test names may contain fixture data. Emit only an ID from the fixed list.
+    const workflowId = typeof name === 'string' && workflowIds.find((id) => name.startsWith(`${id}: `));
     emitted++;
-    yield `::error file=${path},line=${line},title=${label || fallbackTitle}::Orchestration test failed.\n`;
+    yield `::error file=${path},line=${line},title=${workflowId || fallbackTitle}::Orchestration test failed.\n`;
   }
 }

@@ -120,9 +120,9 @@ async function annotationsFor(events) {
   return output;
 }
 
-test('failure annotations use only a validated test file, line and short label', async () => {
+test('failure annotations use only a validated test location and a fixed title', async () => {
   const file = join(root, 'tests', 'orchestrations', 'contracts.mjs');
-  const data = { file, line: 224, name: 'land-chain: header, contract', details: { error: 'PRIVATE ERROR' } };
+  const data = { file, line: 224, name: 'land-chain: fixture PrivateFixture123', details: { error: 'PRIVATE ERROR' } };
   const events = [
     { type: 'test:diagnostic', data: { ...data, message: 'PRIVATE LOG' } },
     { type: 'test:pass', data },
@@ -132,19 +132,23 @@ test('failure annotations use only a validated test file, line and short label',
     { type: 'test:fail', data: { ...data, file: join(root, 'tests', 'private.mjs') } },
     { type: 'test:fail', data: { ...data, file: file + '\n' } },
     { type: 'test:fail', data },
+    { type: 'test:fail', data: { ...data, name: 'PrivateFixture123' } },
+    { type: 'test:fail', data: { ...data, name: 'land-chain-extra: PrivateFixture123' } },
     { type: 'test:fail', data: { ...data, file: new URL('./contracts.mjs', import.meta.url).href,
-      name: '::warning::%0Atoken=PRIVATE\r\n/private/runner/path' } },
+      name: 'land-chain: ::warning::%0Atoken=PRIVATE\r\n/private/runner/path' } },
   ];
   assert.deepEqual(await annotationsFor(events), [
-    '::error file=tests/orchestrations/contracts.mjs,line=224,title=land-chain header contract::Orchestration test failed.\n',
+    '::error file=tests/orchestrations/contracts.mjs,line=224,title=land-chain::Orchestration test failed.\n',
     '::error file=tests/orchestrations/contracts.mjs,line=224,title=Orchestration test failed::Orchestration test failed.\n',
+    '::error file=tests/orchestrations/contracts.mjs,line=224,title=Orchestration test failed::Orchestration test failed.\n',
+    '::error file=tests/orchestrations/contracts.mjs,line=224,title=land-chain::Orchestration test failed.\n',
   ]);
 });
 
-test('failure annotations bound both the label and the number of commands', async () => {
+test('failure annotations cap the number of commands under repeated failures', async () => {
   const file = join(root, 'tests', 'orchestrations', 'contracts.mjs');
-  const data = { file, line: 224, name: 'land-chain ' + 'a'.repeat(200) };
+  const data = { file, line: 224, name: 'land-chain: ' + 'a'.repeat(200) };
   const output = await annotationsFor(Array.from({ length: 15 }, () => ({ type: 'test:fail', data })));
   assert.equal(output.length, 10);
-  assert.ok(output.every((line) => line.includes(`title=${data.name.slice(0, 96)}::`)));
+  assert.ok(output.every((line) => line.includes('title=land-chain::')));
 });
