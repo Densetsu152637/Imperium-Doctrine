@@ -22,6 +22,7 @@
     "./workflows/implement-node.js",
     "./workflows/innovate.js",
     "./workflows/plan-check.js",
+    "./workflows/land-chain.js",
     "./workflows/pr-backlog-sweep.js",
     "./workflows/research.js",
     "./workflows/review-changes.js",

@@ -191,7 +191,7 @@ export function headerReturnKeys(source) {
 
 // Workflows merged in the 0.15.0 train that have no contract and golden trace yet. Each must still be listed in
 // plugin.json; the list shrinks to empty as contracts land, and no entry may keep a contract directory.
-const PENDING_CONTRACTS = ['capture-rule', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue'];
+const PENDING_CONTRACTS = ['capture-rule', 'pr-backlog-sweep', 'review-fix', 'shepherd-local', 'validate-queue', 'land-chain'];
 
 test('the library in plugin.json is the set of orchestrations plus the pending-contract list', () => {
   const manifest = readJson(join(root, '.claude-plugin/plugin.json'));

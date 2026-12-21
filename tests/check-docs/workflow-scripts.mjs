@@ -207,6 +207,7 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
+  'land-chain': [{ repo: 'F:/a', chain: [{ pr: '1' }, { pr: '2' }], slots: [] }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
   'digest-links': [
     { links: ['https://video.example.org/a', 'https://blog.example.org/b'], records: [{ link: 'https://blog.example.org/b', decision: 'rejected', reason: 'superseded' }], roadmap: 'r' },
