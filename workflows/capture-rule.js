@@ -41,8 +41,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   currentVersion string    optional plugin version on base (default: the explorer reads .claude-plugin/plugin.json)
  *   openClaims    [string]   optional versions already claimed by open Doctrine PRs (default: the explorer reads them)
  *   handoffOnly  boolean    optional prepare the edit for root-owned worker binding
- *   assignment   object     optional root-recorded owners and completion for the edit
- *   audit        object     optional current-head removal and version-claims evidence from root or the assigned critic
+ *   assignment   { ... }     optional root-recorded owners and completion for the edit
+ *   audit        { ... }     optional current-head removal and version-claims evidence from root or the assigned critic
  *   implementNode string | { scriptPath }   optional child workflow (default: 'doctrine:implement-node', then 'implement-node')
  *
  * returns {

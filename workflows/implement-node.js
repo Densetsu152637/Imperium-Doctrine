@@ -24,8 +24,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   brief       string     goal, scope and owned paths
  *   acceptance  [string]   boolean checks verifiable by named observations
  *   handoffOnly boolean    optional prepare the brief before root binds the host workers
- *   owners      object     optional root-recorded implementer and critic host locators
- *   completion  object     optional reviewed and current head/base, worktree and resolved evidence from root
+ *   owners      { ... }     optional root-recorded implementer and critic host locators
+ *   completion  { ... }     optional reviewed and current head/base, worktree and resolved evidence from root
  *   branch      string     feature branch
  *   repo        string     optional absolute repository path
  *   repoKey     string     optional stable owner/repository for writer-cap enforcement

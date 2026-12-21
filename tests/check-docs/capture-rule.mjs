@@ -16,7 +16,7 @@ const LOCATE = {
   contradictions: [], fresh: true, duplicateAt: '', memoryDuplicate: '', currentVersion: '0.13.2', openClaims: [],
 };
 const AUDIT = { head: 'abc123', removed: [], claims: [] };
-const CHILD = { id: 'capture-rule', status: 'converged', branch: 'docs/rule-x', worktree: 'F:/w', commit: 'def456', acceptance: [], rounds: [], open: [], pushed: false };
+const CHILD = { id: 'capture-rule', status: 'converged', branch: 'docs/rule-x', worktree: 'F:/w', commit: 'abc123', acceptance: [], rounds: [], open: [], pushed: false };
 
 /** Run capture-rule.js with stub hooks; `locate`, `audit` and `child` set what each stage returns. */
 async function run(args, { locate = LOCATE, audit = AUDIT, child = CHILD } = {}) {
@@ -58,7 +58,7 @@ test('every agent call sets model and effort, and the ceiling clamps them', asyn
 });
 
 test('B1: the edit brief and acceptance forbid removing a rule not named in replaces; the audit flags one that was', async () => {
-  const { result, calls } = await run({ replaces: ['AGENTS.md#Old'] }, { audit: { head: 'abc', removed: [{ path: 'AGENTS.md', locator: 'AGENTS.md#Old', text: 'old' }, { path: 'skills/x.md', locator: 'skills/x.md#Y', text: 'a sentence nobody named' }], claims: [] } });
+  const { result, calls } = await run({ replaces: ['AGENTS.md#Old'] }, { audit: { head: 'abc123', removed: [{ path: 'AGENTS.md', locator: 'AGENTS.md#Old', text: 'old' }, { path: 'skills/x.md', locator: 'skills/x.md#Y', text: 'a sentence nobody named' }], claims: [] } });
   const { childArgs } = calls.children[0];
   assert.match(childArgs.brief, /Do not delete, weaken, narrow or reword any existing rule/);
   assert.ok(childArgs.acceptance.some((c) => /not named there fails the round/.test(c)));
@@ -124,4 +124,19 @@ test('B4: the script writes no memory, pushes nothing and its own agents are rea
   assert.doesNotMatch(SRC, /writeFile|appendFile|require\(|import\(|git push|gh pr merge|git tag/);
   const { calls } = await run({});
   for (const { prompt } of calls.agents) assert.match(prompt, /Read-only: do not edit files, commit, push or merge/);
+});
+
+test('a bound edit preserves its version and claims audit without dispatching an extra PR reviewer', async () => {
+  const owners = { implementer: 'writer', critic: 'critic' };
+  const child = { ...CHILD, handoff: { owners } };
+  const pending = await run({}, { child });
+  assert.equal(pending.result.status, 'unconverged');
+  assert.equal(pending.result.handoff.action, 'audit-captured-rule');
+  assert.deepEqual(pending.result.remaining, ['diff audit', 'version-claims recheck']);
+  assert.deepEqual(pending.calls.agents.map((agent) => agent.opts.label), ['locate']);
+  const completed = await run({ audit: { ...AUDIT, actor: 'critic' } }, { child });
+  assert.equal(completed.result.status, 'ready');
+  assert.equal(completed.result.commit, CHILD.commit);
+  assert.equal(completed.result.verified, true);
+  assert.deepEqual(completed.calls.agents.map((agent) => agent.opts.label), ['locate']);
 });

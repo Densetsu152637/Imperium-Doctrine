@@ -32,7 +32,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repos           [{ name, slug, base, path }]   repositories to sweep (slug is owner/name, path an absolute checkout)
  *   prs             [number | { repo, n }]         optional: only these PRs (a bare number applies to every repo)
  *   mode            string                         default 'backlog'. 'deps' adds a verdict per dependency bump
- *   triageRecords   object                         optional recorded workers, CI and dependency verdicts keyed by owner/repo#PR
+ *   triageRecords   { ... }                         optional recorded workers, CI and dependency verdicts keyed by owner/repo#PR
  *   register        string                         optional flake or failure-signature register path (passed to triage-ci)
  *   securityLabels  [string]                       optional labels that make a PR security-boundary: root hand-merges it
  *   macosCancelHours number                        optional: a macOS cancellation older than this is infra (default 6)

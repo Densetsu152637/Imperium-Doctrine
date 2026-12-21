@@ -27,9 +27,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   head        string     optional exact SHA of the failed PR head
  *   headBranch  string     optional PR head branch; only release/* head branches are release trains
  *   base        string     optional PR base branch for context
- *   owners      object     optional root-recorded PR role locators
- *   classifications object optional root diagnosis containing the failed head and check classifications
- *   review      object     optional root-recorded classification review from the designated critic
+ *   owners      { ... }     optional root-recorded PR role locators
+ *   classifications { ... } optional root diagnosis containing the failed head and check classifications
+ *   review      { ... }     optional root-recorded classification review from the designated critic
  *   pullRequests [object]  optional multiple independent PR input records
  *   register    string     optional path of the project's flake register or failure-signature register
  *   tier        number     optional intensity 1-3 (default 2): tier 1 is 1 agent (classify and route, unverified)

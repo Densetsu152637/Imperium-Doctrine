@@ -10,7 +10,7 @@
       "log": "not ok 14 - lock is released after a crash\n  AssertionError: lock still held after 30000ms"
     },
     "base": "origin/main",
-    "head": "9f1c2ab000000000000000000000000000000000"
+    "head": "1111111111111111111111111111111111111111"
   },
   "agents": {
     "classify:unit": {

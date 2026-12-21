@@ -31,7 +31,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
  *   standalone      boolean    optional enable standalone diagnosis and fix without a PR
- *   classification  object     optional root diagnosis on the exact failed head
+ *   classification  { ... }     optional root diagnosis on the exact failed head
  *   known           boolean    optional: the signature matches a register entry, so the classifier runs at Economy
  *   securityBoundary boolean   optional: the fix touches a security boundary, so the critic runs at Frontier
  *   prior           [string]   optional earlier gate findings the fix must not reopen
@@ -42,7 +42,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   checks          [object]   optional, kind ci: every failing job of the head, each { name, os?, log?, logPath?, url? }; classified in one pass (instead of check)
  *   worktreeHead    string     optional: the PR worktree's current head; when it differs from head the failure is stale and no agent runs
  *   preflight       [string]   optional commands the implementer runs under a hardware lock lease before finishing, e.g. "cargo fmt --check"; a refused lease returns unverified
- *   slotAssignment  object | [object]   optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
+ *   slotAssignment  { ... } | [object]   optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
  *
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),

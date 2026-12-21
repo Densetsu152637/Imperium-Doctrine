@@ -32,7 +32,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   only        [string]   optional node ids to restrict dispatch to (the whole table still decides readiness)
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   handoffOnly boolean    optional prepare each node for root to bind its PR workers
- *   assignments object    optional per-node root records with owners and completion
+ *   assignments { ... }    optional per-node root records with owners and completion
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   model       string     optional model for each node's implementer, fixer and documenter, passed to implement-node
  *                          (default "economy" there: an omitted model would inherit root's)

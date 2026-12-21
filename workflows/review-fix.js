@@ -36,7 +36,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                  on them are skipped with a reason
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
  *   handoffOnly    boolean    optional prepare groups for root-owned worker binding
- *   assignments    object     optional per-group root records with owners and completion
+ *   assignments    { ... }     optional per-group root records with owners and completion
  *   noBuilds       boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   ceiling        string     optional model ceiling (economy, specialist or frontier, default specialist)
  *   branchPrefix   string     optional branch prefix (default 'fix/review'); each group's branch is <prefix>-<groupId>, so give

@@ -41,7 +41,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                               "number" (an integer, next free is the next integer); [] means conflicts only
  *   order            [string]   optional merge order as PR numbers or branch names (default: grouped by shared slot file,
  *                               ready PRs first, then chain order)
- *   continuations    object    optional root-reviewed commits keyed by chain unit, with current head, reviewed head, base and prior slots
+ *   continuations    { ... }    optional root-reviewed commits keyed by chain unit, with current head, reviewed head, base and prior slots
  *   wave             boolean    optional (default true): resolve only the first unblocked PR that needs work and return the
  *                               rest for root to merge between waves; false pre-resolves the whole chain, each PR with the
  *                               earlier heads merged in (OD9 is open, so true stays the default)
