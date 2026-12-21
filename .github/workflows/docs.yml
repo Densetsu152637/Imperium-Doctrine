@@ -115,7 +115,8 @@ jobs:
       - name: Lint host packages
         run: node scripts/hosts/host-build.mjs --lint
       - name: Test Claude hooks
-        run: node --test tests/hooks
+        # Concurrent hook files can contend during Windows PowerShell startup and exhaust the ACL check's deadline.
+        run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/hooks
       - name: Replay workflow fixtures offline
         run: node scripts/workflows/run.mjs --backend fake --all
       - name: Test cross-host suites including generated hooks and portable CLI
