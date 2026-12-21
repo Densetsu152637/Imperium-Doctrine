@@ -47,14 +47,14 @@ export const meta = {
  * Economy; Record Specialist.
  *
  * returns {
- *   cause, confidence ('high' | 'medium' | 'low'), causalChain: [string], evidence: [string],
+ *   cause, confidence: 'high' | 'medium' | 'low', causalChain: [string], evidence: [string],
  *   rejected: [{ hypothesis, why }],
- *   repair,                          the smallest repair as a proposal, never applied
+ *   repair: the smallest repair as a proposal, never applied,
  *   regression: { test, failsOnOld, passesOnNew } | null,   null carries regressionReason
  *   regressionReason,
  *   incidentRecord,                  a draft (timeline, impact, causal chain, action items) or null
- *   unresolved: [string],            open questions, refutations, skipped stages
- *   issue: { title, body, labels } | null   the defect's issue text for root to file, null with no investigation result
+ *   unresolved: [string] (open questions, refutations, skipped stages),
+ *   issue: { title, body, labels } | null (the issue text of the defect for root to file, or null with no investigation result),
  *   pushed: false,
  * }
  */

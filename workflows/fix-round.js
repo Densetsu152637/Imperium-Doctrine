@@ -36,9 +36,9 @@ export const meta = {
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),
  *   status: 'fixed' | 'rerun-recommended' | 'unconverged' | 'failed',
- *   commit, head (the reviewed head commit; null when no fix ran), worktree,
+ *   commit, head: the reviewed head commit (null when no fix ran), worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
- *   open: [finding], rerun: [check name], registerEntry (a proposed new flake entry, unwritten, or null),
+ *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
  *   pushed: false,
  * }
  */
