@@ -6,8 +6,8 @@ Adapters change no policy, authority or priority; host system instructions and u
 
 ## Loading
 
-- `AGENTS.md` is the rules entry. Antigravity reads it from the workspace root (or the user-level rules location); the installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). The host caps one rules file at 24,000 bytes; the generated entry is far below that and routes to the workflow files by relative link, so resolve links from the file that holds them and read a linked section only when its trigger applies.
-- Skills are `skills/<name>/SKILL.md` folders. The package also carries one generated stub per skill under `.agents/skills/<name>/SKILL.md`, the root Antigravity scans, and each stub points at the real file. The package manifest `antigravity-package.json` names the rules file, skill root and agent folder.
+- `AGENTS.md` is the rules entry. Antigravity reads it from the workspace root (or the user-level rules location); the installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). This adapter assumes, unverified, a cap of 12,000 characters on one rules file (no source is cited, so treat it as a conservative local limit); the generated entry is far below that and routes to the workflow files by relative link, so resolve links from the file that holds them and read a linked section only when its trigger applies.
+- Skills are `skills/<name>/SKILL.md` folders. The package also carries one generated stub per skill under `.agents/skills/<name>/SKILL.md`, the root Antigravity scans, and each stub points at the real file. The package index `antigravity-package.json` is a Doctrine-only index (names the rules file, skill root and agent folder for people and tests); Antigravity does not read it and no host format defines it.
 - Root's personality is opt-in: it is not loaded unless the user adds `personalities/<name>.md` to the rules.
 
 ## Dispatch and agents
@@ -16,7 +16,7 @@ Adapters change no policy, authority or priority; host system instructions and u
 - Root dispatches a leaf by asking Antigravity to run the named agent with the brief schema, then reads the result file the leaf writes. A leaf starts without root's conversation (fresh context).
 - Where subagents are not available in the session, root executes each leaf role itself in sequence, loading the leaf entrance (`workflows/AGENTS.leaf.md`) and profile before the work and returning to root duties after.
 - Cancel a running leaf with Antigravity's own stop control. Message a peer or a returned agent only through the control that does so; where there is none, hand the text back through root.
-- Never run two writers in one working tree. The host documents a `branch` isolation setting for agents; Doctrine does not set it, so give each writer its own checkout (see Worktrees).
+- Never run two writers in one working tree. Documented, unverified: the host has a `branch` isolation setting for agents; Doctrine does not set it, so give each writer its own checkout (see Worktrees).
 
 ## Model
 
@@ -30,7 +30,7 @@ Tiers are `economy`, `specialist` and `frontier`. A tier absent from the file st
 
 ## Guards
 
-Antigravity has hook events (before and after a tool call, and on stop), and a hook denies by printing JSON and exiting 0; a hook that errors fails open. This adapter ships no hooks yet: the hook seam is follow-up work, so each guard is a written rule that the agent follows and a reviewer checks. The registry marks every guard `text` for this host. A fail-open host is one more reason not to rely on a guard that is only a hook.
+Documented, unverified: Antigravity has hook events (before and after a tool call, and on stop), a hook denies by printing JSON and exiting 0, and a hook that errors fails open. This adapter ships no hooks yet: the hook seam is follow-up work, so each guard is a written rule that the agent follows and a reviewer checks. The registry marks every guard `text` for this host. A fail-open host is one more reason not to rely on a guard that is only a hook.
 
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch.
 - Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
@@ -45,4 +45,4 @@ Create one checkout per writer with plain `git worktree add <path> -b <branch>` 
 
 ## State
 
-Unverified, offline build only. Not checked against a live Antigravity: the rules cap, the `.agents/skills` and `.agents/agents` locations, the agent frontmatter keys, the `inherit|flash|pro` values, the `branch` isolation setting and the hook contracts. Fixtures in `tests/xhost/antigravity/` are written from the documented formats, not captured from a host.
+Unverified, offline build only. Not checked against a live Antigravity: the 12,000 character rules cap (assumed), the `.agents/skills` and `.agents/agents` locations, the agent frontmatter keys, the `inherit|flash|pro` values, the `branch` isolation setting and the hook contracts. Fixtures in `tests/xhost/antigravity/` are written from the documented formats, not captured from a host.

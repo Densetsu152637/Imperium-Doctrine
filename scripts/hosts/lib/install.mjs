@@ -17,8 +17,9 @@ export function safeSegments(rel) {
   if (typeof rel !== 'string' || rel === '') refuse(`unsafe path: ${JSON.stringify(rel)}`);
   if (rel.includes('\0') || rel.includes('\\') || rel.startsWith('/') || /^[a-zA-Z]:/.test(rel) || isAbsolute(rel)) refuse(`unsafe path (absolute or not plain posix): ${rel}`);
   const segs = rel.split('/');
+  if (segs.some((s) => s.includes(':'))) refuse(`unsafe path (colon in a segment; NTFS stream): ${rel}`);
   if (segs.some((s) => s === '' || s === '.' || s === '..')) refuse(`unsafe path (traversal or empty segment): ${rel}`);
-  if (segs[0] === BACKUP_DIR || rel === MANIFEST_NAME || rel === LOCK_NAME) refuse(`reserved path: ${rel}`);
+  if (segs[0].toLowerCase() === BACKUP_DIR || rel.toLowerCase() === MANIFEST_NAME || rel.toLowerCase() === LOCK_NAME) refuse(`reserved path: ${rel}`);
   return segs;
 }
 
@@ -101,6 +102,7 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
       if (sha256(readFileSync(copy)) !== sha256(readFileSync(w.dest))) refuse(`${w.rel}: backup does not match the original; nothing was overwritten`);
     }
   }
+  // Not atomic: a write that fails midway leaves earlier files replaced. Originals are backed up first, so restore from the backup directory.
   for (const w of writes) {
     mkdirSync(dirname(w.dest), { recursive: true });
     inside(base, w.segs, 'destination');

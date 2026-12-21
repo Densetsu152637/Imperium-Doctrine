@@ -7,9 +7,9 @@ import { googleAgentMarkdown, googleTierProblems } from './google.mjs';
 
 const AGENT_RE = /^agents\/([^/]+)\.md$/;
 /** An assumed, unverified cap on one rules file (no research source is cited; treat it as a conservative local limit, not a documented host feature). */
-export const RULES_CAP_BYTES = 24000;
+export const RULES_CAP_BYTES = 12000;
 
-/** The package manifest: what a user points Antigravity at. */
+/** A Doctrine-only index of the package (not an Antigravity format; the host does not read it). */
 function manifest(host, root) {
   const claude = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8'));
   return `${JSON.stringify({
