@@ -414,7 +414,7 @@
     {
       "file": "skills/coding/SKILL.md",
       "key": "${CLAUDE_PLUGIN_ROOT}",
-      "count": 13
+      "count": 12
     },
     {
       "file": "skills/coding/writing.md",

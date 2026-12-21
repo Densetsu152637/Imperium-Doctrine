@@ -112,10 +112,6 @@
     },
     {
       "file": "agents/implementer.md",
-      "text": "Commit at each working milestone (a step that builds and passes its focused checks), not only at the end, so root can integrate and review partial work."
-    },
-    {
-      "file": "agents/implementer.md",
       "text": "Never merge, mark ready or push elsewhere (skill doctrine:git-usage, Leaf push and draft PR)."
     },
     {
@@ -736,19 +732,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "When the project's CI (such as GitHub Actions on push or PR) runs a check, do not run that check locally."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Fall back to local runs only when CI is unavailable for the check: no CI configured, CI does not cover it, no remote or push path exists, hosted runs cannot start (outage, quota, billing, disabled Actions), or the user asks for a local run."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Fast, low-load checks that do not build the project (formatters, single-file linters, actionlint) may still run locally before committing."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -981,10 +965,6 @@
     {
       "file": "skills/coding/SKILL.md",
       "text": "No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk."
-    },
-    {
-      "file": "skills/coding/SKILL.md",
-      "text": "Broaden or repeat only for relevant changes, failures, unresolved concerns, or mandatory gates."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -4305,6 +4285,46 @@
     {
       "file": "workflows/root-delegation.md",
       "text": "Past rules held only in memory are ported the same way when found: classify each as general policy, project-specific, or already in Doctrine, and port the general ones."
+    },
+    {
+      "file": "agents/implementer.md",
+      "text": "Commit at each working milestone, not only at the end, so root can integrate and review partial work."
+    },
+    {
+      "file": "agents/implementer.md",
+      "text": "On a CI fix brief, read the failing job logs; reproduce locally only when they cannot explain the failure, then fix its cause, and add or keep a test that would have caught it."
+    },
+    {
+      "file": "agents/validator.md",
+      "text": "For checks the project's CI covers, do not run builds, test suites or linters locally: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes (CI-first checks)."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Do not run builds, test suites or linters locally for routine validation, including formatters and single-file linters."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Briefs say \"rely on CI; do not run builds or tests locally\"."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Local runs are allowed only for two exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Reproduce a failure locally only under exception (1)."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Build farm: hosted CI is the build farm, because agents do not build locally for routine validation."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation (CI-first checks)."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
     }
   ]
 }
