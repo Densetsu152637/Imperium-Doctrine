@@ -2,3 +2,4 @@
 import('./claude-surface/surface.test.mjs');
 import('./registry/registry.test.mjs');
 import('./neutralisation/neutralisation.test.mjs');
+import('./pack/pack.test.mjs');

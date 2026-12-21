@@ -1,16 +1,20 @@
 #!/usr/bin/env node
-// Host registry tool (DCT-XHOST). Reads hosts/<id>/host.json.
-//   node scripts/hosts/host-build.mjs --list     print one line per host
-//   node scripts/hosts/host-build.mjs --check    validate every host against hosts/host.schema.json; exit 1 on any error
+// Host registry and pack builder (DCT-XHOST). Reads hosts/<id>/host.json.
+//   node scripts/hosts/host-build.mjs --list                          print one line per host
+//   node scripts/hosts/host-build.mjs --check                         validate every host against hosts/host.schema.json; exit 1 on any error
+//   node scripts/hosts/host-build.mjs --build [--host <id>] [--out <dir>]   build one package per host (all hosts by default) into <out>/<id>
+//   node scripts/hosts/host-build.mjs --verify <dir>                  check a built package against its generated.lock
 //   --root <dir>  repository root (defaults to this checkout), used by the tests
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildPackage, verifyLock } from './lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from './lib/registry.mjs';
+
+const flag = (argv, name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 
 /** Run the tool; returns { code, out } so tests need no process spawn. */
 export function run(argv) {
-  const rootAt = argv.indexOf('--root');
-  const root = rootAt >= 0 ? resolve(argv[rootAt + 1]) : DEFAULT_ROOT;
+  const root = flag(argv, '--root') ? resolve(flag(argv, '--root')) : DEFAULT_ROOT;
   const { hosts, errors } = loadRegistry(root);
   if (argv.includes('--list')) {
     return { code: 0, out: hosts.map((h) => `${h.id}\t${h.lane}\t${h.status}\t${h.name}`).join('\n') + '\n' };
@@ -19,7 +23,27 @@ export function run(argv) {
     if (errors.length) return { code: 1, out: errors.map((e) => `error: ${e}`).join('\n') + '\n' };
     return { code: 0, out: `ok: ${hosts.length} hosts valid\n` };
   }
-  return { code: 2, out: 'usage: host-build.mjs --list | --check [--root <dir>]\n' };
+  if (argv.includes('--build')) {
+    if (errors.length) return { code: 1, out: errors.map((e) => `error: ${e}`).join('\n') + '\n' };
+    const only = flag(argv, '--host');
+    const chosen = only ? hosts.filter((h) => h.id === only) : hosts;
+    if (!chosen.length) return { code: 2, out: `error: no host "${only}"\n` };
+    const out = resolve(flag(argv, '--out') ?? 'dist/hosts');
+    const lines = [];
+    for (const host of chosen) {
+      const { dir, lock } = buildPackage(host, { root, out });
+      lines.push(`${host.id}\t${Object.keys(lock.files).length} files\t${lock.rewritten} links rewritten\t${lock.unlinked.length} unlinked\t${dir}`);
+      for (const m of lock.missingInclude) lines.push(`note: ${host.id}: include "${m}" matched no file`);
+    }
+    return { code: 0, out: `${lines.join('\n')}\n` };
+  }
+  if (argv.includes('--verify')) {
+    const dir = flag(argv, '--verify');
+    if (!dir) return { code: 2, out: 'usage: --verify <dir>\n' };
+    const problems = verifyLock(resolve(dir));
+    return problems.length ? { code: 1, out: problems.map((p) => `error: ${p}`).join('\n') + '\n' } : { code: 0, out: `ok: ${dir} matches its ${'generated.lock'}\n` };
+  }
+  return { code: 2, out: 'usage: host-build.mjs --list | --check | --build [--host <id>] [--out <dir>] | --verify <dir> [--root <dir>]\n' };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

@@ -12,7 +12,8 @@
   "tokens": [],
   "skills": {
     "roots": [
-      "skills"
+      "skills",
+      ".agents/skills"
     ],
     "status": "offline only"
   },
