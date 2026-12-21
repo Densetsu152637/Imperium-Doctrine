@@ -74,8 +74,8 @@ async function main(argv, env) {
     return 1;
   }
 
-  const threshold = trimThreshold(env);
-  const passthroughLimit = Math.min(threshold || DEFAULT_TRIM_CHARS, DEFAULT_TRIM_CHARS);
+  // Zero disables indexing. Retain the default small-input limit in that case.
+  const passthroughLimit = trimThreshold(env) || DEFAULT_TRIM_CHARS;
   if (result.text.length <= passthroughLimit) {
     process.stdout.write(result.text);
     notIndexed('Input is within the passthrough limit.');
