@@ -139,7 +139,15 @@ test('Imperium stop acknowledgement retains capacity, and resuming a verified st
   assert.match(reason(await writer(resume, env)), /Writer cap/);
   await writer({ ...dispatch('c'), hook_event_name: 'PermissionDenied' }, env);
   assert.equal(await writer(resume, env), null);
+  assert.equal(await writer(resume, env), null, 'the same tool-use can retry');
+  const second = { ...resume, tool_use_id: 'second-send' };
+  assert.match(reason(await writer(second, env)), /unresolved resume/);
+  assert.match(reason(await writer({ ...resume, session_id: 'another-parent' }, env)), /unresolved resume/);
+  await writer({ ...second, hook_event_name: 'PermissionDenied' }, env);
+  assert.match(reason(await writer(second, env)), /unresolved resume/, 'the second call cannot release the first');
   assert.match(reason(await writer(dispatch('d'), env)), /Writer cap/);
+  await writer({ ...resume, hook_event_name: 'PermissionDenied' }, env);
+  assert.equal(await writer(second, env), null, 'a confirmed denial allows a new attempt');
 });
 
 test('migration retains old reservations whose time limit had passed', async (t) => {
@@ -150,10 +158,18 @@ test('migration retains old reservations whose time limit had passed', async (t)
     CREATE TABLE writers (
       parent TEXT, profile TEXT, repo TEXT, call TEXT, agent TEXT, live_until INTEGER, forget_after INTEGER
     );
-    INSERT INTO writers VALUES ('parent', 'implementer', 'owner/project', 'original', 'worker', 1, 2)
+    INSERT INTO writers VALUES
+      ('parent', 'implementer', 'owner/project', 'original', 'worker', 1, 2),
+      ('parent', 'aedile', 'owner/remote', 'old-stop-ack', 'remote-worker', 0, 2),
+      ('parent', 'implementer', 'owner/native-stopped', 'native-stop', 'old-native', 0, 2)
   `);
   db.close();
   assert.match(reason(await writer(dispatch('a', 'tester'), env)), /Writer cap/);
   await writer(event('SubagentStop'), env);
   assert.equal(await writer(dispatch('b', 'tester'), env), null);
+  assert.match(reason(await writer(dispatch('remote', 'local-fixer', 'repo: owner/remote'), env)), /Writer cap/);
+  assert.equal(await writer(dispatch('native', 'local-fixer', 'repo: owner/native-stopped'), env), null);
+  const release = runHookScript('writer-cap', '', env, { args: ['release-verified-stopped', 'parent', 'old-stop-ack'] });
+  assert.equal(release.status, 0);
+  assert.equal(await writer(dispatch('remote-after-release', 'local-fixer', 'repo: owner/remote'), env), null);
 });

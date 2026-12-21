@@ -18,13 +18,14 @@ function ensureSchema(db) {
     db.exec(SCHEMA);
     return;
   }
-  // Preserve records from the original expiry-based registry, even if their old deadline passed.
+  // Preserve expired reservations and Imperium stop acknowledgements from the old registry.
+  // Only the native stop callback established quiescence.
   db.exec(`
     ALTER TABLE writers RENAME TO writers_previous;
     ${SCHEMA};
     INSERT INTO writers
       SELECT parent, profile, repo, call, agent,
-        CASE WHEN live_until = 0 THEN 'stopped'
+        CASE WHEN live_until = 0 AND profile <> 'aedile' THEN 'stopped'
              WHEN agent = '' THEN 'pending'
              ELSE 'active' END,
         0
@@ -96,6 +97,10 @@ export function resumeWriter(db, { parent, agent, call, cap, now, remote }) {
   const writer = remote
     ? db.prepare("SELECT * FROM writers WHERE agent = ? AND profile = 'aedile'").get(agent)
     : db.prepare("SELECT * FROM writers WHERE parent = ? AND agent = ? AND profile <> 'aedile'").get(parent, agent);
+  if (writer?.phase === 'resuming') {
+    if (writer.parent === parent && writer.call === call) return null;
+    return 'This writer already has an unresolved resume. Wait for it to start or verify that it stopped.';
+  }
   if (!writer || writer.phase !== 'stopped') return null;
   const denied = atCapacity(db, writer.repo, cap);
   if (denied) return denied;
