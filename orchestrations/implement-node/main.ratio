@@ -21,6 +21,7 @@ pub type Args = {
   maxRounds?: Int,
   agentBudget?: Int,
   handoffOnly?: Bool,
+  noBuilds?: Bool,
   owners?: Owners,
   completion?: Completion,
 }
@@ -64,8 +65,12 @@ fn settings(a: Args) -> Settings {
   { args: a, id: a.id ?? "node", base: a.base ?? "origin/main", criteria, rounds, allowance }
 }
 
-fn writer_rules() -> Str {
-  "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or linters. Report acceptance evidence and any checks left for CI."
+fn writer_rules(no_builds: Bool) -> Str {
+  if no_builds {
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or linters. Report acceptance evidence and any checks left for CI."
+  } else {
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or linters unless a CI-first checks exception applies (skill ci-and-hardware). Report acceptance evidence and any checks left for CI."
+  }
 }
 
 fn implement(options: Settings, adapter: Host) -> Head? {
@@ -75,7 +80,7 @@ fn implement(options: Settings, adapter: Host) -> Head? {
     "Use the isolated worktree for {repo} and branch {branch} from {options.base}."
   } else { "In the isolated worktree, create branch {branch} from {options.base}." }
   let repository = if let key = a.repoKey { "repo: {key}\n" } else { "" }
-  let brief = "Implement plan node {options.id}.\n{repository}{scope}\nBrief:\n{a.brief}\nAcceptance checks:\n{options.criteria}\n{writer_rules()}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false."
+  let brief = "Implement plan node {options.id}.\n{repository}{scope}\nBrief:\n{a.brief}\nAcceptance checks:\n{options.criteria}\n{writer_rules(a.noBuilds ?? false)}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false."
   adapter.write_head({run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}, brief)
 }
 

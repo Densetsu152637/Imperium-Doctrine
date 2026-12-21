@@ -4308,7 +4308,7 @@
     },
     {
       "file": "agents/validator.md",
-      "text": "For checks the project's CI covers, do not run builds, test suites or linters locally: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes (CI-first checks)."
+      "text": "For checks the project's CI covers, do not run builds, test suites or linters locally unless a CI-first checks exception applies: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes (CI-first checks)."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -4320,7 +4320,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Local runs are allowed only for two exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies."
+      "text": "Local runs are allowed only for four exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -4336,7 +4336,7 @@
     },
     {
       "file": "skills/coding/SKILL.md",
-      "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
+      "text": "Run locally only for the four exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, or a check that needs hardware the hosted runners lack."
     },
     {
       "file": "skills/dispatch/pool.md",

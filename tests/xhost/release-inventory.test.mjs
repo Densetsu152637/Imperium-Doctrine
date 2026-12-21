@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { run } from '../../.github/release-inventory.mjs';
+import { runnerFiles } from '../../scripts/hosts/adapters/runner.mjs';
 import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 
@@ -80,18 +81,21 @@ test('fails closed when an expected package has no lock', (t) => {
 function pursuePathsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
-    const { files } = selectFiles(host, root);
+    const files = [...new Set([...selectFiles(host, root).files, ...runnerFiles(host, root).map(([path]) => path)])];
     const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
-      file.startsWith('scripts/pursue/check-in/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
+      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' || file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
     return [host.id, added];
   }));
 }
 
-test('the reviewed adjustment matches the actual Pursue paths selected for every host', (t) => {
+test('the reviewed adjustment matches the actual added paths selected for every host', (t) => {
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
-    assert.equal(additions[host].length, host === 'claude-code' ? 17 : 18, host);
+    const runnerPack = host === 'codex' || host === 'antigravity';
+    assert.equal(additions[host].length, host === 'claude-code' ? 18 : runnerPack ? 22 : 19, host);
+    assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
+    assert.ok(additions[host].includes('workflows/security-assess.js'), host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
     assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);
