@@ -550,6 +550,51 @@ describe('safety', () => {
     assert.ok(!fs.existsSync(lockFile(dir)), 'released after an error too');
   });
 
+  /** A process that has exited, so its pid names no running process. */
+  const deadPid = () => {
+    const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+    assert.equal(owner.status, 0);
+    return owner.pid;
+  };
+  const backdate = (file) => {
+    const old = new Date(Date.now() - 120000);
+    fs.utimesSync(file, old, old);
+  };
+
+  test('a recovery guard left by a dead reaper does not block takeover, and is removed', () => {
+    const dir = seed([add('A')]);
+    fs.writeFileSync(lockFile(dir), `${deadPid()}-dead\n`);
+    backdate(lockFile(dir));
+    fs.writeFileSync(`${lockFile(dir)}.reap`, `${deadPid()}-reaper\n`);
+    backdate(`${lockFile(dir)}.reap`);
+    must(go(dir, ...add('B')));
+    assert.ok(!fs.existsSync(lockFile(dir)));
+    assert.ok(!fs.existsSync(`${lockFile(dir)}.reap`));
+  });
+
+  test('a recovery guard or lock emptied by a crashed writer is recovered once it is old', () => {
+    const dir = seed([add('A')]);
+    fs.writeFileSync(lockFile(dir), '');
+    backdate(lockFile(dir));
+    fs.writeFileSync(`${lockFile(dir)}.reap`, '');
+    backdate(`${lockFile(dir)}.reap`);
+    must(go(dir, ...add('B')));
+    assert.ok(!fs.existsSync(lockFile(dir)));
+    assert.ok(!fs.existsSync(`${lockFile(dir)}.reap`));
+  });
+
+  test('a recovery guard whose owner is alive is never removed', () => {
+    const dir = seed([add('A')]);
+    fs.writeFileSync(lockFile(dir), `${deadPid()}-dead\n`);
+    backdate(lockFile(dir));
+    fs.writeFileSync(`${lockFile(dir)}.reap`, `${process.pid}-busy\n`);
+    backdate(`${lockFile(dir)}.reap`);
+    refused(go(dir, ...add('B')), /another writer holds/);
+    assert.equal(fs.readFileSync(`${lockFile(dir)}.reap`, 'utf8'), `${process.pid}-busy\n`);
+    fs.unlinkSync(`${lockFile(dir)}.reap`);
+    must(go(dir, ...add('B')));
+  });
+
   test('a live lock stays held after the stale timeout', () => {
     const dir = seed([add('A')]);
     must(withLock(dir, () => {

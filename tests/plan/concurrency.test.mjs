@@ -3,6 +3,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { makeTmp, REPO_ROOT, rmTmp } from '../hooks/helpers.mjs';
 import { run } from '../../scripts/plan.mjs';
 
@@ -80,6 +81,59 @@ test('two guarded writers sharing a revision produce exactly one winner', async 
   assert.match(results[1 - winner].stderr, /stale revision/i);
   assert.equal(command(dir, 'show', 'A').title, titles[winner]);
   assert.notEqual(revision(dir), base);
+});
+
+// A writer takes the plan lock once per round. Inside the lock it creates a sentinel exclusively, holds it briefly and
+// removes it; a second writer inside the lock at the same moment finds the sentinel and counts an overlap.
+const STORE = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'plan', 'store.mjs')).href;
+const WRITER = `import fs from 'node:fs';
+import { withLock } from ${JSON.stringify(STORE)};
+const [dir, rounds] = process.argv.slice(2);
+const sentinel = dir + '.critical';
+const report = { done: 0, overlaps: 0, errors: [] };
+for (let i = 0; i < Number(rounds); i++) {
+  const r = withLock(dir, () => {
+    try {
+      fs.writeFileSync(sentinel, String(process.pid), { flag: 'wx' });
+    } catch {
+      report.overlaps++;
+      return { ok: true, value: null };
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    fs.unlinkSync(sentinel);
+    report.done++;
+    return { ok: true, value: null };
+  }, { lockWaitMs: 15000 });
+  if (!r.ok) report.errors.push(r.error);
+}
+process.stdout.write(JSON.stringify(report));
+`;
+
+function writer(file, dir, rounds) {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, [file, dir, String(rounds)], { timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`${error.message}\n${stderr}`));
+      else resolve(JSON.parse(stdout));
+    });
+  });
+}
+
+test('two waiters on a lock left by a dead owner never write at the same time', async t => {
+  const dir = seed(t);
+  const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+  assert.equal(owner.status, 0);
+  const lock = path.join(dir, '.plan.lock');
+  fs.writeFileSync(lock, `${owner.pid}-dead\n`);
+  const old = new Date(Date.now() - 120000);
+  fs.utimesSync(lock, old, old);
+  const file = path.join(path.dirname(dir), 'writer.mjs');
+  fs.writeFileSync(file, WRITER);
+  const reports = await Promise.all([writer(file, dir, 5), writer(file, dir, 5)]);
+  for (const report of reports) assert.deepEqual(report.errors, []);
+  assert.equal(reports.reduce((sum, r) => sum + r.overlaps, 0), 0, JSON.stringify(reports));
+  assert.equal(reports.reduce((sum, r) => sum + r.done, 0), 10);
+  assert.equal(fs.existsSync(lock), false, 'the lock is released when both writers finish');
+  assert.equal(fs.existsSync(`${dir}.critical`), false);
 });
 
 function snapshot(dir) {

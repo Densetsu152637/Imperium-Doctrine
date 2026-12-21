@@ -45,44 +45,75 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-function deadLockOwner(lock) {
-  const token = fs.readFileSync(lock, 'utf8');
-  const owner = /^(\d+)(?:-[a-z0-9]+)?\n?$/.exec(token);
-  if (!owner || Date.now() - fs.statSync(lock).mtimeMs <= LOCK_STALE_MS) return false;
-  const pid = Number(owner[1]);
+const OWNER_RE = /^(\d+)(?:-[a-z0-9]+)?\n?$/;
+
+/** True when pid names a process that is no longer running. A pid that cannot name a process is not treated as gone. */
+function pidGone(pid) {
   if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
   try {
     process.kill(pid, 0);
     return false;
   } catch (e) {
-    // A holder can release its lock while exiting. After confirming it is gone, ensure the path still names its token.
-    return e.code === 'ESRCH' && fs.readFileSync(lock, 'utf8') === token;
+    return e.code === 'ESRCH';
+  }
+}
+
+/**
+ * True when a lock or recovery guard may be removed: it is older than the stale window and its owner is gone. A file
+ * with no readable owner (its creator died before writing the token) is orphaned once it is old. A file whose owner
+ * is alive is never orphaned, however old it is.
+ */
+function orphaned(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  if (Date.now() - fs.statSync(file).mtimeMs <= LOCK_STALE_MS) return false;
+  const owner = OWNER_RE.exec(text);
+  if (!owner) return true;
+  if (!pidGone(Number(owner[1]))) return false;
+  // A holder can release its lock while exiting. After confirming it is gone, ensure the path still names its token.
+  return fs.readFileSync(file, 'utf8') === text;
+}
+
+/**
+ * Take the exclusive recovery guard. A guard left by a reaper that died inside its section is orphaned and is removed
+ * once, then the guard is taken again. Throws when the guard is busy, which the caller reports as not taken.
+ */
+function takeGuard(recovery, token) {
+  for (let attemptNo = 0; ; attemptNo++) {
+    try {
+      fs.writeFileSync(recovery, token, { flag: 'wx' });
+      return;
+    } catch (e) {
+      if (e.code !== 'EEXIST' || attemptNo > 0 || !orphaned(recovery)) throw e;
+      fs.unlinkSync(recovery);
+    }
   }
 }
 
 function reclaimStaleLock(lock) {
   const recovery = `${lock}.reap`;
-  const stale = attempt(() => deadLockOwner(lock));
+  const stale = attempt(() => orphaned(lock));
   if (!stale.ok || !stale.value) return false;
-  const guard = attempt(() => fs.openSync(recovery, 'wx'));
+  const guardToken = `${process.pid}-${Math.random().toString(36).slice(2)}\n`;
+  const guard = attempt(() => takeGuard(recovery, guardToken));
   if (!guard.ok) return false;
   try {
     // Recheck under exclusive recovery ownership. A competing writer may have already replaced the stale lock.
     const removed = attempt(() => {
-      if (!deadLockOwner(lock)) return false;
+      if (!orphaned(lock)) return false;
       fs.unlinkSync(lock);
       return true;
     });
     return removed.ok && removed.value;
   } finally {
-    fs.closeSync(guard.value);
-    fs.unlinkSync(recovery);
+    // Our own guard names this live process, so no other reaper removes it while this section runs.
+    attempt(() => fs.unlinkSync(recovery));
   }
 }
 
 /**
  * Run fn (which returns a Result) while holding the plan lock, a file created exclusively in the plan directory.
- * A lock older than 30 s is recovered only after confirming its holder is dead under an exclusive recovery guard.
+ * A lock older than 30 s is recovered only after confirming its holder is dead under an exclusive recovery guard;
+ * a guard or lock left empty or orphaned by a dead process is recovered the same way, so no leftover blocks recovery.
  * A live lock holds a unique token and is removed only by its owner when fn ends or on normal process exit.
  * opts.lockWaitMs: how long to wait for a busy lock (default 5 s).
  */
