@@ -436,6 +436,77 @@ test('fix-round: a failed critic or fixer is an open entry, never a clean unrevi
 });
 
 
+// DCT-ORIGWF/23: the fix-round delta. Every new argument is optional; the default flow is covered above.
+const FIX_REAL = { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the line' };
+const isClassify = (o) => o.phase === 'Classify' && 'cause' in o.schema.properties;
+const fixRun = async (args, fix = {}, classify = FIX_REAL) => {
+  const calls = [];
+  const respond = (p, o) => (isClassify(o) ? classify : o.phase === 'Fix' ? { worktree: 'F:/a', branch: 'b', commit: 'c1', summary: 's', ...fix } : o.phase === 'Review' ? { findings: [] } : undefined);
+  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond, calls });
+  return { result, calls };
+};
+
+test('fix-round: a refused lease returns unverified with the checks CI must cover, and a held lease is fixed', async () => {
+  const refused = await fixRun({ preflight: ['cargo fmt --check', 'cargo clippy'] }, { leaseRefused: true, notRun: ['cargo clippy'] });
+  assert.equal(refused.result.status, 'unverified');
+  assert.ok(refused.result.ciMustCover.length > 0);
+  assert.ok(refused.result.ciMustCover.includes('cargo fmt --check'));
+  assert.ok(refused.result.ciMustCover.includes('c'));
+  assert.equal(refused.result.pushed, false);
+  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /preflight checks[^]*cargo fmt --check/);
+  assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /do not run them/);
+  const held = await fixRun({ preflight: ['cargo fmt --check'] }, { leaseRefused: false, notRun: [] });
+  assert.equal(held.result.status, 'fixed');
+  assert.deepEqual(held.result.ciMustCover, []);
+  const plain = await fixRun({});
+  assert.doesNotMatch(byType(plain.calls, 'doctrine:implementer')[0].prompt, /preflight/);
+});
+
+test('fix-round: a moved PR head is a stale failure and spawns no agent', async () => {
+  const stale = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'def' }, { agents: 0 });
+  assert.equal(stale.result.status, 'skipped-stale');
+  assert.equal(stale.agents, 0);
+  assert.equal(stale.result.pushed, false);
+  const current = await dryRun('fix-round', { ...FIX_CI, worktreeHead: 'abc' }, { agents: 0 });
+  assert.notEqual(current.result.status, 'skipped-stale');
+  assert.ok(current.agents > 0);
+});
+
+test('fix-round: a slot rename is applied, grepped by the implementer and critic, and a leftover fails the round', async () => {
+  const slotAssignment = { name: 's1', file: 'src/a.js', from: 'OLD', to: 'NEW' };
+  const leftover = await fixRun({ slotAssignment }, { slotLeftovers: 2 });
+  assert.equal(leftover.result.status, 'failed');
+  assert.ok(leftover.result.open.some((f) => /slot string "OLD"/.test(f.title)));
+  assert.equal(byType(leftover.calls, 'doctrine:critic').length, 0);
+  const missing = await fixRun({ slotAssignment }, {});
+  assert.equal(missing.result.status, 'failed');
+  const clean = await fixRun({ slotAssignment }, { slotLeftovers: 0 });
+  assert.equal(clean.result.status, 'fixed');
+  assert.match(byType(clean.calls, 'doctrine:implementer')[0].prompt, /change "OLD" to "NEW"/);
+  assert.match(byType(clean.calls, 'doctrine:critic')[0].prompt, /"OLD"; any remaining match is a finding/);
+  const bad = await dryRun('fix-round', { ...FIX_CI, slotAssignment: { name: 's1', to: 'NEW' } }, { agents: 0 });
+  assert.equal(bad.result.status, 'failed');
+  assert.equal(bad.agents, 0);
+});
+
+test('fix-round: a format-only failure runs the implementer at Economy, a real failure at Specialist', async () => {
+  const modelOf = async (classify) => byType((await fixRun({}, {}, classify)).calls, 'doctrine:implementer')[0].opts.model;
+  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: true }), 'haiku');
+  assert.equal(await modelOf(FIX_REAL), 'sonnet');
+  assert.equal(await modelOf({ ...FIX_REAL, formatOnly: false }), 'sonnet');
+});
+
+test('fix-round classifies every failing job of the head in one pass', async () => {
+  const checks = [{ name: 'lint', log: 'lint err' }, { name: 'test', log: 'test err' }];
+  const { calls, result } = await fixRun({ checks });
+  const classify = calls.filter((c) => c.opts.phase === 'Classify');
+  assert.equal(classify.length, 1);
+  assert.match(classify[0].prompt, /"lint", "test" together/);
+  assert.match(classify[0].prompt, /lint err/);
+  assert.match(classify[0].prompt, /test err/);
+  assert.equal(result.status, 'fixed');
+});
+
 test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
   const repos = { R1: 'F:/r1', R2: 'F:/r2' };
   const { result } = await dryRun('review-fix', { findings: FINDINGS, repos, ownedElsewhere: ['src/b.js', { path: 'docs', owner: 'other PR' }], writers: { default: 2 } });
