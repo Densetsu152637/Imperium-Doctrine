@@ -16,7 +16,7 @@ const LOCATE = {
   contradictions: [], fresh: true, duplicateAt: '', memoryDuplicate: '', currentVersion: '0.13.2', openClaims: [],
 };
 const AUDIT = { head: 'abc123', removed: [], claims: [] };
-const CHILD = { id: 'capture-rule', status: 'converged', branch: 'docs/rule-x', worktree: 'F:/w', commit: 'def456', acceptance: [], rounds: [], open: [], pushed: false };
+const CHILD = { id: 'capture-rule', status: 'converged', branch: 'docs/rule-x', worktree: 'F:/w', commit: 'abc123', acceptance: [], rounds: [], open: [], pushed: false };
 
 /** Run capture-rule.js with stub hooks; `locate`, `audit` and `child` set what each stage returns. */
 async function run(args, { locate = LOCATE, audit = AUDIT, child = CHILD } = {}) {
@@ -58,7 +58,7 @@ test('every agent call sets model and effort, and the ceiling clamps them', asyn
 });
 
 test('B1: the edit brief and acceptance forbid removing a rule not named in replaces; the audit flags one that was', async () => {
-  const { result, calls } = await run({ replaces: ['AGENTS.md#Old'] }, { audit: { head: 'abc', removed: [{ path: 'AGENTS.md', locator: 'AGENTS.md#Old', text: 'old' }, { path: 'skills/x.md', locator: 'skills/x.md#Y', text: 'a sentence nobody named' }], claims: [] } });
+  const { result, calls } = await run({ replaces: ['AGENTS.md#Old'] }, { audit: { head: 'abc123', removed: [{ path: 'AGENTS.md', locator: 'AGENTS.md#Old', text: 'old' }, { path: 'skills/x.md', locator: 'skills/x.md#Y', text: 'a sentence nobody named' }], claims: [] } });
   const { childArgs } = calls.children[0];
   assert.match(childArgs.brief, /Do not delete, weaken, narrow or reword any existing rule/);
   assert.ok(childArgs.acceptance.some((c) => /not named there fails the round/.test(c)));
@@ -112,7 +112,7 @@ test('the rule is passed verbatim inside a data block, and a memory duplicate is
 });
 
 test('tier 1 leaves the audit undone: 3 agents, verified false, the remainder listed', async () => {
-  const { result, calls } = await run({ tier: 1 });
+  const { result, calls } = await run({ tier: 1 }, { child: { ...CHILD, commit: 'def456' } });
   assert.equal(calls.agents.length, 1);
   assert.equal(calls.children[0].childArgs.agentBudget, 2);
   assert.equal(result.verified, false);
@@ -124,4 +124,71 @@ test('B4: the script writes no memory, pushes nothing and its own agents are rea
   assert.doesNotMatch(SRC, /writeFile|appendFile|require\(|import\(|git push|gh pr merge|git tag/);
   const { calls } = await run({});
   for (const { prompt } of calls.agents) assert.match(prompt, /Read-only: do not edit files, commit, push or merge/);
+});
+
+test('a bound edit preserves its version and claims audit without dispatching an extra PR reviewer', async () => {
+  const owners = { implementer: 'writer', critic: 'critic' };
+  const child = { ...CHILD, handoff: { owners } };
+  const pending = await run({}, { child });
+  assert.equal(pending.result.status, 'unconverged');
+  assert.equal(pending.result.handoff.action, 'audit-captured-rule');
+  assert.deepEqual(pending.result.remaining, ['diff audit', 'version-claims recheck']);
+  assert.deepEqual(pending.calls.agents.map((agent) => agent.opts.label), ['locate']);
+  const completed = await run({ audit: { ...AUDIT, actor: 'critic' } }, { child });
+  assert.equal(completed.result.status, 'ready');
+  assert.equal(completed.result.commit, CHILD.commit);
+  assert.equal(completed.result.verified, true);
+  assert.deepEqual(completed.calls.agents.map((agent) => agent.opts.label), ['locate']);
+});
+
+test('resumption preserves the initial criteria when its draft appears in version claims', async () => {
+  const branch = CHILD.branch;
+  const owners = { implementer: 'writer', critic: 'critic' };
+  const initial = await run({ branch }, { child: { status: 'handoff', commit: CHILD.commit,
+    handoff: { action: 'bind-reviewed-pair' } } });
+  assert.equal(initial.result.version, '0.13.3');
+  assert.ok(initial.result.checkpoint.acceptance.some((check) => check.includes('0.13.3')));
+  const checkpoint = initial.result.checkpoint;
+  const ownPr = 'example/doctrine#52';
+  const headRepository = 'example/doctrine';
+  const ownClaim = { pr: 'https://github.com/example/doctrine/pull/52', branch: `refs/heads/${branch}`,
+    headRepository, version: checkpoint.version };
+  const draftAppears = { ...LOCATE, openClaims: [checkpoint.version],
+    fresh: false, duplicateAt: LOCATE.targets[0].path, targets: [] };
+  const child = { ...CHILD, handoff: { owners } };
+  const resumed = await run({
+    branch, checkpoint, ownPr, headRepository, openClaims: [ownClaim], audit: { ...AUDIT, actor: 'critic', claims: [ownClaim] },
+    assignment: { owners, completion: { head: CHILD.commit } },
+  }, { child, locate: draftAppears });
+  assert.equal(resumed.calls.agents.length, 0);
+  assert.deepEqual(resumed.calls.children[0].childArgs.acceptance, initial.calls.children[0].childArgs.acceptance);
+  assert.equal(resumed.result.status, 'ready');
+  assert.equal(resumed.result.version, checkpoint.version);
+  const collision = await run({
+    branch, checkpoint, ownPr, headRepository, audit: { ...AUDIT, actor: 'critic',
+      claims: [ownClaim, { branch, headRepository: 'contributor/doctrine', version: checkpoint.version }] },
+  }, { child, locate: draftAppears });
+  assert.equal(collision.result.status, 'renumber');
+  assert.deepEqual(collision.result.renumber, { from: '0.13.3', to: '0.13.4' });
+  const reworded = await run({ branch, checkpoint, rule: 'a different rule' }, { child });
+  assert.equal(reworded.calls.children.length, 0);
+  assert.equal(reworded.result.status, 'unconverged');
+});
+
+test('claim exclusion needs exact PR identity or both head repository and branch', async () => {
+  const branch = CHILD.branch;
+  const version = '0.13.3';
+  const headRepository = 'example/doctrine';
+  const ownBranch = { branch: `refs/heads/${branch}`, headRepository, version };
+  const ownPrOnly = { pr: 'https://github.com/example/doctrine/pull/52/', version };
+  const fork = { branch, headRepository: 'contributor/doctrine', version };
+  const ambiguous = { pr: '#52', branch, version };
+  const otherPr = { pr: 'example/doctrine#53', branch, headRepository, version };
+  const args = { branch, headRepository, ownPr: 'example/doctrine#52' };
+  const own = await run({ ...args, openClaims: [ownBranch, ownPrOnly] });
+  assert.equal(own.result.version, version);
+  for (const competitor of [fork, ambiguous, otherPr, version]) {
+    const competing = await run({ ...args, openClaims: [ownBranch, competitor] });
+    assert.equal(competing.result.version, '0.13.4');
+  }
 });

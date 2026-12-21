@@ -33,7 +33,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
 - Pass the tier to the workflow as `tier`; every library workflow enforces it (tests dry-run each one at tier 1 and assert at most 3 agents). What tier 3 adds per workflow:
   - `swarm-review`: a third verify lens, and the completeness critic loops until dry (at most 3 rounds per repo).
   - `review-changes`: a third verify lens.
-  - `implement-node` and `swarm-roadmap`: 5 critic rounds per node.
+  - `implement-node` and `swarm-roadmap`: Up to five critic rounds per node, with the same PR critic handling each delta.
   - `research`: gap-filling rounds until dry (at most 3).
   - `innovate`: 6 lenses.
   - `capture-rule`: 5 critic rounds in the edit child, and the diff audit runs (tier 1 leaves it undone).
@@ -101,7 +101,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | -------- | ----- | --- |
 | [swarm-review](../../workflows/swarm-review.js) | review or audit | Whole-repo or multi-repo review: scout partitions, critics plus auditors, two-lens verify, completeness, fix nodes |
 | [review-changes](../../workflows/review-changes.js) | review | The critic gate on one diff range: dimensions, find, dedupe, adversarial verify, verdict |
-| [implement-node](../../workflows/implement-node.js) | one node | One implementer in a worktree, then the critic loop until convergence; returns the commit |
+| [implement-node](../../workflows/implement-node.js) | one node | One implementer and one initial critic. Root resumes the recorded pair with any outstanding work. |
 | [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |

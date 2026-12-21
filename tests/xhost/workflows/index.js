@@ -9,6 +9,8 @@ const runner = import('../../../scripts/workflows/runner.mjs')
 const profiles = import('../../../scripts/workflows/profiles.mjs')
 const call = { model: 'flash', effort: 'low', prompt: 'prompt', schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } }
 const tiers = join(__dirname, 'tiers.json')
+const expectedCalls = require('../workflow-tiers/models.json')
+const nodeArgs = { id: 'example', brief: 'Implement the example', acceptance: ['check the example'], branch: 'example' }
 
 function cli(...args) {
   const result = spawnSync(process.execPath, ['scripts/workflows/run.mjs', ...args], {
@@ -50,7 +52,7 @@ test('each host maps both inherited and explicit calls on all scripts through us
     for (const input of cases()) {
       const run = await runPortable(input.name.split('/')[0], input.args, { mode: 'fake', config })
       assert.equal(run.error, null, input.name + ' ' + run.error)
-      assert.ok(run.calls.length, input.name)
+      assert.equal(run.calls.length, expectedCalls[input.name].length, input.name)
       for (const record of run.calls) assert.equal(record.model, require('./tiers.json')[record.tier].model)
     }
   }
@@ -69,12 +71,12 @@ test('failure values stop dependent stages and invalid inputs never dispatch', a
   const config = await (await profiles).settings('.', 'codex', tiers)
   const mode = 'live'
   for (const execute of [async () => { throw new Error('exit 1') }, async () => '{}', async () => 'bad json', async () => '{"denied":true}']) {
-    const run = await runPortable('implement-node', { worktree: '.' }, { mode, backend: 'codex', config, execute })
+    const run = await runPortable('implement-node', { ...nodeArgs, worktree: '.' }, { mode, backend: 'codex', config, execute })
     assert.ok(run.error)
     assert.equal(run.calls.length, 1)
     assert.equal(run.result, null)
   }
-  assert.match((await runPortable('implement-node', { model: 'unknown' }, { mode, config })).error, /Unknown tier/)
+  assert.match((await runPortable('implement-node', { ...nodeArgs, model: 'unknown' }, { mode, config })).error, /Unknown tier/)
   assert.match((await runPortable('../sample', {}, { mode, config })).error, /Invalid workflow/)
   assert.match((await runPortable('innovate', undefined, { mode: 'fake', config, limit: 1 })).error, /budget/)
 })
@@ -125,7 +127,7 @@ test('plan mode never invokes a child or opens an isolated tree, failed live cal
   const plan = await runPortable('implement-node', undefined, { ...options, mode: 'plan' })
   assert.equal(plan.error, null)
   assert.equal(plan.calls[0].isolation, 'worktree')
-  const failed = await runPortable('implement-node', {}, { ...options, mode: 'live',
+  const failed = await runPortable('implement-node', nodeArgs, { ...options, mode: 'live',
     open: async () => ({ path: 'isolated' }), finish: async () => ({ retained: true, diff: 'edit' }),
     execute: async (backend, request, cwd) => {
       assert.equal(cwd, 'isolated')
