@@ -91,4 +91,4 @@ Use only the usage data the session exposes. When it is absent, follow the unkno
 
 ## State
 
-Local marketplace registration, installation and removal were exercised with Codex CLI 0.179.0-alpha.5.1 on Windows. App-server inspection found 24 plugin skill paths and two hooks. This establishes registration, not skill discovery or execution in a particular session. CLI trust for both hooks remains manual.
+Local marketplace registration, installation and removal were exercised with Codex CLI 0.179.0-alpha.5.1 on Windows. App-server inspection found 24 plugin skill paths and two hooks. This verifies skill discovery in the app server. Agent execution in a new conversation remains unverified. Both hooks require manual trust.
