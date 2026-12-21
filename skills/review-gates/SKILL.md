@@ -70,7 +70,7 @@ Route each implementation-gate fix assignment by cost; its task ID is `<node>/fi
 - Send the same implementer a compact delta with each accepted finding, its location and decisive excerpt, and root’s decision. Reuse counts toward the pool while the worker runs.
 - The fix brief names each accepted finding's defect class and asks the implementer to close every instance of that class in the diff and the rest of the revised artifact under review (its closure artifact, defined under [triage](#triage)), not only the cited line: search that artifact for the same pattern, fix each instance, and report the instances found and closed.
 - Standalone work may use a fresh fixer for a small fix of up to 50 changed lines when the original context is about 150k tokens or more. Host compaction or a long idle period leaves PR ownership with the same worker.
-- Replace a PR implementer only after irrecoverable loss and a recorded one-for-one transfer under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Preserve the original goals, accepted defect classes and validation evidence.
+- Replace a PR implementer only after irrecoverable loss and a recorded one-for-one transfer under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Preserve the original goals, accepted defect classes and validation evidence. Require the successor to search for and close every remaining instance of each accepted defect class in the diff and the rest of the revised artifact under review, then report the instances closed and re-validate.
 
 ## Improvement pass
 

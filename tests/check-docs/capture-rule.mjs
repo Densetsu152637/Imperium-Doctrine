@@ -112,7 +112,7 @@ test('the rule is passed verbatim inside a data block, and a memory duplicate is
 });
 
 test('tier 1 leaves the audit undone: 3 agents, verified false, the remainder listed', async () => {
-  const { result, calls } = await run({ tier: 1 });
+  const { result, calls } = await run({ tier: 1 }, { child: { ...CHILD, commit: 'def456' } });
   assert.equal(calls.agents.length, 1);
   assert.equal(calls.children[0].childArgs.agentBudget, 2);
   assert.equal(result.verified, false);

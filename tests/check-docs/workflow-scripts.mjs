@@ -205,7 +205,7 @@ const CASES = {
   'shepherd-local': [{ start: { env: 'e', profile: 'aedile', model: 'm', prompt: 'p' }, worktree: 'F:/w' }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
   'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
-  'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
+  'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', standalone: true, check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', standalone: true, base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
   'land-chain': [{ repo: 'F:/a', chain: [{ pr: '1' }, { pr: '2' }], slots: [] }],
@@ -394,7 +394,7 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.equal(result.handoff.worktree, 'F:/w');
   assert.deepEqual(result.handoff.checks.map(({ name, excerpt }) => [name, excerpt]), [['lint', 'lint error'], ['test', 'test error']]);
   assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
-  assert.match(result.handoff.evidence.implementerBrief, /lease is refused/);
+  assert.match(result.handoff.evidence.implementerBrief, /if it is refused, do not run them, set leaseRefused to true/);
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
 });
 
