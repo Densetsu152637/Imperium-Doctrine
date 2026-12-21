@@ -2,7 +2,7 @@
 
 /** Limits, paths and rule inputs read by every check. */
 export const CONFIG = {
-  entryFiles: ['AGENTS.md', 'CLAUDE.md', 'workflows/AGENTS.root.md', 'workflows/AGENTS.leaf.md'],
+  entryFiles: ['IMPERIUM.md', 'AGENTS.md', 'CLAUDE.md', 'workflows/AGENTS.root.md', 'workflows/AGENTS.leaf.md'],
   entryBudgetBytes: 10000,
   // The root workflow is injected whole by the SessionStart loader (9,500-char cap minus its directive).
   fileBudgets: { 'workflows/AGENTS.root.md': 8800 },
@@ -73,7 +73,8 @@ export const CONFIG = {
   // draft PR rule (about 175 characters); leafStartup to 17,060, then 17,140 for the train merge (peer-messaging line plus the restored reuse line and implementer push row).
   // 0.15.0 (DCT-GUIDE2WF/1): one owner-index row for the procedure workflows and one skills-index line naming the saved
   // workflows, split into routine procedure and feature-swarm lines; rootStartup to 24,377, the planned after-state.
-  budgets: { rootStartup: 24377, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // DCT-LANES S2 measures Claude root/leaf at 24,404/17,164, and Imperium leaf/floor at 18,104/5,858.
+  budgets: { rootStartup: 24450, leafStartup: 17200, imperiumLeafStartup: 18200, imperiumFloor: 5900, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
@@ -108,8 +109,8 @@ export const CONFIG = {
     ],
     sectionSuffix: /\((?:Claude|Imperium) lane\)\s*$/,
     baseline: 'tests/lanes-baseline.json',
-    // Rule 15 (floor markers) stays off until the Lane B entry exists (slice S2).
-    floorMarkersActive: false,
+    // Rule 15 verifies the Imperium entry against the owners of the leaf floor.
+    floorMarkersActive: true,
     floorEntry: 'IMPERIUM.md',
   },
 

@@ -149,10 +149,10 @@ function fakeRepo(files) {
 }
 const OWNER = '# Owner\n\nRole: shared. Lane: core. Load when: x.\n\n## Scope\n\nA leaf stays inside its owned scope.\n\n## Other\n\nOther text.\n';
 
-test('floor markers: inactive by default and while the Lane B entry is absent', () => {
+test('floor markers: can be disabled explicitly and skip an absent Lane B entry', () => {
   const stale = '# I\n\nA rule. <!-- floor: AGENTS.md#scope 00000000 -->\n';
   const r = fakeRepo({ 'IMPERIUM.md': stale, 'AGENTS.md': OWNER });
-  checkFloorMarkers(r);
+  checkFloorMarkers(r, { active: false });
   assert.deepEqual(r.errors, []);
   const none = fakeRepo({ 'AGENTS.md': OWNER });
   checkFloorMarkers(none, { active: true });

@@ -271,3 +271,11 @@ test('lint checks fresh packages and reports damaged instructions independently 
     writeFileSync(path, original);
   }
 });
+
+test('the IWC manifest and Imperium entry stay outside other host packages', () => {
+  for (const [host, { dir }] of Object.entries(built)) {
+    assert.equal(existsSync(join(dir, 'IMPERIUM.md')), false, host);
+    assert.equal(existsSync(join(dir, 'hosts/imperium.md')), false, host);
+    assert.equal(existsSync(join(dir, 'imperium-workflow.toml')), false, host);
+  }
+});

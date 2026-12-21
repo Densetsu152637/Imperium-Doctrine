@@ -15,6 +15,8 @@ Adapter documents are named here as code spans, not links, because each is packa
 | OpenAI Codex | `hosts/codex.md` | codex | agents-md | toml | inherit | unverified |
 | Generic AGENTS.md host | `hosts/generic.md` | core | agents-md | none | inherit | offline only |
 
+Imperium loads its [host entry](../IMPERIUM.md) from the IWC 1.2 manifest. It consumes the workflow checkout directly.
+
 A host with no adapter of its own uses the generic fallback. A control that is absent from the live tool list is unavailable, whatever the adapter says.
 
 ## Host-neutral terms

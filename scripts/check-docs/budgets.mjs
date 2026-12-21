@@ -41,7 +41,16 @@ function checkLeafStartup(repo, chars, largestAgentBody) {
   let largestBody = largestAgentBody;
   for (const f of repo.files) if (/^profiles\/AGENTS\.[^/]+\.md$/.test(f)) largestBody = Math.max(largestBody, repo.read(f).length);
   const compact = repo.has(CONFIG.resultTemplate) ? section(repo.read(CONFIG.resultTemplate), CONFIG.resultCompactHeading) : null;
-  const leaf = chars('CLAUDE.md') + chars('AGENTS.md') + chars(CONFIG.leafEntrance) + largestBody + (compact ? compact.lines.join('\n').length : 0);
+  const core = chars('AGENTS.md');
+  const leafBody = chars(CONFIG.leafEntrance) + largestBody + (compact?.lines.join('\n').length ?? 0);
+  const leaf = chars('CLAUDE.md') + core + leafBody;
+  const imperium = CONFIG.lanes.floorEntry;
+  if (repo.has(imperium)) {
+    const floor = core + chars(imperium);
+    const startup = floor + leafBody;
+    if (floor > CONFIG.budgets.imperiumFloor) repo.add('error', imperium, 1, `Imperium floor is ${floor} chars (budget ${CONFIG.budgets.imperiumFloor})`);
+    if (startup > CONFIG.budgets.imperiumLeafStartup) repo.add('error', imperium, 1, `Imperium leaf startup is ${startup} chars (budget ${CONFIG.budgets.imperiumLeafStartup})`);
+  }
   if (leaf > CONFIG.budgets.leafStartup) repo.add('error', CONFIG.leafEntrance, 1, `leaf startup Doctrine text is ${leaf} chars (budget ${CONFIG.budgets.leafStartup})`);
 }
 
@@ -61,6 +70,10 @@ async function checkRootStartup(repo, chars) {
  */
 export async function checkStartupBudgets(repo, largestAgentBody) {
   const chars = (f) => (repo.has(f) ? repo.read(f).length : 0);
+  for (const hostEntry of CONFIG.lanes.hostEntries) {
+    const size = chars(hostEntry);
+    if (size > CONFIG.budgets.hostEntry) repo.add('error', hostEntry, 1, `host entry is ${size} chars (budget ${CONFIG.budgets.hostEntry})`);
+  }
   checkLeafStartup(repo, chars, largestAgentBody);
   await checkRootStartup(repo, chars);
 }

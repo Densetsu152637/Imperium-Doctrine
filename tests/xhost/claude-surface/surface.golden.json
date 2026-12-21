@@ -670,5 +670,5 @@
       "description": "Git worktrees for parallel writers: admission, records, worker boundary, handoff gate, integration, safe cleanup. Use when creating, working in, merging or removing a worktree."
     }
   },
-  "agentsMdSha256": "bedff02047a7aa3408a197427a648392937146de2ebbaa4e6a851d674697e6bc"
+  "agentsMdSha256": "3f4cc839f8545ebf9fccceba337c500307ab266eec0be4acf4641898263f35fa"
 }
