@@ -1,4 +1,0 @@
----
-section: Changed
----
-- DCT-ORIGWF/1, workflow convention rule. The docs checker (rule 16) now fails a built-in workflow script unless every `agent()` call passes `model`, its header declares `class` and `nesting`, no stage prompt names a root-only skill, and each fix or gate stage carries a `taskId` in the usage-report form (`<node>/fix-r<N>` or `<node>/gate-<plan|impl>-r<N>`). The five scripts without per-stage models (`review-changes`, `swarm-review`, `triage-ci`, `research` and `innovate`) now set a minimum capable model and effort on every stage, and the scripts that lacked the header fields (`debug-failure`, `fix-round`, `implement-node` and `swarm-roadmap`) declare them. [Workflow scripts](guides/workflow-scripts.md) states the Imperium runtime's nesting limit of up to 5 levels as script nesting only.
