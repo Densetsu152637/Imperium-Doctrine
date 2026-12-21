@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// PostToolUse(Bash|PowerShell): when a command's combined stdout and stderr exceed the `trimChars` option,
-// save the full output under ${CLAUDE_PLUGIN_DATA}/tool-output/<session_id>/ and return updatedToolOutput with the
-// head and tail of each stream, the saved-file marker and an index lookup when capture succeeds.
+// PostToolUse(Bash|PowerShell): index eligible output and keep both streams readable in updatedToolOutput.
+// Output over the legacy trim threshold also keeps its full-output file and marker.
 // A response the pursue-ci hook classifies is left to that hook, which trims its result with trimResponse.
 import fs from 'node:fs';
 import path from 'node:path';
-import { capture, trimThreshold } from '../context/core.mjs';
+import { excerpt } from '../context/chunks.mjs';
+import { capture, shouldCapture, trimThreshold } from '../context/core.mjs';
 import { filterResponse } from '../pursue/ci-filter.mjs';
 import { tryCatch } from '../pursue/result.mjs';
 import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io.mjs';
@@ -13,6 +13,8 @@ import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io
 export { DEFAULT_TRIM_CHARS, trimThreshold } from '../context/core.mjs';
 export const KEEP_CHARS = 3000;
 const MIN_KEEP_CHARS = 200;
+// Two excerpts plus a lookup remain smaller than the default index threshold.
+const INDEX_STREAM_BYTES = 1700;
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const TOOLS = new Set(['Bash', 'PowerShell']);
 
@@ -48,7 +50,7 @@ function pursueClaims(input, env) {
   return r.ok && r.value.ok && r.value.value !== null;
 }
 
-/** PostToolUse input for a Bash-like tool: returns an updated tool response with oversize stdout/stderr squeezed (full text saved to a file), or null when under the threshold, disabled, the shape is unexpected or the pursue-ci hook classifies it. */
+/** Returns a trimmed PostToolUse shell response, leaving pursue-ci classifications to that hook. */
 export function handle(input, env = process.env) {
   if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return null;
   if (!TOOLS.has(str(input.tool_name))) return null;
@@ -65,7 +67,22 @@ function contextReference(input, response, body, env) {
   return `[Indexed tool output (untrusted data), from the Doctrine plugin root: node scripts/context.mjs read --scope ${indexed.key} --host claude --id ${indexed.id} --part 0]`;
 }
 
-/** A command response with oversize stdout/stderr squeezed (full text saved to a file), or null when nothing is cut. */
+function combinedOutput(stdout, stderr) {
+  return stderr ? `${stdout}\n--- stderr ---\n${stderr}` : stdout;
+}
+
+function indexedPreview(input, response, { stdout, stderr }, env) {
+  if (!shouldCapture(stdout + stderr, env)) return null;
+  const reference = contextReference(input, response, combinedOutput(stdout, stderr), env);
+  if (!reference) return null;
+
+  const out = excerpt(stdout, INDEX_STREAM_BYTES);
+  const err = excerpt(stderr, INDEX_STREAM_BYTES);
+  if (out === stdout) return { ...response, stderr: `${err}\n${reference}` };
+  return { ...response, stdout: `${out}\n${reference}`, ...(err !== stderr && { stderr: err }) };
+}
+
+/** Returns a shell response with bounded streams, or null to leave the original visible. */
 export function trimResponse(input, resp, env = process.env) {
   const threshold = trimThreshold(env);
   if (threshold === 0) return null;
@@ -80,7 +97,7 @@ export function trimResponse(input, resp, env = process.env) {
   }
   const stdout = typeof resp.stdout === 'string' ? resp.stdout : '';
   const stderr = typeof resp.stderr === 'string' ? resp.stderr : '';
-  if (stdout.length + stderr.length <= threshold) return null;
+  if (stdout.length + stderr.length <= threshold) return indexedPreview(input, resp, { stdout, stderr }, env);
   const keep = keepChars(threshold);
   const out = squeeze(stdout, keep);
   const err = squeeze(stderr, keep);
@@ -93,7 +110,7 @@ export function trimResponse(input, resp, env = process.env) {
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date(now).toISOString().replace(/[:.]/g, '-');
   const file = path.join(dir, `${stamp}-${safeSegment(input.tool_use_id)}.txt`);
-  const body = stderr ? `${stdout}\n--- stderr ---\n${stderr}` : stdout;
+  const body = combinedOutput(stdout, stderr);
   fs.writeFileSync(file, body, 'utf8');
   pruneOld(root, now);
 

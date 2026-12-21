@@ -60,3 +60,41 @@ test('legacy file recovery remains available with capture disabled or a rewritte
     rmTmp(dir);
   }
 });
+
+test('the default threshold uses combined UTF-8 bytes and keeps short stderr intact', () => {
+  const dir = fs.realpathSync.native(makeTmp());
+  const env = { DOCTRINE_DATA_DIR: dir };
+  try {
+    const atThreshold = { ...input.tool_response, stdout: '界'.repeat(1364), stderr: 'warn' };
+    assert.equal(Buffer.byteLength(atThreshold.stdout + atThreshold.stderr), 4096);
+    assert.equal(trimResponse({ ...input, tool_response: atThreshold }, atThreshold, env), null);
+
+    const aboveThreshold = { ...atThreshold, stdout: atThreshold.stdout + '界' };
+    const result = trimResponse({ ...input, tool_response: aboveThreshold }, aboveThreshold, env);
+    assert.match(result.stdout, lookup);
+    assert.equal(result.stderr, 'warn');
+    assert.equal(result.exitCode, 17);
+    assert.ok(result.stdout.isWellFormed());
+    assert.ok(Buffer.byteLength(result.stdout + result.stderr) < 4096);
+    assert.equal(fs.existsSync(path.join(dir, 'tool-output')), false);
+  } finally {
+    rmTmp(dir);
+  }
+});
+
+test('denied capture and the explicit character override leave the new band untouched', () => {
+  const dir = fs.realpathSync.native(makeTmp());
+  const env = { DOCTRINE_DATA_DIR: dir };
+  try {
+    const text = { ...input.tool_response, stdout: 'Building modules\n'.repeat(300), stderr: 'warn' };
+    const binary = { ...text, stdout: text.stdout + '\0' };
+    assert.equal(trimResponse({ ...input, tool_response: binary }, binary, env), null);
+    const textInput = { ...input, tool_response: text };
+    assert.equal(trimResponse(textInput, text, { ...env, DOCTRINE_CONTEXT: 'off' }), null);
+    assert.equal(trimResponse(textInput, text, { ...env, CLAUDE_PLUGIN_OPTION_TRIMCHARS: '7000' }), null);
+    assert.equal(fs.existsSync(path.join(dir, 'context-index')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'tool-output')), false);
+  } finally {
+    rmTmp(dir);
+  }
+});
