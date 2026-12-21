@@ -4,7 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { run } from '../../scripts/plan.mjs';
+import { readyNodes } from '../../scripts/plan/graph.mjs';
 import { parseEcosystemRoadmap } from '../../scripts/plan/roadmap-import.mjs';
+import { newNode } from '../../scripts/plan/schema.mjs';
 import { makeTmp, rmTmp } from '../hooks/helpers.mjs';
 
 const fixture = fileURLToPath(new URL('fixture/ecosystem-roadmap.md', import.meta.url));
@@ -59,4 +61,36 @@ test('roadmap import rejects mismatches in declared counts, gate syntax and hist
   assert.match(parseEcosystemRoadmap(text.replace('2 nodes, 1 edges', '2 nodes, 2 edges')).error, /declares/);
   assert.match(parseEcosystemRoadmap(text.replace(/every input is done: gate J1/, 'every input is done: gate GHOST')).error, /invalid input/);
   assert.match(parseEcosystemRoadmap(text, { sourceRef: source, aliasMap: aliasMap.replace('gate J1', 'gate J2') }).error, /alias map disagrees/);
+});
+
+const roadmapReadyIds = (rows, gates = []) => {
+  const nodes = rows.map(([id, importedStatus, fields]) => newNode({ id, source: { status: importedStatus }, ...fields }));
+  const plan = { source: { ref: source, revision: '11.7' }, gates };
+  return readyNodes(plan, new Map(nodes.map((node) => [node.id, node]))).map(({ id }) => id);
+};
+
+test('roadmap ready excludes stand-alone qualified and external input nodes', () => {
+  const rows = [
+    ['optional', 'pending (optional)'], ['deferred', 'pending (deferred, security-critical)'],
+    ['candidate', 'pending (candidate)'], ['measured', 'pending (only when measured)'],
+    ['input', 'pending', { kind: 'input' }], ['unrefined', 'pending', { kind: 'unrefined' }],
+    ['security', 'pending (security-critical)'], ['pilot', 'pending (pilot, REVIEW-2 waived)'],
+    ['live', 'pending'], ['done', 'pending', { status: 'done' }],
+  ];
+  assert.deepEqual(roadmapReadyIds(rows), ['live', 'pilot', 'security']);
+});
+
+test('roadmap ready follows demand through qualified inputs after side prerequisites finish', () => {
+  const rows = (sideStatus, leafStatus = 'pending') => [
+    ['root', 'pending', { depends: ['bridge', 'side'] }],
+    ['bridge', 'pending (optional)', { depends: ['leaf', 'side'] }],
+    ['leaf', 'pending (candidate)', { status: leafStatus }],
+    ['side', 'pending', { status: sideStatus }],
+  ];
+  assert.deepEqual(roadmapReadyIds(rows('in progress')), []);
+  assert.deepEqual(roadmapReadyIds(rows('done')), ['leaf']);
+  assert.deepEqual(roadmapReadyIds(rows('done', 'done')), ['bridge']);
+  assert.deepEqual(roadmapReadyIds(rows('done', 'blocked')), []);
+  assert.deepEqual(roadmapReadyIds(rows('done', 'owner-deferred')), []);
+  assert.deepEqual(roadmapReadyIds(rows('done'), [{ open: true, nodes: ['bridge'], groups: [] }]), []);
 });
