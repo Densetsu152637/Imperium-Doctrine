@@ -208,7 +208,8 @@ batches.forEach((batch, i) => {
   const r = found[i]
   const ids = batch.map((u) => u.id).join('+')
   if (!r) { unverified.push(`${ids}: the inspector returned nothing`); return }
-  for (const u of batch) inspected.add(u.id)
+  // A batch that names ranges it did not reach is not inspected as a whole: its units stay out of coverage.
+  if (!r.notInspected.length) for (const u of batch) inspected.add(u.id)
   for (const s of r.notInspected) unverified.push(`${ids}: not reached: ${s}`)
   if (!r.items.length) unverified.push(`${ids}: the inspector gave no verdict`)
   for (const it of r.items) {

@@ -533,9 +533,9 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
 
 // --- inspect-media
 const IM_UNITS = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }, { path: 'talk.wav', kind: 'audio', range: '0-300' }];
-const imReply = ({ select = { revision: 'r1', units: IM_UNITS, notes: [] }, items = [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }], verdicts = [] } = {}) => (prompt, opts) => {
+const imReply = ({ select = { revision: 'r1', units: IM_UNITS, notes: [] }, items = [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }], verdicts = [], notInspected = [] } = {}) => (prompt, opts) => {
   if (opts.label === 'select') return select;
-  if (opts.label.startsWith('inspect:')) return { items, inspected: ['page 1'], notInspected: [] };
+  if (opts.label.startsWith('inspect:')) return { items, inspected: ['page 1'], notInspected };
   if (opts.label.startsWith('verify:')) return { verdicts };
   return null;
 };
@@ -566,6 +566,17 @@ test('inspect-media: a sampled range is never complete coverage (B1)', async () 
   const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: [{ path: 'shots/a.png', kind: 'image', range: '1-1' }], notes: [] }, items: [{ verdict: 'pass', locator: 'shots/a.png page 1', severity: 'none', evidence: 'ok', correction: '' }] }) });
   assert.equal(result.coverage.complete, false);
   assert.equal(result.verified, false);
+});
+
+test('inspect-media: a batch whose inspector lists ranges it did not reach is not complete coverage, even with a verdict', async () => {
+  const args = { artifacts: [{ path: 'shots/a.png', kind: 'image' }], acceptance: 'ok', capabilities: { vision: true }, revision: 'r1', tier: 1 };
+  const one = [{ path: 'shots/a.png', kind: 'image', range: 'page 1' }];
+  const { result } = await dryRun('inspect-media', args, { agents: 0, agent: imReply({ select: { revision: 'r1', units: one, notes: [] }, notInspected: ['pages 2 to 9'] }) });
+  assert.equal(result.coverage.complete, false);
+  assert.deepEqual(result.coverage.inspected, []);
+  assert.deepEqual(result.coverage.notInspected, ['u1']);
+  assert.equal(result.verified, false);
+  assert.ok(result.unverified.some((u) => u.includes('not reached: pages 2 to 9')), JSON.stringify(result.unverified));
 });
 
 test('inspect-media: a pass is bound to one revision, and without a revision it is unable (B3)', async () => {
