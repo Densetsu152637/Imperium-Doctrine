@@ -129,6 +129,8 @@ ratio test orchestrations/migrate --with ratio/wf_support
 
 These packages are experimental pending the Ratio release and Imperium pack loader. The Ratio tests exercise workflow decisions with injected fake agents. Claude Code's fixtures and golden traces continue to check the JavaScript adapters.
 
+To reuse a successful Claude Innovate ideator fixture in a Ratio replay, move each idea's `test` field to `experiment` before decoding the typed reply. Ratio reserves `test` as a keyword. Keep absent or failed replies as failures. The Ratio adapter uses the original `test` key when serializing ideas into the judge brief.
+
 The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
 
 The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. A release gate needs a pinned Ratio release and a fake host that can answer typed agent calls and record their requests.
