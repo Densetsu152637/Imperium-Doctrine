@@ -23,8 +23,8 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 | `ledger seed --file <absolute path>` | Imports a private historical batch as inactive audit entries and prints a count. Identical entries are skipped and an ID conflict rejects the batch |
 | `sig list` | One line per signature, with whether it hides now or why it is shown |
 
-The portable seed command accepts an explicit state directory.
-See the [host commands](../skills/pursue/ledger.md#opt-in-historical-import).
+Run `node scripts/pursue-ledger.mjs seed --data-dir <absolute path> --file <absolute path>`
+in a portable package to import a private batch into the specified Pursue state directory.
 
 Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in `--cwd` or the current folder. At its timeout the whole process tree is killed (`taskkill /T /F` on Windows, the process group elsewhere). The first 64 KiB of stdout are judged.
 
@@ -33,11 +33,11 @@ Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` els
 Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 
 - `goals/<id>/goal.md`: the goal file, unless `--file` names one in a repository. `goals/<id>/last-check.json` holds the last run (time, file, hash, verdict, per-check results); `goals/<id>/closed.json` marks a closed goal.
-- `ledger.jsonl` holds the append-only decision ledger. `questions.json` holds the question queue.
-  Updates share the `.ledger.lock` directory and replace each changed file atomically.
-  The [ledger guide](../skills/pursue/ledger.md) describes private input, inactive history and retry behavior.
+- `ledger.jsonl`: the append-only decision ledger (contract in `skills/pursue/ledger.md`); `questions.json`: the question queue, rewritten atomically.
 - `signatures.jsonl`: the register, one entry per line, rewritten atomically by `sig add` and `sig expire`.
 - `ci-output/<session_id>/<timestamp>-<tool_use_id>.txt`: unfiltered command output for each response the hook changed.
+
+Ledger and queue updates share the `.ledger.lock` directory and replace each changed file atomically.
 
 ## Check-in snapshots
 
