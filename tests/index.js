@@ -6,3 +6,4 @@ import('./orchestrations/index.js');
 import('./usage-report/index.js');
 import('./hooks/index.js');
 import('./retire/index.js');
+import('./changelog/index.js');

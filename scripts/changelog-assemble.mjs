@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// Assemble the per-node changelog fragments into the release changelog (skills/operations/release.md#changelog-fragments).
+//   node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]
+// Reads changelog.d/<node-id-slug>.md, groups the entries by section (Added, Changed, Fixed, Removed, Security, Docs, in
+// that order, then by file name), appends one block under the version heading of CHANGELOG-<x.y>.md and deletes the
+// fragments it consumed. A bad fragment stops the run before anything is written. Re-running with no fragments is a no-op.
+// Exit 0: assembled, or nothing to assemble; 1: a bad fragment, nothing written; 2: usage or I/O error.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { isMain } from './hooks/lib/hook-io.mjs';
+
+export const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Security', 'Docs'];
+export const FRAGMENT_DIR = 'changelog.d';
+const SLUG_FILE = /^[a-z0-9][a-z0-9-]*\.md$/;
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
+
+const ok = (value) => ({ ok: true, value });
+const fail = (error) => ({ ok: false, error });
+
+/**
+ * Parse one fragment's text: a front matter block whose only key is `section: <one of SECTIONS>`, then the entry.
+ * The entry is one markdown bullet (a missing `- ` is added; continuation lines are indented). Headings are refused
+ * because they would end a version section of the changelog. Returns { ok, value: { section, entry } } or { ok: false, error }.
+ */
+export function parseFragment(text) {
+  const m = FRONT_MATTER.exec(text.replace(/^﻿/, '').replace(/\r\n/g, '\n'));
+  if (!m) return fail('no front matter; start the file with a "---" line, "section: <name>" and a closing "---" line');
+  const keys = m[1].split('\n').filter((l) => l.trim() !== '');
+  if (keys.length !== 1) return fail('front matter must hold exactly one line, "section: <name>"');
+  const kv = /^section:\s*(\S.*?)\s*$/.exec(keys[0]);
+  if (!kv) return fail(`front matter line "${keys[0]}" is not "section: <name>"`);
+  const section = kv[1];
+  if (!SECTIONS.includes(section)) return fail(`unknown section "${section}"; use one of ${SECTIONS.join(', ')}`);
+  const lines = m[2].trim().split('\n');
+  if (lines.length === 1 && lines[0] === '') return fail('empty entry');
+  if (lines.some((l) => /^\s{0,3}#/.test(l))) return fail('entry has a markdown heading line, which would end a changelog section');
+  const [first, ...rest] = lines;
+  const head = first.startsWith('- ') ? first : `- ${first}`;
+  const body = rest.map((l) => (l.trim() === '' ? '' : `  ${l.replace(/^\s+/, '')}`));
+  return ok({ section, entry: [head, ...body].join('\n') });
+}
+
+/**
+ * Read every fragment of a directory, sorted by file name. A missing directory holds no fragments. Any problem (a file
+ * that is not `<slug>.md`, or one that does not parse) is collected: the result is then { ok: false } and lists them all.
+ */
+export function readFragments(dir) {
+  if (!fs.existsSync(dir)) return ok([]);
+  const names = fs.readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isFile() && !d.name.startsWith('.'))
+    .map((d) => d.name)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const problems = [];
+  const fragments = [];
+  for (const name of names) {
+    if (!SLUG_FILE.test(name)) {
+      problems.push(`${name}: not a fragment name; use <node-id-slug>.md (lower case, digits and hyphens)`);
+      continue;
+    }
+    const text = fs.readFileSync(path.join(dir, name), 'utf8');
+    const parsed = parseFragment(text);
+    if (!parsed.ok) problems.push(`${name}: ${parsed.error}`);
+    else fragments.push({ file: name, ...parsed.value });
+  }
+  return problems.length ? fail(problems.join('\n')) : ok(fragments);
+}
+
+/** The changelog block for the fragments: one `#### <Section>` per section that has entries, in SECTIONS order. */
+export function renderBlock(fragments) {
+  const out = [];
+  for (const section of SECTIONS) {
+    const entries = fragments.filter((f) => f.section === section);
+    if (!entries.length) continue;
+    if (out.length) out.push('');
+    out.push(`#### ${section}`, '');
+    for (const e of entries) out.push(e.entry);
+  }
+  return out.join('\n');
+}
+
+/**
+ * Put the block at the end of the version's section of a changelog. A missing version heading is appended as
+ * `### <version> (unreleased)`. Subheadings (`####`) inside the section do not end it; the next `#`..`###` heading does.
+ */
+export function insertBlock(text, version, block) {
+  const lines = text.replace(/\s+$/, '').split('\n');
+  const heading = new RegExp(`^### ${version.replace(/\./g, '\\.')}(\\s|$)`);
+  const at = lines.findIndex((l) => heading.test(l));
+  if (at === -1) {
+    return [...lines, '', `### ${version} (unreleased)`, '', block].join('\n') + '\n';
+  }
+  let end = lines.findIndex((l, i) => i > at && /^#{1,3} /.test(l));
+  if (end === -1) end = lines.length;
+  let cut = end;
+  while (cut > at + 1 && lines[cut - 1].trim() === '') cut -= 1;
+  const after = lines.slice(end);
+  return [...lines.slice(0, cut), '', block, ...(after.length ? ['', ...after] : [])].join('\n') + '\n';
+}
+
+/**
+ * Assemble the fragments of `root` for `version` into CHANGELOG-<x.y>.md. Returns Result: { ok, value: { file, count,
+ * fragments, written } } or { ok: false, error }. Nothing is written when any fragment is bad. The changelog is replaced
+ * by rename after it is complete; the fragments are deleted only after that.
+ */
+export function assemble(root, version, { dryRun = false } = {}) {
+  const v = VERSION.exec(version);
+  if (!v) return fail(`version "${version}" is not x.y.z`);
+  const file = `CHANGELOG-${v[1]}.${v[2]}.md`;
+  const target = path.join(root, file);
+  const dir = path.join(root, FRAGMENT_DIR);
+  const read = readFragments(dir);
+  if (!read.ok) return { ...fail(`bad fragments, nothing written:\n${read.error}`), bad: true };
+  const fragments = [...read.value].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section)
+    || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  if (!fragments.length) return ok({ file, count: 0, fragments: [], written: false });
+  const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : `# Changelog ${v[1]}.${v[2]}\n`;
+  const next = insertBlock(current, version, renderBlock(fragments));
+  if (dryRun) return ok({ file, count: fragments.length, fragments: fragments.map((f) => f.file), written: false });
+  const tmp = `${target}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, next);
+  fs.renameSync(tmp, target);
+  const removed = [];
+  for (const f of fragments) {
+    try {
+      fs.unlinkSync(path.join(dir, f.file));
+      removed.push(f.file);
+    } catch (e) {
+      return fail(`${file} was written, but ${f.file} could not be deleted (${e.message}); delete the fragments still listed in changelog.d by hand, because a rerun would assemble them twice`);
+    }
+  }
+  return ok({ file, count: fragments.length, fragments: removed, written: true });
+}
+
+/** Run the CLI; returns { code, out }. */
+export function main(argv, defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')) {
+  let parsed;
+  try {
+    parsed = parseArgs({ args: argv, options: {
+      version: { type: 'string' }, root: { type: 'string' }, 'dry-run': { type: 'boolean' },
+    }, strict: true, allowPositionals: false });
+  } catch (e) {
+    return { code: 2, out: `error: ${e.message}` };
+  }
+  if (!parsed.values.version) return { code: 2, out: 'error: give --version <x.y.z>' };
+  const r = assemble(path.resolve(parsed.values.root ?? defaultRoot), parsed.values.version, { dryRun: Boolean(parsed.values['dry-run']) });
+  if (!r.ok) {
+    return { code: r.bad ? 1 : 2, out: `error: ${r.error}` };
+  }
+  return { code: 0, out: JSON.stringify({ version: parsed.values.version, ...r.value }, null, 2) };
+}
+
+if (isMain(import.meta.url)) {
+  const r = main(process.argv.slice(2));
+  process.stdout.write(`${r.out}\n`);
+  process.exitCode = r.code;
+}
