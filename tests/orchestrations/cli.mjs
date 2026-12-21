@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import annotations from '../../.github/orchestration-annotations.mjs';
 import { checkOrchestration } from '../../scripts/orchestrations/contracts.mjs';
 import { copyLibrary, editCopy, root } from './library.mjs';
 
@@ -111,4 +112,39 @@ test('the CLI usage errors exit 2: an unknown option, --write without names, and
   const unknownName = cli(root, ['no-such-orchestration']);
   assert.equal(unknownName.status, 2);
   assert.match(unknownName.stderr, /no orchestration named no-such-orchestration/);
+});
+
+async function annotationsFor(events) {
+  const output = [];
+  for await (const annotation of annotations(events)) output.push(annotation);
+  return output;
+}
+
+test('failure annotations use only a validated test file, line and short label', async () => {
+  const file = join(root, 'tests', 'orchestrations', 'contracts.mjs');
+  const data = { file, line: 224, name: 'land-chain: header, contract', details: { error: 'PRIVATE ERROR' } };
+  const events = [
+    { type: 'test:diagnostic', data: { ...data, message: 'PRIVATE LOG' } },
+    { type: 'test:pass', data },
+    { type: 'test:fail', data: { ...data, todo: true } },
+    { type: 'test:fail', data: { ...data, line: 0 } },
+    { type: 'test:fail', data: { ...data, line: '224' } },
+    { type: 'test:fail', data: { ...data, file: join(root, 'tests', 'private.mjs') } },
+    { type: 'test:fail', data: { ...data, file: file + '\n' } },
+    { type: 'test:fail', data },
+    { type: 'test:fail', data: { ...data, file: new URL('./contracts.mjs', import.meta.url).href,
+      name: '::warning::%0Atoken=PRIVATE\r\n/private/runner/path' } },
+  ];
+  assert.deepEqual(await annotationsFor(events), [
+    '::error file=tests/orchestrations/contracts.mjs,line=224,title=land-chain header contract::Orchestration test failed.\n',
+    '::error file=tests/orchestrations/contracts.mjs,line=224,title=Orchestration test failed::Orchestration test failed.\n',
+  ]);
+});
+
+test('failure annotations bound both the label and the number of commands', async () => {
+  const file = join(root, 'tests', 'orchestrations', 'contracts.mjs');
+  const data = { file, line: 224, name: 'land-chain ' + 'a'.repeat(200) };
+  const output = await annotationsFor(Array.from({ length: 15 }, () => ({ type: 'test:fail', data })));
+  assert.equal(output.length, 10);
+  assert.ok(output.every((line) => line.includes(`title=${data.name.slice(0, 96)}::`)));
 });

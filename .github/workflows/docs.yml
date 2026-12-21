@@ -55,7 +55,9 @@ jobs:
       - name: Test docs checker
         run: node --test tests/check-docs
       - name: Test orchestration contracts and traces
-        run: node --test tests/orchestrations
+        run: >-
+          node --test --test-reporter=spec --test-reporter=./.github/orchestration-annotations.mjs
+          --test-reporter-destination=stdout --test-reporter-destination=stderr tests/orchestrations
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
       - name: Test usage report
