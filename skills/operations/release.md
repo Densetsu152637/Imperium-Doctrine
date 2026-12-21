@@ -28,6 +28,8 @@ For several packages, publish in dependency order (dependencies before their dep
 4. Running the assembler with no fragments changes nothing, so it is safe to run again. Existing changelog entries are never rewritten. The cases that need a hand fix are a run that stopped after the changelog was written: a failed fragment deletion (exit 2, the message names the fragments still present), or an interruption (kill, crash, power loss) between the changelog rename and the last deletion, which prints nothing. To check, run `git diff CHANGELOG-<x.y>.md`: if the version section already holds the entries of fragments still in `changelog.d`, delete those fragments by hand before any rerun, because a rerun would assemble them twice.
 5. A second run for the same version (fragments merged after the first assembly) appends another `#### <Section>` block under the same version heading instead of merging into the existing subsection. The result is valid markdown; merge the duplicate subsections by hand if the release notes need one heading per section.
 
+A node PR whose base is not a release train (it merges straight into the integration branch) adds no fragment: it edits the version's section of `CHANGELOG-<x.y>.md` directly, with one entry that names its node ID.
+
 The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Its tests are `node --test tests/changelog`.
 ## Release-train prep
 

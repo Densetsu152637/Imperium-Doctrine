@@ -59,6 +59,32 @@ describe('readFragments', () => {
     assert.match(r.error, /Bad Name\.md: not a fragment name/);
     assert.match(r.error, /broken\.md: no front matter/);
   });
+
+  test('a folder in changelog.d is refused, not silently skipped, and blocks assembly with no write', () => {
+    put('good.md', frag('Added', 'ok'));
+    fs.mkdirSync(path.join(dir(), 'nested.md'));
+    const before = changelog();
+    const r = assemble(root, '0.16.0');
+    assert.equal(r.ok, false);
+    assert.equal(r.bad, true);
+    assert.match(r.error, /nested\.md: not a regular file/);
+    assert.equal(changelog(), before);
+    assert.deepEqual(fs.readdirSync(dir()).sort(), ['good.md', 'nested.md']);
+  });
+
+  test('a symlink in changelog.d is refused, not silently skipped (skipped when the OS cannot create symlinks)', (t) => {
+    put('good.md', frag('Added', 'ok'));
+    try {
+      fs.symlinkSync(path.join(root, 'CHANGELOG-0.16.md'), path.join(dir(), 'linked.md'), 'file');
+    } catch (e) {
+      t.skip(`cannot create a symlink here: ${e.code}`);
+      return;
+    }
+    const r = readFragments(dir());
+    assert.equal(r.ok, false);
+    assert.match(r.error, /linked\.md: not a regular file/);
+    assert.doesNotMatch(r.error, /good\.md/);
+  });
 });
 
 describe('assemble', () => {

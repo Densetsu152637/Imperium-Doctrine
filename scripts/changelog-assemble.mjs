@@ -47,17 +47,21 @@ export function parseFragment(text) {
 
 /**
  * Read every fragment of a directory, sorted by file name. A missing directory holds no fragments. Any problem (a file
- * that is not `<slug>.md`, or one that does not parse) is collected: the result is then { ok: false } and lists them all.
+ * that is not a regular `<slug>.md` file, or one that does not parse) is collected: the result is then { ok: false } and lists them all.
  */
 export function readFragments(dir) {
   if (!fs.existsSync(dir)) return ok([]);
-  const names = fs.readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isFile() && !d.name.startsWith('.') && d.name !== README)
-    .map((d) => d.name)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+    .filter((d) => !d.name.startsWith('.') && d.name !== README)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const problems = [];
   const fragments = [];
-  for (const name of names) {
+  for (const entry of entries) {
+    const name = entry.name;
+    if (!entry.isFile()) {
+      problems.push(`${name}: not a regular file; a fragment must be a plain <node-id-slug>.md file (a symlink, folder or device is refused, not skipped)`);
+      continue;
+    }
     if (!SLUG_FILE.test(name)) {
       problems.push(`${name}: not a fragment name; use <node-id-slug>.md (lower case, digits and hyphens)`);
       continue;
@@ -140,12 +144,13 @@ export function assemble(root, version, { dryRun = false } = {}) {
     return fail(`cannot write ${file}: ${e.message}; nothing written`);
   }
   const removed = [];
-  for (const f of fragments) {
+  for (const [i, f] of fragments.entries()) {
     try {
       fs.unlinkSync(path.join(dir, f.file));
       removed.push(f.file);
     } catch (e) {
-      return fail(`${file} was written, but ${f.file} could not be deleted (${e.message}); delete the fragments still listed in changelog.d by hand, because a rerun would assemble them twice`);
+      const remaining = fragments.slice(i).map((g) => g.file).join(', ');
+      return fail(`${file} was written, but ${f.file} could not be deleted (${e.message}); delete these fragments from changelog.d by hand, because a rerun would assemble them twice: ${remaining}`);
     }
   }
   return ok({ file, count: fragments.length, fragments: removed, written: true });
