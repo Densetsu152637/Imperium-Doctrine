@@ -122,7 +122,10 @@ export const CASES = [
     assert.deepEqual(actions.value, before.slice(1));
     assert.deepEqual(poolPolicy(actions.value).value, new Map([['pool.ciWaitHoldsSlot', false]]));
     assert.deepEqual(poolPolicy(actions.value, { security: true }).value, new Map([['pool.ciWaitHoldsSlot', true]]));
-    assert.doesNotMatch((await f.run('ledger', 'list', '--brief', 'fixture-topic')).out, /D-OWN-|FIXTURE-BASE/);
+    const brief = await f.run('ledger', 'list', '--brief', 'fixture-topic');
+    assert.equal(brief.code, 0);
+    assert.deepEqual(brief.out.split('\n').map((row) => JSON.parse(row)), before.slice(1));
+    assert.ok(!brief.out.includes(PRIVATE));
   }),
 
   replay('seed-rejects-invalid', async (t) => {
@@ -192,7 +195,7 @@ export const CASES = [
     const rename = fs.renameSync;
     let first;
     fs.renameSync = (from, to) => {
-      if (to === queueFile) throw new Error('Synthetic queue replacement failure');
+      if (to === queueFile) throw Object.assign(new Error(PRIVATE), { code: 'EACCES' });
       return rename(from, to);
     };
     try {
@@ -200,7 +203,7 @@ export const CASES = [
     } finally {
       fs.renameSync = rename;
     }
-    assert.equal(first.code, 2);
+    assert.deepEqual(first, { code: 2, out: 'error: cannot replace ledger state file (rename: EACCES)' });
     const pending = fs.readFileSync(f.ledger);
     assert.equal(f.read()[0].quote, '  Synthetic answer  ');
     assert.match((await f.run('question', 'list')).out, /\[queued,/);

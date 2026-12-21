@@ -12,6 +12,16 @@ export const MAX_HISTORICAL_SEED_BYTES = 128 * 1024;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const STATES = new Set(['queued', 'surfaced', 'blocking', 'answered']);
 const LOCK_WAIT_MS = 5000;
+const STATE_WRITE_CODES = new Set(['EACCES', 'EPERM', 'ERR_ACCESS_DENIED', 'EEXIST', 'ENOENT', 'ENOSPC', 'EIO', 'EINVAL']);
+// A synchronous open keeps the durability requirement on the authorized path. Node's permission model
+// can deny a separate fsync on the descriptor even when that path is writable.
+// Node v24 conditionally exposes O_SYNC in src/node_constants.cc. Its bundled libuv defines
+// UV_FS_O_SYNC on Windows and maps it to FILE_FLAG_WRITE_THROUGH.
+// https://github.com/nodejs/node/blob/v24.x/deps/uv/include/uv/win.h#L642
+// https://github.com/nodejs/node/blob/v24.x/deps/uv/src/win/fs.c#L554-L559
+const WINDOWS_UV_O_SYNC = 0x08000000;
+const SYNC_OPEN = fs.constants.O_SYNC || (process.platform === 'win32' ? WINDOWS_UV_O_SYNC : 0);
+const STATE_OPEN = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | SYNC_OPEN;
 
 export const ledgerPath = (env = process.env) => path.join(pursueDir(env), 'ledger.jsonl');
 export const questionsPath = (env = process.env) => path.join(pursueDir(env), 'questions.json');
@@ -49,20 +59,28 @@ export function withLedgerLock(env, fn) {
 function replaceState(file, bytes) {
   const temporary = `${file}.${randomUUID()}.tmp`;
   let created = false;
+  let stage = 'open';
   try {
-    const fd = fs.openSync(temporary, 'wx', 0o600);
+    const fd = fs.openSync(temporary, STATE_OPEN, 0o600);
     created = true;
     try {
+      stage = 'write';
       fs.writeFileSync(fd, bytes);
-      fs.fsyncSync(fd);
+      if (SYNC_OPEN === 0) {
+        stage = 'sync';
+        fs.fsyncSync(fd);
+      }
+      stage = 'close';
     } finally {
       fs.closeSync(fd);
     }
+    stage = 'rename';
     fs.renameSync(temporary, file);
     return ok();
-  } catch {
+  } catch (error) {
     if (created) tryCatch(() => fs.unlinkSync(temporary));
-    return err('cannot replace ledger state file');
+    const code = STATE_WRITE_CODES.has(error?.code) ? `: ${error.code}` : '';
+    return err(`cannot replace ledger state file (${stage}${code})`);
   }
 }
 
