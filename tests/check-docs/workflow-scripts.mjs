@@ -590,6 +590,22 @@ test('security-assess: a refuted finding is rejected, a silent lens leaves findi
   assert.equal(clean.result.verified, true, 'a review with no findings is verified when every surface was traced');
 });
 
+test('security-assess: a lens that omits a finding leaves it unverified, not rejected, and an empty surface list is not verified', async () => {
+  const respond = (p, o) => {
+    if (o.label === 'model') return SA_MODEL;
+    if (o.label.startsWith('trace:')) return { findings: [SA_FINDING], inspected: ['a'], residual: 'r' };
+    if (o.label.startsWith('verify:')) return { verdicts: [{ id: 'S2.1', holds: true, reason: 'ok' }] };
+    return undefined;
+  };
+  const omitted = await dryRun('security-assess', { mode: 'review', repo: 'F:/a' }, { agents: 0 }, { respond });
+  assert.deepEqual(omitted.result.rejected, []);
+  assert.equal(omitted.result.findings.find((f) => f.id === 'S1.1').status, 'unverified');
+  assert.equal(omitted.result.verified, false);
+  const none = await dryRun('security-assess', { mode: 'review', repo: 'F:/a' }, { agents: 0 }, { respond: (p, o) => (o.label === 'model' ? { ...SA_MODEL, surfaces: [] } : undefined) });
+  assert.equal(none.result.verified, false);
+  assert.ok(none.result.notRun.some((n) => /no surfaces/.test(n)));
+});
+
 test('security-assess: each component has a verdict and an evidence locator, the stricter verdict wins (B1)', async () => {
   const vet = (verdict, evidence = ['hooks.json:4']) => ({ verdict, evidence, conditions: ['pin it'], residual: 'r' });
   const none = await dryRun('security-assess', { mode: 'vet-tooling', components: SA_COMPONENTS }, { agents: 0 }, { respond: (p, o) => (o.label === 'vet:hook' ? vet('enable-with-conditions') : o.label === 'vet:mcp' ? vet('do-not-enable', []) : undefined) });
