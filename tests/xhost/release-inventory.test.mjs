@@ -81,7 +81,7 @@ function pursuePathsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
     const { files } = selectFiles(host, root);
-    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' ||
+    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'scripts/pursue/ledger-seed.mjs' ||
       file.startsWith('scripts/pursue/check-in/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
@@ -92,12 +92,13 @@ function pursuePathsByHost() {
 test('the reviewed adjustment matches the actual Pursue paths selected for every host', (t) => {
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
-    assert.equal(additions[host].length, 18, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 19 : 20, host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
     assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);
     assert.ok(additions[host].includes('scripts/pursue/check-in/pool-read.mjs'), host);
-    assert.equal(additions[host].includes('scripts/pursue/ledger-seed.mjs'), host === 'claude-code', host);
+    assert.ok(additions[host].includes('scripts/pursue-ledger.mjs'), host);
+    assert.ok(additions[host].includes('scripts/pursue/ledger-seed.mjs'), host);
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);
@@ -121,11 +122,13 @@ test('the portable pool cannot ship without the decision ledger', (t) => {
   assert.equal(result.out, 'error: generic: missing ' + missing + '\n');
 });
 
-test('the Claude Pursue CLI cannot ship without its ledger seed module', (t) => {
+test('the portable Pursue seed entry and module must both ship', (t) => {
   const additions = pursuePathsByHost();
-  const missing = 'scripts/pursue/ledger-seed.mjs';
-  additions['claude-code'] = additions['claude-code'].filter((file) => file !== missing);
+  const entry = 'scripts/pursue-ledger.mjs';
+  const module = 'scripts/pursue/ledger-seed.mjs';
+  additions.codex = additions.codex.filter((file) => file !== entry);
+  additions.generic = additions.generic.filter((file) => file !== module);
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
-  assert.equal(result.out, 'error: claude-code: missing ' + missing + '\n');
+  assert.equal(result.out, 'error: codex: missing ' + entry + '\nerror: generic: missing ' + module + '\n');
 });
