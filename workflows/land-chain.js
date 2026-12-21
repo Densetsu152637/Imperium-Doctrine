@@ -30,7 +30,7 @@ export const meta = {
  *   repo             string     absolute path of the main checkout
  *   base             string     optional base ref (default "origin/main"); root chooses it, the script never changes it
  *   chain            [object]   the PRs or leaf branches, each { pr, branch, worktree }: `pr` is a PR number or URL, `branch` a
- *                               branch name (one of them is needed), `worktree` an optional absolute path of its worktree
+ *                               branch name (one of them is needed), `worktree` the absolute worktree path if supplied
  *   slots            [object]   optional slot specs, each { name, file, pattern, kind }: `file` holds the slot, `pattern` is the
  *                               regex that finds a value in it, `kind` is "version" (x.y.z, next free is the next patch) or
  *                               "number" (an integer, next free is the next integer); [] means conflicts only
@@ -49,15 +49,15 @@ export const meta = {
  *
  * returns {
  *   status: 'resolved' | 'wave-done' | 'nothing-to-do' | 'verify-failed' | 'unconverged' | 'failed',
- *   order: [string]                                  the merge order of the PRs the claims stage read (blocked ones last)
- *   slots: [{ pr, slot, from, to, derived: [path] }] each allocation: the PR's claimed value, the next free value and the derived
- *                                                    files that mention the claim
- *   resolved: [{ pr, head, commit, rounds, converged }]   one entry per PR fix-round resolved; `head` is the real head
- *   remaining: [string]                              PRs that still need work after this run (root merges, then runs the next wave)
- *   clean: [string]                                  PRs that need nothing: root merges them first
- *   blocked: [{ pr, reason }]
- *   verify: [{ check, pass }]                        one entry per reassigned slot (no old string left) and per stated check
- *   verified: boolean                                false at tier 1, when verify was left undone, or when any entry failed
+ *   order: [string],
+ *   slots: [{ pr, slot, from, to, derived: [path] }],
+ *
+ *   resolved: [{ pr, head, commit, rounds, converged }],
+ *   remaining: [string],
+ *   clean: [string],
+ *   blocked: [{ pr, reason }],
+ *   verify: [{ check, pass }],
+ *   verified: boolean,
  *   reason: string, pushed: false,
  * }
  * For fix-round, step 2 passes `slotAssignment` ({ name, file, from, to, derived }, or an array of them for a PR that moves
@@ -255,9 +255,9 @@ for (const id of units) {
     ...(a.securityBoundary ? { securityBoundary: true } : {}),
     ...(a.noBuilds ? { noBuilds: true } : {}),
     ...(a.ceiling ? { ceiling: a.ceiling } : {}),
-    ...(TIER > 1 && a.maxRounds ? { maxRounds: a.maxRounds } : {}),
+    ...(a.maxRounds ? { maxRounds: a.maxRounds } : {}),
     ...(mine.length ? { slotAssignment: mine.length === 1 ? mine[0] : mine } : {}),
-    ...(TIER <= 1 ? { agentBudget: 2 } : {}),
+    ...(TIER <= 1 ? { agentBudget: 2, maxRounds: 1 } : {}),
     tier: TIER,
   }
   const child = await fixRoundChild(childArgs)

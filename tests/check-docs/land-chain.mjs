@@ -106,7 +106,8 @@ test('stated checks are verified; a refused lease (unverified) is not a pass', a
 test('tier 1 resolves one PR with only the claims agent here, and leaves verify undone', async () => {
   const { result, calls } = await run({ tier: 1, maxRounds: 5 });
   assert.equal(calls.children[0].childArgs.agentBudget, 2);
-  assert.equal(calls.children[0].childArgs.maxRounds, undefined);
+  assert.equal(calls.children[0].childArgs.kind, 'conflict');
+  assert.equal(calls.children[0].childArgs.maxRounds, 1);
   assert.equal(calls.agents.length, 1, 'only the claims agent; the child is stubbed');
   assert.equal(calls.children.length, 1);
   assert.equal(result.verified, false);

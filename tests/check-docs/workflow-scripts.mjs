@@ -163,7 +163,10 @@ async function dryRun(name, args, counter = { agents: 0 }, { respond = null, cal
       counter.opts?.push(opts);
       if (counter.agent) return counter.agent(prompt, opts);
       const over = respond ? respond(prompt, opts) : undefined;
-      return over !== undefined ? over : opts.schema ? fake(opts.schema) : 'text';
+      if (over !== undefined) return over;
+      const response = opts.schema ? fake(opts.schema) : 'text';
+      if (name === 'fix-round' && opts.phase === 'Fix') response.leaseRefused = false;
+      return response;
     },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
@@ -403,7 +406,10 @@ test('fix-round: a real failure runs one implementer and one critic per round an
   assert.match(critic, /skipped, weakened or loosened/);
   assert.match(critic, /does not reopen the earlier findings/);
   assert.match(critic, /no improvements/);
-  assert.match(byType(calls, 'doctrine:implementer')[0].prompt, /the line/);
+  const prompt = byType(calls, 'doctrine:implementer')[0].prompt;
+  assert.match(prompt, /the line/);
+  assert.match(prompt, /Root pushes the reviewed SHA and CI judges it/);
+  assert.match(prompt, /unless the failing job log cannot explain the failure/);
 });
 
 test('fix-round: a conflict spawns an implementer and a critic and returns a commit; open findings stay unconverged', async () => {
@@ -471,6 +477,10 @@ test('fix-round: a refused lease returns unverified with the checks CI must cove
   assert.equal(refused.result.pushed, false);
   assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /preflight checks[^]*cargo fmt --check/);
   assert.match(byType(refused.calls, 'doctrine:implementer')[0].prompt, /do not run them/);
+  const disabled = await fixRun({ noBuilds: true, preflight: ['cargo test'] }, {});
+  const disabledPrompt = byType(disabled.calls, 'doctrine:implementer')[0].prompt;
+  assert.match(disabledPrompt, /CPU-bound/);
+  assert.doesNotMatch(disabledPrompt, /cargo test|unless the failing job/);
   const held = await fixRun({ preflight: ['cargo fmt --check'] }, { leaseRefused: false, notRun: [] });
   assert.equal(held.result.status, 'fixed');
   assert.deepEqual(held.result.ciMustCover, []);

@@ -68,7 +68,7 @@
     },
     {
       "file": "CLAUDE.md",
-      "text": "Under Claude Code, root loads only the matching sub-section of the Claude Code adapter: dispatching or agent controls, selecting a model or effort, using worktrees, reading plan telemetry or usage, working in an added directory, writing the first checkpoint or recovering, shared hardware tests, parallel CI or waiting on a CI run."
+      "text": "Under Claude Code, root loads only the relevant section of the Claude Code adapter: dispatch and agents, model and effort, worktrees, telemetry or usage, added folders, checkpoint or recovery, shared tests, parallel CI or CI waits."
     },
     {
       "file": "CLAUDE.md",
@@ -328,11 +328,15 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "The seven shipped scripts do not set per-stage models yet, so their stages inherit root's model; retrofitting them is a separate change."
+      "text": "Every agent() call in a shipped script must pass model, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model."
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
+      "text": "A composite workflow calls at most one child through workflow(), and a composite is never itself a child."
+    },
+    {
+      "file": "guides/workflow-scripts.md",
+      "text": "Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
     },
     {
       "file": "guides/workflow-scripts.md",

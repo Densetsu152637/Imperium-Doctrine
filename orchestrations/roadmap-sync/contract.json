@@ -84,13 +84,14 @@
           "required": ["id", "by"]
         }
       },
+      "revisionLine": { "type": "string" },
       "changelogLine": { "type": "string" },
       "verified": { "type": "boolean" },
       "remaining": { "type": "array", "items": { "type": "string" } },
       "reason": { "type": "string" },
       "pushed": { "type": "boolean" }
     },
-    "required": ["status", "commit", "flips", "notApplied", "dangling", "formatDrift", "counts", "ready", "blocked", "changelogLine", "verified", "remaining", "reason", "pushed"]
+    "required": ["status", "commit", "flips", "notApplied", "dangling", "formatDrift", "counts", "ready", "blocked", "changelogLine", "revisionLine", "verified", "remaining", "reason", "pushed"]
   },
   "tierRules": {
     "1": "One explorer for the plan repo, then one documenter when an edit is needed: at most 2 agents. The critic is left in remaining and the commit is not returned.",
