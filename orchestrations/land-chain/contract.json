@@ -22,7 +22,8 @@
           "properties": {
             "pr": {"type": ["string", "number"]},
             "branch": {"type": "string"},
-            "worktree": {"type": "string"}
+            "worktree": {"type": "string"},
+            "standalone": {"type": "boolean", "description": "Root confirms this branch-only entry has not been published. Claims must verify it."}
           },
           "required": []
         }

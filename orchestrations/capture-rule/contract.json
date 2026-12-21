@@ -22,7 +22,12 @@
       "branch": { "type": "string" },
       "worktree": { "type": "string" },
       "currentVersion": { "type": "string" },
-      "openClaims": { "type": "array", "items": { "type": ["string", "object"] } },
+      "ownPr": { "type": "string", "description": "Fully qualified capture PR URL or owner/repo#number." },
+      "headRepository": { "type": "string", "description": "Full owner/repo of the capture head branch." },
+      "openClaims": { "type": "array", "items": { "type": ["string", "object"],
+        "properties": { "version": { "type": "string" }, "pr": { "type": "string" },
+          "headRepository": { "type": "string" }, "branch": { "type": "string" } },
+        "required": ["version"] } },
       "checkpoint": { "type": "object" },
       "implementNode": {
         "type": ["string", "object"],

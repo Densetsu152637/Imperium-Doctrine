@@ -149,12 +149,15 @@ test('resumption preserves the initial criteria when its draft appears in versio
   assert.equal(initial.result.version, '0.13.3');
   assert.ok(initial.result.checkpoint.acceptance.some((check) => check.includes('0.13.3')));
   const checkpoint = initial.result.checkpoint;
-  const ownClaim = { branch: `refs/heads/${branch}`, version: checkpoint.version };
+  const ownPr = 'example/doctrine#52';
+  const headRepository = 'example/doctrine';
+  const ownClaim = { pr: 'https://github.com/example/doctrine/pull/52', branch: `refs/heads/${branch}`,
+    headRepository, version: checkpoint.version };
   const draftAppears = { ...LOCATE, openClaims: [checkpoint.version],
     fresh: false, duplicateAt: LOCATE.targets[0].path, targets: [] };
   const child = { ...CHILD, handoff: { owners } };
   const resumed = await run({
-    branch, checkpoint, openClaims: [ownClaim], audit: { ...AUDIT, actor: 'critic', claims: [ownClaim] },
+    branch, checkpoint, ownPr, headRepository, openClaims: [ownClaim], audit: { ...AUDIT, actor: 'critic', claims: [ownClaim] },
     assignment: { owners, completion: { head: CHILD.commit } },
   }, { child, locate: draftAppears });
   assert.equal(resumed.calls.agents.length, 0);
@@ -162,12 +165,30 @@ test('resumption preserves the initial criteria when its draft appears in versio
   assert.equal(resumed.result.status, 'ready');
   assert.equal(resumed.result.version, checkpoint.version);
   const collision = await run({
-    branch, checkpoint, audit: { ...AUDIT, actor: 'critic',
-      claims: [ownClaim, { branch: 'docs/other-rule', version: checkpoint.version }] },
+    branch, checkpoint, ownPr, headRepository, audit: { ...AUDIT, actor: 'critic',
+      claims: [ownClaim, { branch, headRepository: 'contributor/doctrine', version: checkpoint.version }] },
   }, { child, locate: draftAppears });
   assert.equal(collision.result.status, 'renumber');
   assert.deepEqual(collision.result.renumber, { from: '0.13.3', to: '0.13.4' });
   const reworded = await run({ branch, checkpoint, rule: 'a different rule' }, { child });
   assert.equal(reworded.calls.children.length, 0);
   assert.equal(reworded.result.status, 'unconverged');
+});
+
+test('claim exclusion needs exact PR identity or both head repository and branch', async () => {
+  const branch = CHILD.branch;
+  const version = '0.13.3';
+  const headRepository = 'example/doctrine';
+  const ownBranch = { branch: `refs/heads/${branch}`, headRepository, version };
+  const ownPrOnly = { pr: 'https://github.com/example/doctrine/pull/52/', version };
+  const fork = { branch, headRepository: 'contributor/doctrine', version };
+  const ambiguous = { pr: '#52', branch, version };
+  const otherPr = { pr: 'example/doctrine#53', branch, headRepository, version };
+  const args = { branch, headRepository, ownPr: 'example/doctrine#52' };
+  const own = await run({ ...args, openClaims: [ownBranch, ownPrOnly] });
+  assert.equal(own.result.version, version);
+  for (const competitor of [fork, ambiguous, otherPr, version]) {
+    const competing = await run({ ...args, openClaims: [ownBranch, competitor] });
+    assert.equal(competing.result.version, '0.13.4');
+  }
 });

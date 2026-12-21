@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SRC = readFileSync(join(root, 'workflows', 'land-chain.js'), 'utf8');
+const FIX_SRC = readFileSync(join(root, 'workflows', 'fix-round.js'), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
 
 const SLOT = { name: 'version', file: 'CHANGELOG-0.16.md', pattern: '### (\\d+\\.\\d+\\.\\d+)', kind: 'version' };
 const pr = (ref, extra = {}) => ({
@@ -207,4 +208,42 @@ test('a reviewed current continuation goes straight to slot verification and a m
   const stale = await run(args, { claims: { baseSha: BASE_SHA, taken: [], prs: [pr('12', { head: base, claims: [], derived: [] })] } });
   assert.equal(stale.calls.children.length, 0);
   assert.equal(stale.result.handoff.action, 'recheck-chain-revision');
+});
+
+test('a verified unpublished branch-only entry runs the real standalone fix and review', async () => {
+  const branch = 'topic/leaf';
+  const head = '5'.repeat(40);
+  const fixedHead = '6'.repeat(40);
+  const worktree = 'F:/leaf';
+  const entry = { branch, worktree, standalone: true };
+  const facts = pr(branch, { branch, head, conflicts: true, claims: [], derived: [], unpublished: true });
+  const observed = { baseSha: BASE_SHA, taken: [], prs: [facts] };
+  const verify = { ...VERIFY, heads: [{ pr: branch, head: fixedHead }] };
+  const roles = [];
+  const runFix = async (args) => {
+    const agent = async (prompt, options) => {
+      roles.push(options.agentType);
+      if (options.phase === 'Fix') return { branch, worktree, commit: fixedHead, summary: 'resolved' };
+      if (options.phase === 'Review') return { findings: [] };
+      assert.fail(`unexpected ${options.phase}`);
+    };
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    return new AsyncFunction('args', 'agent', 'phase', 'log', FIX_SRC)(args, agent, () => {}, () => {});
+  };
+  const repaired = await run({ chain: [entry], slots: [] }, { claims: observed, verify, child: runFix });
+  assert.equal(repaired.calls.children[0].childArgs.standalone, true);
+  assert.deepEqual(roles, ['doctrine:implementer', 'doctrine:critic']);
+  assert.equal(repaired.result.verified, true);
+  assert.equal(repaired.result.resolved[0].head, fixedHead);
+
+  for (const observation of [{ unpublished: false }, { unpublished: undefined }, { pullRequest: '42' }]) {
+    roles.length = 0;
+    const pending = await run({ chain: [entry], slots: [] }, {
+      claims: { ...observed, prs: [{ ...facts, ...observation }] }, verify, child: runFix,
+    });
+    assert.equal(pending.calls.children[0].childArgs.standalone, undefined);
+    assert.deepEqual(roles, []);
+    assert.equal(pending.result.handoff.action, 'resume-pr-fix');
+    assert.equal(pending.result.handoff.current.pr, observation.pullRequest ?? null);
+  }
 });
