@@ -31,11 +31,46 @@ export function findCycle(nodes) {
 /** True when an open gate names the node or its group. */
 export const isGated = (plan, node) => plan.gates.some((g) => g.open && (g.nodes.includes(node.id) || g.groups.includes(node.group)));
 
-/** Pending nodes whose dependencies are all done and that no open gate holds, in ID order. Unrefined items are not ready. */
+/** Check the combined node and gate schedule, independently of the hard-edge graph. */
+export function findGateCycle(nodes, gates) {
+  const gateKey = (id) => `gate ${id}`;
+  const schedule = new Map([...nodes].map(([id, node]) => [id, {
+    depends: [...node.depends, ...gates.filter((gate) => gate.nodes.includes(id) || gate.groups.includes(node.group)).map((gate) => gateKey(gate.id))],
+  }]));
+  for (const gate of gates) schedule.set(gateKey(gate.id), {
+    depends: [...(gate.dependsOnNodes ?? []), ...(gate.dependsOnGates ?? []).map(gateKey)],
+  });
+  const cycle = findCycle(schedule);
+  return cycle?.some((id) => id.startsWith('gate ')) ? cycle : null;
+}
+
+const holdsForDemand = (node) => {
+  const qualifier = /\((.+)\)$/.exec(node.source?.status ?? '')?.[1];
+  return qualifier?.split(',').some((part) => /^(?:optional|deferred|candidate|only[- ]when[- ]measured)$/i.test(part.trim())) ?? false;
+};
+
+function roadmapReady(pending, nodes) {
+  const eligible = new Map(pending.filter((node) => node.kind !== 'input').map((node) => [node.id, node]));
+  const qualified = new Set([...eligible.values()].filter(holdsForDemand).map(({ id }) => id));
+  const required = new Set([...eligible.keys()].filter((id) => !qualified.has(id)));
+  const ready = [];
+  // A Set iterator visits newly required inputs once, including when chains converge.
+  for (const id of required) {
+    const node = eligible.get(id);
+    const unfinished = node.depends.filter((dep) => nodes.get(dep)?.status !== 'done');
+    if (unfinished.length === 0) ready.push(node);
+    else if (unfinished.length === 1 && qualified.has(unfinished[0])) required.add(unfinished[0]);
+  }
+  return ready;
+}
+
+/** Pending nodes with finished inputs and no open gates, in ID order, applying roadmap scheduling rules. */
 export function readyNodes(plan, nodes) {
-  return [...nodes.values()]
-    .filter((n) => n.status === 'pending' && n.kind !== 'unrefined' && !isGated(plan, n) && n.depends.every((d) => nodes.get(d)?.status === 'done'))
-    .sort((a, b) => idCompare(a.id, b.id));
+  const pending = [...nodes.values()].filter((n) => n.status === 'pending' && n.kind !== 'unrefined' && !isGated(plan, n));
+  const ready = plan.source
+    ? roadmapReady(pending, nodes)
+    : pending.filter((n) => n.depends.every((d) => nodes.get(d)?.status === 'done'));
+  return ready.sort((a, b) => idCompare(a.id, b.id));
 }
 
 const norm = (p) => p.replace(/[\\]/g, '/').replace(/\/+$/, '');
