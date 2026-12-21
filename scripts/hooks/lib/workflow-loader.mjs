@@ -120,7 +120,7 @@ export function directive(source, root) {
     `[Imperium Doctrine workflow loader, source=${source || 'startup'}] Root only; subagents ignore this message. The root workflow ${root}/workflows/AGENTS.root.md follows; its relative links and the paths here resolve from its folder. It applies in every working and added directory, not just this repository.`,
   ];
   if (resumed) {
-    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow \`doctrine:recovery\` (Context recovery) before work, dispatch or publication.`);
+    lines.push(`Context was ${HOW[source]}: summaries are pointers, not rules; follow \`doctrine:recovery\` (Context recovery) before taking action.`);
   }
   lines.push(`${resumed ? 'Before work, re-read' : 'Before acting, read'} the intake owners named in its owner index (at least root-delegation.md#delegation-default), then load owners by trigger, even if the host demands another first call.`);
   return lines.join('\n');
