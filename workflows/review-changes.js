@@ -12,6 +12,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: review-changes. Read-only; never edits, pushes or merges.
+ * Class: procedure (the implementation gate). Nesting: none (no child workflows).
  *
  * args (object; a string is read as the range in the current checkout):
  *   repo        string     absolute checkout path (default: the session's working directory)
@@ -30,6 +31,14 @@ export const meta = {
  *   error: string (set only on the early return when the scope agent failed and the gate did not run),
  * }
  */
+
+// Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
+// sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
+// auditor on a boundary.
+const ECON = { model: 'haiku', effort: 'low' }
+const SPEC = { model: 'sonnet', effort: 'medium' }
+const FRONT = { model: 'opus', effort: 'high' }
+const stageOf = (name) => (/secur/i.test(name) ? FRONT : SPEC)
 
 const input = typeof args === 'string' ? { range: args } : (args || {})
 const where = input.repo ? `the checkout at ${input.repo}` : 'the current checkout'
@@ -75,14 +84,14 @@ if (TIER <= 1) {
   phase('Find')
   const one = await agent(
     `Critic gate on ${range} in ${where}${input.brief ? `. Intended behaviour: ${input.brief}` : ''}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. ${RULES} Prefix ids with D1-.`,
-    { label: 'find:all', phase: 'Find', schema: FINDINGS, agentType: 'doctrine:critic' }
+    { label: 'find:all', phase: 'Find', schema: FINDINGS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   )
   if (!one) return { range, dimensions: ['all'], securityBoundary: null, verdict: 'incomplete', findings: [], rejected: 0, coverage: { files: null, failedDimensions: ['all'], unverifiedBatches: 0 } }
   phase('Verify')
   const v = one.findings.length ? await agent(
     `Independent verifier for the critic gate on ${range} in ${where} (read-only). For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.
 ${JSON.stringify(one.findings, null, 1)}`,
-    { label: 'verify', phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+    { label: 'verify', phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   ) : null
   const vm = Object.fromEntries((v?.verdicts || []).map((x) => [x.id, x]))
   phase('Report')
@@ -94,7 +103,7 @@ ${JSON.stringify(one.findings, null, 1)}`,
 phase('Scope')
 const scope = await agent(
   `Map the change ${range} in ${where} (read-only). Count changed files, summarise what the change does${input.brief ? ` against this intent: ${input.brief}` : ''}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. ${RULES}`,
-  { label: 'scope', phase: 'Scope', schema: SCOPE, agentType: 'doctrine:explorer' }
+  { label: 'scope', phase: 'Scope', schema: SCOPE, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 if (!scope) return { range, verdict: 'incomplete', findings: [], error: 'scope agent failed; the gate did not run' }
 const dims = (input.dimensions ? input.dimensions.map((name) => ({ name, focus: name })) : scope.dimensions).slice(0, 6)
@@ -105,7 +114,7 @@ phase('Find')
 const found = await parallel(dims.map((d, i) => () => agent(
   `Critic gate, dimension "${d.name}" (${d.focus}), on ${range} in ${where}. Change summary: ${scope.summary}${input.brief ? ` Intended behaviour: ${input.brief}` : ''}
 Find defects in this dimension that could change acceptance. ${RULES} Prefix ids with D${i + 1}-.`,
-  { label: `find:${d.name}`, phase: 'Find', schema: FINDINGS, agentType: /secur/i.test(d.name) ? 'doctrine:auditor' : 'doctrine:critic' }
+  { label: `find:${d.name}`, phase: 'Find', schema: FINDINGS, model: stageOf(d.name).model, effort: stageOf(d.name).effort, agentType: /secur/i.test(d.name) ? 'doctrine:auditor' : 'doctrine:critic' }
 )))
 const failedDimensions = dims.filter((d, i) => !found[i]).map((d) => d.name)
 if (failedDimensions.length) log(`Dimensions with no result: ${failedDimensions.join(', ')}`)
@@ -124,7 +133,7 @@ for (let i = 0; i < all.length; i += BATCH) batches.push(all.slice(i, i + BATCH)
 const lens = (b, l) => agent(
   `Independent verifier (${l} lens) for the critic gate on ${range} in ${where} (read-only). For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.
 ${JSON.stringify(b, null, 1)}`,
-  { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+  { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 const judged = await pipeline(batches, async (b) => {
   const names = ['correctness and reachability', scope.securityBoundary ? 'security and exploitability' : 'impact and severity', 'does it reproduce end to end'].slice(0, TIER >= 3 ? 3 : 2)
@@ -152,7 +161,7 @@ const judged = await pipeline(batches, async (b) => {
     const arb = await agent(
       `Arbiter for disputed critic-gate findings on ${range} in ${where} (read-only). Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.
 ${JSON.stringify(disputed, null, 1)}`,
-      { label: 'arbiter', phase: 'Verify', schema: VERDICTS, agentType: 'doctrine:critic' }
+      { label: 'arbiter', phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )
     const vz = Object.fromEntries((arb?.verdicts || []).map((v) => [v.id, v]))
     for (const d of disputed) if (vz[d.finding.id]?.real) ok.push({ ...d.finding, severity: vz[d.finding.id].severity, verify: `arbiter: ${vz[d.finding.id].reason}` })

@@ -5,21 +5,27 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
+import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const AGENTS = new Set(['critic', 'implementer']);
 
-/** A minimal valid script, with optional overrides of its meta text and body. */
-const script = ({ meta, body } = {}) => `export const meta = ${meta ?? `{
+/** The header comment every script declares (DCT-ORIGWF/1: class and nesting). */
+const HEADER = `/*
+ * Imperium Doctrine built-in workflow: demo. Class: procedure. Nesting: none.
+ */`;
+
+/** A minimal valid script, with optional overrides of its meta text, body and header (false drops the header). */
+const script = ({ meta, body, header } = {}) => `export const meta = ${meta ?? `{
   name: 'demo',
   description: 'demo workflow',
   whenToUse: 'testing',
   phases: [{ title: 'Find', detail: 'x' }, { title: 'Fix', detail: 'y' }],
 }`}
-${body ?? `phase('Find')
-const r = await agent('find', { phase: 'Find', agentType: 'doctrine:critic' })
-await agent('fix', { phase: 'Fix', agentType: r ? 'doctrine:implementer' : 'doctrine:critic' })
+${header === false ? '' : `${header ?? HEADER}
+`}${body ?? `phase('Find')
+const r = await agent('find', { phase: 'Find', model: 'haiku', agentType: 'doctrine:critic' })
+await agent('fix', { phase: 'Fix', model: 'sonnet', agentType: r ? 'doctrine:implementer' : 'doctrine:critic' })
 return r`}
 `;
 const problems = (src) => workflowProblems('workflows/demo.js', src, AGENTS).map(([, m]) => m);
@@ -58,15 +64,15 @@ test('meta fields: name equals stem, one-line description and whenToUse', () => 
 });
 
 test('phases must match the phase() calls and options both ways', () => {
-  const extra = problems(script({ body: "phase('Find')\nphase('Ship')\nawait agent('x', { phase: 'Fix' })" }));
+  const extra = problems(script({ body: "phase('Find')\nphase('Ship')\nawait agent('x', { phase: 'Fix', model: 'haiku' })" }));
   assert.deepEqual(extra, ['phase "Ship" is not in meta.phases']);
   const unused = problems(script({ body: "phase('Find')" }));
   assert.deepEqual(unused, ['meta phase "Fix" has no phase() call or phase option']);
-  assert.ok(problems(script({ body: "phase('Find')\nphase(t)\nawait agent('x', { phase: 'Fix' })" })).some((m) => /literal title/.test(m)));
+  assert.ok(problems(script({ body: "phase('Find')\nphase(t)\nawait agent('x', { phase: 'Fix', model: 'haiku' })" })).some((m) => /literal title/.test(m)));
 });
 
 test('agentType must be a doctrine agent literal (or a ternary of two) with an agents/ file', () => {
-  const base = "phase('Find')\nawait agent('x', { phase: 'Fix', agentType: ";
+  const base = "phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku', agentType: ";
   assert.deepEqual(problems(script({ body: `${base}'doctrine:nobody' })` })), ['agentType "doctrine:nobody": no agents/nobody.md']);
   assert.deepEqual(problems(script({ body: `${base}'general-purpose' })` })), ['agentType "general-purpose" must be a doctrine:<agent> type']);
   assert.match(problems(script({ body: `${base}KIND })` }))[0], /must be a 'doctrine:<agent>' literal/);
@@ -75,9 +81,41 @@ test('agentType must be a doctrine agent literal (or a ternary of two) with an a
 
 test('the script API excludes imports and clock or random calls, and the body must compile', () => {
   for (const [line, re] of [["import fs from 'node:fs'", /import is not available/], ['const t = Date.now()', /Date\.now/], ['const r = Math.random()', /Math\.random/], ['const d = new Date()', /new Date/], ["const m = await import('x')", /import\(\)/]]) {
-    assert.ok(problems(script({ body: `${line}\n${"phase('Find')\nawait agent('x', { phase: 'Fix' })"}` })).some((m) => re.test(m)), line);
+    assert.ok(problems(script({ body: `${line}\n${"phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' })"}` })).some((m) => re.test(m)), line);
   }
-  assert.ok(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix' }" })).some((m) => /does not compile/.test(m)));
+  assert.ok(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' }" })).some((m) => /does not compile/.test(m)));
+});
+
+test('DCT-ORIGWF/1: every agent() call passes model, literally or through a same-file helper that sets it', () => {
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('x', { phase: 'Fix' })" })), ['every agent() call must pass `model` (a stage model, not an inherited one)']);
+  assert.deepEqual(problems(script({ body: "phase('Find')\nconst stage = (w) => ({ model: 'haiku', effort: w })\nawait agent('x', { phase: 'Fix', ...stage('low') })" })), []);
+  // A model named only inside a string or a comment is not a model key.
+  assert.equal(problems(script({ body: "phase('Find')\nawait agent('model: haiku', { phase: 'Fix' }) // model: haiku" })).length, 1);
+  // Text inside comments and strings is not an agent() call.
+  assert.deepEqual(problems(script({ body: "// await agent('x', { phase: 'Fix' })\nphase('Find')\nawait agent('x', { phase: 'Fix', model: 'haiku' })" })), []);
+  assert.equal(agentCalls("const s = 'agent(x)'\n// agent(y)\nawait agent('z', { model: 'haiku' })").length, 1);
+});
+
+test('DCT-ORIGWF/1: the header comment declares class and nesting', () => {
+  assert.deepEqual(problems(script({ header: false })), ['the header comment must name the built-in workflow (Imperium Doctrine built-in workflow)']);
+  assert.deepEqual(problems(script({ header: '/* Imperium Doctrine built-in workflow: demo. nesting: none. */' })), ['the header must declare `class: procedure` or `class: feature swarm`']);
+  assert.deepEqual(problems(script({ header: '/* Imperium Doctrine built-in workflow: demo. class: procedure. */' })), ['the header must declare `nesting:`']);
+});
+
+test('DCT-ORIGWF/1: a stage prompt names no root-only skill', () => {
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('Apply the Doctrine implementation-planning rule', { phase: 'Fix', model: 'haiku' })" })),
+    ['a stage prompt must not name a root-only skill (subagents are denied them); state the rule in the brief']);
+  assert.deepEqual(problems(script({ body: "phase('Find')\nawait agent('Dispatch the work', { phase: 'Fix', model: 'haiku' })" })), []);
+});
+
+test('DCT-ORIGWF/1: fix and gate stages carry a task ID in the usage-report form', () => {
+  const fix = (taskId) => script({ body: `phase('Find')\nawait agent('x', { label: 'fix:r1', phase: 'Fix', model: 'haiku', ${taskId} })` });
+  assert.deepEqual(problems(fix('taskId: `${id}/fix-r${round}`')), []);
+  assert.ok(problems(fix("taskId: 'n/fix-r1'")).some((m) => /a fix stage must pass `taskId`/.test(m)));
+  assert.ok(problems(fix('')).some((m) => /a fix stage must pass `taskId`/.test(m)));
+  const gate = (taskId) => script({ body: `phase('Find')\nawait agent('x', { label: 'gate:impl', phase: 'Fix', model: 'haiku', ${taskId} })` });
+  assert.deepEqual(problems(gate('taskId: `${id}/gate-impl-r${round}`')), []);
+  assert.ok(problems(gate('')).some((m) => /a gate stage must pass `taskId`/.test(m)));
 });
 
 test('every shipped workflow script passes and plugin.json lists exactly them', () => {

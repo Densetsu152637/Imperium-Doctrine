@@ -10,6 +10,7 @@ export const meta = {
 
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. Swarm size = the ready set: nodes that are pending, have every
+ * Class: feature swarm (needs its trigger word). Nesting: composite, one child type (implement-node); never itself a child.
  * input done, are not gated and have written acceptance checks; never a blocked node. Width is capped by the writer
  * limit per repo, `maxWriters` (the agent-pool writer cap), the intensity tier and the workflow's concurrency cap;
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a

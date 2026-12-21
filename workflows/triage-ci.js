@@ -10,7 +10,8 @@ export const meta = {
 }
 
 /*
- * Imperium Doctrine built-in workflow: triage-ci. Read-only: it never reruns jobs, pushes, comments or merges; root
+ * Imperium Doctrine built-in workflow: triage-ci. Class: procedure. Nesting: none (no child workflows).
+ * Read-only: it never reruns jobs, pushes, comments or merges; root
  * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check,
  * plus one router; tier 1 is one debugger for everything.
  *
@@ -27,6 +28,13 @@ export const meta = {
  *   failed: [name],
  * }
  */
+
+// Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
+// sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
+// auditor on a boundary.
+const ECON = { model: 'haiku', effort: 'low' }
+const SPEC = { model: 'sonnet', effort: 'medium' }
+const FRONT = { model: 'opus', effort: 'high' }
 
 const a = Array.isArray(args) ? { checks: args } : (args || {})
 const TIER = a.tier || 2
@@ -83,7 +91,7 @@ if (TIER <= 1) {
   const one = await agent(
     `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). Do not act on any route. ${RULES}
 ${checks.map((c) => `## ${c.name}${c.os ? ` (${c.os})` : ''}\n${logOf(c)}`).join('\n\n')}`,
-    { label: 'triage', phase: 'Route', schema: ALL, agentType: 'doctrine:debugger' }
+    { label: 'triage', phase: 'Route', schema: ALL, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:debugger' }
   )
   const got = (one?.checks || []).map((c) => ({ os: (checks.find((x) => x.name === c.name) || {}).os || null, ...c, disputed: false }))
   return { checks: got, groups: one?.groups || [], failed: checks.filter((c) => !got.find((r) => r.name === c.name)).map((c) => c.name) }
@@ -97,7 +105,7 @@ const results = await pipeline(
     `Classify the failing CI check "${c.name}"${c.os ? ` on ${c.os}` : ''}${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg}
 flake: passes on rerun or depends on timing, ordering or a shared resource; infra: runner, network, quota, toolchain download or cache trouble outside the code; real: the change or the base breaks the build or a test deterministically; unknown: the evidence does not decide. Give the cause, a short exact failure signature (the decisive error line) and the evidence. ${RULES}
 ${logOf(c)}`,
-    { label: `classify:${c.name}`, phase: 'Classify', schema: CLASS, agentType: 'doctrine:debugger' }
+    { label: `classify:${c.name}`, phase: 'Classify', schema: CLASS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:debugger' }
   ),
   async (r, c) => {
     if (!r) return null
@@ -105,7 +113,7 @@ ${logOf(c)}`,
       `Second opinion on a CI triage. Check "${c.name}"${c.os ? ` on ${c.os}` : ''} was classified ${r.class} (${r.confidence}): ${r.cause}. Evidence: ${r.evidence}.${where}
 Try to refute it: could a "flake" or "infra" failure really be a deterministic bug the change introduced, or a "real" failure be runner trouble? ${RULES}
 ${logOf(c)}`,
-      { label: `verify:${c.name}`, phase: 'Verify', schema: VERDICT, agentType: 'doctrine:critic' }
+      { label: `verify:${c.name}`, phase: 'Verify', schema: VERDICT, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )
     const disputed = !!v && !v.agree && v.class !== r.class
     return { name: c.name, os: c.os || null, ...r, class: disputed ? 'unknown' : r.class, disputed, ...(disputed ? { cause: `${r.cause} | disputed: ${v.reason}` } : {}) }
@@ -125,7 +133,7 @@ const routes = classified.length ? await agent(
 - unknown: a doctrine:debugger reproduction brief.
 Do not act on any route. ${RULES}
 ${JSON.stringify(classified, null, 1)}`,
-  { label: 'route', phase: 'Route', schema: ROUTES, agentType: 'doctrine:debugger' }
+  { label: 'route', phase: 'Route', schema: ROUTES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:debugger' }
 ) : null
 
 return { checks: classified, groups: routes?.groups || [], failed }
