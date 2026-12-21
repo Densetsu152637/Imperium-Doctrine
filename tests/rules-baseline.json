@@ -2528,10 +2528,6 @@
     },
     {
       "file": "skills/dispatch/local-models.md",
-      "text": "Never edits, commits, external effects, security judgments, critic gates, or a result that decides acceptance without a hosted check."
-    },
-    {
-      "file": "skills/dispatch/local-models.md",
       "text": "Do not retry the local model in a loop."
     },
     {
@@ -2645,10 +2641,6 @@
     {
       "file": "skills/dispatch/pool.md",
       "text": "It allows only what the brief's envelope covers (the paths and commands the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Local agents are read-only today, so the envelope holds no writes or Git actions until the local implementer lane (roadmap node DCT-AEDILE-IMPL) widens their eligibility."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -4313,6 +4305,10 @@
     {
       "file": "skills/coding/SKILL.md",
       "text": "Re-run locally only for the two exceptions there: a CI failure its log cannot explain, or a recorded hosted-CI outage."
+    },
+    {
+      "file": "skills/dispatch/pool.md",
+      "text": "Accept only with green tests and a hosted critic or validator reviewing the actual diff."
     }
   ]
 }
