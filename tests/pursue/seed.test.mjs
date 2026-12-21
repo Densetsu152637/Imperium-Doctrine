@@ -192,7 +192,7 @@ export const CASES = [
     const rename = fs.renameSync;
     let first;
     fs.renameSync = (from, to) => {
-      if (to === queueFile) throw new Error('Synthetic queue replacement failure');
+      if (to === queueFile) throw Object.assign(new Error(PRIVATE), { code: 'EACCES' });
       return rename(from, to);
     };
     try {
@@ -200,7 +200,7 @@ export const CASES = [
     } finally {
       fs.renameSync = rename;
     }
-    assert.equal(first.code, 2);
+    assert.deepEqual(first, { code: 2, out: 'error: cannot replace ledger state file (rename: EACCES)' });
     const pending = fs.readFileSync(f.ledger);
     assert.equal(f.read()[0].quote, '  Synthetic answer  ');
     assert.match((await f.run('question', 'list')).out, /\[queued,/);

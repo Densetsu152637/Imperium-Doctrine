@@ -12,6 +12,7 @@ export const MAX_HISTORICAL_SEED_BYTES = 128 * 1024;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const STATES = new Set(['queued', 'surfaced', 'blocking', 'answered']);
 const LOCK_WAIT_MS = 5000;
+const STATE_WRITE_CODES = new Set(['EACCES', 'EPERM', 'ERR_ACCESS_DENIED', 'EEXIST', 'ENOENT', 'ENOSPC', 'EIO', 'EINVAL']);
 
 export const ledgerPath = (env = process.env) => path.join(pursueDir(env), 'ledger.jsonl');
 export const questionsPath = (env = process.env) => path.join(pursueDir(env), 'questions.json');
@@ -49,20 +50,26 @@ export function withLedgerLock(env, fn) {
 function replaceState(file, bytes) {
   const temporary = `${file}.${randomUUID()}.tmp`;
   let created = false;
+  let stage = 'open';
   try {
     const fd = fs.openSync(temporary, 'wx', 0o600);
     created = true;
     try {
+      stage = 'write';
       fs.writeFileSync(fd, bytes);
+      stage = 'sync';
       fs.fsyncSync(fd);
+      stage = 'close';
     } finally {
       fs.closeSync(fd);
     }
+    stage = 'rename';
     fs.renameSync(temporary, file);
     return ok();
-  } catch {
+  } catch (error) {
     if (created) tryCatch(() => fs.unlinkSync(temporary));
-    return err('cannot replace ledger state file');
+    const code = STATE_WRITE_CODES.has(error?.code) ? `: ${error.code}` : '';
+    return err(`cannot replace ledger state file (${stage}${code})`);
   }
 }
 
