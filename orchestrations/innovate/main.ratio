@@ -124,3 +124,10 @@ pub harness task(input: TaskInput) -> Report {
   let args = trust(json.decode::<Args>(json.parse(input.brief)), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
   {text: json.stringify(run(args)), ok: true}
 }
+
+test "translate the Claude fixture test key before decoding a typed ideator reply" {
+  let fixture = json.parse(r"""{"ideas":[{"title":"Split","idea":"Partition the cache","test":"Check isolation"}]}""")
+  let rename = json.parse(r"""[{"op":"move","from":"/ideas/0/test","path":"/ideas/0/experiment"}]""")
+  let reply = trust(json.decode::<Ideas>(json.patch(fixture, rename)), because: "Decode the translated canned ideator reply")
+  assert_eq(reply.ideas, [{title: "Split", idea: "Partition the cache", experiment: "Check isolation"}])
+}
