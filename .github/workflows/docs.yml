@@ -48,3 +48,22 @@ jobs:
         run: node --test tests/week-survey
       - name: Test pursue replays
         run: node tests/pursue/index.js
+  xhost:
+    # DCT-XHOST: the Claude-surface snapshot and the host registry. Later cross-host parts add tests here, not jobs.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check host registry
+        run: node scripts/hosts/host-build.mjs --check
+      - name: Test cross-host suites
+        run: node --test tests/xhost

@@ -1,0 +1,63 @@
+{
+  "id": "codex",
+  "name": "OpenAI Codex",
+  "doc": "hosts/codex.md",
+  "lane": "codex",
+  "status": "unverified",
+  "entry": {
+    "file": "AGENTS.md",
+    "mode": "agents-md"
+  },
+  "laneLabel": "",
+  "tokens": [],
+  "skills": {
+    "roots": [
+      ".agents/skills"
+    ],
+    "status": "unverified"
+  },
+  "agents": {
+    "format": "toml",
+    "dir": ".codex/agents",
+    "status": "unverified"
+  },
+  "hooks": {
+    "mode": "native",
+    "status": "unverified"
+  },
+  "guards": {
+    "git-guard": "text",
+    "leaf-guard": "text",
+    "result-gate": "text",
+    "intake-gate": "text",
+    "skill-guard": "text",
+    "output-trim": "text",
+    "prompt-reminder": "text",
+    "lesson-capture": "text"
+  },
+  "package": {
+    "manifest": ".codex-plugin/plugin.json",
+    "include": [
+      "scripts/hooks/lib",
+      "scripts/hooks/doctrine-check.mjs",
+      "scripts/hooks/hosts/codex.mjs"
+    ],
+    "exclude": [
+      "scripts/hooks/answer-guard.mjs",
+      "scripts/hooks/hosts/claude.mjs",
+      "scripts/hooks/hosts/antigravity.mjs",
+      "hosts/claude-code.md",
+      "hosts/antigravity.md"
+    ],
+    "installerPlaced": [
+      "AGENTS.md"
+    ]
+  },
+  "tiers": {
+    "mode": "inherit",
+    "overrideFile": "doctrine-tiers.json"
+  },
+  "persona": {
+    "optIn": true
+  }
+}

@@ -5,4 +5,5 @@ import('./check-docs/index.js');
 import('./orchestrations/index.js');
 import('./usage-report/index.js');
 import('./hooks/index.js');
+import('./xhost/index.js');
 import('./retire/index.js');

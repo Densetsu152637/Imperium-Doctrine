@@ -1,0 +1,59 @@
+{
+  "id": "generic",
+  "name": "Generic AGENTS.md host",
+  "doc": "hosts/generic.md",
+  "lane": "core",
+  "status": "offline only",
+  "entry": {
+    "file": "AGENTS.md",
+    "mode": "agents-md"
+  },
+  "laneLabel": "",
+  "tokens": [],
+  "skills": {
+    "roots": [
+      "skills"
+    ],
+    "status": "offline only"
+  },
+  "agents": {
+    "format": "none",
+    "dir": "",
+    "status": "offline only"
+  },
+  "hooks": {
+    "mode": "none",
+    "status": "offline only"
+  },
+  "guards": {
+    "git-guard": "text",
+    "leaf-guard": "text",
+    "result-gate": "text",
+    "intake-gate": "text",
+    "skill-guard": "text",
+    "output-trim": "text",
+    "prompt-reminder": "text",
+    "lesson-capture": "text"
+  },
+  "package": {
+    "manifest": "",
+    "include": [
+      "scripts/hooks/doctrine-check.mjs",
+      "scripts/hooks/lib"
+    ],
+    "exclude": [
+      "scripts/hooks/answer-guard.mjs",
+      "scripts/hooks/hosts"
+    ],
+    "installerPlaced": [
+      "AGENTS.md"
+    ]
+  },
+  "tiers": {
+    "mode": "inherit",
+    "overrideFile": "doctrine-tiers.json"
+  },
+  "persona": {
+    "optIn": true
+  }
+}
