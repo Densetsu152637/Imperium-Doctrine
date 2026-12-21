@@ -10,6 +10,8 @@ export function hookFiles(host) {
   const handler = codex ? { type: 'command', command, timeout: 20 } : { command };
   const hooks = { PreToolUse: [{ matcher: host.hooks.matcher, hooks: [handler] }] };
   if (codex) {
+    const edit = { type: 'command', command: launcher('owner-edit-gate', 'runOwnerEditGate()'), timeout: 10 };
+    hooks.PreToolUse.push({ matcher: '^apply_patch$', hooks: [edit] });
     const stop = { type: 'command', command: launcher('codex-stop', 'runResultGate()'), timeout: 20 };
     hooks.SubagentStop = [{ matcher: '^doctrine-[a-z0-9-]+$', hooks: [stop] }];
   }

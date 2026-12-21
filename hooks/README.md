@@ -61,6 +61,8 @@ Command text handling (quoting, separators, PowerShell script blocks and assignm
 - **Workflow root:** the plugin option `workflowDir` (env `CLAUDE_PLUGIN_OPTION_WORKFLOWDIR`, same convention as `CLAUDE_PLUGIN_OPTION_PERSONALITY`) names a local checkout to load instead of the installed plugin, so edits apply without a plugin update. The personality files still come from the plugin root. If the root workflow cannot be read, the workflow part emits one line naming the path and the persona part still runs.
 - **Ownership:** this plugin owns all session-start loading, including the pointer to the user's `CLAUDE.md` after `clear`, `compact`, `resume` and `fork`; no other plugin should inject the workflow or `CLAUDE.md`.
 
+[Owner override hooks](owner-overrides.md) enforce opted-in root edit and writer limits.
+
 ## Leaf start
 
 `subagent-start.mjs` runs on SubagentStart for agent types matching `^doctrine:` (the plugin agents, `doctrine:<profile>`; the script checks the same pattern again). It returns `hookSpecificOutput.additionalContext`: a one-line header naming the agent, the entrance path and the session's report inbox, then `workflows/AGENTS.leaf.md` in full, read from the plugin root or the `workflowDir` option like the root workflow. The agent's own body is its profile, so no bootstrap reads are needed. The part stays under 9,500 characters (`MAX_CHARS`); an oversized entrance becomes a pointer to the file, an unreadable one an instruction to read it. Other subagents get nothing. The host injects the context again only when the subagent's context no longer holds the earlier copy (after auto-compaction).

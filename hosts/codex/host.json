@@ -59,6 +59,8 @@
       "scripts/hooks/git-guard.mjs",
       "scripts/hooks/result-gate.mjs",
       "scripts/hooks/codex-stop.mjs",
+      "scripts/hooks/owner-edit-gate.mjs",
+      "scripts/hooks/writer-cap.mjs",
       "scripts/hooks/hosts/codex.mjs"
     ],
     "exclude": [

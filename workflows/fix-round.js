@@ -22,6 +22,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *
  * args (object):
  *   repo            string     absolute path of the main checkout
+ *   repoKey         string     stable repo identifier used by the optional owner writer cap
  *   worktree        string     optional absolute path of the PR's worktree (else a fresh one is made for `branch`)
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (context only)
@@ -199,6 +200,7 @@ Add or keep a test that would have caught it. Do not skip, weaken or loosen any 
 const PREFLIGHT_RULE = !a.noBuilds && PREFLIGHT.length
   ? `\nBefore you finish, run these preflight checks in the worktree under a hardware lock lease: ${PREFLIGHT.map((c) => `\`${c}\``).join(', ')}. This round does not wait for a lease: if it is refused, do not run them, set leaseRefused to true and list each one you did not run in notRun.`
   : ''
+const repoLine = a.repoKey ? `repo: ${a.repoKey}\n` : ''
 const SLOT_RULE = SLOT
   ? `\nApply the slot assignment "${SLOT.name || 'slot'}": in ${SLOT.file}, change "${SLOT.from}" to "${SLOT.to}" and nothing else. Then search the worktree for "${SLOT.from}" and report the matches left as slotLeftovers (0 when none).`
   : ''
@@ -216,8 +218,8 @@ for (let round = 1; round <= MAX; round++) {
   phase('Fix')
   const fixed = await agent(
     round === 1
-      ? `${brief}\n${where}${RULES}\nReturn the absolute worktree path, the branch, the new head commit SHA, a summary${KIND === 'conflict' ? ' and the intent of each side as one text' : ''}.`
-      : `The critic found problems in the fix commit ${head.commit} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause; do not weaken tests.\n${JSON.stringify(open, null, 1)}\nOriginal task: ${brief}${RULES}\nReturn the same worktree and branch, the new head SHA and a summary.`,
+      ? `${repoLine}${brief}\n${where}${RULES}\nReturn the absolute worktree path, the branch, the new head commit SHA, a summary${KIND === 'conflict' ? ' and the intent of each side as one text' : ''}.`
+      : `${repoLine}The critic found problems in the fix commit ${head.commit} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause; do not weaken tests.\n${JSON.stringify(open, null, 1)}\nOriginal task: ${brief}${RULES}\nReturn the same worktree and branch, the new head SHA and a summary.`,
     { label: `fix:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: fixAt.model, effort: fixAt.effort, taskId: `${a.branch || 'fix-round'}/fix-r${round}`, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
   )
   if (!fixed) {

@@ -4,7 +4,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 
 ## How it works
 
-- Each owner guide links the one file it needs and reads it only when its trigger applies. Agents never read this README.
+- Each owner guide links the one file it needs and reads it only when its trigger applies. Agents use the owner override contract below when routing fixes, dispatching writers or coordinating builds.
 - A missing file means the owner's default rule applies.
 - Agents never create or edit these files unless you ask.
 
@@ -96,3 +96,7 @@ Eligible: extraction, summarizing supplied text, classification
 - Link the exact file from the owning guide, at the point the setting is used, with its placeholders and fallback.
 - Add a row to the table above.
 - Never link this README from agent-facing owners.
+
+## Owner overrides
+
+See the [owner override settings](../guides/owner-overrides.md).

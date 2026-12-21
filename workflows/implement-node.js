@@ -24,6 +24,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   brief       string     the node's goal and scope (what to build, owned paths, interfaces)
  *   acceptance  [string]   boolean acceptance checks, each verifiable by a named command or observation
  *   repo        string     optional absolute path of the main checkout (default: the session's repository)
+ *   repoKey     string     stable repo identifier used by the optional owner writer cap
  *   base        string     optional base ref (default "origin/main")
  *   branch      string     branch to create, e.g. "feat/swarm-workflows"
  *   worktree    string     optional absolute path of an existing worktree to work in (else a fresh one is made)
@@ -111,6 +112,7 @@ const uniq = (list) => [...new Set(list || [])]
 log(`${id}: tier ${TIER}: 1 node -> 1 implementer, then up to ${MAX} critic round(s)${BUDGET < Infinity ? `, at most ${BUDGET} agents in total` : ' (1 critic + 1 verifier + 1 fixer each)'}`)
 
 phase('Implement')
+const repoLine = a.repoKey ? `repo: ${a.repoKey}\n` : ''
 const where = a.worktree
   ? `Work in the existing worktree ${a.worktree}.`
   : a.repo
@@ -119,7 +121,7 @@ const where = a.worktree
 spent++
 let head = await agent(
   `Implement plan node ${id}.
-${where}
+${repoLine}${where}
 Brief:
 ${a.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
@@ -202,7 +204,7 @@ ${JSON.stringify(review.findings, null, 1)}`,
   if (left() < 1) { log(`${id}: agent budget (${BUDGET}) spent; ${confirmed.length} finding(s) left open`); break }
   spent++
   const fixed = await agent(
-    `Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
+    `${repoLine}Fix the confirmed critic findings for plan node ${id} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause and add or keep a test that would have caught it; do not weaken tests. ${RULES}
 Findings:
 ${JSON.stringify(confirmed, null, 1)}
 Return the same worktree and branch, the new head SHA (pushed to the PR branch), the PR URL, a summary and the acceptance checks with pass true or false.`,

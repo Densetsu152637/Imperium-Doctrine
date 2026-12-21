@@ -3672,7 +3672,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Root makes a mechanical fix of up to about 10 changed lines itself, closes every instance of that finding's defect class in the diff and the rest of the revised artifact under review (its closure artifact, defined under triage), not only the cited line, then re-validates."
+      "text": "The assigned fixer must close every instance of the finding's defect class in the closure artifact, then re-validates."
     },
     {
       "file": "skills/review-gates/SKILL.md",
