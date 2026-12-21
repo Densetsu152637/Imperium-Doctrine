@@ -635,3 +635,144 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
 });
+
+// --- DCT-ORIGWF/1b: the improvement pass, the combined round and the small-diff self-check. Every new argument is
+// optional; with none set, the flow is the default one covered above.
+const critics = (calls) => calls.filter((c) => /^doctrine:(critic|auditor)$/.test(c.opts.agentType));
+const IMP = (rank, title) => ({ rank, title, benefit: 'b', cost: 'c', risk: 'r', change: 'x', location: 'a.js:1' });
+/** Review-changes stubs: a line count, find critics that return `find`, and verifiers that confirm every finding. */
+const gate = (ins, del, find = {}) => (p, o) => {
+  if (o.label === 'diffstat') return { insertions: ins, deletions: del };
+  if (o.label?.startsWith('find:')) return { findings: [], improvements: [], outOfScope: [], ...find };
+  if (o.label?.startsWith('verify-')) return { verdicts: [{ id: 'D1-1', real: true, severity: 'low', reason: 'ok' }] };
+  return undefined;
+};
+const RC = { repo: 'F:/a', range: 'x...y' };
+
+test('DCT-ORIGWF/1b: with no new argument review-changes counts nothing and adds no key', async () => {
+  const calls = [];
+  const { result } = await dryRun('review-changes', RC, { agents: 0 }, { respond: gate(0, 0), calls });
+  assert.equal(calls.some((c) => c.opts.label === 'diffstat' || c.opts.label === 'improve'), false);
+  for (const key of ['gate', 'mergeGate', 'diffLines', 'improvements', 'outOfScope', 'skipped']) assert.equal(key in result, false, key);
+});
+
+test('DCT-ORIGWF/1b: improve runs one critic pass on a 150-line diff and is skipped under-150-lines at 149', async () => {
+  const calls = [];
+  const yes = await dryRun('review-changes', { ...RC, improve: true }, { agents: 0 }, { respond: gate(100, 50, { improvements: [IMP(1, 'a')] }), calls });
+  assert.equal(calls.filter((c) => c.opts.label === 'improve').length, 1);
+  assert.equal(calls.find((c) => c.opts.label === 'improve').opts.agentType, 'doctrine:critic');
+  assert.equal(yes.result.skipped, undefined);
+  assert.equal(yes.result.diffLines, 150);
+  assert.ok(yes.result.improvements.length >= 1 && yes.result.improvements.length <= 3);
+  const no = [];
+  const under = await dryRun('review-changes', { ...RC, improve: true }, { agents: 0 }, { respond: gate(100, 49), calls: no });
+  assert.deepEqual(under.result.improvements, []);
+  assert.equal(under.result.skipped, 'under-150-lines');
+  assert.equal(no.some((c) => c.opts.label === 'improve'), false);
+});
+
+test('DCT-ORIGWF/1b: improve skips mechanical and docs-only diffs, but policy text is not skipped for size', async () => {
+  for (const diffKind of ['mechanical', 'docs']) {
+    const calls = [];
+    const { result } = await dryRun('review-changes', { ...RC, improve: true, diffKind }, { agents: 0 }, { respond: gate(300, 0), calls });
+    assert.equal(calls.some((c) => c.opts.label === 'improve'), false, diffKind);
+    assert.equal(result.skipped, diffKind === 'mechanical' ? 'mechanical' : 'docs-only');
+  }
+  const calls = [];
+  const { result } = await dryRun('review-changes', { ...RC, improve: true, diffKind: 'policy' }, { agents: 0 }, { respond: gate(60, 40), calls });
+  assert.equal(calls.some((c) => c.opts.label === 'improve'), true);
+  assert.equal(result.skipped, undefined);
+});
+
+test('DCT-ORIGWF/1b: smallDiff self-checks at 60 lines with the two flags, and runs a critic otherwise or on a plan gate', async () => {
+  const base = { ...RC, smallDiff: true, boundaryTouched: false, checksGreen: true };
+  const calls = [];
+  const small = await dryRun('review-changes', base, { agents: 0 }, { respond: gate(40, 20), calls });
+  assert.equal(small.result.gate, 'self-check');
+  assert.equal(small.result.mergeGate, false);
+  assert.equal(small.result.verdict, 'self-check');
+  assert.equal(small.result.diffLines, 60);
+  assert.equal(critics(calls).length, 0);
+  const at61 = [];
+  const big = await dryRun('review-changes', base, { agents: 0 }, { respond: gate(41, 20), calls: at61 });
+  assert.equal(big.result.gate, 'critic');
+  assert.ok(critics(at61).length > 0);
+  for (const override of [{ boundaryTouched: true }, { boundaryTouched: undefined }, { checksGreen: false }, { checksGreen: undefined }]) {
+    const c = [];
+    const r = await dryRun('review-changes', { ...base, ...override }, { agents: 0 }, { respond: gate(10, 0), calls: c });
+    assert.equal(r.result.gate, 'critic', JSON.stringify(override));
+    assert.ok(critics(c).length > 0, JSON.stringify(override));
+  }
+  const plan = [];
+  const p = await dryRun('review-changes', { ...base, gate: 'plan' }, { agents: 0 }, { respond: gate(10, 0), calls: plan });
+  assert.equal(plan.some((c) => c.opts.label === 'diffstat'), false);
+  assert.equal('gate' in p.result, false);
+  assert.ok(critics(plan).length > 0);
+});
+
+test('DCT-ORIGWF/1b: combined asks for improvements only on a 200-line diff and keeps them when the round converges', async () => {
+  const find = { improvements: [IMP(2, 'b'), IMP(1, 'a')], outOfScope: ['later'] };
+  const asked = [];
+  const big = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(150, 50, find), calls: asked });
+  const findCalls = asked.filter((c) => c.opts.label?.startsWith('find:'));
+  assert.ok(findCalls.length > 0 && findCalls.every((c) => c.prompt.includes('Also return at most 3')));
+  assert.equal(asked.some((c) => c.opts.label === 'improve'), false, 'the combined round replaces the separate pass');
+  assert.equal(big.result.improvements[0].rank, 1);
+  assert.deepEqual(big.result.outOfScope, ['later']);
+  const small = [];
+  const under = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(100, 0, find), calls: small });
+  assert.equal(small.filter((c) => c.opts.label?.startsWith('find:')).some((c) => c.prompt.includes('Also return at most 3')), false);
+  assert.equal(under.result.skipped, 'under-150-lines');
+});
+
+test('DCT-ORIGWF/1b: a combined round that does not converge discards its improvements and runs no separate pass', async () => {
+  const calls = [];
+  const find = { findings: [{ id: 'D1-1', severity: 'low', title: 't', location: 'a.js:1', evidence: 'e', fix: 'f' }], improvements: [IMP(1, 'a')] };
+  const { result } = await dryRun('review-changes', { ...RC, improve: true, combined: true }, { agents: 0 }, { respond: gate(150, 50, find), calls });
+  assert.equal(result.verdict, 'findings');
+  assert.deepEqual(result.improvements, []);
+  assert.equal(result.skipped, 'not-converged');
+  assert.equal(calls.some((c) => c.opts.label === 'improve'), false);
+});
+
+test('DCT-ORIGWF/1b: implement-node improve runs after convergence on a 150-line diff, skips under 150, and is off by default', async () => {
+  const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true };
+  const respond = (ins, del) => (p, o) => {
+    if (o.label === 'diffstat:N') return { insertions: ins, deletions: del };
+    if (o.label?.startsWith('critic:')) return { findings: [] };
+    return undefined;
+  };
+  const yes = [];
+  const run = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 50), calls: yes });
+  assert.equal(yes.filter((c) => c.opts.label === 'improve:N').length, 1);
+  assert.equal(run.result.status, 'converged');
+  assert.ok(run.result.improvements.length >= 1);
+  assert.equal(run.result.diffLines, 150);
+  const no = [];
+  const under = await dryRun('implement-node', base, { agents: 0 }, { respond: respond(100, 49), calls: no });
+  assert.deepEqual(under.result.improvements, []);
+  assert.equal(under.result.skipped, 'under-150-lines');
+  assert.equal(no.some((c) => c.opts.label === 'improve:N'), false);
+  const off = [];
+  const plain = await dryRun('implement-node', { ...base, improve: undefined }, { agents: 0 }, { respond: respond(100, 50), calls: off });
+  assert.equal(off.some((c) => c.opts.label === 'diffstat:N' || c.opts.label === 'improve:N'), false);
+  for (const key of ['improvements', 'outOfScope', 'skipped', 'diffLines']) assert.equal(key in plain.result, false, key);
+  const tier1 = [];
+  const t1 = await dryRun('implement-node', { ...base, tier: 1 }, { agents: 0 }, { respond: respond(100, 50), calls: tier1 });
+  assert.equal(t1.result.skipped, 'tier-1-budget');
+  assert.equal(tier1.some((c) => c.opts.label === 'diffstat:N'), false);
+});
+
+test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improvements and runs no separate pass', async () => {
+  const calls = [];
+  const respond = (p, o) => {
+    if (o.label === 'diffstat:N') return { insertions: 200, deletions: 0 };
+    if (o.label?.startsWith('critic:')) return { findings: [], improvements: [IMP(1, 'a'), IMP(2, 'b')], outOfScope: ['o'] };
+    return undefined;
+  };
+  const { result } = await dryRun('implement-node', { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true, combined: true }, { agents: 0 }, { respond, calls });
+  assert.ok(calls.filter((c) => c.opts.label?.startsWith('critic:')).every((c) => c.prompt.includes('Also return at most 3')));
+  assert.equal(calls.some((c) => c.opts.label === 'improve:N'), false);
+  assert.equal(result.improvements[0].rank, 1);
+  assert.deepEqual(result.outOfScope, ['o']);
+});
