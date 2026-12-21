@@ -1,0 +1,5 @@
+{
+  "economy": { "model": "flash", "effort": "low" },
+  "specialist": { "model": "pro" },
+  "frontier": { "model": "pro", "effort": "high" }
+}
