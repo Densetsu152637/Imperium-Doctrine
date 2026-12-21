@@ -6,7 +6,7 @@ Adapters change no policy, authority or priority; host system instructions and u
 
 ## Loading
 
-- `AGENTS.md` is the rules entry. Antigravity reads it from the workspace root (or the user-level rules location); the installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). This adapter assumes, unverified, a cap of 12,000 characters on one rules file (no source is cited, so treat it as a conservative local limit); the generated entry is far below that and routes to the workflow files by relative link, so resolve links from the file that holds them and read a linked section only when its trigger applies.
+- `AGENTS.md` is the rules entry. Antigravity reads it from the workspace root (or the user-level rules location); the installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). The offline fixture checks the generated entry against the 24,000-byte rules limit. The entry routes to the workflow files by relative link, so resolve links from the file that holds them and read a linked section only when its trigger applies.
 - Skills are `skills/<name>/SKILL.md` folders. The package also carries one generated stub per skill under `.agents/skills/<name>/SKILL.md`, the root Antigravity scans, and each stub points at the real file. The package index `antigravity-package.json` is a Doctrine-only index (names the rules file, skill root and agent folder for people and tests); Antigravity does not read it and no host format defines it.
 - Root's personality is opt-in: it is not loaded unless the user adds `personalities/<name>.md` to the rules.
 
@@ -18,7 +18,7 @@ Adapters change no policy, authority or priority; host system instructions and u
 - Cancel a running leaf with Antigravity's own stop control. Message a peer or a returned agent only through the control that does so; where there is none, hand the text back through root.
 - Never run two writers in one working tree. Documented, unverified: the host has a `branch` isolation setting for agents; Doctrine does not set it, so give each writer its own checkout (see Worktrees).
 
-## Model
+## Model and effort
 
 Tiers inherit the host's model: a generated agent file sets `model: inherit`, so Antigravity runs whatever the user selected. The host documents `inherit`, `flash` and `pro` as the values. To pin a tier, write a tier override file (default name `doctrine-tiers.json`) and build with `node scripts/hosts/host-build.mjs --build --host antigravity --tiers doctrine-tiers.json`:
 
@@ -43,6 +43,14 @@ A command-line `doctrine-check` that tests these rules after the fact is planned
 
 Create one checkout per writer with plain `git worktree add <path> -b <branch>` under the worktree location in `guides/git-worktrees.md`, and remove it only after its branch is merged and clean.
 
+## Hardware lock and CI
+
+Assume no automatic lease. Before heavy runs, use the shared hardware fallback in `skills/ci-and-hardware/SKILL.md`. If session messaging is unavailable, tell root which resources need coordination. Use a host wait control if available or check the CI result before reporting success.
+
+## Telemetry and usage
+
+Use only the usage data the session exposes. When it is absent, follow the unknown-usage rule in `skills/dispatch/pool.md`. Give leaves a writable report location in the brief or use the inline result fallback.
+
 ## State
 
-Unverified, offline build only. Not checked against a live Antigravity: the 12,000 character rules cap (assumed), the `.agents/skills` and `.agents/agents` locations, the agent frontmatter keys, the `inherit|flash|pro` values, the `branch` isolation setting and the hook contracts. Fixtures in `tests/xhost/antigravity/` are written from the documented formats, not captured from a host.
+Unverified, offline build only. Not checked against a live Antigravity: the 24,000-byte rules limit, the `.agents/skills` and `.agents/agents` locations, the agent frontmatter keys, the `inherit|flash|pro` values, the `branch` isolation setting and the hook contracts. Fixtures in `tests/xhost/antigravity/` are written from the documented formats, not captured from a host.

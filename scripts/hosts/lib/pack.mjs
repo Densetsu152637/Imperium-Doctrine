@@ -14,6 +14,7 @@ import { laneOf } from '../../check-docs/lanes.mjs';
 import { adapterFiles } from '../adapters/index.mjs';
 import { knownPaths, rewriteLinks } from './links.mjs';
 import { inPackage } from './registry.mjs';
+import { portableText } from './portable-text.mjs';
 
 export { knownPaths, resolveLink, rewriteLinks } from './links.mjs';
 
@@ -42,9 +43,27 @@ export function buildPackage(host, { root, out, tiers = null }) {
     if (!existsSync(join(dir, LOCK_NAME))) throw new Error(`${dir} exists and is not a generated package (no ${LOCK_NAME}); refusing to clear it`);
     rmSync(dir, { recursive: true, force: true });
   }
+  const { contents, metadata } = renderPackage(host, { root, tiers });
+  const hashes = {};
+  for (const path of [...contents.keys()].sort()) {
+    const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, contents.get(path));
+    hashes[path] = sha256(contents.get(path));
+  }
+  const lock = { ...metadata, files: hashes };
+  writeFileSync(join(dir, LOCK_NAME), `${JSON.stringify(lock, null, 2)}\n`);
+  return { dir, lock };
+}
+
+/** Render the exact package bytes and lock metadata without writing a build directory. */
+export function renderPackage(host, { root, tiers = null }) {
   const { files, missingInclude } = selectFiles(host, root);
   const plugin = host.entry.mode === 'plugin';
-  const contents = new Map(files.map((f) => [f, readFileSync(join(root, f))]));
+  const contents = new Map(files.map((path) => {
+    const bytes = readFileSync(join(root, path));
+    return [path, !plugin && path.endsWith('.md') ? Buffer.from(portableText(bytes.toString(), path, host)) : bytes];
+  }));
   const generated = [];
   for (const [path, body] of adapterFiles(host, contents, { root, tiers })) { contents.set(path, Buffer.from(body, 'utf8')); generated.push(path); }
   const known = knownPaths([...contents.keys()]);
@@ -57,23 +76,15 @@ export function buildPackage(host, { root, out, tiers = null }) {
       if (r.text === buf.toString('utf8')) continue;
       contents.set(path, Buffer.from(r.text, 'utf8'));
       rewritten += r.rewritten;
-      for (const t of r.unlinked) unlinked.push({ file: path, target: t });
+      for (const t of r.unlinked) unlinked.push({ file: path, target: t.replace('${CLAUDE_PLUGIN_ROOT}/', '') });
     }
   }
-  const hashes = {};
-  for (const path of [...contents.keys()].sort()) {
-    const target = join(dir, path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, contents.get(path));
-    hashes[path] = sha256(contents.get(path));
-  }
-  const lock = { schema: 'doctrine-pack/1', host: host.id, status: host.status, rewritten, unlinked, generated: generated.sort(), missingInclude, files: hashes };
-  writeFileSync(join(dir, LOCK_NAME), `${JSON.stringify(lock, null, 2)}\n`);
-  return { dir, lock };
+  const metadata = { schema: 'doctrine-pack/1', host: host.id, status: host.status, rewritten, unlinked, generated: generated.sort(), missingInclude };
+  return { contents, metadata };
 }
 
 /** Packaged files under `dir` as posix paths, the lock file excluded. */
-function packaged(dir) {
+export function packaged(dir) {
   const out = [];
   const walk = (d, prefix) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
