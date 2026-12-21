@@ -52,10 +52,12 @@ Every command takes `--plan <dir>`. An edit either changes the plan or changes n
 The lock lasts for one command. Without `--if-revision`, the last writer wins when two edits set the same field. To protect a decision based on a previous read, use the same plan folder throughout these steps.
 
 1. Capture `revision` **before** reading the nodes or gates that inform the decision. With `revision --json`, take the string from the `revision` field.
-2. Read the plan and decide what to change. Pass `--if-revision <revision>` once to the edit. This works with `add`, `set`, `dep`, `merge`, `split`, `move-to-issue`, `gate add/open/close` and `import-md` into an existing plan.
-3. The writer compares the whole plan under the lock before applying the edit. On `stale revision` (exit 1), the edit leaves the plan unchanged. Capture a fresh revision, reread the plan and reconsider the edit before retrying.
+2. Pass `--if-revision <revision>` with that same value to **every read** that informs the decision. Supported reads are `show`, `gate show`, `list`, `ready`, `oversplit` and `render`.
+3. Pass the same flag and value to the edit. This works with `add`, `set`, `dep`, `merge`, `split`, `move-to-issue`, `gate add`, `gate open`, `gate close` and `import-md` into an existing plan.
 
-A guarded import cannot create a plan. Using the flag with `init`, a read or `render`, or supplying a malformed or repeated revision, is a usage error (exit 2).
+Each guarded command compares the whole plan under the lock before returning data, rendering files or applying an edit. If the plan changes from A to B and back to A, a check at write time alone would miss a decision based on B. Guarding the read rejects B before you can use it.
+
+On `stale revision` (exit 1), discard the decision, capture a fresh revision and repeat the reads before reconsidering the edit. A guarded import cannot create a plan. Using the flag with `init`, `revision` or `check`, or supplying a malformed or repeated revision, is a usage error (exit 2).
 
 ## Safety
 
