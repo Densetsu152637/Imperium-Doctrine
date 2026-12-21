@@ -54,6 +54,8 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 
 Before writing, search existing plan documents and related project docs (architecture or decision records, roadmap/TODO, `docs/`).
 
+Run `workflow plan-check` in `consolidate` mode (script: [plan-check](../../workflows/plan-check.js)): it drafts one merged plan, lints and gates the draft, and writes nothing, so root writes the returned draft. If no runner or not permitted, follow the steps above.
+
 - If a plan already covers the scope, update it instead of creating another. Merge overlapping plans into one and replace or remove the redundant ones.
 - Roadmap/TODO items become nodes with edges under the same hard-dependency rule; carry their order only as edges, not numbering.
 - Link existing docs rather than duplicating their content.
@@ -64,6 +66,8 @@ Before writing, search existing plan documents and related project docs (archite
 Consolidate sub-PR slices into PR nodes: merge slices that share files or would not merge alone, and keep the old IDs as aliases in the merged node's body (`Aliases: N3a, N3b`) so history and links resolve. Never drop acceptance criteria when merging: carry every check into the merged node's checklist. Rewire edges to the merged node, drop any that became internal, and regroup under feature or epic headings.
 
 ## Pickup
+
+Run `workflow plan-check` in `pickup` mode (script: [plan-check](../../workflows/plan-check.js)): the ready set, the critical path and the stale in-progress rows come from code and read-only explorers, and nothing is edited. If no runner or not permitted, follow the steps below.
 
 At intake for implementation work in a project, check the plan location for a plan covering the request. If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and `in progress` nodes. Mark the nodes root starts `in progress` (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document. Script: [`swarm-roadmap`](../../workflows/swarm-roadmap.js) computes the ready set and runs [`implement-node`](../../workflows/implement-node.js) for each ready node within the writer caps. It is a feature swarm, so run it only when the owner opts in; otherwise start the ready nodes by hand, as above.
 

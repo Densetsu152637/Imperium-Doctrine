@@ -168,6 +168,7 @@ const CASES = {
   'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
+  'plan-check': [{ mode: 'pickup', plan: 'F:/plan.md' }, { mode: 'gate', nodes: NODES }, { mode: 'consolidate', scope: 'x', repo: 'F:/a' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
 };
 
@@ -525,4 +526,97 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
+
+const PLAN_TABLE = `| ID | Status | Depends on | Owner | Paths | PR |
+| -- | -- | -- | -- | -- | -- |
+| N1 | pending | none | | | |
+| N2 | pending | none | | | |
+| N3 | pending | N1 | | | |`;
+const PLAN_ACCEPT = [{ id: 'N1', checks: ['ok'] }, { id: 'N2', checks: ['ok'] }, { id: 'N3', checks: ['ok'] }];
+
+test('plan-check pickup: the ready set equals swarm-roadmap on the same nodes, and the table parser agrees (B1, B5)', async () => {
+  const swarm = { agents: 0, children: [] };
+  await dryRun('swarm-roadmap', { nodes: NODES, tier: 2 }, swarm);
+  const dispatched = swarm.children.map((c) => c.id).sort();
+  const fromNodes = (await dryRun('plan-check', { mode: 'pickup', nodes: NODES, tier: 2 })).result;
+  assert.deepEqual([...fromNodes.ready].sort(), dispatched);
+  assert.deepEqual(fromNodes.ready, ['N1', 'N2']);
+  assert.deepEqual(fromNodes.waiting, [{ id: 'N3', by: ['N1'] }]);
+  const fromTable = (await dryRun('plan-check', { mode: 'pickup', table: PLAN_TABLE, acceptance: PLAN_ACCEPT, tier: 2 })).result;
+  assert.deepEqual(fromTable.ready, fromNodes.ready);
+  assert.deepEqual(fromTable.waiting, fromNodes.waiting);
+});
+
+test('plan-check pickup: a node without acceptance, an unknown dependency or an owner-deferred row is blocked with its reason', async () => {
+  const table = `| ID | Status | Depends on | Owner | Paths | PR |
+| -- | -- | -- | -- | -- | -- |
+| B1 | pending | none | | | |
+| B2 | pending | none | | | |
+| B3 | pending | PR #64 | | | |
+| B4 | owner-deferred | none | | | |`;
+  const acceptance = [{ id: 'B2', checks: ['ok'] }, { id: 'B3', checks: ['ok'] }, { id: 'B4', checks: ['ok'] }];
+  const run = (await dryRun('plan-check', { mode: 'pickup', table, acceptance, tier: 1 })).result;
+  assert.deepEqual(run.ready, ['B2']);
+  const reason = Object.fromEntries(run.blocked.map((b) => [b.id, b.reason]));
+  assert.equal(reason.B1, 'no acceptance checks written');
+  assert.equal(reason.B4, 'owner-deferred');
+  assert.match(reason.B3 ?? '', /unknown deps/);
+  assert.ok(run.graphProblems.some((p) => p.kind === 'dangling' && p.id === 'B3'));
+});
+
+test('plan-check pickup: tier 1 checks no in-progress row, tier 2 checks it once and reports a merged one as stale', async () => {
+  const nodes = [
+    { id: 'P1', status: 'done', deps: [], gated: false, acceptance: [] },
+    { id: 'P2', status: 'in-progress', deps: ['P1'], gated: false, acceptance: ['ok'] },
+  ];
+  const t1 = await dryRun('plan-check', { mode: 'pickup', nodes, tier: 1 }, { agents: 0 });
+  assert.equal(t1.result.unverified.length, 1);
+  assert.equal(t1.result.verified, false);
+  const counter = { agents: 0 };
+  const t2 = await dryRun('plan-check', { mode: 'pickup', nodes, repos: { R: 'F:/r' }, tier: 2 }, counter);
+  assert.equal(counter.agents, 1);
+  assert.equal(t2.result.stale.length, 1, 'the fake explorer reports the first enum value, merged');
+  assert.equal(t2.result.stale[0].id, 'P2');
+});
+
+test('plan-check gate: a cycle, a dangling edge and a node without acceptance are graph problems with no agent call (B2)', async () => {
+  const bad = [
+    { id: 'C1', status: 'pending', deps: ['C2'], gated: false, acceptance: ['ok'] },
+    { id: 'C2', status: 'pending', deps: ['C1'], gated: false, acceptance: ['ok'] },
+    { id: 'D1', status: 'pending', deps: ['NOPE'], gated: false, acceptance: ['ok'] },
+    { id: 'A1', status: 'pending', deps: [], gated: false, acceptance: [] },
+  ];
+  const counter = { agents: 0 };
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: bad, tier: 2 }, counter);
+  assert.equal(counter.agents, 0);
+  assert.equal(run.result.status, 'graph-problems');
+  assert.deepEqual([...new Set(run.result.graphProblems.map((p) => p.kind))].sort(), ['cycle', 'dangling', 'no-acceptance']);
+});
+
+test('plan-check gate: a clean graph always goes through the critic, never self-checks, and every agent sets model and effort (B6)', async () => {
+  const counter = { agents: 0, calls: [] };
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: NODES, tier: 2 }, counter);
+  assert.ok(counter.calls.some((c) => c.opts.label === 'critic:gate'), 'the critic ran');
+  assert.ok(['pass', 'findings'].includes(run.result.status), run.result.status);
+  for (const c of counter.calls) assert.ok(c.opts.model && c.opts.effort, JSON.stringify(c.opts));
+});
+
+test('plan-check gate: at tier 1 a critic finding is unverified, because the refuting pass is tier 2 and up', async () => {
+  const run = await dryRun('plan-check', { mode: 'gate', nodes: NODES, tier: 1 });
+  if (run.result.findings.length) {
+    assert.equal(run.result.verified, false);
+    assert.ok(run.result.remaining.some((r) => /tier 2/.test(r)));
+  } else {
+    assert.equal(run.result.verified, true);
+  }
+});
+
+test('plan-check consolidate: returns a draft, writes and pushes nothing, and the script has no write or push call (B3)', async () => {
+  const run = await dryRun('plan-check', { mode: 'consolidate', scope: 'x', repo: 'F:/a', tier: 1 });
+  assert.equal(run.result.wrote, false);
+  assert.equal(run.result.pushed, false);
+  assert.equal(typeof run.result.draft, 'string');
+  const src = readFileSync(join(root, 'workflows', 'plan-check.js'), 'utf8');
+  assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
 });
