@@ -5,11 +5,14 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { allowCapture, openScope, resolveScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const input = { session_id: 'session-a', tool_use_id: 'tool-a', cwd: process.cwd() };
+const EIGHT_DAYS_MS = 8 * 24 * 60 * 60 * 1000;
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
 
 function fixture(t) {
-  const temp = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'context-policy-'));
+  const temp = makeContextTmp('context-policy-');
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   return { temp, env: { DOCTRINE_DATA_DIR: temp } };
 }
@@ -61,16 +64,10 @@ test('Windows accepts the private fixture and rejects a configured root outside 
   assert.equal(resolveScope(input, { DOCTRINE_DATA_DIR: sharedRoot }), null);
 });
 
-test('prunes expired rows without unlinking databases or discarding fresh rows', (t) => {
-  const { env } = fixture(t);
-  const stale = resolveScope(input, env);
-  const unrelated = path.join(path.dirname(stale.file), 'unrelated.sqlite');
-  const past = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
-  const staleId = 'a'.repeat(64);
-  const freshId = 'b'.repeat(64);
-  const store = openStore(stale);
+function putFixture(scope, ...ids) {
+  const store = openStore(scope);
   try {
-    for (const id of [staleId, freshId]) {
+    for (const id of ids) {
       assert.equal(store.put({
         id, tool: 'Bash', time: Date.now(), bytes: 7,
         chunks: [{ part: 0, start: 1, end: 1, text: 'fixture' }],
@@ -79,27 +76,94 @@ test('prunes expired rows without unlinking databases or discarding fresh rows',
   } finally {
     store.close();
   }
+}
 
-  const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
-  const before = new DatabaseSync(stale.file);
+function expire(scope, id, then) {
+  const db = new DatabaseSync(scope.file);
   try {
-    before.prepare('UPDATE sources SET time = ? WHERE id = ?').run(past.getTime(), staleId);
+    db.prepare('UPDATE sources SET time = ? WHERE id = ?').run(then, id);
   } finally {
-    before.close();
+    db.close();
   }
+  fs.utimesSync(scope.file, new Date(then), new Date(then));
+}
+
+function retained(scope) {
+  const db = new DatabaseSync(scope.file, { readOnly: true });
+  try {
+    const sources = db.prepare('SELECT id FROM sources ORDER BY id').all().map(({ id }) => id);
+    const chunks = db.prepare('SELECT source_id FROM chunks ORDER BY source_id').all().map(({ source_id }) => source_id);
+    return { sources, chunks };
+  } finally {
+    db.close();
+  }
+}
+
+test('prunes expired rows without unlinking databases or discarding fresh rows', (t) => {
+  const { env } = fixture(t);
+  const now = Date.now();
+  const past = now - EIGHT_DAYS_MS;
+  t.mock.timers.enable({ apis: ['Date'], now: past });
+  const stale = resolveScope(input, env);
+  const unrelated = path.join(path.dirname(stale.file), 'unrelated.sqlite');
+  const staleId = 'a'.repeat(64);
+  const freshId = 'b'.repeat(64);
+  t.mock.timers.setTime(now);
+  putFixture(stale, staleId, freshId);
+  expire(stale, staleId, past);
   fs.writeFileSync(unrelated, 'unrelated');
-  for (const file of [stale.file, unrelated]) fs.utimesSync(file, past, past);
+  fs.utimesSync(unrelated, new Date(past), new Date(past));
   assert.deepEqual(openScope(stale.key, env), stale);
 
   assert.ok(resolveScope({ ...input, session_id: 'new' }, env));
   assert.equal(fs.existsSync(stale.file), true);
   assert.equal(fs.readFileSync(unrelated, 'utf8'), 'unrelated');
-  const after = new DatabaseSync(stale.file, { readOnly: true });
+  assert.deepEqual(retained(stale), { sources: [freshId], chunks: [freshId] });
+});
+
+test('the fair sweep reaches beyond 65 registered scopes despite earlier failures and no-ops', (t) => {
+  const { env } = fixture(t);
+  const now = Date.now();
+  const past = now - EIGHT_DAYS_MS;
+  t.mock.timers.enable({ apis: ['Date'], now: past });
+  const scopes = Array.from({ length: 68 }, (_, index) => resolveScope({
+    ...input, session_id: 'sweep-' + index,
+  }, env)).toSorted((left, right) => left.key.localeCompare(right.key));
+  const first = scopes[0];
+  const target = scopes.at(-1);
+  const id = 'c'.repeat(64);
+  t.mock.timers.setTime(now);
+
+  putFixture(first, id);
+  fs.utimesSync(first.file, new Date(past), new Date(past));
+  for (const { file } of scopes.slice(1, -1)) {
+    fs.writeFileSync(file, 'invalid');
+    fs.utimesSync(file, new Date(past), new Date(past));
+  }
+  putFixture(target, id);
+  expire(target, id, past);
+
+  assert.ok(resolveScope(input, env));
+  assert.deepEqual(retained(target), { sources: [id], chunks: [id] });
+  for (let pass = 1; pass < scopes.length / 2; pass++) assert.ok(resolveScope(input, env));
+
+  assert.deepEqual(retained(target), { sources: [], chunks: [] });
+  assert.deepEqual(retained(first), { sources: [id], chunks: [id] });
+  assert.equal(fs.readFileSync(scopes[1].file, 'utf8'), 'invalid');
+});
+
+test('registry contention fails open and reopening the same scope keeps one entry', (t) => {
+  const { env } = fixture(t);
+  const scope = resolveScope(input, env);
+  const registry = new DatabaseSync(path.join(path.dirname(scope.file), 'sweep.sqlite'));
   try {
-    assert.deepEqual(after.prepare('SELECT id FROM sources').all().map(({ id }) => id), [freshId]);
-    assert.deepEqual(after.prepare('SELECT source_id FROM chunks').all().map(({ source_id }) => source_id), [freshId]);
+    registry.exec('BEGIN IMMEDIATE');
+    assert.equal(resolveScope(input, env), null);
+    registry.exec('ROLLBACK');
+    assert.deepEqual(resolveScope(input, env), scope);
+    assert.equal(registry.prepare('SELECT COUNT(*) AS count FROM sweep WHERE key = ?').get(scope.key).count, 1);
   } finally {
-    after.close();
+    registry.close();
   }
 });
 

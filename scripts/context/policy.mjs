@@ -9,12 +9,14 @@ import { pruneStore } from './store.mjs';
 const HOSTS = new Set(['codex', 'claude']);
 const KEY = /^[a-f0-9]{64}$/;
 const KEY_LENGTH = 64;
-const DB_NAME = /^scope-([a-f0-9]{64})\.sqlite$/;
 const SIDECARS = ['-journal', '-wal', '-shm'];
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const PRUNE_SCAN_LIMIT = 64;
 const PRUNE_DB_LIMIT = 2;
 const PRUNE_BUDGET_MS = 75;
+const PRUNE_RETRY_MS = 24 * 60 * 60 * 1000;
+const REGISTRY_FILE = 'sweep.sqlite';
+const REGISTRY_APPLICATION_ID = 0x44435357; // DCSW
+const REGISTRY_TIMEOUT_MS = 20;
 const CONTROL = /[\u0000-\u0008\u000b\u000e-\u001a\u001c-\u001f\u007f-\u009f]/u;
 const CREDENTIAL_VALUE = /(?:-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk-(?:proj-)?)[a-z0-9_-]{16,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+\b|https?:\/\/[^/\s@]+:[^/\s@]+@)/i;
 const CREDENTIAL_FIELD = /\b(?:authorization["']?\s*[:=]\s*["']?(?:bearer|basic)\s+\S+|(?:[a-z0-9_]*(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret(?:[_-]?(?:access[_-]?)?key)?|private[_-]?key|password|passwd)|token)["']?\s*[:=]\s*["']?[^"'\s,;}]{4,})/i;
@@ -100,37 +102,73 @@ function safeSidecars(file) {
   return SIDECARS.every((suffix) => safeFile(stats(file + suffix)));
 }
 
-function pruneExpired(dir, active, now) {
-  const deadline = now + PRUNE_BUDGET_MS;
-  const contents = fs.opendirSync(dir);
-  let attempted = 0;
+function initializeRegistry(db) {
+  const { application_id: application } = db.prepare('PRAGMA application_id').get();
+  if (application === REGISTRY_APPLICATION_ID) return;
+  if (application !== 0 || db.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+    throw new Error('Unrecognized context sweep registry');
+  }
+  db.exec(
+    'CREATE TABLE sweep (key TEXT PRIMARY KEY NOT NULL, due INTEGER NOT NULL) STRICT;'
+    + 'CREATE INDEX sweep_due ON sweep(due, key);'
+    + 'PRAGMA application_id = ' + REGISTRY_APPLICATION_ID,
+  );
+}
+
+function claimSweep(dir, active, now) {
+  const file = path.join(dir, REGISTRY_FILE);
+  if (!safeFile(stats(file)) || !safeSidecars(file)) return null;
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
+  if (!DatabaseSync) return null;
+  const db = new DatabaseSync(file);
   try {
-    for (let scanned = 0; scanned < PRUNE_SCAN_LIMIT && attempted < PRUNE_DB_LIMIT && Date.now() < deadline; scanned++) {
-      const entry = contents.readSync();
-      if (!entry) break;
-      if (!entry.isFile() || entry.name === active) continue;
-      const match = DB_NAME.exec(entry.name);
-      if (!match || match[0] !== entry.name) continue;
-      const file = path.join(dir, entry.name);
+    db.exec('PRAGMA busy_timeout = ' + REGISTRY_TIMEOUT_MS);
+    db.exec('BEGIN IMMEDIATE');
+    initializeRegistry(db);
+    db.prepare('INSERT OR IGNORE INTO sweep (key, due) VALUES (?, ?)').run(active, now + RETENTION_MS);
+    // Claim in due/key order and move attempts to the back even if a scope is busy, empty, or invalid.
+    const claimed = db.prepare('SELECT key FROM sweep WHERE due <= ? AND key <> ? ORDER BY due, key LIMIT ?')
+      .all(now, active, PRUNE_DB_LIMIT);
+    const reschedule = db.prepare('UPDATE sweep SET due = ? WHERE key = ?');
+    for (const { key } of claimed) reschedule.run(now + PRUNE_RETRY_MS, key);
+    db.exec('COMMIT');
+    return claimed;
+  } finally {
+    db.close();
+  }
+}
+
+function databaseFile(dir, key) {
+  return path.join(dir, 'scope-' + key + '.sqlite');
+}
+
+function pruneExpired(dir, claims, now, deadline) {
+  for (const { key } of claims) {
+    if (performance.now() >= deadline) break;
+    if (typeof key !== 'string' || key.length !== KEY_LENGTH || !KEY.test(key)) continue;
+    tryCatch(() => {
+      const file = databaseFile(dir, key);
       const meta = stats(file);
       // File age is only a hint to avoid opening active databases. SQLite rechecks individual row ages.
       if (meta && safeFile(meta) && now - meta.mtimeMs > RETENTION_MS && safeSidecars(file)) {
-        attempted++;
-        tryCatch(() => pruneStore({ file, key: match[1] }, now));
+        pruneStore({ file, key }, now);
       }
-    }
-  } finally {
-    contents.closeSync();
+    });
   }
 }
 
 function locateScope(dir, key, create) {
   if (!safeDirectory(dir, create)) return null;
-  const name = 'scope-' + key + '.sqlite';
-  const file = path.join(dir, name);
+  const file = databaseFile(dir, key);
   const meta = stats(file);
   if ((!create && !meta) || !safeFile(meta) || !safeSidecars(file)) return null;
-  if (create) tryCatch(() => pruneExpired(dir, name, Date.now()));
+  if (create) {
+    const deadline = performance.now() + PRUNE_BUDGET_MS;
+    const now = Date.now();
+    const claims = claimSweep(dir, key, now);
+    if (!claims) return null;
+    pruneExpired(dir, claims, now, deadline);
+  }
   return { file, key };
 }
 
