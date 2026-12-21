@@ -2,7 +2,6 @@
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dataDir } from './hooks/lib/data-dir.mjs';
 import { isPathId, localPath } from './pursue/check-in/files.mjs';

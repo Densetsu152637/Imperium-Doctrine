@@ -139,9 +139,12 @@ test('the Codex package installs into a project directory and the files match th
   assert.ok(existsSync(join(target, 'AGENTS.md')));
 });
 
-test('the packaged Pursue CLI renders a stale snapshot with source files and network unavailable', async () => {
-  const dir = realpathSync(join(work, 'plain/codex'));
-  const cli = join(dir, 'scripts/pursue-checkin.mjs');
+test('the installed Pursue CLI renders a stale snapshot with source files and network unavailable', async () => {
+  const target = realpathSync(mkdtempSync(join(work, 'checkin-install-')));
+  const relativeCli = 'scripts/pursue-checkin.mjs';
+  const installed = install(join(work, 'plain/codex'), target);
+  assert.ok(installed.written.includes(relativeCli));
+  const cli = join(target, relativeCli);
   const { main } = await import(pathToFileURL(cli).href);
   const data = realpathSync(mkdtempSync(join(work, 'checkin-')));
   const original = join(mkdtempSync(join(work, 'checkin-source-')), 'imperium.json');
@@ -174,13 +177,13 @@ test('the packaged Pursue CLI renders a stale snapshot with source files and net
   ].join('\n');
   const nodeOptions = [
     '--permission',
-    '--allow-fs-read=' + dir,
+    '--allow-fs-read=' + target,
     '--allow-fs-read=' + data,
     '--import=data:text/javascript,' + encodeURIComponent(noNetwork),
   ];
   const start = performance.now();
   const report = spawnSync(process.execPath, [...nodeOptions, cli, 'report', ...args], {
-    cwd: dir, env: { ...process.env, ...env, NODE_OPTIONS: '' }, encoding: 'utf8', timeout: 1000,
+    cwd: target, env: { ...process.env, ...env, NODE_OPTIONS: '' }, encoding: 'utf8', timeout: 1000,
   });
   const elapsed = performance.now() - start;
 
@@ -190,5 +193,5 @@ test('the packaged Pursue CLI renders a stale snapshot with source files and net
   assert.match(report.stdout, /Pursue check-in codex-session \| snapshot \d+s old \| stale/);
   assert.match(report.stdout, /Imperium sessions \(\d+s old\)\n  observed-test-worker working/);
   assert.deepEqual(readFileSync(state), snapshotBytes);
-  assert.doesNotMatch(readFileSync(join(dir, 'hooks/hooks.json'), 'utf8'), /pursue-checkin/);
+  assert.doesNotMatch(readFileSync(join(target, 'hooks/hooks.json'), 'utf8'), /pursue-checkin/);
 });
