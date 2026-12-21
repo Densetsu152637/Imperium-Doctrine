@@ -48,11 +48,11 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),
  *   status: 'handoff' | 'fixed' | 'unverified' | 'unconverged' | 'rerun-recommended' | 'failed' | 'skipped-stale',
- *   commit, head: standalone fix revision, or null for a handoff, worktree,
+ *   commit, head: (standalone fix revision or null for a handoff), worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
  *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
  *   ciMustCover: pending checks after a standalone preflight lease refusal,
- *   pushed: false, handoff: root action, PR/head identity and concise evidence,
+ *   pushed: false, handoff: (optional root action, PR/head identity and concise evidence),
  * }
  */
 
