@@ -38,7 +38,7 @@
       "tier": { "type": "number" },
       "maxRounds": { "type": "number" }
     },
-    "required": ["repo", "branch", "check", "base", "head"]
+    "required": ["repo", "branch", "check", "head"]
   },
   "returns": {
     "type": "object",

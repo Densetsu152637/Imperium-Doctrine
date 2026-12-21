@@ -21,8 +21,8 @@ export const meta = {
  *   branch          string     the PR branch
  *   pr              string     optional PR number or URL (context only)
  *   kind            string     'ci' (default) or 'conflict'
- *   check           object     kind ci: { name, os?, log?, logPath?, url? } the failing check with its log text, a saved log file or a run URL
- *   base            string     kind conflict: the base ref to merge, e.g. "origin/main"
+ *   check           { name, os?, log?, logPath?, url? }  kind ci: the failing check with its log text, a saved log file or a run URL
+ *   base            string     optional, kind conflict: the base ref to merge, e.g. "origin/main"
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
  *   known           boolean    optional: the signature matches a register entry, so the classifier runs at Economy
