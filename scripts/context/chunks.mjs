@@ -75,6 +75,7 @@ function nextLinePiece(text, start) {
   let bytes = 0;
   let preferredEnd = start;
   let preferredBytes = 0;
+  let preferredPriority = 0;
 
   while (end < text.length) {
     const codePoint = String.fromCodePoint(text.codePointAt(end));
@@ -83,12 +84,15 @@ function nextLinePiece(text, start) {
 
     end += codePoint.length;
     bytes += codePointBytes;
+    const priority = tokenBoundaryPriority(codePoint);
     if (
       bytes >= TARGET_BYTES - TOKEN_BOUNDARY_WINDOW_BYTES
-      && isTokenSeparator(codePoint)
+      && priority >= preferredPriority
+      && priority > 0
     ) {
       preferredEnd = end;
       preferredBytes = bytes;
+      preferredPriority = priority;
     }
   }
 
@@ -97,8 +101,9 @@ function nextLinePiece(text, start) {
   return { end, bytes };
 }
 
-function isTokenSeparator(codePoint) {
-  return !/[\p{L}\p{M}\p{N}_$]/u.test(codePoint);
+function tokenBoundaryPriority(codePoint) {
+  if (/[\p{L}\p{M}\p{N}_$]/u.test(codePoint)) return 0;
+  return /\s/u.test(codePoint) ? 2 : 1;
 }
 
 /**
