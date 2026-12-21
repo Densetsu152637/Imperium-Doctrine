@@ -80,7 +80,7 @@ describe('plugin wiring', () => {
       ['^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
     ]);
     assert.deepEqual(pick('PostToolUse'), [
-      ['mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],
+      ['Agent|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],
       ['Bash|PowerShell', 'output-trim.mjs'],
       ['Bash|PowerShell', 'pursue-ci.mjs'],
       ['Read|Grep', 'intake-gate.mjs'],
