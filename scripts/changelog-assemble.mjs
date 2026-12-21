@@ -13,6 +13,8 @@ import { isMain } from './hooks/lib/hook-io.mjs';
 
 export const SECTIONS = ['Added', 'Changed', 'Fixed', 'Removed', 'Security', 'Docs'];
 export const FRAGMENT_DIR = 'changelog.d';
+/** A file of this name in changelog.d documents the folder and is never a fragment. */
+export const README = 'README.md';
 const SLUG_FILE = /^[a-z0-9][a-z0-9-]*\.md$/;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
@@ -36,7 +38,7 @@ export function parseFragment(text) {
   if (!SECTIONS.includes(section)) return fail(`unknown section "${section}"; use one of ${SECTIONS.join(', ')}`);
   const lines = m[2].trim().split('\n');
   if (lines.length === 1 && lines[0] === '') return fail('empty entry');
-  if (lines.some((l) => /^\s{0,3}#/.test(l))) return fail('entry has a markdown heading line, which would end a changelog section');
+  if (lines.some((l) => /^\s{0,3}#{1,6}(\s|$)/.test(l))) return fail('entry has a markdown heading line, which would end a changelog section');
   const [first, ...rest] = lines;
   const head = first.startsWith('- ') ? first : `- ${first}`;
   const body = rest.map((l) => (l.trim() === '' ? '' : `  ${l.replace(/^\s+/, '')}`));
@@ -50,7 +52,7 @@ export function parseFragment(text) {
 export function readFragments(dir) {
   if (!fs.existsSync(dir)) return ok([]);
   const names = fs.readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isFile() && !d.name.startsWith('.'))
+    .filter((d) => d.isFile() && !d.name.startsWith('.') && d.name !== README)
     .map((d) => d.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const problems = [];
@@ -111,17 +113,32 @@ export function assemble(root, version, { dryRun = false } = {}) {
   const file = `CHANGELOG-${v[1]}.${v[2]}.md`;
   const target = path.join(root, file);
   const dir = path.join(root, FRAGMENT_DIR);
-  const read = readFragments(dir);
+  let read;
+  try {
+    read = readFragments(dir);
+  } catch (e) {
+    return fail(`cannot read ${FRAGMENT_DIR}: ${e.message}; nothing written`);
+  }
   if (!read.ok) return { ...fail(`bad fragments, nothing written:\n${read.error}`), bad: true };
   const fragments = [...read.value].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section)
     || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   if (!fragments.length) return ok({ file, count: 0, fragments: [], written: false });
-  const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : `# Changelog ${v[1]}.${v[2]}\n`;
-  const next = insertBlock(current, version, renderBlock(fragments));
+  let next;
+  try {
+    const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : `# Changelog ${v[1]}.${v[2]}\n`;
+    next = insertBlock(current, version, renderBlock(fragments));
+  } catch (e) {
+    return fail(`cannot read ${file}: ${e.message}; nothing written`);
+  }
   if (dryRun) return ok({ file, count: fragments.length, fragments: fragments.map((f) => f.file), written: false });
   const tmp = `${target}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, next);
-  fs.renameSync(tmp, target);
+  try {
+    fs.writeFileSync(tmp, next);
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    removeQuietly(tmp);
+    return fail(`cannot write ${file}: ${e.message}; nothing written`);
+  }
   const removed = [];
   for (const f of fragments) {
     try {
@@ -132,6 +149,11 @@ export function assemble(root, version, { dryRun = false } = {}) {
     }
   }
   return ok({ file, count: fragments.length, fragments: removed, written: true });
+}
+
+/** Remove a file if it exists; a failure here must not hide the error that caused the cleanup. */
+function removeQuietly(p) {
+  try { fs.rmSync(p, { force: true }); } catch { /* best effort */ }
 }
 
 /** Run the CLI; returns { code, out }. */

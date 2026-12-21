@@ -176,3 +176,62 @@ describe('CLI', () => {
     assert.match(changelog(), /#### Changed\n\n- Script run\./);
   });
 });
+
+describe('fragment names, headings and I/O failures', () => {
+  test('a continuation line that starts with an issue reference is kept; a markdown heading is still refused', () => {
+    const r = parseFragment(frag('Fixed', 'Fixes the thing.\n  #123 is the related issue.'));
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.value.entry, '- Fixes the thing.\n  #123 is the related issue.');
+    assert.equal(parseFragment(frag('Fixed', 'Entry.\n# Heading')).ok, false);
+    assert.equal(parseFragment(frag('Fixed', 'Entry.\n  ### Indented heading')).ok, false);
+  });
+
+  test('README.md in changelog.d is documentation, not a fragment, and does not block assembly', () => {
+    put('README.md', '# Fragments\n\nOne file per node PR.\n');
+    put('a.md', frag('Added', 'Assembled.'));
+    const r = assemble(root, '0.16.0');
+    assert.equal(r.ok, true, r.error);
+    assert.equal(r.value.count, 1);
+    assert.deepEqual(fs.readdirSync(dir()), ['README.md'], 'the README was consumed or deleted');
+  });
+
+  test('an unreadable changelog (a directory at the target path) returns a Result with no throw, no temp file and no fragment deleted', () => {
+    fs.rmSync(path.join(root, 'CHANGELOG-0.16.md'));
+    fs.mkdirSync(path.join(root, 'CHANGELOG-0.16.md'));
+    put('a.md', frag('Added', 'Kept.'));
+    let r;
+    assert.doesNotThrow(() => { r = assemble(root, '0.16.0'); });
+    assert.equal(r.ok, false);
+    assert.notEqual(r.bad, true);
+    assert.match(r.error, /cannot read CHANGELOG-0\.16\.md/);
+    assert.deepEqual(fs.readdirSync(dir()), ['a.md']);
+    assert.deepEqual(fs.readdirSync(root).filter((f) => f.includes('.tmp-')), []);
+  });
+
+  test('exit 2, not an uncaught exception, for an unreadable changelog from the CLI', () => {
+    fs.rmSync(path.join(root, 'CHANGELOG-0.16.md'));
+    fs.mkdirSync(path.join(root, 'CHANGELOG-0.16.md'));
+    put('a.md', frag('Added', 'Kept.'));
+    const r = main(['--version', '0.16.0', '--root', root]);
+    assert.equal(r.code, 2, r.out);
+    assert.doesNotMatch(r.out, /\bat .*\.mjs:\d+/, 'a stack trace was printed');
+  });
+
+  test('a failed temporary write leaves no temp file, changes nothing and deletes no fragment', () => {
+    put('a.md', frag('Added', 'Kept.'));
+    const before = changelog();
+    const tmp = path.join(root, `CHANGELOG-0.16.md.tmp-${process.pid}`);
+    fs.mkdirSync(tmp);
+    let r;
+    try {
+      assert.doesNotThrow(() => { r = assemble(root, '0.16.0'); });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    assert.equal(r.ok, false);
+    assert.notEqual(r.bad, true);
+    assert.match(r.error, /cannot write CHANGELOG-0\.16\.md/);
+    assert.equal(changelog(), before);
+    assert.deepEqual(fs.readdirSync(dir()), ['a.md']);
+  });
+});
