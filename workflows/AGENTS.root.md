@@ -19,6 +19,7 @@ A Load cell is the section to open, not the whole file; `doctrine:` names are sk
 | Substantial vague implementation, explicit multi-component planning, or work a plan document covers | `doctrine:implementation-planning` | [template](../templates/staged-plan.md) |
 | Delegating, assigning, redirecting or accepting subagent work (not merely naming a role) | `doctrine:dispatch` and the supporting files its table names | |
 | Owner says swarm, cook, ultracode, go wide, fan out or like slang for a task | `doctrine:swarm` | |
+| Red CI, gate or node delivery: `triage-ci`, `review-changes`, `implement-node` | `doctrine:git-publication` | |
 | Choosing a model or effort | `doctrine:dispatch` [model and effort](../skills/dispatch/model-and-effort.md): Capability ceilings; Model and effort selection | [host adapter](../guides/host-adapters.md#model-and-effort) |
 | A research assignment's model or effort | `doctrine:research` ([dispatch](../skills/research/dispatch.md)) | [model and effort selection](../skills/dispatch/model-and-effort.md#model-and-effort-selection) |
 | Setting or re-checking the pool cap | `doctrine:dispatch` [agent pool](../skills/dispatch/pool.md): Cap; Staging and reuse | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); [pool managers](../local-paths/pool-managers.md) (local, may be absent) |

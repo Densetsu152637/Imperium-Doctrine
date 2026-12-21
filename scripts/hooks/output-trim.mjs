@@ -34,19 +34,19 @@ function squeeze(text, keep) {
   return { text: `${text.slice(0, keep)}\n[... ${cut} chars omitted ...]\n${text.slice(-keep)}`, cut };
 }
 
+/** Best effort, per entry: a stray file or a locked one (EBUSY on Windows) skips only that entry, not later folders. */
 function pruneOld(root, now) {
-  try {
-    for (const dir of fs.readdirSync(root)) {
-      const d = path.join(root, dir);
-      for (const f of fs.readdirSync(d)) {
-        const p = path.join(d, f);
-        if (now - fs.statSync(p).mtimeMs > RETENTION_MS) fs.rmSync(p, { force: true });
-      }
-      if (fs.readdirSync(d).length === 0) fs.rmdirSync(d);
-    }
-  } catch {
-    /* pruning is best effort */
-  }
+  const each = (list, fn) => { for (const x of list) tryCatch(() => fn(x)); };
+  const listed = tryCatch(() => fs.readdirSync(root));
+  if (!listed.ok) return;
+  each(listed.value, (dir) => {
+    const d = path.join(root, dir);
+    each(fs.readdirSync(d), (f) => {
+      const p = path.join(d, f);
+      if (now - fs.statSync(p).mtimeMs > RETENTION_MS) fs.rmSync(p, { force: true });
+    });
+    if (fs.readdirSync(d).length === 0) fs.rmdirSync(d);
+  });
 }
 
 /** True when the pursue-ci hook will replace this response (it then trims it itself); any error means false. */

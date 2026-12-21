@@ -325,8 +325,8 @@ describe('git-guard suite', () => {
       'echo "git push --force"',
       "echo 'git push -f' > note.txt",
       'grep -rn "git push --force" .',
-      'cat <<\'EOF\'\ngit push --force\nEOF',
-      'git commit -m "$(cat <<\'EOF\'\nmention --no-verify and git push -f in text\nEOF\n)"',
+      'cat <<\'EOF\'\nnpm publish --force\nEOF',
+      'git commit -m "$(cat <<\'EOF\'\nmention npm publish and git commit -n in text\nEOF\n)"',
       'git log -n 5',
       'git tag -n',
       'git status',
@@ -379,9 +379,9 @@ describe('git-guard suite', () => {
     test('apostrophe inside a here-string then a plain push is still allowed for root', () => {
       expectAllow(`${hs("fix: don't skip hooks")}; git push origin HEAD`, ps);
     });
-    test('body mentioning commit -n or (git push -f) is data', () => {
+    test('body mentioning commit -n or (npm publish) is data', () => {
       expectAllow(hs("fix: don't use git commit -n"), ps);
-      expectAllow(hs('fix: revert (git push -f) advice\nand --no-verify talk'), ps);
+      expectAllow(hs('fix: revert (npm publish) advice\nand skip-hooks talk'), ps);
       expectAllow(hs("line one\n  '@ is not a terminator when indented"), ps);
     });
     test('here-string with CRLF line endings', () => {
@@ -389,7 +389,7 @@ describe('git-guard suite', () => {
       expectDeny(`${hs("don't").replace(/\n/g, '\r\n')}; git push -f`, 'force-push', ps);
     });
     test('double-quoted here-string: body is data, but $( ) subexpressions run', () => {
-      expectAllow('git commit -m @"\nsay git push -f, don\'t\n"@', ps);
+      expectAllow('git commit -m @"\nsay npm publish, don\'t\n"@', ps);
       expectDeny('git commit -m @"\n$(git push -f)\n"@', 'force-push', ps);
     });
     test('@\' without a line break is an ordinary quote, not a here-string', () => {
@@ -409,12 +409,19 @@ describe('git-guard suite', () => {
     });
 
     const bash = [
-      ['git commit -F - <<EOF\nuse git push -f and don\'t\nEOF', null],
-      ['git commit -F - <<-EOF\n\tuse git push -f\n\tEOF\n', null],
-      ["git commit -F - <<'EOF'\nuse git push -f; don't (x\nEOF", null],
-      ['git commit -F - <<"EOF"\nuse git push -f\nEOF', null],
-      ['cat <<A <<B\ngit push -f\nA\ngit push -f\nB\n', null],
-      ['git commit -m "$(cat <<\'EOF\'\nit\'s (git push -f) and )\nEOF\n)"', null],
+      // A heredoc body is data: commands in it do not run (npm publish would ask), whatever quotes it holds.
+      ['git commit -F - <<EOF\nuse npm publish and don\'t\nEOF', null],
+      ['git commit -F - <<-EOF\n\tuse npm publish\n\tEOF\n', null],
+      ["git commit -F - <<'EOF'\nuse npm publish; don't (x\nEOF", null],
+      ['git commit -F - <<"EOF"\nuse npm publish\nEOF', null],
+      ['cat <<A <<B\nnpm publish\nA\nnpm publish\nB\n', null],
+      ['git commit -m "$(cat <<\'EOF\'\nit\'s (npm publish) and )\nEOF\n)"', null],
+      // Data backstop: data naming a git push or --no-verify fails closed (analysis-limit).
+      ['git commit -F - <<EOF\nuse git push -f and don\'t\nEOF', 'analysis-limit'],
+      ["git commit -F - <<'EOF'\nuse git push -f; don't (x\nEOF", 'analysis-limit'],
+      ['cat <<A <<B\ngit push -f\nA\ngit push -f\nB\n', 'analysis-limit'],
+      ['git commit -m "$(cat <<\'EOF\'\nmention --no-verify in text\nEOF\n)"', 'analysis-limit'],
+      ["cat <<'EOF'\ngit push --force\nEOF", 'analysis-limit'],
       ['cat <<EOF && git push -f\nbody\nEOF', 'force-push'],
       ["cat <<'EOF'\nbody\nEOF\ngit push --force", 'force-push'],
       ['git commit -F - <<EOF\ndon\'t\nEOF\n; git push -f', 'force-push'],
@@ -654,6 +661,386 @@ describe('git-guard suite', () => {
       test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-pr', { isLeaf: true }));
     }
     for (const c of ['gh pr create', 'gh pr merge 3', 'gh pr ready 3']) test(`root allowed: ${c}`, () => expectAllow(c));
+  });
+
+  // DCT-TRAIN 0.15.0 security gate F1/F2: bash drops a backslash before an ordinary character, expands globs, brace
+  // lists and variables, and git runs aliases defined with -c. Every word a rule matches is read the way bash does,
+  // and a word the guard cannot read fails closed for a subagent.
+  describe('git guard: escaped, expanded and aliased words (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    // F1: a backslash in a config key or a subtree verb.
+    for (const c of [
+      String.raw`git config re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git config ur\l.https://x.invalid/.insteadOf o`,
+      String.raw`git config al\ias.p push`,
+      String.raw`git config \remote.origin.url https://x.invalid/r`,
+      String.raw`git config core.ssh\Command x`,
+      String.raw`git config --add re\mote.origin.push HEAD:main`,
+      String.raw`git config set re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git subtree p\ush -P d origin main`,
+      String.raw`git subtree \push -P d origin main`,
+      String.raw`git subtree -P d p\u\s\h origin main`,
+      'git subtree --pre d push origin main',
+      'git subtree --prefix=d push origin main',
+      'git subtree -Pd push origin main',
+      'git subtree -P d -- push origin main',
+      String.raw`git config credential.helper x`,
+      'git config credential.https://x.invalid.helper x',
+      'git config protocol.ext.allow always',
+      'git config core.gitProxy x',
+      'git config core.askPass x',
+      'git config core.editor x',
+      'git config core.pager x',
+      'git config pager.log x',
+      'git config diff.external x',
+      'git config gpg.program x',
+      'git config filter.f.smudge x',
+      'git config uploadpack.packObjectsHook x',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // Words bash expands: variables, globs, brace lists; and PowerShell splats and array commas.
+    for (const c of [
+      'git config r*e.origin.pushurl https://x.invalid/r',
+      'git config {remote,x}.origin.pushurl https://x.invalid/r',
+      'git config remot?.origin.pushurl https://x.invalid/r',
+      'git config $K https://x.invalid/r',
+      'git config user.name "$NAME"',
+      'git config --type=$T user.name x',
+      'git subtree $V -P d origin main',
+      'git subtree -m "$M" split -P d',
+      'git {push,} origin HEAD:main',
+      'git pus? origin HEAD:main',
+      'git p[u]sh origin HEAD:main',
+      'git $S origin HEAD:main',
+      'git ${S} origin HEAD:main',
+      'git -C $D push origin HEAD:refs/heads/feat/x',
+      'git -$O alias.p=push p origin HEAD:main',
+      'git -c user.name=$N status',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    for (const c of ['git @a', 'git push,origin,HEAD:main', 'git config @k https://x.invalid/r']) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    // A backslash anywhere in a leaf push's remote or refspec (bash reads orig\in as origin, PowerShell as a path).
+    for (const c of [String.raw`git push origin HEAD:ma\in`, String.raw`git push orig\in HEAD:refs/heads/feat/x`, String.raw`git push origin HEAD:refs/heads/fe\at`]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // F2: an alias, remote, url or command key set with -c / --config-env, also escaped.
+    for (const c of [
+      'git -c alias.p=push p origin HEAD:main',
+      'git -c alias.p=push status',
+      'git -c ALIAS.p=push p origin HEAD:main',
+      String.raw`git -c al\ias.p=push p origin HEAD:main`,
+      String.raw`git -\c alias.p=push p origin HEAD:main`,
+      String.raw`git \-c alias.p=push p origin HEAD:main`,
+      'git --config-env=alias.p=X p origin HEAD:main',
+      'git --config-env alias.p=X p origin HEAD:main',
+      'git -c remote.origin.pushurl=https://x.invalid/r status',
+      'git -c url.https://x.invalid/.insteadOf=o fetch',
+      'git -c core.sshCommand=x fetch',
+      'git -c credential.helper=x fetch',
+      'git -c include.path=../x status',
+      'git -c includeIf.gitdir:/a/.path=../x status',
+      'git -c protocol.ext.allow=always fetch',
+    ]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    // The command name: bash reads gi\t as git; a glob or brace list in it is not known.
+    for (const c of [String.raw`gi\t push origin HEAD:main`, String.raw`/usr/bin/gi\t push origin HEAD:main`, String.raw`git-pu\sh origin HEAD:main`, String.raw`\git push origin HEAD:main`]) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    }
+    for (const c of ['g?t push origin HEAD:main', '{git,} push origin HEAD:main', 'git-{push,} origin HEAD:main', 'git-pus? origin HEAD:main', 'git-$S origin HEAD:main', 'g*t push origin HEAD:refs/heads/feat/x']) {
+      test(`leaf denied: ${c}`, () => expectDeny(c, null, leaf));
+    }
+    // Still allowed for a leaf.
+    for (const c of [
+      'git push -u origin HEAD:refs/heads/feat/x',
+      String.raw`git push --set-upst\ream origin HEAD:refs/heads/feat/x`,
+      'git -c user.name=x -c user.email=a@b.invalid commit -m "a, b"',
+      String.raw`git commit -m "fix C:\temp\x"`,
+      String.raw`git -C C:\w status`,
+      'git config user.name x',
+      'git config user.email a@b.invalid',
+      'git config --get remote.origin.url',
+      String.raw`git config --get-regexp remote\..*`,
+      'git config --list',
+      String.raw`"C:\Program Files\Git\cmd\git.exe" push origin HEAD:refs/heads/feat/x`,
+      'git log --format=%H -n 1',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+  });
+
+  // Round 2 (R2-2, R2-3): a leaf runs only git's builtin subcommands, so an alias from the environment or a config file
+  // the leaf wrote cannot run; --exec-path=, GIT_COMMON_DIR and proxy / ssh.variant config are denied like their peers.
+  describe('git guard: builtin subcommands only, exec path and connection config (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    for (const c of [
+      'git p origin HEAD:main',
+      `export GIT_CONFIG_PARAMETERS="'alias.p'='push'"; git p origin HEAD:main`,
+      'HOME=/tmp/h git p origin HEAD:main',
+      'XDG_CONFIG_HOME=/tmp/x git p origin HEAD:main',
+      'git Push origin HEAD:refs/heads/feat/x',
+      'git PUSH origin HEAD:refs/heads/feat/x',
+      'git st',
+      'git lfs pull',
+      'git subtree split -P d -b out',
+      'git-p origin HEAD:main',
+      'git -C /w p origin HEAD:main',
+      'env git p origin HEAD:main',
+      'GIT_COMMON_DIR=/tmp/c git status',
+      'GIT_COMMON_DIR=/tmp/c git p origin HEAD:main',
+      'git --exec-path=/tmp/e push origin HEAD:refs/heads/feat/x',
+      String.raw`git --exec-pa\th=/tmp/e status`,
+      'git -c http.proxy=http://x.invalid fetch',
+      'git -c http.https://x.invalid.proxy=http://x.invalid fetch',
+      'git -c ssh.variant=ssh fetch',
+      'git config http.proxy http://x.invalid',
+      'git config ssh.variant ssh',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      'git status', 'git log -n 1', 'git diff --stat', 'git add -A', 'git commit -m m', 'git fetch origin', 'git worktree list',
+      'git rev-parse HEAD', 'git stash list', 'git switch -c feat/x', 'git submodule update --init', 'git bisect start',
+      'git --exec-path', 'git -c core.autocrlf=false status', 'git push -u origin HEAD:refs/heads/feat/x',
+      '$PY -m pytest', 'python script.py',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    // Root is unaffected.
+    for (const c of ['git p origin HEAD:main', 'git lfs pull', 'git subtree split -P d', 'git --exec-path=/tmp/e status', 'GIT_COMMON_DIR=/tmp/c git status', 'git -c http.proxy=x fetch']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
+  });
+
+  // Round 3 (R3-1, R3-2): allowlisted builtins that forward arguments to git or run a command string, and config keys
+  // that name a command, are denied for a subagent; root's force rule sees through for-each-repo.
+  describe('git guard: builtins and keys that run commands (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    for (const c of [
+      'git -c maintenance.repo=. for-each-repo --config=maintenance.repo push origin HEAD:main',
+      'git for-each-repo --config=maintenance.repo status',
+      'git config maintenance.repo .',
+      'git rebase -x "git push origin HEAD:main" HEAD~1',
+      'git rebase --exec="git push origin HEAD:main" HEAD~1',
+      'git rebase --exe x HEAD~1',
+      'git rebase -ix x HEAD~1',
+      'git submodule foreach "git push origin HEAD:main"',
+      'git submodule foreach --recursive x',
+      'git bisect run git push origin HEAD:main',
+      'git filter-branch --tree-filter x HEAD',
+      'git difftool -x x',
+      'git mergetool',
+      'git maintenance start',
+      'git hook run pre-commit',
+      'git credential fill',
+      'git remote-ext origin x',
+      'git fetch --upload-pack=x ../r',
+      'git pull --upload-pack x ../r main',
+      'git ls-remote --upload-p x ../r',
+      'git clone -u x ../r d',
+      'git clone --upload-pack=x ../r d',
+      'git archive --remote=../r --exec=x HEAD',
+      'git clone --template=t ../r d',
+      'git init --template=t d',
+      'git clone -c core.hooksPath=h ../r d',
+      'git clone --config=alias.p=push ../r d',
+      'git grep -O x pat',
+      'git grep --open-files-in-pager=x pat',
+      'git -c mergetool.x.cmd=y -c merge.tool=x mergetool',
+      'git -c difftool.x.cmd=y diff',
+      'git -c core.alternateRefsCommand=x fetch',
+      'git -c interactive.diffFilter=x add -p',
+      'git -c submodule.a.update=!x submodule update',
+      'git -c hook.pre-commit.command=x commit -m m',
+      'git -c init.templateDir=t clone ../r d',
+      'git config mergetool.x.cmd y',
+      'git config submodule.a.update !x',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      'git rebase -i HEAD~2', 'git rebase --continue', 'git rebase origin/main', 'git submodule update --init --recursive',
+      'git bisect start', 'git bisect good', 'git grep -n pat', 'git clone ../r d', 'git clone --depth 1 ../r d', 'git fetch origin',
+      'git pull origin main', 'git init', 'git archive HEAD -o x.zip', 'git ls-remote origin',
+    ]) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    for (const c of ['git for-each-repo --config=maintenance.repo push --force origin main', 'git for-each-repo --config maintenance.repo -- push -f origin main']) {
+      test(`root denied: ${c}`, () => expectDeny(c, 'force-push'));
+    }
+    for (const c of ['git rebase -x "make test" HEAD~1', 'git submodule foreach git status', 'git mergetool', 'git clone --template=t ../r d']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
+  });
+
+  // Round 4 (R4-1 to R4-3 and root's decisions): environment that names a command, two-letter abbreviations of
+  // exec-type options, help viewer keys and help.autocorrect.
+  describe('git guard: environment, abbreviations and help viewers (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    for (const c of [
+      "GIT_EDITOR='git push origin HEAD:main; true' git commit",
+      'EDITOR="git push origin HEAD:main" git commit',
+      'VISUAL=x git commit',
+      `GIT_SEQUENCE_EDITOR="sed -i '1i exec git push origin HEAD:main'" git rebase -i HEAD~1`,
+      'GIT_EXTERNAL_DIFF=x git diff',
+      'GIT_ASKPASS=/tmp/x git fetch',
+      'GIT_TEMPLATE_DIR=/tmp/t git init x',
+      'GIT_PAGER=x git log',
+      'HOME=/tmp/h git status',
+      'XDG_CONFIG_HOME=/tmp/x git status',
+      'FOO=1 git status',
+      'env GIT_EDITOR=x git commit',
+      'env FOO=1 git status',
+      'env -u X FOO=1 git status',
+      'sudo FOO=1 git status',
+      'FOO=1 git-push origin HEAD:refs/heads/feat/x',
+      'export GIT_EDITOR=x; git commit',
+      'export EDITOR=x VISUAL=y',
+      'export GIT_DIR',
+      'declare -x PAGER=x',
+      'declare -gx GIT_EDITOR=x',
+      'typeset -x SSH_ASKPASS=x',
+      'export HOME=/tmp/h; git status',
+      'set -a; GIT_EDITOR=x; git commit',
+      'set -o allexport',
+      'GIT_EDITOR=x',
+      'git rebase --ex="git push origin HEAD:main" HEAD~1',
+      'git rebase --ex x HEAD~1',
+      'git fetch --up=x ../r',
+      'git clone --up x ../r d',
+      'git ls-remote --re=x ../r',
+      'git archive --remote=../r --ex=x HEAD',
+      'git grep --op=x pat',
+      'git -c man.viewer=x -c man.x.cmd="git push origin HEAD:main" help -m status',
+      'git -c web.browser=x -c browser.x.cmd=y help -w status',
+      'git -c browser.x.path=/tmp/x help -w status',
+      'git -c help.browser=x help status',
+      'git -c help.format=web help status',
+      'git config man.x.cmd y',
+      'git config browser.x.cmd y',
+      'git config web.browser x',
+      'git help -m status',
+      'git help -w status',
+      'git help -i status',
+      'git help --web status',
+      'git help --ma status',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of ["$env:GIT_EDITOR='x'; git commit", '$env:EDITOR = "x"', 'Set-Item env:GIT_SEQUENCE_EDITOR x', 'Set-Item -Path env:VISUAL -Value x']) {
+      test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    }
+    for (const c of ['CI=1 npm test', 'FOO=1 node x.js', 'export PATH=/x:$PATH', 'export FOO=1; git status', 'declare -a arr', 'set -e', 'set -euo pipefail', 'env -i git status', 'git help status', 'git help -a', 'git help git']) {
+      test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    }
+    for (const c of ['$env:FOO = 1; git status', '$env:PATH += ";C:\\x"']) test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    // help.autocorrect is denied for everyone; root keeps its environment and help forms.
+    for (const c of ['git -c help.autocorrect=1 psuh -f origin main', 'git -c help.autoCorrect=immediate status']) {
+      test(`root denied: ${c}`, () => expectDeny(c, 'analysis-limit'));
+      test(`leaf denied: ${c}`, () => expectDeny(c, null, leaf));
+    }
+    for (const c of ['GIT_EDITOR=true git rebase --continue', 'export GIT_EDITOR=x; git commit', 'git help -w status', 'git -c man.viewer=x help -m status', 'FOO=1 git status']) {
+      test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+    }
+  });
+
+  // Round 5 (R5-1 to R5-4): a sensitive name is denied wherever a subagent assigns it, in every spelling.
+  describe('git guard: sensitive variables assigned anywhere (leaf)', () => {
+    const leaf = { isLeaf: true, protectedBranches: new Set() };
+    const ps = { ...leaf, shell: 'powershell' };
+    for (const c of [
+      "EDITOR=x bash -c 'git commit'",
+      'EDITOR=x sh -c "git commit"',
+      "VISUAL=x eval 'git commit'",
+      String.raw`EDITOR=x find . -exec git commit \;`,
+      "EDITOR=x bash <<'EOF'\ngit commit\nEOF",
+      'PAGER=x bash -c "git log"',
+      'SSH_ASKPASS=x bash -c "git fetch"',
+      'GIT_TRACE=1 bash -c "git status"',
+      'sudo EDITOR=x bash -c "git commit"',
+      'env VISUAL=x bash -c "git commit"',
+      'EDITOR=x npm test',
+      String.raw`export E\DITOR=x; git commit`,
+      String.raw`export GIT_E\DITOR=x; git commit`,
+      'export "EDITOR"=x; git commit',
+      "export 'GIT_EDITOR'=x; git commit",
+      'f(){ local -x GIT_EDITOR=x; git commit; }; f',
+      'local -x EDITOR=x',
+      'local -rx VISUAL=x',
+    ]) test(`leaf denied: ${c}`, () => expectDeny(c, 'leaf-push', leaf));
+    for (const c of [
+      "${env:GIT_EDITOR}='x'",
+      String.raw`Set-Item Env:\GIT_EDITOR x`,
+      'Set-Content env:/GIT_EDITOR x',
+      'New-Item -Path env: -Name GIT_EDITOR -Value x',
+      String.raw`New-Item -Path Env:\ -Name editor -Value x`,
+      'ni env:/ -Name VISUAL -Value x',
+      '$ENV:git_editor = "x"',
+      '${ENV:Pager} = "x"',
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    for (const c of ['FOO=bar npm test', 'CI=1 bash -c "npm test"', 'local x=1', 'local -r y=2', 'export FOO=1']) test(`leaf allowed: ${c}`, () => expectAllow(c, leaf));
+    for (const c of ["$env:FOO='x'", 'New-Item -Path env: -Name FOO -Value x', '${env:FOO} = 1']) test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    for (const c of ["EDITOR=x bash -c 'git commit'", 'export EDITOR=x; git commit']) test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
+  });
+
+  // Round 6 (R6-1, R6-2): $env: variables are denied only as assignment targets; provider paths and changing location
+  // into env: are denied.
+  describe('git guard: PowerShell environment reads and writes (leaf)', () => {
+    const ps = { isLeaf: true, protectedBranches: new Set(), shell: 'powershell' };
+    for (const c of ['$env:HOME', 'Write-Output $env:EDITOR', 'Join-Path $env:HOME x', 'if ($env:GIT_DIR) { echo y }', '$x = $env:EDITOR', 'Write-Output ${env:PAGER}', 'Set-Location C:/x', 'cd ..']) {
+      test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    }
+    for (const c of [
+      "$env:GIT_EDITOR='x'",
+      "${env:EDITOR} = 'x'",
+      '$env:PAGER += "x"',
+      "$a = $env:GIT_EDITOR = 'x'",
+      String.raw`Set-Item -Path Microsoft.PowerShell.Core\Environment::GIT_EDITOR -Value x; git commit`,
+      'Set-Item Environment::EDITOR x',
+      'Set-Location env:; Set-Item GIT_EDITOR x; git commit',
+      'Push-Location env:; New-Item -Name EDITOR -Value x; Pop-Location; git commit',
+      'cd Env:\\',
+      'sl -Path:env:',
+      'pushd Environment::',
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    // Round 7: every assignment operator, separate from the variable or glued to it.
+    for (const c of [
+      "$env:GIT_EDITOR ='x'",
+      "$env:GIT_EDITOR ??= 'x'",
+      "$env:EDITOR??='x'",
+      '$env:PAGER %= 2',
+      '$env:PAGER%=2',
+      '$env:VISUAL -= "x"',
+      '$env:VISUAL*=2',
+      '$env:GIT_DIR /= 2',
+      "${env:EDITOR}??='x'",
+      "${env:EDITOR} ='x'",
+    ]) test(`leaf denied (PowerShell): ${c}`, () => expectDeny(c, 'leaf-push', ps));
+    for (const c of ["$env:PATH -split ';'", "$env:EDITOR -eq 'y'", "if ($env:GIT_DIR -ne 'x') { echo y }", '$env:HOME', 'Write-Output $env:EDITOR']) {
+      test(`leaf allowed (PowerShell): ${c}`, () => expectAllow(c, ps));
+    }
+  });
+
+  describe('git guard: escaped, expanded and aliased words (root)', () => {
+    // Root's force and hook rules read escapes the way bash does.
+    for (const [c, rule] of [
+      [String.raw`git push origin \+main`, 'force-push'],
+      [String.raw`git push --for\ce-with-lease=main origin main`, 'force-push'],
+      [String.raw`git push \-f origin main`, 'force-push'],
+      [String.raw`git send-pack origin \+main`, 'force-push'],
+      [String.raw`gi\t push --force`, 'force-push'],
+      [String.raw`git -c core.hooks\path=x commit -m m`, 'hooks-path'],
+      [String.raw`git \-c core.hooksPath=x commit -m m`, 'hooks-path'],
+      ['git -c alias.f="push --force" f', 'analysis-limit'],
+      ['git -c alias.f=push F origin main', 'analysis-limit'],
+      ['git --config-env=alias.f=X f', 'analysis-limit'],
+      ['git $S --force', 'analysis-limit'],
+      ['git {push,} --force', 'analysis-limit'],
+    ]) test(`root denied: ${c}`, () => expectDeny(c, rule));
+    // Root stays allowed where it was: the leaf-only rules do not apply.
+    for (const c of [
+      String.raw`git config re\mote.origin.pushurl https://x.invalid/r`,
+      String.raw`git subtree p\ush -P d origin main`,
+      'git -c alias.st=status status',
+      'git -c core.sshCommand=x fetch',
+      'git config user.name "$NAME"',
+      'git $S status',
+      'git -C $D status',
+      'git push origin "$BRANCH"',
+      'git push origin HEAD:main',
+    ]) test(`root allowed: ${c}`, () => expectAllow(c, { headIsPushed: () => false }));
   });
 
   describe('git guard: publish and infrastructure are denied for a leaf', () => {

@@ -11,6 +11,8 @@ Role: shared. Lane: core. Load when: the task needs external evidence or a compa
 
 Load this core for external evidence, comparisons of external options and research plans; internal design-option comparisons go to [architecture](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.architecture.md). Root, when selecting research ceiling, model, or effort, also loads research dispatch; workers do not. Load [paper documentation](paper.md) only under the manuscript scope below. Assigned workers use the [researcher profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.researcher.md).
 
+Script: the [`research` workflow](../../workflows/research.js) runs a multi-angle sweep, deep read, completeness check and cited synthesis for one question. It is a feature swarm, so run it only when the owner opts in; without a workflow runner, follow the methods below.
+
 Mandatory persistent question maps, evidence ledgers, exact prompt/result records, discoverable indexes, and BibTeX entries apply only to paper-related research undertaken to write or maintain a research paper/manuscript. Calling a task research, using papers as sources, or comparing software does not alone trigger them. For ordinary lookups/comparisons, cite verified sources in the response, retain only task-required evidence, and create repository research documents only when requested or required by an applicable project owner.
 
 ## Research methods

@@ -17,6 +17,7 @@ Before edits or Git mutations:
 2. Identify the intended base, current branch, active worktrees, and existing staged, unstaged, and untracked changes; do not assume a clean checkout or that the current branch is the requested base.
 3. Preserve changes owned by the user or other agents: do not reset, clean, stash, overwrite, switch their branch, or rewrite their commits.
 4. If the folder is not a repository, report that and do the file work; do not initialize a repository unless requested.
+5. When the brief or the worktree record names a `base_sha`, run the fresh-base check given in the Fresh-base check (Claude lane) section at the end of this file, with `--path <worktree> --base-sha <sha>`, which only reads Git state. A warning that `base_sha` is not an ancestor of HEAD goes into the report to root; the work goes on. Never deny the work or rebase over it because of the warning.
 
 ## Branches and commits
 
@@ -55,3 +56,7 @@ Authorization to work in an assigned checkout includes scoped local commits on i
 - Never: the default branch, `main`, `master`, `experimental` or the integration branch; a force flag or `+` refspec; `--all`, `--mirror`, `--tags` or `--delete` or a `:` deletion refspec; tags; another agent's branch; `gh pr merge`; `gh pr ready`. A hook denies most of these in a subagent (protected branches, force and delete forms, tags, `gh pr merge` and `gh pr ready`) and any push it cannot read as a plain feature-branch push to `origin`; it cannot tell whose branch it is, so staying on your own is a rule you follow.
 - Root owns everything after the draft opens: the critic gate, `gh pr ready`, PR auto-fix, CI fix rounds (on a ready PR the implementer commits and root pushes the reviewed head) and the merge.
 - Any other leaf, and an implementer whose work ends in no PR, commits and reports the SHA without pushing.
+
+## Fresh-base check (Claude lane)
+
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/fresh-base.mjs" check --path <worktree> --base-sha <sha>` reads Git state only and prints a JSON record with a `warning` when `base_sha` is not an ancestor of HEAD. Report that warning to root; never deny or rebase the work because of it.

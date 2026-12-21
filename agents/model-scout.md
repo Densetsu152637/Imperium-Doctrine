@@ -1,6 +1,8 @@
 ---
 name: model-scout
 description: "Doctrine leaf: probes local hardware, ranks local models for a task and benchmarks them; returns a ranked choice and download proposals."
+tier: economy
+model: haiku
 ---
 # Subagent Profile: Model Scout
 

@@ -45,7 +45,10 @@ export const CONFIG = {
 
   // Plugin agents (agents/*.md).
   agentsDir: 'agents',
-  agentKeys: ['name', 'description', 'skills'],
+  agentKeys: ['name', 'description', 'tier', 'model', 'skills'],
+  // Every agent's canonical `tier:` is a minimum-tier default: economy or specialist, never frontier, never missing.
+  // The Claude `model:` line is derived from it (scripts/agent-models.mjs).
+  agentTiers: ['economy', 'specialist'],
   agentDescriptionMax: 200,
   agentDescriptionPrefix: 'Doctrine leaf:',
 
@@ -65,8 +68,10 @@ export const CONFIG = {
   // 0.13.0 (DCT-SWARM/1): the swarm skill's index line and owner-index row are paid for by eight shorter skill
   // descriptions (root measured 24,009 before, 24,002 after); rootStartup lowered to 24,010 so the net delta stays <= 0.
   // 0.14.0 (DCT-LEAFDRAFT/1): the implementer profile and the leaf entrance's Pushing row now carry the leaf push and
-  // draft PR rule (about 175 characters), the planned after-state; leafStartup to 17,060, then 17,140 for the train merge (peer-messaging line plus the restored reuse line and implementer push row).
-  budgets: { rootStartup: 24010, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // draft PR rule (about 175 characters); leafStartup to 17,060, then 17,140 for the train merge (peer-messaging line plus the restored reuse line and implementer push row).
+  // 0.15.0 (DCT-GUIDE2WF/1): one owner-index row for the procedure workflows and one skills-index line naming the saved
+  // workflows, split into routine procedure and feature-swarm lines; rootStartup to 24,377, the planned after-state.
+  budgets: { rootStartup: 24377, leafStartup: 17140, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
@@ -105,6 +110,9 @@ export const CONFIG = {
     floorMarkersActive: false,
     floorEntry: 'IMPERIUM.md',
   },
+
+  // Swarm trigger lexicon (rule 17): orchestrations/triggers.json must agree with skills/swarm/SKILL.md.
+  swarmLexicon: 'orchestrations/triggers.json',
 
   // Built-in workflow scripts (rule 16): workflows/*.js, listed in plugin.json `workflows`.
   workflowScriptsDir: 'workflows',

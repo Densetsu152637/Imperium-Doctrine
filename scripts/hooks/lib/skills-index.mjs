@@ -81,6 +81,35 @@ export function listSkills(env = process.env) {
   return skills.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The plugin's saved workflow names, sorted: each workflows/*.js `export const meta` is a pure literal whose `name`
+ * is read here (the meta closes with a `}` at line start). Files without a meta name are skipped. */
+export function listWorkflows(env = process.env) {
+  const dir = path.join(pluginRoot(env), 'workflows');
+  let files;
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+  } catch {
+    return [];
+  }
+  const names = [];
+  for (const f of files) {
+    let text;
+    try {
+      text = fs.readFileSync(path.join(dir, f), 'utf8');
+    } catch {
+      continue;
+    }
+    const m = /export const meta = \{([\s\S]*?)\n\}/.exec(text);
+    const name = m && /\bname:\s*'([^']+)'/.exec(m[1]);
+    if (name) names.push(name[1]);
+  }
+  return names.sort((x, y) => x.localeCompare(y));
+}
+
+/** Saved workflows that run as routine procedures without a trigger word. Names only; a workflow not listed here is a
+ * feature swarm. Keep this in step with the Procedure workflows section of guides/workflow-scripts.md. */
+export const PROCEDURE_WORKFLOWS = ['implement-node', 'review-changes', 'triage-ci'];
+
 const HEAD = '[Imperium Doctrine skills index] Root only; subagents ignore this message. The host may list a skill by name only; load a doctrine skill with the Skill tool when its line here matches.';
 
 /** The skills part: { full, pointer } or null when the plugin has no readable skills. */
@@ -88,6 +117,13 @@ export function buildSkillsPart(env = process.env) {
   const skills = listSkills(env);
   if (skills.length === 0) return null;
   const lines = skills.map((s) => `- doctrine:${s.name}${s.description ? `: ${s.description}` : ''}`);
+  const workflows = listWorkflows(env);
+  // Routine procedure workflows run without a trigger word; every other saved workflow is a feature swarm and needs one
+  // (guides/workflow-scripts.md). Unlisted names default to feature swarm, so a new script fails closed.
+  const procedure = workflows.filter((n) => PROCEDURE_WORKFLOWS.includes(n));
+  const swarm = workflows.filter((n) => !PROCEDURE_WORKFLOWS.includes(n));
+  if (procedure.length) lines.push(`Procedure (no trigger word): ${procedure.join(', ')}.`);
+  if (swarm.length) lines.push(`Swarm (trigger word): ${swarm.join(', ')}.`);
   const dir = `${fwd(pluginRoot(env))}/skills`;
   return {
     full: `${HEAD}\n${lines.join('\n')}`,

@@ -260,7 +260,7 @@
     },
     {
       "file": "guides/host-adapters.md",
-      "text": "Tier mapping, unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
+      "text": "Claude tier map (scripts/agent-models.mjs derives model:), unless the user supplies another: Economy haiku, Specialist sonnet, Frontier opus; map other aliases only from documented capability."
     },
     {
       "file": "guides/host-adapters.md",
@@ -440,7 +440,7 @@
     },
     {
       "file": "hooks/context-flush.md",
-      "text": "The command body uses ${CLAUDE_PLUGIN_DATA} and ${CLAUDE_SESSION_ID}, which the host substitutes in plugin command and skill content; if the session id stays literal the command writes context/latest.md, and if the data folder does too, it uses ~/.claude/plugins/data/doctrine-imperium-doctrine, the folder the hooks fall back to when CLAUDE_PLUGIN_DATA is unset. pre-compact.mjs reads the session's own file, else context/latest.md if modified in the last hour (never another session's file)."
+      "text": "The command body uses ${CLAUDE_PLUGIN_DATA} and ${CLAUDE_SESSION_ID}, which the host substitutes in plugin command and skill content; if the session id stays literal the command writes context/latest.md, and if the data folder does too, it uses ~/.claude/plugins/data/doctrine-imperium-doctrine, the folder the hooks fall back to when CLAUDE_PLUGIN_DATA is unset. pre-compact.mjs reads the session's own file, else context/latest.md if modified in the last hour and naming this session's id (a fallback written by a concurrent session is skipped); a subagent (the hook input has an agent_id) shares root's session id, so its compaction gets the generic focus text only, never root's ledger."
     },
     {
       "file": "hooks/context-flush.md",
@@ -464,7 +464,7 @@
     },
     {
       "file": "hooks/git-guard-limits.md",
-      "text": "Also fail open for leaf pushes: a repository with no refs/remotes/<remote>/HEAD and no init.defaultBranch (only main, master, experimental and DOCTRINE_INTEGRATION_BRANCH are protected there, so set the variable for another default or integration branch), a substituted or aliased git subcommand, config exported into the environment (export GIT_CONFIG_COUNT=..., $env:) before a push, and direct edits of .git/config."
+      "text": "Also fail open for leaf pushes: a repository with no refs/remotes/<remote>/HEAD and no init.defaultBranch (only main, master, experimental and DOCTRINE_INTEGRATION_BRANCH are protected there, so set the variable for another default or integration branch), for root, an aliased git subcommand whose alias lives in a config file or the environment, and a substituted subcommand unless its arguments force, mirror or skip hooks (a subagent runs only builtin subcommands, so no alias runs for it), a command name built entirely at run time whose words show no push ($X origin HEAD:main), for root, config exported into the environment (export GIT_CONFIG_COUNT=..., $env:) before a push (a subagent may not export those variables), environment set in an earlier tool call or by a script, and direct edits of .git/config."
     },
     {
       "file": "hooks/git-guard-limits.md",
@@ -480,7 +480,7 @@
     },
     {
       "file": "hooks/git-guard-limits.md",
-      "text": "A subagent's git remote may only list or read, and git config may not write remote.*, url.*, alias.* or core.sshCommand."
+      "text": "A subagent's git remote may only list or read, and neither git config nor git -c / --config-env may set remote.*, url.*, alias.*, include.*, includeIf.*, credential.*, protocol.*, ssh.*, http.*proxy, mergetool.*, difftool.*, hook.*, maintenance.*, init.*, submodule.<name>.update, interactive.diffFilter, core.alternateRefsCommand, the help viewers man.*, browser.*, web.browser, help.browser and help.format, pager.*, gpg.*, filter.*, uploadpack.*, the command keys core.sshCommand, core.hooksPath, core.fsmonitor, core.gitProxy, core.askPass, core.editor, core.pager, sequence.editor, diff.external, diff.<driver>.command|textconv or merge.<driver>.driver."
     },
     {
       "file": "hooks/intake-gate.md",
@@ -2364,7 +2364,7 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts; Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI."
+      "text": "Cost tiering: Economy (for example Haiku) is where every assignment starts (an agent's tier: floors an omitted model only, never a reason to start higher); Specialist (for example Sonnet) only when Economy demonstrably or visibly cannot meet the acceptance checks; Frontier (for example Opus) only on a named closed-list trigger; a design-specialist tier only for design-heavy UI."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -3244,7 +3244,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean goals, scope and non-goals, relevant paths, and validation evidence locators."
+      "text": "The brief carries only the artifact (plan document path and revision, or diff range/commit), the boolean goals, scope and non-goals, relevant paths, and validation evidence locators, plus, on a Frontier-trigger task with a threat-model or prototype step, that step's items (see the Attack first bullet below)."
     },
     {
       "file": "skills/review-gates/SKILL.md",

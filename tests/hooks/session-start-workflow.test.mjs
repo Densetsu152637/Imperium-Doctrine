@@ -16,7 +16,7 @@ const onlyWhen = (ok, why) => (ok ? {} : { skip: why });
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
 // Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
-const TOTAL = 20000;
+const TOTAL = 20300;
 // The longest install path the combined total must allow. Every part that names the install path grows with it,
 // so a short checkout path would hide an overflow that a real install (plugins/cache/<marketplace>/<name>/<ver>) shows.
 const INSTALL_PATH = 120;
@@ -444,19 +444,57 @@ describe('session-start workflow loader', () => {
       const dirs = fs.readdirSync(path.join(REPO_ROOT, 'skills'), { withFileTypes: true }).filter((d) => d.isDirectory());
       assert.ok(dirs.length >= 15);
       assert.ok(c.length <= CAP * 0.75, `skills index ${c.length} chars is near the cap; shorten descriptions before it turns into a pointer`);
-      assert.equal(c.split('\n').length, dirs.length + 1, 'one line per skill directory plus the header');
+      const scripts = fs.readdirSync(path.join(REPO_ROOT, 'workflows')).filter((f) => f.endsWith('.js'));
+      assert.equal(c.split('\n').length, dirs.length + 1 + (scripts.length ? 2 : 0), 'one line per skill directory, the header, then one procedure line and one feature-swarm line');
       for (const d of dirs) {
         const raw = fs.readFileSync(path.join(REPO_ROOT, 'skills', d.name, 'SKILL.md'), 'utf8');
         const desc = /^description:\s*"?(.*?)"?\s*$/m.exec(raw)[1];
         assert.ok(c.includes(`- doctrine:${d.name}: ${desc}`), d.name);
       }
     });
+
+    test('the real repository names every saved workflow by its meta name, so none ships unreachable', () => {
+      const c = ctx(run('skills', {}, { CLAUDE_PLUGIN_ROOT: REPO_ROOT }));
+      const scripts = fs.readdirSync(path.join(REPO_ROOT, 'workflows')).filter((f) => f.endsWith('.js'));
+      assert.ok(scripts.length >= 7);
+      const wf = c.split('\n').filter((l) => /^(Procedure|Swarm) \(/.test(l)).join('\n');
+      for (const f of scripts) {
+        const name = /export const meta = \{[\s\S]*?\n\s*name:\s*'([^']+)'/.exec(fs.readFileSync(path.join(REPO_ROOT, 'workflows', f), 'utf8'))[1];
+        assert.equal(name, f.replace(/\.js$/, ''), f);
+        assert.match(wf, new RegExp(`(: |, )${name}(,|\\.$)`, 'm'), name);
+      }
+      assert.match(c, /^Procedure \(no trigger word\): implement-node, review-changes, triage-ci\.$/m);
+    });
+
+    test('PROCEDURE_WORKFLOWS names exactly the procedure scripts the workflow guide lists', async () => {
+      const { PROCEDURE_WORKFLOWS } = await import(new URL('../../scripts/hooks/lib/skills-index.mjs', import.meta.url));
+      const guide = fs.readFileSync(path.join(REPO_ROOT, 'guides', 'workflow-scripts.md'), 'utf8');
+      const line = guide.split('\n').find((l) => l.startsWith('- Procedure workflows are the scripts'));
+      assert.ok(line, 'the guide has the procedure workflows bullet');
+      const named = [...line.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]).filter((n) => fs.existsSync(path.join(REPO_ROOT, 'workflows', `${n}.js`)));
+      assert.deepEqual([...PROCEDURE_WORKFLOWS].sort(), [...new Set(named)].sort());
+    });
+
+    test('workflows are listed after the skills, from each script meta, and a file without a meta is skipped', () => {
+      fs.mkdirSync(path.join(plugin, 'workflows'), { recursive: true });
+      fs.writeFileSync(path.join(plugin, 'workflows', 'beta.js'), "export const meta = {\n  name: 'beta',\n  description: 'Beta.',\n  whenToUse: 'Run it.',\n  phases: [{ title: 'One', detail: 'x' }],\n}\n\nexport default async function () {}\n");
+      fs.writeFileSync(path.join(plugin, 'workflows', 'alpha.js'), "export const meta = {\n  name: 'alpha',\n  description: 'Alpha.',\n  whenToUse: 'First one.',\n  phases: [],\n}\n");
+      fs.writeFileSync(path.join(plugin, 'workflows', 'helper.js'), 'export const notMeta = 1;\n');
+      fs.writeFileSync(path.join(plugin, 'workflows', 'review-changes.js'), "export const meta = {\n  name: 'review-changes',\n  description: 'Gate.',\n  whenToUse: 'Gate a diff.',\n  phases: [],\n}\n");
+      skill('one', '---\nname: one\ndescription: The only skill.\n---');
+      const lines = ctx(run('skills')).split('\n').slice(1);
+      assert.deepEqual(lines, [
+        '- doctrine:one: The only skill.',
+        'Procedure (no trigger word): review-changes.',
+        'Swarm (trigger word): alpha, beta.',
+      ]);
+    });
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.14.0', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.15.0', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.14.0');
+      assert.equal(plugin.version, '0.15.0');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

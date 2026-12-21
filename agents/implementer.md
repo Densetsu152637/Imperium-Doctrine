@@ -1,6 +1,8 @@
 ---
 name: implementer
 description: "Doctrine leaf: implements an agreed change in the assigned checkout with focused checks; returns behavior, changed paths and commits."
+tier: specialist
+model: sonnet
 ---
 # Subagent Profile: Implementer
 

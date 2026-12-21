@@ -6,6 +6,7 @@
 //  2. A seeded sample of 1,000 compound lines (fixtures/git-rules-regression.json, from
 //     fixtures/gen-git-rules-regression.mjs) whose recorded top decision (level and rule) must not change. Compound
 //     lines can mask a single weakened rule, so layer 2 guards the interactions and layer 1 the individual rules.
+//  3. The same file's `probes` section: hand-written REVIEW-2 bypass probes, each with its expected decision.
 // Not analysed (documented follow-up): Start-Process, parallel, ssh and docker exec (the command runs elsewhere or
 // through a launcher the guard does not model).
 // Guarantee: a change to a decision in these layers fails here. It does not cover messages (git-guard.test.mjs does)
@@ -253,10 +254,13 @@ EOF`, null], [`git commit -m ${'a'.repeat(500000)}`, null],
   ['echo `git push -f`', FORCE], ['echo "$(git push -f)"', FORCE], ['echo $(git push -f)', FORCE], ['(git push -f)', FORCE],
   ['true & git push -f', FORCE], ['true && git push -f', FORCE], ['true || git push -f', FORCE], ['true | git push -f', FORCE], ['true; git push -f', FORCE],
   ['git push \\\n-f', FORCE], ['git push "-f"', FORCE], ["git push '-f'", FORCE], ['git push -f 2>&1', FORCE], ['git push -f > out', FORCE],
-  ['cat <<EOF\ngit push -f\nEOF', null], ['cat <<EOF\nx\nEOF\ngit push -f', FORCE], ['cat <<-"E"\n\tgit push -f\n\tE', null],
-  ["cat <<< 'git push -f'", null], ['echo hi # git push -f', null], ['echo x #;git push -f', null], ['echo hi # c\ngit push -f', FORCE],
+  // data is not run: a body that would be a finding as a command passes; one naming a git push hits the data backstop
+  ['cat <<EOF\nnpm publish\nEOF', null], ['cat <<-"E"\n\tnpm publish\n\tE', null], ["cat <<< 'npm publish'", null],
+  ['cat <<EOF\ngit push -f\nEOF', LIMIT], ['cat <<EOF\nx\nEOF\ngit push -f', FORCE], ['cat <<-"E"\n\tgit push -f\n\tE', LIMIT],
+  ["cat <<< 'git push -f'", LIMIT], ['echo hi # git push -f', null], ['echo x #;git push -f', null], ['echo hi # c\ngit push -f', FORCE],
   ["echo 'git push -f'", null], ['echo \; git push -f', FORCE],
-  ["x = @'\ngit push -f\n'@", null, {}, 'powershell'], ["echo @'\n'; git push -f\n'@", null, {}, 'powershell'],
+  ["x = @'\nnpm publish\n'@", null, {}, 'powershell'],
+  ["x = @'\ngit push -f\n'@", LIMIT, {}, 'powershell'], ["echo @'\n'; git push -f\n'@", LIMIT, {}, 'powershell'],
   ['echo @"\n$(git push -f)\n"@', FORCE, {}, 'powershell'],
   // publish and infrastructure tools
   ['npm publish', 'ask:publish'], ['pnpm publish', 'ask:publish'], ['yarn npm publish', 'ask:publish'], ['npm -w x publish', 'ask:publish'],
@@ -282,6 +286,43 @@ describe('git rules: isolated cases', () => {
   }
 });
 
+describe('git rules: REVIEW-2 bypass probes (probes section of fixtures/git-rules-regression.json)', () => {
+  // PowerShell assignments, script blocks and block comments, shells fed a script on stdin (heredoc, here-string,
+  // pipe), Invoke-Expression -Command, subtree push / send-pack for leaves, ${...$( )}, function bodies and ANSI-C
+  // escapes, each with an allowed counterpart.
+  const { cases } = JSON.parse(readFileSync(new URL('./fixtures/git-rules-regression.json', import.meta.url), 'utf8')).probes;
+  for (const [cmd, expected, flags, shell] of cases) {
+    const label = `${JSON.stringify(cmd)}${flags.leaf ? ' [leaf]' : ''}${shell === 'powershell' ? ' [ps]' : ''}`;
+    test(label, () => assert.equal(decisionOf(cmd, flags, shell), expected));
+  }
+});
+
+describe('git rules: data backstop', () => {
+  // Text the parser treats as data or arithmetic is not run as commands; when it mentions a git push or --no-verify the
+  // guard fails closed. Ordinary heredocs and here-strings with prose must still pass.
+  const PROSE = [
+    ['cat <<EOF\nHello team,\nthe release notes follow.\n- fixed the parser\n- pushed the docs to the wiki\nEOF'],
+    ["cat <<'EOF' > README.md\n# Title\nRun npm test, then git commit -m msg.\nEOF"],
+    ["git commit -F - <<'EOF'\nfix: parser handles arithmetic\n\nPlain body text.\nEOF"],
+    ['git commit -m @\'\nsubject\n\nbody text\n\'@', {}, 'powershell'],
+    ["grep -c word <<< 'a plain sentence'"],
+    ['echo $((1 << 4)) $[2 + 2]'],
+    // git-guard is not git, and prose with words between git and push is not a push
+    ["git commit -m \"$(cat <<'EOF'\nfix(git-guard): deny leaf push\nEOF\n)\""],
+    ["cat <<'EOF' > notes.md\nUse git to push less often.\nEOF"],
+  ];
+  for (const [cmd, flags = {}, shell = 'bash'] of PROSE) {
+    test(`prose passes: ${JSON.stringify(cmd).slice(0, 60)}`, () => assert.equal(decisionOf(cmd, flags, shell), null));
+  }
+  for (const [cmd, shell = 'bash'] of [
+    ['cat <<EOF > notes.txt\nthen run git push to publish\nEOF'],
+    ['cat <<EOF\nnever pass --no-verify\nEOF'],
+    ["Set-Content f -Value @'\ngit -C r push\n'@", 'powershell'],
+  ]) {
+    test(`data mentioning a push or --no-verify is analysis-limit: ${JSON.stringify(cmd).slice(0, 50)}`, () => assert.equal(decisionOf(cmd, {}, shell), LIMIT));
+  }
+});
+
 describe('git rules: recursion cost', () => {
   // Each wrapper level costs one unit of work: a long sudo -s / doas -i chain must finish fast and never throw. Past the
   // unwrap-step limit the guard fails closed, so the chain is denied with the limit reason.
@@ -293,6 +334,14 @@ describe('git rules: recursion cost', () => {
       assert.equal(got, LIMIT);
     });
   }
+  // A run of dynamic heads (`$a $a ... x; git push --force`) is analysed one level deeper per head, so it reaches the
+  // nesting limit at once instead of recursing once per word (O(n^2), out of heap before the hook timeout).
+  test('$a x100000 before a force push is denied in under 1 s', () => {
+    const started = Date.now();
+    const got = decisionOf(`${'$a '.repeat(100000)}x; git push --force`, {});
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+    assert.equal(got, LIMIT);
+  });
 });
 
 describe('git rules: seeded compound sample', () => {

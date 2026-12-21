@@ -114,18 +114,26 @@ function fake(schema, path = 'v', i = 0) {
 }
 
 /** Run workflows/<name>.js with stub hooks; returns { agents, result }. */
-async function dryRun(name, args, counter = { agents: 0 }) {
+async function dryRun(name, args, counter = { agents: 0 }, { respond = null, calls = [] } = {}) {
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {
-    agent: async (prompt, opts = {}) => { counter.agents++; return opts.schema ? fake(opts.schema) : 'text'; },
+    agent: async (prompt, opts = {}) => {
+      counter.agents++;
+      counter.calls?.push({ prompt, opts });
+      calls.push({ prompt, opts });
+      counter.opts?.push(opts);
+      if (counter.agent) return counter.agent(prompt, opts);
+      const over = respond ? respond(prompt, opts) : undefined;
+      return over !== undefined ? over : opts.schema ? fake(opts.schema) : 'text';
+    },
     parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t).catch(() => null))),
     pipeline: (items, ...stages) => Promise.all(items.map(async (item, i) => {
       try { let r = item; for (const st of stages) r = await st(r, item, i); return r; } catch { return null; }
     })),
     phase: () => {},
     log: () => {},
-    workflow: async (ref, childArgs) => (await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
+    workflow: async (ref, childArgs) => (counter.children?.push(childArgs), counter.failChildren && name === 'review-fix' ? (() => { throw new Error('child failed'); })() : 0, await dryRun(String(ref).replace(/^doctrine:/, ''), childArgs, counter)).result,
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
   };
   const fn = new AsyncFunction(...Object.keys(hooks), 'args', src);
@@ -138,14 +146,29 @@ const NODES = [
   { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
   { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
 ];
+const FINDINGS = [
+  { id: 'F1', repo: 'R1', location: 'src/a.js:3', title: 't1' },
+  { id: 'F2', repo: 'R1', location: 'src/b.js:9', title: 't2' },
+  { id: 'F3', repo: 'R2', location: 'lib/c.js:1', title: 't3' },
+  { id: 'F4', repo: 'R1', location: 'docs/x.md:1', title: 't4' },
+];
 const CASES = {
   'swarm-review': [{ repos: ['F:/a', 'F:/b', 'F:/c'] }, { repos: ['F:/a'], partitions: [1, 2, 3, 4].map((k) => ({ id: `a-${k}`, repo: 'a', scope: 's', sec: true })) }],
   'review-changes': [{ repo: 'F:/a', range: 'x...y' }],
+  'review-fix': [{ findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' } }],
   'implement-node': [{ id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' }],
   'swarm-roadmap': [{ plan: 'F:/plan.md' }, { nodes: NODES }],
   research: [{ question: 'q' }],
   innovate: [{ problem: 'p' }, { problem: 'p', lenses: ['a', 'b', 'c', 'd'] }],
+  // The fake explorer names its contradictions and removed lines `v.contradictions<j>.locator` and `v.removed<j>.locator`;
+  // replaces names them all so the dry run reaches every stage. currentVersion and openClaims skip the unparseable fake.
+  'capture-rule': [{ rule: 'Never push on Fridays.', repo: 'F:/a', currentVersion: '0.13.2', openClaims: ['0.13.3'], replaces: ['v.contradictions0.locator', 'v.contradictions1.locator', 'v.removed0.locator', 'v.removed1.locator'] }],
+  'shepherd-local': [{ start: { env: 'e', profile: 'aedile', model: 'm', prompt: 'p' }, worktree: 'F:/w' }],
   'triage-ci': [{ checks: [1, 2, 3, 4, 5].map((k) => ({ name: `c${k}`, log: 'err' })) }],
+  'debug-failure': [{ symptom: 's' }, { symptom: 's', oldRev: 'a', newRev: 'b', incident: true, hypotheses: 3 }],
+  'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
+  'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
+  'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -181,4 +204,290 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   for (const d of src.result.delivered) seen.push(d.id);
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
+});
+
+test('implement-node close stage: PR draft and lesson candidates at tier 2, no change without close', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
+  const plain = await dryRun('implement-node', args);
+  assert.equal('close' in plain.result, false);
+  const closed = await dryRun('implement-node', { ...args, close: true });
+  const c = closed.result.close;
+  assert.equal(c.ran, true);
+  assert.deepEqual(Object.keys(c.pr).sort(), ['body', 'title']);
+  assert.ok(Array.isArray(c.docs) && Array.isArray(c.lessonCandidates) && c.lessonCandidates.length > 0);
+  assert.equal(closed.agents, plain.agents + 2);
+  assert.equal(closed.result.pushed, plain.result.pushed);
+});
+
+test('implement-node close stage is skipped at tier 1 unless agentBudget is raised', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 1, close: true };
+  const skipped = await dryRun('implement-node', args);
+  assert.equal(skipped.agents <= 3, true);
+  assert.equal(skipped.result.close.ran, false);
+  assert.match(skipped.result.close.skipped, /needs 2/);
+  const raised = await dryRun('implement-node', { ...args, agentBudget: 7 });
+  assert.equal(raised.result.close.ran, true);
+  assert.ok(raised.agents <= 7);
+});
+
+test('implement-node and swarm-roadmap set an explicit minimum model on every agent', async () => {
+  const run = async (name, args) => {
+    const counter = { agents: 0, calls: [] };
+    await dryRun(name, args, counter);
+    return counter.calls;
+  };
+  const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2, close: true };
+  const byType = (calls, t) => calls.filter((c) => c.opts.agentType === `doctrine:${t}`);
+  const low = await run('implement-node', base);
+  assert.ok(low.length > 0 && low.every((c) => c.opts.model === 'haiku'), 'default is haiku for every call');
+  const high = await run('implement-node', { ...base, model: 'sonnet', criticModel: 'opus' });
+  assert.ok(byType(high, 'implementer').every((c) => c.opts.model === 'sonnet'));
+  assert.ok(byType(high, 'documenter').every((c) => c.opts.model === 'sonnet'));
+  assert.ok(byType(high, 'explorer').every((c) => c.opts.model === 'haiku'));
+  const critics = high.filter((c) => /^critic:/.test(c.opts.label));
+  const verifiers = high.filter((c) => /^verify:/.test(c.opts.label));
+  assert.ok(critics.length && critics.every((c) => c.opts.model === 'opus'));
+  assert.ok(verifiers.length && verifiers.every((c) => c.opts.model === 'haiku'));
+  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 });
+  assert.ok(roadmap.every((c) => c.opts.model), 'every agent has a model');
+  assert.ok(roadmap.some((c) => c.opts.model === 'sonnet') && roadmap.some((c) => c.opts.model === 'opus'));
+});
+
+test('debug-failure: default is one debugger and one critic, hypotheses add debuggers, regression is null with a reason, no edit or push', async () => {
+  const calls = [];
+  const run = async (args) => {
+    const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    const hooks = {
+      agent: async (prompt, opts = {}) => { calls.push(opts.agentType); return opts.schema ? fake(opts.schema) : 'text'; },
+      parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t))),
+      pipeline: async () => [], phase: () => {}, log: () => {}, workflow: async () => null,
+      budget: { total: null, spent: () => 0, remaining: () => Infinity },
+    };
+    return new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), args);
+  };
+  const count = (t) => calls.filter((c) => c === t).length;
+  const base = await run({ symptom: 's' });
+  assert.equal(count('doctrine:debugger'), 1);
+  assert.equal(count('doctrine:critic'), 1);
+  assert.equal(calls.length, 3);
+  assert.equal(base.regression, null);
+  assert.match(base.regressionReason, /oldRev and newRev/);
+  assert.equal(base.pushed, false);
+  calls.length = 0;
+  await run({ symptom: 's', hypotheses: 3 });
+  assert.equal(count('doctrine:debugger'), 3);
+  calls.length = 0;
+  const full = await run({ symptom: 's', oldRev: 'a', newRev: 'b' });
+  assert.deepEqual(full.regression, { test: 'v.test', failsOnOld: true, passesOnNew: true });
+  const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8');
+  assert.ok(!calls.includes('doctrine:implementer'));
+  assert.doesNotMatch(src, /doctrine:implementer/);
+});
+
+// --- fix-round: routing by classification, stage prompts and the no-act rules.
+const FIX_CI = { kind: 'ci', repo: 'F:/a', branch: 'b', head: 'abc', check: { name: 'c', log: 'err' } };
+const byType = (calls, type) => calls.filter((c) => c.opts.agentType === type);
+
+test('fix-round: a flake spawns no implementer and recommends a rerun', async () => {
+  const calls = [];
+  const flake = (p, o) => (o.phase === 'Classify' && o.schema.properties.class ? { class: 'flake', confidence: 'high', cause: 'timing', signature: 'sig', excerpt: 'x' } : o.phase === 'Classify' ? { agree: true, class: 'flake', reason: 'ok' } : undefined);
+  const { result } = await dryRun('fix-round', FIX_CI, { agents: 0 }, { respond: flake, calls });
+  assert.equal(result.status, 'rerun-recommended');
+  assert.equal(result.pushed, false);
+  assert.deepEqual(result.rerun, ['c']);
+  assert.equal(result.registerEntry.signature, 'sig');
+  assert.equal(byType(calls, 'doctrine:implementer').length, 0);
+});
+
+test('fix-round: a real failure runs one implementer and one critic per round and converges on no findings', async () => {
+  const calls = [];
+  const real = (p, o) => (o.phase === 'Classify' ? { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the line' } : o.phase === 'Review' ? { findings: [] } : undefined);
+  const { result } = await dryRun('fix-round', FIX_CI, { agents: 0 }, { respond: real, calls });
+  assert.equal(result.status, 'fixed');
+  assert.equal(byType(calls, 'doctrine:implementer').length, 1);
+  assert.equal(byType(calls, 'doctrine:critic').length, 1);
+  assert.equal(result.rounds.length, 1);
+  assert.ok(result.commit);
+  const critic = byType(calls, 'doctrine:critic')[0].prompt;
+  assert.match(critic, /cause the log shows, not only the symptom/);
+  assert.match(critic, /skipped, weakened or loosened/);
+  assert.match(critic, /does not reopen the earlier findings/);
+  assert.match(critic, /no improvements/);
+  assert.match(byType(calls, 'doctrine:implementer')[0].prompt, /the line/);
+});
+
+test('fix-round: a conflict spawns an implementer and a critic and returns a commit; open findings stay unconverged', async () => {
+  const calls = [];
+  const { result } = await dryRun('fix-round', { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }, { agents: 0 }, { respond: (p, o) => (o.phase === 'Review' ? { findings: [] } : undefined), calls });
+  assert.equal(result.status, 'fixed');
+  assert.ok(result.commit);
+  assert.equal(byType(calls, 'doctrine:implementer').length, 1);
+  assert.equal(byType(calls, 'doctrine:critic').length, 1);
+  assert.equal(byType(calls, 'doctrine:debugger').length, 0);
+  const open = await dryRun('fix-round', { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main', tier: 2 });
+  assert.equal(open.result.status, 'unconverged');
+  assert.ok(open.result.open.length > 0);
+});
+
+test('fix-round: the ceiling clamps every stage model and securityBoundary picks Frontier only when allowed', async () => {
+  const real = (p, o) => (o.phase === 'Classify' ? { class: 'real', confidence: 'high', cause: 'c', signature: 's', excerpt: 'e' } : o.phase === 'Review' ? { findings: [] } : undefined);
+  const run = async (extra) => { const calls = []; await dryRun('fix-round', { ...FIX_CI, ...extra }, { agents: 0 }, { respond: real, calls }); return calls.map((c) => c.opts.model); };
+  assert.deepEqual(await run({}), ['sonnet', 'sonnet', 'sonnet']);
+  assert.deepEqual(await run({ securityBoundary: true }), ['sonnet', 'sonnet', 'opus']);
+  assert.deepEqual(await run({ securityBoundary: true, ceiling: 'balanced' }), ['sonnet', 'sonnet', 'sonnet']);
+  assert.deepEqual(await run({ ceiling: 'light' }), ['haiku', 'haiku', 'haiku']);
+  assert.deepEqual(await run({ known: true }), ['haiku', 'sonnet', 'sonnet']);
+});
+
+test('fix-round never reruns, writes the register or pushes', () => {
+  const src = readFileSync(join(root, 'workflows', 'fix-round.js'), 'utf8');
+  assert.doesNotMatch(src, /gh run rerun|git push|gh pr merge|writeFile|appendFile/);
+  assert.match(src, /pushed: false/);
+});
+
+test('fix-round: a failed critic or fixer is an open entry, never a clean unreviewed commit', async () => {
+  const conflict = { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' };
+  const noCritic = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Review' ? null : undefined) });
+  assert.equal(noCritic.result.status, 'unconverged');
+  assert.ok(noCritic.result.open.some((f) => /review failed/.test(f.title)));
+  const noFixer = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Fix' ? null : undefined) });
+  assert.notEqual(noFixer.result.status, 'fixed');
+  assert.ok(noFixer.result.open.length > 0);
+  assert.equal(noFixer.result.commit, null);
+  // A fixer failing in a later round keeps the earlier commit but reports the failure.
+  let fixes = 0;
+  const late = await dryRun('fix-round', conflict, { agents: 0 }, { respond: (p, o) => (o.phase === 'Fix' && ++fixes > 1 ? null : undefined) });
+  assert.equal(late.result.status, 'unconverged');
+  assert.ok(late.result.open.some((f) => /fix agent failed/.test(f.title)));
+});
+
+
+test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
+  const repos = { R1: 'F:/r1', R2: 'F:/r2' };
+  const { result } = await dryRun('review-fix', { findings: FINDINGS, repos, ownedElsewhere: ['src/b.js', { path: 'docs', owner: 'other PR' }], writers: { default: 2 } });
+  assert.deepEqual(result.skipped.map((s) => s.id).sort(), ['F2', 'F4']);
+  assert.ok(result.skipped.every((s) => /owned elsewhere/.test(s.reason)));
+  const ids = [...result.nodes.flatMap((n) => n.findings), ...result.skipped.map((s) => s.id), ...result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  assert.equal(result.pushed, false);
+  assert.equal(result.nodes.length, 2);
+});
+
+test('review-fix tier 1 runs one group and hands the rest to root, still covering every id once', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('review-fix', { findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' }, tier: 1 }, counter);
+  assert.equal(result.nodes.length, 1);
+  assert.equal(result.verified, false);
+  assert.ok(result.remaining.length >= 1);
+  const ids = [...result.nodes.flatMap((n) => n.findings), ...result.skipped.map((s) => s.id), ...result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  assert.ok(counter.agents <= 3);
+});
+
+test('review-fix skips findings for repos outside the map and passes model to every agent and child', async () => {
+  const counter = { agents: 0, opts: [], children: [] };
+  const { result } = await dryRun('review-fix', { reportPaths: ['F:/report.md'], repos: { R1: 'F:/r1' } }, counter);
+  assert.ok(result.skipped.length >= 1 && result.skipped.every((s) => /repos map/.test(s.reason) || /owned/.test(s.reason) || /location/.test(s.reason)));
+  assert.ok(counter.opts.length >= 1 && counter.opts.every((o) => o.model && o.effort), 'explorer passes model and effort');
+  const run = await dryRun('review-fix', { findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' }, ceiling: 'economy' }, counter);
+  assert.ok(run.result.nodes.length >= 1);
+  assert.ok(counter.children.length >= 1 && counter.children.every((c) => c.model === 'haiku' && c.effort), 'children get the ceiling-capped model');
+});
+
+test('review-fix passes model on every agent() call', () => {
+  const src = readFileSync(join(root, 'workflows', 'review-fix.js'), 'utf8');
+  const calls = src.split(/await agent\(/).slice(1);
+  assert.ok(calls.length >= 1);
+  for (const c of calls) assert.match(c.slice(0, 1500), /model:/);
+});
+
+test('review-fix: a writer cap of 0 or a failing child never reports verified, and leftovers go to root', async () => {
+  const repos = { R1: 'F:/r1', R2: 'F:/r2' };
+  const capped = await dryRun('review-fix', { findings: FINDINGS, repos, writers: { R1: 0, default: 1 } });
+  assert.equal(capped.result.verified, false);
+  assert.ok(capped.result.remaining.length >= 1);
+  assert.ok(capped.result.handedToRoot.some((h) => /not started/.test(h.reason)));
+  assert.ok(capped.result.nodes.every((n) => n.status !== 'failed'));
+  const ids = [...capped.result.nodes.flatMap((n) => n.findings), ...capped.result.skipped.map((s) => s.id), ...capped.result.handedToRoot.map((h) => h.id)];
+  assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
+  const failed = await dryRun('review-fix', { findings: FINDINGS, repos }, { agents: 0, failChildren: true });
+  assert.equal(failed.result.verified, false);
+  assert.ok(failed.result.nodes.length >= 1 && failed.result.nodes.every((n) => n.status === 'failed'));
+});
+
+test('review-fix skips id-less findings with a reason and honours branchPrefix', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('review-fix', { findings: [...FINDINGS.slice(0, 1), { repo: 'R1', location: 'src/z.js:1', title: 'x' }, { repo: 'R1', location: 'src/y.js:1', title: 'y' }], repos: { R1: 'F:/r1' }, branchPrefix: 'fix/run2' }, counter);
+  assert.equal(result.skipped.filter((s) => s.reason === 'no finding id').length, 2);
+  assert.ok(counter.children.every((c) => c.branch.startsWith('fix/run2-')));
+});
+
+// --- validate-queue
+
+const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
+const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
+  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0 })) })), ...over }
+  : { digest: 'd' });
+
+test('validate-queue: a refused lease returns unverified for the batch, runs nothing and relies on CI (B1)', async () => {
+  const { result, agents } = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ leaseGranted: false, holder: 'other', branches: [] }) });
+  assert.equal(agents, 1);
+  assert.deepEqual(result.results.map((r) => [r.status, r.commands.length]), [['unverified', 0], ['unverified', 0]]);
+  assert.equal(result.relyOnCi, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.pushed, false);
+});
+
+test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {
+  const { result } = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply() });
+  assert.deepEqual(result.results.map((r) => r.status), ['pass', 'pass']);
+  assert.deepEqual(result.worktreesLeft, []);
+  assert.equal(result.relyOnCi, false);
+  const left = await dryRun('validate-queue', { branches: VQ, cleanup: false }, { agents: 0, agent: holderReply({ branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: false, commands: [] })) }) });
+  assert.deepEqual(left.result.worktreesLeft, ['W/a', 'W/b']);
+});
+
+test('validate-queue: the lease derives from cores, never the host (B3), and every agent sets model and effort', async () => {
+  const seen = [];
+  const agent = (prompt, opts) => { seen.push({ prompt, opts }); return holderReply()(prompt, opts); };
+  const { result } = await dryRun('validate-queue', { branches: VQ, cores: 6, leaseWaitMin: 3 }, { agents: 0, agent });
+  assert.deepEqual(result.lease, { cpu: 6, ram: 12288, resources: ['cpu', 'ram', 'disk'], waitMin: 3 });
+  assert.match(seen[0].prompt, /"cpu": 6, "ram": 12288/);
+  const huge = await dryRun('validate-queue', { branches: VQ, cores: 1000 }, { agents: 0, agent: holderReply() });
+  assert.equal(huge.result.lease.cpu, 64);
+  for (const s of seen) assert.ok(s.opts.model && s.opts.effort, JSON.stringify(s.opts));
+});
+
+test('validate-queue: a failing command fails the branch, a short run is unverified, tier 1 runs one branch', async () => {
+  const mixed = holderReply({ branches: [
+    { label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 0 }, { cmd: 'test', exit: 2 }] },
+    { label: 'b', worktree: 'W/b', removed: true, commands: [{ cmd: 'build', exit: 0 }] },
+  ] });
+  const t3 = await dryRun('validate-queue', { branches: VQ, tier: 3 }, { agents: 0, agent: mixed });
+  assert.deepEqual(t3.result.results.map((r) => r.status), ['fail', 'unverified']);
+  assert.equal(t3.result.results[0].digest, 'd');
+  assert.equal(t3.agents, 2);
+  const t1 = await dryRun('validate-queue', { branches: VQ, tier: 1 }, { agents: 0, agent: holderReply() });
+  assert.deepEqual(t1.result.remaining, ['b']);
+  assert.equal(t1.result.verified, false);
+  assert.equal((await dryRun('validate-queue', { branches: [] })).agents, 0);
+});
+
+test('validate-queue: a null or partial holder report marks worktrees unknown and relies on CI; a shifted command list is not a pass', async () => {
+  const none = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: () => null });
+  assert.deepEqual(none.result.worktreesLeft, ['<unknown:a>', '<unknown:b>']);
+  assert.equal(none.result.relyOnCi, true);
+  const partial = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 0 }, { cmd: 'test', exit: 0 }] }] }) });
+  assert.deepEqual(partial.result.worktreesLeft, ['<unknown:b>']);
+  assert.equal(partial.result.relyOnCi, true);
+  const shifted = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply({ branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: [{ cmd: 'test', exit: 0 }, { cmd: 'extra', exit: 0 }] })) }) });
+  assert.deepEqual(shifted.result.results.map((r) => r.status), ['unverified', 'unverified']);
+});
+
+test('validate-queue: the holder output tail reaches the tier 3 reader', async () => {
+  const prompts = [];
+  const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
+  await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
+  assert.ok(prompts.some((p) => p.includes('TAILMARK')));
 });

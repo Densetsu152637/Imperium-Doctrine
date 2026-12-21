@@ -4,7 +4,7 @@ Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks]
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its code is split by responsibility under `scripts/check-docs/` (config, files, markdown helpers, per-file rules, then one module per repository rule: doc-map, skills, agents, startup budgets, rules baseline, evals, privacy), with `repository.mjs` running the repository rules in report order; `scripts/check-docs.mjs` is the CLI entry point and keeps every exported name. Its tests: `node --test tests/check-docs`. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
+`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its code is split by responsibility under `scripts/check-docs/` (config, files, markdown helpers, per-file rules, then one module per repository rule: doc-map, skills, agents, startup budgets, rules baseline, evals, privacy), with `repository.mjs` running the repository rules in report order; `scripts/check-docs.mjs` is the CLI entry point and keeps every exported name. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
 
 ### Lanes (rules 14 and 15)
 
@@ -14,6 +14,10 @@ Doctrine text is split into lanes: `core` (host-neutral), `claude` (the Claude C
 - Rule 15, floor markers: each `<!-- floor: <owner path>#<anchor> <sha8> -->` line of `IMPERIUM.md` must hold the first 8 hex digits of the SHA-256 of the normalised owner section. Inactive until `CONFIG.lanes.floorMarkersActive` is set, with the Lane B entry.
 
 Tests: `tests/check-docs/lanes.mjs` and, for the role word under a tag, `tests/hooks/skill-guard.test.mjs`.
+
+## workflow-trace
+
+`node scripts/workflow-trace.mjs` checks the built-in workflows against their [orchestrations](../orchestrations/README.md): it runs each library script in Node with host shims (`agent`, `parallel`, `pipeline`, `phase`, `log`, `workflow`, `args`, `budget`) against its fixture for every tier its contract lists, then compares the recorded trace with `trace.golden.json` and checks the contract's invariants. Exit 1 on any problem. `node scripts/workflow-trace.mjs --write <name>` regenerates one golden. The modules are under `scripts/orchestrations/` (`schema.mjs` for the schema subset, `contracts.mjs` for the checks, `trace.mjs` for the shims). Tests: `node --test tests/orchestrations`. CI runs both in the Docs workflow.
 
 ## merge-train
 
@@ -46,7 +50,7 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 
 ## inbox
 
-`node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json]` is root's rollup of the session's report inbox (`${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/`): one line per leaf task (newest round) with status, pass counts and next owner, indented `open:` lines for false or null verdicts, blocked tasks and invalid files, and `*` on files changed since the last look (`--since` shows only those; `--peek` keeps the mark). The SessionStart hook prints the exact command with the session id. Details: [hooks/report-inbox.md](../hooks/report-inbox.md). Its tests: `node --test tests/hooks` (`inbox-script.test.mjs`).
+`node scripts/inbox.mjs (--session <id> | --dir <path>) [--open] [--since] [--peek] [--json]` is root's rollup of the session's report inbox (`${CLAUDE_PLUGIN_DATA}/inbox/<session_id>/`): one line per leaf task (newest round) with status, pass counts and next owner, indented `open:` lines for false or null verdicts, blocked tasks and invalid files, and `*` on files changed since the last look (`--since` shows only those; `--peek` keeps the mark). The SessionStart hook prints the exact command with the session id. `--findings <task-id> [--pointer <line>]` lists one task's findings from its newest round (the result block's findings array, else its false or null verdicts as `V<n>`; a file with no block lists its `F<n>`, `D<n>` or `R<n>` headings) and checks the leaf's pointer line against that file; it exits 1 on a mismatch. It accepts nothing. Details: [hooks/report-inbox.md](../hooks/report-inbox.md). Its tests: `node --test tests/hooks` (`inbox-script.test.mjs`, `inbox-findings.test.mjs`).
 
 ## ledger
 
@@ -59,3 +63,19 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 ## retire
 
 `node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep over every worktree of the repository. Options: `--integration <ref>` (default `<remote>/HEAD`, else `<remote>/main`), `--remote <name>`, `--no-fetch`, `--no-gh`, `--dry-run`. It runs `git fetch --prune` first (a failed fetch means pushed-ness is not used as proof), runs git from the primary checkout, and refuses the primary checkout, locked worktrees, a worktree holding the caller's current directory, and any worktree whose `git status --porcelain --untracked-files=all --ignored` lists anything but build output (`scripts/retire/inspect.mjs` `BUILD_DIRS`). Proof that the head is safe, in order: a `--merged-head`, ancestry of the integration ref, a remote-tracking ref containing it, or `gh pr list --state merged --head <branch>` reporting it. It then runs `git worktree remove` (never `--force`) and `git branch -d`, or `-D` when the proof is a merged PR head or a push. It prints JSON (`records` with status `retired`, `would retire`, `retained` or `excluded`, the reason or proof, the build output and bytes, and `bytesFreed`); exit 0, 1 when a named worktree was retained, 2 on usage or git errors. A redirected build directory is not removed by the script; that stays with step 7 of safe cleanup. `node scripts/merge-train.mjs ... --retire` runs the same step after its merges, on the worktrees whose head is a merged PR's head, and adds `retired` to its summary. Its tests: `node --test tests/retire`.
+
+## publish-check
+
+Read-only check root runs before a push and before `gh pr create` or `gh pr ready`: see [publish-check](publish-check/README.md).
+
+## fresh-base
+
+Root's worktree admission step and the leaf preflight check: see [fresh-base](fresh-base/README.md).
+
+## week-survey
+
+Read-only end-of-week survey of branches, worktrees and storage: see [week-survey](week-survey/README.md).
+
+## agent-models
+
+`node scripts/agent-models.mjs --check` checks that each `agents/*.md` `model:` line matches its canonical `tier:` (economy or specialist, never frontier) through the Claude tier map in [host adapters](../guides/host-adapters.md#model-and-effort); `--write` regenerates the `model:` lines. CI runs the check through `node --test tests/check-docs`.

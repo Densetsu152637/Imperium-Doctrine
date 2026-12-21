@@ -25,6 +25,10 @@ jobs:
         run: node scripts/check-docs.mjs
       - name: Test docs checker
         run: node --test tests/check-docs
+      - name: Test orchestration contracts and traces
+        run: node --test tests/orchestrations
+      - name: Check workflow golden traces
+        run: node scripts/workflow-trace.mjs
       - name: Test usage report
         run: node --test tests/usage-report
       - name: Test hooks
@@ -32,5 +36,15 @@ jobs:
         run: node --test tests/hooks
       - name: Test retire step
         run: node --test tests/retire
+      - name: Test merge train
+        run: node --test tests/merge-train
+      - name: Test shepherd classifier
+        run: node --test tests/shepherd
+      - name: Test publish check
+        run: node tests/publish-check/index.js
+      - name: Test fresh-base step
+        run: node --test tests/fresh-base
+      - name: Test week survey
+        run: node --test tests/week-survey
       - name: Test pursue replays
         run: node tests/pursue/index.js

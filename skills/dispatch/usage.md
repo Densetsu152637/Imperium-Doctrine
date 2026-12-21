@@ -19,6 +19,8 @@ At the close of a substantial task, review cost only from what host telemetry ex
 
 ## End-of-week cleanup
 
+Run `node scripts/week-survey.mjs --repo <checkout> --memory-index <MEMORY.md> --process-record <file>` first (options in `scripts/week-survey/README.md`): it reports steps 3, 4 and 5's inputs read-only, and deletes, pushes and stops nothing. A section given no flag reads `not-given`, so pass all three. Do the steps by hand only when it cannot run.
+
 Root reads usage telemetry ([Claude Code](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#telemetry-and-usage)) when it sets the [agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md) cap and at each checkpoint update. When a reading shows a binding weekly window at 95% or more but below 100%, do this once per weekly period. A binding weekly window is the all-models weekly window, or the per-model weekly window of root's own model; a per-model window of a model only leaves use just removes that model from dispatch (choose another tier under [model and effort selection](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/model-and-effort.md#model-and-effort-selection)) (record the window's `resetsAt` in the checkpoint so a later reading in the same period does not repeat it); never for the 5-hour window, and not at 100% (the session then runs on usage credits or is stopped):
 
 1. Tell the user once: weekly usage is at N%, resetting at <time>, so the session is pruning itself before the limit stops it.

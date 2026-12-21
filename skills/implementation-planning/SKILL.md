@@ -64,7 +64,7 @@ Consolidate sub-PR slices into PR nodes: merge slices that share files or would 
 
 ## Pickup
 
-At intake for implementation work in a project, check the plan location for a plan covering the request. If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and `in progress` nodes. Mark the nodes root starts `in progress` (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document.
+At intake for implementation work in a project, check the plan location for a plan covering the request. If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and `in progress` nodes. Mark the nodes root starts `in progress` (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document. Script: [`swarm-roadmap`](../../workflows/swarm-roadmap.js) computes the ready set and runs [`implement-node`](../../workflows/implement-node.js) for each ready node within the writer caps. It is a feature swarm, so run it only when the owner opts in; otherwise start the ready nodes by hand, as above.
 
 ## Completion
 

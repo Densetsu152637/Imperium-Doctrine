@@ -17,7 +17,7 @@ export const meta = {
  * on the branch of a single converged input. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
  *
  * args (object; a string is read as the plan path):
- *   plan        string     absolute path of the plan document with the node table
+ *   plan        string     absolute path of the plan document with the node table (optional when `nodes` is given)
  *   nodes       [{ id, title, repo, root, status, deps, gated, acceptance, brief }]   optional: skip the Plan read
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             optional writers per repo (Doctrine default 1 each; the owner may set more)
@@ -26,6 +26,9 @@ export const meta = {
  *   only        [string]   optional node ids to restrict dispatch to (the whole table still decides readiness)
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
+ *   model       string     optional model for each node's implementer, fixer and documenter, passed to implement-node
+ *                          (default "haiku" there: an omitted model would inherit root's)
+ *   criticModel string     optional model for each node's critic (default "haiku"; raise it for security nodes)
  *   base        string     optional base ref (default "origin/main")
  *   implementNode string | { scriptPath }   optional child workflow (default: name 'doctrine:implement-node', then
  *                          'implement-node'; that name resolution is untested on a live host)
@@ -33,6 +36,7 @@ export const meta = {
  * returns {
  *   size: { ready, dispatched, cap }, delivered: [implement-node result], failed: [id],
  *   readyAfterMerge: [id], blocked: [{ id, reason }], skippedByCap: [id],
+ *   error: string (set only on the early return when the plan read failed),
  * }
  */
 
@@ -69,7 +73,7 @@ let nodes = a.nodes
 if (!nodes) {
   const read = await agent(
     `Read the plan document ${a.plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), and a brief: goal, scope and owned paths from the node's row and body.`,
-    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer' }
+    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: 'haiku' }
   )
   if (!read) return { size: { ready: 0, dispatched: 0, cap: 0 }, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: 'plan read failed' }
   nodes = read.nodes
@@ -111,6 +115,7 @@ const runNode = async (n, from) => {
     branch: `node/${n.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     ...(a.repos?.[n.repo] ? { repo: a.repos[n.repo] } : n.root ? { repo: n.root } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
+    ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
   }
   if (a.implementNode) return workflow(a.implementNode, input)

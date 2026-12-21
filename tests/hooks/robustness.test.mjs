@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validate } from '../../scripts/hooks/lib/json-schema.mjs';
-import { parseShell } from '../../scripts/hooks/lib/shell-parse.mjs';
+import { PROCESS_SUBSTITUTION, parseCommands, parseShell } from '../../scripts/hooks/lib/shell-parse.mjs';
 import { extractResult, fencedJsonBlocks } from '../../scripts/hooks/lib/result-block.mjs';
 import {
   HOOKS_DIR, REPO_ROOT, SCHEMA_FIXTURE, makeTmp, readJsonl, reportWith, rmTmp, runHookScript, validResult,
@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 18);
+    assert.equal(cmds.length, 19);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -64,7 +64,7 @@ describe('plugin wiring', () => {
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
-    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
+    assert.deepEqual(pick('PreToolUse'), [['Bash|PowerShell', 'git-guard.mjs'], ['Agent|Task', 'leaf-guard.mjs'], ['SubagentHandback', 'result-gate.mjs'], ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'], ['Edit|Write|NotebookEdit', 'intake-gate.mjs'], ['Skill', 'skill-guard.mjs']]);
     assert.deepEqual(pick('PostToolUse'), [['Bash|PowerShell', 'output-trim.mjs'], ['Bash|PowerShell', 'pursue-ci.mjs'], ['Read|Grep', 'intake-gate.mjs'], ['SubagentHandback', 'lesson-capture.mjs']]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
@@ -77,7 +77,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.14.0');
+    assert.equal(plugin.version, '0.15.0');
     assert.equal(plugin.license, 'MIT');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
@@ -193,8 +193,37 @@ describe('shell splitter', () => {
     assert.deepEqual(words("git commit -m 'it''s'", 'powershell'), [['git', 'commit', '-m', "it's"]]);
     assert.deepEqual(words('git push `--force', 'powershell'), [['git', 'push', '--force']]);
   });
+  test('PowerShell braces separate script-block commands; block comments are skipped', () => {
+    assert.deepEqual(words('try { git push } catch { x $_ }', 'powershell'), [['try'], ['git', 'push'], ['catch'], ['x', '$_']]);
+    assert.deepEqual(words('<# a\nb #> git push', 'powershell'), [['git', 'push']]);
+    assert.deepEqual(words('echo {a}'), [['echo', '{a}']]);
+  });
+  test('bash ${...} keeps its text and scans its substitutions; $\'...\' escapes are decoded', () => {
+    const cmds = words("echo ${x:-'}'$(git push)}").map((c) => c.join(' '));
+    assert.ok(cmds.includes('git push'));
+    assert.deepEqual(words("$'\\x67it' $'\\101\\u0042'"), [['git', 'AB']]);
+  });
+  test('PowerShell backtick continuation adds no empty word (LF and CRLF)', () => {
+    assert.deepEqual(words('git `\n  push `\r\n  --force', 'powershell'), [['git', 'push', '--force']]);
+  });
+  test('arithmetic << is a shift; <(...) is a process-substitution word; ( ) <<EOF stands as ")"', () => {
+    assert.deepEqual(words('echo $((1<<2))\ngit status').at(-1), ['git', 'status']);
+    const [inner, diff] = parseShell('diff <(git log) x');
+    assert.deepEqual(inner, ['git', 'log']);
+    assert.deepEqual(diff, ['diff', PROCESS_SUBSTITUTION, 'x']);
+    const group = parseCommands('(sh) <<EOF\nbody\nEOF').find((c) => c.words[0] === ')');
+    assert.deepEqual(group.stdin.map((h) => h.text), ['body']);
+  });
+  test('parseCommands reports stdin bodies and pipes', () => {
+    const [cat, sh] = parseCommands("cat <<'EOF' | sh\nline one\nEOF");
+    assert.deepEqual(cat.stdin.map((h) => h.text), ['line one']);
+    assert.equal(sh.piped, true);
+    assert.equal(cat.piped, false);
+    assert.deepEqual(parseCommands("sh <<< 'x y'")[0].stdin, [{ text: 'x y' }]);
+    assert.equal(parseCommands('a || b')[1].piped, false);
+  });
   test('unterminated input does not throw or hang', () => {
-    for (const s of ['echo "abc', "echo 'abc", 'echo $(abc', 'echo `abc', 'cat <<EOF\nabc', '((((', '))))', '\\']) {
+    for (const s of ['echo "abc', "echo 'abc", 'echo $(abc', 'echo `abc', 'cat <<EOF\nabc', '((((', '))))', '\\', 'echo ${x:-$(', "$'\\x", '<# x']) {
       assert.ok(Array.isArray(words(s)), s);
     }
   });

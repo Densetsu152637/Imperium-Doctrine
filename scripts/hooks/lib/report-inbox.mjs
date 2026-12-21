@@ -105,7 +105,7 @@ function isDirectChild(dir, file) {
   return path.dirname(fold(file)) === fold(dir);
 }
 
-function readText(file) {
+export function readText(file) {
   try {
     const size = fs.statSync(file).size;
     if (size > FILE_MAX_BYTES) return err(`the result file is ${size} bytes (cap ${FILE_MAX_BYTES}); move long evidence to a "details" file`);
@@ -123,7 +123,7 @@ export function readResultFile(file, env = process.env) {
   return v.ok ? ok(v.value) : err(`the result file ${slashed(file)} is invalid: ${v.errors.join('; ')}`);
 }
 
-function consistency(p, result) {
+export function consistency(p, result) {
   const c = countVerdicts(result);
   const errors = [
     pointerTaskId(result.task_id) !== p.taskId && `task id "${p.taskId}" differs from the file's "${pointerTaskId(result.task_id)}"`,

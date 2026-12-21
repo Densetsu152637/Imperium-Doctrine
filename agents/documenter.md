@@ -1,6 +1,8 @@
 ---
 name: documenter
 description: "Doctrine leaf: writes or updates project docs from the final implementation; returns doc paths or a no-impact reason, plus defects found."
+tier: economy
+model: haiku
 ---
 # Subagent Profile: Documenter
 
