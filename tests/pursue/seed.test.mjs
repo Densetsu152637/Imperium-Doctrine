@@ -124,6 +124,12 @@ export const CASES = [
   replay('seed-overrides', async (t) => {
     const f = setup(t);
     const batch = fixtureBatch();
+    const workflow = path.join(f.env.DOCTRINE_DATA_DIR, 'fixture-workflow');
+    const overridesFile = path.join(workflow, 'local-paths', 'overrides.md');
+    const localOverrides = 'implementers_per_repo: 4\nroot_edits_code: true\n';
+    f.env.CLAUDE_PLUGIN_OPTION_WORKFLOWDIR = workflow;
+    fs.mkdirSync(path.dirname(overridesFile), { recursive: true });
+    fs.writeFileSync(overridesFile, localOverrides);
     const before = [
       syntheticActive('FIXTURE-BASE', { policy: { 'pool.ciWaitHoldsSlot': true } }),
       syntheticActive('FIXTURE-GENERAL', { supersedes: 'FIXTURE-BASE', policy: { 'pool.ciWaitHoldsSlot': false } }),
@@ -139,7 +145,7 @@ export const CASES = [
     const rows = f.read();
     assert.deepEqual(rows.filter((row) => row.override), [batch.entries[1], batch.entries[12], batch.entries[13]]);
     for (const row of rows.filter((entry) => entry.override)) assert.equal(Object.hasOwn(row, 'policy'), false);
-    assert.equal(fs.existsSync(path.join(f.state, 'overrides.md')), false);
+    assert.equal(fs.readFileSync(overridesFile, 'utf8'), localOverrides);
     const actions = activePoolLedger(rows);
     assert.ok(actions.ok, actions.error);
     assert.deepEqual(actions.value, before.slice(1));
@@ -254,9 +260,11 @@ export const CASES = [
       startWriter(f.env, ['answer', 'FIXTURE-A', 'Synthetic A']),
     ];
     const atLock = await Promise.all(writers.map((writer) => writer.ready));
+    const ledgerWasUntouched = !fs.existsSync(f.ledger);
     fs.rmdirSync(lock);
     const outcomes = await Promise.all(writers.map((writer) => writer.done));
     assert.deepEqual(atLock, [true, true, true, true]);
+    assert.equal(ledgerWasUntouched, true);
     assert.ok(outcomes.every(({ code }) => code === 0), JSON.stringify(outcomes));
     assert.deepEqual(outcomes[0].result, { code: 0, out: 'historical entries added: 16' });
     assert.equal(outcomes[2].result?.code, 0);
