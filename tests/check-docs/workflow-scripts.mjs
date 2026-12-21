@@ -274,12 +274,47 @@ test('debug-failure: default is one debugger and one critic, hypotheses add debu
   assert.equal(base.regression, null);
   assert.match(base.regressionReason, /oldRev and newRev/);
   assert.equal(base.pushed, false);
+  // A defect's outcome is an issue, not a plan node: the shape is title, body with acceptance checks, and the bug label.
+  assert.equal(base.issue.title, 'Bug: s');
+  assert.deepEqual(base.issue.labels, ['bug']);
+  assert.match(base.issue.body, /## Observed[\s\S]*## Expected[\s\S]*## Cause[\s\S]*## Acceptance checks\n- \[ \] /);
+  assert.doesNotMatch(base.issue.body, /roadmap|plan node/i);
   calls.length = 0;
   await run({ symptom: 's', hypotheses: 3 });
   assert.equal(count('doctrine:debugger'), 3);
   calls.length = 0;
   const full = await run({ symptom: 's', oldRev: 'a', newRev: 'b' });
   assert.deepEqual(full.regression, { test: 'v.test', failsOnOld: true, passesOnNew: true });
+  assert.match(full.issue.body, /`v.test` fails on the last failing revision/);
+  // Observed always names a build or commit; Proposed repair never renders empty; no section renders null or undefined.
+  assert.match(base.issue.body, /Build or commit: unknown \(fill in before filing\)/);
+  assert.match(full.issue.body, /Build or commit: a \/ b/);
+  const built = await run({ symptom: 's', build: 'build-42' });
+  assert.match(built.issue.body, /Build or commit: build-42/);
+  const sectionBody = (body, name) => body.split(/^## /m).find((s) => s.startsWith(name))?.split('\n').slice(1).join('\n').trim() ?? '';
+  for (const r of [base, full, built]) {
+    for (const name of ['Observed', 'Expected', 'Cause', 'Proposed repair', 'Acceptance checks']) {
+      assert.notEqual(sectionBody(r.issue.body, name), '', `${name} must not be empty`);
+    }
+    assert.doesNotMatch(r.issue.body, /\bnull\b|\bundefined\b/);
+  }
+  // An empty repair from the debugger falls back to the ledger pointer.
+  const emptyRepair = await (async () => {
+    const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    const hooks = {
+      agent: async (prompt, opts = {}) => {
+        const out = opts.schema ? fake(opts.schema) : 'text';
+        if (opts.schema && opts.schema.properties && 'repair' in opts.schema.properties) out.repair = '';
+        return out;
+      },
+      parallel: (thunks) => Promise.all(thunks.map((t) => Promise.resolve().then(t))),
+      pipeline: async () => [], phase: () => {}, log: () => {}, workflow: async () => null,
+      budget: { total: null, spent: () => 0, remaining: () => Infinity },
+    };
+    return new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), { symptom: 's' });
+  })();
+  assert.equal(sectionBody(emptyRepair.issue.body, 'Proposed repair'), 'No repair established yet; see the hypothesis ledger.');
   const src = readFileSync(join(root, 'workflows', 'debug-failure.js'), 'utf8');
   assert.ok(!calls.includes('doctrine:implementer'));
   assert.doesNotMatch(src, /doctrine:implementer/);
