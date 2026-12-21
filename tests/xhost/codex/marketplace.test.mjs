@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { run } from '../../../scripts/hosts/codex-marketplace.mjs';
-import { buildPackage, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
+import { buildPackage, LOCK_NAME, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 
 // Match the CLI's canonical home and marketplace paths when macOS aliases /var to /private/var.
@@ -50,10 +50,10 @@ test('catalog points to a complete, independent Codex source', () => {
   assert.deepEqual(verifyLock(plugin), []);
 });
 
-function installed(home) {
-  const { version } = JSON.parse(read(join(plugin, '.codex-plugin/plugin.json')));
+function installed(home, source = plugin) {
+  const { version } = JSON.parse(read(join(source, '.codex-plugin/plugin.json')));
   const cache = join(home, '.codex/plugins/cache/imperium-local/doctrine', version);
-  cpSync(plugin, cache, { recursive: true });
+  cpSync(source, cache, { recursive: true });
   put(join(home, '.codex/config.toml'), '[plugins."doctrine@imperium-local"]\nenabled = true\n');
   return cache;
 }
@@ -127,4 +127,51 @@ test('clean setup requires matching cached bytes and rollback refuses later edit
   assert.equal((await run(['--home', home, '--rollback', backup, '--apply'])).code, 1);
   assert.equal(read(join(home, agent)), 'custom');
   assert.ok(existsSync(join(home, loader)));
+});
+
+test('upgrade through a temporary directory alias requires the new cache and preserves profile rollback', async () => {
+  const alias = join(work, 'tmp-alias');
+  const physical = mkdtempSync(join(work, 'upgrade-'));
+  symlinkSync(physical, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const home = join(alias, 'profile');
+  const originals = legacy(join(physical, 'profile'));
+  const personal = join(home, '.codex/agents/personal.toml');
+  put(personal, '# Personal agent\r\nname = "personal"\r\n');
+  const personalBytes = readFileSync(personal);
+
+  const oldSource = join(physical, 'old-source');
+  cpSync(plugin, oldSource, { recursive: true });
+  const manifestPath = '.codex-plugin/plugin.json';
+  const manifest = JSON.parse(read(join(oldSource, manifestPath)));
+  assert.notEqual(manifest.version, '0.0.0');
+  const oldManifest = JSON.stringify({ ...manifest, version: '0.0.0' });
+  put(join(oldSource, manifestPath), oldManifest);
+  const lock = JSON.parse(read(join(oldSource, LOCK_NAME)));
+  const oldLock = JSON.stringify({ ...lock, files: { ...lock.files, [manifestPath]: sha256(oldManifest) } });
+  put(join(oldSource, LOCK_NAME), oldLock);
+
+  const oldMarket = join(alias, 'old-market');
+  await success(['--pack', oldSource, '--market', oldMarket, '--apply']);
+  const oldCache = installed(home, join(oldMarket, 'plugins/codex'));
+  const { backup: oldBackup } = await success(['--market', oldMarket, '--home', home, '--apply']);
+  await success(['--home', home, '--rollback', oldBackup, '--apply']);
+
+  const newMarket = join(alias, 'new-market');
+  await success(['--pack', plugin, '--market', newMarket, '--apply']);
+  const upgrade = ['--home', home, '--market', newMarket, '--apply'];
+  const refused = await run(upgrade);
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.out, /ENOENT.*generated\.lock/);
+  for (const [path, text] of Object.entries(originals)) assert.equal(read(join(home, path)), text);
+
+  installed(home, join(newMarket, 'plugins/codex'));
+  const { backup } = await success(upgrade);
+  const activePlugin = portable(join(physical, 'new-market/plugins/codex'));
+  assert.ok(read(join(home, loader)).includes('Personal note [luxion](' + activePlugin + '/personalities/luxion.md)'));
+  assert.ok(!existsSync(join(home, stub)));
+  await success(['--home', home, '--rollback', backup, '--apply']);
+  for (const [path, text] of Object.entries(originals)) assert.equal(read(join(home, path)), text);
+  assert.deepEqual(readFileSync(personal), personalBytes);
+  assert.equal(read(join(oldCache, LOCK_NAME)), oldLock);
+  assert.deepEqual(verifyLock(oldCache), []);
 });
