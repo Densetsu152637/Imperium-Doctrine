@@ -10,6 +10,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: research. Read-only toward code; writes only the optional report file.
  * Swarm size: one researcher per modality (default 5), one reader per kept source (capped by `depth`, drops logged),

@@ -8,6 +8,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. Swarm size = the ready set: nodes that are pending, have every
  * input done, are not gated and have written acceptance checks; never a blocked node. Width is capped by the writer
@@ -27,8 +31,8 @@ export const meta = {
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
  *   noBuilds    boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   model       string     optional model for each node's implementer, fixer and documenter, passed to implement-node
- *                          (default "haiku" there: an omitted model would inherit root's)
- *   criticModel string     optional model for each node's critic (default "haiku"; raise it for security nodes)
+ *                          (default "economy" there: an omitted model would inherit root's)
+ *   criticModel string     optional model for each node's critic (default "economy"; raise it for security nodes)
  *   base        string     optional base ref (default "origin/main")
  *   implementNode string | { scriptPath }   optional child workflow (default: name 'doctrine:implement-node', then
  *                          'implement-node'; that name resolution is untested on a live host)
@@ -73,7 +77,7 @@ let nodes = a.nodes
 if (!nodes) {
   const read = await agent(
     `Read the plan document ${a.plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), and a brief: goal, scope and owned paths from the node's row and body.`,
-    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: 'haiku' }
+    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: TIERS.economy }
   )
   if (!read) return { size: { ready: 0, dispatched: 0, cap: 0 }, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: 'plan read failed' }
   nodes = read.nodes

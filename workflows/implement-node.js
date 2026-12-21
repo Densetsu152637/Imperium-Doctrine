@@ -10,6 +10,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: implement-node. Swarm size: exactly 1 implementer plus 1 critic, 1 verifier
  * and 1 fixer per round; rounds stop at convergence or `maxRounds`. Tier 1 caps the whole run at 3 agents. The implementer commits, pushes its own feature branch and opens a draft PR (its last step); it and the fixer never push the default or integration branch, force, push tags, mark ready or merge: root runs the gate, marks the PR ready, turns on Auto-fix and merges.
@@ -31,11 +35,11 @@ export const meta = {
  *   close       boolean    optional (default false): after the loop, one documenter drafts the PR title and body and one
  *                          scout lists lesson candidates; needs 2 agents of budget left after the loop, so at tier 1 it is skipped unless
  *                          `agentBudget` is raised. It never pushes, opens or readies a PR or writes learning/ (the implementer already opened the draft PR).
- *   model       string     optional model for the implementer, fixer and documenter (default "haiku": the lowest tier
+ *   model       string     optional model for the implementer, fixer and documenter (default "economy": the lowest tier
  *                          that fits; raise it for hard nodes). Every agent() call sets a model, because an omitted one
  *                          inherits root's and runs the swarm on root's tier.
- *   criticModel string     optional model for the critic (default "haiku"; raise it for security nodes). Scout and verifier
- *                          always run on haiku.
+ *   criticModel string     optional model for the critic (default "economy"; raise it for security nodes). Scout and verifier
+ *                          always run on economy.
  *
  * returns {
  *   id, status: 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance: [{ check, pass }],
@@ -56,11 +60,11 @@ const BUDGET = a.agentBudget || (TIER <= 1 ? 3 : Infinity)
 let spent = 0
 const left = () => BUDGET - spent
 const base = a.base || 'origin/main'
-// Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: haiku everywhere by default, raised by args.
-// Minimum model per stage: scout and verify on haiku; implement, fix and close take `model`; the critic `criticModel`.
-const MODEL = a.model || 'haiku'
-const CRITIC_MODEL = a.criticModel || 'haiku'
-const SCOUT_MODEL = 'haiku'
+// Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: economy everywhere by default, raised by args.
+// Minimum model per stage: scout and verify on economy; implement, fix and close take `model`; the critic `criticModel`.
+const MODEL = a.model || TIERS.economy
+const CRITIC_MODEL = a.criticModel || TIERS.economy
+const SCOUT_MODEL = TIERS.economy
 const SEV = ['critical', 'high', 'medium', 'low']
 const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
 const HW = a.noBuilds

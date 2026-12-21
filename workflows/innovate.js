@@ -8,6 +8,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: innovate. Proposes only; edits, pushes and merges nothing. Swarm size: a fixed
  * panel of N lenses (tier 1: 2, tier 2: 5, tier 3: 6; explicit `lenses` win above tier 1) plus one judge. No duplicates: each

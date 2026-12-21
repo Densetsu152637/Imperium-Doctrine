@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: triage-ci. Read-only: it never reruns jobs, pushes, comments or merges; root
  * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check,

@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: fix-round. It commits in the PR's worktree only: it never pushes, reruns CI, merges, writes the flake register,
  * comments or edits the PR. Swarm size: one debugger (ci only), then 1 implementer and 1 critic per round; tier 1 caps
@@ -52,12 +56,12 @@ const SEV = ['critical', 'high', 'medium', 'low']
 const CLASSES = ['real', 'flake', 'infra', 'unknown']
 
 // Model per stage at the minimum capable tier (skills/dispatch/model-and-effort.md), clamped to the ceiling.
-const TIERS = ['economy', 'specialist', 'frontier']
-const MODELS = ['haiku', 'sonnet', 'opus']
+const TIER_NAMES = ['economy', 'specialist', 'frontier']
+const MODELS = [TIERS.economy, TIERS.specialist, TIERS.frontier]
 const CAP = { light: 0, economy: 0, balanced: 1, specialist: 1, heavy: 2, frontier: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2
 const pick = (want) => {
   const t = Math.min(want, CAP)
-  return { model: MODELS[t], effort: t === 0 ? 'low' : t === 1 ? 'medium' : 'high', tier: TIERS[t] }
+  return { model: MODELS[t], effort: t === 0 ? 'low' : t === 1 ? 'medium' : 'high', tier: TIER_NAMES[t] }
 }
 const CLASSIFY_AT = pick(a.known ? 0 : 1)
 const FIX_AT = pick(1)
