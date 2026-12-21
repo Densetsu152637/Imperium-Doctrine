@@ -64,7 +64,7 @@ const modelFor = (want) => MODELS[Math.min(RANK[want] ?? 1, CAP)]
 const allRepos = a.repos || []
 const repos = TIER <= 1 ? allRepos.slice(0, 1) : allRepos
 const only = (a.prs || []).map((p) => (typeof p === 'object' ? p : { n: p }))
-const RULES = 'Read-only: do not rerun jobs, update branches, comment, close, push or merge. Use the forge CLI for reads only.'
+const RULES = 'Read-only: do not rerun jobs, update branches, comment, close, push or merge. Use the forge CLI for reads only. End the separate leaf report with a valid doctrine-result/1 fenced JSON block. Return only the supplied stage schema in the structured response.'
 
 const PR_FACTS = {
   type: 'object',

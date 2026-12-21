@@ -36,7 +36,7 @@
       "session": { "type": ["string", "null"] },
       "outcome": { "type": "string", "enum": ["done", "maxTurns", "needs-root", "refused", "error"] },
       "commit": { "type": ["string", "null"] },
-      "claimsVerified": { "type": "boolean" },
+      "claimsVerified": { "type": "boolean", "description": "Requires a matching Git head and a clean status in the supplied worktree." },
       "answered": { "type": "array", "items": { "type": "object", "properties": {}, "required": [] } },
       "escalated": {
         "type": "array",
@@ -63,7 +63,10 @@
         "properties": {
           "turns": { "type": "integer" },
           "requests": { "type": "integer" },
-          "leaseReleased": { "type": "boolean" }
+          "leaseReleased": {
+            "type": "boolean",
+            "description": "If false, root must check the leases. The outcome is error unless a request or question already needs root."
+          }
         },
         "required": ["turns", "requests", "leaseReleased"]
       },
