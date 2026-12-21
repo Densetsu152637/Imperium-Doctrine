@@ -81,6 +81,14 @@ From the pack root run `node scripts/hooks/doctrine-check.mjs` with `git "git st
 
 Create one checkout per writer with plain `git worktree add <path> -b <branch>` under the worktree location in `guides/git-worktrees.md`, and remove it only after its branch is merged and clean.
 
+## Hardware lock and CI
+
+Assume no automatic lease. Before heavy runs, use the shared hardware fallback in `skills/ci-and-hardware/SKILL.md`. If session messaging is unavailable, tell root which resources need coordination. Use a host wait control if available or check the CI result before reporting success.
+
+## Telemetry and usage
+
+Use only the usage data the session exposes. When it is absent, follow the unknown-usage rule in `skills/dispatch/pool.md`. Give leaves a writable report location in the brief or use the inline result fallback.
+
 ## State
 
 Local marketplace registration, installation and removal were exercised with Codex CLI 0.179.0-alpha.5.1 on Windows. The fixtures in 	ests/xhost/codex/ cover package contents and profile changes. They do not establish skill discovery, agent execution, model availability or thread limits in a particular session.

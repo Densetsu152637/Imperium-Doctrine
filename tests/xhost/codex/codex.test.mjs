@@ -106,6 +106,9 @@ test('the package has the manifest, skill stubs, its adapter doc and no other ho
   const manifest = JSON.parse(readFileSync(join(dir, '.codex-plugin/plugin.json'), 'utf8'));
   assert.equal(manifest.name, 'doctrine');
   assert.equal(manifest.skills, './skills/');
+  assert.equal(manifest.interface.displayName, 'Imperium Doctrine');
+  assert.equal(manifest.interface.developerName, manifest.author.name);
+  assert.match(manifest.repository, /Imperium-Doctrine$/);
   assert.match(manifest.version, /^\d+\.\d+\.\d+/);
   assert.ok(existsSync(join(dir, '.agents/skills/coding/SKILL.md')));
   assert.ok(existsSync(join(dir, 'skills/coding/SKILL.md')));
