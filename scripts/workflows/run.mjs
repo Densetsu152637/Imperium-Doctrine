@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { checkOrchestration, listOrchestrations, loadOrchestration } from '../orchestrations/contracts.mjs'
@@ -38,6 +38,14 @@ async function checkAll(options) {
   return { checked }
 }
 
+async function fakeHost() {
+  const lock = await readFile(new URL('../../generated.lock', import.meta.url), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  return lock === null ? 'generic' : JSON.parse(lock).host
+}
+
 async function main() {
   const string = { type: 'string' }
   const flag = { type: 'boolean' }
@@ -45,7 +53,7 @@ async function main() {
     host: string, args: string, budget: string, backend: string, 'print-plan': flag, all: flag, help: flag,
   } })
   if (values.help) return usage
-  const host = values.host ?? (values.backend === 'fake' ? 'generic' : undefined)
+  const host = values.host ?? (values.backend === 'fake' ? await fakeHost() : undefined)
   if (!host) throw new Error('Specify --host or --backend fake')
   const backend = values.backend ?? (['codex', 'antigravity'].includes(host) ? host : 'procedure')
   if (!['fake', 'procedure', 'codex', 'antigravity', 'gemini-cli'].includes(backend)) throw new Error('Unknown backend')

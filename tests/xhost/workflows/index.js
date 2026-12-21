@@ -104,7 +104,7 @@ test('both CLI packs run offline without the checkout and pass lock verification
   for (const host of loadRegistry().hosts.filter(h => ['codex', 'antigravity'].includes(h.id))) {
     const { dir } = buildPackage(host, { root: process.cwd(), out })
     assert.deepEqual(verifyLock(dir), [])
-    const child = spawnSync(process.execPath, ['scripts/workflows/run.mjs', '--host', host.id, '--backend', 'fake', '--all'],
+    const child = spawnSync(process.execPath, ['scripts/workflows/run.mjs', '--backend', 'fake', '--all'],
       { cwd: dir, encoding: 'utf8', env: { ...process.env, DOCTRINE_TIERS: tiers } })
     assert.equal(child.status, 0, child.stderr + child.stdout.slice(0, 200))
     assert.ok(JSON.parse(child.stdout).checked.some(c => c.golden))
@@ -129,3 +129,4 @@ test('plan mode never invokes a child or opens an isolated tree, failed live cal
   assert.match(failed.error, /invalid JSON/)
   assert.equal(failed.worktrees[0].diff, 'edit')
 })
+import('./partitions.mjs')

@@ -23,12 +23,19 @@ export async function openTree(cwd, storage, base = 'origin/main') {
   return { path, branch, sha }
 }
 
-/** Collect tracked changes and name untracked files. Retain dirty or advanced trees for root. */
-export async function finishTree(cwd, tree, execute = git) {
+/** Snapshot the full tracked diff plus status and untracked filenames for independent reviewers. */
+export async function inspectTree(tree, execute = git) {
   const status = await execute(tree.path, 'status', '--porcelain', '--untracked-files=all', '--ignored')
   const head = await execute(tree.path, 'rev-parse', 'HEAD')
   const diff = await execute(tree.path, 'diff', '--no-ext-diff', '--no-textconv', tree.sha)
-  const retained = Boolean(status || head !== tree.sha)
+  const untracked = status.split('\n').filter(line => line.startsWith('?? ')).map(line => line.slice(3))
+  return { ...tree, status, head, diff, untracked }
+}
+
+/** Retain dirty or advanced trees for root, including those with ignored build output. */
+export async function finishTree(cwd, tree, execute = git) {
+  const snapshot = await inspectTree(tree, execute)
+  const retained = Boolean(snapshot.status || snapshot.head !== tree.sha)
   if (!retained) await execute(cwd, 'worktree', 'remove', tree.path)
-  return { ...tree, status, head, diff, retained }
+  return { ...snapshot, retained }
 }
