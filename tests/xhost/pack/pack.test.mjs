@@ -76,14 +76,17 @@ test('packed workflow commands resolve and the ledger reads an isolated board', 
 test('every pack carries the context runtime', () => {
   const paths = [
     'scripts/context.mjs',
+    'scripts/context/aggregate.mjs',
     'scripts/context/chunks.mjs',
     'scripts/context/core.mjs',
+    'scripts/context/pointers.mjs',
     'scripts/context/policy.mjs',
     'scripts/context/ranking.mjs',
     'scripts/context/reduce.mjs',
     'scripts/context/store.mjs',
     'scripts/hooks/context-hint.mjs',
     'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
   ];
   for (const { id } of hosts) {
     for (const path of paths) assert.ok(built[id].lock.files[path], `${id} is missing ${path}`);
@@ -95,14 +98,17 @@ test('the context entry points resolve all imports from every generated pack', a
     'scripts/context.mjs',
     'scripts/hooks/context-hint.mjs',
     'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
+    'scripts/context/aggregate.mjs',
     'scripts/context/reduce.mjs',
   ];
   for (const { id } of hosts) {
-    const [cli, hint, output] = await Promise.all(entryPoints.map((path) =>
+    const [cli, hint, output, restore] = await Promise.all(entryPoints.map((path) =>
       import(pathToFileURL(join(built[id].dir, path)).href)));
     assert.equal(typeof cli.main, 'function', id);
     assert.equal(typeof hint.runContextHint, 'function', id);
     assert.equal(typeof output.runContextHook, 'function', id);
+    assert.equal(typeof restore.runContextRestore, 'function', id);
   }
 });
 
