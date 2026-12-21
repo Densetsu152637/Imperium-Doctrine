@@ -1,5 +1,7 @@
 # Large tool output and evidence lookup
 
+Role: shared. Lane: core. Load when: a user needs to keep large tool output out of context and retrieve specific evidence later.
+
 This guide is for Doctrine users who need a fact from a long tool result without keeping the entire result in the model context. Doctrine can retain eligible large text output in a private, session-scoped local index and return a short preview with commands for finding the relevant lines later.
 
 ## What gets retained
