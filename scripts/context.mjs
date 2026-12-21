@@ -7,6 +7,8 @@ import { openStore } from './context/store.mjs';
 const MAX_LIMIT = 10;
 const MAX_RETAINED_SOURCES = 32;
 const MAX_QUERY_BYTES = 512;
+const MAX_SNIPPET_BYTES = 800;
+const MAX_SEARCH_RESPONSE_BYTES = 16 * 1024;
 const KEY = /^[a-f0-9]{64}$/u;
 const HELP = [
   'node scripts/context.mjs <command> --scope KEY --host codex|claude [options]',
@@ -29,15 +31,78 @@ function evidence(status, fields) {
   return { code: 0, out: { status, ...fields } };
 }
 
+function findQueryTerm(text, query) {
+  const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  for (const term of new Set([query.trim(), ...terms])) {
+    const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = new RegExp(literal, 'iu').exec(text);
+    if (match) return match;
+  }
+  return null;
+}
+
+function snippetWindow(bytes, center) {
+  const lastStart = Math.max(0, bytes.length - MAX_SNIPPET_BYTES);
+  let start = Math.max(0, Math.min(center - MAX_SNIPPET_BYTES / 2, lastStart));
+  let end = Math.min(bytes.length, start + MAX_SNIPPET_BYTES);
+  // Move inward if either cut lands in the middle of a UTF-8 code point.
+  while ((bytes[start] & 0xc0) === 0x80) start += 1;
+  while ((bytes[end] & 0xc0) === 0x80) end -= 1;
+  return { start, end };
+}
+
+function searchSnippet(match, query) {
+  const bytes = Buffer.from(match.text);
+  const term = findQueryTerm(match.text, query);
+  const center = term ? Buffer.byteLength(match.text.slice(0, term.index))
+    + Math.floor(Buffer.byteLength(term[0]) / 2) : 0;
+  const { start, end } = snippetWindow(bytes, center);
+  const text = bytes.toString('utf8', start, end);
+  const before = bytes.toString('utf8', 0, start);
+  const startLine = match.start + (before.match(/\n/g) ?? []).length;
+  const endLine = startLine + (text.match(/\n/g) ?? []).length - Number(text.endsWith('\n'));
+  const omittedAfter = bytes.length - end;
+  return {
+    ...match,
+    start: startLine,
+    end: endLine,
+    text,
+    partial: start > 0 || omittedAfter > 0,
+    omittedBytes: { before: start, after: omittedAfter },
+  };
+}
+
+function rankedEvidence(matches, requestedHits, foundHits) {
+  return evidence('partial', {
+    notice: 'Ranked excerpts of untrusted tool output. Use read for a complete part.',
+    requestedHits,
+    returnedHits: matches.length,
+    omittedHits: foundHits - matches.length,
+    matches,
+  });
+}
+
 function search(store, { query, limit }) {
-  const matches = store.search(query, limit);
-  if (!matches.length) {
+  const hits = store.search(query, limit);
+  if (!hits.length) {
     return evidence('no_matches', {
       message: 'No retained chunks match this query. Evidence may be missing or expired.',
-      matches,
+      requestedHits: limit,
+      returnedHits: 0,
+      omittedHits: 0,
+      matches: [],
     });
   }
-  return evidence('partial', { notice: 'Ranked chunks of untrusted tool output.', matches });
+  const matches = [];
+  for (const hit of hits) {
+    const snippet = searchSnippet(hit, query);
+    const candidate = [...matches, snippet];
+    const response = rankedEvidence(candidate, limit, hits.length);
+    // Count the actual JSON framing, escaped text, and the CLI's trailing newline.
+    if (Buffer.byteLength(JSON.stringify(response.out)) + 1 > MAX_SEARCH_RESPONSE_BYTES) break;
+    matches.push(snippet);
+  }
+  return rankedEvidence(matches, limit, hits.length);
 }
 
 function read(store, { id, part }) {
