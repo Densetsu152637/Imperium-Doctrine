@@ -48,7 +48,7 @@ Every command takes `--plan <dir>`. An edit either changes the plan or changes n
 
 ## Safety
 
-- A command that writes holds a lock file (`.plan.lock`) in the plan folder, so two writers never run at once; a second writer waits a few seconds and then fails with a message. The lock is released when the command ends and on normal process exit, and only by the process that took it; after SIGINT or SIGTERM it stays until it is 30 seconds old, then the next writer takes it over (or delete the file if no plan command is running). Reads take no lock.
+- A command that writes holds `.plan.lock` in the plan folder. A second writer waits a few seconds before reporting a busy plan. The owner releases the lock on completion or normal exit. A waiting writer can recover a lock older than 30 seconds when the original process has exited. If a command is killed during recovery, remove an abandoned `.plan.lock.reap` only after confirming no plan command is running. Reads take no lock.
 - Every file is written to a temp file and renamed. A command that changes several files (a merge touches at least three) stages them all first and restores the originals if any step fails, so a failure leaves the plan as it was.
 - Windows and POSIX paths both work: a backslash in `--path` is stored as `/`.
 - Rendered output is a view. Never edit it; run `render` again after changing the plan. Commit the data (and, if the project wants a readable copy, the render output) with the change that caused it.
