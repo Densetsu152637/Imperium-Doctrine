@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../../scripts/context.mjs';
 import { resolveScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
 
 const ID = 'a'.repeat(64);
 const OTHER_ID = 'b'.repeat(64);
@@ -32,7 +32,7 @@ test('rejects unrelated, duplicate, and invalid flags before accessing storage',
 });
 
 test('retrieves retained evidence with locators and distinguishes partial, empty, and missing evidence', (t) => {
-  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'doctrine-context-cli-'));
+  const dir = makeContextTmp('doctrine-context-cli-');
   t.after(() => rmSync(dir, { force: true, recursive: true }));
   const env = { CODEX_HOME: dir };
   const scope = resolveScope({ session_id: 'cli-test', cwd: join(dir, 'workspace') }, env, 'codex');
@@ -73,7 +73,7 @@ test('retrieves retained evidence with locators and distinguishes partial, empty
 });
 
 function putFixture(t, chunks) {
-  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), 'doctrine-context-snippets-'));
+  const dir = makeContextTmp('doctrine-context-snippets-');
   t.after(() => rmSync(dir, { force: true, recursive: true }));
   const env = { CODEX_HOME: dir };
   const scope = resolveScope({ session_id: 'cli-snippets-test', cwd: join(dir, 'workspace') }, env, 'codex');
@@ -124,4 +124,40 @@ test('serialized search output stays within 16 KiB and counts hits omitted to fi
   assert.ok(response.returnedHits > 0 && response.returnedHits < 10);
   assert.equal(response.returnedHits + response.omittedHits, 10);
   assert.ok(Buffer.byteLength(JSON.stringify(response) + '\n') <= 16 * 1024);
+});
+
+test('accent-folded search anchors on the original composed and decomposed tail text', (t) => {
+  const prefix = 'unrelated\n' + '😀'.repeat(550) + '\n';
+  const composed = prefix + 'café opening time';
+  const decomposed = prefix + 'cafe\u0301 closing time';
+  const run = putFixture(t, [
+    { id: ID, text: composed, start: 20, end: 22 },
+    { id: OTHER_ID, text: decomposed, start: 20, end: 22 },
+  ]);
+  const { matches } = run('search', '--query', 'CAFE');
+  const hit = matches.find(({ id }) => id === ID);
+  assert.ok(hit);
+  assert.equal(hit.anchor, 'accent-folded');
+  assert.equal(hit.start, 21);
+  assert.equal(hit.end, 22);
+  assert.ok(hit.omittedBytes.before > 0);
+  assert.match(hit.text, /café opening time/u);
+  assert.ok(Buffer.byteLength(hit.text) <= 800);
+  const decomposedHit = matches.find(({ id }) => id === OTHER_ID);
+  assert.ok(decomposedHit);
+  assert.match(decomposedHit.text, /cafe\u0301 closing time/u);
+});
+
+test('a stem-only hit preserves the locator and refers to read without an unrelated excerpt', (t) => {
+  const text = 'unrelated '.repeat(160) + 'runs';
+  const run = putFixture(t, [{ id: ID, text, start: 1, end: 1 }]);
+  const { matches } = run('search', '--query', 'running');
+  assert.equal(matches.length, 1);
+  const [hit] = matches;
+  assert.equal(hit.anchor, 'unlocated');
+  assert.equal(hit.text, '');
+  assert.equal(hit.partial, true);
+  assert.equal(hit.omittedBytes.after, Buffer.byteLength(text));
+  assert.match(hit.notice, /Use read/u);
+  assert.equal(run('read', '--id', hit.id, '--part', String(hit.part)).chunk.text, text);
 });
