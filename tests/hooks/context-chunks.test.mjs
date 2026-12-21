@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { capture } from '../../scripts/context/core.mjs';
 import { chunkText, excerpt } from '../../scripts/context/chunks.mjs';
 import { openScope } from '../../scripts/context/policy.mjs';
 import { openStore } from '../../scripts/context/store.mjs';
-import { makeTmp, rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
+import { rmTmp } from './helpers.mjs';
 
 test('chunkText returns an exact partition and line locators', () => {
   const source = 'alpha\nbeta\n\nlast';
@@ -56,14 +58,18 @@ test('chunkText keeps an identifier whole when a nearby token boundary fits', ()
 });
 
 test('capture and search retain a hyphenated term after nearby whitespace', () => {
-  const directory = fs.realpathSync(makeTmp());
-  const env = { CODEX_HOME: directory };
+  const directory = makeContextTmp();
+  const workspace = path.join(directory, 'workspace');
+  const home = path.join(directory, 'home');
+  fs.mkdirSync(workspace);
+  fs.mkdirSync(home);
+  const env = { CODEX_HOME: home };
   const source = `${'x'.repeat(2393)} cedar-west\n${'safe tail\n'.repeat(450)}`;
   const request = {
     session_id: 'cedar-west-chunk-test',
     tool_use_id: 'cedar-west-capture',
     tool_name: 'Bash',
-    cwd: directory,
+    cwd: workspace,
   };
 
   try {
