@@ -32,7 +32,9 @@ const resourcesOf = (value) => listOf(value, isId);
 
 function isGoal(value, now) {
   return isId(value?.id) && ['done', 'not done', 'not run', 'goal changed'].includes(value.verdict) &&
-    listOf(value.checks, (row) => isId(row?.id) && typeof row.pass === 'boolean' && timestampBy(row.at, now));
+    listOf(value.checks, (row) => isId(row?.id) && (value.verdict === 'not run'
+      ? row.pass === null && row.at === null
+      : typeof row.pass === 'boolean' && timestampBy(row.at, now)));
 }
 
 function pullRow(row) {

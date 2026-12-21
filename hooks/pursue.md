@@ -33,6 +33,37 @@ Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 - `signatures.jsonl`: the register, one entry per line, rewritten atomically by `sig add` and `sig expire`.
 - `ci-output/<session_id>/<timestamp>-<tool_use_id>.txt`: unfiltered command output for each response the hook changed.
 
+## Check-in snapshots
+
+The portable `scripts/pursue-checkin.mjs` CLI provides foreground `collect` and snapshot-only
+`report`. See the [check-in contract](../skills/pursue/check-in.md) for inputs and report sections.
+For an installed Claude pack, run `node ${CLAUDE_PLUGIN_ROOT}/scripts/pursue-checkin.mjs`.
+Pass the exact session ID using `--session`. Pass `--data-dir` explicitly, or use the shared
+resolver's `DOCTRINE_DATA_DIR` or `CLAUDE_PLUGIN_DATA` setting. The resolver defaults to the
+Claude plugin data directory for Claude and `~/.doctrine` for other `DOCTRINE_HOST` values.
+
+Pass `--claude-project` with the absolute Claude project metadata directory under
+`~/.claude/projects`. Collection stats only
+`<project>/<session>/subagents/agent-*.jsonl` and leaves transcript contents unread.
+
+The explicit `collect --repo <owner/name>` invocation chooses GitHub.com and uses `gh` from
+the installed executable search path. It runs fixed, read-only PR and workflow run list commands
+away from the current project directory, using existing GitHub credentials without prompts.
+Each call has a five-second timeout, a 256 KiB output cap per stream and a 51-row request limit.
+A 51st row marks the section over limit. The three observations are independent. Offline mode
+uses `--github-json`.
+
+Snapshots live at `pursue/check-ins/<SHA-256 of UTF-8 session id>/state.json` inside the
+data directory. The same directory holds an exclusive `collector.lock` during the foreground
+refresh. If forced termination leaves it behind, confirm that the collector has exited before
+removing that session's abandoned lock and any `staged.json` it contains. The previous
+committed snapshot remains readable during collection and after an interrupted write.
+
+The P0 live probe remains unverified. There is no observed event and payload for two live
+goal check-ins. A Stop hook that returns `additionalContext` can cause more turns, so the
+portable report is the check-in interface until the host route is verified. Automatic
+registration and background polling are off. Configuration and hook trust are unchanged.
+
 ## CI classification hook
 
 `pursue-ci.mjs` runs on PostToolUse for `Bash` and `PowerShell`, for root only: a subagent's input (non-empty `agent_id`) is skipped, and so is any command other than a CI job log fetch (`gh run view ... --log` or `--log-failed`, or `gh api .../logs`). It reads the register and applies the signature rules to stdout and stderr (`scripts/pursue/classify.mjs`). A live entry hides only when it was checked within the last 24 hours (`STALE_AFTER_HOURS`) and is not marked `unreadable`. When something matches, it returns `hookSpecificOutput.updatedToolOutput`: the original response with each matched failure replaced by its `classified:` line, a whole block only when the block holds nothing else (or a `re-check:` line above the text for an entry that may not hide). stdout then ends with `[pursue: <n> failure(s) classified (<ids>); unfiltered output: <path>]`. The result is then trimmed under the `trimChars` option, as `output-trim.mjs` would trim it.
@@ -43,4 +74,4 @@ Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 
 ## Tests
 
-`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`question-once`, `question-blocked`, `answer-verbatim`, `question-invalid`, `goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-shared-block`, `sig-scope`, `sig-stale`, `sig-error`, `sig-near-miss`). Fixtures are under `tests/pursue/replay/`.
+`node tests/pursue/index.js` runs the scripted replays; `node tests/pursue/index.js <case>...` runs the named ones (`question-once`, `question-blocked`, `answer-verbatim`, `question-invalid`, `goal-partial`, `goal-done`, `goal-timeout`, `goal-invalid`, `sig-classify`, `sig-classify-long`, `sig-expire`, `sig-shared-block`, `sig-scope`, `sig-stale`, `sig-error`, `sig-near-miss`, `checkin-silent`, `checkin-reader-fail`, `checkin-stale`, `checkin-hwlock`, `checkin-gh-and-writer`). Fixtures are under `tests/pursue/replay/`.

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { agentToml, readTierOverrides, tierOverrideProblems } from '../../../scripts/hosts/adapters/codex.mjs';
 import { run } from '../../../scripts/hosts/host-build.mjs';
 import { install } from '../../../scripts/hosts/lib/install.mjs';
@@ -134,4 +134,19 @@ test('the Codex package installs into a project directory and the files match th
   install(join(work, 'plain/codex'), target);
   assert.ok(existsSync(join(target, '.codex/agents/doctrine-critic.toml')));
   assert.ok(existsSync(join(target, 'AGENTS.md')));
+});
+
+test('the built Codex package can collect and report Pursue facts without a hook', async () => {
+  const dir = join(work, 'plain/codex');
+  const { main } = await import(pathToFileURL(join(dir, 'scripts/pursue-checkin.mjs')).href);
+  const data = mkdtempSync(join(work, 'checkin-'));
+  const args = ['--session', 'codex-session', '--data-dir', data];
+  const env = { DOCTRINE_HOST: 'codex' };
+  const collected = await main(['collect', ...args], env);
+  assert.equal(collected.code, 0, collected.out);
+  const report = await main(['report', ...args], env);
+  assert.equal(report.code, 0, report.out);
+  assert.match(report.out, /Pursue check-in codex-session/);
+  assert.match(report.out, /GitHub pull requests .*unknown: no input/);
+  assert.doesNotMatch(readFileSync(join(dir, 'hooks/hooks.json'), 'utf8'), /pursue-checkin/);
 });

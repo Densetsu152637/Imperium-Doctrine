@@ -111,7 +111,8 @@ function dated(result, at, repo) {
 
 async function liveSection(source, { repo, executable, launch, options, clock }) {
   const [, argv, , convert] = source;
-  const result = await launch(executable, [...argv, '--limit', String(MAX_ROWS + 1), '--repo', 'github.com/' + repo], options);
+  const args = [...argv, '--limit', String(MAX_ROWS + 1), '--repo', 'github.com/' + repo];
+  const result = await Promise.resolve().then(() => launch(executable, args, options)).catch(() => err('tool failed'));
   if (!result.ok) return result;
   try {
     return dated(convert(JSON.parse(result.value)), clock(), repo);

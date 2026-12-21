@@ -10,7 +10,7 @@ function ageOf(at, now) {
 
 function formatGoal({ id, verdict, checks }) {
   return [id + ' ' + verdict, ...checks.map((check) => {
-    return check.id + ' ' + check.pass + ' at ' + new Date(check.at).toISOString();
+    return check.pass === null ? check.id + ' not run' : check.id + ' ' + check.pass + ' at ' + new Date(check.at).toISOString();
   })];
 }
 

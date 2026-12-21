@@ -3,20 +3,39 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { countVerdicts, FILE_MAX_BYTES, FILE_PROSE_CAP_CHARS, inboxDir } from '../../hooks/lib/report-inbox.mjs';
 import { validateResultText } from '../../hooks/lib/result-block.mjs';
-import { err } from '../result.mjs';
+import { err, ok } from '../result.mjs';
 import { entriesOf, fileError, isId, MAX_ROWS, observed, readFile, readJson, timeOf } from './files.mjs';
 
 const INBOX_ROUND = /^(.+)\.r([1-9][0-9]*)\.md$/;
 
-/** Observe persisted check outcomes. The goal file is only opened to compare its hash. */
+const GOAL_BLOCK = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gm;
+
+function goalChecks(text, goal) {
+  const fenced = [...text.matchAll(GOAL_BLOCK)];
+  if (fenced.length !== 1) return err('invalid data');
+  try {
+    const input = JSON.parse(fenced[0][1]);
+    if (input?.schema !== 'doctrine-goal/1' || input.id !== goal || !Array.isArray(input.checks)) return err('invalid data');
+    if (input.checks.length > MAX_ROWS) return err('over limit');
+    const ids = input.checks.map((check) => check?.id);
+    return ids.every(isId) && new Set(ids).size === ids.length ? ok(ids) : err('invalid data');
+  } catch {
+    return err('invalid data');
+  }
+}
+
+/** Observe persisted check outcomes. Read check IDs and hash from the goal file. */
 export function readGoal({ data, goal, goalFile }, now) {
   if (!goal) return err('no input');
   const dir = path.join(data, 'pursue', 'goals', goal);
   const source = readFile(goalFile ?? path.join(dir, 'goal.md'));
   if (!source.ok) return source;
+  const currentChecks = goalChecks(source.value.text, goal);
+  if (!currentChecks.ok) return currentChecks;
   const saved = readJson(path.join(dir, 'last-check.json'));
   if (!saved.ok) {
-    return saved.error === 'missing' ? observed({ id: goal, verdict: 'not run', checks: [] }, now) : saved;
+    const checks = currentChecks.value.map((id) => ({ id, pass: null, at: null }));
+    return saved.error === 'missing' ? observed({ id: goal, verdict: 'not run', checks }, now) : saved;
   }
   const run = saved.value.value;
   const at = timeOf(run?.at);
@@ -24,9 +43,12 @@ export function readGoal({ data, goal, goalFile }, now) {
       !Array.isArray(run.results)) return err('invalid data');
   if (run.results.length > MAX_ROWS) return err('over limit');
   const checks = run.results.map((check) => ({ id: check?.id, pass: check?.pass, at: timeOf(check?.at) }));
-  if (checks.some((c) => !isId(c.id) || typeof c.pass !== 'boolean' || c.at === null || c.at > at)) return err('invalid data');
+  if (checks.some((c) => !isId(c.id) || typeof c.pass !== 'boolean' || c.at === null || c.at > at) ||
+      new Set(checks.map((check) => check.id)).size !== checks.length) return err('invalid data');
   if (run.done !== (checks.length > 0 && checks.every((c) => c.pass))) return err('invalid data');
   const current = run.hash === createHash('sha256').update(source.value.text).digest('hex');
+  if (current && (checks.length !== currentChecks.value.length ||
+      checks.some((check, index) => check.id !== currentChecks.value[index]))) return err('invalid data');
   const verdict = !current ? 'goal changed' : run.done ? 'done' : 'not done';
   return observed({ id: goal, verdict, checks }, at);
 }
