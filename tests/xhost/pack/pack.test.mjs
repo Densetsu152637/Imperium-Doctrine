@@ -61,7 +61,7 @@ test('every host builds, and each package matches its generated.lock', () => {
 });
 
 test('packed workflow commands resolve and the ledger reads an isolated board', async () => {
-  const commands = ['changelog-assemble', 'context', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
+  const commands = ['changelog-assemble', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
   for (const host of ['codex', 'antigravity', 'generic']) {
     const dir = built[host].dir;
     const modules = await Promise.all(commands.map((name) => import(pathToFileURL(join(dir, 'scripts', `${name}.mjs`)).href)));
@@ -73,25 +73,43 @@ test('packed workflow commands resolve and the ledger reads an isolated board', 
   }
 });
 
-test('every pack carries the context runtime, and Codex can import both hook entry points', async () => {
+test('every pack carries the context runtime', () => {
   const paths = [
     'scripts/context.mjs',
+    'scripts/context/aggregate.mjs',
     'scripts/context/chunks.mjs',
     'scripts/context/core.mjs',
+    'scripts/context/pointers.mjs',
     'scripts/context/policy.mjs',
     'scripts/context/ranking.mjs',
     'scripts/context/reduce.mjs',
     'scripts/context/store.mjs',
     'scripts/hooks/context-hint.mjs',
     'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
   ];
   for (const { id } of hosts) {
     for (const path of paths) assert.ok(built[id].lock.files[path], `${id} is missing ${path}`);
   }
-  const hint = await import(pathToFileURL(join(built.codex.dir, 'scripts/hooks/context-hint.mjs')).href);
-  const output = await import(pathToFileURL(join(built.codex.dir, 'scripts/hooks/context-output.mjs')).href);
-  assert.equal(typeof hint.runContextHint, 'function');
-  assert.equal(typeof output.runContextHook, 'function');
+});
+
+test('the context entry points resolve all imports from every generated pack', async () => {
+  const entryPoints = [
+    'scripts/context.mjs',
+    'scripts/hooks/context-hint.mjs',
+    'scripts/hooks/context-output.mjs',
+    'scripts/hooks/context-restore.mjs',
+    'scripts/context/aggregate.mjs',
+    'scripts/context/reduce.mjs',
+  ];
+  for (const { id } of hosts) {
+    const [cli, hint, output, restore] = await Promise.all(entryPoints.map((path) =>
+      import(pathToFileURL(join(built[id].dir, path)).href)));
+    assert.equal(typeof cli.main, 'function', id);
+    assert.equal(typeof hint.runContextHint, 'function', id);
+    assert.equal(typeof output.runContextHook, 'function', id);
+    assert.equal(typeof restore.runContextRestore, 'function', id);
+  }
 });
 
 test('no packaged link points to an absent file, and no root-variable link survives outside Claude', () => {
