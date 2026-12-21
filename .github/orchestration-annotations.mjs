@@ -7,6 +7,7 @@ const workflowIds = [
   'capture-rule', 'debug-failure', 'digest-links', 'fix-round', 'implement-node', 'innovate',
   'inspect-media', 'land-chain', 'memory-prune', 'migrate', 'plan-check', 'pr-backlog-sweep',
   'release-gates', 'research', 'review-changes', 'review-fix', 'roadmap-sync', 'salvage-leaf',
+  'security-assess',
   'shepherd-local', 'swarm-review', 'swarm-roadmap', 'triage-ci', 'upgrade-deps', 'validate-queue',
   'walk-journeys',
 ];
