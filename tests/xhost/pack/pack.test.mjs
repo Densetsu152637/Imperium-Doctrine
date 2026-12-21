@@ -3,8 +3,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { LINK_RE, linkRel, stripCode } from '../../../scripts/check-docs/markdown.mjs';
 import { run } from '../../../scripts/hosts/host-build.mjs';
 import { LOCK_NAME, buildPackage, knownPaths, rewriteLinks, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
@@ -56,6 +57,19 @@ test('every host builds, and each package matches its generated.lock', () => {
     assert.deepEqual(verifyLock(built[h.id].dir), [], h.id);
     assert.equal(built[h.id].lock.host, h.id);
     assert.ok(Object.keys(built[h.id].lock.files).length > 100, `${h.id} package has content`);
+  }
+});
+
+test('packed workflow commands resolve and the ledger reads an isolated board', async () => {
+  const commands = ['changelog-assemble', 'inbox', 'ledger', 'plan', 'publish-check', 'usage-report', 'week-survey'];
+  for (const host of ['codex', 'antigravity', 'generic']) {
+    const dir = built[host].dir;
+    const modules = await Promise.all(commands.map((name) => import(pathToFileURL(join(dir, 'scripts', `${name}.mjs`)).href)));
+    const ledger = modules[commands.indexOf('ledger')];
+    assert.equal(ledger.ledgerDir({ DOCTRINE_HOST: host }), join(homedir(), '.doctrine', 'ledger'));
+
+    const env = { DOCTRINE_HOST: host, DOCTRINE_DATA_DIR: join(out, `${host}-state`) };
+    assert.deepEqual(ledger.run(['board'], { env }), { ok: true, value: 'no items' });
   }
 });
 
