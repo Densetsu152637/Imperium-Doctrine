@@ -1,4 +1,0 @@
----
-section: Changed
----
-- DCT-ORIGWF/23, `fix-round` delta. The CI fix round reads every failing job of a head in one classification pass (`checks`), skips a failure whose PR head has moved (`worktreeHead`, status `skipped-stale`, no agent), and runs optional preflight commands under a hardware lock lease. A refused lease never waits: the round returns status `unverified` with `ciMustCover` naming the checks CI must cover. A rename given as `slotAssignment` is applied and verified by grep, and a leftover match fails the round. A failure the classifier marks format-only is fixed by an Economy implementer, with the critic still gating the diff. [Workflow scripts](guides/workflow-scripts.md) lists the new arguments and statuses. Every new argument is optional, and the flow is unchanged when they are absent.

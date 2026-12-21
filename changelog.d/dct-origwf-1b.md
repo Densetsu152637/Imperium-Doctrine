@@ -1,4 +1,0 @@
----
-section: Added
----
-- DCT-ORIGWF/1b, improvement pass and small-diff gate. `review-changes` and `implement-node` take an `improve` argument: after convergence one critic returns at most 3 ranked in-scope improvements and a separate out-of-scope list, and the pass is skipped for mechanical edits, docs-only diffs and implementation diffs under 150 changed lines unless forced. `combined` folds the improvements into the gate round and keeps them only when that round converges. `review-changes` also takes `smallDiff`: a diff of at most 60 lines with no security boundary touched and green checks is a root self-check, returned as `gate: 'self-check'` with `mergeGate: false`, and no critic runs. Every new argument is optional, and the default flow is unchanged when they are absent. [Workflow scripts](guides/workflow-scripts.md) lists the arguments and returns, and the [review gates](skills/review-gates/SKILL.md) improvement pass points to the script first.
