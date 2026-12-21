@@ -86,7 +86,7 @@ function setup(t) {
     }), fence,
   ].join('\n'));
   json(path.join(plan, 'plan.json'), { schema: 1, title: PRIVATE, groups: [], gates: [], revisions: [], moves: [] });
-  putNode(node(REVIEW, { status: 'done' }));
+  putNode(node(REVIEW, { kind: 'review', status: 'done' }));
   putNode(node('NEXT', { depends: [REVIEW] }));
   setLedger([{ id: 'OWNER-POOL', kind: 'owner', policy: POLICY, quote: PRIVATE }]);
   setQuestions([]);
@@ -135,6 +135,15 @@ export const CASES = [
     fs.unlinkSync(fixture.ledgerFile);
     assert.equal((await fixture.report()).out, out);
     assert.equal(fs.readFileSync(fixture.snapshot, 'utf8'), saved);
+
+    const historical = JSON.parse(saved);
+    const { followUps, ...pool } = historical.sources.pool.value;
+    historical.sources.pool.value = { ...pool, reuse: followUps };
+    json(fixture.snapshot, historical);
+    const old = await fixture.report();
+    assert.equal(old.code, 0, old.out);
+    assert.match(old.out, /unknown: unsupported record/);
+    assertNoDispatch(old.out);
   }),
 
   replay('pool-one-writer', async (t) => {
@@ -246,10 +255,10 @@ export const CASES = [
     joined.plan.candidates[0].pr = REPO + '#17';
     joined.workers = [worker({ node: 'NEXT', pr: REPO + '#17', prRole: 'author' })];
     const reuse = await fixture.collect(joined);
-    assert.match(reuse, /existing assignment NEXT: reconcile or reuse the existing node worker/);
+    assert.match(reuse, /existing assignment NEXT: reconcile or reuse the existing pull request implementer/);
     assertNoDispatch(reuse);
     fixture.putNode(node('NEXT'));
-    fixture.putNode(node(REVIEW, { status: 'in review' }));
+    fixture.putNode(node(REVIEW, { kind: 'review', status: 'in review' }));
     assert.match(await fixture.collect(fixture.facts()), /propose NEXT: the required review must be marked done/);
   }),
 
@@ -300,6 +309,127 @@ export const CASES = [
     facts.pool.cap = 2;
     const spare = await fixture.collect(facts);
     assert.match(spare, /dispatch PARALLEL[^\n]*\n  propose NEXT: an unanswered owner question/);
+  }),
+
+  replay('pool-review-gates-maintenance', async (t) => {
+    const fixture = setup(t);
+    fixture.putNode(node('NEXT'));
+    fixture.putNode(node(REVIEW, { kind: 'review', status: 'in review' }));
+    const facts = fixture.facts([{ ...candidate(), class: 'maintenance' }]);
+    const blocked = await fixture.collect(facts);
+    assert.match(blocked, /propose NEXT: the required review must be marked done/);
+    assertNoDispatch(blocked);
+
+    fixture.setLedger([{ id: 'PARTIAL', kind: 'owner', policy: { 'pool.keepAtCap': true } }]);
+    const missing = await fixture.collect(facts);
+    assert.match(missing, /propose NEXT: applicable pool policy needs an owner decision/);
+    assertNoDispatch(missing);
+    facts.workers = [worker({ node: 'NEXT', writes: writes('src/next') })];
+    const reuse = await fixture.collect(facts);
+    assert.match(reuse, /existing assignment NEXT: reconcile or reuse the existing node writer \(writer-a\)/);
+    assertNoDispatch(reuse);
+
+    fixture.putNode(node(REVIEW, { kind: 'review', status: 'done' }));
+    fixture.setLedger([{ id: 'MAINTENANCE', kind: 'owner', policy: { 'pool.keepAtCap': true, 'pool.featuresAfter': REVIEW } }]);
+    const cleared = fixture.facts([{ ...candidate(), class: 'maintenance' }]);
+    assert.match(await fixture.collect(cleared), /dispatch NEXT/);
+    fixture.putNode(node(REVIEW, { status: 'done' }));
+    const wrongKind = fixture.facts([{ ...candidate(), class: 'maintenance' }]);
+    assert.match(await fixture.collect(wrongKind), /propose NEXT: the required review must be marked done/);
+  }),
+
+  replay('pool-unstaffed-pr-catch-up', async (t) => {
+    const fixture = setup(t);
+    const first = REPO + '#17';
+    const second = REPO + '#18';
+    const train = REPO + '#19';
+    fixture.putNode(node('NEXT', { prs: [first] }));
+    fixture.putNode(node('COMPONENT', { prs: [second], paths: ['src/component'] }));
+    fixture.putNode(node('TRAIN', { prs: [train], paths: ['src/train'] }));
+    const facts = fixture.facts([
+      { ...candidate(), pr: first },
+      { ...candidate('COMPONENT', 'src/component'), pr: second },
+      { ...candidate('TRAIN', 'src/train'), pr: train },
+    ]);
+    facts.pulls = [
+      pull({ id: first, ci: 'other', catchUp: 'needed', writes: writes('src/next') }),
+      pull({ id: second, ci: 'other', catchUp: 'needed', writes: writes('src/component') }),
+      pull({ id: train, train: true, ci: 'other', catchUp: 'needed', writes: writes('src/train') }),
+    ];
+    const unstaffed = await fixture.collect(facts);
+    assert.match(unstaffed, /propose NEXT: confirm the pull request implementer/);
+    assert.doesNotMatch(unstaffed, /existing assignment/);
+    assertNoDispatch(unstaffed);
+
+    const critic = worker({ id: 'critic-only', pr: first, prRole: 'critic', writes: [] });
+    facts.workers = [critic];
+    const criticOnly = await fixture.collect(facts);
+    assert.match(criticOnly, /propose NEXT: confirm the pull request implementer/);
+    assert.doesNotMatch(criticOnly, /existing assignment/);
+
+    const author = worker({ id: 'first-author', pr: first, prRole: 'author', writes: writes('src/next') });
+    const otherAuthor = worker({ id: 'second-author', pr: second, prRole: 'author', writes: writes('src/component') });
+    const trainAuthor = worker({ id: 'train-author', pr: train, prRole: 'author', writes: writes('src/train') });
+    const trainCritic = worker({ id: 'train-critic', pr: train, prRole: 'critic', writes: [] });
+    facts.workers = [critic, author, otherAuthor, trainAuthor, trainCritic];
+    const withoutFixer = await fixture.collect(facts);
+    assert.match(withoutFixer, /existing assignment NEXT: [^\n]+\(first-author\)/);
+    assert.match(withoutFixer, /existing assignment COMPONENT: [^\n]+\(second-author\)/);
+    assert.match(withoutFixer, /propose TRAIN: confirm the pull request implementer/);
+    assert.doesNotMatch(withoutFixer, /existing assignment TRAIN/);
+
+    const fixer = worker({ id: 'train-fixer', pr: train, prRole: 'train-implementer', writes: writes('src/train') });
+    facts.workers.push(fixer);
+    const staffed = await fixture.collect(facts);
+    assert.match(staffed, /existing assignment NEXT: [^\n]+\(first-author\)/);
+    assert.match(staffed, /existing assignment COMPONENT: [^\n]+\(second-author\)/);
+    assert.match(staffed, /existing assignment TRAIN: [^\n]+\(train-fixer\)/);
+    assertNoDispatch(staffed);
+
+    facts.workers[3] = { ...otherAuthor, id: fixer.id };
+    assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+  }),
+
+  replay('pool-requires-active-assignment-policy', async (t) => {
+    const fixture = setup(t);
+    const facts = fixture.facts();
+    const owner = (id, policy, fields = {}) => ({ id, kind: 'owner', policy, ...fields });
+    const policyReason = /propose NEXT: applicable pool policy needs an owner decision/;
+    const eligibilityReason = /propose NEXT: current host, profile or model eligibility/;
+
+    facts.pool.eligible[0].provider = 'claude';
+    facts.pool.claudeUsagePct = 100;
+    assert.match(await fixture.collect(facts), policyReason);
+    const usage = owner('USAGE', { 'usage.claudeImplementerMaxPct': 85 });
+    fixture.setLedger([owner('POOL', POLICY), { ...usage, active: false }]);
+    assert.match(await fixture.collect(facts), policyReason);
+    fixture.setLedger([owner('POOL', POLICY), usage, owner('REPLACED', {}, { supersedes: 'USAGE' })]);
+    assert.match(await fixture.collect(facts), policyReason);
+
+    fixture.setLedger([owner('POOL', POLICY), usage]);
+    assert.match(await fixture.collect(facts), eligibilityReason);
+    facts.pool.claudeUsagePct = null;
+    assert.match(await fixture.collect(facts), eligibilityReason);
+    facts.pool.claudeUsagePct = 84;
+    assert.match(await fixture.collect(facts), /dispatch NEXT/);
+
+    facts.pool.eligible[0].provider = 'other';
+    facts.pool.eligible[0].local = { environment: 'approved-env', locks: ['gpu', 'vram'] };
+    const env = owner('ENVIRONMENT', { 'local.environment': 'approved-env' });
+    const locks = owner('LOCKS', { 'local.requireLocks': ['gpu', 'vram'] });
+    fixture.setLedger([owner('POOL', POLICY), env]);
+    assert.match(await fixture.collect(facts), policyReason);
+    fixture.setLedger([owner('POOL', POLICY), locks, { ...env, active: false }]);
+    assert.match(await fixture.collect(facts), policyReason);
+    fixture.setLedger([owner('POOL', POLICY), env, locks, owner('REPLACED', {}, { supersedes: 'LOCKS' })]);
+    assert.match(await fixture.collect(facts), policyReason);
+
+    fixture.setLedger([owner('POOL', POLICY), env, locks]);
+    assert.match(await fixture.collect(facts), /dispatch NEXT/);
+    facts.pool.eligible[0].local.locks = ['gpu'];
+    assert.match(await fixture.collect(facts), eligibilityReason);
+    facts.pool.eligible[0].local = { environment: 'wrong-env', locks: ['gpu', 'vram'] };
+    assert.match(await fixture.collect(facts), eligibilityReason);
   }),
 
   replay('pool-typed-policy-and-eligibility', async (t) => {

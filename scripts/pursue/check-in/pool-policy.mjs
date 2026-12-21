@@ -100,16 +100,20 @@ export function releasesCiSlot(entries) {
   }));
 }
 
-/** Decide whether the supplied eligible tuple also clears the applicable usage and local policies. */
-export function allowsAssignment(fact, pool, rules) {
-  if (fact?.available !== true) return false;
-  const threshold = rules.get('usage.claudeImplementerMaxPct');
-  if (fact.provider === 'claude' && threshold !== undefined) {
-    if (pool.claudeUsagePct === null || pool.claudeUsagePct >= threshold) return false;
+/** Return a fixed proposal reason when current eligibility or its applicable owner policy is incomplete. */
+export function assignmentBlocker(fact, pool, rules) {
+  if (fact?.available !== true) return 'eligibility';
+  if (fact.provider === 'claude') {
+    const threshold = rules.get('usage.claudeImplementerMaxPct');
+    if (threshold === undefined) return 'policy';
+    if (pool.claudeUsagePct === null || pool.claudeUsagePct >= threshold) return 'eligibility';
   }
-  if (fact.local === null) return true;
+  if (fact.local === null) return null;
   const environment = rules.get('local.environment');
   const locks = rules.get('local.requireLocks');
-  return (environment === undefined || environment === fact.local.environment) &&
-    (locks === undefined || locks.every((lock) => fact.local.locks.includes(lock)));
+  if (environment === undefined || locks === undefined) return 'policy';
+  if (environment !== fact.local.environment || !locks.every((lock) => fact.local.locks.includes(lock))) {
+    return 'eligibility';
+  }
+  return null;
 }

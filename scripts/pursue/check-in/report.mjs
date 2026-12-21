@@ -40,14 +40,16 @@ function formatImperium(rows, at) {
   });
 }
 
-function formatPool({ revision, host, free, offers, reuse }) {
+function formatPool({ revision, host, free, offers, followUps }) {
   return [
     host + ' | free slots ' + free + ' | plan revision ' + revision,
     ...offers.map(({ kind, node, profile, model, reason }) => kind === 'dispatch'
       ? 'dispatch ' + node + ' as ' + profile + ', ' + model + ' (advisory)'
       : 'propose ' + node + ': ' + POOL_PROPOSALS[reason]),
-    ...reuse.map(({ node, reason }) => 'existing assignment ' + node + ': ' + POOL_PROPOSALS[reason]),
-    ...(offers.length || reuse.length ? ['Root verifies current eligibility, reservations and plan revision before acting.'] : []),
+    ...followUps.map(({ node, reason, worker }) => worker === null
+      ? 'propose ' + node + ': ' + POOL_PROPOSALS[reason]
+      : 'existing assignment ' + node + ': ' + POOL_PROPOSALS[reason] + ' (' + worker + ')'),
+    ...(offers.length || followUps.length ? ['Root verifies current eligibility, reservations and plan revision before acting.'] : []),
   ];
 }
 

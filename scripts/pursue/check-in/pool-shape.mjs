@@ -116,8 +116,11 @@ export const POOL_PROPOSALS = {
   'review': 'the required review must be marked done',
   'catch-up': 'open pull requests need attention first',
   'eligibility': 'current host, profile or model eligibility needs confirmation',
-  'pr-worker': 'reconcile or reuse the existing pull request worker',
-  'node-worker': 'reconcile or reuse the existing node worker',
+  'pr-worker': 'reconcile or reuse the existing pull request implementer',
+  'node-worker': 'reconcile or reuse the existing node writer',
+  'pr-unstaffed': 'confirm the pull request implementer and recheck reservations before assigning catch-up work',
+  'pr-selection': 'confirm which open pull request needs catch-up work',
+  'node-ownership': 'reconcile the current node writers before assigning work',
   'scope': 'confirm the node write scope against the pinned plan',
 };
 
@@ -128,6 +131,11 @@ export function validPoolSnapshot(value) {
       if (!isNodeId(row?.node)) return false;
       if (row.kind === 'dispatch') return isAssignment(row);
       return row.kind === 'propose' && Object.hasOwn(POOL_PROPOSALS, row.reason);
-    }, (row) => row.node) && value.offers.length <= value.free && uniqueRows(value.reuse, (row) =>
-      isNodeId(row?.node) && ['node-worker', 'pr-worker'].includes(row.reason), (row) => row.node);
+    }, (row) => row.node) && value.offers.length <= value.free && uniqueRows(value.followUps, isFollowUp, (row) => row.node);
+}
+
+function isFollowUp(row) {
+  if (!isNodeId(row?.node)) return false;
+  if (['node-worker', 'pr-worker'].includes(row.reason)) return isId(row.worker);
+  return row.worker === null && ['pr-unstaffed', 'pr-selection', 'node-ownership'].includes(row.reason);
 }

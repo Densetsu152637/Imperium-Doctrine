@@ -56,7 +56,8 @@ back to file modification time. Preserve the original export time when copying a
 Only the foreground collector updates a snapshot. It serializes writers for the same session and
 publishes by atomic rename. The report can read the last committed version during collection. The
 snapshot contains bounded metadata such as IDs, counts, and times. Collection leaves goal checks
-and the question queue untouched. Reports contain facts without recommending actions.
+and the question queue untouched. The optional worker pool section gives advisory offers based on
+fresh evidence. Root rechecks the evidence and retains responsibility for every assignment.
 
 ## Host mechanics (Claude lane)
 

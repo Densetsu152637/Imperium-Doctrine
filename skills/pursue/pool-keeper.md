@@ -152,10 +152,10 @@ pool rules require an owner decision. Free-form answers and quotes never become 
 | `pool.keepAtCap` | Boolean. An explicit true is required for dispatch suggestions. |
 | `pool.ciWaitHoldsSlot` | Boolean. An explicit false releases a verified sole-CI worker's slot. Its write paths stay reserved while it may resume. |
 | `pool.prsBeforeFeatures` | Boolean. An explicit true makes features wait for catch-up work. Feature suggestions require an explicit value. |
-| `pool.featuresAfter` | ID of the required review node, such as `REVIEW-2`. Feature suggestions require that node to be done. |
-| `usage.claudeImplementerMaxPct` | Percentage from 0 to 100. At or above it, or when the reading is unknown, a covered assignment needs confirmation. |
-| `local.environment` | Required environment ID for a local assignment. |
-| `local.requireLocks` | List of required lock IDs for a local assignment. |
+| `pool.featuresAfter` | ID of the required review node, such as `REVIEW-2`. Every new implementer suggestion requires an applicable rule and a completed review, including maintenance work. |
+| `usage.claudeImplementerMaxPct` | Percentage from 0 to 100. Covered assignments require an applicable rule and a known reading below it. |
+| `local.environment` | Required environment ID. Every local assignment requires an applicable rule and a matching environment. |
+| `local.requireLocks` | List of required lock IDs. Every local assignment requires an applicable rule and evidence of each listed lock. |
 
 For example, these are typed policy fields on an owner entry, using the example's plan gate.
 
@@ -174,8 +174,12 @@ For example, these are typed policy fields on an owner entry, using the example'
 ```
 
 The per-repository writer cap comes from `implementers_per_repo` in the owner overrides, with a
-default of one. Work is offered across distinct eligible reservations. A candidate with an existing
-open pull request is directed to reconciliation and reuse of its worker rather than a fresh writer.
+default of one. Work is offered across distinct eligible reservations. For catch-up on a component
+pull request, the report identifies its joined author. For train-wide catch-up, it identifies the
+separate fixer joined to the train pull request. An unstaffed pull request or a candidate pointing
+to multiple open pull requests without a selected one yields a proposal to reconcile ownership.
+These follow-ups preserve the current reservations and do not allocate a new slot. Existing-worker
+reuse remains visible while the review rule blocks new workers.
 
 ## Acting on a report
 

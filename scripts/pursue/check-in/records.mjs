@@ -85,6 +85,9 @@ export function sourceRecord(result, at) {
 export function sectionOf(snapshot, key) {
   const section = snapshot.sources[key];
   if (['claudeLive', 'pool'].includes(key) && section === undefined) return { at: snapshot.at, reason: 'no input' };
+  if (key === 'pool' && section?.value?.followUps === undefined && Array.isArray(section?.value?.reuse)) {
+    return { at: section.at, reason: 'unsupported record' };
+  }
   return section;
 }
 

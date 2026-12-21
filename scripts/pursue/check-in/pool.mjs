@@ -1,6 +1,6 @@
 import { err, ok } from '../result.mjs';
 import { coversPath, matchesPlanWrites } from './pool-plan.mjs';
-import { allowsAssignment, poolPolicy, releasesCiSlot } from './pool-policy.mjs';
+import { assignmentBlocker, poolPolicy, releasesCiSlot } from './pool-policy.mjs';
 import { assignmentKey } from './pool-shape.mjs';
 
 function validJoin(worker, pull, joins) {
@@ -14,8 +14,8 @@ function validJoin(worker, pull, joins) {
 
 function workerState(facts, plan, ledger) {
   const pulls = new Map(facts.pulls.map((pull) => [pull.id, pull]));
-  const joins = new Set();
-  const nodes = new Set();
+  const joins = new Map();
+  const nodeWriters = new Map();
   const writers = new Map();
   const reservations = [...facts.workers, ...facts.pulls].flatMap(({ writes }) => writes);
   const releaseCi = releasesCiSlot(ledger);
@@ -27,9 +27,12 @@ function workerState(facts, plan, ledger) {
     const pull = pulls.get(worker.pr);
     if (worker.pr !== null) {
       if (!validJoin(worker, pull, joins)) return err('incomplete worker and PR evidence');
-      joins.add(worker.pr + ':' + worker.prRole);
+      joins.set(worker.pr + ':' + worker.prRole, worker.id);
     }
-    if (worker.node !== null) nodes.add(plan.nodes.has(worker.node) ? worker.node : (aliases.get(worker.node) ?? worker.node));
+    if (worker.node !== null && worker.writes.length) {
+      const canonical = plan.nodes.has(worker.node) ? worker.node : (aliases.get(worker.node) ?? worker.node);
+      nodeWriters.set(canonical, [...(nodeWriters.get(canonical) ?? []), worker]);
+    }
 
     const soleCi = pull?.state === 'open' && pull.ci === 'pending' && pull.catchUp === 'clear';
     if (worker.wait === 'ci-only' && !soleCi) return err('incomplete worker and PR evidence');
@@ -41,7 +44,7 @@ function workerState(facts, plan, ledger) {
     }
   }
   const free = Math.max(0, Math.min(facts.pool.cap - occupied, facts.pool.writerCap - activeWriters));
-  return ok({ pulls, nodes, writers, reservations, free });
+  return ok({ pulls, joins, nodeWriters, writers, reservations, free });
 }
 
 function overlaps(write, other) {
@@ -56,12 +59,18 @@ function hasCapacity(candidate, workers, repoCap) {
 function prScope(node, candidate, workers) {
   const refs = node.prs.map((ref) => ref.toLowerCase());
   const rows = refs.map((ref) => workers.pulls.get(ref));
-  if (rows.some((pull) => pull === undefined)) return 'scope';
-  const open = rows.filter(({ state }) => state === 'open').map(({ id }) => id);
-  if (candidate.pr !== null && !refs.includes(candidate.pr)) return 'scope';
-  if (candidate.pr !== null && !open.includes(candidate.pr)) return 'scope';
-  if (open.length) return 'pr-worker';
-  return null;
+  if (rows.some((pull) => pull === undefined)) return { reason: 'scope' };
+  const open = rows.filter(({ state }) => state === 'open');
+  const requested = open.find(({ id }) => id === candidate.pr);
+  if (candidate.pr !== null && !requested) return { reason: 'scope' };
+  if (open.length === 0) return null;
+  if (open.length > 1 && !requested) return { reason: 'pr-selection' };
+
+  const pull = requested ?? open[0];
+  // The fixer handles train-wide work. A component keeps its own author.
+  const role = pull.train ? 'train-implementer' : 'author';
+  const worker = workers.joins.get(pull.id + ':' + role);
+  return worker === undefined ? { reason: 'pr-unstaffed' } : { reason: 'pr-worker', worker };
 }
 
 function dispatchPolicy(candidate, node, context) {
@@ -71,21 +80,27 @@ function dispatchPolicy(candidate, node, context) {
   if (!policy.ok || policy.value.get('pool.keepAtCap') !== true) return 'policy';
   const rules = policy.value;
 
+  const review = rules.get('pool.featuresAfter');
+  if (review === undefined) return 'policy';
+  const reviewNode = plan.nodes.get(review);
+  if (reviewNode?.kind !== 'review' || reviewNode.status !== 'done') return 'review';
   if (candidate.class === 'feature') {
-    const review = rules.get('pool.featuresAfter');
     const catchUp = rules.get('pool.prsBeforeFeatures');
-    if (review === undefined || catchUp === undefined) return 'policy';
-    if (plan.nodes.get(review)?.status !== 'done') return 'review';
+    if (catchUp === undefined) return 'policy';
     if (catchUp && [...workers.pulls.values()].some((pull) => pull.catchUp === 'needed')) return 'catch-up';
   }
-  return allowsAssignment(eligible.get(assignmentKey(candidate)), facts.pool, rules) ? null : 'eligibility';
+  return assignmentBlocker(eligible.get(assignmentKey(candidate)), facts.pool, rules);
 }
 
 function classify(candidate, node, context) {
   const { workers, aliases } = context;
-  if (!matchesPlanWrites(node, candidate, aliases)) return 'scope';
-  if (workers.nodes.has(node.id)) return 'node-worker';
-  return prScope(node, candidate, workers) ?? dispatchPolicy(candidate, node, context);
+  if (!matchesPlanWrites(node, candidate, aliases)) return { reason: 'scope' };
+  const pull = prScope(node, candidate, workers);
+  if (pull) return pull;
+  const writers = workers.nodeWriters.get(node.id) ?? [];
+  if (writers.length === 1 && writers[0].pr === null) return { reason: 'node-worker', worker: writers[0].id };
+  if (writers.length) return { reason: 'node-ownership' };
+  return { reason: dispatchPolicy(candidate, node, context) };
 }
 
 function reserve(workers, candidate) {
@@ -98,14 +113,14 @@ function reserve(workers, candidate) {
 
 function candidateDecisions(context) {
   const { facts, plan } = context;
-  const decisions = { cleared: [], proposals: [], reuse: [] };
+  const decisions = { cleared: [], proposals: [], followUps: [] };
   for (const candidate of facts.plan.candidates) {
     if (!plan.ready.has(candidate.node)) continue;
     const node = plan.nodes.get(candidate.node);
     if (!['pr', 'task'].includes(node.kind)) continue;
-    const reason = classify(candidate, node, context);
-    if (reason === 'node-worker' || reason === 'pr-worker') {
-      decisions.reuse.push({ node: candidate.node, reason });
+    const { reason, worker } = classify(candidate, node, context);
+    if (worker !== undefined || ['pr-unstaffed', 'pr-selection', 'node-ownership'].includes(reason)) {
+      decisions.followUps.push({ node: candidate.node, reason, worker: worker ?? null });
     } else if (reason) {
       decisions.proposals.push({ candidate, reason });
     } else {
@@ -141,5 +156,5 @@ export function evaluatePool(facts, plan, { ledger, questions, repoCap }) {
   const eligible = new Map(facts.pool.eligible.map((fact) => [assignmentKey(fact), fact]));
   const decisions = candidateDecisions({ ledger, questions, plan, workers, facts, eligible, aliases });
   const offers = chooseOffers(decisions, workers, repoCap);
-  return ok({ revision: facts.plan.revision, host: facts.pool.host, free: workers.free, offers, reuse: decisions.reuse });
+  return ok({ revision: facts.plan.revision, host: facts.pool.host, free: workers.free, offers, followUps: decisions.followUps });
 }
