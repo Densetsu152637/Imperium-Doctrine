@@ -2,7 +2,9 @@
 
 Earlier releases appear in [CHANGELOG-0.16.md](CHANGELOG-0.16.md).
 
-### 0.17.0 (unreleased)
+### 0.17.0
+
+Release date: 2026-12-22
 
 #### Added
 
