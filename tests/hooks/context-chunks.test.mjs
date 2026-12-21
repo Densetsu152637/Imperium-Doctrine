@@ -34,6 +34,22 @@ test('chunkText handles empty input and exact byte boundaries', () => {
   assert.ok(chunks.every(({ text }) => Buffer.byteLength(text, 'utf8') <= 2400));
 });
 
+test('chunkText keeps an identifier whole when a nearby token boundary fits', () => {
+  const identifier = 'checkpointHydrator';
+  const source = `${'x'.repeat(2395)} ${identifier}`;
+  const chunks = chunkText(source);
+
+  assert.equal(chunks.map(({ text }) => text).join(''), source);
+  assert.deepEqual(chunks.map(({ text }) => text), [
+    `${'x'.repeat(2395)} `,
+    identifier,
+  ]);
+  assert.deepEqual(chunks.map(({ part, start, end }) => ({ part, start, end })), [
+    { part: 0, start: 1, end: 1 },
+    { part: 1, start: 1, end: 1 },
+  ]);
+});
+
 test('excerpt preserves small inputs and bounds larger excerpts by UTF-8 bytes', () => {
   assert.equal(excerpt('small', 20), 'small');
   const source = `${'α'.repeat(100)}${'🧭'.repeat(100)}`;
