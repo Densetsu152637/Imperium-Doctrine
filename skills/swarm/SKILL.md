@@ -41,6 +41,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `triage-ci`: the same as tier 2.
   - `debug-failure`: a second, independent refuting critic.
   - `fix-round`: 5 fix and critic rounds.
+  - `release-gates`: tier 1 checks the first package in dependency order with one validator and returns `verified: false`; tier 3 is the same as tier 2.
   - `validate-queue`: tier 1 runs the first branch only and returns `verified: false`; tier 3 adds one Economy log reader per failing branch.
 
 ## Swarm sizing
@@ -106,6 +107,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
+| [release-gates](../../workflows/release-gates.js) | per package | Release gates 1 to 4 before and 6 and 7 after a release, one evidence row per gate and package decided in code; a critic reads only unverified rows; never publishes or tags |
 | [validate-queue](../../workflows/validate-queue.js) | per branch batch | One lease holder runs each branch's checks in order under one hardware lease; refused past the wait limit means unverified and CI decides |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.

@@ -1,0 +1,4 @@
+---
+section: Added
+---
+DCT-ORIGWF/14, `release-gates` workflow. [release-gates](workflows/release-gates.js) is a procedure workflow for the [release gates](skills/operations/release.md): in mode `pre` it returns one evidence row per gate 1 to 4 per package in dependency order (clean branch, CI green on the exact SHA, version and changelog and tag and pins agree, the dry-run publish lists exactly the intended files), and in mode `post` it checks a clean-directory install, a smoke check and a rollback note. Economy validators report facts and code decides every row, a Specialist critic reads only the unverified rows and never changes a status, and a command that is not a dry run is refused. It returns `published: false`; gate 5 and the tag push stay with root. The script has a contract, fixture and golden trace in [orchestrations](orchestrations/release-gates/contract.json) and is listed in the workflow guide and the swarm library.

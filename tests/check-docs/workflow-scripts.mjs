@@ -169,6 +169,7 @@ const CASES = {
   'fix-round': [{ kind: 'ci', repo: 'F:/a', branch: 'b', check: { name: 'c', log: 'err' } }, { kind: 'conflict', repo: 'F:/a', branch: 'b', base: 'origin/main' }],
   'pr-backlog-sweep': [{ repos: [{ name: 'a', slug: 'o/a', base: 'main', path: 'F:/a' }, { name: 'b', slug: 'o/b', base: 'main', path: 'F:/b' }], mode: 'deps' }],
   'validate-queue': [{ branches: ['a', 'b', 'c'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['x', 'y'] })) }],
+  'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
 };
 
 test('every shipped workflow has a dry-run case', () => {
@@ -525,4 +526,103 @@ test('validate-queue: the holder output tail reaches the tier 3 reader', async (
   const agent = (prompt, opts) => { prompts.push(prompt); return holderReply({ branches: [{ label: 'a', worktree: 'W/a', removed: true, commands: [{ cmd: 'build', exit: 1, tail: 'TAILMARK' }] }] })(prompt, opts); };
   await dryRun('validate-queue', { branches: [VQ[0]], tier: 3 }, { agents: 0, agent });
   assert.ok(prompts.some((p) => p.includes('TAILMARK')));
+});
+
+// --- release-gates
+
+const RG = (name, over = {}) => ({ name, repo: `F:/${name}`, version: '1.2.0', tag: 'v1.2.0', changelog: 'CHANGELOG.md', pins: ['package.json'], dryRun: 'npm publish --dry-run', intended: ['package.json', 'index.js'], ...over });
+const HEAD = 'abc123';
+/** Canned validator facts by label; `over` replaces the reply of one label. */
+const rgReply = (over = {}) => (prompt, opts) => {
+  const label = opts.label;
+  const gate = /^gate(\d):/.exec(label)?.[1] ?? (label.startsWith('gates:') ? 'all' : null);
+  const facts = {
+    1: { branch: 'main', defaultBranch: 'main', clean: true, upToDate: true, head: HEAD },
+    2: { sha: HEAD, checks: [{ name: 'unit', conclusion: 'success' }] },
+    3: { manifestVersion: '1.2.0', changelogVersion: '1.2.0', tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: '1.2.0' }] },
+    4: { leaseGranted: true, exit: 0, files: ['package.json', 'index.js'] },
+  };
+  if (over[label] !== undefined) return over[label];
+  if (gate === 'all') return { g1: facts[1], g2: facts[2], g3: facts[3], g4: facts[4] };
+  if (gate) return facts[gate];
+  if (label === 'critic') return { advice: [{ package: 'app', gate: 4, missing: 'm', check: 'c' }, { package: 'zz', gate: 9, missing: 'x', check: 'y' }] };
+  if (label.startsWith('install:')) return { leaseGranted: true, installExit: 0, smokeExit: 0, installedVersion: '1.2.0', withdraw: 'deprecate', irreversible: ['the number is spent'] };
+  return null;
+};
+
+test('release-gates: pre returns one row per gate 1 to 4 per package in dependency order, all pass, nothing published (B1, B2)', async () => {
+  const { result, agents } = await dryRun('release-gates', { packages: [RG('app', { dependsOn: ['lib'] }), RG('lib')] }, { agents: 0, agent: rgReply() });
+  assert.deepEqual(result.order, ['lib', 'app']);
+  assert.deepEqual(result.rows.map((r) => `${r.package}${r.gate}`), ['lib1', 'lib2', 'lib3', 'lib4', 'app1', 'app2', 'app3', 'app4']);
+  assert.ok(result.rows.every((r) => r.status === 'pass'));
+  assert.equal(result.verified, true);
+  assert.equal(agents, 8);
+  assert.equal(result.published, false);
+  assert.equal(result.pushed, false);
+  assert.equal(result.authorizes, 'root');
+  const src = readFileSync(join(root, 'workflows', 'release-gates.js'), 'utf8');
+  assert.doesNotMatch(src, /\b(npm|cargo|twine|pnpm|yarn)\s+(publish|upload)\b(?![^\n]*--dry-run)/, 'no non-dry publish string');
+  assert.doesNotMatch(src, /git\s+push|git\s+tag\b|gh\s+release/, 'no tag push or release command');
+});
+
+test('release-gates: code decides the rows, a validator verdict is never copied, a SHA mismatch fails gate 2', async () => {
+  const bad = rgReply({
+    'gate2:app': { sha: 'other', checks: [{ name: 'unit', conclusion: 'success' }] },
+    'gate3:app': { manifestVersion: '1.1.0', changelogVersion: '1.2.0', tagExists: false, tagCommit: '', pins: [{ file: 'package.json', version: '1.2.0' }] },
+    'gate4:app': { leaseGranted: true, exit: 0, files: ['package.json', 'extra.js'] },
+  });
+  const { result } = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: bad });
+  assert.deepEqual(result.rows.map((r) => r.status), ['pass', 'fail', 'fail', 'fail']);
+  assert.match(result.rows[1].evidence, /other/);
+  assert.equal(result.packages[0].ready, false);
+  assert.equal(result.verified, false);
+});
+
+test('release-gates: a refused lease leaves a gate unverified, and only then the critic runs, never changing a status', async () => {
+  const refused = rgReply({ 'gate4:app': { leaseGranted: false, exit: 0, files: [] } });
+  const { result, agents } = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: refused });
+  assert.deepEqual(result.rows.map((r) => r.status), ['pass', 'pass', 'pass', 'unverified']);
+  assert.equal(agents, 5);
+  assert.equal(result.verified, false);
+  assert.deepEqual(result.advice.map((x) => [x.package, x.gate]), [['app', 4]], 'advice for a row that is not unverified is dropped');
+  const clean = await dryRun('release-gates', { packages: [RG('app')] }, { agents: 0, agent: rgReply() });
+  assert.equal(clean.agents, 4, 'no critic when nothing is unverified');
+});
+
+test('release-gates: a command that is not a dry run is refused and never reaches an agent (B1)', async () => {
+  const calls = [];
+  const { result } = await dryRun('release-gates', { packages: [RG('app', { dryRun: 'npm publish' })] }, { agents: 0, agent: rgReply() }, { calls });
+  assert.equal(result.rows[3].status, 'unverified');
+  assert.match(result.rows[3].evidence, /refused/);
+  assert.ok(!calls.some((c) => c.opts.label === 'gate4:app'));
+  assert.ok(calls.every((c) => !/npm publish(?! --dry-run)/.test(c.prompt)));
+});
+
+test('release-gates: tier 1 is one validator for the first package and returns verified false', async () => {
+  const { result, agents } = await dryRun('release-gates', { tier: 1, packages: [RG('lib'), RG('app', { dependsOn: ['lib'] })] }, { agents: 0, agent: rgReply() });
+  assert.equal(agents, 1);
+  assert.equal(result.rows.length, 4);
+  assert.deepEqual(result.remaining, ['app']);
+  assert.equal(result.verified, false);
+});
+
+test('release-gates: post checks install, smoke and rollback, and stops at the first failed install', async () => {
+  const pkgs = ['lib', 'app'].map((n) => RG(n, { install: `npm install ${n}@1.2.0`, smoke: `${n} --version` }));
+  const ok = await dryRun('release-gates', { mode: 'post', packages: pkgs }, { agents: 0, agent: rgReply() });
+  assert.deepEqual(ok.result.rows.map((r) => [r.gate, r.status]), [[6, 'pass'], [7, 'pass'], [6, 'pass'], [7, 'pass']]);
+  assert.equal(ok.result.verified, true);
+  const failed = rgReply({ 'install:lib': { leaseGranted: true, installExit: 1, smokeExit: -1, installedVersion: '', withdraw: 'w', irreversible: ['i'] } });
+  const stopped = await dryRun('release-gates', { mode: 'post', packages: pkgs }, { agents: 0, agent: failed });
+  assert.equal(stopped.result.rows[0].status, 'fail');
+  assert.deepEqual(stopped.result.remaining, ['app']);
+  assert.equal(stopped.result.verified, false);
+});
+
+test('release-gates: the ceiling clamps every stage; the release skill keeps gate 5 and the tag push with root (B3)', async () => {
+  const counter = { agents: 0, opts: [], agent: rgReply({ 'gate4:app': { leaseGranted: false, exit: 0, files: [] } }) };
+  await dryRun('release-gates', { ceiling: 'haiku', packages: [RG('app')] }, counter);
+  assert.ok(counter.opts.length === 5 && counter.opts.every((o) => o.model === 'haiku' && o.effort));
+  const release = readFileSync(join(root, 'skills', 'operations', 'release.md'), 'utf8');
+  assert.match(release, /run `workflow release-gates`/);
+  assert.match(release, /Gate 5[^.]*and the tag push stay with root/);
 });
