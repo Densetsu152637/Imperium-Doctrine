@@ -10,13 +10,15 @@ const MCP_TOOLS = new Set([
   'mcp__filesystem__list_directory',
   'mcp__filesystem__search_files',
 ]);
-const MCP_RESPONSE_FIELDS = new Set(['content', 'isError']);
+const MCP_RESPONSE_FIELDS = new Set(['content', 'isError', 'structuredContent']);
 const READ_ONLY_COMMANDS = [
   /^git +(?:log|show|diff)(?: +(?:--(?:oneline|stat|name-only|name-status|shortstat|summary|no-patch|no-ext-diff|no-textconv)|-\d+|--|[\w.:/*?\\][\w.:/*?\\-]*))*$/i,
   /^rg +(?:(?:-[niFSw]+|--files|--) +)*(?:[\w.:/*?\\][\w.:/*?\\-]*(?: +[\w.:/*?\\][\w.:/*?\\-]*)*|--files)$/i,
   /^gh +(?:issue|pr) +list(?: +--limit +\d+)?$/i,
   /^Get-Content(?: +-(?:LiteralPath|Path|Raw|TotalCount|Tail)| +[\w.:/*?\\][\w.:/*?\\-]*)+$/i,
 ];
+const COMMAND_ERROR_PREFIX = /(?:^|\r?\n)[ \t]*(?:\x1b\[[\d;]*m)*(?:(?:fatal|error|rg|gh|bash|sh|zsh|pwsh|powershell|Get-Content|CategoryInfo|FullyQualifiedErrorId)[ \t]*:|Process exited with code -?[1-9]\d*\b)/i;
+const COMMAND_ERROR_MESSAGE = /(?:^|[:\r\n])[ \t]*(?:Permission denied|Access is denied|No such file or directory|command not found|operation not permitted)\b/i;
 const UNKNOWN_EXIT = 'Exit status unavailable from hook. Verify separately. Host may have truncated this output.';
 const SHELL_RESPONSE_FIELDS = new Set([
   'output', 'stdout', 'stderr', 'exit_code', 'exitCode', 'interrupted', 'isImage',
@@ -42,7 +44,19 @@ function mcpText(response, host) {
 
   const blocks = isRecord(response) ? response.content : response;
   if (!Array.isArray(blocks) || !blocks.length || !blocks.every(isTextBlock)) return null;
+  if (isRecord(response) && Object.hasOwn(response, 'structuredContent')) {
+    const structured = response.structuredContent;
+    if (blocks.length !== 1 || !isRecord(structured) || Object.keys(structured).length !== 1
+      || structured.content !== blocks[0].text) return null;
+  }
   return blocks.map(({ text }) => text).join('\n\n');
+}
+
+function replaceMcpText(response, preview) {
+  const content = [{ type: 'text', text: preview }];
+  if (Array.isArray(response)) return content;
+  if (!Object.hasOwn(response, 'structuredContent')) return { ...response, content };
+  return { ...response, content, structuredContent: { content: preview } };
 }
 
 function shellMetadata(response, exitCode) {
@@ -66,6 +80,7 @@ function shellEvidence(response, input) {
     const command = input.tool_input?.command;
     if (typeof command !== 'string' || /[^\x20-\x7e]/.test(command)) return null;
     if (!READ_ONLY_COMMANDS.some((pattern) => pattern.test(command.trim()))) return null;
+    if (COMMAND_ERROR_PREFIX.test(response) || COMMAND_ERROR_MESSAGE.test(response)) return null;
     return { text: response, metadata: UNKNOWN_EXIT };
   }
   if (!isRecord(response) || !Object.keys(response).every((key) => SHELL_RESPONSE_FIELDS.has(key))) return null;
@@ -107,7 +122,7 @@ export function handleContext(input, env = process.env, host = 'codex') {
   return {
     hookSpecificOutput: {
       hookEventName: EVENT,
-      updatedToolOutput: [{ type: 'text', text: result.preview }],
+      updatedToolOutput: replaceMcpText(response, result.preview),
     },
   };
 }
