@@ -13,6 +13,7 @@ Workers receive their node excerpt and the plan document path; they do not load 
 A node is one pull request: one PR-sized, independently mergeable unit with one branch, one implementer, one critic gate and one PR, and boolean acceptance checks verifiable in that PR's CI. Size it so one implementer can deliver it, typically a few hundred to about 1,500 changed lines (a rule of thumb, not a hard cap).
 
 - Sub-steps inside a PR are a checklist in the node body, not separate nodes.
+- Defects are not plan nodes. A bug found during work is filed as a GitHub issue in the affected repository (skill `doctrine:debugging`, Repair and validation). A node may reference that issue when its fix is planned work, and the fix PR says `Fixes #N`.
 - Work too big for one PR splits into several nodes joined by hard edges. Several tiny related changes in the same files merge into one node.
 - Optional **feature or epic** groups collect nodes for orchestration and status rollups. A group is not a node: it has no PR, carries no edges (edges stay between nodes) and is `done` when all its nodes are `done`.
 
