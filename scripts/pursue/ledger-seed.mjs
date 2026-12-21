@@ -44,6 +44,11 @@ function validCommon(entry) {
     typeof entry.quote === 'string' && boolean(entry.quoteVerbatim);
 }
 
+function validSecurityScope(entry) {
+  return entry.scope === 'security-boundary' && Array.isArray(entry.overrides) &&
+    entry.overrides.length === 1 && entry.overrides[0] === 'D-OWN-007';
+}
+
 function validRow(entry) {
   if (!isObject(entry) || !IDS.includes(entry.id) || !validCommon(entry)) return false;
   const override = OVERRIDES.get(entry.id);
@@ -52,7 +57,7 @@ function validRow(entry) {
   if (policy === undefined) return exactFields(entry, COMMON);
   const scopeFields = entry.id === SCOPED ? ['scope', 'overrides'] : [];
   if (!exactFields(entry, [...COMMON, 'policy', ...scopeFields])) return false;
-  if (entry.id === SCOPED && (entry.scope !== 'security-boundary' || entry.overrides !== 'D-OWN-007')) return false;
+  if (entry.id === SCOPED && !validSecurityScope(entry)) return false;
   return exactFields(entry.policy, Object.keys(policy)) &&
     Object.entries(policy).every(([key, validate]) => validate(entry.policy[key]));
 }
@@ -84,8 +89,7 @@ function importBatch(env, entries, snapshot) {
   return andThen(appendLedger(env, snapshot, pending), () => ok(pending.length));
 }
 
-/** Import the explicitly supplied private historical batch and report only the number appended. */
-export function seedLedger(file, env) {
+function seedLedger(file, env) {
   const absolute = localPath(file);
   if (absolute === null) return err('ledger seed needs --file <absolute local path>');
   const source = readBytes(absolute, MAX_HISTORICAL_SEED_BYTES);
@@ -93,4 +97,12 @@ export function seedLedger(file, env) {
   if (!decoded.ok) return err('cannot read historical seed as bounded UTF-8');
   return andThen(parseSeed(decoded.value), (entries) => withLedgerLock(env, () =>
     andThen(readLedgerSnapshot(env), (snapshot) => importBatch(env, entries, snapshot))));
+}
+
+/** Run the private historical import with the same bounded output on each CLI. */
+export function runSeed(file, env) {
+  const result = seedLedger(file, env);
+  return result.ok
+    ? { code: 0, out: `historical entries added: ${result.value}` }
+    : { code: 2, out: `error: ${result.error}` };
 }

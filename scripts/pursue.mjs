@@ -29,10 +29,7 @@ const OPTIONS = {
 /** Run the CLI on argv; resolves { code, out }. */
 export async function main(argv, env = process.env) {
   const parsed = tryCatch(() => parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true, tokens: true }));
-  if (!parsed.ok && argv[0] === 'ledger' && argv[1] === 'seed') {
-    return { code: 2, out: 'error: usage: pursue ledger seed --file <absolute local path>' };
-  }
-  if (!parsed.ok) return { code: 2, out: `error: ${parsed.error}` };
+  if (!parsed.ok) return { code: 2, out: 'error: invalid arguments' };
   switch (parsed.value.positionals[0]) {
     case 'goal': return goalCommand(parsed.value, env);
     case 'sig': return sigCommand(parsed.value, env);

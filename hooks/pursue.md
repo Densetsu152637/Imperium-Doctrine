@@ -23,6 +23,9 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 | `ledger seed --file <absolute path>` | Imports a private historical batch as inactive audit entries and prints a count. Identical entries are skipped and an ID conflict rejects the batch |
 | `sig list` | One line per signature, with whether it hides now or why it is shown |
 
+The portable seed command accepts an explicit state directory.
+See the [host commands](../skills/pursue/ledger.md#opt-in-historical-import).
+
 Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in `--cwd` or the current folder. At its timeout the whole process tree is killed (`taskkill /T /F` on Windows, the process group elsewhere). The first 64 KiB of stdout are judged.
 
 ## Data

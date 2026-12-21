@@ -4,7 +4,7 @@ import {
   addQuestion, answerEntry, appendLedger, briefEntries, checkIn, ledgerPath, questionsPath, readLedger,
   readLedgerSnapshot, readQuestions, today, withLedgerLock, writeQuestions,
 } from './ledger.mjs';
-import { seedLedger } from './ledger-seed.mjs';
+import { runSeed } from './ledger-seed.mjs';
 import { andThen, err, ok } from './result.mjs';
 
 const fail = (msg) => ({ code: 2, out: `error: ${msg}` });
@@ -94,8 +94,7 @@ function ledgerSeed(args, env) {
   if (args.positionals.length !== 2 || options.length !== 1 || options[0].name !== 'file') {
     return fail('usage: pursue ledger seed --file <absolute local path>');
   }
-  const result = seedLedger(args.values.file, env);
-  return result.ok ? { code: 0, out: `historical entries added: ${result.value}` } : fail(result.error);
+  return runSeed(args.values.file, env);
 }
 
 /** Dispatch `question <sub>`. */

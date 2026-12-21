@@ -16,14 +16,25 @@ Entries can include typed policy or reference an override key, as appropriate.
 
 ## Opt-in historical import
 
-Run `node scripts/pursue.mjs ledger seed --file <absolute path>` with a private local UTF-8 JSON
-file of at most 128 KiB. The accepted envelope is
+Use a private local UTF-8 JSON file of at most 128 KiB.
+
+| Host | Command |
+| --- | --- |
+| Codex, Claude Code, Antigravity and generic packages | `node scripts/pursue-ledger.mjs seed --data-dir <absolute path> --file <absolute path>` |
+| Claude Code or a source checkout with existing Pursue state | `node scripts/pursue.mjs ledger seed --file <absolute path>` |
+
+Use native absolute local paths. Pass the same state directory you use with Pursue check-in
+as `--data-dir`. The portable command requires this argument explicitly and writes to
+`pursue/ledger.jsonl` inside that directory. The Claude command uses its existing state resolution.
+
+The accepted envelope is
 `{ "schema": "doctrine-ledger-seed/1", "mode": "historical", "entries": [...] }`.
 Supply each historical ID from `D-OWN-001` through `D-OWN-016` exactly once, in any order.
 Each row is an owner entry with a UTC calendar date, a boolean `quoteVerbatim`,
 `supersedes: null`, and `active: false`. Override records use an `override` string naming
 the existing key. Policy records use their typed `policy` fields. Prose-only records omit both.
-The security-boundary row records its scope and its relationship to the general CI row.
+The security-boundary row has `scope: "security-boundary"` and the one-element
+`overrides: ["D-OWN-007"]` array.
 
 The CLI validates the entire batch and checks all IDs before appending. An identical existing
 entry is skipped. A conflicting row rejects the batch. A repeat of the same import adds zero
