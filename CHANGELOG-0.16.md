@@ -55,6 +55,11 @@ Earlier releases appear in [CHANGELOG-0.15.md](CHANGELOG-0.15.md).
 
 #### Changed
 
+- #108. Plan CLI reads and renders now use the plan lock. Use `revision` and `--if-revision` on decision reads and edits to reject stale state within one plan directory.
+- #110. The Codex marketplace fixture covers rollback and setup with a fresh directory through a temporary path alias, including refusal when the new cache is missing.
+- #111. An offline owner-overrides reporter demonstrates root code edit and concurrent writer counts with synthetic inputs. Actual transcript counts remain unverified.
+- #112. Static parity checks cover the Ratio workflow adapters, including the ideator reply passed to the innovation judge. Live Ratio trace parity remains unverified.
+
 - DCT-ORIGWF/1. Docs rule 16 checks workflow class and nesting, explicit agent models, prompt scope and task IDs for fixes and gates. See [Workflow scripts](guides/workflow-scripts.md).
 - DCT-ORIGWF/23. `fix-round` classifies a head's failures together, skips stale failures, reports refused leases in `ciMustCover`, verifies slot renames and routes formatting fixes to Economy. See [Workflow scripts](guides/workflow-scripts.md).
 - DCT-RULE/no-local-ci. [CI-first checks](skills/ci-and-hardware/SKILL.md#ci-first-checks) and the [feature PR lifecycle](skills/git-publication/SKILL.md#feature-pr-lifecycle) direct routine validation to hosted CI and limit local reproductions to documented exceptions.
