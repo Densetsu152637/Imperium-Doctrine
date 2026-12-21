@@ -1,6 +1,6 @@
 # Plan tool
 
-Role: shared. Lane: core. Load when: a plan has grown past a handful of nodes, or you update, merge, split or render plan nodes with `plan.mjs`.
+Role: root. Lane: core. Load when: a plan has grown past a handful of nodes, or you update, merge, split or render plan nodes with `plan.mjs`.
 
 `plan.mjs` keeps a plan or roadmap as data, so a long-running session (or several PRs at once) updates a node with one command instead of hand-editing a large Markdown table. It is plain Node with no dependencies and works on any host: Claude Code, Codex, Gemini or a plain shell. The [implementation planning](../skills/implementation-planning/SKILL.md#plans-as-data) skill says when to use it; this guide is the reference.
 
