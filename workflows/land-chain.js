@@ -34,7 +34,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repoKey          string     optional stable repository identifier for the writer cap
  *   repo             string     absolute path of the main checkout
  *   base             string     optional base ref (default "origin/main"); root chooses it, the script never changes it
- *   chain            [object]   entries with pr or branch, optional worktree, and optional standalone for an unpublished leaf
+ *   chain            [object]   entries with pr or branch, each of which may name a worktree
  *                               A branch-only entry may set standalone: true after root confirms it is unpublished. The claims stage must also verify that status.
  *   slots            [object]   optional slot specs, each { name, file, pattern, kind }: `file` holds the slot, `pattern` is the
  *                               regex that finds a value in it, `kind` is "version" (x.y.z, next free is the next patch) or

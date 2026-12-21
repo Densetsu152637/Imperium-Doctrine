@@ -151,20 +151,29 @@ return {}`;
   assert.ok(problems.some((p) => /agent bare has no agentType/.test(p)), problems.join('\n'));
 });
 
-test('a child workflow run whose allowance, added to the plan read, exceeds the tier cap is reported', async () => {
-  const contract = JSON.parse(readFileSync(join(root, 'orchestrations', 'swarm-roadmap', 'contract.json'), 'utf8'));
-  const { fixture, source } = await runOrchestration(root, 'swarm-roadmap');
-  // The real script gives its child 3 - 1 = 2 agents beside the plan read, so the run fits the cap of 3.
+function duplicateChildCritic(library) {
+  editCopy(library, 'workflows/implement-node.js', 'const open = review?.findings || []',
+    'await agent("duplicate review", { label: `critic:${id}:r1`, phase: "Review", model: CRITIC_MODEL, agentType: "doctrine:critic" })\nconst open = review?.findings || []');
+}
+
+test('the overall cap catches a child run that stays within its own allowance', async () => {
+  const { contract, fixture, source } = await runOrchestration(root, 'swarm-roadmap');
   const fits = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
   await observeChildren(root, contract, fits, 1);
   assert.deepEqual(traceProblems(contract, { 1: fits }), []);
-  // Without the plan read's agent the same script would give the child all 3: 1 + 3 = 4 is over the cap.
-  const over = source.replace('agentBudget: 3 - planAgents', 'agentBudget: 3');
-  assert.notEqual(over, source, 'the test must change the real budget');
-  const run = await runWorkflow({ source: over, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
-  await observeChildren(root, contract, run, 1);
-  const problems = traceProblems(contract, { 1: run });
-  assert.ok(problems.some((p) => /4 agents \(1 direct, 3 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
+
+  const library = copyLibrary();
+  try {
+    // The extra critic takes the full child allowance of three, which exceeds the overall cap once the plan read counts.
+    duplicateChildCritic(library);
+    const over = source.replace('agentBudget: 3 - planAgents', 'agentBudget: 3');
+    assert.notEqual(over, source, 'the test must change the real budget');
+    const run = await runWorkflow({ source: over, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
+    await observeChildren(library, contract, run, 1);
+    assert.deepEqual(traceProblems(contract, { 1: run }), ['tier 1: 4 agents (1 direct, 3 in child workflows), the cap is 3']);
+  } finally {
+    rmSync(library, { recursive: true, force: true });
+  }
 });
 
 test('a barrier with a failed branch keeps the sibling branch events, and the error text names the failure', async () => {
@@ -214,10 +223,7 @@ test('a child that makes more agents than its allowance is seen by running it, n
   try {
     const clean = await checkOrchestration(library, 'swarm-roadmap');
     assert.deepEqual(clean.problems, []);
-    // introduce a duplicate reviewer so the child spends 3 agents while the parent still
-    // declares an allowance of 2 beside the plan read.
-    editCopy(library, 'workflows/implement-node.js', 'const open = review?.findings || []',
-      'await agent("duplicate review", { label: `critic:${id}:r1`, phase: "Review", model: CRITIC_MODEL, agentType: "doctrine:critic" })\nconst open = review?.findings || []');
+    duplicateChildCritic(library);
     const { problems } = await checkOrchestration(library, 'swarm-roadmap');
     assert.ok(problems.some((p) => /child implement-node made 3 agents, its agentBudget was 2/.test(p)), problems.join('\n'));
     assert.ok(problems.some((p) => /tier 1: 4 agents \(1 direct, 3 in child workflows\), the cap is 3/.test(p)), problems.join('\n'));
