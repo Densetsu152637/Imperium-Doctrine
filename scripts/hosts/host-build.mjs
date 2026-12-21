@@ -3,12 +3,13 @@
 //   node scripts/hosts/host-build.mjs --list                          print one line per host
 //   node scripts/hosts/host-build.mjs --check                         validate every host against hosts/host.schema.json; exit 1 on any error
 //   node scripts/hosts/host-build.mjs --build [--host <id>] [--out <dir>] [--tiers <file>]   build one package per host (all hosts by default) into <out>/<id>;
-//                                                                  --tiers is the user's tier override file (Codex agent model and effort)
+//                                                                  --tiers is the user's tier override file (agent model for Codex and Antigravity, effort for Codex)
 //   node scripts/hosts/host-build.mjs --verify <dir>                  check a built package against its generated.lock
 //   --root <dir>  repository root (defaults to this checkout), used by the tests
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readTierOverrides } from './adapters/codex.mjs';
+import { tierProblemsFor } from './adapters/index.mjs';
 import { buildPackage, verifyLock } from './lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from './lib/registry.mjs';
 
@@ -32,7 +33,9 @@ export function run(argv) {
     if (!chosen.length) return { code: 2, out: `error: no host "${only}"\n` };
     const out = resolve(flag(argv, '--out') ?? 'dist/hosts');
     let tiers = null;
-    try { if (flag(argv, '--tiers')) tiers = readTierOverrides(resolve(flag(argv, '--tiers'))); } catch (e) { return { code: 1, out: `error: ${e.message}\n` }; }
+    try { if (flag(argv, '--tiers')) tiers = JSON.parse(readFileSync(resolve(flag(argv, '--tiers')), 'utf8')); } catch (e) { return { code: 1, out: `error: ${flag(argv, '--tiers')}: ${e.message}\n` }; }
+    const bad = chosen.flatMap((h) => tierProblemsFor(h, tiers).map((p) => `${h.id}: ${p}`));
+    if (bad.length) return { code: 1, out: `error: ${flag(argv, '--tiers')}: ${bad.join('; ')}\n` };
     const lines = [];
     for (const host of chosen) {
       const { dir, lock } = buildPackage(host, { root, out, tiers });

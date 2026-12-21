@@ -22,8 +22,8 @@
     "status": "unverified"
   },
   "hooks": {
-    "mode": "native",
-    "status": "unverified"
+    "mode": "none",
+    "status": "offline only"
   },
   "guards": {
     "git-guard": "text",
@@ -37,11 +37,7 @@
   },
   "package": {
     "manifest": "antigravity-package.json",
-    "include": [
-      "scripts/hooks/lib",
-      "scripts/hooks/doctrine-check.mjs",
-      "scripts/hooks/hosts/antigravity.mjs"
-    ],
+    "include": [],
     "exclude": [
       "scripts/hooks/answer-guard.mjs",
       "scripts/hooks/hosts/claude.mjs",

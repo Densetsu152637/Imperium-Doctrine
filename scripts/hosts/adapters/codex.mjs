@@ -4,12 +4,11 @@
 // file sets `model` and `model_reasoning_effort` only when the user's override file maps the agent's tier.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { TIER_NAMES, agentBody } from '../lib/agent-text.mjs';
 import { frontmatterObject } from '../lib/frontmatter.mjs';
 
 const AGENT_RE = /^agents\/([^/]+)\.md$/;
-const TIER_NAMES = ['economy', 'specialist', 'frontier'];
 const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
-const ROOT_VAR = '${CLAUDE_PLUGIN_ROOT}/';
 
 /**
  * Validate a tier override object, `{ "<tier>": { "model"?: string, "effort"?: string } }`. Returns the problems found.
@@ -39,13 +38,6 @@ export function readTierOverrides(file) {
 
 /** A TOML basic string: JSON string escapes are valid TOML escapes. */
 const toml = (s) => JSON.stringify(s);
-
-/** The body of an agent file, after its frontmatter, with plugin-root links turned into package-relative paths. */
-function agentBody(text) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const end = lines[0] === '---' ? lines.indexOf('---', 1) : -1;
-  return lines.slice(end + 1).join('\n').split(ROOT_VAR).join('').trim();
-}
 
 /** One `.codex/agents/doctrine-<name>.toml` text for an agent file. */
 export function agentToml(name, text, tiers) {
