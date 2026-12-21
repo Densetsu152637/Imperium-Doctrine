@@ -19,7 +19,8 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 | `question checkin [--blocked <id,id>]` | One check-in: prints each queued question once, and a surfaced one again only when `--blocked` names it; an unknown blocked id exits 2 |
 | `question list` | One line per question with its state and surfaced count |
 | `answer <id> "<text>"` (or `--text <text>`) | Appends the owner's text verbatim, with today's date (UTC), to the ledger and marks the question answered |
-| `ledger list [--brief <topic>]` | Prints ledger entries as JSON lines; `--brief` keeps one topic and drops superseded entries |
+| `ledger list [--brief <topic>]` | Prints private audit entries as JSON lines. `--brief` keeps active, non-superseded decisions for one topic |
+| `ledger seed --file <absolute path>` | Imports a private historical batch as inactive audit entries and prints a count. Identical entries are skipped and an ID conflict rejects the batch |
 | `sig list` | One line per signature, with whether it hides now or why it is shown |
 
 Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in `--cwd` or the current folder. At its timeout the whole process tree is killed (`taskkill /T /F` on Windows, the process group elsewhere). The first 64 KiB of stdout are judged.
@@ -29,7 +30,9 @@ Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` els
 Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 
 - `goals/<id>/goal.md`: the goal file, unless `--file` names one in a repository. `goals/<id>/last-check.json` holds the last run (time, file, hash, verdict, per-check results); `goals/<id>/closed.json` marks a closed goal.
-- `ledger.jsonl`: the append-only decision ledger (contract in `skills/pursue/ledger.md`); `questions.json`: the question queue, rewritten atomically.
+- `ledger.jsonl` holds the append-only decision ledger. `questions.json` holds the question queue.
+  Updates share the `.ledger.lock` directory and replace each changed file atomically.
+  The [ledger guide](../skills/pursue/ledger.md) describes private input, inactive history and retry behavior.
 - `signatures.jsonl`: the register, one entry per line, rewritten atomically by `sig add` and `sig expire`.
 - `ci-output/<session_id>/<timestamp>-<tool_use_id>.txt`: unfiltered command output for each response the hook changed.
 

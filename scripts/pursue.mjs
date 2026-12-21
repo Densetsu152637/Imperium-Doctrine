@@ -10,6 +10,7 @@
 //   pursue question add --id <id> --text "<text>" [--blocks <node,node>] | checkin [--blocked <id,id>] | list
 //   pursue answer <id> "<verbatim text>"   (or --text <text>): appends the owner's answer to the ledger with today's date
 //   pursue ledger list [--brief <topic>]
+//   pursue ledger seed --file <absolute>  imports a private historical batch
 //   For foreground snapshots, see node scripts/pursue-checkin.mjs --help.
 import { parseArgs } from 'node:util';
 import { isMain } from './hooks/lib/hook-io.mjs';
@@ -27,7 +28,10 @@ const OPTIONS = {
 
 /** Run the CLI on argv; resolves { code, out }. */
 export async function main(argv, env = process.env) {
-  const parsed = tryCatch(() => parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true }));
+  const parsed = tryCatch(() => parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true, tokens: true }));
+  if (!parsed.ok && argv[0] === 'ledger' && argv[1] === 'seed') {
+    return { code: 2, out: 'error: usage: pursue ledger seed --file <absolute local path>' };
+  }
   if (!parsed.ok) return { code: 2, out: `error: ${parsed.error}` };
   switch (parsed.value.positionals[0]) {
     case 'goal': return goalCommand(parsed.value, env);

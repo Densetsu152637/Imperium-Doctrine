@@ -39,8 +39,8 @@ export function localPath(value) {
 /** Translate file errors without exposing the path or source content. */
 export const fileError = (error) => err(error?.code === 'ENOENT' ? 'missing' : 'unreadable');
 
-/** Read bounded, stable bytes from one regular file, refusing links at the final component. */
-export function readFile(file, limit = MAX_FILE_BYTES) {
+/** Read stable bytes from a regular file with a caller-selected size limit, refusing final links. */
+export function readBytes(file, limit = MAX_FILE_BYTES) {
   let fd;
   try {
     const entry = fs.lstatSync(file);
@@ -59,12 +59,20 @@ export function readFile(file, limit = MAX_FILE_BYTES) {
     }
     const end = fs.fstatSync(fd);
     if (end.mtimeMs !== start.mtimeMs || end.ctimeMs !== start.ctimeMs || end.size !== start.size) return err('changed while reading');
-    return ok({ text: buffer.toString('utf8').replace(/^\uFEFF/, ''), at: Math.trunc(end.mtimeMs) });
+    return ok({ bytes: buffer, at: Math.trunc(end.mtimeMs) });
   } catch (error) {
     return fileError(error);
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
   }
+}
+
+/** Read bounded, stable UTF-8 text from a regular file, dropping a leading BOM. */
+export function readFile(file, limit) {
+  const read = readBytes(file, limit);
+  if (!read.ok) return read;
+  const { bytes, at } = read.value;
+  return ok({ text: bytes.toString('utf8').replace(/^\uFEFF/, ''), at });
 }
 
 /** Parse a bounded JSON file without disclosing source text or parser diagnostics. */
