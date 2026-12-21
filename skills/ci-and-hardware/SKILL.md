@@ -17,6 +17,7 @@ Local builds and test suites (for example `cargo build`, `cargo test`, `cargo cl
 - Fast, low-load checks that do not build the project (formatters, single-file linters, `actionlint`) may still run locally before committing.
 - Waiting on CI is not a pass: the check stays unverified until the hosted run for that revision completes.
 - The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the mandatory post-merge catch are in [CI merge gates](native-os-ci.md).
+- Under [release trains](../../guides/git-publication.md#release-trains), node PRs run only cheap CI (lint, format, typecheck, docs checks) and the expensive suites run on the train PR only. Each repository's CI configuration implements the split with path or base-branch filters; until it does, node PR CI is advisory and the train PR is the gate. Security-boundary nodes keep their own critic gate and their OS coverage on the train PR.
 - When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](${CLAUDE_PLUGIN_ROOT}/skills/github-actions/ci-speed.md). A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](${CLAUDE_PLUGIN_ROOT}/learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
 
 ## Build output

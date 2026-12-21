@@ -28,6 +28,7 @@ function checkBudget(ctx, f, text, isSkill) {
 function checkRoleLine(ctx, f, text, isSkill) {
   const top = f.split('/')[0];
   if (isSkill || !CONFIG.roleDirs.includes(top) || !f.includes('/')) return;
+  if (CONFIG.githubTemplateDirs.some((d) => f.startsWith(`${d}/`))) return;
   const ls = text.split('\n');
   if (!/^# \S/.test(ls[0] ?? '')) ctx.add('error', f, 1, 'line 1 must be an H1');
   if (!CONFIG.roleLine.test(ls[2] ?? '')) ctx.add('error', f, 3, 'line 3 must match "Role: (root|leaf|shared). [Lane: (core|claude|imperium).] Load when: <text>"');

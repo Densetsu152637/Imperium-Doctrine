@@ -16,3 +16,15 @@ A local tier exists only when both hold: an MCP harness that runs local models i
 
 - The `shepherd-local` workflow ([workflow scripts](${CLAUDE_PLUGIN_ROOT}/guides/workflow-scripts.md)) drives a local session root started to its next permission request, question or end, then verifies its git claim and releases the leases. It is escalate-only for now: the `answer-guard` hook denies a subagent's `allow` unless code verifies it, and no verifiable source exists yet, so every request returns to root as `escalated`, and root vets and answers it ([agent pool](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/pool.md#local-agents)).
 - Owner scope for any future auto-allow: only plain file reads and writes whose every path resolves, links, case and short names followed, inside the session's own environment folders. `scripts/shepherd/classify.mjs` decides that in code and is tested; the `answer-guard` hook already runs it on the daemon's own record of a request; it passes a subagent's `allow` only when that record exists and classifies as confined, which needs Imperium puts structured arguments in `permission_requested`. Never a model's judgement.
+
+## Sizing before a load
+
+Size every candidate before its first load, from the model's own numbers and the free memory the hardware probe reports now. A load that does not fit fails late or swaps to system RAM, which is far slower.
+
+- Weights: parameter count times bits per weight, divided by eight, gives bytes. For a quantized file, the size on the model listing is the better input, because quantization formats carry scale data beyond the nominal bits.
+- KV cache, per sequence: two (keys and values) times layers times KV heads times head dimension times context length times bytes per element. Use the KV head count, not the attention head count; grouped-query models keep far fewer. Bytes per element is 2 for a 16-bit cache and about 1 for an 8-bit cache. Multiply by the number of concurrent sequences.
+- Overhead: runtime buffers, scratch for the compute graph and the device context. Reserve the larger of about one GiB or 10 percent of the total, unless the runtime reports its own figure.
+- Fit: weights plus KV cache plus overhead must stay under the memory free at load time, with headroom for other holders. Count VRAM only for GPU placement. If the total does not fit, shorten the context, quantize the KV cache, pick a smaller quantization, or pick a smaller model, in that order.
+- Record the inputs (parameters, quantization, layers, KV heads, head dimension, context, cache type, concurrency, free memory) beside the result, so a later reader can redo the sum.
+- Hold the `gpu` and `vram` leases for the load and the run, as in [shared hardware tests](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#shared-hardware-tests). Release them when the run ends.
+- After the first load, compare the measured memory with the estimate and note any gap in the local run record under [usage accounting](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md). Treat a gap above about 20 percent as a reason to refine the overhead default.
