@@ -10,11 +10,19 @@ Workers receive their node excerpt and the plan document path; they do not load 
 
 ## Node rule
 
-A node is one pull request: one PR-sized, independently mergeable unit with one branch, one implementer, one critic gate and one PR, and boolean acceptance checks verifiable in that PR's CI. Size it so one implementer can deliver it, typically a few hundred to about 1,500 changed lines (a rule of thumb, not a hard cap).
+A node is one pull request: one independently mergeable unit with one branch, one implementer, one critic gate and one PR, and boolean acceptance checks verifiable in that PR's CI. Every node, and so every PR, is exactly one of three sizes, judged by the features it delivers:
 
+- **Minor set**: a collated set of related minor features or edits, delivered as one node.
+- **Few medium**: about two to four medium features, delivered as one node.
+- **Single large**: one large feature, delivered as one node.
+
+Line counts are a signal to check, not a criterion; the feature count decides the size. Size it so one implementer can deliver it and a reviewer can read it.
+
+- Collate at planning time. Small changes are gathered into one minor-set node, or into a medium node when they belong to it. A plan never carries one tiny change per node, and never gives a node a tiny change and then bundles it under an exception.
+- A node that grows past one large feature, past four medium features, or mixes unrelated work into one minor set splits into several nodes joined by hard edges. The plan gate flags such nodes ([review gates](../review-gates/SKILL.md)).
 - Sub-steps inside a PR are a checklist in the node body, not separate nodes.
 - Defects are not plan nodes. A bug found during work is filed as a GitHub issue in the affected repository (skill `doctrine:debugging`, Repair and validation). A node may reference that issue when its fix is planned work, and the fix PR says `Fixes #N`.
-- Work too big for one PR splits into several nodes joined by hard edges. Several tiny related changes in the same files merge into one node.
+- Work too big for one node splits into several nodes joined by hard edges.
 - Optional **feature or epic** groups collect nodes for orchestration and status rollups. A group is not a node: it has no PR, carries no edges (edges stay between nodes) and is `done` when all its nodes are `done`.
 
 ## Implementation planning
