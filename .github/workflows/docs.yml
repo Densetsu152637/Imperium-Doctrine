@@ -49,7 +49,7 @@ jobs:
       - name: Test pursue replays
         run: node tests/pursue/index.js
   xhost:
-    # DCT-XHOST: the Claude-surface snapshot and the host registry. Later cross-host parts add tests here, not jobs.
+    # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -67,3 +67,11 @@ jobs:
         run: node scripts/hosts/host-build.mjs --check
       - name: Test cross-host suites
         run: node --test tests/xhost
+      - name: Build every host package
+        run: node scripts/hosts/host-build.mjs --build --out dist/hosts
+      - name: Verify generated.lock of every package
+        shell: bash
+        run: |
+          for d in dist/hosts/*/; do
+            node scripts/hosts/host-build.mjs --verify "$d"
+          done
