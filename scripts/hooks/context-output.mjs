@@ -52,13 +52,6 @@ function mcpText(response, host) {
   return blocks.map(({ text }) => text).join('\n\n');
 }
 
-function replaceMcpText(response, preview) {
-  const content = [{ type: 'text', text: preview }];
-  if (Array.isArray(response)) return content;
-  if (!Object.hasOwn(response, 'structuredContent')) return { ...response, content };
-  return { ...response, content, structuredContent: { content: preview } };
-}
-
 function shellMetadata(response, exitCode) {
   const lines = [`Process exited with code ${exitCode}.`];
   if (typeof response.chunk_id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(response.chunk_id)) {
@@ -122,7 +115,7 @@ export function handleContext(input, env = process.env, host = 'codex') {
   return {
     hookSpecificOutput: {
       hookEventName: EVENT,
-      updatedToolOutput: replaceMcpText(response, result.preview),
+      updatedToolOutput: [{ type: 'text', text: result.preview }],
     },
   };
 }

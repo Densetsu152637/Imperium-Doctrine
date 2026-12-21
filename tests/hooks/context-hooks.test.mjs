@@ -113,7 +113,7 @@ test('commands with side effects or status-sensitive results require a known exi
   }
 });
 
-test('filesystem MCP accepts exactly mirrored structured text and preserves Claude wrappers', (context) => {
+test('filesystem MCP accepts mirrored structured text and returns Claude content blocks', (context) => {
   const dir = createTempRoot(context);
   const response = { content: [block(TEXT)], isError: false, structuredContent: { content: TEXT } };
   const input = fixture(dir, MCP_READ, response);
@@ -124,10 +124,11 @@ test('filesystem MCP accepts exactly mirrored structured text and preserves Clau
 
   const claude = handleContext(input, env, 'claude');
   const updated = claude?.hookSpecificOutput?.updatedToolOutput;
-  assert.deepEqual(Object.keys(updated ?? {}), Object.keys(response));
-  assert.equal(updated.isError, false);
-  assert.deepEqual(updated.structuredContent, { content: updated.content[0].text });
-  assert.match(updated.content[0].text, /context\.mjs/);
+  assert.ok(Array.isArray(updated));
+  assert.equal(updated.length, 1);
+  assert.deepEqual(Object.keys(updated[0]).sort(), ['text', 'type']);
+  assert.equal(updated[0].type, 'text');
+  assert.match(updated[0].text, /context\.mjs/);
 });
 
 test('filesystem MCP leaves independent structured fields and multiple structured blocks visible', (context) => {
