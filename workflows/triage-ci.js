@@ -12,7 +12,8 @@ export const meta = {
 /*
  * Imperium Doctrine built-in workflow: triage-ci. Read-only: it never reruns jobs, pushes, comments or merges; root
  * acts on the proposed routes. Swarm size: one debugger and one verifier per failing check,
- * plus one router; tier 1 is one debugger for everything.
+ * plus one router; tier 1 is one debugger for everything. Classification stays per check (triage comes first); on a
+ * release-train PR the real routes merge into one implementer brief, so one fix round covers the whole train.
  *
  * args (object; an array is read as `checks`):
  *   checks      [{ name, os?, log?, logPath?, url? }]   failing checks with the log text, a saved log file or a run URL
@@ -81,7 +82,7 @@ if (TIER <= 1) {
     required: ['checks', 'groups'],
   }
   const one = await agent(
-    `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). Do not act on any route. ${RULES}
+    `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). If the failing PR is a release-train PR (its base is release/<version>), merge all the real groups into ONE real route: one doctrine:implementer brief for the train branch naming every real failing check and its decisive log line, so a single fix round covers the whole train. Do not act on any route. ${RULES}
 ${checks.map((c) => `## ${c.name}${c.os ? ` (${c.os})` : ''}\n${logOf(c)}`).join('\n\n')}`,
     { label: 'triage', phase: 'Route', schema: ALL, agentType: 'doctrine:debugger' }
   )
@@ -123,6 +124,7 @@ const routes = classified.length ? await agent(
 - flake: a flake-register entry and a rerun proposal (do not rerun), plus a fix brief if it recurs;
 - infra: the runner or service action for root (restart, quota, cache) and whether to rerun;
 - unknown: a doctrine:debugger reproduction brief.
+If the failing PR is a release-train PR (its base is release/<version>), merge all the real groups into ONE real route: one doctrine:implementer brief for the train branch that names every real failing check, its decisive log line and the test that would have caught it, so a single fix round covers the whole train. Keep the flake, infra and unknown routes per group.
 Do not act on any route. ${RULES}
 ${JSON.stringify(classified, null, 1)}`,
   { label: 'route', phase: 'Route', schema: ROUTES, agentType: 'doctrine:debugger' }
