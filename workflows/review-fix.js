@@ -35,6 +35,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   ownedElsewhere [string | { path, owner }]   optional path prefixes (repo-relative or absolute) another change owns; findings
  *                  on them are skipped with a reason
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
+ *   handoffOnly    boolean    optional prepare groups for root-owned worker binding
+ *   assignments    object     optional per-group root records with owners and completion
  *   noBuilds       boolean    optional: the machine is CPU-bound; nodes skip builds and rely on CI
  *   ceiling        string     optional model ceiling (economy, specialist or frontier, default specialist)
  *   branchPrefix   string     optional branch prefix (default 'fix/review'); each group's branch is <prefix>-<groupId>, so give
@@ -150,9 +152,13 @@ const acceptanceOf = (g) => [
 // the bare name only on a name-resolution error (logged).
 const runGroup = async (g) => {
   const specialist = at('specialist')
+  const assignment = a.assignments?.[g.id]
   const child = {
     id: `review-fix/${g.id}`, brief: briefOf(g), acceptance: acceptanceOf(g),
     repo: rootOf(g.repo), ...(a.repoKeys?.[g.repo] ? { repoKey: a.repoKeys[g.repo] } : {}), branch: `${a.branchPrefix || 'fix/review'}-${g.id}`,
+    ...(a.handoffOnly ? { handoffOnly: true } : {}),
+    ...(assignment?.owners ? { owners: assignment.owners } : {}),
+    ...(assignment?.completion ? { completion: assignment.completion } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
     model: MODEL[specialist], criticModel: MODEL[specialist], effort: EFFORT[specialist], ceiling: a.ceiling || 'specialist',
     ...(TIER <= 1 ? { agentBudget: 3 - explorerAgents } : {}),

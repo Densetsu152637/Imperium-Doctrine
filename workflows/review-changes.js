@@ -22,7 +22,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repo        string     absolute checkout path (default: the session's working directory)
  *   range       string     git range, e.g. "origin/main...HEAD" (default)
  *   pr          string     optional PR number or URL; routes to root’s recorded critic without dispatching
- *   head        string     optional exact PR head SHA for the review
+ *   base        string     optional exact PR base SHA, required for a PR handoff
+ *   head        string     optional exact PR head SHA, required for a PR handoff
+ *   currentHead string     optional fresh remote head SHA, checked against head
  *   brief       string     optional: what the change is meant to do (the acceptance the critics judge against)
  *   dimensions  [string]   optional: override the scout's dimensions
  *   batch       number     optional: findings per verifier batch (default 12)
@@ -60,8 +62,16 @@ const stageOf = (name) => (/secur/i.test(name) ? FRONT : SPEC)
 
 const input = typeof args === 'string' ? { range: args } : (args || {})
 const where = input.repo ? `the checkout at ${input.repo}` : 'the current checkout'
-const range = input.range || `origin/main...${input.pr && input.head ? input.head : 'HEAD'}`
+const range = input.range || (input.pr !== undefined ? `${input.base || ''}...${input.head || ''}` : 'origin/main...HEAD')
 if (input.pr !== undefined) {
+  const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+  const invalid = !input.pr || !sha(input.base) || !sha(input.head) || input.base.length !== input.head.length
+    || range !== `${input.base}...${input.head}`
+    || (input.currentHead !== undefined && input.currentHead !== input.head)
+  if (invalid) {
+    return { range, verdict: 'incomplete', findings: [],
+      error: 'PR review requires a matching range between exact base and head SHAs and a current head that has not moved.' }
+  }
   return {
     range,
     verdict: 'incomplete',
@@ -70,14 +80,15 @@ if (input.pr !== undefined) {
       action: 'resume-pr-review',
       pr: input.pr,
       repo: input.repo || null,
-      head: input.head || null,
+      base: input.base,
+      head: input.head,
       range,
       brief: input.brief || '',
       dimensions: input.dimensions || [],
       improve: input.improve ?? false,
       combined: Boolean(input.combined),
       diffKind: input.diffKind || 'implementation',
-      next: 'Verify the current PR head, then have its recorded independent critic review that revision. Root refutes or accepts findings and records the review against the exact SHA.',
+      next: 'Confirm both PR revisions are current, then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.',
     },
   }
 }

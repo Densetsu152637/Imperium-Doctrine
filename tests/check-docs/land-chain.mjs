@@ -18,7 +18,7 @@ const pr = (ref, extra = {}) => ({
   ...extra,
 });
 const CLAIMS = { taken: [{ slot: 'version', values: ['0.16.0'] }], prs: [pr('11'), pr('12'), pr('13')] };
-const VERIFY = { heads: [{ pr: '12', head: 'real-12' }, { pr: '13', head: 'real-13' }], leftovers: [], checks: [] };
+const VERIFY = { heads: [{ pr: '12', head: 'h-node/12' }, { pr: '13', head: 'h-node/13' }], leftovers: [], checks: [] };
 const ARGS = { repo: 'F:/d', chain: [{ pr: '11' }, { pr: '12' }, { pr: '13' }], slots: [SLOT] };
 
 /** Run land-chain.js with stub hooks; `claims` and `verify` set what the two agents return, `child` what fix-round returns. */
@@ -60,7 +60,7 @@ test('B2 and B7: wave defaults to true and resolves one PR, returning the rest f
   assert.deepEqual(result.resolved.map((r) => r.pr), ['12']);
   assert.deepEqual(result.remaining, ['13']);
   assert.equal(result.status, 'wave-done');
-  assert.equal(result.resolved[0].head, 'real-12', 'the head is the one the validator read from git');
+  assert.equal(result.resolved[0].head, 'h-node/12', 'the validator must confirm the reviewed head');
 });
 
 test('B8: slotAssignment is passed to fix-round from the allocation', async () => {
@@ -164,4 +164,39 @@ test('every agent call sets model and effort, and the ceiling clamps them', asyn
 
 test('the script never pushes, merges or tags', () => {
   assert.doesNotMatch(SRC, /git\s+push|gh\s+pr\s+merge|gh\s+pr\s+ready|git\s+tag/);
+});
+
+test('a pending resolution retains current and later units, slot files, CI checks and merge order', async () => {
+  const { result, calls } = await run({ checks: ['docs'] }, {
+    child: { status: 'handoff', handoff: { action: 'resume-pr-fix' } },
+  });
+  assert.equal(calls.children.length, 1);
+  assert.equal(result.verified, false);
+  assert.equal(result.handoff.action, 'resume-pr-fix');
+  assert.equal(result.handoff.current.id, '12');
+  assert.deepEqual(result.handoff.current.slots[0].derived, ['docs/12.md']);
+  assert.deepEqual(result.handoff.later.map((unit) => unit.id), ['13']);
+  assert.deepEqual(result.handoff.verify.checks, ['docs']);
+  assert.deepEqual(result.handoff.merge.order, ['11', '12', '13']);
+});
+
+test('a reviewed current continuation goes straight to slot verification and a moved head cannot pass', async () => {
+  const head = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  const claims = { taken: [], prs: [pr('12', { head, claims: [], derived: [] })] };
+  const continuations = { 12: {
+    branch: 'node/12', head, reviewedHead: head, base, reviewedBase: base, worktree: 'F:/w/12',
+    slots: [{ name: 'version', file: 'CHANGELOG-0.16.md', from: '0.16.1', to: '0.16.2', derived: ['docs/12.md'] }],
+  } };
+  const args = { base, chain: [{ pr: '12' }], continuations };
+  const good = await run(args, { claims, verify: { ...VERIFY, heads: [{ pr: '12', head }] } });
+  assert.equal(good.calls.children.length, 0);
+  assert.equal(good.result.verified, true);
+  assert.equal(good.result.verify[0].pass, true);
+  const moved = await run(args, { claims, verify: { ...VERIFY, heads: [{ pr: '12', head: base }] } });
+  assert.equal(moved.result.status, 'verify-failed');
+  assert.equal(moved.result.resolved[0].head, head);
+  const stale = await run(args, { claims: { taken: [], prs: [pr('12', { head: base, claims: [], derived: [] })] } });
+  assert.equal(stale.calls.children.length, 0);
+  assert.equal(stale.result.handoff.action, 'recheck-chain-revision');
 });

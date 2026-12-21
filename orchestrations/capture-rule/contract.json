@@ -8,6 +8,9 @@
   "args": {
     "type": "object",
     "properties": {
+      "handoffOnly": { "type": "boolean" },
+      "assignment": { "type": "object" },
+      "audit": { "type": "object" },
       "rule": { "type": "string" },
       "memoryIndex": { "type": "string" },
       "repoKey": { "type": "string", "description": "stable repository identifier for the optional writer cap" },

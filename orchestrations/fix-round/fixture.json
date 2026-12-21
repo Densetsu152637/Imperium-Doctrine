@@ -10,7 +10,7 @@
       "log": "not ok 14 - lock is released after a crash\n  AssertionError: lock still held after 30000ms"
     },
     "base": "origin/main",
-    "head": "9f1c2ab"
+    "head": "9f1c2ab000000000000000000000000000000000"
   },
   "agents": {
     "classify:unit": {
@@ -38,8 +38,11 @@
     "flake-confirmation": {
       "tier": 2,
       "args": {"pr": null, "standalone": true},
-      "agents": {"classify:unit": {"class": "flake", "confidence": "medium", "cause": "Shared lock", "signature": "lock still held", "excerpt": "waiting for lock"}},
-      "expect": {"labels": ["classify:unit"], "return": {"status": "handoff", "class": "flake", "commit": null}}
+      "agents": {
+        "classify:unit": {"class": "flake", "confidence": "medium", "cause": "Shared lock", "signature": "lock still held", "excerpt": "waiting for lock"},
+        "refute:unit": {"agree": true, "class": "flake", "reason": "The decisive line shows contention outside the latest change."}
+      },
+      "expect": {"labels": ["classify:unit", "refute:unit"], "return": {"status": "rerun-recommended", "class": "flake", "commit": null}}
     },
     "missing-evidence": {
       "tier": 2,

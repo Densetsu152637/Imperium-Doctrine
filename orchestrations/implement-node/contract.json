@@ -11,6 +11,8 @@
   "args": {
     "type": "object",
     "properties": {
+      "owners": { "type": "object" },
+      "completion": { "type": "object" },
       "id": { "type": "string", "description": "node id, e.g. DCT-SWARM/1" },
       "brief": { "type": "string", "description": "the node's goal and scope" },
       "acceptance": { "type": "array", "items": { "type": "string" }, "description": "boolean acceptance checks" },

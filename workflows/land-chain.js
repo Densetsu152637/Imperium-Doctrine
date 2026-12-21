@@ -41,6 +41,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                               "number" (an integer, next free is the next integer); [] means conflicts only
  *   order            [string]   optional merge order as PR numbers or branch names (default: grouped by shared slot file,
  *                               ready PRs first, then chain order)
+ *   continuations    object    optional root-reviewed commits keyed by chain unit, with current head, reviewed head, base and prior slots
  *   wave             boolean    optional (default true): resolve only the first unblocked PR that needs work and return the
  *                               rest for root to merge between waves; false pre-resolves the whole chain, each PR with the
  *                               earlier heads merged in (OD9 is open, so true stays the default)
@@ -63,7 +64,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   blocked: [{ pr, reason }],
  *   verify: [{ check, pass }],
  *   verified: boolean,
- *   reason: string, pushed: false, handoff: optional pending PR conflict or slot fix,
+ *   reason: string, pushed: false, handoff: optional current and remaining units with verification and merge steps,
  * }
  * For fix-round, step 2 passes `slotAssignment` ({ name, file, from, to, derived }, or an array of them for a PR that moves
  * more than one slot); until fix-round applies it, the verify stage still fails a leftover old string.
@@ -231,7 +232,11 @@ for (const id of order) {
   allocations.push(...mine)
 }
 
-const needsWork = (id) => !!infoOf.get(id)?.conflicts || allocations.some((x) => x.pr === id)
+const continued = a.continuations || {}
+const stated = (a.checks || []).map(String).filter(Boolean)
+const sha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
+const needsWork = (id) => Object.hasOwn(continued, id)
+  || !!infoOf.get(id)?.conflicts || allocations.some((x) => x.pr === id)
 const live = order.filter((id) => !isBlocked.has(id))
 const work = live.filter(needsWork)
 const clean = live.filter((id) => !needsWork(id))
@@ -267,12 +272,51 @@ for (const id of units) {
     ...(TIER <= 1 ? { agentBudget: 2, maxRounds: 1 } : {}),
     tier: TIER,
   }
-  const child = await fixRoundChild(childArgs)
-  if (child?.status === 'handoff') {
+  const resume = Object.hasOwn(continued, id) ? continued[id] : null
+  let child
+  if (resume) {
+    const valid = !info.conflicts && mine.length === 0 && resume.branch === childArgs.branch && resume.head === info.head
+      && sha(resume.head) && resume.reviewedHead === resume.head
+      && sha(childArgs.base) && resume.base === childArgs.base && resume.reviewedBase === resume.base
+      && typeof resume.worktree === 'string' && resume.worktree.trim() !== ''
+      && (!entry.worktree || entry.worktree === resume.worktree)
+      && Array.isArray(resume.slots) && resume.slots.every((slot) =>
+        slot && typeof slot.name === 'string' && typeof slot.file === 'string'
+        && typeof slot.from === 'string' && typeof slot.to === 'string' && Array.isArray(slot.derived))
+    if (valid) {
+      for (const slot of resume.slots) {
+        if (!allocations.some((row) => row.pr === id && row.slot === slot.name && row.from === slot.from)) {
+          allocations.push({ pr: id, slot: slot.name, file: slot.file, from: slot.from, to: slot.to, derived: slot.derived })
+          slotRows.push({ pr: id, slot: slot.name, from: slot.from, to: slot.to, derived: slot.derived })
+        }
+      }
+      child = { status: 'fixed', head: resume.head, commit: resume.head, worktree: resume.worktree }
+    } else {
+      child = { status: 'handoff', handoff: { action: 'recheck-chain-revision', head: info.head,
+        base: childArgs.base, branch: childArgs.branch } }
+    }
+  } else {
+    child = await fixRoundChild({ ...childArgs, ...(entry.standalone === true && !entry.pr ? { standalone: true } : {}) })
+  }
+  if (child?.handoff && child.status !== 'fixed') {
+    const remaining = work.filter((candidate) => !resolved.some((r) => r.pr === candidate))
+    const pending = (candidate) => {
+      const details = infoOf.get(candidate)
+      const original = chainOf.get(candidate)
+      return { id: candidate, pr: original?.pr || null, branch: details.branch, head: details.head,
+        worktree: original?.worktree || null,
+        slots: allocations.filter((row) => row.pr === candidate).map(({ pr, slot, ...fields }) => ({ name: slot, ...fields })) }
+    }
     return result('unconverged', {
       ...base0, resolved: resolved.map(({ worktree, ...prior }) => prior), blocked,
-      remaining: work.filter((id) => !resolved.some((r) => r.pr === id) && !isBlocked.has(id)),
-      handoff: child.handoff, verified: false, reason: 'Root must resume the recorded PR workers and verify the resulting slot changes.',
+      remaining,
+      handoff: {
+        ...child.handoff, repo: a.repo, wave: WAVE, current: { ...pending(id), base: childArgs.base },
+        later: remaining.filter((candidate) => candidate !== id).map(pending),
+        verify: { completed: resolved, checks: stated, noBuilds: Boolean(a.noBuilds), validateSlots: true },
+        merge: { order, clean, after: ['exact-head critic review', 'slot verification', 'required CI'] },
+      },
+      verified: false, reason: 'Root must resume the recorded workers, then verify the slot changes and exact heads before merging.',
     })
   }
   if (!child || child.status === 'failed' || !child.commit) {
@@ -288,7 +332,6 @@ const remaining = work.filter((id) => !resolved.some((r) => r.pr === id) && !isB
 const out = () => resolved.map(({ pr, head, commit, rounds, converged }) => ({ pr, head, commit, rounds, converged }))
 
 phase('Verify')
-const stated = (a.checks || []).map(String).filter(Boolean)
 const reassigned = allocations.filter((x) => resolved.some((r) => r.pr === x.pr))
 if (TIER <= 1 || !resolved.length) {
   const unconverged = resolved.some((r) => !r.converged)
@@ -311,7 +354,8 @@ if (!verdict) {
   return result('failed', { ...base0, resolved: out(), remaining, blocked, verified: false, reason: 'the verify stage failed; the resolved heads are unverified' })
 }
 const headOf = new Map((verdict.heads || []).map((h) => [String(h.pr).trim(), h.head]))
-const finalResolved = resolved.map((r) => ({ pr: r.pr, head: headOf.get(r.pr) || r.head, commit: r.commit, rounds: r.rounds, converged: r.converged }))
+const finalResolved = out()
+const moved = resolved.filter((r) => headOf.get(r.pr) !== r.head)
 const verify = reassigned.map((x) => ({
   check: `no old ${x.slot} value ${x.from} left in ${x.pr}`,
   pass: !(verdict.leftovers || []).some((l) => String(l.pr).trim() === x.pr && l.slot === x.slot),
@@ -320,11 +364,12 @@ for (const c of stated) {
   const r = (verdict.checks || []).find((k) => k.check === c)
   verify.push({ check: c, pass: !!r && !!r.pass && !r.unverified })
 }
+for (const movedPr of moved) verify.push({ check: `verified head still current on ${movedPr.pr}`, pass: false })
 const failedVerify = verify.some((v) => !v.pass)
 const unconverged = resolved.some((r) => !r.converged)
 const status = failedVerify ? 'verify-failed' : unconverged ? 'unconverged' : remaining.length ? 'wave-done' : 'resolved'
 return result(status, {
   ...base0, resolved: finalResolved, remaining, blocked, verify,
   verified: !failedVerify && !unconverged,
-  reason: failedVerify ? 'a leftover old slot string or a stated check failed: do not publish these heads' : unconverged ? 'the critic loop did not converge for a PR' : remaining.length ? 'root merges the resolved PR and runs the next wave' : '',
+  reason: failedVerify ? 'a head changed or a slot or stated check failed: do not publish these heads' : unconverged ? 'the critic loop did not converge for a PR' : remaining.length ? 'root merges the resolved PR and runs the next wave' : '',
 })

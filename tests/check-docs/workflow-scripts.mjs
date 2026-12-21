@@ -363,18 +363,25 @@ test('debug-failure: default is one debugger and one critic, hypotheses add debu
 });
 
 // PR continuations preserve the existing roles and return the current evidence.
-const FIX_CI = { kind: 'ci', repo: 'F:/a', branch: 'b', head: 'abc', pr: '#27', check: { name: 'c', log: 'error' } };
+const CI_HEAD = 'c'.repeat(40);
+const FIX_CI = { kind: 'ci', repo: 'F:/a', branch: 'b', head: CI_HEAD, pr: '#27', check: { name: 'c', log: 'error' } };
 const FIX_REAL = { class: 'real', confidence: 'high', cause: 'bug', signature: 'sig', excerpt: 'the decisive line' };
 const fixRun = async (args, classification = FIX_REAL) => {
   const calls = [];
-  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond: (p, o) => o.phase === 'Classify' ? classification : undefined, calls });
+  const respond = (prompt, options) => {
+    if (options.label?.startsWith('refute:')) return { agree: true, class: classification.class, reason: 'matching evidence' };
+    if (options.phase === 'Classify') return classification;
+    if (options.phase === 'Fix') return { branch: 'b', worktree: 'F:/w', commit: 'new', summary: 'fixed' };
+    if (options.phase === 'Review') return { findings: [] };
+  };
+  const { result } = await dryRun('fix-round', { ...FIX_CI, ...args }, { agents: 0 }, { respond, calls });
   return { result, calls };
 };
 
 test('fix-round aggregates evidence for a single handoff without dispatching another PR pair', async () => {
   const { result, calls } = await fixRun({
     checks: [{ name: 'lint', log: 'lint error' }, { name: 'test', log: 'test error' }],
-    worktree: 'F:/w', classification: { ...FIX_REAL, head: 'abc' },
+    worktree: 'F:/w', classification: { ...FIX_REAL, head: CI_HEAD },
     preflight: ['cargo fmt --check'],
     slotAssignment: { name: 's1', file: 'src/a.js', from: 'OLD', to: 'NEW' },
   });
@@ -383,7 +390,7 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.equal(result.commit, null);
   assert.equal(result.pushed, false);
   assert.equal(result.handoff.action, 'resume-pr-fix');
-  assert.equal(result.handoff.head, 'abc');
+  assert.equal(result.handoff.head, CI_HEAD);
   assert.equal(result.handoff.worktree, 'F:/w');
   assert.deepEqual(result.handoff.checks.map(({ name, excerpt }) => [name, excerpt]), [['lint', 'lint error'], ['test', 'test error']]);
   assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
@@ -415,10 +422,13 @@ test('fix-round preserves rerun outcomes and routes corroboration to the existin
   const simple = await fixRun({ tier: 1, pr: null, standalone: true }, flake);
   assert.equal(simple.result.status, 'rerun-recommended');
   assert.deepEqual(simple.result.rerun, ['c']);
-  const checked = await fixRun({ tier: 2, classification: { ...flake, head: 'abc' } });
+  const checked = await fixRun({ tier: 2, classification: { ...flake, head: CI_HEAD } });
   assert.equal(checked.calls.length, 0);
   assert.equal(checked.result.handoff.action, 'confirm-classification');
   assert.deepEqual(checked.result.rerun, []);
+  const standalone = await fixRun({ pr: null, standalone: true }, flake);
+  assert.deepEqual(standalone.calls.map(({ opts }) => opts.label), ['classify:c', 'refute:c']);
+  assert.equal(standalone.result.status, 'rerun-recommended');
   const unknown = await fixRun({ pr: null, standalone: true }, { ...FIX_REAL, class: 'unknown' });
   assert.equal(unknown.result.status, 'failed');
   assert.equal(unknown.result.commit, null);
@@ -427,8 +437,14 @@ test('fix-round preserves rerun outcomes and routes corroboration to the existin
 test('fix-round forwards security capability limits and rejects invalid slot assignments before classification', async () => {
   const limited = await fixRun({ pr: null, standalone: true, ceiling: 'light', securityBoundary: true });
   assert.equal(limited.calls[0].opts.model, 'haiku');
-  assert.equal(limited.result.handoff.evidence.ceiling, 'light');
-  assert.equal(limited.result.handoff.evidence.securityBoundary, true);
+  assert.deepEqual(limited.calls.map(({ opts }) => opts.phase), ['Classify', 'Fix', 'Review']);
+  assert.equal(limited.result.status, 'fixed');
+  const protectedPr = await fixRun({ ceiling: 'light', securityBoundary: true, classification: { ...FIX_REAL, head: CI_HEAD } });
+  assert.equal(protectedPr.result.handoff.evidence.ceiling, 'light');
+  assert.equal(protectedPr.result.handoff.evidence.securityBoundary, true);
+  const conflict = await fixRun({ pr: null, standalone: true, kind: 'conflict' });
+  assert.deepEqual(conflict.calls.map(({ opts }) => opts.phase), ['Fix', 'Review']);
+  assert.equal(conflict.result.status, 'fixed');
   const invalid = await fixRun({ slotAssignment: { name: 's1', to: 'NEW' } });
   assert.equal(invalid.calls.length, 0);
   assert.equal(invalid.result.status, 'failed');
@@ -459,14 +475,91 @@ test('implement-node returns the initial pair and the unaccepted finding without
   assert.equal(prepared.result.commit, null);
 });
 
-test('review-changes keeps a known PR on its recorded critic, even if the self-check arguments pass', async () => {
-  const { result, agents } = await dryRun('review-changes', {
-    pr: '#27', repo: 'F:/a', head: 'abc', range: 'base...abc', smallDiff: true, boundaryTouched: false, checksGreen: true,
-  });
+const PR_BASE = 'a'.repeat(40);
+const PR_HEAD = 'b'.repeat(40);
+const PR_OWNERS = { implementer: 'worker-writer-1', critic: 'worker-critic-1' };
+
+test('one-shot clean review remains pending; prebound and current completed records never dispatch another pair', async () => {
+  const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' };
+  const review = (p, o) => o.phase === 'Review' ? { findings: [] } : undefined;
+  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond: review });
+  assert.equal(initial.agents, 2);
+  assert.equal(initial.result.status, 'handoff');
+  assert.equal(initial.result.handoff.action, 'bind-reviewed-pair');
+  assert.deepEqual(initial.result.handoff.initialReview, { head: initial.result.commit, findingCount: 0 });
+  const owned = await dryRun('implement-node', { ...args, owners: PR_OWNERS });
+  assert.equal(owned.agents, 0);
+  assert.equal(owned.result.handoff.action, 'resume-implementer');
+  const completion = {
+    branch: 'b', worktree: 'F:/w', baseRef: 'origin/main', base: PR_BASE, reviewedBase: PR_BASE,
+    head: PR_HEAD, reviewedHead: PR_HEAD, open: [], acceptance: [{ check: 'ok', pass: true }],
+  };
+  const resolved = await dryRun('implement-node', { ...args, owners: PR_OWNERS, completion });
+  assert.equal(resolved.agents, 0);
+  assert.equal(resolved.result.status, 'converged');
+  assert.equal(resolved.result.commit, PR_HEAD);
+  for (const changes of [{ reviewedHead: PR_BASE }, { reviewedBase: PR_HEAD }, { acceptance: [] }, { branch: 'unrelated' }]) {
+    const stale = await dryRun('implement-node', { ...args, owners: PR_OWNERS, completion: { ...completion, ...changes } });
+    assert.equal(stale.agents, 0);
+    assert.equal(stale.result.status, 'handoff');
+    assert.equal(stale.result.handoff.action, 'verify-completion');
+  }
+});
+
+test('swarm hands off prebound nodes and leaves dependents blocked while the initial review is pending', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', {
+    nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } },
+  }, counter);
+  assert.deepEqual(counter.children.map((node) => node.id).sort(), ['N1', 'N2']);
+  assert.ok(counter.children.every((node) => node.handoffOnly));
+  assert.deepEqual(counter.children.find((node) => node.id === 'N1').owners, PR_OWNERS);
+  assert.equal(result.delivered.find((node) => node.id === 'N1').handoff.action, 'resume-implementer');
+});
+
+test('review-changes only hands off an exact PR range and rejects a moving or mismatched head', async () => {
+  const args = { pr: '#27', repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_HEAD,
+    smallDiff: true, boundaryTouched: false, checksGreen: true };
+  const { result, agents } = await dryRun('review-changes', args);
   assert.equal(agents, 0);
   assert.equal(result.verdict, 'incomplete');
   assert.equal(result.handoff.action, 'resume-pr-review');
-  assert.equal(result.handoff.head, 'abc');
+  assert.equal(result.handoff.range, `${PR_BASE}...${PR_HEAD}`);
+  for (const invalid of [{ base: undefined }, { head: 'HEAD' }, { currentHead: PR_BASE }, { range: `${PR_BASE}...HEAD` }, { range: `${PR_BASE}..${PR_HEAD}` }]) {
+    const run = await dryRun('review-changes', { ...args, ...invalid });
+    assert.equal(run.agents, 0);
+    assert.equal(run.result.verdict, 'incomplete');
+    assert.ok(run.result.error);
+    assert.equal(run.result.handoff, undefined);
+  }
+});
+
+test('CI triage keeps tenant identities separate and aggregates real failures only for a release head', async () => {
+  const log = (name) => ({ name, class: 'real', signature: name, evidence: `the ${name} assertion`, cause: `cause for ${name}`, confidence: 'high' });
+  const failures = ['linux', 'windows'].map(log);
+  const context = {
+    head: PR_HEAD, checks: failures.map(({ name }) => ({ name, log: name })),
+    owners: { ...PR_OWNERS, trainImplementer: 'worker-train-1' },
+    classifications: { head: PR_HEAD, checks: failures },
+    review: { head: PR_HEAD, critic: PR_OWNERS.critic, checks: failures },
+  };
+  const { result, agents } = await dryRun('triage-ci', { pullRequests: [
+    { ...context, repo: 'owner/one', pr: '42', headBranch: 'release/0.17.1', base: 'main' },
+    { ...context, repo: 'owner/two', pr: '42', headBranch: 'topic/fix', base: 'release/0.17.1' },
+  ] });
+  assert.equal(agents, 0);
+  assert.deepEqual(result.handoffs.map((pending) => pending.train), [true, false]);
+  const groups = result.groups.filter((group) => group.repo === 'owner/one');
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].checks, ['linux', 'windows']);
+  assert.equal(groups[0].route.owner, 'worker-train-1');
+  assert.equal(groups[0].route.action, 'fix-round');
+  assert.equal(result.groups.filter((group) => group.repo === 'owner/two').length, 2);
+  const stale = await dryRun('triage-ci', { ...context, pr: '42', headBranch: 'release/0.17.1',
+    review: { ...context.review, head: PR_BASE } });
+  assert.equal(stale.agents, 0);
+  assert.equal(stale.result.groups[0].route.action, 'hold');
+  assert.equal(stale.result.handoffs[0].critic, PR_OWNERS.critic);
 });
 
 test('review-fix skips ownedElsewhere findings with a reason and lists every finding id exactly once', async () => {
@@ -710,7 +803,7 @@ test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the sa
   const yes = [];
   const run = await dryRun('implement-node', { ...base, diffLines: 150 }, { agents: 0 }, { respond, calls: yes });
   assert.equal(yes.filter((c) => c.opts.label === 'improve:N').length, 0);
-  assert.equal(run.result.status, 'converged');
+  assert.equal(run.result.status, 'handoff');
   assert.equal(run.result.skipped, 'resume-same-critic');
   assert.equal(run.result.diffLines, 150);
   const no = [];

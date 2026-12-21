@@ -21,9 +21,14 @@ pub type Args = {
   maxRounds?: Int,
   agentBudget?: Int,
   handoffOnly?: Bool,
+  owners?: Owners,
+  completion?: Completion,
 }
 
 type Acceptance = { check: Str, pass: Bool }
+type Owners = { implementer: Str, critic: Str }
+type Completion = { branch: Str, worktree: Str, baseRef: Str, base: Str, reviewedBase: Str,
+  head: Str, reviewedHead: Str, pr?: Str, acceptance: [Acceptance], open: [Finding] }
 type Head = { worktree: Str, branch: Str, commit: Str, summary: Str, acceptance: [Acceptance] }
 enum Severity { critical, high, medium, low }
 type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str }
@@ -31,7 +36,7 @@ type Findings = { findings: [Finding] }
 type Round = { round: Int, raw: Int, confirmed: [Finding] }
 type Convergence = { reviewed: Bool, findings: [Finding], acceptance: [Acceptance] }
 type Settings = { args: Args, id: Str, base: Str, criteria: Str, rounds: Int, allowance: Int }
-pub type Handoff = { action: Str, request: Args, implementerTask: Str, criticTask: Str, head: Str?, findings: [Finding] }
+pub type Handoff = { action: Str, request: Args, implementerTask: Str, criticTask: Str, head: Str?, findings: [Finding], initialFindingCount?: Int, reviewedBase?: Str, reviewedHead?: Str }
 pub type Output = {
   id: Str, status: Str, branch: Str?, worktree: Str?, commit: Str?, pr: Str?, acceptance: [Acceptance],
   rounds: [Round], open: [Finding], fixedUnreviewed: Bool, pushed: Bool, handoff?: Handoff,
@@ -79,6 +84,31 @@ fn review(options: Settings, adapter: Host, head: Head, round: Int) -> Findings?
   adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile: "critic", tier: basic}, brief)
 }
 
+fn exact_sha(value: Str) -> Bool {
+  re.is_match("^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", value)
+}
+
+fn bound(a: Args, options: Settings) -> Bool {
+  if let pair = a.owners {
+    let aliases = [options.id, "implement:{options.id}", "critic:{options.id}:r1", "{options.id}/gate-impl-r1"]
+    return text.trim(pair.implementer) != "" and text.trim(pair.critic) != "" and pair.implementer != pair.critic
+      and not list.contains(aliases, pair.implementer) and not list.contains(aliases, pair.critic)
+  }
+  false
+}
+
+fn matching_completion(a: Args, options: Settings, done: Completion) -> Bool {
+  let branch = a.branch ?? ""
+  let expected_worktree = a.worktree ?? done.worktree
+  let checks = a.acceptance ?? []
+  bound(a, options) and branch != "" and done.branch == branch and done.baseRef == options.base
+    and text.trim(done.worktree) != "" and expected_worktree == done.worktree
+    and exact_sha(done.base) and done.base == done.reviewedBase and exact_sha(done.head) and done.head == done.reviewedHead
+    and list.is_empty(done.open) and not list.is_empty(done.acceptance)
+    and list.all(done.acceptance, |check| check.pass)
+    and list.all(checks, |check| list.any(done.acceptance, |result| result.check == check))
+}
+
 fn execute(a: Args, adapter: Host) -> Output {
   let options = settings(a)
   let failed: Output = {id: options.id, status: "failed", branch: a.branch, worktree: a.worktree, commit: none, pr: none,
@@ -86,6 +116,17 @@ fn execute(a: Args, adapter: Host) -> Output {
   if text.trim(a.brief) == "" or options.rounds < 1 { return failed }
   let ownership: Handoff = {action: "bind-pr-pair", request: a, implementerTask: "implement:{options.id}",
     criticTask: "critic:{options.id}:r1", head: none, findings: []}
+  if let done = a.completion {
+    if not matching_completion(a, options, done) {
+      return {..failed, status: "handoff", handoff: {..ownership, action: "verify-completion"}}
+    }
+    return {..failed, status: "converged", branch: done.branch, worktree: done.worktree, commit: done.head,
+      pr: done.pr, pushed: not maybe.is_none(done.pr), acceptance: done.acceptance,
+      handoff: {..ownership, action: "record-pr-pair", head: done.head, reviewedBase: done.base, reviewedHead: done.head}}
+  }
+  if not maybe.is_none(a.owners) {
+    return {..failed, status: "handoff", handoff: {..ownership, action: if bound(a, options) { "resume-implementer" } else { "bind-pr-pair" }}}
+  }
   if (a.handoffOnly ?? false) or options.allowance < 2 { return {..failed, status: "handoff", handoff: ownership} }
   if let head = implement(options, adapter) {
     if head.commit == "" or head.worktree == "" or head.branch == "" {
@@ -95,11 +136,11 @@ fn execute(a: Args, adapter: Host) -> Output {
       request: {..a, branch: head.branch, worktree: head.worktree}}
     if let verdict = review(options, adapter, head, 1) {
       let converged = critic_converged({reviewed: true, findings: verdict.findings, acceptance: head.acceptance})
-      let action = if converged { "record-pr-pair" } else if list.is_empty(verdict.findings) { "verify-acceptance" } else { "triage-pr-findings" }
-      return {..failed, status: if converged { "converged" } else { "unconverged" },
+      let action = if converged { "bind-reviewed-pair" } else if list.is_empty(verdict.findings) { "verify-acceptance" } else { "triage-pr-findings" }
+      return {..failed, status: if converged { "handoff" } else { "unconverged" },
         branch: head.branch, worktree: head.worktree, commit: head.commit, acceptance: head.acceptance,
         rounds: [{round: 1, raw: list.len(verdict.findings), confirmed: []}], open: verdict.findings,
-        handoff: {..current, action, findings: verdict.findings}}
+        handoff: {..current, action, findings: verdict.findings, initialFindingCount: list.len(verdict.findings)}}
     }
     return {..failed, status: "unconverged", branch: head.branch, worktree: head.worktree,
       commit: head.commit, acceptance: head.acceptance, handoff: {..current, action: "resume-pr-review"}}

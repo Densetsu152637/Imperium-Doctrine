@@ -31,11 +31,11 @@ test('the golden files are the current output of the harness (regenerate with --
 });
 
 test('a deliberately changed prompt fails the check of its copy, and the unchanged copy passes', async () => {
-  const name = 'triage-ci';
+  const name = 'review-changes';
   const library = copyLibrary();
   try {
     assert.deepEqual((await checkOrchestration(library, name)).problems, [], 'the unchanged copy passes');
-    editCopy(library, `workflows/${name}.js`, 'Triage these failing CI checks', 'Triage the failing CI checks');
+    editCopy(library, `workflows/${name}.js`, 'Critic gate on', 'Independent critic gate on');
     const { problems } = await checkOrchestration(library, name);
     assert.ok(problems.some((p) => /^tier 1 event 1 differs from the golden trace/.test(p)), problems.join('\n'));
   } finally {

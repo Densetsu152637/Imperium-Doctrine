@@ -42,7 +42,13 @@ The plugin ships saved workflows in [`workflows/`](../workflows) as `*.js` scrip
 
 When a repository writer cap applies, pass its stable `owner/repository` identifier as `repoKey` to `implement-node` or `fix-round`. The workflow adds it to its writer briefs.
 
-The full contract of each script is its header comment. For PR review pass `pr` and the exact `head` to `review-changes` to route it to the recorded critic. A workflow run ID resumes the script only. Root tracks actual host worker handles under the [feature PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+The full contract of each script is its header comment. For PR review, pass the exact base and head SHAs to `review-changes` with the PR. The supplied range must be the three-dot diff between those SHAs. If root has a fresh remote head, pass it as `currentHead` so a moved revision stops the handoff. Root checks both revisions before sending the brief.
+
+One-shot output carries the initial review and remains pending until root supplies its recorded `owners` and checked `completion`. Root confirms the branch, worktree, reviewed base, reviewed head, and current revisions before resubmitting. For direct root-owned dispatch use `handoffOnly` or supply `owners`. Composite callers forward these options and any assignment completion. A workflow run ID resumes the script only. Root records the actual worker locators under the [feature PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+
+For CI triage, pass the PR identity, the failed SHA and its head branch. A head branch under `release/` uses the recorded train implementer for one aggregate fix. The PR pair supplies the classifications and review for the same head. Use `standalone: true` with `fix-round` only for work outside a PR. That path keeps a standalone implementer and independent review. For backlog sweeps, key `triageRecords` by `owner/repo#PR` and prefix check names in a record with the same key and a space.
+
+A landing-chain handoff carries each remaining unit, its slot changes, and the verification and merge steps. Root can resubmit `continuations` keyed by unit with its worktree, reviewed base and head, and original slot assignments after confirming the current head. The verifier checks that the branch still points at that head before root pushes or merges.
 
 ## Procedure workflows
 

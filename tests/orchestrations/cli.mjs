@@ -84,16 +84,16 @@ test('--write does not write a golden for a script that fails its check, and exi
 });
 
 test('the CLI passes an unchanged copy of a real orchestration, then fails the same copy once one prompt changes', () => {
-  const name = 'triage-ci';
+  const name = 'review-changes';
   const library = copyLibrary();
   try {
     const clean = cli(library, [name]);
     assert.equal(clean.status, 0, clean.stdout + clean.stderr);
-    assert.match(clean.stdout, /^ok triage-ci$/m);
-    editCopy(library, `workflows/${name}.js`, 'Triage these failing CI checks', 'Triage the failing CI checks');
+    assert.match(clean.stdout, /^ok review-changes$/m);
+    editCopy(library, `workflows/${name}.js`, 'Critic gate on', 'Independent critic gate on');
     const run = cli(library, [name]);
     assert.equal(run.status, 1, run.stderr);
-    assert.match(run.stdout, /^FAIL triage-ci$/m);
+    assert.match(run.stdout, /^FAIL review-changes$/m);
     assert.match(run.stdout, /tier 1 event 1 differs from the golden trace/);
     assert.match(run.stdout, /0 of 1 orchestration\(s\) pass/);
   } finally {

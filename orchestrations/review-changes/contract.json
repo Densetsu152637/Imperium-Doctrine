@@ -12,6 +12,8 @@
   "args": {
     "type": "object",
     "properties": {
+      "base": { "type": "string" },
+      "currentHead": { "type": "string" },
       "pr": { "type": "string" },
       "head": { "type": "string" },
       "repo": { "type": "string", "description": "absolute checkout path" },

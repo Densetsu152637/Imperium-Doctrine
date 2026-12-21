@@ -24,6 +24,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   brief       string     goal, scope and owned paths
  *   acceptance  [string]   boolean checks verifiable by named observations
  *   handoffOnly boolean    optional prepare the brief before root binds the host workers
+ *   owners      object     optional root-recorded implementer and critic host locators
+ *   completion  object     optional reviewed and current head/base, worktree and resolved evidence from root
  *   branch      string     feature branch
  *   repo        string     optional absolute repository path
  *   repoKey     string     optional stable owner/repository for writer-cap enforcement
@@ -99,19 +101,29 @@ ${RULES}
 Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`
 
 const criticTask = `${id}/gate-impl-r1`
+const owners = a.owners
+const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+const validOwner = (value) => typeof value === 'string' && value.trim() !== ''
+  && ![id, criticTask, `implement:${id}`, `critic:${id}:r1`].includes(value)
+const bound = validOwner(owners?.implementer) && validOwner(owners?.critic) && owners.implementer !== owners.critic
+
 const ownership = (head, action, findings = []) => {
   phase('Handoff')
   return {
     action, id, repo: a.repo || null, repoKey: a.repoKey || null, base,
     branch: head?.branch || a.branch || null, worktree: head?.worktree || a.worktree || null,
     head: head?.commit || null, pr: head?.pr || null,
+    owners: bound ? owners : null,
     workerTasks: { implementer: id, critic: criticTask },
     workerLabels: { implementer: `implement:${id}`, critic: `critic:${id}:r1` },
-    implementerBrief, reviewBrief: a.brief, acceptance: a.acceptance || [], findings,
-    options: { maxRounds: MAX, agentBudget: a.agentBudget ?? null, improve: a.improve ?? false,
+    implementerBrief: action === 'bind-pr-pair' || action === 'resume-implementer'
+      ? implementerBrief.replace('When the work is committed, push your feature branch only', 'When root authorizes publication, push your feature branch only')
+      : null,
+    reviewBrief: a.brief, acceptance: a.acceptance || [], reportedAcceptance: head?.acceptance || [], findings,
+    options: { maxRounds: MAX, agentBudget: a.agentBudget ?? null, improve: a.improve ?? false, diffLines: a.diffLines ?? null,
       combined: Boolean(a.combined), diffKind: KIND, close: Boolean(a.close),
       model: MODEL, criticModel: CRITIC_MODEL },
-    next: 'Record the actual host worker handles. Task IDs and labels are locators, not resume handles. Use the same pair for fixes and delta review. If the host cannot resume a role, hold the PR until root can establish a safe recorded transfer.',
+    next: 'Record the actual host worker handles. Task IDs and labels are locators, not resume handles. Use the same pair for fixes and delta review. Resubmit the recorded owners or completion, without rerunning initial dispatch. If the host cannot resume a role, hold the PR until root can establish a safe recorded transfer.',
   }
 }
 
@@ -120,6 +132,29 @@ const empty = {
   commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
 }
 if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
+// A one-shot workflow has no proof of resumable workers. A completed review is
+// reusable only when root supplies its bound pair and matching current revision.
+if (a.completion) {
+  const done = a.completion
+  const valid = bound && done.branch === a.branch && done.baseRef === base
+    && typeof done.worktree === 'string' && done.worktree.trim() !== ''
+    && (!a.worktree || a.worktree === done.worktree)
+    && sha(done.head) && done.reviewedHead === done.head
+    && sha(done.base) && done.reviewedBase === done.base
+    && Array.isArray(done.open) && done.open.length === 0
+    && Array.isArray(done.acceptance) && done.acceptance.length > 0
+    && done.acceptance.every((check) => check?.pass === true)
+    && (a.acceptance || []).every((check) => done.acceptance.some((result) => result.check === check))
+  if (!valid) return { ...empty, status: 'handoff', handoff: ownership(null, 'verify-completion') }
+  return {
+    ...empty, status: 'converged', worktree: done.worktree, commit: done.head, pr: done.pr || null,
+    acceptance: done.acceptance, pushed: Boolean(done.pr),
+    handoff: { ...ownership({ ...done, commit: done.head }, 'record-pr-pair'), reviewedBase: done.base, reviewedHead: done.head },
+  }
+}
+if (a.owners) {
+  return { ...empty, status: 'handoff', handoff: ownership(null, bound ? 'resume-implementer' : 'bind-pr-pair') }
+}
 if (a.handoffOnly || BUDGET < 2) {
   return { ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') }
 }
@@ -158,21 +193,21 @@ ${acceptance}${combinedOn ? ASK_IMPROVE : ''}`,
 const open = review?.findings || []
 const rounds = review ? [{ round, raw: open.length, confirmed: [] }] : []
 const failing = (head.acceptance || []).filter((c) => !c.pass)
-const converged = Boolean(review) && !open.length && !failing.length
+const cleanReview = Boolean(review) && !open.length && !failing.length
 const action = !review ? 'resume-pr-review' : open.length ? 'triage-pr-findings'
-  : failing.length ? 'verify-acceptance' : 'record-pr-pair'
+  : failing.length ? 'verify-acceptance' : 'bind-reviewed-pair'
 const improvement = !IMPROVE_ON ? {} : improveSkip ? { improvements: [], outOfScope: [], skipped: improveSkip }
-  : !converged ? { improvements: [], outOfScope: [], skipped: 'not-converged' }
+  : !cleanReview ? { improvements: [], outOfScope: [], skipped: 'not-converged' }
   : combinedOn ? { improvements: topThree(review.improvements), outOfScope: uniq(review.outOfScope) }
   : { improvements: [], outOfScope: [], skipped: 'resume-same-critic' }
 const close = a.close ? { ran: false, skipped: 'root-owned', pr: null, docs: [], noImpactReason: null, lessonCandidates: [] } : null
 
 return {
   ...empty,
-  status: converged ? 'converged' : 'unconverged',
+  status: cleanReview ? 'handoff' : 'unconverged',
   branch: head.branch, worktree: head.worktree, commit: head.commit, pr: head.pr || null,
   acceptance: head.acceptance, rounds, open, pushed: Boolean(head.pr),
-  handoff: ownership(head, action, open),
+  handoff: { ...ownership(head, action, open), initialReview: review ? { head: head.commit, findingCount: open.length } : null },
   ...(close ? { close } : {}),
   ...improvement,
   ...(IMPROVE_ON && diffLines !== null ? { diffLines } : {}),

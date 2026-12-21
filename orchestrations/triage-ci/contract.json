@@ -11,6 +11,13 @@
   "args": {
     "type": "object",
     "properties": {
+      "head": { "type": "string" },
+      "headBranch": { "type": "string" },
+      "base": { "type": "string" },
+      "owners": { "type": "object" },
+      "classifications": { "type": "object" },
+      "review": { "type": "object" },
+      "pullRequests": { "type": "array", "items": { "type": "object" } },
       "checks": {
         "type": "array",
         "items": {
@@ -29,13 +36,13 @@
       "pr": { "type": "string", "description": "PR number or URL, context only" },
       "register": { "type": "string", "description": "path of the flake or failure-signature register" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" }
-    },
-    "required": ["checks"]
+    }
   },
   "argsShorthand": "an array is read as checks",
   "returns": {
     "type": "object",
     "properties": {
+      "handoffs": { "type": "array", "items": { "type": "object" } },
       "checks": {
         "type": "array",
         "items": {

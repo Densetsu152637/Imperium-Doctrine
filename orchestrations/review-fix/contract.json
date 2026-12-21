@@ -8,6 +8,8 @@
   "args": {
     "type": "object",
     "properties": {
+      "handoffOnly": { "type": "boolean" },
+      "assignments": { "type": "object" },
       "findings": {
         "type": "array",
         "items": {

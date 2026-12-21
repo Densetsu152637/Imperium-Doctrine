@@ -21,16 +21,23 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * release-train PR the real routes merge into one implementer brief, so one fix round covers the whole train.
  *
  * args (object; an array is read as `checks`):
- *   checks      [{ name, os?, log?, logPath?, url? }]   failing checks with the log text, a saved log file or a run URL
+ *   checks      [{ name, os?, log?, logPath?, url? }]   optional when pullRequests is given; failing checks with the log text, a saved log file or a run URL
  *   repo        string     optional absolute checkout path at the failing commit
- *   pr          string     optional PR number or URL (context only)
+ *   pr          string     optional PR number or URL
+ *   head        string     optional exact SHA of the failed PR head
+ *   headBranch  string     optional PR head branch; only release/* head branches are release trains
+ *   base        string     optional PR base branch for context
+ *   owners      object     optional root-recorded PR role locators
+ *   classifications object optional root diagnosis containing the failed head and check classifications
+ *   review      object     optional root-recorded classification review from the designated critic
+ *   pullRequests [object]  optional multiple independent PR input records
  *   register    string     optional path of the project's flake register or failure-signature register
  *   tier        number     optional intensity 1-3 (default 2): tier 1 is 1 agent (classify and route, unverified)
  *
  * returns {
  *   checks: [{ name, os, class: 'flake' | 'infra' | 'real' | 'unknown', confidence, cause, signature, evidence, disputed }],
  *   groups: [{ signature, class, checks: [name], route: { action, profile, brief, test } }],
- *   failed: [name],
+ *   failed: [name], handoffs: per-PR evidence and pending actions when given PR inputs,
  * }
  */
 
@@ -81,6 +88,91 @@ const ROUTES = {
 
 const logOf = (c) => (c.log ? `Log excerpt:\n${c.log.slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 
+const exactHead = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
+
+const recorded = (value) => typeof value === 'string' && value.trim() !== ''
+
+const routePr = (input) => {
+  const jobs = Array.isArray(input.checks) ? input.checks : []
+  const train = /^(?:refs\/heads\/)?release\/.+$/.test(input.headBranch || '')
+  const implementer = train ? input.owners?.trainImplementer : input.owners?.implementer
+  const critic = input.owners?.critic
+  const paired = recorded(implementer) && recorded(critic) && implementer !== critic
+    && (!train || !input.owners?.implementer || input.owners.implementer !== implementer)
+  const exact = Boolean(input.pr && input.headBranch) && exactHead(input.head)
+  const diagnoses = exact && input.classifications?.head === input.head && Array.isArray(input.classifications.checks)
+    ? input.classifications.checks : []
+  const classified = jobs.flatMap((job) => {
+    const matches = diagnoses.filter((item) => item.name === job.name)
+    if (matches.length !== 1) return []
+    const item = matches[0]
+    return CLASSES.includes(item.class) && recorded(item.signature) && recorded(item.evidence)
+      ? [{ ...item, os: job.os || null, disputed: false }] : []
+  })
+  const failed = jobs.filter((job) => !classified.some((item) => item.name === job.name)).map((job) => job.name)
+  const unresolved = [...failed, ...classified.filter((job) => job.class === 'unknown').map((job) => job.name)]
+  const accepted = input.review?.checks
+  const verified = exact && paired && input.review?.head === input.head && input.review.critic === critic
+    && Array.isArray(accepted) && classified.every((item) =>
+      accepted.some((vote) => vote.name === item.name && vote.class === item.class
+        && vote.signature === item.signature && vote.evidence === item.evidence))
+
+  // Group real release-train failures together regardless of their signatures. Other groups stay within this PR.
+  const grouped = new Map()
+  for (const item of classified) {
+    const key = train && item.class === 'real' ? 'train-real' : JSON.stringify([item.class, item.signature])
+    if (!grouped.has(key)) grouped.set(key, [])
+    grouped.get(key).push(item)
+  }
+  const groups = [...grouped.entries()].map(([key, group]) => {
+    const first = group[0]
+    const isReal = first.class === 'real'
+    const canRoute = verified && (!isReal || unresolved.length === 0)
+    return {
+      signature: key === 'train-real' ? key : first.signature,
+      class: first.class,
+      checks: group.map((job) => job.name),
+      route: {
+        action: !canRoute ? 'hold' : isReal ? 'fix-round' : first.class === 'unknown' ? 'investigate' : 'rerun',
+        profile: isReal ? 'doctrine:implementer' : 'root',
+        owner: isReal ? implementer || null : null,
+        role: isReal && train ? 'train-implementer' : isReal ? 'pr-implementer' : 'root',
+        brief: group.map((job) => `${job.name}: ${job.cause}. Evidence: ${job.evidence}`).join('\n'),
+        test: isReal ? 'Keep or add a regression check for each distinct cause on this exact head.' : '',
+      },
+    }
+  })
+  const action = !exact ? 'verify-pr-head' : unresolved.length ? 'classify-pr-ci'
+    : !verified ? 'confirm-classifications' : 'apply-reviewed-routes'
+  return {
+    checks: verified && !unresolved.length ? classified : [],
+    groups,
+    failed: verified ? unresolved : jobs.map((job) => job.name),
+    handoff: {
+      action, train, repo: input.repo || null, pr: input.pr || null, head: input.head || null,
+      headBranch: input.headBranch || null, base: input.base || null, implementer: implementer || null, critic: critic || null,
+      classified, unresolved,
+      checks: jobs.map(({ name, os, log, logPath, url }) => ({
+        name, os, logPath, url, excerpt: typeof log === 'string' ? log.slice(-2000) : null,
+      })),
+      next: 'Root checks the exact PR head. Resolve missing or unknown diagnoses before fixes and reuse the recorded critic to confirm the full classification set.',
+    },
+  }
+}
+
+if (a.pr != null || Array.isArray(a.pullRequests)) {
+  phase('Route')
+  const records = Array.isArray(a.pullRequests) ? a.pullRequests : [a]
+  const results = records.filter((record) => record && typeof record === 'object').map(routePr)
+  return {
+    checks: results.flatMap((entry) => entry.checks),
+    groups: results.flatMap((entry) => entry.groups.map((group) =>
+      ({ ...group, repo: entry.handoff.repo, pr: entry.handoff.pr, head: entry.handoff.head }))),
+    failed: results.flatMap((entry) => entry.failed),
+    handoffs: results.map((entry) => entry.handoff),
+  }
+}
+
 // Tier 1 ("cook"): 1 agent in total. One debugger classifies every check and proposes the routes; no verifier.
 if (TIER <= 1) {
   log(`tier 1: ${checks.length} failing checks -> 1 debugger (classify and route, unverified)`)
@@ -94,7 +186,7 @@ if (TIER <= 1) {
     required: ['checks', 'groups'],
   }
   const one = await agent(
-    `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). If the failing PR is a release-train PR (its base is release/<version>), merge all the real groups into ONE real route: one doctrine:implementer brief for the train branch naming every real failing check and its decisive log line, so a single fix round covers the whole train. Do not act on any route. ${RULES}
+    `Triage these failing CI checks${a.pr ? ` (PR ${a.pr})` : ''}.${where}${reg} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). Do not act on any route. ${RULES}
 ${checks.map((c) => `## ${c.name}${c.os ? ` (${c.os})` : ''}\n${logOf(c)}`).join('\n\n')}`,
     { label: 'triage', phase: 'Route', schema: ALL, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:debugger' }
   )
@@ -136,7 +228,6 @@ const routes = classified.length ? await agent(
 - flake: a flake-register entry and a rerun proposal (do not rerun), plus a fix brief if it recurs;
 - infra: the runner or service action for root (restart, quota, cache) and whether to rerun;
 - unknown: a doctrine:debugger reproduction brief.
-If the failing PR is a release-train PR (its base is release/<version>), merge all the real groups into ONE real route: one doctrine:implementer brief for the train branch that names every real failing check, its decisive log line and the test that would have caught it, so a single fix round covers the whole train. Keep the flake, infra and unknown routes per group.
 Do not act on any route. ${RULES}
 ${JSON.stringify(classified, null, 1)}`,
   { label: 'route', phase: 'Route', schema: ROUTES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:debugger' }

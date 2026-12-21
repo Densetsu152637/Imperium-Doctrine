@@ -4,6 +4,8 @@ export const meta = {
   whenToUse: 'When a PR has failed checks on its current head or a merge conflict with its base.',
   phases: [
     { title: 'Classify', detail: 'a debugger classifies evidence for standalone work' },
+    { title: 'Fix', detail: 'an implementer repairs a standalone branch or resolves a standalone conflict' },
+    { title: 'Review', detail: 'an independent critic reviews the standalone fix delta' },
     { title: 'Handoff', detail: 'root resumes the recorded PR workers with the decisive delta' },
   ],
 }
@@ -13,9 +15,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 // doctrine:tiers:end
 
 /*
- * Imperium Doctrine built-in workflow: fix-round. Read-only; root keeps all PR actions.
+ * Imperium Doctrine built-in workflow: fix-round. PR mode is read-only. Explicit standalone mode may only commit in its assigned worktree.
  * Class: procedure. Nesting: none (no child workflows).
- * Tier 1 retains an upper bound of 3 agents; only the classifier can run here.
+ * Tier 1 retains an upper bound of 3 agents; a standalone classification, implementation and review.
  *
  * args (object):
  *   repo            string     absolute path of the main checkout
@@ -28,6 +30,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   base            string     optional, kind conflict: the base ref to merge, e.g. "origin/main"
  *   head            string     the head commit the check failed on, or the PR head the conflict is against
  *   register        string     optional path of the project's flake register or failure-signature register
+ *   standalone      boolean    optional enable standalone diagnosis and fix without a PR
+ *   classification  object     optional root diagnosis on the exact failed head
  *   known           boolean    optional: the signature matches a register entry, so the classifier runs at Economy
  *   securityBoundary boolean   optional: the fix touches a security boundary, so the critic runs at Frontier
  *   prior           [string]   optional earlier gate findings the fix must not reopen
@@ -38,15 +42,15 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   checks          [object]   optional, kind ci: every failing job of the head, each { name, os?, log?, logPath?, url? }; classified in one pass (instead of check)
  *   worktreeHead    string     optional: the PR worktree's current head; when it differs from head the failure is stale and no agent runs
  *   preflight       [string]   optional commands the implementer runs under a hardware lock lease before finishing, e.g. "cargo fmt --check"; a refused lease returns unverified
- *   slotAssignment  { name, file, from, to }  optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
+ *   slotAssignment  object | [object]   optional: a rename the implementer applies and verifies by grep (slotLeftovers must be 0 or the round fails)
  *
  * returns {
  *   kind, class: 'flake' | 'infra' | 'real' | 'unknown' | null (conflict),
- *   status: 'handoff' | 'rerun-recommended' | 'failed' | 'skipped-stale',
- *   commit, head: null (no fix ran), worktree,
+ *   status: 'handoff' | 'fixed' | 'unverified' | 'unconverged' | 'rerun-recommended' | 'failed' | 'skipped-stale',
+ *   commit, head: standalone fix revision, or null for a handoff, worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
  *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
- *   ciMustCover: [] (root determines pending checks after the same implementer reports),
+ *   ciMustCover: pending checks after a standalone preflight lease refusal,
  *   pushed: false, handoff: root action, PR/head identity and concise evidence,
  * }
  */
@@ -54,11 +58,14 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 const a = args || {}
 const KIND = a.kind === 'conflict' ? 'conflict' : 'ci'
 const TIER = a.tier || 2
+const standalone = a.standalone === true && !a.pr
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
 const checks = (Array.isArray(a.checks) && a.checks.length ? a.checks : [a.check]).map((job) => job || {})
 const check = checks[0]
 const PREFLIGHT = (Array.isArray(a.preflight) ? a.preflight : []).filter((c) => typeof c === 'string' && c.trim())
-const SLOT = a.slotAssignment && typeof a.slotAssignment === 'object' ? a.slotAssignment : null
+const slots = Array.isArray(a.slotAssignment) ? a.slotAssignment : a.slotAssignment ? [a.slotAssignment] : []
+const SEV = ['critical', 'high', 'medium', 'low']
+const unique = (items) => [...new Set(items.filter(Boolean))]
 const CLASSES = ['real', 'flake', 'infra', 'unknown']
 
 // Model per stage at the minimum capable tier (skills/dispatch/model-and-effort.md), clamped to the ceiling.
@@ -94,6 +101,31 @@ const CLASS = {
   },
   required: ['class', 'confidence', 'cause', 'signature', 'excerpt'],
 }
+const VERDICT = {
+  type: 'object',
+  properties: { agree: { type: 'boolean' }, class: { type: 'string', enum: CLASSES }, reason: { type: 'string' } },
+  required: ['agree', 'class', 'reason'],
+}
+const DONE = {
+  type: 'object',
+  properties: {
+    worktree: { type: 'string' },
+    branch: { type: 'string' },
+    commit: { type: 'string' },
+    summary: { type: 'string' },
+    intent: { type: 'string' },
+    leaseRefused: { type: 'boolean', description: 'true when a hardware lock lease for the preflight checks was refused' },
+    notRun: { type: 'array', items: { type: 'string' }, description: 'preflight checks that were not run' },
+    slotLeftovers: { type: 'integer', description: 'matches of the replaced slot string still in the worktree after the rename' },
+  },
+  required: ['worktree', 'branch', 'commit', 'summary'],
+}
+const FINDINGS = {
+  type: 'object',
+  properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix'] } } },
+  required: ['findings'],
+}
+
 const out = (o) => ({ kind: KIND, class: null, status: 'failed', commit: null, head: null, worktree: a.worktree || null, rounds: [], open: [], rerun: [], registerEntry: null, ciMustCover: [], pushed: false, ...o })
 
 const handoff = (action, classification, evidence) => {
@@ -123,8 +155,9 @@ if (a.head && a.worktreeHead && a.head !== a.worktreeHead) {
   log(`fix-round: the PR head moved from ${a.head} to ${a.worktreeHead}; the failure is stale and no agent runs`)
   return out({ status: 'skipped-stale' })
 }
-if (SLOT && (!SLOT.file || !SLOT.from)) {
-  return out({ status: 'failed', open: [{ id: 'slot-args', severity: 'high', title: 'slotAssignment needs file and from', location: '', evidence: JSON.stringify(SLOT), fix: 'pass { name, file, from, to }' }] })
+const invalidSlot = slots.findIndex((slot) => !slot?.file || !slot.from || typeof slot.to !== 'string')
+if (invalidSlot >= 0) {
+  return out({ status: 'failed', open: [{ id: 'slot-args', severity: 'high', title: 'slotAssignment needs file and from', location: '', evidence: JSON.stringify(slots[invalidSlot]), fix: 'pass { name, file, from, to }' }] })
 }
 
 log(`fix-round ${KIND}${a.pr ? ` (PR ${a.pr})` : ''}: tier ${TIER}, up to ${MAX} round(s)${KIND === 'ci' ? ', CI evidence first' : ''}`)
@@ -147,13 +180,14 @@ if (KIND === 'ci') {
   }
   if (a.classification) {
     const reported = a.classification
-    if (!a.head || reported.head !== a.head || !CLASSES.includes(reported.class) || !reported.excerpt) {
+    const exactHead = typeof a.head === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(a.head)
+    if ((!standalone && !exactHead) || !a.head || reported.head !== a.head || !CLASSES.includes(reported.class) || !reported.excerpt) {
       return handoff('classify-pr-ci', 'unknown', {
         reason: 'The supplied classification has no decisive excerpt or is for a different head.',
       })
     }
     cls = reported
-  } else if (a.pr || a.standalone !== true) {
+  } else if (!standalone) {
     return handoff('classify-pr-ci', 'unknown', {
       next: 'Root classifies the complete evidence or asks the assigned implementer for diagnosis. Reuse the recorded critic when an independent check is required.',
     })
@@ -168,13 +202,24 @@ ${LOGS}`,
     if (!cls) { log('classifier failed'); return out({ status: 'failed', open: [{ id: 'classify', severity: 'high', title: 'the classifier agent failed', location: check.name || '', evidence: '', fix: 'classify the existing evidence before routing any fix' }] }) }
   }
   excerpt = cls.excerpt
-  const klass = cls.class
-  // Require the same independent opinion as before, via the recorded PR critic.
+  let klass = cls.class
   if (TIER >= 2 && (klass === 'flake' || klass === 'infra')) {
-    return handoff('confirm-classification', klass, {
-      classification: cls,
-      next: 'Have the PR critic try to refute the classification on this head before recommending a rerun. A disputed classification remains unresolved.',
-    })
+    if (!standalone) {
+      return handoff('confirm-classification', klass, {
+        classification: cls,
+        next: 'Have the PR critic refute the classification on this head before recommending a rerun. A disputed classification remains unresolved.',
+      })
+    }
+    const v = await agent(
+      `Second opinion on a CI classification. Check "${check.name || ''}" was classified ${klass} (${cls.confidence}): ${cls.cause}. Excerpt: ${cls.excerpt}.
+Try to refute it: could this be a deterministic failure the change introduced? Read-only: do not rerun jobs, push, comment, merge or edit files.
+${LOGS}`,
+      { label: `refute:${check.name || 'check'}`, phase: 'Classify', schema: VERDICT, agentType: 'doctrine:critic', model: pick(1).model, effort: pick(1).effort }
+    )
+    if (!v || !v.agree || v.class !== klass) {
+      klass = 'unknown'
+      cls = { ...cls, class: 'unknown', cause: `${cls.cause} | independent confirmation: ${v?.reason || 'missing'}` }
+    }
   }
   if (klass === 'flake' || klass === 'infra') {
     return out({
@@ -201,20 +246,94 @@ const PREFLIGHT_RULE = !a.noBuilds && PREFLIGHT.length
   ? `\nBefore you finish, run these preflight checks in the worktree. Before acquiring a Doctrine-managed lease, read the owner override file per guides/owner-overrides.md. If it sets builds_use_hardware_lock: false, skip the explicit lease for build commands only. Still honor any host-enforced lock or refusal. Otherwise use the normal lease. Checks: ${PREFLIGHT.map((c) => `\`${c}\``).join(', ')}. This round does not wait for a lease: if it is refused, do not run them, set leaseRefused to true and list each one you did not run in notRun.`
   : ''
 const repoLine = a.repoKey ? `repo: ${a.repoKey}\n` : ''
-const SLOT_RULE = SLOT
-  ? `\nApply the slot assignment "${SLOT.name || 'slot'}": in ${SLOT.file}, change "${SLOT.from}" to "${SLOT.to}" and nothing else. Then search the worktree for "${SLOT.from}" and report the matches left as slotLeftovers (0 when none).`
-  : ''
-const SLOT_CHECK = SLOT ? `\n4. The slot assignment: search ${SLOT.file} and the rest of the worktree for "${SLOT.from}"; any remaining match is a finding.` : ''
+const SLOT_RULE = slots.map((slot) =>
+  `\nApply the slot assignment "${slot.name || 'slot'}": in ${slot.file}, change "${slot.from}" to "${slot.to}" and update its derived paths ${JSON.stringify(slot.derived || [])}. Then search the changed and derived files for "${slot.from}". Report the number of matches across all assigned slots as slotLeftovers (0 when none).`
+).join('')
+const SLOT_CHECK = slots.map((slot) =>
+  `\nFor the slot assignment, search ${slot.file} and its affected paths for "${slot.from}"; any remaining match is a finding.`
+).join('')
 const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Report the commit SHA. Root pushes the reviewed SHA and CI judges it.`
 
-return handoff('resume-pr-fix', cls?.class || null, {
-  classification: cls,
-  securityBoundary: Boolean(a.securityBoundary),
-  ceiling: a.ceiling || null,
-  implementerBrief: `${repoLine}${brief}\n${where}${RULES}`,
-  criticBrief: `Review only the fix diff since ${a.head || 'the failing head'} on the exact new SHA. Read-only; do not edit, commit or run builds. Check the cause, whether tests or controls were weakened, whether earlier findings reopened, and whether the fix stays in scope.${prior}${SLOT_CHECK} ${NOACT}`,
-  preflight: a.noBuilds ? [] : PREFLIGHT,
-  slotAssignment: SLOT,
-  maxRounds: MAX,
-  next: 'Resume the recorded PR implementer, then the same independent critic on the exact fix head. Verify the failed SHA still identifies the relevant change before writing. Root pushes only the reviewed head after checking preflight and slot evidence.',
+if (!standalone) {
+  return handoff('resume-pr-fix', cls?.class || null, {
+    classification: cls,
+    securityBoundary: Boolean(a.securityBoundary),
+    ceiling: a.ceiling || null,
+    implementerBrief: `${repoLine}${brief}\n${where}${RULES}`,
+    criticBrief: `Review only the fix diff since ${a.head || 'the failing head'} on the exact new SHA. Read-only; do not edit, commit or run builds. Check the cause, whether tests or controls were weakened, whether earlier findings reopened, and whether the fix stays in scope.${prior}${SLOT_CHECK} ${NOACT}`,
+    preflight: a.noBuilds ? [] : PREFLIGHT,
+    slotAssignment: a.slotAssignment || null,
+    maxRounds: MAX,
+    next: 'Resume the recorded PR implementer, then the same independent critic on the exact fix head. Verify the failed SHA still identifies the relevant change before writing. Root pushes only the reviewed head after checking preflight and slot evidence.',
+  })
+}
+
+const fixAt = pick(cls?.formatOnly === true ? 0 : 1)
+const REVIEW_AT = pick(a.securityBoundary ? 2 : 1)
+const rounds = []
+let open = []
+let converged = false
+let head = null
+let leaseRefused = false
+let notRun = []
+let slotFailed = false
+for (let round = 1; round <= MAX; round++) {
+  phase('Fix')
+  const fixed = await agent(
+    round === 1
+      ? `${repoLine}${brief}\n${where}${RULES}\nReturn the absolute worktree path, the branch, the new head commit SHA, a summary${KIND === 'conflict' ? ' and the intent of each side as one text' : ''}.`
+      : `${repoLine}The critic found problems in the fix commit ${head.commit} in the worktree ${head.worktree} on branch ${head.branch}. Fix each at its cause; do not weaken tests.\n${JSON.stringify(open, null, 1)}\nOriginal task: ${brief}${RULES}\nReturn the same worktree and branch, the new head SHA and a summary.`,
+    { label: `fix:r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: fixAt.model, effort: fixAt.effort, taskId: `${a.branch || 'fix-round'}/fix-r${round}`, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+  )
+  if (!fixed) {
+    log(`fix round ${round}: the implementer failed; stopping`)
+    open = [...open, { id: `fix-failed-r${round}`, severity: 'high', title: 'the fix agent failed; the head is not fixed or not reviewed', location: head ? head.commit : '', evidence: 'no result from the implementer', fix: 'rerun fix-round or fix by hand' }]
+    break
+  }
+  if (!fixed.commit || (a.branch && fixed.branch !== a.branch) || (a.worktree && fixed.worktree !== a.worktree)) {
+    open = [{ id: 'fix-revision', severity: 'high', title: 'the fix did not report the assigned branch or worktree', location: fixed.worktree || '', evidence: fixed.commit || '', fix: 'inspect the assigned worktree before proceeding' }]
+    break
+  }
+  head = fixed
+  if (fixed.leaseRefused) leaseRefused = true
+  notRun = unique([...notRun, ...(Array.isArray(fixed.notRun) ? fixed.notRun : [])])
+  if (slots.length && fixed.slotLeftovers !== 0) {
+    log(`fix round ${round}: a slot value is left or was not checked`)
+    open = [{ id: `slot-leftover-r${round}`, severity: 'high', title: `an old slot string is left or was not reported`, location: slots.map((slot) => slot.file).join(", "), evidence: `slotLeftovers: ${fixed.slotLeftovers === undefined ? 'missing' : fixed.slotLeftovers}`, fix: 'apply the slot assignment at every place it names' }]
+    slotFailed = true
+    break
+  }
+  phase('Review')
+  const review = await agent(
+    `CI fix round ${round}: review ONLY the fix diff (the commits since ${a.head || 'the failing head'}) on branch ${head.branch} (head ${head.commit}) in ${head.worktree}. Read-only: do not edit, commit, push or merge; no builds.
+Task the fix answers: ${brief}${KIND === 'conflict' ? `\nThe implementer recorded: ${head.intent || head.summary}` : ''}
+Check:
+1. The fix addresses the cause the log shows, not only the symptom.
+2. No test is skipped, weakened or loosened, no tolerance widened and no check turned off, unless the commit explains why the old expectation was wrong; otherwise that is an acceptance-changing finding. A security control relaxed to pass is a finding for root, never accepted.
+3. The fix does not reopen the earlier findings and does not change behaviour beyond the failure.${prior}${SLOT_CHECK}
+Return the findings (empty when none) and no improvements: this is a CI fix round, not an improvement pass.`,
+    { label: `critic:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic', model: REVIEW_AT.model, effort: REVIEW_AT.effort }
+  )
+  if (!review) {
+    log(`critic round ${round} failed; stopping unconverged`)
+    open = [{ id: `review-failed-r${round}`, severity: 'high', title: 'review failed: the fix commit was not reviewed', location: head.commit, evidence: 'no result from the critic', fix: 'rerun the review before pushing' }]
+    break
+  }
+  open = review.findings
+  rounds.push({ round, confirmed: open.map(({ id, severity, title, location, fix }) => ({ id, severity, title, location, fix })) })
+  if (!open.length) { converged = true; break }
+}
+
+if (!head) return out({ class: cls ? cls.class : null, status: 'failed', open })
+const coverList = unique([...checks.map((c) => c.name), ...PREFLIGHT, ...notRun])
+const status = slotFailed ? 'failed' : !converged ? 'unconverged' : leaseRefused ? 'unverified' : 'fixed'
+return out({
+  class: cls ? cls.class : null,
+  status,
+  commit: head.commit,
+  head: head.commit,
+  worktree: head.worktree,
+  rounds,
+  open,
+  ciMustCover: leaseRefused ? (coverList.length ? coverList : ['every required check on the PR head']) : [],
 })
