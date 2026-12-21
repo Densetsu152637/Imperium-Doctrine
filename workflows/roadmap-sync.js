@@ -22,6 +22,8 @@ export const meta = {
  * (pending, in progress, in review, done). A PR that is closed unmerged, and a row marked blocked or owner-deferred, is
  * left to the owner. The commit sha comes from the critic reading git, not from the documenter's report.
  * Commits only: root pushes, marks ready and merges; the script never pushes.
+ * Revision text is left to root: the edit stage never changes the revision line, so it sets only status cells, added
+ * rows and counts. Root updates the revision line in its own commit when it pushes the sync.
  *
  * args (object):
  *   plan          string     path of the plan document with the node table, absolute or relative to worktree
