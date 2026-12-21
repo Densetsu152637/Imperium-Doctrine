@@ -212,7 +212,7 @@ if (TIER <= 1) {
   const findings = parts.flatMap((p) => p.confirmed.map((f) => ({ ...f, repo: p.repo })))
   phase('Synthesize')
   const synthesis = findings.length ? await agent(
-    `Group these unverified swarm-review findings into PR-sized fix nodes under the Doctrine implementation-planning rule (one node = one PR with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
+    `Group these unverified swarm-review findings into fix nodes under the Doctrine implementation-planning rule (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
 ${JSON.stringify(findings, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: NODES, agentType: 'doctrine:architect' }
   ) : null
@@ -259,7 +259,7 @@ log(`Confirmed ${findings.length} findings across ${parts.length} partitions (+ 
 const synthesis = findings.length ? await agent(
   `Synthesize swarm-review results for ${repos.map((r) => `${r.name} (${r.root}${r.ref ? ` @ ${r.ref}` : ''})`).join(', ')}.
 1. Deduplicate findings that are the same defect.
-2. Group them into PR-sized fix nodes under the Doctrine implementation-planning rule (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; roughly 300-1500 changed lines; tiny same-file fixes merged; security-relevant marked). Order critical and high security first.
+2. Group them into fix nodes under the Doctrine implementation-planning rule (one node = one PR: one implementer, one critic gate, boolean acceptance checks verifiable in CI; each node is a minor set of related fixes, a few medium fixes or one large fix, so collate small same-area fixes into one minor-set node and never make one node per finding; security-relevant marked). Order critical and high security first.
 ${input.report ? `3. Write the full report (every confirmed finding with location, evidence, fix and its node) as Markdown to ${input.report}; write nothing else.` : '3. Write no files.'}
 Do not edit code, commit, push or merge.
 Findings:
