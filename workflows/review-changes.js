@@ -50,9 +50,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 // Model per stage at the minimum capable tier (Doctrine minimum-capable rule): ECON (haiku) for explorers and source
 // sweeps, SPEC (sonnet) for critics, debuggers, researchers, architects and innovators, FRONT (opus) only for a security
 // auditor on a boundary.
-const ECON = { model: 'haiku', effort: 'low' }
-const SPEC = { model: 'sonnet', effort: 'medium' }
-const FRONT = { model: 'opus', effort: 'high' }
+const ECON = { model: TIERS.economy, effort: 'low' }
+const SPEC = { model: TIERS.specialist, effort: 'medium' }
+const FRONT = { model: TIERS.frontier, effort: 'high' }
 const stageOf = (name) => (/secur/i.test(name) ? FRONT : SPEC)
 
 const input = typeof args === 'string' ? { range: args } : (args || {})

@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: digest-links. Class: procedure. Nesting: composite, exactly one child workflow type
  * (research); never itself a child.
@@ -35,13 +39,13 @@ export const meta = {
 // Specialist (sonnet) for the fit researcher. `ceiling` clamps both; the research child runs its own stage models.
 const a = args || {}
 const TIER = a.tier || 2
-const ORDER = ['haiku', 'sonnet', 'opus']
-const CEIL = { light: 'haiku', balanced: 'sonnet', heavy: 'opus' }
-const EFFORT = { haiku: 'low', sonnet: 'medium', opus: 'high' }
-const cap = ORDER.indexOf(CEIL[a.ceiling] || 'opus')
+const ORDER = [TIERS.economy, TIERS.specialist, TIERS.frontier]
+const CEIL = { light: TIERS.economy, balanced: TIERS.specialist, heavy: TIERS.frontier }
+const EFFORT = { [TIERS.economy]: 'low', [TIERS.specialist]: 'medium', [TIERS.frontier]: 'high' }
+const cap = ORDER.indexOf(CEIL[a.ceiling] || TIERS.frontier)
 const pick = (min) => ORDER[Math.min(ORDER.indexOf(min), cap)]
-const ECON = { model: pick('haiku'), effort: EFFORT[pick('haiku')] }
-const SPEC = { model: pick('sonnet'), effort: EFFORT[pick('sonnet')] }
+const ECON = { model: pick(TIERS.economy), effort: EFFORT[pick(TIERS.economy)] }
+const SPEC = { model: pick(TIERS.specialist), effort: EFFORT[pick(TIERS.specialist)] }
 const RESEARCH_MAX = TIER <= 1 ? 0 : TIER === 2 ? 2 : 4
 
 // Keys compare links without scheme, leading www. or trailing slashes, so one page is one record.

@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: release-gates. class: procedure (runs without a trigger word under the Doctrine
  * default). nesting: none (no child workflows; never a child under Claude Code, and the Imperium runtime may nest it as
@@ -30,7 +34,7 @@ export const meta = {
  *   mode         string    optional 'pre' (gates 1 to 4, default) or 'post' (gates 6 and 7)
  *   cores        number    optional cores a dry run or an install needs (default 2, 1-64); the lease asks for this, never the host's core count
  *   leaseWaitMin number    optional minutes a validator waits for the lease (default 10, 1-120); a lease refused past it leaves the gate unverified
- *   ceiling      string    optional highest model any stage may use ('haiku', 'sonnet' or 'opus'; default none)
+ *   ceiling      string    optional highest model any stage may use (use a host model name for economy, specialist or frontier; default none)
  *   tier         number    optional intensity 1-3 (default 2): tier 1 is 1 agent, one validator for the first package in dependency order (verified false);
  *                          tier 2 runs one validator per gate and package, then one critic only when a row is unverified; tier 3 is the same as tier 2
  *
@@ -55,11 +59,11 @@ const MODE = a.mode === 'post' ? 'post' : 'pre'
 const clamp = (n, lo, hi, d) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.floor(n))) : d)
 const CORES = clamp(a.cores, 1, 64, 2)
 const WAIT = clamp(a.leaseWaitMin, 1, 120, 10)
-const RANK = { haiku: 1, sonnet: 2, opus: 3 }
+const RANK = { [TIERS.economy]: 1, [TIERS.specialist]: 2, [TIERS.frontier]: 3 }
 // A ceiling may only lower a stage; haiku is the floor. Validators are Economy, the critic is Specialist.
 const model = (stage) => (a.ceiling && RANK[a.ceiling] && RANK[a.ceiling] < RANK[stage] ? a.ceiling : stage)
-const VALIDATOR = model('haiku')
-const CRITIC = model('sonnet')
+const VALIDATOR = model(TIERS.economy)
+const CRITIC = model(TIERS.specialist)
 
 const RULES = 'Read-only: never run a real publish or upload, never push a branch or a tag, never create or delete a tag, never merge, commit, or edit a tracked file, and never use /hwlock break. Report only what you observed; if you could not observe it, say so in the field instead of guessing.'
 const REAL = /\b(publish|upload|push|release)\b/i

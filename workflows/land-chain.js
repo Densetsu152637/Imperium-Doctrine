@@ -10,6 +10,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: land-chain. class: procedure (runs without a trigger word under the Doctrine
  * default). nesting: composite, exactly one child workflow type (fix-round); never itself a child (Claude Code profile 1,
@@ -68,11 +72,11 @@ const a = args || {}
 const TIER = a.tier || 2
 const BASE = a.base || 'origin/main'
 const WAVE = a.wave !== false
-const ORDER = ['haiku', 'sonnet', 'opus']
-const CEIL = { light: 'haiku', balanced: 'sonnet', heavy: 'opus' }
-const cap = Math.max(0, ORDER.indexOf(CEIL[a.ceiling] || 'opus'))
+const ORDER = [TIERS.economy, TIERS.specialist, TIERS.frontier]
+const CEIL = { light: TIERS.economy, balanced: TIERS.specialist, heavy: TIERS.frontier }
+const cap = Math.max(0, ORDER.indexOf(CEIL[a.ceiling] || TIERS.frontier))
 const model = (min) => ORDER[Math.min(ORDER.indexOf(min), cap)]
-const ECONOMY = model('haiku')
+const ECONOMY = model(TIERS.economy)
 const RO = 'Read-only: do not edit files, commit, push, merge or rerun CI, and do not run builds or test suites unless this brief names a check to run; read and grep.'
 const KINDS = ['version', 'number']
 

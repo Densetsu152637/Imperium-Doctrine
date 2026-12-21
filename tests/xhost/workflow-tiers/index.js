@@ -8,6 +8,7 @@ test('generated fallback is current and model selections match the pre-lift base
   const { runWorkflow } = await import('../../../scripts/orchestrations/runtime.mjs')
   assert.deepEqual(syncBlocks('--check'), [])
   const inputs = cases()
+  assert.deepEqual(inputs.map(input => input.name).sort(), Object.keys(baseline).sort())
   for (const input of inputs) {
     const body = input.source.replace(/\/\/ doctrine:tiers:begin[\s\S]*?\/\/ doctrine:tiers:end/, '')
     assert.doesNotMatch(body, /['"](haiku|sonnet|opus)['"]/)

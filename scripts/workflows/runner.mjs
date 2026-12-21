@@ -98,7 +98,8 @@ async function runOne(state, name, input, ancestors = []) {
   let run
   try {
     run = await runWorkflow({
-      source, tiers, args, fixture, tier: args.tier ?? 2, childWorkflow,
+      source, tiers, args, fixture, tier: args.tier ?? 2,
+      childWorkflow: state.mode === 'fake' ? undefined : childWorkflow,
       dispatch: (brief, options) => protect(state, () => dispatch(state, context, brief, options)),
     })
   } finally {

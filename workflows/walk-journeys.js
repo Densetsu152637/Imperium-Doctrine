@@ -10,6 +10,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: walk-journeys. class: procedure. nesting: none (no child workflows; under
  * Claude Code it is a composite of agent stages only). It never pushes, merges, tags, publishes or commits. Journey
@@ -55,7 +59,7 @@ export const meta = {
 const a = args || {}
 const TIER = a.tier || 2
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
-const MODELS = ['haiku', 'sonnet', 'opus']
+const MODELS = [TIERS.economy, TIERS.specialist, TIERS.frontier]
 const CAP = RANK[a.ceiling] ?? 2
 const modelFor = (want) => MODELS[Math.min(RANK[want] ?? 1, CAP)]
 const EXTERNAL = a.externalEffects === 'sandbox' ? 'sandbox' : 'none'

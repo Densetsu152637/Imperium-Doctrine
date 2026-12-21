@@ -24,6 +24,13 @@ test('offline command checks every contract and loads all remaining scripts', ()
   assert.equal(checked.filter(x => x.golden).length, readdirSync('orchestrations', { withFileTypes: true }).filter(x => x.isDirectory()).length)
 })
 
+test('offline replay follows the parent fixture through its child result', () => {
+  const run = cli('capture-rule', '--backend', 'fake')
+  assert.deepEqual(run.calls.map(call => call.label), ['locate', 'audit'])
+  assert.equal(run.result.commit, 'abc1234')
+  assert.equal(run.result.verified, true)
+})
+
 test('shell-free commands use the host sandbox and structured output flags', async () => {
   const { command } = await backend
   assert.deepEqual(command('codex', call, 'private'), ['codex', 'exec', '--json', '--sandbox', 'workspace-write',
