@@ -1,4 +1,4 @@
-# Changelog 0.16.0
+# Changelog 0.15.0 to 0.16.0
 
 ### 0.16.0 (unreleased)
 
