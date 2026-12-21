@@ -11,6 +11,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: swarm-review (the REVIEW-2 pattern). Read-only; never edits, pushes or merges.
  * Class: feature swarm (a whole-repo audit, opt-in). Nesting: none (no child workflows).

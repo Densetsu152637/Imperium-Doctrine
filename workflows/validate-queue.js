@@ -8,6 +8,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: validate-queue. class: procedure. nesting: none (no child workflows; tier 1 is
  * one agent). It never pushes, merges, commits, writes memory or edits files in a branch under test. Code computes the
@@ -23,7 +27,7 @@ export const meta = {
  *   onTimeout     string     optional 'unverified' (default) or 'retry-once' (one notified retry within leaseWaitMin)
  *   cleanup       boolean    optional remove each created worktree after its commands (default true)
  *   worktreeRoot  string     optional folder for the throwaway worktrees (default: the owner's worktree root, one folder per repo, `validate-<label>`)
- *   ceiling       string     optional highest model any stage may use ('haiku', 'sonnet' or 'opus'; default none)
+ *   ceiling       string     optional highest model any stage may use (economy, specialist or frontier; default none)
  *   tier          number     optional intensity 1-3 (default 2): tier 1 runs the first branch only (1 agent, verified false);
  *                            tier 2 is one holder for the whole batch; tier 3 adds one Economy reader per failing branch
  *
@@ -45,10 +49,7 @@ const CORES = clamp(a.cores, 1, 64, 2)
 const WAIT = clamp(a.leaseWaitMin, 1, 120, 10)
 const RETRY = a.onTimeout === 'retry-once'
 const CLEANUP = a.cleanup !== false
-const RANK = { haiku: 1, sonnet: 2, opus: 3 }
-// Every stage is Economy; a ceiling may only lower it, and haiku is the floor.
-const model = (stage) => (a.ceiling && RANK[a.ceiling] && RANK[a.ceiling] < RANK[stage] ? a.ceiling : stage)
-const MODEL = model('haiku')
+const MODEL = TIERS.economy
 
 const all = (a.branches || []).filter((b) => b && b.repo && b.ref && b.label && Array.isArray(b.commands))
 const queue = TIER <= 1 ? all.slice(0, 1) : all

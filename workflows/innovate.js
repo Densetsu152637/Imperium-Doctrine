@@ -8,6 +8,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: innovate. Proposes only; edits, pushes and merges nothing. Swarm size: a fixed
  * Class: feature swarm (needs its trigger word). Nesting: none (no child workflows).

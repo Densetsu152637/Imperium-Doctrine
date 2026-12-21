@@ -11,6 +11,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: debug-failure. It investigates and proposes; it never edits product code,
  * Class: procedure. Nesting: none (no child workflows).
@@ -40,7 +44,7 @@ export const meta = {
  *   hypotheses  number   optional debuggers, one per hypothesis family (default 1; at most 3, and 1 at tier 1)
  *   ceiling     string   optional light | balanced | heavy (case-insensitive; default heavy, as in fix-round): clamps every stage's model
  *                        (light = Economy, balanced = Specialist, heavy = Frontier); a clamped stage is logged
- *   models      { economy, specialist, frontier }  optional host model names (default haiku, sonnet, opus)
+ *   models      { economy, specialist, frontier }  optional host model names (defaults to the host models for those tiers)
  *   tier        number   optional intensity 1-3 (default 2); tier 3 adds a second, independent refuting critic
  *
  * Models by stage, at the minimum capable tier: Locate Economy; Investigate Specialist (root re-runs with a
@@ -63,7 +67,7 @@ export const meta = {
 const a = (args && typeof args === 'object' && !Array.isArray(args)) ? args : { symptom: String(args || '') }
 const TIER = a.tier || 2
 const HYP = Math.max(1, Math.min(TIER <= 1 ? 1 : 3, Math.floor(a.hypotheses || 1)))
-const MODELS = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus', ...(a.models || {}) }
+const MODELS = { economy: TIERS.economy, specialist: TIERS.specialist, frontier: TIERS.frontier, ...(a.models || {}) }
 const RANK = { economy: 0, specialist: 1, frontier: 2 }
 const CEIL = { light: 0, economy: 0, balanced: 1, specialist: 1, heavy: 2, frontier: 2 }[String(a.ceiling || 'heavy').toLowerCase()] ?? 2
 const NAMES = ['economy', 'specialist', 'frontier']

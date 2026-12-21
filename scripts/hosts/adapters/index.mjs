@@ -4,6 +4,7 @@
 import { antigravityFiles } from './antigravity.mjs';
 import { codexFiles, tierOverrideProblems } from './codex.mjs';
 import { googleTierProblems } from './google.mjs';
+import { runnerFiles } from './runner.mjs';
 import { skillStubs } from './skill-stubs.mjs';
 
 const GENERATORS = { codex: codexFiles, antigravity: antigravityFiles };
@@ -11,7 +12,7 @@ const TIER_CHECKS = { codex: tierOverrideProblems, antigravity: googleTierProble
 
 export function adapterFiles(host, contents, opts = {}) {
   const gen = GENERATORS[host.id];
-  return [...skillStubs(host, contents), ...(gen ? gen(host, contents, opts) : [])];
+  return [...runnerFiles(host, opts.root), ...skillStubs(host, contents), ...(gen ? gen(host, contents, opts) : [])];
 }
 
 /** The problems a tier override object has for `host`; hosts with no agent files take any valid object. */

@@ -95,3 +95,23 @@ It does not prove that the workflow works against a live model or a real reposit
 ## Parity with other hosts
 
 Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. Until they exist, this Node harness is the only parity check, and the contract is a description of the Claude Code scripts.
+
+## Portable runner
+
+Use Node from a trusted checkout or a generated Codex or Antigravity package. The runner executes the installed workflow JavaScript in process. Treat the package, project, profiles, arguments and working directory as trusted inputs. A preview still executes the workflow itself. Never run a pull request's copy with credentials.
+
+```sh
+node scripts/workflows/run.mjs --backend fake --all
+node scripts/workflows/run.mjs innovate --host codex --print-plan
+node scripts/workflows/run.mjs innovate --host generic
+```
+
+The first command selects the packaged host automatically (generic in a checkout), checks the golden traces, replays each contracted workflow for every tier, and reads metadata for the rest. The second prints the argv arrays reached with canned answers, using `<private>` for the generated directory. A missing fixture answer yields null, so later calls that depend on it may be absent. Plans never start child processes. Treat output as private because some backends include prompts in argv. The third command runs from the checkout and shows phases and roles for manual execution.
+
+Live CLI integration is unverified. Supply `--args` with JSON following the workflow's header and remove `--print-plan` only when ready to spend the configured host's credentials and budget. Codex uses `codex exec` in workspace-write mode. Antigravity uses `agy` and also offers `--backend gemini-cli` for Gemini. A directly executable CLI must be on PATH. Windows shell wrappers are unsupported. The default limit is 100 agent calls across the workflow tree. Override with `--budget` and a positive integer. Gemini can retry one invalid response per call. A backend failure sets `error` and a nonzero exit. There is no resume or progress UI. Required tools still need to be available to the child, including Imperium MCP and hardware leases for `shepherd-local`.
+
+Model parameters in the portable runner use `economy`, `specialist` or `frontier`. Omitted models use the agent profile tier. The host supplies the default model unless mapped. Set `DOCTRINE_TIERS` to a host-builder tier override JSON file, otherwise the runner looks for `~/.config/doctrine/tiers.json`. For example, `{"economy":{"model":"flash","effort":"low"}}` selects a model and supplies Codex effort. Google backends ignore effort. Workflow intensity (`args.tier`, 1 through 3) is independent of model tiers.
+
+For isolated calls set `DOCTRINE_WORKTREE_ROOT` to the absolute storage root outside the checkout. Start in the intended project with the agreed remote tracking ref already fetched (default `origin/main`). Each writing workflow uses its own branch below `Git-Worktrees/<repository>/feat/`. In `migrate`, each numbered writer gets an independent tree. Its matching validator runs there. The residual and integration reviewers receive all partition snapshots, including paths, tracked diffs and untracked names. Uncommitted edits prevent a verified migration until root commits and verifies them. A clean no-op requires no commit. Other concurrent isolated writers require separate child workflows. The runner removes only a clean tree still at its original commit. It leaves branches intact and reports state, tracked diff and untracked names under `worktrees`. Codex leaves edits for root to inspect and commit. If you provide an existing checkout in workflow arguments, you manage its isolation and cleanup yourself.
+
+Maintainers regenerate the Claude fallback after mapping changes with `node scripts/workflows/tiers.mjs --write` and verify it with `node scripts/workflows/tiers.mjs --check`. Compare the per-call model baseline and backend tests with `node --test tests/xhost/workflow-tiers tests/xhost/workflows`.

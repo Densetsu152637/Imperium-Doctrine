@@ -9,6 +9,10 @@ export const meta = {
   ],
 }
 
+// doctrine:tiers:begin
+const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
+
 /*
  * Imperium Doctrine built-in workflow: review-fix. Class: procedure. Nesting: calls the child workflow implement-node
  * directly, not swarm-roadmap, so a Claude Code run stays at one child level (under the Imperium runtime profile it may
@@ -50,7 +54,7 @@ export const meta = {
 const a = args || {}
 const TIER = a.tier || 2
 const LEVELS = ['economy', 'specialist', 'frontier']
-const MODEL = { economy: 'haiku', specialist: 'sonnet', frontier: 'opus' }
+const MODEL = { economy: TIERS.economy, specialist: TIERS.specialist, frontier: TIERS.frontier }
 const EFFORT = { economy: 'low', specialist: 'medium', frontier: 'high' }
 const ceilingIdx = Math.max(0, LEVELS.indexOf(a.ceiling || 'specialist'))
 const at = (level) => LEVELS[Math.min(LEVELS.indexOf(level), ceilingIdx)]
