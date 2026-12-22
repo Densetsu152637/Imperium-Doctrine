@@ -1,5 +1,5 @@
 import { readOwnerOverrides } from '../../hooks/lib/owner-overrides.mjs';
-import { LEDGER_SCHEMA, ledgerPath, parseLedger, parseQuestions, questionsPath } from '../ledger.mjs';
+import { LEDGER_SCHEMA, ledgerPath, MAX_HISTORICAL_SEED_BYTES, parseLedger, parseQuestions, questionsPath } from '../ledger.mjs';
 import { err, ok, tryCatch } from '../result.mjs';
 import { observed, readFile, readJson } from './files.mjs';
 import { evaluatePool } from './pool.mjs';
@@ -9,12 +9,17 @@ import { isNodeId, POOL_MAX_AGE_MS, validPoolInput } from './pool-shape.mjs';
 
 const MAX_QUESTIONS = 512;
 const MAX_BLOCKS_PER_QUESTION = 100;
+const MAX_ACTIVE_LEDGER_BYTES = 128 * 1024;
 
-function readDecisionLedger(env) {
-  const file = readFile(ledgerPath(env));
+/** Read bounded local policy entries, dropping inactive and superseded decisions. */
+export function readDecisionLedger(env) {
+  const file = readFile(ledgerPath(env), MAX_ACTIVE_LEDGER_BYTES + MAX_HISTORICAL_SEED_BYTES);
   if (!file.ok) return file.error === 'missing' ? err('ledger missing') : file;
-  const parsed = parseLedger(file.value.text);
-  return parsed.ok ? activePoolLedger(parsed.value) : err('invalid ledger');
+  const parsed = parseLedger(file.value.text, MAX_ACTIVE_LEDGER_BYTES);
+  if (!parsed.ok) return parsed.error === 'over limit' ? parsed : err('invalid ledger');
+  // An audit-only import does not satisfy the prerequisite for pool offers or follow-ups.
+  if (parsed.value.length && parsed.value.every((entry) => entry.active === false)) return err('ledger missing');
+  return activePoolLedger(parsed.value);
 }
 
 function readQuestionBlocks(env) {

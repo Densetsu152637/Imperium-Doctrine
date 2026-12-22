@@ -37,9 +37,9 @@ test('roadmap import preserves aliases, issue moves, hard edges and operational 
   assert.equal(node.id, 'ai#330');
   assert.equal(node.size, 'minor-set');
   assert.equal(node.owner, 'leaf');
-  assert.deepEqual(node.prs, ['Densetsu152637/Imperium-AI#330', 'Densetsu152637/Imperium-Research#21']);
+  assert.deepEqual(node.prs, ['Densetsu152637/Imperium-App#330', 'Densetsu152637/Imperium-Research#21']);
   assert.deepEqual(node.acceptance, [{ done: true, origin: 'ai#355', text: 'Verify [the original checks](#original-checks).\nA continuation.' }]);
-  assert.equal(result('show', 'BUG/ALIAS').ref, 'Densetsu152637/Imperium-AI#23');
+  assert.equal(result('show', 'BUG/ALIAS').ref, 'Densetsu152637/Imperium-App#23');
   assert.deepEqual(result('show', 'BUILD/2').depends, ['ai#330']);
   assert.deepEqual(result('gate', 'show', 'J2').dependsOnGates, ['J1']);
   assert.deepEqual(result('ready'), []);
@@ -93,4 +93,46 @@ test('roadmap ready follows demand through qualified inputs after side prerequis
   assert.deepEqual(roadmapReadyIds(rows('done', 'blocked')), []);
   assert.deepEqual(roadmapReadyIds(rows('done', 'owner-deferred')), []);
   assert.deepEqual(roadmapReadyIds(rows('done'), [{ open: true, nodes: ['bridge'], groups: [] }]), []);
+});
+
+test('a plan mixing Imperium-AI and Imperium-App keeps one copy of each reference', (t) => {
+  const dir = makeTmp('doctrine-rename-');
+  t.after(() => rmTmp(dir));
+  const mixed = path.join(dir, 'roadmap.md');
+  const text = fs.readFileSync(fixture, 'utf8');
+  const changed = text.replace('PR: ai#330, research#21.', 'PR: ai#330, research#21, Imperium-AI#330, Imperium-App#330, Densetsu152637/Imperium-AI#331.');
+  assert.notEqual(changed, text);
+  fs.writeFileSync(mixed, changed.replaceAll('ai#330, research#21 |', 'ai#330, research#21, Imperium-AI#330, Imperium-App#330, Densetsu152637/Imperium-AI#331 |'));
+  const plan = path.join(dir, 'plan');
+  const command = (...args) => {
+    const r = run([...args, '--plan', plan, '--json']);
+    assert.ok(r.ok, r.error);
+    return JSON.parse(r.value);
+  };
+  command('import-md', mixed, '--source-ref', source);
+  assert.deepEqual(command('show', 'ai#330').prs, ['Densetsu152637/Imperium-App#330', 'Densetsu152637/Imperium-App#331', 'Densetsu152637/Imperium-Research#21']);
+
+  // Files written before the rename are read under the new name, and adding the new spelling does not duplicate them.
+  const file = path.join(plan, 'nodes', 'ai-330.json');
+  const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({
+    ...stored,
+    prs: ['Densetsu152637/Imperium-AI#330', 'Densetsu152637/Imperium-App#330', 'example-owner/Imperium-AI#5'],
+    issues: ['Densetsu152637/Imperium-AI#23'],
+    repos: ['Imperium-AI', 'Imperium-App', 'Densetsu152637/imperium-ai'],
+    paths: ['Imperium-AI:src/', 'Imperium-App:src/', 'docs/Imperium-AI.md'],
+  }));
+  const planFile = path.join(plan, 'plan.json');
+  fs.writeFileSync(planFile, fs.readFileSync(planFile, 'utf8').replaceAll('Imperium-App#23', 'Imperium-AI#23'));
+  const read = command('show', 'ai#330');
+  assert.deepEqual(read.prs, ['Densetsu152637/Imperium-App#330', 'example-owner/Imperium-AI#5']);
+  assert.deepEqual(read.issues, ['Densetsu152637/Imperium-App#23']);
+  assert.deepEqual(read.repos, ['Imperium-App', 'Densetsu152637/Imperium-App']);
+  assert.deepEqual(read.paths, ['Imperium-App:src/', 'docs/Imperium-AI.md']);
+  assert.equal(command('show', 'BUG').ref, 'Densetsu152637/Imperium-App#23');
+
+  command('set', 'ai#330', '--pr', 'Densetsu152637/Imperium-AI#330', '--pr', 'Densetsu152637/Imperium-App#332');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).prs,
+    ['Densetsu152637/Imperium-App#330', 'Densetsu152637/Imperium-App#332', 'example-owner/Imperium-AI#5']);
+  assert.equal(command('check').errors, 0);
 });

@@ -19,8 +19,12 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 | `question checkin [--blocked <id,id>]` | One check-in: prints each queued question once, and a surfaced one again only when `--blocked` names it; an unknown blocked id exits 2 |
 | `question list` | One line per question with its state and surfaced count |
 | `answer <id> "<text>"` (or `--text <text>`) | Appends the owner's text verbatim, with today's date (UTC), to the ledger and marks the question answered |
-| `ledger list [--brief <topic>]` | Prints ledger entries as JSON lines; `--brief` keeps one topic and drops superseded entries |
+| `ledger list [--brief <topic>]` | Prints private audit entries as JSON lines. `--brief` keeps active, non-superseded decisions for one topic |
+| `ledger seed --file <absolute path>` | Imports a private historical batch as inactive audit entries and prints a count. Identical entries are skipped and an ID conflict rejects the batch |
 | `sig list` | One line per signature, with whether it hides now or why it is shown |
+
+Run `node scripts/pursue-ledger.mjs seed --data-dir <absolute path> --file <absolute path>`
+in a portable package to import a private batch into the specified Pursue state directory.
 
 Check commands run through the system shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in `--cwd` or the current folder. At its timeout the whole process tree is killed (`taskkill /T /F` on Windows, the process group elsewhere). The first 64 KiB of stdout are judged.
 
@@ -32,6 +36,8 @@ Under `${CLAUDE_PLUGIN_DATA}/pursue/` (never committed):
 - `ledger.jsonl`: the append-only decision ledger (contract in `skills/pursue/ledger.md`); `questions.json`: the question queue, rewritten atomically.
 - `signatures.jsonl`: the register, one entry per line, rewritten atomically by `sig add` and `sig expire`.
 - `ci-output/<session_id>/<timestamp>-<tool_use_id>.txt`: unfiltered command output for each response the hook changed.
+
+Ledger and queue updates share the `.ledger.lock` directory and replace each changed file atomically.
 
 ## Check-in snapshots
 

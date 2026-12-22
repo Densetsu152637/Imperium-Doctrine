@@ -84,7 +84,7 @@ const CLASSIFY_AT = pick(a.known ? 0 : 1)
 
 const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
-  : 'Do not run builds, test suites or linters locally unless the failing job log cannot explain the failure. In that case run only the focused reproduction. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+  : 'Do not run builds, test suites or linters locally unless a CI-first checks exception applies (skill ci-and-hardware): the failing job log cannot explain the failure, the hosted CI is recorded as down, the repository is private, or the check needs hardware the hosted runners lack. For a CI failure, run only the focused reproduction. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 const NOACT = 'Never push, rerun CI, merge, comment on the PR or write the flake register.'
 const logOf = (c) => (c.log ? `Log excerpt:\n${String(c.log).slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 const prior = (a.prior || []).length ? `\nEarlier gate findings the fix must not reopen:\n${a.prior.map((p) => `- ${typeof p === 'string' ? p : JSON.stringify(p)}`).join('\n')}` : ''
@@ -273,7 +273,8 @@ const SLOT_RULE = slots.map((slot) =>
 const SLOT_CHECK = slots.map((slot) =>
   `\nFor the slot assignment, search ${slot.file} and its affected paths for "${slot.from}"; any remaining match is a finding.`
 ).join('')
-const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Report the commit SHA. Root pushes the reviewed SHA and CI judges it.`
+const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
+const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Report the commit SHA. Root pushes the reviewed SHA and CI judges it. ${TEXT_RULE}`
 
 if (!standalone) {
   return handoff('resume-pr-fix', cls?.class || null, {

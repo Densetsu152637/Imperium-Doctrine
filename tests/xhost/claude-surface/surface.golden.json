@@ -39,7 +39,8 @@
       "./workflows/migrate.js",
       "./workflows/upgrade-deps.js",
       "./workflows/walk-journeys.js",
-      "./workflows/salvage-leaf.js"
+      "./workflows/salvage-leaf.js",
+      "./workflows/security-assess.js"
     ],
     "userConfig": {
       "personality": {
@@ -83,7 +84,7 @@
           "type": "command",
           "command": "node",
           "args": [
-            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"
           ],
           "timeout": 10
         }

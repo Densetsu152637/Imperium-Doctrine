@@ -3,8 +3,10 @@ import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { makeTmp, REPO_ROOT, rmTmp } from '../hooks/helpers.mjs';
 import { run } from '../../scripts/plan.mjs';
+import { takeGuard } from '../../scripts/plan/store.mjs';
 
 const CLI = path.join(REPO_ROOT, 'scripts', 'plan.mjs');
 const IMPORT = ['import-md', path.join(REPO_ROOT, 'tests', 'plan', 'fixture', 'plan.md')];
@@ -80,6 +82,114 @@ test('two guarded writers sharing a revision produce exactly one winner', async 
   assert.match(results[1 - winner].stderr, /stale revision/i);
   assert.equal(command(dir, 'show', 'A').title, titles[winner]);
   assert.notEqual(revision(dir), base);
+});
+
+// A writer takes the plan lock once per round. Inside the lock it creates a sentinel exclusively, holds it briefly and
+// removes it; a second writer inside the lock at the same moment finds the sentinel and counts an overlap.
+const STORE = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'plan', 'store.mjs')).href;
+const WRITER = `import fs from 'node:fs';
+import { withLock } from ${JSON.stringify(STORE)};
+const [dir, rounds] = process.argv.slice(2);
+const sentinel = dir + '.critical';
+const report = { done: 0, overlaps: 0, errors: [] };
+for (let i = 0; i < Number(rounds); i++) {
+  const r = withLock(dir, () => {
+    try {
+      fs.writeFileSync(sentinel, String(process.pid), { flag: 'wx' });
+    } catch {
+      report.overlaps++;
+      return { ok: true, value: null };
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    fs.unlinkSync(sentinel);
+    report.done++;
+    return { ok: true, value: null };
+  }, { lockWaitMs: 15000 });
+  if (!r.ok) report.errors.push(r.error);
+}
+process.stdout.write(JSON.stringify(report));
+`;
+
+// Both writers wait at the barrier and are released together, so both contend for the dead owner's files.
+async function contend(file, dir, rounds) {
+  const jobs = [0, 1].map(() => {
+    const ready = Promise.withResolvers();
+    const done = Promise.withResolvers();
+    const argv = ['--import', barrier, file, dir, String(rounds)];
+    const child = execFile(process.execPath, argv, { timeout: TIMEOUT_MS }, (error, stdout, stderr) => {
+      ready.resolve(false);
+      done.resolve({ error, stdout, stderr });
+    });
+    child.stdout.once('data', () => ready.resolve(true));
+    return { child, ready: ready.promise, done: done.promise };
+  });
+  const ready = await Promise.all(jobs.map(job => job.ready));
+  jobs.forEach(job => job.child.stdin.end());
+  const results = await Promise.all(jobs.map(job => job.done));
+  assert.ok(ready.every(Boolean), JSON.stringify(results));
+  return results.map(({ error, stdout, stderr }) => {
+    assert.equal(error, null, stderr);
+    assert.match(stdout, /^ready/);
+    return JSON.parse(stdout.slice('ready'.length));
+  });
+}
+
+for (const [left, names] of [
+  ['lock', ['.plan.lock']],
+  ['lock and recovery guard', ['.plan.lock', '.plan.lock.reap']],
+]) {
+  test(`two waiters on a ${left} left by a dead owner never write at the same time`, async t => {
+    const dir = seed(t);
+    const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+    assert.equal(owner.status, 0);
+    const old = new Date(Date.now() - 120000);
+    for (const name of names) {
+      fs.writeFileSync(path.join(dir, name), `${owner.pid}-dead\n`);
+      fs.utimesSync(path.join(dir, name), old, old);
+    }
+    const file = path.join(path.dirname(dir), 'writer.mjs');
+    fs.writeFileSync(file, WRITER);
+    const reports = await contend(file, dir, 5);
+    for (const report of reports) assert.deepEqual(report.errors, []);
+    assert.equal(reports.reduce((sum, r) => sum + r.overlaps, 0), 0, JSON.stringify(reports));
+    assert.equal(reports.reduce((sum, r) => sum + r.done, 0), 10);
+    const leftovers = fs.readdirSync(dir).filter(name => name.startsWith('.plan.lock'));
+    assert.deepEqual(leftovers, [], 'the lock and every guard are removed when both writers finish');
+  });
+}
+
+// A plan directory holding the recovery guard of a reaper that died long enough ago to be orphaned.
+function deadGuard(t) {
+  const dir = seed(t);
+  const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+  assert.equal(owner.status, 0);
+  const guard = path.join(dir, '.plan.lock.reap');
+  fs.writeFileSync(guard, `${owner.pid}-dead\n`);
+  const old = new Date(Date.now() - 120000);
+  fs.utimesSync(guard, old, old);
+  return { dir, guard };
+}
+
+test('a contender arriving between the orphan check and the takeover leaves only one guard holder', t => {
+  const { guard } = deadGuard(t);
+  let second;
+  let changes = 0;
+  // The first change is the refused create; the next one is the takeover, so the second contender runs before it.
+  const interleave = name => (...args) => {
+    if (++changes === 2) second = takeGuard(guard, `${process.pid}-second\n`);
+    return fs[name](...args);
+  };
+  const io = { ...fs, writeFileSync: interleave('writeFileSync'), unlinkSync: interleave('unlinkSync') };
+  assert.throws(() => takeGuard(guard, `${process.pid}-first\n`, io));
+  assert.equal(fs.readFileSync(second.at(-1), 'utf8'), `${process.pid}-second\n`);
+});
+
+test('contenders spelling the plan directory differently claim the same successor guard', t => {
+  const { dir, guard } = deadGuard(t);
+  const alias = `${dir}-alias`;
+  fs.symlinkSync(dir, alias, 'junction');
+  takeGuard(guard, `${process.pid}-first\n`);
+  assert.throws(() => takeGuard(path.join(alias, path.basename(guard)), `${process.pid}-second\n`), { code: 'EEXIST' });
 });
 
 function snapshot(dir) {

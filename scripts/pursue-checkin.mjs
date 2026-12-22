@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { dataDir } from './hooks/lib/data-dir.mjs';
+import { BACKLOG_DEFAULTS, BACKLOG_QUEUED_MAX } from './pursue/check-in/backlog-runs.mjs';
 import { isPathId, localPath } from './pursue/check-in/files.mjs';
 import { isRepository } from './pursue/check-in/records.mjs';
 import { report } from './pursue/check-in/report.mjs';
@@ -14,17 +15,18 @@ const USAGE = [
   '  [--goal <id> [--goal-file <absolute path>]] [--claude-project <absolute path>]',
   '  [--claude-live-json <absolute path>] [--imperium-json <absolute path>] [--hardware-root <absolute path>]',
   '  [--repo <owner/name> | --github-json <absolute path>] [--silent-after-min <1..1440>]',
-  '  [--pool-json <absolute path>]',
+  '  [--pool-json <absolute path>] [--backlog-json <absolute path>]',
+  '  [--backlog-queued <1..' + BACKLOG_QUEUED_MAX + '>] [--backlog-minutes <1..1440>]',
   'node scripts/pursue-checkin.mjs report --session <id> [--data-dir <absolute path>] [--max-age-sec <1..86400>]',
 ].join('\n');
 
 const PATHS = {
   'goal-file': 'goalFile', 'claude-project': 'claudeProject', 'claude-live-json': 'claudeLiveJson',
   'imperium-json': 'imperiumJson',
-  'hardware-root': 'hardwareRoot', 'github-json': 'githubJson', 'pool-json': 'poolJson',
+  'hardware-root': 'hardwareRoot', 'github-json': 'githubJson', 'pool-json': 'poolJson', 'backlog-json': 'backlogJson',
 };
 const SHARED = ['session', 'data-dir'];
-const COLLECT = [...Object.keys(PATHS), 'goal', 'repo', 'silent-after-min'];
+const COLLECT = [...Object.keys(PATHS), 'goal', 'repo', 'silent-after-min', 'backlog-queued', 'backlog-minutes'];
 const REPORT = ['max-age-sec'];
 const OPTIONS = Object.fromEntries([...SHARED, ...COLLECT, ...REPORT].map((key) => [key, { type: 'string' }]));
 
@@ -47,8 +49,12 @@ function parseCollect(values, shared) {
   if (values.repo && mapped.githubJson) return err('choose --repo or --github-json');
   const silentAfterMin = integer(values['silent-after-min'], 20, 1440);
   if (silentAfterMin === null) return err('invalid --silent-after-min');
+  const queued = integer(values['backlog-queued'], BACKLOG_DEFAULTS.queued, BACKLOG_QUEUED_MAX);
+  const minutes = integer(values['backlog-minutes'], BACKLOG_DEFAULTS.minutes, 1440);
+  if (queued === null || minutes === null) return err('invalid backlog threshold');
+  const backlogThresholds = { queued, minutes };
   const hardwareRoot = mapped.hardwareRoot ?? localPath(path.join(os.homedir(), '.claude', 'hardware-lock'));
-  return ok({ ...shared, ...mapped, hardwareRoot, goal: values.goal, repo: values.repo, silentAfterMin });
+  return ok({ ...shared, ...mapped, hardwareRoot, goal: values.goal, repo: values.repo, silentAfterMin, backlogThresholds });
 }
 
 function parseCommand(argv, env) {

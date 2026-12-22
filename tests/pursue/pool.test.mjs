@@ -532,4 +532,21 @@ export const CASES = [
     fixture.setLedger([]);
     assert.match(await fixture.collect(facts), /propose NEXT: applicable pool policy needs an owner decision/);
   }),
+
+  replay('pool-historical-ledger', async (t) => {
+    const fixture = setup(t);
+    const facts = fixture.facts();
+    const history = { id: 'D-OWN-003', kind: 'owner', active: false, policy: POLICY, quote: PRIVATE.repeat(1400) };
+    fixture.setLedger([history]);
+    assert.match(await fixture.collect(facts), /unknown: ledger missing/);
+    const active = { id: 'FIXTURE-ACTIVE', kind: 'owner', policy: POLICY, quote: 'x'.repeat(120 * 1024) };
+    fixture.setLedger([active, history]);
+    assert.match(await fixture.collect(facts), /dispatch NEXT/);
+    fixture.setLedger([{ ...active, quote: 'x'.repeat(128 * 1024) }, history]);
+    assert.match(await fixture.collect(facts), /unknown: over limit/);
+    for (const link of [{ supersedes: history.id }, { overrides: [history.id] }]) {
+      fixture.setLedger([history, { id: 'FIXTURE-CORRECTION', kind: 'owner', policy: POLICY, ...link }]);
+      assert.match(await fixture.collect(facts), /dispatch NEXT/);
+    }
+  }),
 ];

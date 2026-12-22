@@ -11,3 +11,5 @@ import('./land-chain.mjs');
 import('./ledger-contract.mjs');
 import('./threat-model-gate.mjs');
 import('./agent-models.mjs');
+import('./ci-scope.mjs');
+import('./pr-text.mjs');

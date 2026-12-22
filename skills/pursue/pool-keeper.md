@@ -151,6 +151,7 @@ applicability. Corrections supersede their earlier entry. A scoped `overrides` l
 earlier applicable claims for the same policy key. Historical entries marked `active: false`
 have no policy or supersession effect. Conflicting applicable claims or unsupported
 pool rules require an owner decision. Free-form answers and quotes never become pool policy.
+A ledger containing only historical rows leaves pool offers unavailable.
 
 | Key | Value |
 | --- | --- |

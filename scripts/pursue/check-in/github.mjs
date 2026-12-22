@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isRepository } from './records.mjs';
+import { queuedRuns, QUEUE_QUERY_LIMIT } from './backlog-runs.mjs';
 import { err, ok } from '../result.mjs';
 import { localPath, MAX_ROWS, observed, readJson, timeOf } from './files.mjs';
 
@@ -101,21 +102,24 @@ function runCount(rows, status) {
 
 const READERS = [
   ['pulls', ['pr', 'list', '--state', 'open', '--json', 'number,isDraft,mergeable,statusCheckRollup'], 'pulls', pulls],
-  ['queued', ['run', 'list', '--status', 'queued', '--json', 'databaseId,status'], 'queued', (rows) => runCount(rows, 'queued')],
+  ['queued', ['run', 'list', '--status', 'queued', '--json', 'databaseId,workflowDatabaseId,number,headSha,createdAt,status'], 'queued', queuedRuns],
   ['inProgress', ['run', 'list', '--status', 'in_progress', '--json', 'databaseId,status'], 'in_progress', (rows) => runCount(rows, 'in_progress')],
 ];
 
-function dated(result, at, repo) {
-  return result.ok ? observed({ repo, rows: result.value }, at) : result;
+function dated(source, rows, at, repo, incomplete = false) {
+  const [section, , , convert] = source;
+  const result = convert(rows, at, incomplete);
+  if (!result.ok) return result;
+  return observed(section === 'queued' ? { repo, ...result.value } : { repo, rows: result.value }, at);
 }
 
 async function liveSection(source, { repo, executable, launch, options, clock }) {
-  const [, argv, , convert] = source;
-  const args = [...argv, '--limit', String(MAX_ROWS + 1), '--repo', 'github.com/' + repo];
+  const [, argv] = source;
+  const args = [...argv, '--limit', String(QUEUE_QUERY_LIMIT), '--repo', 'github.com/' + repo];
   const result = await Promise.resolve().then(() => launch(executable, args, options)).catch(() => err('tool failed'));
   if (!result.ok) return result;
   try {
-    return dated(convert(JSON.parse(result.value)), clock(), repo);
+    return dated(source, JSON.parse(result.value), clock(), repo);
   } catch {
     return err('invalid data');
   }
@@ -123,11 +127,14 @@ async function liveSection(source, { repo, executable, launch, options, clock })
 
 function fileSection(source, input, now) {
   if (!input.ok) return input;
-  const [, , key, convert] = source;
+  const [, , key] = source;
   const { at: modifiedAt, value } = input.value;
   const at = timeOf(value?.observed_at ?? modifiedAt);
   if (at === null || at > now || !isRepository(value?.repo)) return err('invalid data');
-  return key in value ? dated(convert(value[key]), at, value.repo) : err('no input');
+  if (key === 'queued' && Object.hasOwn(value, 'queued_complete') && typeof value.queued_complete !== 'boolean') {
+    return err('invalid data');
+  }
+  return key in value ? dated(source, value[key], at, value.repo, key === 'queued' && value.queued_complete === false) : err('no input');
 }
 
 /** Read three independent GitHub sections from an explicit offline export or fixed foreground gh commands. */
