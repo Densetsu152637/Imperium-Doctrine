@@ -26,12 +26,13 @@ function links(entry) {
 
 /** Resolve append order and supersession without consulting rule text or quotes. */
 export function activePoolLedger(entries) {
-  if (entries.length > MAX_LEDGER_ENTRIES) return err('over limit');
+  const active = entries.filter((entry) => entry.active !== false);
+  if (active.length > MAX_LEDGER_ENTRIES) return err('over limit');
   const seen = new Map();
   const superseded = new Set();
   for (const entry of entries) {
     if (!isId(entry.id) || seen.has(entry.id)) return err('invalid ledger');
-    if (Object.hasOwn(entry, 'active') && typeof entry.active !== 'boolean') return err('invalid ledger');
+    // Inactive rows carry no effect, but a later decision may still name one to correct or revive it.
     if (entry.active === false) {
       seen.set(entry.id, entry);
       continue;
@@ -47,7 +48,7 @@ export function activePoolLedger(entries) {
     if (overrides.some((id) => !seen.has(id) || seen.get(id).kind !== entry.kind)) return err('invalid ledger');
     seen.set(entry.id, entry);
   }
-  return ok(entries.filter((entry) => entry.active !== false && !superseded.has(entry.id)));
+  return ok(active.filter((entry) => !superseded.has(entry.id)));
 }
 
 const canAffectPool = (key) => /^(pool|usage|local)\./.test(key);

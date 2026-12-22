@@ -16,6 +16,7 @@ import { run } from '../../../scripts/hosts/host-build.mjs';
 import { install } from '../../../scripts/hosts/lib/install.mjs';
 import { buildPackage, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
+import { fixtureBatch, PRIVATE } from '../../pursue/replay/ledger-seed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, '../../..');
@@ -137,6 +138,53 @@ test('the Codex package installs into a project directory and the files match th
   install(join(work, 'plain/codex'), target);
   assert.ok(existsSync(join(target, '.codex/agents/doctrine-critic.toml')));
   assert.ok(existsSync(join(target, 'AGENTS.md')));
+});
+
+test('the installed Codex seed CLI needs explicit paths and appends synthetic history once', () => {
+  const target = realpathSync(mkdtempSync(join(work, 'seed-install-')));
+  const relativeCli = 'scripts/pursue-ledger.mjs';
+  assert.ok(install(join(work, 'plain/codex'), target).written.includes(relativeCli));
+  const data = realpathSync(mkdtempSync(join(work, 'seed-data-')));
+  const inputDir = realpathSync(mkdtempSync(join(work, 'seed-input-')));
+  const input = join(inputDir, PRIVATE + '.json');
+  const implicitData = join(work, 'unused-environment-data');
+  const ledger = join(data, 'pursue', 'ledger.jsonl');
+  const batch = fixtureBatch();
+  writeFileSync(input, JSON.stringify(batch));
+
+  const invoke = (...args) => {
+    const result = spawnSync(process.execPath, [
+      '--permission',
+      '--allow-fs-read=' + target,
+      '--allow-fs-read=' + inputDir,
+      '--allow-fs-read=' + data,
+      '--allow-fs-write=' + data,
+      join(target, relativeCli), ...args,
+    ], {
+      cwd: target, env: { ...process.env, NODE_OPTIONS: '', DOCTRINE_DATA_DIR: implicitData },
+      encoding: 'utf8', timeout: 5000,
+    });
+    assert.ifError(result.error);
+    assert.ok(![input, data, PRIVATE].some((value) => (result.stdout + result.stderr).includes(value)));
+    return result;
+  };
+  const args = ['--file', input, 'seed', '--data-dir', data];
+  assert.equal(invoke('seed', '--file', input).status, 2);
+  assert.equal(invoke('seed', '--file', input, '--data-dir', 'relative').status, 2);
+  assert.equal(invoke('seed', '--file', 'relative', '--data-dir', data).status, 2);
+  assert.equal(invoke(...args, '--data-dir', data).status, 2);
+  assert.equal(invoke(...args, '--' + PRIVATE).status, 2);
+  assert.equal(existsSync(ledger), false);
+  const first = invoke(...args);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout.trim(), 'historical entries added: 16');
+  const original = readFileSync(ledger, 'utf8');
+  assert.deepEqual(original.trim().split('\n').map((row) => JSON.parse(row)), batch.entries);
+  const next = invoke(...args);
+  assert.equal(next.status, 0, next.stderr);
+  assert.equal(next.stdout.trim(), 'historical entries added: 0');
+  assert.equal(readFileSync(ledger, 'utf8'), original);
+  assert.equal(existsSync(implicitData), false);
 });
 
 test('the installed Pursue CLI renders a stale snapshot with source files and network unavailable', async () => {

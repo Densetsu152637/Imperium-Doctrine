@@ -82,9 +82,11 @@ function pursuePathsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
     const files = [...new Set([...selectFiles(host, root).files, ...runnerFiles(host, root).map(([path]) => path)])];
-    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' ||
+    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
-      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' || file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
+      file === 'scripts/pursue/ledger-seed.mjs' ||
+      file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
+      file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
     return [host.id, added];
   }));
 }
@@ -93,13 +95,15 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 18 : runnerPack ? 22 : 19, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 20 : runnerPack ? 24 : 21, host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
     assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);
     assert.ok(additions[host].includes('scripts/pursue/check-in/pool-read.mjs'), host);
+    assert.ok(additions[host].includes('scripts/pursue-ledger.mjs'), host);
+    assert.ok(additions[host].includes('scripts/pursue/ledger-seed.mjs'), host);
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);
@@ -121,4 +125,15 @@ test('the portable pool cannot ship without the decision ledger', (t) => {
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: generic: missing ' + missing + '\n');
+});
+
+test('the portable Pursue seed entry and module must both ship', (t) => {
+  const additions = pursuePathsByHost();
+  const entry = 'scripts/pursue-ledger.mjs';
+  const module = 'scripts/pursue/ledger-seed.mjs';
+  additions.codex = additions.codex.filter((file) => file !== entry);
+  additions.generic = additions.generic.filter((file) => file !== module);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, 'error: codex: missing ' + entry + '\nerror: generic: missing ' + module + '\n');
 });
