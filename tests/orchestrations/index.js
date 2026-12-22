@@ -7,3 +7,4 @@ import('./cli.mjs');
 import('./ratio-static.test.mjs');
 import('./migrate.test.mjs');
 import('./swarm-tiers.test.mjs');
+import('./ratio-packages.test.mjs');

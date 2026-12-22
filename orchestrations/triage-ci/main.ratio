@@ -87,7 +87,7 @@ fn compact(checks: [Check], adapter: Host, details: Details) -> Output {
   let headings = list.map(checks, |c| "## {c.name}{note(c.os, " (", ")")}\n{excerpt(c)}")
   let brief = "Triage these failing CI checks{details.pr}.{details.where}{details.register} Classify each as flake (timing, ordering or a shared resource), infra (runner, network, quota, toolchain or cache), real (deterministic breakage) or unknown, with cause, an exact failure signature and evidence. Then group checks that share a cause and propose one route per group (real: a doctrine:implementer fix brief naming the test that would have caught it; flake: a register entry and a rerun proposal; infra: the runner action; unknown: a doctrine:debugger reproduction brief). Do not act on any route. {rules()}\n{text.join(headings, "\n\n")}"
   if let answer = adapter.triage({run: "triage-ci", phase: "Route", label: "triage", profile: "debugger", tier: standard}, brief) {
-    let classified = list.map(answer.checks, |row| {
+    let classified = list.map::<NamedClass, Classified>(answer.checks, |row| {
       let source = list.find(checks, |check| check.name == row.name)
       let os = if let found = source { found.os } else { none }
       {name: row.name, os, class: row.class, confidence: row.confidence, cause: row.cause, signature: row.signature, evidence: row.evidence, disputed: false}
@@ -129,7 +129,13 @@ fn job_key(id: Str?, name: Str, os: Str?, url: Str?, log_path: Str?) -> Str {
     if text.trim(explicit) != "" { return explicit }
   }
   let locator = if (url ?? "") != "" { url ?? "" } else { log_path ?? "" }
-  json.stringify([name, os ?? "", locator])
+  "[{quoted(name)},{quoted(os ?? "")},{quoted(locator)}]"
+}
+
+/// A JSON string for a job key, built from trusted text so that the key stays trusted.
+fn quoted(value: Str) -> Str {
+  let escaped = text.replace(text.replace(value, "\\", "\\\\"), "\"", "\\\"")
+  "\"{escaped}\""
 }
 
 fn check_key(check: Check) -> Str {
@@ -172,7 +178,7 @@ fn checked_review(review: RecordedReview?, head: Str, critic: Str, classified: [
 
 fn route_pr_groups(input: PRInput, classified: [Classified], train: Bool, owner: Str?, verified: Bool, unresolved: [Str]) -> [Group] {
   let labels = list.unique(list.map(classified, |item| key(item, train)))
-  list.map(labels, |label| {
+  list.map::<Str, Group>(labels, |label| {
     let group = list.filter(classified, |item| key(item, train) == label)
     let first = group[0]
     let is_real = first.class == real
@@ -185,15 +191,19 @@ fn route_pr_groups(input: PRInput, classified: [Classified], train: Bool, owner:
     let check = if is_real { "Keep or add a regression check for each distinct cause on this exact head." } else { "" }
     let row = json.encode({action, profile, owner: if is_real { owner } else { none }, role, brief})
     let route = json.set(row, "/test", json.encode(check))
-    {signature: if label == "train-real" { label } else { first.signature }, class: first.class,
-      checks: list.map(group, |item| item.name), checkIds: list.map(group, |item| item.checkId ?? ""), route, repo: input.repo, pr: input.pr, head: input.head}
+    var out: Group = {signature: if label == "train-real" { label } else { first.signature }, class: first.class,
+      checks: list.map(group, |item| item.name), checkIds: list.map(group, |item| item.checkId ?? ""), route}
+    if let value = input.repo { out = {..out, repo: value} }
+    if let value = input.pr { out = {..out, pr: value} }
+    if let value = input.head { out = {..out, head: value} }
+    out
   })
 }
 
 fn route_pr(input: PRInput) -> PRResult {
   let head = input.head ?? ""
   let train = re.is_match("^(refs/heads/)?release/.+$", input.headBranch ?? "")
-  let exact = (input.pr ?? "") != "" and (input.headBranch ?? "") != "" and re.is_match("^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", head)
+  let exact = (input.pr ?? "") != "" and (input.headBranch ?? "") != "" and re.is_match(r"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", head)
   let pr_owner = if let pair = input.owners { pair.implementer } else { none }
   let critic = if let pair = input.owners { pair.critic } else { none }
   let train_owner = if let pair = input.owners { pair.trainImplementer } else { none }
@@ -210,7 +220,10 @@ fn route_pr(input: PRInput) -> PRResult {
   let action = if not exact { "verify-pr-head" } else if not paired { "bind-pr-owners" }
     else if not list.is_empty(unresolved) { "classify-pr-ci" }
     else if not verified { "confirm-classifications" } else { "apply-reviewed-routes" }
-  let checks = list.map(input.checks, |job| { {..job, checkId: check_key(job), log: if let value = job.log { text.slice(value, -2000) } else { none }} })
+  let checks = list.map::<Check, Check>(input.checks, |job| {
+    let keyed: Check = {..job, checkId: check_key(job)}
+    if let value = job.log { {..keyed, log: text.slice(value, -2000)} } else { keyed }
+  })
   {checks: if verified and list.is_empty(unresolved) { classified } else { [] },
     groups: route_pr_groups(input, classified, train, owner, verified, unresolved),
     failed: if verified { unresolved } else { list.map(input.checks, |job| check_key(job)) },
@@ -219,11 +232,19 @@ fn route_pr(input: PRInput) -> PRResult {
       critic, classified, unresolved, checks}}
 }
 
+/// A classified check that names its pull request; a value the handoff lacks stays absent.
+fn scoped(check: Classified, handoff: Handoff) -> Classified {
+  var out = check
+  if let value = handoff.repo { out = {..out, repo: value} }
+  if let value = handoff.pr { out = {..out, pr: value} }
+  if let value = handoff.head { out = {..out, head: value} }
+  out
+}
+
 fn route_prs(inputs: [PRInput]) -> Output {
   workflow.phase("triage-ci", "Route")
   let routed = list.map(inputs, |input| route_pr(input))
-  let scoped_checks = list.flat_map(routed, |row| list.map(row.checks, |check|
-    { {..check, repo: row.handoff.repo, pr: row.handoff.pr, head: row.handoff.head} }))
+  let scoped_checks = list.flat_map(routed, |row| list.map(row.checks, |check| scoped(check, row.handoff)))
   {checks: scoped_checks, groups: list.flat_map(routed, |row| row.groups),
     failed: list.flat_map(routed, |row| row.failed), handoffs: list.map(routed, |row| row.handoff)}
 }
@@ -276,7 +297,7 @@ test "contradiction downgrades a check and missing classification stays failed" 
 
 test "train grouping follows the head branch and keeps one real group" {
   let head = "1111111111111111111111111111111111111111"
-  let checks = [{name: "linux"}, {name: "windows"}]
+  let checks: [Check] = [{name: "linux"}, {name: "windows"}]
   let classified: [NamedClass] = [
     {name: "linux", class: real, confidence: high, cause: "linux", signature: "one", evidence: "first failure"},
     {name: "windows", class: real, confidence: high, cause: "windows", signature: "two", evidence: "second failure"},
