@@ -66,6 +66,15 @@ export function validateNode(n) {
   return m;
 }
 
+/** Messages for a repository alias map: name to repository, where every repository also maps to itself. */
+function repoAliasProblems(map) {
+  if (!isObj(map)) return ['repoAliases must be an object of name to repository'];
+  return Object.entries(map).flatMap(([name, target]) => {
+    if (!name.trim() || !isStr(target) || !target.trim()) return ['repoAliases: names and repositories must be non-empty strings'];
+    return Object.hasOwn(map, target) && map[target] === target ? [] : [`repoAliases: ${name} points at ${target}, which does not map to itself`];
+  });
+}
+
 /** Messages for everything wrong with the plan document. */
 export function validatePlanDoc(p) {
   if (!isObj(p)) return ['plan.json must be an object'];
@@ -75,6 +84,7 @@ export function validatePlanDoc(p) {
   else if (p.schema !== SCHEMA_VERSION) m.push(`schema ${p.schema} is not supported (expected ${SCHEMA_VERSION})`);
   if (!isStr(p.title) || !p.title.trim()) m.push('title must be a non-empty string');
   if ('source' in p && (!isObj(p.source) || !isStr(p.source.ref) || !isStr(p.source.revision))) m.push('source must have ref and revision');
+  if ('repoAliases' in p) m.push(...repoAliasProblems(p.repoAliases));
   const list = (key, each) => {
     if (!Array.isArray(p[key])) { m.push(`${key} must be a list`); return; }
     const seen = new Set();
@@ -116,8 +126,8 @@ const RENAMED_REPOS = { 'imperium-ai': 'Imperium-App' };
 /** The current name for a bare or Densetsu152637-qualified repository name; anything else is returned unchanged. */
 export function currentRepo(name) {
   const qualified = name.toLowerCase().startsWith(OWNER_PREFIX);
-  const renamed = RENAMED_REPOS[name.slice(qualified ? OWNER_PREFIX.length : 0).toLowerCase()];
-  return renamed ? name.slice(0, qualified ? OWNER_PREFIX.length : 0) + renamed : name;
+  const short = name.slice(qualified ? OWNER_PREFIX.length : 0).toLowerCase();
+  return Object.hasOwn(RENAMED_REPOS, short) ? name.slice(0, qualified ? OWNER_PREFIX.length : 0) + RENAMED_REPOS[short] : name;
 }
 
 /** Apply currentRepo to the repository part of an owner/repo#N reference, a repo name or a repo:path claim. */
@@ -135,10 +145,13 @@ export function renameNodeRepos(n) {
   return out;
 }
 
-/** A plan document whose issue moves point at current repository names. */
+/** A plan document whose issue moves and repository aliases point at current repository names. */
 export function renamePlanRepos(plan) {
-  if (!Array.isArray(plan.moves)) return plan;
-  return { ...plan, moves: plan.moves.map((m) => (typeof m?.ref === 'string' ? { ...m, ref: currentRef(m.ref) } : m)) };
+  const out = isObj(plan.repoAliases)
+    ? { ...plan, repoAliases: Object.fromEntries(Object.entries(plan.repoAliases).map(([k, v]) => [currentRepo(k), isStr(v) ? currentRepo(v) : v])) }
+    : plan;
+  if (!Array.isArray(plan.moves)) return out;
+  return { ...out, moves: plan.moves.map((m) => (typeof m?.ref === 'string' ? { ...m, ref: currentRef(m.ref) } : m)) };
 }
 
 /** A node with its set-like lists sorted and de-duplicated (acceptance keeps its order). */

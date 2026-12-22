@@ -12,8 +12,11 @@
 //   split <ID> --part <NEW>=<n,n> [--part-title <NEW>=<title>]...
 //   move-to-issue <ID> <owner/repo#N>         the node becomes an issue; dependents get a note
 //   gate add <ID> [--title t --group g --node n]... | gate show|open|close <ID>
-//   show <ID> | list [--status s --group g --kind k --security] | ready | oversplit | check [--strict]
+//   repo show | repo alias <repository> [<name>...] | repo rm <name>...     one name per repository, for list, ready and view
+//   show <ID> | list [--status s --group g --kind k --security --repo r --holds] | ready [--repo r --holds]
+//   oversplit | check [--strict]
 //   render [--out <dir>]                      plan.md, plan.mmd and plan.dot (default <plan>/render)
+//   view --out <file.html> [--made-at <t> --made-from <revision> --force]   one interactive page; holds the plan's whole text
 //   import-md <plan.md> [--source-ref ref --alias-map <file>]   import a staged plan or ecosystem roadmap
 //
 // Exit 0 on success, 1 on an error or a failed check, 2 on a usage error. No error escapes as a throw. The library is in
@@ -22,18 +25,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './hooks/lib/hook-io.mjs';
 import { checkPlan, formatFindings } from './plan/check.mjs';
-import { chainRoot, oversplitChains, readyNodes } from './plan/graph.mjs';
+import { byHolds, chainRoot, holdCounts, oversplitChains, readyNodes } from './plan/graph.mjs';
 import { parseStagedPlan } from './plan/importmd.mjs';
 import { addNode, editDeps, editGate, logRevision, mergeNodes, moveToIssue, setFields, splitNode } from './plan/ops.mjs';
 import { renderPlan } from './plan/render.mjs';
+import { addRepoAliases, canonicalRepo, describeRepos, nodeRepos, removeRepoAliases, unknownReposNote } from './plan/repos.mjs';
 import { attempt, err, idCompare, ok, usageErr } from './plan/result.mjs';
 import { isEcosystemRoadmap, parseEcosystemRoadmap } from './plan/roadmap-import.mjs';
 import { SCHEMA_VERSION } from './plan/schema.mjs';
 import { cloneState, commitChanges, loadPlan, planPaths, planRevision, readPlanDir, saveState, sortKeys, stringify, withLock } from './plan/store.mjs';
+import { buildModel } from './plan/view/model.mjs';
+import { viewPage } from './plan/view/page.mjs';
+import { checkTarget } from './plan/view/target.mjs';
 
-const USAGE = 'usage: plan.mjs init|add|set|dep|merge|split|move-to-issue|gate|revision|show|list|ready|oversplit|check|render|import-md --plan <dir> [--json] [--if-revision <revision>] (see the header of scripts/plan.mjs)';
-const BOOL_FLAGS = new Set(['json', 'security', 'strict', 'help']);
-const VALUE_FLAGS = new Set(['if-revision', 'plan', 'title', 'group', 'kind', 'size', 'status', 'repo', 'path', 'depends', 'accept', 'notes', 'note', 'reason', 'pr', 'issue', 'check', 'uncheck', 'as', 'part', 'part-title', 'out', 'node', 'source-ref', 'alias-map']);
+const USAGE = 'usage: plan.mjs init|add|set|dep|merge|split|move-to-issue|gate|repo|revision|show|list|ready|oversplit|check|render|view|import-md --plan <dir> [--json] [--if-revision <revision>] (see the header of scripts/plan.mjs)';
+const BOOL_FLAGS = new Set(['json', 'security', 'strict', 'help', 'holds', 'force']);
+const VALUE_FLAGS = new Set(['if-revision', 'plan', 'title', 'group', 'kind', 'size', 'status', 'repo', 'path', 'depends', 'accept', 'notes', 'note', 'reason', 'pr', 'issue', 'check', 'uncheck', 'as', 'part', 'part-title', 'out', 'node', 'source-ref', 'alias-map', 'made-at', 'made-from']);
+
+/** Flags that only some commands know; anywhere else they are a usage error, so a slip is not silently ignored. */
+const FLAG_COMMANDS = { holds: ['list', 'ready'], force: ['view'], 'made-at': ['view'], 'made-from': ['view'] };
 
 /** Split argv into positionals and flags; a value flag collects every value given (always a list). */
 export function parseArgv(argv) {
@@ -59,6 +69,26 @@ const pad = (rows) => {
   return rows.map((r) => r.map((x, c) => String(x).padEnd(w[c])).join('  ').trimEnd()).join('\n');
 };
 const nodeLine = (n) => [n.id, n.status, n.group, n.kind, n.size ?? '-', n.security ? 'security' : '', n.title];
+
+/** Notes for stderr about the repository names a listing used: names the alias map does not know, and a --repo nothing uses. */
+function repoNotes({ plan, nodes }, f) {
+  const used = new Set([...nodes.values()].flatMap((n) => nodeRepos(plan, n)));
+  const absent = (f.repo ?? []).filter((r) => !used.has(canonicalRepo(plan, r)));
+  return [unknownReposNote(plan, nodes.values()), ...absent.map((r) => `no node uses repository ${r}`)].filter(Boolean);
+}
+
+/**
+ * The --repo filter and the --holds order over rows already in ID order. With --holds each text line starts with the
+ * number of open nodes that the row holds up.
+ */
+function selectRows(state, rows, f) {
+  const wanted = f.repo && new Set(f.repo.map((r) => canonicalRepo(state.plan, r)));
+  const kept = wanted ? rows.filter((n) => nodeRepos(state.plan, n).some((r) => wanted.has(r))) : rows;
+  if (!f.holds) return { rows: kept, holds: null, lines: kept.map(nodeLine) };
+  const holds = holdCounts(state.plan, state.nodes);
+  const sorted = [...kept].sort(byHolds(holds));
+  return { rows: sorted, holds, lines: sorted.map((n) => [`holds ${holds.get(n.id)}`, ...nodeLine(n)]) };
+}
 
 /** Keep the snapshot stable through the last render rename. Check also needs malformed records. */
 function reading(ctx, fn, load = loadSnapshot) {
@@ -160,15 +190,25 @@ const COMMANDS = {
       ...n.acceptance.map((a, i) => `  ${i + 1}. [${a.done ? 'x' : ' '}] ${a.text}${a.origin !== n.id ? ` (from ${a.origin})` : ''}`), n.notes ? `notes: ${n.notes}` : ''].filter(Boolean).join('\n');
     return ok({ text, data: n });
   }),
-  list: (ctx, _pos, f) => reading(ctx, ({ nodes }) => {
+  list: (ctx, _pos, f) => reading(ctx, (state) => {
     const want = (k, v) => !f[k] || f[k].includes(v);
-    const rows = [...nodes.values()].filter((n) => want('status', n.status) && want('group', n.group) && want('kind', n.kind) && (!f.security || n.security)).sort((a, b) => idCompare(a.id, b.id));
-    return ok({ text: rows.length ? pad(rows.map(nodeLine)) : 'no matching nodes', data: rows });
+    const matching = [...state.nodes.values()].filter((n) => want('status', n.status) && want('group', n.group) && want('kind', n.kind) && (!f.security || n.security)).sort((a, b) => idCompare(a.id, b.id));
+    const { rows, holds, lines } = selectRows(state, matching, f);
+    return ok({ text: rows.length ? pad(lines) : 'no matching nodes', data: holds ? rows.map((n) => ({ ...n, holds: holds.get(n.id) })) : rows, notes: repoNotes(state, f) });
   }),
-  ready: (ctx) => reading(ctx, ({ plan, nodes }) => {
-    const rows = readyNodes(plan, nodes);
-    return ok({ text: rows.length ? pad(rows.map(nodeLine)) : 'nothing is ready', data: rows.map((n) => n.id) });
+  ready: (ctx, _pos, f) => reading(ctx, (state) => {
+    const { rows, lines } = selectRows(state, readyNodes(state.plan, state.nodes), f);
+    return ok({ text: rows.length ? pad(lines) : 'nothing is ready', data: rows.map((n) => n.id), notes: repoNotes(state, f) });
   }),
+  repo(ctx, [, action, ...names]) {
+    if (action === 'show') return reading(ctx, (state) => {
+      const data = describeRepos(state);
+      const line = (r) => [r.name, `${r.nodes} node(s)`, r.known ? r.aliases.join(', ') : 'not in the alias map'];
+      return ok({ text: data.repositories.length ? pad(data.repositories.map(line)) : 'no repositories', data });
+    });
+    if (!['alias', 'rm'].includes(action) || !names.length) return usageErr('usage: repo show | repo alias <repository> [<name>...] | repo rm <name>...');
+    return editing(ctx, (s) => (action === 'alias' ? addRepoAliases(s, names[0], names.slice(1)) : removeRepoAliases(s, names)));
+  },
   oversplit: (ctx) => reading(ctx, (state) => {
     const canMerge = (ids) => mergeNodes(cloneState(state), ids, chainRoot(state.nodes, ids), ctx.now).ok;
     const chains = oversplitChains(state.nodes, canMerge);
@@ -191,6 +231,20 @@ const COMMANDS = {
     const saved = commitChanges(Object.entries(files).map(([name, content]) => ({ file: path.join(out, name), content })), ctx.io);
     return saved.ok ? ok({ text: `rendered ${Object.keys(files).join(', ')} to ${out}`, data: { out, files: Object.keys(files) } }) : saved;
   }),
+  view(ctx, _pos, f) {
+    if (!one(f, 'out')) return usageErr('view needs --out <file.html>');
+    const target = checkTarget(path.resolve(one(f, 'out')), { force: f.force === true });
+    if (!target.ok) return target;
+    return reading(ctx, (state) => {
+      const model = buildModel(state, { madeAt: one(f, 'made-at'), madeFrom: one(f, 'made-from') });
+      const page = viewPage(model);
+      if (!page.ok) return page;
+      const saved = commitChanges([{ file: target.value, content: page.value }], ctx.io);
+      if (!saved.ok) return saved;
+      const text = `wrote ${model.items.length} item(s) to ${target.value}; the page contains the plan's whole text, so share it only with people who may read the plan`;
+      return ok({ text, data: { out: target.value, items: model.items.length, notices: model.notices }, notes: model.notices });
+    });
+  },
   'import-md'(ctx, [, file], flags) {
     if (!file) return usageErr('import-md needs the path of a plan Markdown file');
     const text = attempt(() => fs.readFileSync(file, 'utf8'));
@@ -243,7 +297,8 @@ const COMMANDS = {
 };
 
 /**
- * Run one command. Returns a Result of the output text (`code` is a non-zero exit code for a failed check).
+ * Run one command. Returns a Result of the output text (`code` is a non-zero exit code for a failed check; `notes` are
+ * remarks that main prints on stderr, so --json output keeps its shape).
  * opts: { env, now (a Date), io (fs functions for tests), lockWaitMs }; the environment variables DOCTRINE_PLAN_DIR,
  * DOCTRINE_PLAN_NOW (an ISO time) and DOCTRINE_PLAN_LOCK_WAIT_MS set the plan directory, the clock and the lock wait.
  */
@@ -255,6 +310,8 @@ export function run(argv, opts = {}) {
   const cmd = pos[0];
   const known = cmd !== undefined && Object.hasOwn(COMMANDS, cmd);
   if (!known || flags.help) return usageErr(cmd && !known ? `unknown command ${cmd}\n${USAGE}` : USAGE);
+  const stray = Object.keys(FLAG_COMMANDS).find((name) => flags[name] && !FLAG_COMMANDS[name].includes(cmd));
+  if (stray) return usageErr(`--${stray} is not supported by ${cmd}`);
   const dir = one(flags, 'plan') ?? env.DOCTRINE_PLAN_DIR;
   if (!dir) return usageErr('give --plan <dir> (or set DOCTRINE_PLAN_DIR)');
   const now = opts.now ?? new Date(env.DOCTRINE_PLAN_NOW || Date.now());
@@ -269,8 +326,8 @@ export function run(argv, opts = {}) {
   if (['add', 'set', 'show', 'move-to-issue', 'split', 'dep'].includes(cmd) && !pos[1]) return usageErr(`${cmd} needs a node ID`);
   const r = COMMANDS[cmd](ctx, pos, flags);
   if (!r.ok) return r;
-  const { text, data, code } = r.value;
-  return { ok: true, value: flags.json ? JSON.stringify(sortKeys(data ?? { ok: true })) : text, code: code ?? 0 };
+  const { text, data, code, notes } = r.value;
+  return { ok: true, value: flags.json ? JSON.stringify(sortKeys(data ?? { ok: true })) : text, code: code ?? 0, notes: notes ?? [] };
 }
 
 /** CLI entry: prints the output or the message and returns the exit code. */
@@ -283,6 +340,7 @@ export function main(argv, opts = {}) {
   }
   if (result.ok) {
     process.stdout.write(`${result.value}\n`);
+    for (const note of result.notes) process.stderr.write(`plan: note: ${note}\n`);
     return result.code ?? 0;
   }
   process.stderr.write(argv.includes('--json') ? `${JSON.stringify({ ok: false, error: result.error })}\n` : `plan: ${result.error}\n`);
