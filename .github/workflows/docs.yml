@@ -4,7 +4,7 @@ on:
     # main for post-merge validation; train/** for the merge train (scripts/merge-train.mjs), whose
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
     branches: [main, 'train/**']
-  # A pull request into a release train (release/**) runs the cheap scope: docs, freeze and xhost on Ubuntu only,
+  # A pull request into a release train (release/**) runs the cheap scope: docs, tools-pin and xhost on Ubuntu only,
   # security changes included. .github/ci-scope.mjs decides; anything else runs every job on every system.
   # `edited` reruns a pull request retargeted from a train to main, so cheap results never stand for it.
   pull_request:
@@ -87,16 +87,10 @@ jobs:
           --test-reporter-destination=stdout --test-reporter-destination=stderr tests/orchestrations
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
-      - name: Test usage report
-        run: node --test tests/usage-report
       - name: Test retire step
         run: node --test tests/retire
-      - name: Test changelog assembler
-        run: node --test tests/changelog
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
-      - name: Test plan tool
-        run: node --test tests/plan
       - name: Test work ledger
         if: env.RELEASE_REF != ''
         run: node --test tests/ledger
@@ -112,8 +106,8 @@ jobs:
         run: node --test tests/week-survey
       - name: Test pursue replays
         run: node tests/pursue/index.js
-  freeze:
-    # Temporary: the tools moving to Imperium-Tools keep the object IDs of the import commit (.github/tools-freeze.json).
+  tools-pin:
+    # The copied tools equal the tag of Imperium-Tools that scripts/imperium-tools.lock.json names. Fails closed.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -123,22 +117,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Require the frozen paths to be unchanged
-        run: node .github/tools-freeze.mjs
-  plan-windows:
-    needs: scope
-    if: needs.scope.outputs.scope != 'cheap'
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Test plan tool on Windows
-        run: node --test tests/plan
+      - name: Compare the copy with its tag
+        run: node scripts/tools-sync.mjs --verify
+      # A pull request can change the checker, so the base branch's checker compares too, once it has one.
+      - name: Compare again with the checker of the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE_REF"
+          if git cat-file -e FETCH_HEAD:scripts/tools-sync.mjs 2>/dev/null; then
+            git show FETCH_HEAD:scripts/tools-sync.mjs > "$RUNNER_TEMP/tools-sync.mjs"
+            node "$RUNNER_TEMP/tools-sync.mjs" --verify --root "$GITHUB_WORKSPACE"
+          fi
   xhost:
     # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
     needs: scope
@@ -178,6 +170,8 @@ jobs:
         run: node --test tests/hooks
       - name: Replay workflow fixtures offline
         run: node scripts/workflows/run.mjs --backend fake --all
+      - name: Test the pinned tools copy
+        run: node --test tests/tools-pin
       - name: Test cross-host suites including generated hooks and portable CLI
         run: node --test tests/xhost
       - name: Build every host package
@@ -223,7 +217,7 @@ jobs:
           rmdir -- "$preview_root"
   gate:
     # The one check that says the run is complete: it fails when a job that should have run did not succeed.
-    needs: [scope, docs, freeze, plan-windows, xhost]
+    needs: [scope, docs, tools-pin, xhost]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

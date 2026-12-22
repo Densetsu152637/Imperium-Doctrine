@@ -12,21 +12,19 @@ export const SYSTEMS = Object.freeze({
   full: Object.freeze(['ubuntu-latest', 'windows-latest', 'macos-latest']),
 });
 /** Jobs the gate waits for; the workflow's `gate` job must list exactly these in `needs`. */
-export const JOBS = Object.freeze(['scope', 'docs', 'freeze', 'plan-windows', 'xhost']);
-const CHEAP_SKIPS = Object.freeze(['plan-windows']);
+export const JOBS = Object.freeze(['scope', 'docs', 'tools-pin', 'xhost']);
 const TRAIN_BASE = /^release\/.+/;
 
 export const decideScope = ({ eventName, baseRef } = {}) =>
   eventName === 'pull_request' && typeof baseRef === 'string' && TRAIN_BASE.test(baseRef) ? 'cheap' : 'full';
 
-/** An unknown or empty scope is judged as `full`. */
-export const checkGate = ({ needs, scope }) => {
+/** No job may be skipped: every job the gate waits for runs in both scopes. */
+export const checkGate = ({ needs }) => {
   if (typeof needs !== 'object' || needs === null) return { ok: false, error: ['needs is not an object'] };
-  const maySkip = scope === 'cheap' ? CHEAP_SKIPS : [];
   const names = [...new Set([...JOBS, ...Object.keys(needs)])];
   const failures = names
     .map((name) => ({ name, result: needs[name]?.result ?? 'missing' }))
-    .filter(({ name, result }) => result !== 'success' && !(result === 'skipped' && maySkip.includes(name)))
+    .filter(({ result }) => result !== 'success')
     .map(({ name, result }) => `${name}: ${result}`);
   return failures.length ? { ok: false, error: failures } : { ok: true, value: names };
 };
@@ -49,7 +47,7 @@ const runScope = (env) => {
 
 const runGate = (env) => {
   const parsed = parseJson(env.NEEDS ?? '');
-  const verdict = parsed.ok ? checkGate({ needs: parsed.value, scope: env.SCOPE }) : parsed;
+  const verdict = parsed.ok ? checkGate({ needs: parsed.value }) : parsed;
   process.stdout.write(verdict.ok ? `gate passed: ${verdict.value.join(', ')}\n` : `gate failed: ${verdict.error.join('; ')}\n`);
   return verdict.ok ? 0 : 1;
 };

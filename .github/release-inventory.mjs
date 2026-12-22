@@ -55,6 +55,14 @@ const WORKFLOW_PATHS = ['workflows/security-assess.js'];
 const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json']
   .map((name) => `orchestrations/security-assess/${name}`);
 // PLAN-VIEW ships the plan page and the repository names in every package.
+// TOOLS/D1: the pinned copy of the tools adds its lock, its checker and the new plan files.
+const TOOLS_COPY_PATHS = [
+  'scripts/imperium-tools.lock.json',
+  'scripts/tools-sync.mjs',
+  'scripts/plan/FORMATS.md',
+  'scripts/plan/is-main.mjs',
+  'scripts/plan/version.mjs',
+];
 const PLAN_VIEW_PATHS = [
   'scripts/plan/reach.mjs',
   'scripts/plan/repos.mjs',
@@ -73,10 +81,10 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
 };
 
 function difference(left, right) {
