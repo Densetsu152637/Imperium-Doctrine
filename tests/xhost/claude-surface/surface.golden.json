@@ -83,7 +83,7 @@
           "type": "command",
           "command": "node",
           "args": [
-            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"
           ],
           "timeout": 10
         }

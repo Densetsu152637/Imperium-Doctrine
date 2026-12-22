@@ -11,7 +11,7 @@ const NATIVE = new Set(['Agent', 'Task']);
 const A_START = 'mcp__imperium__start_session';
 const A_SEND = 'mcp__imperium__send_message';
 
-function writerProfile(value) {
+export function writerProfile(value) {
   const name = str(value).trim().toLowerCase().replace(/^doctrine[:-]/, '');
   return WRITER_PROFILES.has(name) ? name : '';
 }

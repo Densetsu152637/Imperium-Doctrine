@@ -6,7 +6,7 @@ const LEASE_HEARTBEAT_MS = 120_000;
 const LEASE_KINDS = ['background', 'command', 'external', 'reservation', 'tool'];
 const RECORD_MAX_BYTES = 8192;
 
-function leaseOf(record, session, now) {
+function leaseOf(record, session, now, requireCurrent) {
   if (record?.v !== 2) return err('unsupported record');
   if (!isId(record.sessionId) || typeof record.agentId !== 'string') return err('invalid data');
   if (record.sessionId !== session) return ok(null);
@@ -14,7 +14,8 @@ function leaseOf(record, session, now) {
   const amounts = Object.entries(record.amounts);
   if (amounts.length === 0 || amounts.length > MAX_ROWS ||
       amounts.some(([id, amount]) => !isId(id) || !Number.isFinite(amount) || amount <= 0)) return err('invalid data');
-  const stale = Math.abs(now - record.heartbeatAt) > LEASE_HEARTBEAT_MS;
+  const stale = Math.abs(now - record.heartbeatAt) > LEASE_HEARTBEAT_MS ||
+    (requireCurrent && record.heartbeatAt > now);
   if (record.kind === 'reservation' && !isTimestamp(record.reservedUntil)) return err('invalid data');
   if (record.kind === 'reservation' && (stale || record.reservedUntil <= now)) return ok(null);
   return ok({ status: stale ? 'stale heartbeat' : record.kind === 'reservation' ? 'reserved' : 'held', resources: amounts.map(([id]) => id) });
@@ -40,12 +41,12 @@ function collectRecords(dir, pickFile, project, now) {
 }
 
 /** Look up Hardware Lock v2 leases by their explicit sessionId field. */
-export function readLeases({ hardwareRoot, session }, now) {
+export function readLeases({ hardwareRoot, session, requireCurrent = false }, now) {
   if (!hardwareRoot) return err('no input');
   return collectRecords(path.join(hardwareRoot, 'v2', 'leases'), (dir, entry) => {
     if (entry.isSymbolicLink()) return err('unreadable');
     return ok(entry.isDirectory() ? path.join(dir, entry.name, 'lease.json') : null);
-  }, (record) => leaseOf(record, session, now), now);
+  }, (record) => leaseOf(record, session, now, requireCurrent), now);
 }
 
 function waiterOf(record, session, now) {

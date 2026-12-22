@@ -70,7 +70,7 @@ describe('plugin wiring', () => {
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [
-      ['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'],
+      ['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
       ['Bash|PowerShell', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
       ['SubagentHandback', 'result-gate.mjs'],
