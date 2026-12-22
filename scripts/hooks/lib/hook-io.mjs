@@ -171,6 +171,11 @@ function summarize(out) {
   return 'output';
 }
 
+const GIT_LOCATION = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/i;
+/** The environment without the variables that send Git to another repository, as Git sets them inside hooks. */
+export const withoutGitLocation = (env = process.env) =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !GIT_LOCATION.test(name)));
+
 /** True when the module at metaUrl is the process entry point (so tests can import handlers). */
 export function isMain(metaUrl) {
   try {

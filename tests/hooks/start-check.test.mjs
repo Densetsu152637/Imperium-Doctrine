@@ -1,4 +1,4 @@
-// Scripts must run when started through a linked folder.
+// Scripts must run when started through a linked folder, and Git writes must ignore a location inherited from a hook.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutGitLocation } from '../../scripts/hooks/lib/hook-io.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
@@ -22,4 +23,9 @@ test('a script started through a linked folder runs', (t) => {
   symlinkSync(join(repo, 'scripts'), join(dir, 'linked'), 'junction');
   const result = spawnSync(process.execPath, [join(dir, 'linked', 'agent-models.mjs'), '--unknown'], { encoding: 'utf8' });
   assert.equal(result.status, 2, result.stdout + result.stderr);
+});
+
+test('withoutGitLocation drops what points Git elsewhere and keeps the rest', () => {
+  const env = { GIT_DIR: 'a', git_work_tree: 'b', GIT_INDEX_FILE: 'c', GIT_SSH_COMMAND: 'ssh', PATH: 'p' };
+  assert.deepEqual(withoutGitLocation(env), { GIT_SSH_COMMAND: 'ssh', PATH: 'p' });
 });
