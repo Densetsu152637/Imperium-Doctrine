@@ -80,7 +80,9 @@ export const CONFIG = {
   // 2026-12-22 (0.17.1, DCT-RULE/2026-12-22, issue #137): one sentence in the leaf entrance's commit step on the channel and
   // read-back of PR and commit text; leafStartup 17,700 to 17,770 (measured 17,763) and imperiumLeafStartup 17,650 to 17,720
   // (measured 17,713), the planned after-state.
-  budgets: { rootStartup: 25450, leafStartup: 17770, imperiumLeafStartup: 17720, imperiumFloor: 5900, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // Lane B (Imperium) budgets follow the measurement of the 0.19.0 train: floor (AGENTS.md plus IMPERIUM.md) 5,858, set
+  // to 5,860; leaf startup 17,706, within the 17,720 set above.
+  budgets: { rootStartup: 25450, leafStartup: 17770, imperiumLeafStartup: 17720, imperiumFloor: 5860, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

@@ -24,7 +24,7 @@
 //   lanes         core text (Role line `Lane: core.`, or a core directory) names no host token, links no host-lane file and
 //                 links no host-lane section outside a `(Claude lane)` or `(Imperium lane)` section; every such
 //                 violation is an error (rule 14). Floor markers of IMPERIUM.md hold the
-//                 current hash of their owner section (rule 15, inactive until the Lane B entry exists)
+//                 current hash of their owner section (rule 15)
 //   evals         every skills/<name> has an evals/<name>-skill case or a row, with a reason, in the exemption table of
 //                 evals/README.md; an exemption for an unknown or covered skill fails
 //   privacy       learning/failure-catalog.md holds no email address, token-like secret or real home path; placeholder
