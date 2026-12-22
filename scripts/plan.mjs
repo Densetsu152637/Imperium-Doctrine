@@ -42,6 +42,9 @@ const USAGE = 'usage: plan.mjs init|add|set|dep|merge|split|move-to-issue|gate|r
 const BOOL_FLAGS = new Set(['json', 'security', 'strict', 'help', 'holds', 'force']);
 const VALUE_FLAGS = new Set(['if-revision', 'plan', 'title', 'group', 'kind', 'size', 'status', 'repo', 'path', 'depends', 'accept', 'notes', 'note', 'reason', 'pr', 'issue', 'check', 'uncheck', 'as', 'part', 'part-title', 'out', 'node', 'source-ref', 'alias-map', 'made-at', 'made-from']);
 
+/** Flags that only some commands know; anywhere else they are a usage error, so a slip is not silently ignored. */
+const FLAG_COMMANDS = { holds: ['list', 'ready'], force: ['view'], 'made-at': ['view'], 'made-from': ['view'] };
+
 /** Split argv into positionals and flags; a value flag collects every value given (always a list). */
 export function parseArgv(argv) {
   const pos = [];
@@ -307,6 +310,8 @@ export function run(argv, opts = {}) {
   const cmd = pos[0];
   const known = cmd !== undefined && Object.hasOwn(COMMANDS, cmd);
   if (!known || flags.help) return usageErr(cmd && !known ? `unknown command ${cmd}\n${USAGE}` : USAGE);
+  const stray = Object.keys(FLAG_COMMANDS).find((name) => flags[name] && !FLAG_COMMANDS[name].includes(cmd));
+  if (stray) return usageErr(`--${stray} is not supported by ${cmd}`);
   const dir = one(flags, 'plan') ?? env.DOCTRINE_PLAN_DIR;
   if (!dir) return usageErr('give --plan <dir> (or set DOCTRINE_PLAN_DIR)');
   const now = opts.now ?? new Date(env.DOCTRINE_PLAN_NOW || Date.now());

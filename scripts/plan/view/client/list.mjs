@@ -5,8 +5,10 @@ import { el, itemLink, plural, repoNames, statusTag } from './dom.mjs';
 
 const FIRST_ROWS = 200;
 
-function waitsText(ctx, item) {
+/** What an item waits for, in a few words. */
+export function waitsText(ctx, item) {
   if (item.state === 'done') return '';
+  if (item.depends.some((id) => !ctx.index.byId.has(id))) return 'an item that is not in this plan';
   if (!item.waits.length) return item.gates.length ? 'an open gate' : 'nothing';
   const elsewhere = item.waits.filter((w) => crosses(item, ctx.index.byId.get(w.id))).length;
   return `${plural(item.waits.length, 'item')}${elsewhere ? `, ${elsewhere} elsewhere` : ''}`;
@@ -32,7 +34,7 @@ function heading(ctx, state, n) {
   const names = state.states.length === 1 && state.states[0] === 'ready' ? `${plural(n, 'item')}${where} can start now`
     : state.states.length === 1 ? `${plural(n, 'item')}${where}: ${stateLabel(state.states[0]).toLowerCase()}`
       : state.states.length === OPEN_STATES.length && !state.states.includes('done') ? `${plural(n, 'open item')}${where}` : `${plural(n, 'item')}${where}`;
-  return el('div', { class: 'view-head' }, el('h2', {}, names), el('p', {}, 'Sorted by how many open items each one holds up, directly or through others.'));
+  return el('div', { class: 'view-head' }, el('h2', {}, names), el('p', {}, 'Sorted by how many open items each one holds up, directly, through others or through an open gate.'));
 }
 
 /** The matching items as a table, most held up first. */

@@ -9,6 +9,7 @@ import { holdCounts, openWaits, readyNodes } from '../../scripts/plan/graph.mjs'
 import { newNode } from '../../scripts/plan/schema.mjs';
 import { DEFAULTS, NO_REPO, OPEN_STATES, STATE_KEYS, countByRepo, filterItems, formatHash, parseHash, toggleState } from '../../scripts/plan/view/client/filters.mjs';
 import { NODE, layoutGraph } from '../../scripts/plan/view/client/layout.mjs';
+import { waitsText } from '../../scripts/plan/view/client/list.mjs';
 import { buildIndex, chainSteps, linksAmong, neighbourhood, waitsElsewhere, waitsUnplaced } from '../../scripts/plan/view/client/relations.mjs';
 import { buildModel } from '../../scripts/plan/view/model.mjs';
 import { CLI, add, embedded, go, json, load, mixed, modelOf, must, page, refused, seed, tmps } from './view-helpers.mjs';
@@ -122,6 +123,16 @@ describe('the page data', () => {
 
   test('a pending item that waits for nothing says why it cannot start', () => {
     assert.match(modelOf(seed([add('U', '--kind', 'unrefined')])).items[0].reason, /refined/);
+  });
+
+  test('an item that depends on something the plan does not have says so', () => {
+    const { plan } = load(seed([add('A')]));
+    const nodes = new Map([['A', newNode({ id: 'A', title: 'A', group: 'g', depends: ['GONE'] })]]);
+    for (const p of [plan, { ...plan, source: { ref: 'x', revision: '1' } }]) {
+      const { items } = buildModel({ plan: p, nodes });
+      assert.equal(items[0].reason, 'It depends on GONE, which this plan does not have.');
+      assert.equal(waitsText({ index: buildIndex(items) }, items[0]), 'an item that is not in this plan');
+    }
   });
 
   test('two repositories with the same short name keep their full names', () => {

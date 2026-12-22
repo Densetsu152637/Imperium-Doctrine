@@ -7,8 +7,9 @@ import { idCompare, uniqSorted } from '../result.mjs';
 
 const STATE_OF = { done: 'done', 'in progress': 'active', 'in review': 'active', blocked: 'blocked', 'owner-deferred': 'deferred' };
 
-/** Why a pending item cannot start although nothing it depends on is open; an empty string when its waits say it all. */
-function waitingReason(plan, node, waits) {
+/** Why a pending item cannot start, beyond the open items it waits for; an empty string when those say it all. */
+function waitingReason(plan, node, waits, missing) {
+  if (missing.length) return `It depends on ${missing.join(', ')}, which this plan does not have.`;
   if (node.kind === 'unrefined') return 'It must be refined before it can start.';
   if (waits.length || gatesHolding(plan, node).length) return '';
   if (node.kind === 'input') return 'It is an outside input, not work to start here.';
@@ -24,10 +25,11 @@ function repoLabels(names) {
 function toItem(plan, node, { ready, waits, holds }) {
   const state = STATE_OF[node.status] ?? (ready.has(node.id) ? 'ready' : 'waiting');
   const own = waits.get(node.id) ?? [];
+  const missing = node.depends.filter((id) => !holds.has(id)).sort(idCompare);
   return {
     id: node.id, title: node.title, state, status: node.status, group: node.group, kind: node.kind, size: node.size,
     repos: nodeRepos(plan, node), holds: holds.get(node.id), waits: own, gates: gatesHolding(plan, node).map((g) => g.id),
-    depends: [...node.depends].sort(idCompare), reason: state === 'waiting' ? waitingReason(plan, node, own) : '',
+    depends: [...node.depends].sort(idCompare), reason: state === 'waiting' ? waitingReason(plan, node, own, missing) : '',
     blocked: node.blockedReason, security: node.security ? node.securityReason : '', owner: node.owner ?? '',
     checks: node.acceptance.map(({ text, done }) => ({ text, done })), prs: node.prs, issues: node.issues, paths: node.paths,
     aliases: node.aliases, notes: node.notes, source: node.source ? `${node.source.ref}#L${node.source.rowLine}` : '',

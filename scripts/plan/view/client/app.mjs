@@ -59,6 +59,7 @@ function onKey(event, ui, state, go) {
   const typing = event.target.matches('input, select');
   if (event.key === '/' && !typing) {
     event.preventDefault();
+    ui.search.focus();
     ui.search.select();
   } else if (event.key === 'Escape' && state.item) {
     event.preventDefault();

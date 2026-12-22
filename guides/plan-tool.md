@@ -67,7 +67,7 @@ The tool never guesses. Without a map every spelling is its own repository. With
 
 The repository, group, status and search filters combine and are kept in the page address, so a bookmark reopens the same view. The numbers come from the same code as `ready` and `--holds`. "Under way" means `in progress` or `in review`, and "waiting" means `pending` but not in `ready`.
 
-**The page contains the plan's whole text**: titles, checks, notes, paths and links. Share it only with people who may read the plan. Inside a Git repository `view` refuses a file that is tracked or not ignored, unless you pass `--force`. Never commit a page made from a private plan to a public repository.
+**The page contains the plan's whole text**: titles, checks, notes, paths and links. Share it only with people who may read the plan. Inside a Git repository `view` refuses a file that is tracked (in any spelling of its case) or not ignored, unless you pass `--force`. Never commit a page made from a private plan to a public repository.
 
 The same plan gives the same bytes. The page says when and from which revision it was made only if you pass `--made-at` and `--made-from`. Plan text is treated as untrusted: it is shown as text only, only `http` and `https` addresses become links, and the page's Content-Security-Policy blocks all other code and every network request.
 

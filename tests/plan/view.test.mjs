@@ -11,6 +11,7 @@ import { newNode } from '../../scripts/plan/schema.mjs';
 import { webUrl } from '../../scripts/plan/view/client/dom.mjs';
 import { STATE_KEYS } from '../../scripts/plan/view/client/filters.mjs';
 import { CLIENT_MODULES, clientScript, viewPage } from '../../scripts/plan/view/page.mjs';
+import { checkTarget } from '../../scripts/plan/view/target.mjs';
 import { VIEW, add, embedded, go, mixed, must, page, refused, seed, tmp, tmps } from './view-helpers.mjs';
 
 after(() => tmps.forEach(rmTmp));
@@ -126,6 +127,41 @@ describe('where the page may be written', () => {
     refused(go(mixed(), 'view', '--out', out), /and tracked/);
     must(go(mixed(), 'view', '--out', path.join(dir, 'page.html'), '--force'));
     assert.ok(fs.existsSync(path.join(dir, 'page.html')));
+  });
+
+  test('a tracked file is found whatever the case or Unicode form of --out, of the folder, and of the name in Git', () => {
+    const dir = repo();
+    const names = ['private/f.html', 'private/\u00e9t\u00e9.html', 'private/sub/deep.html'];
+    for (const name of names) {
+      fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      fs.writeFileSync(path.join(dir, name), 'tracked');
+    }
+    git(dir, 'add', '-f', '.');
+    // Gone from the disk but still in the index: only Git knows these names now.
+    fs.rmSync(path.join(dir, 'private', 'sub'), { recursive: true });
+    for (const out of ['private/F.HTML', 'PRIVATE/F.HTML', 'private/\u00c9T\u00c9.html', 'private/e\u0301te\u0301.html', 'private/SUB/Deep.html']) {
+      const r = checkTarget(path.join(dir, out));
+      assert.equal(r.ok, false, out);
+      // Where case matters, PRIVATE is another folder that nothing ignores, but the tracked name still wins.
+      assert.match(r.error, /and tracked/, out);
+    }
+    assert.equal(fs.readFileSync(path.join(dir, 'private', 'f.html'), 'utf8'), 'tracked');
+    assert.ok(checkTarget(path.join(dir, 'private', 'other.html')).ok);
+  });
+
+  test('a repository that Git cannot read is refused', () => {
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, '.git'), 'gitdir: nowhere');
+    refused(checkTarget(path.join(dir, 'page.html')), /Git cannot say/);
+  });
+
+  test('a flag of view or list is a usage error elsewhere', () => {
+    const dir = mixed();
+    for (const args of [['list', '--force'], ['ready', '--force'], ['check', '--holds'], ['render', '--made-at', 'x']]) {
+      const r = go(dir, ...args);
+      assert.equal(r.usage, true, args.join(' '));
+      assert.match(r.error, /is not supported by/);
+    }
   });
 
   test('--out is required and must name an .html file, so plan data cannot be overwritten', () => {
