@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { SUPPORT, checkPackages, packagesOf } from '../../scripts/ratio-packages.mjs'
+import { SUPPORT, checkPackages, packagesOf } from '../../.github/ratio-packages.mjs'
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 const LIBRARY = ['implement-node', 'innovate', 'migrate', 'research', 'review-changes', 'swarm-review', 'swarm-roadmap', 'triage-ci']

@@ -120,7 +120,7 @@ Maintainers regenerate the Claude fallback after mapping changes with `node scri
 
 The Doctrine pack lists eight Ratio adapters under `[ratio.packages]`. Each has a task entry that accepts a JSON argument object and returns the workflow report as JSON. The adapters import `std:workflow` and delegate to typed Doctrine agents. The writer adapters report local worktree changes and have a critic-convergence obligation on any future `agents.merge` call.
 
-Doctrine CI (the `ratio` job in `docs.yml`) makes Ratio v0.9.0 from its pinned commit and runs `node scripts/ratio-packages.mjs <ratio program>`: `ratio check` and `ratio test` over every listed package, failing when a package has no passing test. For one package, from the Doctrine checkout:
+Doctrine CI (the `ratio` job in `docs.yml`) makes Ratio v0.9.0 from its pinned commit and runs `node .github/ratio-packages.mjs <ratio program>`: `ratio check` and `ratio test` over every listed package, failing when a package has no passing test. For one package, from the Doctrine checkout:
 
 ```sh
 ratio check orchestrations/migrate ratio/wf_support

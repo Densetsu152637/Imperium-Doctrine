@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Run `ratio check` and `ratio test` over every package in the manifest's [ratio.packages] table.
-//   node scripts/ratio-packages.mjs <path to the ratio program>
+//   node .github/ratio-packages.mjs <path to the ratio program>
 // Fails closed: an empty table, a missing program, a failed command or a package that ran no test is a failure.
 // Exit codes: 0 all good, 1 a check or test failed, 2 usage error or unusable manifest.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isMain } from './hooks/lib/hook-io.mjs';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 export const SUPPORT = 'wf_support';
 
@@ -50,7 +50,7 @@ export const checkPackages = (rows, run) => {
 
 const main = ([program]) => {
   if (!program) {
-    process.stderr.write('usage: node scripts/ratio-packages.mjs <ratio program>\n');
+    process.stderr.write('usage: node .github/ratio-packages.mjs <ratio program>\n');
     return 2;
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
