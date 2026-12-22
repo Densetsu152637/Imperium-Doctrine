@@ -94,6 +94,7 @@ function pursuePathsByHost() {
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
+      file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       POLICY_PATHS.includes(file));
     return [host.id, added];
   }));
@@ -103,7 +104,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 29 : 26, host);
+    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 44 : 41, host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
@@ -116,6 +117,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes('scripts/pursue/check-in/pool-read.mjs'), host);
     assert.ok(additions[host].includes('scripts/pursue-ledger.mjs'), host);
     assert.ok(additions[host].includes('scripts/pursue/ledger-seed.mjs'), host);
+    assert.ok(additions[host].includes('scripts/plan/view/style.css'), host);
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);

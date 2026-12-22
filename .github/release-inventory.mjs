@@ -54,11 +54,29 @@ const WORKFLOW_PATHS = ['workflows/security-assess.js'];
 // The CLI-capable runner packs also carry the workflow's orchestration contract files.
 const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json']
   .map((name) => `orchestrations/security-assess/${name}`);
+// PLAN-VIEW ships the plan page and the repository names in every package.
+const PLAN_VIEW_PATHS = [
+  'scripts/plan/reach.mjs',
+  'scripts/plan/repos.mjs',
+  'scripts/plan/view/client/app.mjs',
+  'scripts/plan/view/client/dom.mjs',
+  'scripts/plan/view/client/drawing.mjs',
+  'scripts/plan/view/client/filters.mjs',
+  'scripts/plan/view/client/layout.mjs',
+  'scripts/plan/view/client/list.mjs',
+  'scripts/plan/view/client/overview.mjs',
+  'scripts/plan/view/client/panel.mjs',
+  'scripts/plan/view/client/relations.mjs',
+  'scripts/plan/view/model.mjs',
+  'scripts/plan/view/page.mjs',
+  'scripts/plan/view/style.css',
+  'scripts/plan/view/target.mjs',
+];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
 };
 
 function difference(left, right) {

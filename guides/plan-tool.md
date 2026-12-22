@@ -16,7 +16,7 @@ The plugin root is `${CLAUDE_PLUGIN_ROOT}`, so the tool is `node ${CLAUDE_PLUGIN
 
 ## Data model
 
-A plan folder holds `plan.json` (schema version, title, groups, gates, revision log, moves to issues) and `nodes/<id-slug>.json`, one file per node, so parallel PRs rarely conflict. Both files are written with sorted keys, two-space indent and LF, so diffs stay small and the same plan always serialises the same way. A node holds:
+A plan folder holds `plan.json` (schema version, title, groups, gates, revision log, moves to issues, optional repository aliases) and `nodes/<id-slug>.json`, one file per node, so parallel PRs rarely conflict. Both files are written with sorted keys, two-space indent and LF, so diffs stay small and the same plan always serialises the same way. A node holds:
 
 - `id`, `title`, `group`, `kind` (`pr`, `decision`, `input`, `review`, `task`, `unrefined`), `status` (`pending`, `in progress`, `in review`, `blocked`, `done`, `owner-deferred`), `size` (`minor-set`, `few-medium`, `large`, or unset).
 - `security` (true or false) with a `securityReason`, and a `blockedReason` while blocked.
@@ -40,20 +40,44 @@ Every command takes `--plan <dir>`. An edit either changes the plan or changes n
 | `split <ID> --part <NEW>=<n,n> [--part-title <NEW>=<title>]` | The inverse: the numbered acceptance items move to the new node. The new nodes take the original's dependencies, and its dependents depend on all of them. The original keeps at least one item. |
 | `move-to-issue <ID> <owner/repo#N>` | Remove the node, replace its dependents' edge by a note, and record the move with its acceptance kept. Only `pending`, `blocked` or `owner-deferred` nodes move. |
 | `gate add <ID> [--title t --group g --node n] \| gate show\|open\|close <ID>` | A named hold on groups or nodes keeps them out of `ready`. Inspect a gate with `show`. Roadmap gates require their input nodes to be done and prerequisite gates to be closed before you can close them. Closing a gate records your confirmation of any remaining checklist conditions. |
-| `show <ID>`, `list [--status s --group g --kind k --security]` | Read nodes. |
-| `ready` | Pending nodes whose dependencies are all `done` and that no open gate holds. Excludes `unrefined` nodes. Imported roadmaps also apply the scheduling rules below. |
+| `repo show \| repo alias <repository> [<name>...] \| repo rm <name>...` | Declare the one name of a repository and its other spellings. See [repository names](#repository-names). |
+| `show <ID>`, `list [--status s --group g --kind k --security --repo r --holds]` | Read nodes. `--repo` takes any spelling of a repository. `--holds` sorts by the number of open nodes that wait for each node, directly or through others, and shows that number. What an open gate needs counts as something its nodes wait for. |
+| `ready [--repo r --holds]` | Pending nodes whose dependencies are all `done` and that no open gate holds. Excludes `unrefined` nodes. Imported roadmaps also apply the scheduling rules below. |
 | `oversplit` | Chains of pending, non-security `pr` nodes in one group with overlapping paths, joined by direct dependencies, each with at most 2 acceptance items. Prints the `merge` command for each and changes nothing. A chain whose merge would be refused is left out. |
 | `check [--strict]` | Schema, unknown dependencies (an alias or a moved node is named), self edges, cycles (reported as a path), duplicate IDs, alias completeness (every ID a merge retired still resolves), unknown groups and gate targets, and size sanity (warnings: a `pr` node without a size, a large minor set, a done node with unchecked items). Warnings fail only with `--strict`. |
 | `render [--out <dir>]` | Write `plan.md` (overview counts, a node table per group, the Mermaid graph, node bodies), `plan.mmd` and `plan.dot` to `<plan>/render` by default. Deterministic: no clock, sorted IDs, marked "generated, do not edit". |
+| `view --out <file.html> [--made-at <text> --made-from <revision> --force]` | Write one interactive page for people. See [the page](#the-page). |
 | `import-md <plan.md> [--source-ref <ref> --alias-map <file>]` | Import a [plan template](../skills/implementation-planning/plan-template.md) or an ecosystem roadmap. Creates the plan if the folder has none. Refuses duplicate IDs, unknown statuses and invalid results before writing plan data. |
+
+## Repository names
+
+A plan often names one repository in several ways, such as `app` and `owner/app`. `repo alias owner/app app` declares that both mean `owner/app`. The map is stored as `repoAliases` in `plan.json`, and nodes keep the spelling they were written with. `repo alias owner/lib` declares a repository without other names.
+
+The tool never guesses. Without a map every spelling is its own repository. With a map, `list`, `ready`, `view` and `repo show` report each name that the map does not know, and `check` gives a warning for it. Remarks go to stderr, so `--json` output keeps its shape.
+
+## The page
+
+`view` writes one HTML file that needs no server and no network: open it in a browser. It shows the whole graph once, with a view per repository, because the links that matter often cross repositories.
+
+- **Overview.** Per repository, how many items are under way, ready, waiting, blocked, deferred and done. Every number is a filter. An item with two repositories counts in both rows.
+- **Holds up the most, Can start now, Everything.** Lists sorted by how many open items each item holds up.
+- **Waits for other repositories.** For the chosen repository, the open items elsewhere that its items wait for.
+- **Item.** Status, checks, pull requests, notes, what it waits for and holds up, directly and in total, and the open items that must finish first, in steps.
+- **Drawing.** An item with its open neighbours, one to five links away, or the filtered items. It draws up to 60 items. Above that it says so and offers narrower choices.
+
+The repository, group, status and search filters combine and are kept in the page address, so a bookmark reopens the same view. The numbers come from the same code as `ready` and `--holds`. "Under way" means `in progress` or `in review`, and "waiting" means `pending` but not in `ready`.
+
+**The page contains the plan's whole text**: titles, checks, notes, paths and links. Share it only with people who may read the plan. Inside a Git repository `view` refuses a file that is tracked or not ignored, unless you pass `--force`. Never commit a page made from a private plan to a public repository.
+
+The same plan gives the same bytes. The page says when and from which revision it was made only if you pass `--made-at` and `--made-from`. Plan text is treated as untrusted: it is shown as text only, only `http` and `https` addresses become links, and the page's Content-Security-Policy blocks all other code and every network request.
 
 ## Guarding an edit
 
 The lock lasts for one command. Without `--if-revision`, the last writer wins when two edits set the same field. To protect a decision based on a previous read, use the same plan folder throughout these steps.
 
 1. Capture `revision` **before** reading the nodes or gates that inform the decision. With `revision --json`, take the string from the `revision` field.
-2. Pass `--if-revision <revision>` with that same value to **every read** that informs the decision. Supported reads are `show`, `gate show`, `list`, `ready`, `oversplit` and `render`.
-3. Pass the same flag and value to the edit. This works with `add`, `set`, `dep`, `merge`, `split`, `move-to-issue`, `gate add`, `gate open`, `gate close` and `import-md` into an existing plan.
+2. Pass `--if-revision <revision>` with that same value to **every read** that informs the decision. Supported reads are `show`, `gate show`, `list`, `ready`, `oversplit`, `render`, `view` and `repo show`.
+3. Pass the same flag and value to the edit. This works with `add`, `set`, `dep`, `merge`, `split`, `move-to-issue`, `gate add`, `gate open`, `gate close`, `repo alias`, `repo rm` and `import-md` into an existing plan.
 
 Each guarded command compares the whole plan under the lock before returning data, rendering files or applying an edit. If the plan changes from A to B and back to A, a check at write time alone would miss a decision based on B. Guarding the read rejects B before you can use it.
 
@@ -61,7 +85,7 @@ On `stale revision` (exit 1), discard the decision, capture a fresh revision and
 
 ## Safety
 
-- Reads, writes and `render` take the same exclusive `.plan.lock` in the plan folder. Even readers need permission to create the lock. A command waits up to five seconds by default. Set `DOCTRINE_PLAN_LOCK_WAIT_MS` to a finite, non-negative number of milliseconds to change the wait. The lock coordinates commands in one folder only. Separate clones have independent locks.
+- Reads, writes, `render` and `view` take the same exclusive `.plan.lock` in the plan folder. Even readers need permission to create the lock. A command waits up to five seconds by default. Set `DOCTRINE_PLAN_LOCK_WAIT_MS` to a finite, non-negative number of milliseconds to change the wait. The lock coordinates commands in one folder only. Separate clones have independent locks.
 - The owner releases the lock on completion or normal exit. A waiting command can recover a lock older than 30 seconds when the original process has exited. If a command is killed during recovery, remove an abandoned `.plan.lock.reap` only after confirming no plan command is running.
 - Every file is written to a temp file and renamed. A command that changes several files (a merge touches at least three) stages them all first and restores the originals if any step fails, so a failure leaves the plan as it was.
 - Windows and POSIX paths both work: a backslash in `--path` is stored as `/`.
