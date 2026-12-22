@@ -22,6 +22,8 @@ function killTree(child) {
 /**
  * Run `cmd` through the shell. Resolves { exit, stdout, stderr, timedOut, startError }; stdout and stderr keep their
  * first 64 KiB.
+ * The command inherits the whole environment, GIT_DIR and the like included: a check must see what the same command
+ * sees.
  * @param {string} cmd
  * @param {{ timeoutMs: number, cwd?: string }} opts
  */

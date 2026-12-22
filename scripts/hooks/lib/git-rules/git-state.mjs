@@ -3,6 +3,9 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
+// These Git calls inherit the whole environment, GIT_DIR and the like included: the guard must see the repository that
+// the guarded command sees.
+
 /** Split `git <globals> <sub> <rest>`: the global options seen, the subcommand and its arguments. */
 export function parseGitGlobals(args) {
   const g = { dirs: [], gitDir: null, workTree: null, configKeys: [] };
