@@ -89,10 +89,10 @@ When an eligible Codex tool result is replaced by a bounded preview, treat the p
 ### Finished work
 
 - Every step re-reads root's whole context, so keep finished work out of it instead of erasing it afterwards. A task that closes leaves its state in the checkpoint, the plan document or the PR, not in further reads: do not re-open its logs, diffs or reports once accepted.
-- Keep root's context below about 150k tokens: flush with `/doctrine:flush` and ask for `/compact`, or start a fresh root session from the checkpoint each working day.
+- Keep root's context below about 150k tokens: flush the context ledger and ask for compaction, or start a fresh root session from the checkpoint each working day.
 - Hand investigation-heavy steps (debugging, log digging, wide reads) to a leaf that returns conclusions, even when root could do them, once root's context is past about half the host window.
-- A blanket `/compact` is not the tool for forgetting finished tasks: it also drops live detail. Leave it to the user and the host's own limit.
-- Keep the context ledger current at milestones (live tasks with locators, finished tasks as one line, standing user instructions); when finished work crowds root's context, run `/doctrine:flush`, then ask the user to run `/compact`, which the PreCompact hook steers with the ledger.
+- A blanket compaction is not the tool for forgetting finished tasks: it also drops live detail. Leave it to the user and the host's own limit.
+- Keep the context ledger current at milestones (live tasks with locators, finished tasks as one line, standing user instructions); when finished work crowds root's context, flush it, then ask the user to compact with the ledger as the instructions (the host adapter names the controls).
 
 ### Bounded output
 

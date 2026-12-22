@@ -169,7 +169,7 @@ test('roles: a leaf profile and a Role-less file of a non-root skill link no roo
   assert.match(roleless.out, /skills\/s\/SKILL\.md:\d+: links root-only file guides\/root\.md/);
   assert.match(roleless.out, /skills\/s\/more\.md:3: links root-only file guides\/root\.md/);
   // A Role-less file of a root skill is root text and may link root files.
-  const rootSkillFile = run({ ...base, 'skills/r/more.md': '# More\n\nSee [root](${CLAUDE_PLUGIN_ROOT}/guides/root.md).\n' });
+  const rootSkillFile = run({ ...base, 'skills/r/more.md': '# More\n\nSee [root](../../guides/root.md).\n' });
   assert.equal(rootSkillFile.code, 0, rootSkillFile.out);
 });
 
@@ -325,17 +325,16 @@ test('rules: the baseline covers reachable Role files outside the doc directorie
 
 // ---- inputs that must exist -------------------------------------------
 
-test('inputs: a plugin checkout needs the doc-map, the rules and lanes baselines and the SessionStart script', () => {
+test('inputs: a plugin checkout needs the doc-map, the rules baseline and the SessionStart script', () => {
   const inputs = {
     '.claude-plugin/plugin.json': '{"name":"p"}',
     'scripts/doc-map.json': '{"entries":[]}',
     'tests/rules-baseline.json': '{"rules":[]}',
-    'tests/lanes-baseline.json': '{"entries":[]}',
     'scripts/hooks/session-start.mjs': 'export function handle() { return null; }\n',
     'evals/README.md': '# Evals\n\n## Skill coverage exemptions\n',
   };
   assert.equal(run(inputs).code, 0, run(inputs).out);
-  for (const f of ['scripts/doc-map.json', 'tests/rules-baseline.json', 'tests/lanes-baseline.json', 'scripts/hooks/session-start.mjs', 'evals/README.md']) {
+  for (const f of ['scripts/doc-map.json', 'tests/rules-baseline.json', 'scripts/hooks/session-start.mjs', 'evals/README.md']) {
     const rest = { ...inputs };
     delete rest[f];
     const r = run(rest);

@@ -1,36 +1,30 @@
-// Lane convention of the docs checker: the optional Lane tag on Role lines, rule 14 (lane purity, ratchet) and
+// Lane convention of the docs checker: the optional Lane tag on Role lines, rule 14 (lane purity) and
 // rule 15 (floor markers, inactive until slice S2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkFloorMarkers, hostSpans, laneOf, laneTag, sectionHash } from '../../scripts/check-docs/lanes.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), '../../scripts/check-docs.mjs');
-const BASE = 'tests/lanes-baseline.json';
 
-/** Fixtures carry an empty lane baseline unless they bring one: rule 14 applies where the baseline exists. */
 function run(files, extra = []) {
   const root = mkdtempSync(join(tmpdir(), 'check-docs-lanes-'));
   try {
-    for (const [name, content] of Object.entries({ [BASE]: { entries: [] }, ...files })) {
-      if (content === null) continue;
+    for (const [name, content] of Object.entries(files)) {
       const p = join(root, name);
       mkdirSync(dirname(p), { recursive: true });
       writeFileSync(p, typeof content === 'string' ? content : JSON.stringify(content));
     }
     const r = spawnSync(process.execPath, [script, '--root', root, ...extra], { encoding: 'utf8' });
-    let written = null;
-    try { written = readFileSync(join(root, BASE), 'utf8'); } catch { /* none written */ }
-    return { code: r.status, out: r.stdout + r.stderr, written };
+    return { code: r.status, out: r.stdout + r.stderr };
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
 const doc = (lane, extra = '') => `# T\n\nRole: shared.${lane ? ` Lane: ${lane}.` : ''} Load when: testing.\n${extra}`;
-const baseline = (...entries) => ({ [BASE]: { entries } });
 
 // ---- the Role line tag ------------------------------------------------
 
@@ -70,7 +64,7 @@ test('purity: a host token in core text is an error; a clean core file and a hos
   assert.equal(run({ 'workflows/a.md': doc('core', 'Plain text.\n') }).code, 0);
   const bad = run({ 'workflows/a.md': doc('core', 'Use `SendMessage` here.\n') });
   assert.equal(bad.code, 1);
-  assert.match(bad.out, /workflows\/a\.md:4: core text has 1 "SendMessage" \(baseline 0\)/);
+  assert.match(bad.out, /workflows\/a\.md:4: core text has 1 "SendMessage"/);
   assert.equal(run({ 'workflows/a.md': doc('claude', 'Use `SendMessage` here.\n') }).code, 0, 'a claude-lane file may name host tokens');
   assert.equal(run({ 'workflows/a.md': doc(null, 'Use `SendMessage` here.\n') }).code, 1, 'an untagged file in a core directory is core by path');
   assert.equal(run({ 'personalities/p.md': '# P\n\nUses SendMessage.\n' }).code, 0, 'a path with no lane is not checked');
@@ -112,33 +106,17 @@ test('purity: a core link to a host-lane file or host-lane section is a violatio
   assert.equal(run({ ...claude, 'workflows/a.md': inSpan }).code, 0, 'a host link inside a host-lane section is allowed');
 });
 
-test('purity ratchet: the baseline allows its count, and an entry above the count or a count above the entry fails', () => {
+test('purity: there is no allowance list, so a leftover baseline file excuses nothing', () => {
   const files = { 'workflows/a.md': doc('core', 'One `SendMessage` and two `SendMessage`.\n') };
-  const at = (n) => baseline({ file: 'workflows/a.md', key: 'SendMessage', count: n });
-  assert.equal(run({ ...files, ...at(2) }).code, 0);
-  assert.match(run({ ...files, ...at(1) }).out, /core text has 2 "SendMessage" \(baseline 1\)/);
-  const stale = run({ ...files, ...at(3) });
-  assert.equal(stale.code, 1);
-  assert.match(stale.out, /lane baseline lists 3 "SendMessage" but core text has 2: lower the entry/);
-  const gone = run({ 'workflows/a.md': doc('core', 'Clean.\n'), ...at(1) });
-  assert.match(gone.out, /lane baseline lists 1 "SendMessage" but core text has 0/);
-  assert.match(run({ ...files, [BASE]: '{ nope' }).out, /invalid JSON/);
+  const r = run({ ...files, 'tests/lanes-baseline.json': { entries: [{ file: 'workflows/a.md', key: 'SendMessage', count: 2 }] } });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /workflows\/a\.md:4: core text has 2 "SendMessage": move it/);
 });
 
-test('--write-lanes-baseline writes the counts and refuses to raise an entry', () => {
-  const files = { 'workflows/a.md': doc('core', 'A `SendMessage` and `SendMessage` and `TaskStop`.\n') };
-  const fresh = run({ ...files, [BASE]: null }, ['--write-lanes-baseline']);
-  assert.equal(fresh.code, 0, fresh.out);
-  assert.deepEqual(JSON.parse(fresh.written).entries, [
-    { file: 'workflows/a.md', key: 'SendMessage', count: 2 },
-    { file: 'workflows/a.md', key: 'TaskStop', count: 1 },
-  ]);
-  const shrink = run({ ...files, ...baseline({ file: 'workflows/a.md', key: 'SendMessage', count: 5 }, { file: 'workflows/a.md', key: 'TaskStop', count: 1 }) }, ['--write-lanes-baseline']);
-  assert.equal(shrink.code, 0, shrink.out);
-  assert.equal(JSON.parse(shrink.written).entries.find((e) => e.key === 'SendMessage').count, 2);
-  const grow = run({ ...files, ...baseline({ file: 'workflows/a.md', key: 'SendMessage', count: 1 }) }, ['--write-lanes-baseline']);
-  assert.notEqual(grow.code, 0);
-  assert.match(grow.out, /may only shrink/);
+test('purity: the retired --write-lanes-baseline flag is refused', () => {
+  const r = run({ 'workflows/a.md': doc('core', 'Plain text.\n') }, ['--write-lanes-baseline']);
+  assert.equal(r.code, 2);
+  assert.match(r.out, /unknown argument: --write-lanes-baseline/);
 });
 
 // ---- rule 15: floor markers --------------------------------------------
@@ -184,7 +162,7 @@ test('purity: a core link through the pack-root placeholder is an error outside 
   const guide = { 'guides/g.md': doc('core') };
   const bad = run({ ...guide, 'workflows/a.md': doc('core', link) });
   assert.equal(bad.code, 1);
-  assert.match(bad.out, /workflows\/a\.md:4: core text has 1 "link:pack-root" \(baseline 0\)/);
+  assert.match(bad.out, /workflows\/a\.md:4: core text has 1 "link:pack-root"/);
   assert.equal(run({ ...guide, 'workflows/a.md': doc('core', 'See [g](../guides/g.md).\n') }).code, 0);
   assert.equal(run({ ...guide, 'workflows/a.md': doc('core', 'Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/x.mjs"`.\n') }).code, 0);
   const agent = '---\nname: a\ndescription: "Doctrine leaf: a test agent."\ntier: specialist\nmodel: sonnet\n---\n# T\n\nRole: leaf. Lane: core. Load when: testing.\n' + link;

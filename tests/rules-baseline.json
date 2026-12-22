@@ -3948,7 +3948,7 @@
     },
     {
       "file": "skills/recovery/SKILL.md",
-      "text": "Keep a compact checkpoint from the first set of goals, not only before a handoff: one task-ID-named markdown file per task in the host's session scratch directory (per host in host adapters; Claude Code: the session scratchpad named in the system prompt's environment, see loading), else a task-owned location under the artifact policy."
+      "text": "Keep a compact checkpoint from the first set of goals, not only before a handoff: one task-ID-named markdown file per task in the host's session scratch directory (per host in host adapters), else a task-owned location under the artifact policy."
     },
     {
       "file": "skills/recovery/SKILL.md",
