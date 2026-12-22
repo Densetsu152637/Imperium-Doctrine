@@ -39,3 +39,12 @@ test('a failed command or a package with no passing test is reported', () => {
     assert.equal(problems(check, result).length, 1)
   }
 })
+
+test('a regex quantifier sits in a raw string, where Ratio does not interpolate it', () => {
+  const rows = packagesOf(read('imperium-workflow.toml'))
+  assert.ok(rows.ok, rows.error)
+  for (const { dir } of rows.value) {
+    const source = read(dir + '/main.ratio')
+    for (const [literal] of source.matchAll(/r?"\^[^"\n]*\{\d+(,\d*)?\}[^"\n]*"/g)) assert.ok(literal.startsWith('r"'), dir + ': ' + literal)
+  }
+})
