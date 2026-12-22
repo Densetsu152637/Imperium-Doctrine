@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { attempt, err, ok } from './result.mjs';
-import { normalizeNode, validateNode, validatePlanDoc } from './schema.mjs';
+import { normalizeNode, renameNodeRepos, renamePlanRepos, validateNode, validatePlanDoc } from './schema.mjs';
 
 const LOCK_STALE_MS = 30000;
 const LOCK_WAIT_MS = 5000;
@@ -290,9 +290,9 @@ export function readPlanDir(dir) {
       continue;
     }
     files.set(raw.id, f);
-    nodes.push(raw);
+    nodes.push(renameNodeRepos(raw));
   }
-  return ok({ plan, nodes, problems });
+  return ok({ plan: renamePlanRepos(plan), nodes, problems });
 }
 
 /** Load a plan that must be sound: { plan, nodes: Map<id, node> }. Any problem is an error pointing at check. */
