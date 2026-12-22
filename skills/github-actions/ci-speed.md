@@ -1,6 +1,6 @@
 # Fast CI for many parallel PRs
 
-Role: shared. Lane: core. Load when: designing or changing CI so that PR-time runs are fast, setting up a merge train, or working with self-hosted runners; the merge steps are in [git publication](${CLAUDE_PLUGIN_ROOT}/guides/git-publication.md#merge-train).
+Role: shared. Lane: core. Load when: designing or changing CI so that PR-time runs are fast, setting up a merge train, or working with self-hosted runners; the merge steps are in [git publication](../../guides/git-publication.md#merge-train).
 
 With dozens of parallel PRs, each merge into the base makes every other PR stale, and rerunning full CI on each saturates the runners for hours. The design below keeps PR-time runs small and runs the full suite once per train.
 
@@ -25,7 +25,7 @@ Order jobs with `needs:` so cheap checks gate expensive ones: formatting and lin
 
 Lessons from running Actions on the owner's own machine. Treat the runner as shared with the owner's work.
 
-- **Isolate the toolchain homes.** Set `CARGO_HOME`, `RUSTUP_HOME`, `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` to directories under the runner's own folder in the runner's `.env` file. `Swatinem/rust-cache` cleanup deleted the owner's cargo binaries, and `dtolnay/rust-toolchain` runs `rustup default`, which changes the owner's default toolchain, when they share the owner's homes. See FAIL-006 in the [failure catalog](${CLAUDE_PLUGIN_ROOT}/learning/failure-catalog-ci.md).
+- **Isolate the toolchain homes.** Set `CARGO_HOME`, `RUSTUP_HOME`, `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` to directories under the runner's own folder in the runner's `.env` file. `Swatinem/rust-cache` cleanup deleted the owner's cargo binaries, and `dtolnay/rust-toolchain` runs `rustup default`, which changes the owner's default toolchain, when they share the owner's homes. See FAIL-006 in the [failure catalog](../../learning/failure-catalog-ci.md).
 - **PATH order.** On Windows runners put Git Bash before WSL on `PATH`; otherwise `bash` resolves to WSL's `bash.exe` and steps run in the wrong environment.
 - **Route narrowly.** Send a PR job to a self-hosted runner only when the PR's author is the owner and its head is in the same repository: check `github.event.pull_request.user.login` (the PR author, not `github.actor`, who can be whoever last pushed or re-ran) equal to the owner and `github.event.pull_request.head.repo.full_name == github.repository`. Same-repository alone is not enough, because Dependabot and any collaborator's branch are same-repository. Everything else runs on hosted runners. Never route `train/**` pushes to a self-hosted runner: they run on hosted runners only.
 - **Fork PRs that edit workflows.** A fork PR can change a workflow file and run its code on the runner. Set the repository's fork-PR workflow approval to "Require approval for all external contributors" (Settings, Actions, General), because GitHub's default covers first-time contributors only; then the approval click is the only thing that stops a returning contributor's workflow edit. Keep secrets and the owner's credentials out of the runner's environment.

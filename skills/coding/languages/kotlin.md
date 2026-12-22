@@ -4,7 +4,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Kotlin code (JVM, Andr
 
 ## Paradigm
 
-- Object-oriented plus functional, value-oriented design with idiomatic framework conventions, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
+- Object-oriented plus functional, value-oriented design with idiomatic framework conventions, per the [language defaults](../conventions.md#language-defaults).
 - Model data with `data class`, closed variants with `sealed` interfaces and exhaustive `when`; prefer `val` and read-only collections; keep side effects at the edges.
 
 ## Conventions

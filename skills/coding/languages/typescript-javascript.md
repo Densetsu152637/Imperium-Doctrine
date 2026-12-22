@@ -4,7 +4,7 @@ Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScri
 
 ## Paradigm
 
-FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) and the [functional rules for TypeScript and JavaScript](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#typescript). New code follows these rules; a deviation needs a stated reason.
+FP is the default paradigm, per the [language defaults](../conventions.md#language-defaults) and the [functional rules for TypeScript and JavaScript](../patterns/functional.md#typescript). New code follows these rules; a deviation needs a stated reason.
 
 - The default unit is a pure function: data in, data out, no hidden state, no `this`. Build behaviour by composing small functions.
 - Immutability by default: `const`, `readonly` properties and `ReadonlyArray`; never mutate inputs in place. Update with spread or `structuredClone`, and use `toSorted`, `toReversed`, `toSpliced` and `with` over `sort`, `reverse`, `splice` and index assignment. `let` only for a local accumulator where the pure form is clearly worse.
@@ -13,7 +13,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Errors are values: every fallible operation, sync or async, returns a `Result<T, E>` (a discriminated union, or the project's `Result` or `Either` type) or another monadic value. Compose with `map`, `flatMap`, `andThen` and `match`, never `try`/`catch` chains. Programmer errors and invariant violations are Results too; there is no separate throw path and no throwing assert helper.
 - `throw` appears only inside async code, where it becomes a rejected Promise; the boundary that awaits it converts it with a `toResult(promise)` helper, so callers never see an exception. Synchronous code never throws; wrap third-party code that throws synchronously at the edge in a `tryCatch(() => ...)` helper that returns a Result.
 - Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module.
-- In a host whose loader refuses `$` unless it is passed a named function declaration, as hooks modules of some hosts do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](${CLAUDE_PLUGIN_ROOT}/skills/coding/design.md#hosted-loader-exception)).
+- In a host whose loader refuses `$` unless it is passed a named function declaration, as hooks modules of some hosts do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](../design.md#hosted-loader-exception)).
 
 ## Conventions
 
@@ -33,7 +33,7 @@ FP is the default paradigm, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/sk
 - Use `structuredClone` rather than `JSON.parse(JSON.stringify(x))` when a deep copy is needed, for correctness (it keeps `Date`, `Map`, `Set` and cycles), not speed.
 - Numbers above `Number.MAX_SAFE_INTEGER` lose precision; use `BigInt` or strings for 64-bit IDs.
 - Node.js: validate paths against traversal, never pass untrusted input to `child_process.exec` (use `execFile` with arguments), pin and audit dependencies.
-- Async: cancel in-flight work with `AbortController` and guard against stale responses ([errors and asynchronous work](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#errors-and-asynchronous-work)); give every network call a deadline (`AbortSignal.timeout`, combined with a caller's signal through `AbortSignal.any`).
+- Async: cancel in-flight work with `AbortController` and guard against stale responses ([errors and asynchronous work](../conventions.md#errors-and-asynchronous-work)); give every network call a deadline (`AbortSignal.timeout`, combined with a caller's signal through `AbortSignal.any`).
 - `Promise.all` rejects on the first failure and leaves the rest running; pass them a shared signal to stop them, or use `Promise.allSettled` when every outcome matters.
 
 ## Performance

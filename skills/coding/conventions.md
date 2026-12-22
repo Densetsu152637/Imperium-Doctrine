@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: selecting language, design or async defaults under the coding-standards loading rule.
 
-Use the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) to select relevant sections. Existing project/framework conventions take precedence; this reference supplies defaults where they are missing.
+Use the [coding standards loading rule](SKILL.md#apply-these-rules) to select relevant sections. Existing project/framework conventions take precedence; this reference supplies defaults where they are missing.
 
 ## Language defaults
 
@@ -25,11 +25,11 @@ DOD = data-oriented design
 | SQL                     | Declarative, set-based queries; explicit joins, constraints, and transactions                             |
 | Shell / PowerShell      | Procedural orchestration; small commands/functions, quoted paths, explicit failure handling               |
 
-Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Splitting a touched file over the size review trigger is not restyling; the [maintainability guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#change-hygiene) requires it. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#languages).
+Prefer local, controlled mutation when it makes an algorithm clearer or more efficient; avoid hidden shared mutable state. New code follows its language's default even inside a file written in another style; do not restyle working code unless the task touches it materially. Splitting a touched file over the size review trigger is not restyling; the [maintainability guide](maintainability.md#change-hygiene) requires it. Concrete, checkable FP rules for TypeScript/JavaScript, Python and Rust are in the [functional pattern guide](patterns/functional.md#languages).
 
-Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md).
+Each language's conventions, safety pitfalls, performance and CI tooling, including languages this table does not list, are in the [language guides](languages/README.md).
 
-Function reuse, function and class structure, and paradigm patterns with per-language idioms are in the [pattern guides](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/README.md).
+Function reuse, function and class structure, and paradigm patterns with per-language idioms are in the [pattern guides](patterns/README.md).
 
 ## Errors and asynchronous work
 
@@ -37,7 +37,7 @@ Function reuse, function and class structure, and paradigm patterns with per-lan
 - Await or explicitly handle every asynchronous operation; a `void` prefix does not itself handle a rejected promise. Own cancellation, loading state, and cleanup.
 - Prevent stale or cancelled requests from overwriting current state, including error and loading state; use cancellation plus a current-request/lifecycle guard where cancellation alone cannot guarantee this.
 - Validate HTTP status, decoding, and application-level success per the endpoint contract. Reuse shared request helpers; do not introduce a second `Result` or `Either` library beside the project's own.
-- <a id="result-first"></a>Result first: a fallible operation returns a `Result` or other monadic value (the language's or project's type, else a hand-rolled union) instead of throwing, and `throw` appears only inside async code, where the rejection is converted to a Result at the boundary that awaits it. Exceptions stay for bugs and broken invariants, and where a language guide's Errors rules make them the idiom. In TypeScript and JavaScript this is the [paradigm](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/typescript-javascript.md#paradigm); Rust is Result-native ([guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/rust.md)).
+- <a id="result-first"></a>Result first: a fallible operation returns a `Result` or other monadic value (the language's or project's type, else a hand-rolled union) instead of throwing, and `throw` appears only inside async code, where the rejection is converted to a Result at the boundary that awaits it. Exceptions stay for bugs and broken invariants, and where a language guide's Errors rules make them the idiom. In TypeScript and JavaScript this is the [paradigm](languages/typescript-javascript.md#paradigm); Rust is Result-native ([guide](languages/rust.md)).
 - <a id="fail-closed"></a>Guards fail closed: a security guard (permission, authorization, sandbox or command check) denies when it throws, cannot parse its input, or passes a size, depth or time limit, and gives a visible reason (the denial message or a log the user can read). A guard that cannot fail closed on some path documents that path as fail-open.
 
 ### User-facing text
@@ -48,4 +48,4 @@ Where the project localizes, put user-facing strings in its message or resource 
 
 Inspect and use shared helpers and preserve connector rejections.
 
-React effect cleanup, cancellation and event-handler failure rules live in the [React guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/react.md#effects). Verify helper paths and APIs exist; do not assume every project contains a given helper or copy missing helpers blindly.
+React effect cleanup, cancellation and event-handler failure rules live in the [React guide](languages/react.md#effects). Verify helper paths and APIs exist; do not assume every project contains a given helper or copy missing helpers blindly.

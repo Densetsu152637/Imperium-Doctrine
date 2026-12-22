@@ -4,8 +4,8 @@ Role: shared. Lane: core. Load when: writing or reviewing Rust code.
 
 ## Paradigm
 
-- FP where possible on a data-oriented, ownership-first base, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
-- Apply the [functional rules for Rust](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#rust) and the [data-oriented rules for Rust](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/data-oriented.md#rust): enums with exhaustive `match`, `Result` with `?`, iterator chains, immutable bindings, side effects at the edges.
+- FP where possible on a data-oriented, ownership-first base, per the [language defaults](../conventions.md#language-defaults).
+- Apply the [functional rules for Rust](../patterns/functional.md#rust) and the [data-oriented rules for Rust](../patterns/data-oriented.md#rust): enums with exhaustive `match`, `Result` with `?`, iterator chains, immutable bindings, side effects at the edges.
 
 ## Conventions
 

@@ -17,11 +17,11 @@ Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: bo
 
 For a focused threat review or an agent-tooling vetting, run `workflow security-assess` (script: [security-assess](../../workflows/security-assess.js), modes `review` and `vet-tooling`); if no runner or not permitted, follow the steps below. Root still authorizes active probing, decides what is enabled, writes relaxation notices and sets the ceiling.
 
-Assigned reviewers use the [auditor profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.auditor.md).
+Assigned reviewers use the [auditor profile](../../profiles/AGENTS.auditor.md).
 
 - Verify access to the relevant code and configuration. Establish the review objective, authorized targets/environment, revision, and expected controls. A focused review is not a whole-system assurance claim.
-- Identify assets, attacker capabilities, entry points, trust boundaries, and sensitive data flows from actual sources. Load [architecture](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.architecture.md) when design reasoning is also needed and [research](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.research.md) for external advisory/source verification.
-- Prefer source review and controlled local tests with synthetic data. Active probing must stay within authorized targets, methods, and resources; a security assignment does not grant access or mutation permissions. Handle credentials and sensitive output under [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling).
+- Identify assets, attacker capabilities, entry points, trust boundaries, and sensitive data flows from actual sources. Load [architecture](../../workflows/AGENTS.architecture.md) when design reasoning is also needed and [research](../../workflows/AGENTS.research.md) for external advisory/source verification.
+- Prefer source review and controlled local tests with synthetic data. Active probing must stay within authorized targets, methods, and resources; a security assignment does not grant access or mutation permissions. Handle credentials and sensitive output under [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 
 ## Review and substantiation
 
@@ -47,5 +47,5 @@ Before a third-party plugin, skill, hook or MCP server is installed or enabled, 
 
 - Route remediation through root to the assigned implementer; keep review separate from implementation ownership. Prefer fixes at the trust boundary and inspect dependent paths that could retain the bypass.
 - Briefs for tests that hold attack-like strings follow the [attack-like strings rule](../git-usage/SKILL.md#branches-and-commits). Reviews of a guard probe throws and over-limit inputs (size, depth, step count) and check that new handlers share one step and depth budget.
-- Verify, under [shared validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules), the failure on the vulnerable revision where feasible, rejection on the repaired revision, and continued success for legitimate authorized behavior.
+- Verify, under [shared validation](../../guides/validation.md#shared-validation-rules), the failure on the vulnerable revision where feasible, rejection on the repaired revision, and continued success for legitimate authorized behavior.
 - Deliver the threat model, tested revision/surfaces, findings, coverage, residual risk, and checks left unrun. A no-findings verdict applies only to the inspected scope; it does not establish the system is secure.

@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: executing a codemod or mechanical change across many files or packages.
 
-Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules). Design questions (compatibility classes, expand/migrate/contract, schema changes) belong to [architecture](${CLAUDE_PLUGIN_ROOT}/skills/architecture/SKILL.md#contracts-and-persistence); write the plan with the [migration plan template](${CLAUDE_PLUGIN_ROOT}/templates/migration-plan.md).
+Apply the [operations shared rules](SKILL.md#shared-rules). Design questions (compatibility classes, expand/migrate/contract, schema changes) belong to [architecture](../architecture/SKILL.md#contracts-and-persistence); write the plan with the [migration plan template](../../templates/migration-plan.md).
 
 For this procedure, run `workflow migrate`. If no runner is available or execution is not permitted, follow the steps below.
 
@@ -11,4 +11,4 @@ For this procedure, run `workflow migrate`. If no runner is available or executi
 3. Split the work into disjoint batches (by package, directory or file list) that share no files; parallel batches each run in their own worktree under skill `doctrine:worktrees`.
 4. Check parity per batch: tests green, build and type checks clean, and any golden output or API surface diff unchanged except where intended.
 5. The migration is complete only when a search for the old form returns zero remaining references, or each remaining one is listed with its reason.
-6. Keep a compatibility shim only for consumers outside the assigned change (published API, other repositories, persisted data) or when the user asks; give it a removal condition and owner. Inside the change, adapt consumers directly under [coding standards](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules).
+6. Keep a compatibility shim only for consumers outside the assigned change (published API, other repositories, persisted data) or when the user asks; give it a removal condition and owner. Inside the change, adapt consumers directly under [coding standards](../coding/SKILL.md#apply-these-rules).

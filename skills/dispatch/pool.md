@@ -2,13 +2,13 @@
 
 Role: root. Lane: core. Load when: setting or re-checking the session cap, before each spawn, or when a spawn is denied for usage.
 
-Usage-headroom cap and staging. Telemetry and control names: [host adapters](${CLAUDE_PLUGIN_ROOT}/guides/host-adapters.md#telemetry-and-usage).
+Usage-headroom cap and staging. Telemetry and control names: [host adapters](../../guides/host-adapters.md#telemetry-and-usage).
 
 ## Cap
 
 - Session cap: root sets one cap when it first delegates, re-checks it on root recovery and before each spawn, and states it in the routing checkpoint. An explicit user cap in chat wins and is used as given (state it); the rest of this section applies otherwise.
 - Headroom `h` = 100 − the highest `percentUsed` across the usage windows that bind the models in use (five-hour, weekly, and the per-model weekly window of each model dispatched). A window absent from the telemetry counts as 0% used. Read the windows' time to reset as well.
-- Peak `P` is 8 unless the user sets another in [`local-paths/plan.md`](${CLAUDE_PLUGIN_ROOT}/local-paths/plan.md) with a line `Subagent peak: N` (the file is optional and per-user).
+- Peak `P` is 8 unless the user sets another in [`local-paths/plan.md`](../../local-paths/plan.md) with a line `Subagent peak: N` (the file is optional and per-user).
 - Floor `F` = `ceil(P / 4)`, a quarter of the peak (2 at the default `P` = 8): the taper never drops below it.
 - Reserve `R` (percentage points) is what the running leaves still need to finish: the sum over running leaves of each one's estimated remaining cost, taken from the burn rate between two usage readings, or a default of 2 points per running leaf; at least 2.
 - Cap, with `L` running leaves and `R` as above:
@@ -18,7 +18,7 @@ Usage-headroom cap and staging. Telemetry and control names: [host adapters](${C
   - No usable telemetry (unavailable, not applicable, CLI without the app): cap 2.
 - Pace: besides headroom, root computes a pace budget so the binding window lasts to its reset: hourly budget = the binding window's remaining percent (100 − `percentUsed`) ÷ hours to its reset, floored at 0.5 h. Measured burn (percentage points per hour) comes from two usage readings at least 30 minutes apart; without two such readings, or when burn is 0 or negative (no pace limit), use the headroom cap alone. When burn exceeds budget, the cap is `max(F, floor(P × budget ÷ burn))` if that is below the headroom cap; at or under budget, the headroom cap applies. When the two caps differ, the lower wins; when two windows tie for binding, the one that resets later binds. Re-check pace at every milestone.
 - Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use `h + 20` (at most 100) in the taper; never in `R`. A window resetting in days changes nothing.
-- A binding weekly window at 95% or more (below 100%) also triggers the [end-of-week cleanup](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md#end-of-week-cleanup) once per weekly period.
+- A binding weekly window at 95% or more (below 100%) also triggers the [end-of-week cleanup](usage.md#end-of-week-cleanup) once per weekly period.
 - The host usage gate remains the hard floor: where a spawn is denied for usage, the gate is closed whatever this cap says.
 - The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it. Excluded: root's review-gate critic (`doctrine:review-gates`) and local agents (next item).
 - Local agents are not capped: a leaf that runs on a model served on this machine spends no plan usage, so it is neither counted against this cap nor capped by it. What bounds local agents is the machine: the runtime's free slots and memory, and the shared-hardware lock (`doctrine:ci-and-hardware`). Root still reviews and accepts their work as for any leaf.

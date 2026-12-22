@@ -111,7 +111,6 @@ export const CONFIG = {
     hostTokens: [
       { text: 'subagent_type' }, { text: 'SendMessage' }, { text: 'SubagentHandback' }, { text: 'TaskStop' }, { text: 'mcp__' },
       { text: 'hardware_lock' }, { text: '/hwlock' }, { text: 'Skill tool', ignoreCase: true }, { text: 'plugin hook', ignoreCase: true },
-      // A5 retains the pack-root placeholder until both hosts have verified relative-link resolution.
       { text: 'spawn_agent' }, { text: 'context_load' }, { text: 'respond_permission' }, { text: 'wait_for_turn' },
     ],
     sectionSuffix: /\((?:Claude|Imperium) lane\)\s*$/,

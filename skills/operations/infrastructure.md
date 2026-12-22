@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions.
 
-Apply the [operations shared rules](${CLAUDE_PLUGIN_ROOT}/skills/operations/SKILL.md#shared-rules); secrets follow [environment configuration](${CLAUDE_PLUGIN_ROOT}/skills/environment-configuration/SKILL.md#secret-handling).
+Apply the [operations shared rules](SKILL.md#shared-rules); secrets follow [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 
 - Plan before apply: run the plan or preview (`terraform plan -out`, `pulumi preview`, `kubectl diff`) and keep its output as the evidence for the change. Apply only that saved plan, or re-plan if the code or state changed.
 - Destructive-diff gate: when the plan destroys, replaces or recreates a resource, list each one with its data-loss impact and stop for user authority before applying.

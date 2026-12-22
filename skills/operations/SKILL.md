@@ -19,6 +19,6 @@ Load only the file that matches the work; a task spanning two loads both.
 ## Shared rules
 
 - Irreversible steps (publish, tag push, infrastructure apply or destroy, data migration, deletion) need user authority through root; a 0.x.y release under [release autonomy](release.md#release-autonomy) carries it. A leaf prepares the step and its evidence and reports it; root asks the user. Where a host guard denies publish and infrastructure commands to leaves, root still checks the authorization itself.
-- Record evidence per step: command, revision, output locator and verdict, under [shared validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
+- Record evidence per step: command, revision, output locator and verdict, under [shared validation](../../guides/validation.md#shared-validation-rules).
 - Set a rollback point before each step that changes shared state (a commit, tag, state backup or saved plan) and state how to return to it.
-- Heavy runs (full suites, benchmarks, large builds) follow [shared hardware tests](${CLAUDE_PLUGIN_ROOT}/skills/ci-and-hardware/SKILL.md#shared-hardware-tests).
+- Heavy runs (full suites, benchmarks, large builds) follow [shared hardware tests](../ci-and-hardware/SKILL.md#shared-hardware-tests).

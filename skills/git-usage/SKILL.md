@@ -54,9 +54,9 @@ Every agent, root and leaves alike, must commit its intended task-owned reposito
 
 Authorization to work in an assigned checkout includes scoped local commits on its assigned branch and root's session-end push (`doctrine:git-publication`). Leaves commit locally and report the SHA to root; only an implementer also pushes, under [leaf push and draft PR](#leaf-push-and-draft-pr). PR merges follow the git-publication skill, and committing on unrelated branches remains separately authorized.
 
-1. Review the owned changes and run checks under [validation](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules). Stage only owned paths or hunks. If existing staging cannot be safely separated, stop the commit and report the ownership blocker.
+1. Review the owned changes and run checks under [validation](../../guides/validation.md#shared-validation-rules). Stage only owned paths or hunks. If existing staging cannot be safely separated, stop the commit and report the ownership blocker.
 2. Inspect the staged diff, run `git diff --cached --check`, and make a focused commit under [branches and commits](#branches-and-commits). Before a controlled interruption of incomplete work, make a recoverable checkpoint commit where possible, labelled incomplete with validation limitations; it does not establish acceptance.
-3. Verify the commit SHA and remaining status. Commit intended residual changes; report the SHA, validation evidence, and residuals with ownership and reason through the [leaf return](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#execution-and-return), or directly to the user for root.
+3. Verify the commit SHA and remaining status. Commit intended residual changes; report the SHA, validation evidence, and residuals with ownership and reason through the [leaf return](../../workflows/AGENTS.leaf.md#execution-and-return), or directly to the user for root.
 4. If identity, hooks, permissions, conflicting ownership, or another blocker prevents committing, preserve the work and report the blocker and recovery owner. Do not bypass hooks or permissions, change Git configuration to force a commit, or claim finalization succeeded.
 
 ## Leaf push and draft PR

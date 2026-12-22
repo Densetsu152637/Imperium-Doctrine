@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: reviewing code for performance, optimising a hot path, or writing code for a performance-sensitive workload.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules). This guide is cross-language; each [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md) lists that language's specific wins. Measurement and tuning work itself (benchmarks, load tests, profiling, regressions) also follows skill `doctrine:operations` ([performance procedure](../operations/performance.md)).
+Load under the [coding standards loading rule](SKILL.md#apply-these-rules). This guide is cross-language; each [language guide](languages/README.md) lists that language's specific wins. Measurement and tuning work itself (benchmarks, load tests, profiling, regressions) also follows skill `doctrine:operations` ([performance procedure](../operations/performance.md)).
 
 ## Principles
 
@@ -19,7 +19,7 @@ Each item reads "prefer X over Y because Z".
 - **Complexity first**: prefer a hash map or set lookup (O(1) average) over a linear search inside a loop (O(n²) overall); prefer sorting once plus binary search or a merge over repeated scans.
 - **Measure**: prefer a sampling profiler on a realistic run over guessing; it shows where time goes, including in libraries.
 - **Allocation reduction**: prefer preallocating with a known capacity, reusing buffers and pooling hot objects over allocating per iteration, because allocation and garbage collection or freeing often dominate tight loops.
-- **Cache locality and data layout**: prefer contiguous arrays over linked structures and pointer chasing; prefer struct of arrays over array of structs when a loop reads few fields of many items, because the cache loads only bytes that are used ([data-oriented guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/data-oriented.md)).
+- **Cache locality and data layout**: prefer contiguous arrays over linked structures and pointer chasing; prefer struct of arrays over array of structs when a loop reads few fields of many items, because the cache loads only bytes that are used ([data-oriented guide](patterns/data-oriented.md)).
 - **Batching I/O**: prefer buffered reads and writes and batched network or database calls over one call per item, because per-call latency and syscalls dominate small operations.
 - **N+1 queries**: prefer a join, an `IN (...)` batch or the ORM's eager loading over one query per row of a parent result.
 - **Streaming**: prefer streaming or chunked processing over loading whole files or result sets into memory, because memory then stays bounded and work starts sooner.
@@ -81,7 +81,7 @@ Each item reads "prefer X over Y because Z".
 - Write sargable predicates (no function on the indexed column); avoid `SELECT *`; batch inserts and updates.
 - Keep transactions short; choose the weakest isolation that is correct; avoid long-held locks and lock escalation.
 - Denormalise or add materialised views only for measured read paths, with a refresh plan.
-- See the [SQL guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/sql.md) for dialect notes.
+- See the [SQL guide](languages/sql.md) for dialect notes.
 
 ### Concurrency and async servers
 
@@ -109,5 +109,5 @@ Each item reads "prefer X over Y because Z".
 <a id="review-findings"></a>Report each performance finding with its location, the cost (measured, or the obvious complexity or I/O pattern), the input size or path where it matters, the smallest fix, and how to verify it. Rank findings by measured or obvious impact, highest first.
 
 - **Can change acceptance**: worse asymptotic complexity on unbounded or large input, N+1 queries or per-item I/O on a request or batch path, unbounded memory growth or loading unbounded data into memory, blocking calls on an event loop or UI thread, and a measured regression on a hot path.
-- **Improvement pass**: constant-factor and micro-optimisations on a hot path with no measurement yet, and idiomatic fast forms; route them to the improvement pass ([critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md#improvement-rounds)), never present them as defects.
+- **Improvement pass**: constant-factor and micro-optimisations on a hot path with no measurement yet, and idiomatic fast forms; route them to the improvement pass ([critic rounds](../review-gates/critic-rounds.md#improvement-rounds)), never present them as defects.
 - **Non-finding**: micro-optimisations off the hot path, and any change that trades clarity or correctness for an unmeasured gain.
