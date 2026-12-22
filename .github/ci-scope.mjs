@@ -4,8 +4,7 @@
 // missing or unexpected input, is `full`. Writes `scope=<cheap|full>` and `os=<JSON list>` to GITHUB_OUTPUT.
 // `gate`: reads NEEDS (`toJSON(needs)`) and SCOPE; succeeds only when every job that should run succeeded.
 import { appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 export const SYSTEMS = Object.freeze({
   cheap: Object.freeze(['ubuntu-latest']),
@@ -54,7 +53,7 @@ const runGate = (env) => {
 
 const COMMANDS = { scope: runScope, gate: runGate };
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const command = Object.hasOwn(COMMANDS, process.argv[2]) ? COMMANDS[process.argv[2]] : undefined;
   if (!command) process.stderr.write('usage: node .github/ci-scope.mjs <scope|gate>\n');
   process.exitCode = command ? command(process.env) : 2;

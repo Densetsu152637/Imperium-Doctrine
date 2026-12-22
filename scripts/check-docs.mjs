@@ -51,6 +51,7 @@ import { privacyFinding } from './check-docs/privacy.mjs';
 import { checkRepository } from './check-docs/repository.mjs';
 import { buildLaneBaseline } from './check-docs/lanes.mjs';
 import { buildRulesBaseline } from './check-docs/rules.mjs';
+import { isMain } from './hooks/lib/hook-io.mjs';
 
 // The public API of the checker; tests and tools import these names from this file.
 export {
@@ -155,4 +156,4 @@ async function main() {
   return errors ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main();
+if (isMain(import.meta.url)) process.exitCode = await main();

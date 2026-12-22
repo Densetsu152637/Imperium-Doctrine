@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 // Reviewed v0.16.0 lock sizes. The comparison uses the locked paths, not these counts.
 const REVIEWED_LOCK_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
@@ -171,7 +171,7 @@ export function run(argv, changes = REVIEWED_PATH_CHANGES) {
   return issues.length ? failure(issues) : { code: 0, out: `ok: exact package paths match for ${HOSTS.join(', ')}\n` };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   const { code, out } = run(process.argv.slice(2));
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exitCode = code;

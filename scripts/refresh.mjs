@@ -17,6 +17,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isMain } from './hooks/lib/hook-io.mjs';
 
 export const PLUGIN_KEY = 'doctrine@imperium-doctrine';
 
@@ -136,6 +137,6 @@ export async function refresh(sessionId, env = process.env) {
   return `${head.join('\n')}\n\n${text}`.trim();
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (isMain(import.meta.url)) {
   process.stdout.write(`${await refresh(process.argv[2])}\n`);
 }
