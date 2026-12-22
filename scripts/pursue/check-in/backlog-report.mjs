@@ -48,7 +48,8 @@ function localLine(row) {
   const locks = local.waived
     ? 'Doctrine build/test lease waived by active override'
     : local.locks.length ? 'required locks ' + local.locks.join(', ') : 'ordinary Doctrine build/test lease rules apply';
-  return 'Proposal for owner review: consider a local ' + local.kind + ' check | ' + locks +
+  return 'Proposal for owner review: consider a local ' + local.kind + ' check | checks ' + local.checks.join(', ') +
+    ' | ' + locks +
     ' | host lock enforcement and hosted CI requirements still apply';
 }
 

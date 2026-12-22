@@ -7,6 +7,9 @@ export const BACKLOG_DEFAULTS = { queued: 10, minutes: 30 };
 /** The extra row establishes a lower bound when a GitHub query hits its limit. */
 export const QUEUE_QUERY_LIMIT = MAX_ROWS + 1;
 
+/** A count threshold above this could never be exceeded by an observable queue. */
+export const BACKLOG_QUEUED_MAX = MAX_ROWS;
+
 /** Test a stable numeric GitHub identifier. */
 export const isGitHubId = (value) => Number.isSafeInteger(value) && value > 0;
 
@@ -61,6 +64,6 @@ export function validQueue({ rows, queue }, at) {
 
 /** Check configurable thresholds before using the persisted settings. */
 export function validBacklogThresholds(value) {
-  return isGitHubId(value?.queued) && value.queued <= 1000 &&
+  return isGitHubId(value?.queued) && value.queued <= BACKLOG_QUEUED_MAX &&
     isGitHubId(value.minutes) && value.minutes <= 1440;
 }

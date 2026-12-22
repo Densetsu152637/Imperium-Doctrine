@@ -28,29 +28,36 @@ function localPlan(run, hostedOnly, ledger, overrides) {
   if (hostedOnly !== false) return { localState: 'hosted only', local: null };
   if (run.local?.authorized !== true) return { localState: 'unauthorized', local: null };
   const policy = rulesFor(ledger, run, 'local');
-  const { kind, environment } = run.local;
+  const { kind, environment, checks } = run.local;
   const required = policy?.get('local.requireLocks');
   if (!overrides.ok || policy?.get('local.environment') !== environment || required === undefined ||
       (kind === 'GPU model' && !['gpu', 'vram'].every((lock) => required.includes(lock)))) {
     return { localState: 'unknown', local: null };
   }
   const waived = kind !== 'GPU model' && overrides.value.builds_use_hardware_lock === false;
-  return { localState: 'review', local: { kind, locks: waived ? [] : required, waived } };
+  return { localState: 'review', local: { kind, checks, locks: waived ? [] : required, waived } };
+}
+
+// Each job family keeps its own coverage: another family's OS legs never stand in for it.
+function familyAllowsDeferral({ plannedOs, requiredOs }, minimum) {
+  const remaining = plannedOs.filter((os) => os !== 'macos');
+  return requiredOs.every((os) => remaining.includes(os)) &&
+    (!plannedOs.includes('macos') || remaining.length >= minimum);
 }
 
 function coveragePlan(run, policy) {
   const protectedRun = run.securityBoundary || run.promotion;
   const securityOs = run.securityBoundary ? ['linux', 'windows', ...(policy?.get('ci.securityOs') ?? [])] : [];
-  const requiredOs = [...new Set([...run.requiredOs, ...securityOs])];
+  const familyOs = run.jobFamilies.flatMap((job) => job.requiredOs);
+  const requiredOs = [...new Set([...familyOs, ...securityOs])];
   const coverage = protectedRun ? 'keep OS coverage' : policy ? 'integration' : 'unknown';
   const integration = coverage === 'integration';
-  const plannedAfterDeferral = run.plannedOs.filter((os) => os !== 'macos');
-  const keepsRequired = requiredOs.every((os) => plannedAfterDeferral.includes(os));
   return {
     coverage, requiredOs, affectedOnly: run.affectedOnly,
     proposeAffectedOnly: integration && !run.affectedOnly && run.affectedOnlySafe && policy.get('ci.affectedOnly') === true,
-    deferMacos: integration && policy.get('ci.macosOnlyOnPromotion') === true && run.plannedOs.includes('macos') &&
-      keepsRequired && plannedAfterDeferral.length >= (policy.get('ci.experimentalOs') ?? 1),
+    deferMacos: integration && policy.get('ci.macosOnlyOnPromotion') === true &&
+      run.jobFamilies.some((job) => job.plannedOs.includes('macos')) &&
+      run.jobFamilies.every((job) => familyAllowsDeferral(job, policy.get('ci.experimentalOs') ?? 1)),
     replacement: integration ? run.replacement?.id ?? null : null,
   };
 }

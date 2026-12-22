@@ -30,8 +30,13 @@ export function activePoolLedger(entries) {
   if (active.length > MAX_LEDGER_ENTRIES) return err('over limit');
   const seen = new Map();
   const superseded = new Set();
-  for (const entry of active) {
+  for (const entry of entries) {
     if (!isId(entry.id) || seen.has(entry.id)) return err('invalid ledger');
+    // Inactive rows carry no effect, but a later decision may still name one to correct or revive it.
+    if (entry.active === false) {
+      seen.set(entry.id, entry);
+      continue;
+    }
     const refs = links(entry);
     if (refs === null) return err('invalid ledger');
     const { supersedes, overrides } = refs;

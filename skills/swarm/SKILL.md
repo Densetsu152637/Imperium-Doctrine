@@ -47,6 +47,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
   - `land-chain`: tier 1 resolves the first PR that needs work and leaves the verify stage undone; tier 3 gives each PR 5 fix and critic rounds in `fix-round`.
   - `walk-journeys`: tier 1 runs one navigator for every journey and no verifier (at most 2 agents); tier 3 adds a refuting critic per flagged journey.
   - `inspect-media`: tier 1 is one inspector on one unit, unverified; tier 2 adds the Select explorer and a second inspector on fail and unable items; tier 3 verifies every item.
+  - `security-assess`: tier 1 handles one unit (the model and the first surface, or the first component); tier 3 adds a coverage critic (review) or a critic on enable verdicts too (vet-tooling).
 
 ## Swarm sizing
 
@@ -123,6 +124,7 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [roadmap-sync](../../workflows/roadmap-sync.js) | plan node table | Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes |
 | [walk-journeys](../../workflows/walk-journeys.js) | per journey set | Map a diff to its journeys, walk each in the running app with one navigator (variants inside), verify only failing and friction steps; returns verdicts, findings and unverified external-effect steps |
 | [salvage-leaf](../../workflows/salvage-leaf.js) | one stalled leaf | Preserves the stalled worktree's diff outside the repository, classifies the stall, debugs only an unknown cause, and drafts the replacement brief for root to dispatch |
+| [security-assess](../../workflows/security-assess.js) | per surface or component | A threat review (model, trace per surface, two-lens verify) or an agent-tooling vetting with a verdict and evidence per component; installs and enables nothing |
 
 No script fits: write one for the task under the same policy, or chain several (understand, then design, then implement, then review), reading each result before the next.
 
