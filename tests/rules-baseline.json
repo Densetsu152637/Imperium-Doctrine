@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "3d810bb",
+  "source": "746cbe9",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -984,15 +984,15 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Local runs are allowed only for five exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU; (5) local PR checks that the owner has switched on, when hosted CI is slow or unavailable."
+      "text": "Local runs are allowed only for five exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU; (5) local PR checks that a project or the owner has switched on, when hosted CI is slow or unavailable."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace), and do not run several heavy builds in parallel."
+      "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace; except under (5), which runs the hosted job's own commands), and do not run several heavy builds in parallel."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Exceptions (3) and (4) cover checks and measurements only; they grant no permission to download files or models, train models or use paid services."
+      "text": "Exceptions (3), (4) and (5) cover checks and measurements only; they grant no permission to download files or models, train models or use paid services."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1264,7 +1264,7 @@
     },
     {
       "file": "skills/coding/SKILL.md",
-      "text": "Run locally only for the five exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, or local PR checks the owner has switched on."
+      "text": "Run locally only for the five exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, or local PR checks that a project or the owner has switched on."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -3357,6 +3357,10 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "Every run on that head must have completed and every expected check must be there."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The only exceptions are a job covered by the local act fallback above, or a non-required job with a passing recorded local PR check; name each one in the merge report."
     },
     {
       "file": "skills/git-publication/SKILL.md",
