@@ -63,44 +63,46 @@ function pidGone(pid) {
  * with no readable owner (its creator died before writing the token) is orphaned once it is old. A file whose owner
  * is alive is never orphaned, however old it is.
  */
-function orphaned(file) {
-  const text = fs.readFileSync(file, 'utf8');
-  if (Date.now() - fs.statSync(file).mtimeMs <= LOCK_STALE_MS) return false;
+function orphaned(file, io = fs) {
+  const text = io.readFileSync(file, 'utf8');
+  if (Date.now() - io.statSync(file).mtimeMs <= LOCK_STALE_MS) return false;
   const owner = OWNER_RE.exec(text);
   if (!owner) return true;
   if (!pidGone(Number(owner[1]))) return false;
   // A holder can release its lock while exiting. After confirming it is gone, ensure the path still names its token.
-  return fs.readFileSync(file, 'utf8') === text;
+  return io.readFileSync(file, 'utf8') === text;
 }
 
 /** What tells one guard file from another written under the same name: its modification time and text. */
-const identity = (file) => `${fs.statSync(file).mtimeMs}\n${fs.readFileSync(file, 'utf8')}`;
+const identity = (file, io) => `${io.statSync(file).mtimeMs}\n${io.readFileSync(file, 'utf8')}`;
 
 /**
  * Take the exclusive recovery guard and return the guard files to remove afterwards, in order. An orphaned guard is
  * never removed to take it over, since a slower contender would then remove the replacement. Contenders claim a
  * successor name derived from that orphan with the exclusive-create flag (and so on while successors are orphaned),
- * so only one wins. Throws when the guard is busy, which the caller reports as not taken.
+ * so only one wins. The name hashes the orphan's file name, never its path: contenders may spell the plan directory
+ * differently (drive or directory case, a junction). Throws when the guard is busy, which the caller reports as not
+ * taken. Exported, with the fs functions as io, only so tests can interleave contenders.
  */
-function takeGuard(recovery, token) {
+export function takeGuard(recovery, token, io = fs) {
   const dead = [];
   let file = recovery;
   for (;;) {
     try {
-      fs.writeFileSync(file, token, { flag: 'wx' });
+      io.writeFileSync(file, token, { flag: 'wx' });
       break;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      const seen = identity(file);
-      if (!orphaned(file)) throw e;
+      const seen = identity(file, io);
+      if (!orphaned(file, io)) throw e;
       dead.push({ file, seen });
-      const orphan = createHash('sha256').update(`${file}\n${seen}`).digest('hex').slice(0, 16);
+      const orphan = createHash('sha256').update(`${path.basename(file)}\n${seen}`).digest('hex').slice(0, 16);
       file = `${recovery}.${orphan}`;
     }
   }
   // An earlier winner removes the orphans before its own successor. If any is gone or replaced, this claim is late.
-  if (!dead.every((d) => attempt(() => identity(d.file) === d.seen).value === true)) {
-    fs.unlinkSync(file);
+  if (!dead.every((d) => attempt(() => identity(d.file, io) === d.seen).value === true)) {
+    io.unlinkSync(file);
     throw new Error('the recovery guard changed while it was being taken');
   }
   return [...dead.map((d) => d.file), file];

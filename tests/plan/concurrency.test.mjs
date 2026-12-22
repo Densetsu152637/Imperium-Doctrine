@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { makeTmp, REPO_ROOT, rmTmp } from '../hooks/helpers.mjs';
 import { run } from '../../scripts/plan.mjs';
+import { takeGuard } from '../../scripts/plan/store.mjs';
 
 const CLI = path.join(REPO_ROOT, 'scripts', 'plan.mjs');
 const IMPORT = ['import-md', path.join(REPO_ROOT, 'tests', 'plan', 'fixture', 'plan.md')];
@@ -156,6 +157,40 @@ for (const [left, names] of [
     assert.deepEqual(leftovers, [], 'the lock and every guard are removed when both writers finish');
   });
 }
+
+// A plan directory holding the recovery guard of a reaper that died long enough ago to be orphaned.
+function deadGuard(t) {
+  const dir = seed(t);
+  const owner = spawnSync(process.execPath, ['--eval', 'process.exit(0)']);
+  assert.equal(owner.status, 0);
+  const guard = path.join(dir, '.plan.lock.reap');
+  fs.writeFileSync(guard, `${owner.pid}-dead\n`);
+  const old = new Date(Date.now() - 120000);
+  fs.utimesSync(guard, old, old);
+  return { dir, guard };
+}
+
+test('a contender arriving between the orphan check and the takeover leaves only one guard holder', t => {
+  const { guard } = deadGuard(t);
+  let second;
+  let changes = 0;
+  // The first change is the refused create; the next one is the takeover, so the second contender runs before it.
+  const interleave = name => (...args) => {
+    if (++changes === 2) second = takeGuard(guard, `${process.pid}-second\n`);
+    return fs[name](...args);
+  };
+  const io = { ...fs, writeFileSync: interleave('writeFileSync'), unlinkSync: interleave('unlinkSync') };
+  assert.throws(() => takeGuard(guard, `${process.pid}-first\n`, io));
+  assert.equal(fs.readFileSync(second.at(-1), 'utf8'), `${process.pid}-second\n`);
+});
+
+test('contenders spelling the plan directory differently claim the same successor guard', t => {
+  const { dir, guard } = deadGuard(t);
+  const alias = `${dir}-alias`;
+  fs.symlinkSync(dir, alias, 'junction');
+  takeGuard(guard, `${process.pid}-first\n`);
+  assert.throws(() => takeGuard(path.join(alias, path.basename(guard)), `${process.pid}-second\n`), { code: 'EEXIST' });
+});
 
 function snapshot(dir) {
   const files = fs.readdirSync(dir, { recursive: true }).filter(name => fs.statSync(path.join(dir, name)).isFile());
