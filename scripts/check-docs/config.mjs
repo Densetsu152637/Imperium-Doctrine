@@ -7,8 +7,9 @@ export const CONFIG = {
   // The root workflow is injected whole by the SessionStart loader (9,500-char cap minus its directive).
   fileBudgets: { 'workflows/AGENTS.root.md': 8800 },
   otherBudgetBytes: 16000,
-  // Plan documents are transient (deleted at completion), so they have no byte budget.
-  budgetExemptDirs: ['docs/plans'],
+  // Plan documents are transient (deleted at completion), and scripts/plan is a pinned copy whose reference is sized
+  // at its source, so neither has a byte budget.
+  budgetExemptDirs: ['docs/plans', 'scripts/plan'],
   skillMaxLines: 500,
   descriptionMax: 1536,
   descriptionWarn: 400,
