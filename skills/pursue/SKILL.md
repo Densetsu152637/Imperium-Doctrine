@@ -31,4 +31,4 @@ The [goals rule](../../workflows/AGENTS.root.md#goals) still defines what a goal
 
 ## Mechanics (Claude lane)
 
-The CLI, data paths and the PostToolUse hook are in [pursue mechanics](../../hooks/pursue.md).
+The CLI, data paths and the PostToolUse hook are in [pursue mechanics](../../hooks/pursue.md). The optional [worker policy guard](policy.md) checks covered dispatches before the writer cap reserves a slot.

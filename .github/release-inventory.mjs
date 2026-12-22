@@ -40,6 +40,12 @@ const PURSUE_P2_PATHS = [
   'scripts/pursue-ledger.mjs',
   'scripts/pursue/ledger-seed.mjs',
 ];
+const PURSUE_P7_PATHS = [
+  'scripts/hooks/pursue-policy.mjs',
+  'scripts/pursue/policy-evidence.mjs',
+  'scripts/pursue/policy.mjs',
+  'skills/pursue/policy.md',
+];
 const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS, ...PURSUE_P6_PATHS, ...PURSUE_P2_PATHS];
 // The Claude baseline already ships the ledger. The portable collector now needs it on every host.
 const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
@@ -50,7 +56,7 @@ const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json'
   .map((name) => `orchestrations/security-assess/${name}`);
 const REVIEWED_PATH_CHANGES = {
   antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS] },
   codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
   generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
 };
