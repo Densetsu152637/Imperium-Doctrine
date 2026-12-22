@@ -62,7 +62,36 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/FORMATS.md',
   'scripts/plan/is-main.mjs',
   'scripts/plan/version.mjs',
+  'scripts/plan/accept.mjs',
+  'scripts/plan/claim-commands.mjs',
+  'scripts/plan/claims.mjs',
+  'scripts/plan/facts.mjs',
+  'scripts/plan/git.mjs',
+  'scripts/plan/github.mjs',
+  'scripts/plan/history.mjs',
+  'scripts/plan/journal.mjs',
+  'scripts/plan/live.mjs',
+  'scripts/plan/merge3.mjs',
+  'scripts/plan/origin.mjs',
+  'scripts/plan/place.mjs',
+  'scripts/plan/plan-git.mjs',
+  'scripts/plan/policy.mjs',
+  'scripts/plan/publish.mjs',
+  'scripts/plan/reverts.mjs',
+  'scripts/plan/revision.mjs',
+  'scripts/plan/rights.mjs',
+  'scripts/plan/snapshot.mjs',
+  'scripts/plan/stages.mjs',
+  'scripts/plan/state.mjs',
+  'scripts/plan/sync.mjs',
+  'scripts/plan/text.mjs',
+  'scripts/plan/transaction.mjs',
+  'scripts/plan/trust.mjs',
+  'scripts/plan/usable.mjs',
+  'scripts/plan/verify.mjs',
 ];
+// DOCTRINE/plan-claims: the on-demand claim rules ship everywhere, the guard with Claude Code.
+const PLAN_CLAIM_PATHS = ['guides/plan-claim.md'];
 const PLAN_VIEW_PATHS = [
   'scripts/plan/reach.mjs',
   'scripts/plan/repos.mjs',
@@ -81,10 +110,10 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
 };
 
 function difference(left, right) {

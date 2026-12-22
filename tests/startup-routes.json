@@ -192,6 +192,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
+    "key": "your brief names a plan claim",
+    "routes": [
+      "guides/plan-claim.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
     "key": "external evidence; comparing external options",
     "routes": [
       "doctrine:research"

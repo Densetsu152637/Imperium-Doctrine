@@ -33,10 +33,11 @@ Host controls are routed by your host entry.
 
 ## Leaf index
 
-Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links. Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, the coordination and usage-accounting guides, and every file of a `Role: root` skill except its `Role: shared` files (such as `skills/recovery/stalls.md` and `skills/review-gates/critic-rounds.md`). `doctrine:` names below are skills, loaded by the host skill control or read from the pack (sections in parentheses).
+Open an owner only when the brief names it or your own work triggers it, and read only the linked section (a file link without an anchor means the whole short file). Skip any section marked root only. Never open a file whose role-gate line (the `Role:` line after its H1) says `root`, or `local-paths/README.md`, except as review artifacts a brief assigns, read as data, or a section of a root-role file that your own profile links. Root-role files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, the coordination and usage-accounting guides, and every file of a `Role: root` skill except its `Role: shared` files. `doctrine:` names below are skills, loaded by the host skill control or read from the pack (sections in parentheses).
 
 | Trigger | Load |
 | ------- | ---- |
+| your brief names a plan claim | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
 | Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
 | Incorrect behavior or incidents | `doctrine:debugging` |

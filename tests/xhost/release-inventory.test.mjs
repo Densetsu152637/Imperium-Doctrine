@@ -91,6 +91,33 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/FORMATS.md',
   'scripts/plan/is-main.mjs',
   'scripts/plan/version.mjs',
+  'scripts/plan/accept.mjs',
+  'scripts/plan/claim-commands.mjs',
+  'scripts/plan/claims.mjs',
+  'scripts/plan/facts.mjs',
+  'scripts/plan/git.mjs',
+  'scripts/plan/github.mjs',
+  'scripts/plan/history.mjs',
+  'scripts/plan/journal.mjs',
+  'scripts/plan/live.mjs',
+  'scripts/plan/merge3.mjs',
+  'scripts/plan/origin.mjs',
+  'scripts/plan/place.mjs',
+  'scripts/plan/plan-git.mjs',
+  'scripts/plan/policy.mjs',
+  'scripts/plan/publish.mjs',
+  'scripts/plan/reverts.mjs',
+  'scripts/plan/revision.mjs',
+  'scripts/plan/rights.mjs',
+  'scripts/plan/snapshot.mjs',
+  'scripts/plan/stages.mjs',
+  'scripts/plan/state.mjs',
+  'scripts/plan/sync.mjs',
+  'scripts/plan/text.mjs',
+  'scripts/plan/transaction.mjs',
+  'scripts/plan/trust.mjs',
+  'scripts/plan/usable.mjs',
+  'scripts/plan/verify.mjs',
 ];
 
 function pursuePathsByHost() {
@@ -103,7 +130,8 @@ function pursuePathsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file));
+      POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) ||
+      file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs');
     return [host.id, added];
   }));
 }
@@ -112,7 +140,8 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 49 : 46, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 78 : runnerPack ? 77 : 74, host);
+    assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);

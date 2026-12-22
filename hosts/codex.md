@@ -81,6 +81,10 @@ The local plugin bundles a [Codex hook](https://developers.openai.com/codex/hook
 
 From the pack root run `node scripts/hooks/doctrine-check.mjs` with `git "git status"`, `result <report-file>`, `skill-role <name> <role>` or `intake status`. Exit 2 gives a denial on stderr. Set `DOCTRINE_ROLE=leaf` for leaf commands. Intake reads an existing marker for `DOCTRINE_SESSION_ID`. If the host has no marker writer, verify intake manually. Set `DOCTRINE_HOST=codex` to use `~/.doctrine`. Explicit `DOCTRINE_DATA_DIR` then `CLAUDE_PLUGIN_DATA` take priority. Shell checks are best effort and leave the host sandbox in control.
 
+## Live plan
+
+Plan claims (plan tool 0.2.0 or later, `guides/plan-tool.md`, Live plan) write outside the worktree: the sandbox must allow writes to `~/.imperium-tools` and to the live plan's folder (`sandbox_workspace_write.writable_roots` in the Codex configuration). Codex has no guard for the live plan.
+
 ## Worktrees
 
 Create one checkout per writer with plain `git worktree add <path> -b <branch>` under the worktree location in `guides/git-worktrees.md`, and remove it only after its branch is merged and clean.

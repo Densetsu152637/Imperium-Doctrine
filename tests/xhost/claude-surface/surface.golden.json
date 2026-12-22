@@ -92,7 +92,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Bash|PowerShell",
+      "matcher": "Bash|PowerShell|Monitor",
       "commands": [
         {
           "type": "command",
@@ -148,7 +148,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Edit|Write|NotebookEdit",
+      "matcher": "^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$",
       "commands": [
         {
           "type": "command",

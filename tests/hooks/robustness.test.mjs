@@ -71,11 +71,11 @@ describe('plugin wiring', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [
       ['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
-      ['Bash|PowerShell', 'git-guard.mjs'],
+      ['Bash|PowerShell|Monitor', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
       ['SubagentHandback', 'result-gate.mjs'],
       ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'],
-      ['Edit|Write|NotebookEdit', 'intake-gate.mjs'],
+      ['^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$', 'intake-gate.mjs'],
       ['Skill', 'skill-guard.mjs'],
       ['^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
     ]);

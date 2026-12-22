@@ -3636,7 +3636,7 @@
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
-      "text": "Update nodes with plan.mjs, never by editing the generated Markdown or the JSON by hand: set <ID> status done --pr owner/repo#N at each transition, dep add|rm for edges, ready for the ready set, check before committing the plan."
+      "text": "Update nodes with plan.mjs, never by editing the generated Markdown or the JSON by hand: set <ID> status <status> --pr owner/repo#N at each transition (done with unticked checks needs accept, or --force --note <why>; set --check, --uncheck or notes needs --if-node <revision>, which show prints, as does every replaced value on a live plan, status included), dep add|rm for edges, ready for the ready set, check before committing the plan."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
