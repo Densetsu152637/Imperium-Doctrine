@@ -45,6 +45,14 @@ export function collect(input, env, { clock = Date.now, launch } = {}) {
       const pool = readSource(() => readPool(input, env, goal, clock), input, ghAt);
       sources.pool = sourceRecord(pool, clock());
     }
-    return { schema: 'doctrine-pursue-checkin/1', session: input.session, at: clock(), silentAfterMin: input.silentAfterMin, sources };
+    if (input.backlogJson) {
+      const { readBacklogAdvice } = await import('./backlog-read.mjs');
+      const backlog = readSource(() => readBacklogAdvice(input, env, sources.queued, clock()), input, clock());
+      sources.backlog = sourceRecord(backlog, clock());
+    }
+    return {
+      schema: 'doctrine-pursue-checkin/1', session: input.session, at: clock(), silentAfterMin: input.silentAfterMin,
+      backlogThresholds: input.backlogThresholds, sources,
+    };
   });
 }
