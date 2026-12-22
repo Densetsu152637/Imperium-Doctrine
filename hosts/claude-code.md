@@ -15,6 +15,7 @@ Adapters change no policy, authority, or priority; host system instructions and 
 - Load a skill through the Skill tool when its owner-index or leaf-index trigger applies.
 - Subagents load `CLAUDE.md`, so they receive [AGENTS.md](../AGENTS.md), which routes them to the [leaf entrance](../workflows/AGENTS.leaf.md); only the top-level conversation agent is root. Built-in `Explore` and `Plan` agents skip `CLAUDE.md`; use them only for routing discovery that needs no manifest.
 - Checkpoints: write the root checkpoint (`doctrine:recovery`, Context recovery), and a leaf's long-goal state note when it has no assigned record, to the session scratchpad from the system prompt's environment. The doctrine plugin's SessionStart hook re-injects the root workflow on `compact`, `resume` and `fork` and points root at the reloaded `CLAUDE.md` (see above); `CLAUDE.md` memory reloads for subagents too.
+- Persistent memory is the auto-memory directory and its `MEMORY.md` index.
 
 ### Root
 

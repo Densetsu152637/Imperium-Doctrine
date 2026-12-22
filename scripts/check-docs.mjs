@@ -22,8 +22,8 @@
 //                 (links, `@` imports, skill and agent names); rule files are the entrances, skill and agent
 //                 bodies and any file with a Role line
 //   lanes         core text (Role line `Lane: core.`, or a core directory) names no host token, links no host-lane file and
-//                 links no host-lane section outside a `(Claude lane)` or `(Imperium lane)` section; tests/lanes-baseline.json
-//                 lists the existing violations and may only shrink (rule 14). Floor markers of IMPERIUM.md hold the
+//                 links no host-lane section outside a `(Claude lane)` or `(Imperium lane)` section; every such
+//                 violation is an error (rule 14). Floor markers of IMPERIUM.md hold the
 //                 current hash of their owner section (rule 15, inactive until the Lane B entry exists)
 //   evals         every skills/<name> has an evals/<name>-skill case or a row, with a reason, in the exemption table of
 //                 evals/README.md; an exemption for an unknown or covered skill fails
@@ -49,7 +49,6 @@ import {
 } from './check-docs/markdown.mjs';
 import { privacyFinding } from './check-docs/privacy.mjs';
 import { checkRepository } from './check-docs/repository.mjs';
-import { buildLaneBaseline } from './check-docs/lanes.mjs';
 import { buildRulesBaseline } from './check-docs/rules.mjs';
 import { isMain } from './hooks/lib/hook-io.mjs';
 
@@ -98,11 +97,10 @@ export async function check({ root, paths = [], release = false }) {
 }
 
 const HELP = [
-  'Usage: node scripts/check-docs.mjs [--root <dir>] [--paths <glob|dir|file>...] [--release] [--write-rules-baseline] [--write-lanes-baseline]',
+  'Usage: node scripts/check-docs.mjs [--root <dir>] [--paths <glob|dir|file>...] [--release] [--write-rules-baseline]',
   '  --paths                 check only these files (repository rules are skipped)',
   '  --release               also fail on doc-map entries still `planned`',
   '  --write-rules-baseline  regenerate tests/rules-baseline.json from the tree, then check',
-  '  --write-lanes-baseline  regenerate tests/lanes-baseline.json from the tree (refuses to raise an entry), then check',
 ].join('\n');
 
 /** Command-line options: `{ exit }` for --help or a bad argument, else `{ root, paths, release, writeBaseline }`. */
@@ -115,7 +113,6 @@ function parseArgs(argv) {
     else if (a === '--paths') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) opts.paths.push(argv[++i]); }
     else if (a === '--release') opts.release = true;
     else if (a === '--write-rules-baseline') opts.writeBaseline = true;
-    else if (a === '--write-lanes-baseline') opts.writeLanes = true;
     else { console.error(`unknown argument: ${a}`); return { exit: 2 }; }
   }
   return opts;
@@ -129,26 +126,11 @@ function writeRulesBaseline(root) {
   console.log(`check-docs: wrote ${b.rules.length} rules to ${CONFIG.rulesBaseline}`);
 }
 
-/** Regenerate the lane baseline from the tree; it refuses to raise an entry of the existing baseline. */
-function writeLanesBaseline(root) {
-  const files = listFiles(root).map(toPosix);
-  const ctx = makeContext(root, files, () => {});
-  const has = (f) => ctx.fileSet.has(f) || existsSync(join(root, f));
-  const b = buildLaneBaseline({ ...ctx, has });
-  mkdirSync(dirname(join(root, CONFIG.lanes.baseline)), { recursive: true });
-  writeFileSync(join(root, CONFIG.lanes.baseline), `${JSON.stringify(b, null, 2)}
-`);
-  console.log(`check-docs: wrote ${b.entries.length} lane entries to ${CONFIG.lanes.baseline}`);
-}
-
 /** CLI entry point; returns the process exit code. */
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if ('exit' in opts) return opts.exit;
   if (opts.writeBaseline) writeRulesBaseline(opts.root);
-  if (opts.writeLanes) {
-    try { writeLanesBaseline(opts.root); } catch (e) { console.error(`check-docs: ${e.message}`); return 1; }
-  }
   const problems = await check(opts);
   for (const p of problems) console.log(`${p.file}:${p.line}: ${p.level === 'warning' ? 'warning: ' : ''}${p.msg}`);
   const errors = problems.filter((p) => p.level === 'error').length;

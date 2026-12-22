@@ -1,8 +1,7 @@
-// Rules 14 and 15 of the docs checker: lane purity (ratchet) and floor markers. The two-lane design numbers these
+// Rules 14 and 15 of the docs checker: lane purity and floor markers. The two-lane design numbers these
 // rules 11 and 12; the checker's rules 11 to 13 already exist (rules reachability, evals, privacy).
 //   Rule 14  core text names no host token, links no host-lane file and links no host-lane section, except inside a
-//            `(Claude lane)` or `(Imperium lane)` section. Existing violations are listed in tests/lanes-baseline.json,
-//            which may only shrink: a count above its entry is an error, and so is an entry above its count.
+//            `(Claude lane)` or `(Imperium lane)` section. Every violation is an error.
 //   Rule 15  every `<!-- floor: <owner path>#<anchor> <sha8> -->` marker of the Lane B entry holds the current hash of
 //            its owner section. Inactive until CONFIG.lanes.floorMarkersActive is true (slice S2).
 import { createHash } from 'node:crypto';
@@ -128,48 +127,11 @@ export function lanePurity(repo) {
   return out;
 }
 
-/** The lane baseline as a Map of "file\0key" to count, or null when the file is absent or unreadable. */
-function readBaseline(repo) {
-  if (!repo.has(CONFIG.lanes.baseline)) return new Map();
-  let b;
-  try { b = JSON.parse(repo.read(CONFIG.lanes.baseline)); } catch (e) { repo.add('error', CONFIG.lanes.baseline, 1, `invalid JSON: ${e.message}`); return null; }
-  if (!Array.isArray(b?.entries)) { repo.add('error', CONFIG.lanes.baseline, 1, '`entries` must be an array'); return null; }
-  const m = new Map();
-  for (const e of b.entries) m.set(`${e.file}\u0000${e.key}`, Number(e.count) || 0);
-  return m;
-}
-
-/** Rule 14: lane purity in ratchet mode. Applies where the baseline exists (a plugin checkout must carry it). */
+/** Rule 14: lane purity. Every violation in core text is an error; there is no allowance list. */
 export function checkLanePurity(repo) {
-  if (!repo.has(CONFIG.lanes.baseline)) return;
-  const baseline = readBaseline(repo);
-  if (!baseline) return;
-  const now = lanePurity(repo);
-  for (const [k, e] of now) {
-    const allowed = baseline.get(k) ?? 0;
-    if (e.count > allowed) {
-      repo.add('error', e.file, e.line, `core text has ${e.count} "${e.key}" (baseline ${allowed}): move it to a host lane section or a host adapter; ${CONFIG.lanes.baseline} may only shrink`);
-    }
+  for (const { file, key, count, line } of lanePurity(repo).values()) {
+    repo.add('error', file, line, `core text has ${count} "${key}": move it to the host adapter or a host-lane section`);
   }
-  for (const [k, n] of baseline) {
-    const have = now.get(k)?.count ?? 0;
-    if (have < n) {
-      const [file, key] = k.split('\u0000');
-      repo.add('error', file, 1, `lane baseline lists ${n} "${key}" but core text has ${have}: lower the entry in ${CONFIG.lanes.baseline}`);
-    }
-  }
-}
-
-/** The baseline for the current tree, refusing to raise any entry of an existing baseline. */
-export function buildLaneBaseline(repo) {
-  const old = repo.has(CONFIG.lanes.baseline) ? readBaseline(repo) : null;
-  const entries = [...lanePurity(repo).values()].map(({ file, key, count }) => ({ file, key, count }))
-    .sort((a, b) => (a.file + a.key).localeCompare(b.file + b.key));
-  if (old) {
-    const grown = entries.filter((e) => e.count > (old.get(`${e.file}\u0000${e.key}`) ?? 0));
-    if (grown.length) throw new Error(`the lane baseline may only shrink; ${grown.length} entr${grown.length === 1 ? 'y' : 'ies'} would grow, first: ${grown[0].file} "${grown[0].key}"`);
-  }
-  return { description: 'Rule 14 (lane purity) ratchet: host tokens and host-lane links in core text, per file. May only shrink.', entries };
 }
 
 /** First 8 hex digits of the SHA-256 of a section's normalised text (heading line included). */

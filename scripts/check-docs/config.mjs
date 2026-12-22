@@ -114,7 +114,6 @@ export const CONFIG = {
       { text: 'spawn_agent' }, { text: 'context_load' }, { text: 'respond_permission' }, { text: 'wait_for_turn' },
     ],
     sectionSuffix: /\((?:Claude|Imperium) lane\)\s*$/,
-    baseline: 'tests/lanes-baseline.json',
     // Rule 15 verifies the Imperium entry against the owners of the leaf floor.
     floorMarkersActive: true,
     floorEntry: 'IMPERIUM.md',

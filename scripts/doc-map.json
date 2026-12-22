@@ -21,6 +21,7 @@
     { "path": "guides/github-actions-local.md", "kind": "stub", "target": "doctrine:github-actions/local-rehearsal.md", "status": "done" },
     { "path": "guides/host-adapters.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/host-connectors.md", "kind": "reference", "target": null, "status": "done" },
+    { "path": "hosts/claude-code.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/peer-messaging.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/plan-claim.md", "kind": "reference", "target": null, "status": "done" },
     { "path": "guides/plan-tool.md", "kind": "reference", "target": null, "status": "done" },
