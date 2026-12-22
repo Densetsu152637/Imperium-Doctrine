@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "0cb742f",
+  "source": "3d810bb",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -984,7 +984,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Local runs are allowed only for four exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU."
+      "text": "Local runs are allowed only for five exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU; (5) local PR checks that the owner has switched on, when hosted CI is slow or unavailable."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1013,6 +1013,22 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see CI speed."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "A passing local run counts only for the job it ran."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "It never stands in for a system this machine cannot run, or for a check that branch protection requires; those stay unverified until hosted CI reports."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "It never overrides a hosted failure on that head, including one that arrives later."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "This does not change CI-first checks while the switch is off, and it is separate from the local act fallback, which needs no switch and applies only to a recorded hosted failure."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1248,7 +1264,7 @@
     },
     {
       "file": "skills/coding/SKILL.md",
-      "text": "Run locally only for the four exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, or a check that needs hardware the hosted runners lack."
+      "text": "Run locally only for the five exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, or local PR checks the owner has switched on."
     },
     {
       "file": "skills/coding/conventions.md",
@@ -3340,6 +3356,10 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "Every run on that head must have completed and every expected check must be there."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "Green required checks on the head being merged plus root's review gates converged on that head (or not applicable) are the user's merge approval: agents may then merge any PR, including one they authored, with the repository's merge method, and never need a separate human approval."
     },
     {
@@ -3421,6 +3441,10 @@
     {
       "file": "skills/git-usage/SKILL.md",
       "text": "Correct unpublished task-owned commits when needed; do not rewrite shared history or force-push without explicit authorization (if authorized, use a lease and verify the expected remote state)."
+    },
+    {
+      "file": "skills/git-usage/SKILL.md",
+      "text": "Never a common name such as body.md or msg.txt."
     },
     {
       "file": "skills/git-usage/SKILL.md",
@@ -3817,6 +3841,134 @@
     {
       "file": "skills/operations/release.md",
       "text": "Merge the train PR only when its checks are green and the critic has converged on the merge resolutions."
+    },
+    {
+      "file": "skills/pursue/check-in.md",
+      "text": "Claude counts a worker only when a recent live list names it and its transcript was already old when the list was observed."
+    },
+    {
+      "file": "skills/pursue/check-in.md",
+      "text": "An Imperium session must be working and have a supplied last-turn time to count."
+    },
+    {
+      "file": "skills/pursue/check-in.md",
+      "text": "Use counts only for permissions."
+    },
+    {
+      "file": "skills/pursue/check-in.md",
+      "text": "Only the foreground collector updates a snapshot."
+    },
+    {
+      "file": "skills/pursue/ci-backlog.md",
+      "text": "Both observations must be at most two minutes old."
+    },
+    {
+      "file": "skills/pursue/ci-backlog.md",
+      "text": "For integration work, ci.affectedOnly: true allows a proposal to narrow PR checks only with verified coverage. ci.macosOnlyOnPromotion: true permits deferring macOS only when every job family keeps its required OS legs, and every family that plans macOS keeps the ci.experimentalOs minimum."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "The ledger (doctrine-ledger/1) records the owner's decisions append-only."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "An owner answer has kind: owner and quoteVerbatim: true; its quote is the owner's exact text, whitespace included, and root never edits it. pursue answer <id> \"<text>\" writes it with today's date."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "Prose-only records omit both."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "An answered question is never surfaced again."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "Raise a question to the owner only when a check-in prints it."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "Do not ask it again in other turns."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "The queue and ledger only record and report."
+    },
+    {
+      "file": "skills/pursue/ledger.md",
+      "text": "Nothing here approves, merges or answers a permission prompt for the user, and a malformed queue or ledger is an error, never an assumed answer."
+    },
+    {
+      "file": "skills/pursue/policy.md",
+      "text": "Workers whose calls are checked must have no write access to the evidence, ledger or activation environment."
+    },
+    {
+      "file": "skills/pursue/policy.md",
+      "text": "Both GPU and VRAM leases must be held by the current Claude session, along with any additional listed resources."
+    },
+    {
+      "file": "skills/pursue/policy.md",
+      "text": "A pinned Agent, Task or Imperium start must also pass that model as its selector; send_message has no selector and is judged by the observed model."
+    },
+    {
+      "file": "skills/pursue/policy.md",
+      "text": "The ledger must be readable."
+    },
+    {
+      "file": "skills/pursue/policy.md",
+      "text": "The record expires at expiresAt, which must be within two minutes of observedAt."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Set complete only after verifying the active goal's authorized plan, candidate bounds, work reservations, live workers, slot caps, model eligibility, open pull requests and catch-up state."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "The check-in's other source rows do not stand in for this attestation."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "List only authorized candidate IDs, in priority order."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Set wait: \"ci-only\" only when the joined open pull request has pending CI and root verified CI is the only outstanding step."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Use stage: \"idle\" only for an author, critic or train fixer that root has verified stopped and reusable, with an authoritative role binding to an open PR."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Silence, missing observations and CI waits do not establish an idle binding."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "For each eligible tuple, set available: true only after verifying the exact host, profile, model, capability, permissions and remaining capacity for the exact node assignment."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "The plan directory and JSON files must be regular local directory entries."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Both must exist for offers."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Free-form answers and quotes never become pool policy."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "A ledger containing only historical rows leaves pool offers unavailable."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "Follow-ups preserve current reservations and do not allocate a new slot."
+    },
+    {
+      "file": "skills/pursue/pool-keeper.md",
+      "text": "The keeper never starts, resumes or modifies a worker, answers a question, approves a tool permission, or edits the plan."
     },
     {
       "file": "skills/recovery/SKILL.md",
