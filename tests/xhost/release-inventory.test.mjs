@@ -78,6 +78,13 @@ test('fails closed when an expected package has no lock', (t) => {
 });
 
 
+const POLICY_PATHS = [
+  'scripts/hooks/pursue-policy.mjs',
+  'scripts/pursue/policy-evidence.mjs',
+  'scripts/pursue/policy.mjs',
+  'skills/pursue/policy.md',
+];
+
 function pursuePathsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
@@ -86,7 +93,8 @@ function pursuePathsByHost() {
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
-      file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code'));
+      file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
+      POLICY_PATHS.includes(file));
     return [host.id, added];
   }));
 }
@@ -95,7 +103,9 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 25 : runnerPack ? 29 : 26, host);
+    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 29 : 26, host);
+    assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);

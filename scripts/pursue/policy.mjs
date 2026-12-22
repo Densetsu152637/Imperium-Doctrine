@@ -129,8 +129,9 @@ function assessPolicy(call, env, now, ledgerFile) {
     return deny('D-OWN-012', 'Invalid or ambiguous applicable policy at ' + ledgerFile + '. Resolve the active ledger claims.');
   }
   const pin = rules.value.get(PIN_PREFIX + dispatch?.task);
-  if (pin !== undefined && pin !== dispatch.model) {
-    return deny('model-pin', 'Use the exact model pinned to this task in the active ledger.');
+  // A send has no model selector; every launch must state the pinned model itself, not rely on a host default.
+  if (pin !== undefined && (pin !== dispatch.model || (call.tool !== send && call.model !== pin))) {
+    return deny('model-pin', 'Pass the exact model pinned to this task in the active ledger as the model selector.');
   }
   if (call.imperium) return localVerdict(rules.value, dispatch, heldResources(env, call.session, now));
   if (call.implementer) return usageVerdict(rules.value, readWeeklyUsage(env, now), now);

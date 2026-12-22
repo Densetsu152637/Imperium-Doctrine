@@ -102,6 +102,18 @@ export const CASES = [
     assert.match(reason(await policy(send, facts.env, NOW)), /D-OWN-005.*environment/);
     facts.bind(send, { target: { session: 'target', environment: 'imperium' } });
     assert.equal(await policy(send, facts.env, NOW), null);
+
+    facts.ledger(owner('D-OWN-004', USAGE), owner('D-OWN-005', LOCAL), owner('PINS', MODEL_PIN));
+    const bare = pre(START, { environment: 'imperium', prompt: 'repo: owner/project' }, 'bare');
+    facts.bind(bare, { target: { session: null, environment: 'imperium' } });
+    assert.match(reason(await policy(bare, facts.env, NOW)), /model-pin/);
+    assert.equal(await policy(start, facts.env, NOW), null);
+    assert.equal(await policy(send, facts.env, NOW), null);
+    for (const tool of ['Agent', 'Task']) {
+      const unselected = pre(tool, { subagent_type: 'doctrine:critic', prompt: 'repo: owner/project' }, 'unselected');
+      facts.bind(unselected);
+      assert.match(reason(await policy(unselected, facts.env, NOW)), /model-pin/);
+    }
   }),
 
   replay('policy-allow', async (t) => {

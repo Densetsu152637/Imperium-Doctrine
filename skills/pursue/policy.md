@@ -24,9 +24,9 @@ no admission effect. Resolve invalid or conflicting applicable claims before ret
 | Rule | Ledger policy and behavior |
 | --- | --- |
 | D-OWN-002 | `implementers_per_repo` uses the existing [owner override and registry](../../hooks/owner-overrides.md). |
-| D-OWN-004 | `usage.claudeImplementerMaxPct` is the active percentage limit for a new Claude implementer. A fresh reading at or above the limit denies. |
-| D-OWN-005 | `local.environment` is the required Imperium environment ID. `local.requireLocks` lists the required lock IDs. Both GPU and VRAM leases must be held by the current Claude session, along with any additional listed resources. |
-| model-pin | `dispatch.model.<task-id>` is the exact model for the specified task. The guard verifies the invocation's observed model and requires the exact model selector on a pinned launch. |
+| D-OWN-004 | `usage.claudeImplementerMaxPct` is the active percentage limit for a new Claude implementer. A fresh reading at or above the limit denies. A new Claude implementer with no applicable limit recorded is denied. |
+| D-OWN-005 | `local.environment` is the required Imperium environment ID. `local.requireLocks` lists the required lock IDs. Both GPU and VRAM leases must be held by the current Claude session, along with any additional listed resources. An Imperium call with either claim missing is denied. |
+| model-pin | `dispatch.model.<task-id>` is the exact model for the specified task. The guard verifies the invocation's observed model. A pinned `Agent`, `Task` or Imperium start must also pass that model as its selector; `send_message` has no selector and is judged by the observed model. |
 | D-OWN-012 | The ledger must be readable. Malformed calls, unreadable evidence, and unresolved applicable rules deny with a remedy. An explicit `guards.failClosed` claim may be true. |
 
 ## Private observations
