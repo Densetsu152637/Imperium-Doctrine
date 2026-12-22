@@ -53,10 +53,10 @@ export function activePoolLedger(entries) {
 
 const canAffectPool = (key) => /^(pool|usage|local)\./.test(key);
 
-function declaredRules(entry) {
+function declaredRules(entry, accepts) {
   if (!Object.hasOwn(entry, 'policy')) return [];
   if (!isObject(entry.policy)) return [['pool.invalid', null]];
-  return Object.entries(entry.policy).filter(([key]) => canAffectPool(key));
+  return Object.entries(entry.policy).filter(([key]) => accepts(key));
 }
 
 function scopeMatches(scope, candidate) {
@@ -64,9 +64,9 @@ function scopeMatches(scope, candidate) {
   return scope === candidate?.class || (scope === 'security-boundary' && candidate?.security === true);
 }
 
-/** Read the typed, applicable pool policy. Ambiguous effects require a decision. */
-export function poolPolicy(entries, candidate = null) {
-  const active = entries.map((entry) => ({ entry, rules: declaredRules(entry) })).filter(({ rules }) => rules.length);
+/** Resolve applicable active owner claims for one policy schema. Ambiguous effects require a decision. */
+export function scopedPolicy(entries, candidate, { accepts, types }) {
+  const active = entries.map((entry) => ({ entry, rules: declaredRules(entry, accepts) })).filter(({ rules }) => rules.length);
   const unknownScope = active.some(({ entry }) => entry.scope !== undefined && !SCOPES.includes(entry.scope));
   if (unknownScope) return err('policy');
 
@@ -75,7 +75,7 @@ export function poolPolicy(entries, candidate = null) {
   for (const { entry, rules } of relevant) {
     if (entry.kind !== 'owner') return err('policy');
     for (const [key, value] of rules) {
-      if (!Object.hasOwn(POLICY_TYPES, key) || !POLICY_TYPES[key](value)) return err('policy');
+      if (!Object.hasOwn(types, key) || !types[key](value)) return err('policy');
       const owners = claims.get(key) ?? [];
       claims.set(key, [...owners, { id: entry.id, value, overrides: entry.overrides ?? [] }]);
     }
@@ -89,6 +89,11 @@ export function poolPolicy(entries, candidate = null) {
     resolved.set(key, remaining[0].value);
   }
   return ok(resolved);
+}
+
+/** Read the applicable pool policy without interpreting unrelated policy fields. */
+export function poolPolicy(entries, candidate = null) {
+  return scopedPolicy(entries, candidate, { accepts: canAffectPool, types: POLICY_TYPES });
 }
 
 /** Only a globally applicable release rule and unanimous scoped rules can drop a slot. */

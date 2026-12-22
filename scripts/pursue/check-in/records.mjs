@@ -1,4 +1,6 @@
 import { isId, isTimestamp, MAX_ROWS } from './files.mjs';
+import { validBacklogThresholds, validQueue } from './backlog-runs.mjs';
+import { validBacklogAdvice } from './backlog-shape.mjs';
 import { validPoolSnapshot } from './pool-shape.mjs';
 
 /** Current session.list status values. Only working indicates a turn is active. */
@@ -28,7 +30,7 @@ const REASONS = [
   'tool failed', 'tool unavailable', 'unreadable', 'unsupported record',
   'active goal unavailable', 'incomplete pool evidence', 'incomplete worker and PR evidence', 'invalid ledger',
   'invalid question queue', 'ledger missing', 'overrides unavailable', 'plan unavailable', 'plan revision changed',
-  'question queue missing',
+  'question queue missing', 'incomplete queue evidence', 'queue scope changed',
 ];
 
 const isCount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -64,7 +66,8 @@ const RUNS = (value) => isRepository(value?.repo) && isCount(value.rows) && valu
 const VALIDATORS = {
   goal: isGoal,
   pulls: (value) => isRepository(value?.repo) && listOf(value.rows, pullRow),
-  queued: RUNS,
+  queued: (value, at) => isRepository(value?.repo) && validQueue(value, at),
+  backlog: (value) => isRepository(value?.repo) && validBacklogAdvice(value),
   inProgress: RUNS,
   leaves: (value) => listOf(value, leafRow),
   claude: (value, now) => listOf(value, (row) => isId(row?.id) && (row.at === null || timestampBy(row.at, now))),
@@ -84,7 +87,7 @@ export function sourceRecord(result, at) {
 /** Treat absent newer source fields in an earlier snapshot as missing evidence. */
 export function sectionOf(snapshot, key) {
   const section = snapshot.sources[key];
-  if (['claudeLive', 'pool'].includes(key) && section === undefined) return { at: snapshot.at, reason: 'no input' };
+  if (['claudeLive', 'pool', 'backlog'].includes(key) && section === undefined) return { at: snapshot.at, reason: 'no input' };
   if (key === 'pool' && section?.value?.followUps === undefined && Array.isArray(section?.value?.reuse)) {
     return { at: section.at, reason: 'unsupported record' };
   }
@@ -95,7 +98,8 @@ export function sectionOf(snapshot, key) {
 export function validSnapshot(value, session) {
   if (value?.schema !== 'doctrine-pursue-checkin/1' || value.session !== session ||
       !isTimestamp(value.at) || !isCount(value.silentAfterMin) || value.silentAfterMin < 1 ||
-      value.silentAfterMin > 1440 || !value.sources) return false;
+      value.silentAfterMin > 1440 || !value.sources ||
+      (value.backlogThresholds !== undefined && !validBacklogThresholds(value.backlogThresholds))) return false;
   return Object.entries(VALIDATORS).every(([key, validate]) => {
     const source = sectionOf(value, key);
     if (!timestampBy(source?.at, value.at)) return false;
