@@ -10,7 +10,7 @@ Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: as
 
 ## Visual inputs
 
-Assigned inspectors use the [inspector profile](${CLAUDE_PLUGIN_ROOT}/profiles/AGENTS.inspector.md).
+Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.md).
 
 - Supply current outputs and comparisons as accessible image paths/references, plus intended style, viewing scale, acceptance criteria, and specific questions.
 - For PDFs, slides, or UI, inspect actual rendered pages/screens. Do not judge unseen regions or inaccessible/insufficient-resolution inputs.
@@ -20,7 +20,7 @@ Assigned inspectors use the [inspector profile](${CLAUDE_PLUGIN_ROOT}/profiles/A
 
 1. Inspect pixels for the relevant defects. For interactive UI, also perform functional checks; screenshots alone cannot prove behavior.
 2. Return per-artifact pass/fail/unable-to-verify findings with location, severity, observable evidence, and correction. Separate measured defects from preferences.
-3. Route repairs through root to the assigned editor, who produces a stable new revision. Reinspect changed assets and dependent visual regions under [shared validation rules](${CLAUDE_PLUGIN_ROOT}/guides/validation.md#shared-validation-rules).
-4. Allow at most three repair/recheck retries after the initial failure, subject to tighter user/assignment limits. This replaces the [shared recovery default](${CLAUDE_PLUGIN_ROOT}/skills/recovery/stalls.md#stalls-and-recovery); other recovery mechanics remain there.
+3. Route repairs through root to the assigned editor, who produces a stable new revision. Reinspect changed assets and dependent visual regions under [shared validation rules](../../guides/validation.md#shared-validation-rules).
+4. Allow at most three repair/recheck retries after the initial failure, subject to tighter user/assignment limits. This replaces the [shared recovery default](../recovery/stalls.md#stalls-and-recovery); other recovery mechanics remain there.
 
 For inaccessible or inadequate inputs, report the exact limitation and complete unaffected checks; do not mark visual acceptance passed without usable visual evidence.

@@ -178,3 +178,16 @@ test('floor markers: a current hash passes; a changed owner section or a missing
   checkFloorMarkers(missing, { active: true });
   assert.match(missing.errors[0].msg, /does not exist/);
 });
+
+test('purity: a core link through the pack-root placeholder is an error outside agent bodies; commands may keep it', () => {
+  const link = 'See [g](${CLAUDE_PLUGIN_ROOT}/guides/g.md).\n';
+  const guide = { 'guides/g.md': doc('core') };
+  const bad = run({ ...guide, 'workflows/a.md': doc('core', link) });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /workflows\/a\.md:4: core text has 1 "link:pack-root" \(baseline 0\)/);
+  assert.equal(run({ ...guide, 'workflows/a.md': doc('core', 'See [g](../guides/g.md).\n') }).code, 0);
+  assert.equal(run({ ...guide, 'workflows/a.md': doc('core', 'Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/x.mjs"`.\n') }).code, 0);
+  const agent = '---\nname: a\ndescription: "Doctrine leaf: a test agent."\ntier: specialist\nmodel: sonnet\n---\n# T\n\nRole: leaf. Lane: core. Load when: testing.\n' + link;
+  const kept = run({ ...guide, 'agents/a.md': agent });
+  assert.equal(kept.code, 0, `agent bodies keep the placeholder:\n${kept.out}`);
+});

@@ -2,7 +2,7 @@
 
 Role: shared. Lane: core. Load when: designing, implementing or reviewing the structure of non-trivial code.
 
-Load under the [coding standards loading rule](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults) defaults. Apply [function and class structure](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/structure.md) alongside. Do not change working code's paradigm merely to follow it.
+Load under the [coding standards loading rule](../SKILL.md#apply-these-rules) when choosing, implementing, or reviewing these patterns in non-trivial code. Existing project/framework conventions win; this guide refines the [coding conventions](../conventions.md#language-defaults) defaults. Apply [function and class structure](structure.md) alongside. Do not change working code's paradigm merely to follow it.
 
 ## Use when / avoid when
 
@@ -14,8 +14,8 @@ Use when:
 
 Avoid when:
 
-- The work is a pure data transformation or pipeline: use [functional design](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md).
-- The work is a hot loop over large homogeneous data: use [data-oriented design](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/data-oriented.md).
+- The work is a pure data transformation or pipeline: use [functional design](functional.md).
+- The work is a hot loop over large homogeneous data: use [data-oriented design](data-oriented.md).
 - A class would only hold unrelated utilities, wrap one function, or mirror one interface per class; use a function or module.
 
 ## Patterns

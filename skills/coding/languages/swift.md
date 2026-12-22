@@ -4,7 +4,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Swift code.
 
 ## Paradigm
 
-- Object-oriented plus functional, value-oriented design with idiomatic framework conventions, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
+- Object-oriented plus functional, value-oriented design with idiomatic framework conventions, per the [language defaults](../conventions.md#language-defaults).
 - Prefer `struct` and `enum` with associated values over classes; use classes (or actors) for identity, shared mutable state or framework lifecycles; protocols with extensions for abstraction.
 
 ## Conventions

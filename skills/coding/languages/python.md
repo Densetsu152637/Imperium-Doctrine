@@ -4,8 +4,8 @@ Role: shared. Lane: core. Load when: writing or reviewing Python code.
 
 ## Paradigm
 
-- Procedural or functional core with classes for domain state and behaviour, per the [language defaults](${CLAUDE_PLUGIN_ROOT}/skills/coding/conventions.md#language-defaults).
-- Apply the [functional rules for Python](${CLAUDE_PLUGIN_ROOT}/skills/coding/patterns/functional.md#python): frozen dataclasses, comprehensions over accumulator loops, no argument mutation, `match` over union types, parse at the boundary.
+- Procedural or functional core with classes for domain state and behaviour, per the [language defaults](../conventions.md#language-defaults).
+- Apply the [functional rules for Python](../patterns/functional.md#python): frozen dataclasses, comprehensions over accumulator loops, no argument mutation, `match` over union types, parse at the boundary.
 
 ## Conventions
 

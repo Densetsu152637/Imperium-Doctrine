@@ -7,7 +7,7 @@
 //            its owner section. Inactive until CONFIG.lanes.floorMarkersActive is true (slice S2).
 import { createHash } from 'node:crypto';
 import { CONFIG } from './config.mjs';
-import { LINK_RE, body, collectAnchors, linkRel, normalizeRule, slugify } from './markdown.mjs';
+import { LINK_RE, PLUGIN_ROOT_PREFIX, body, collectAnchors, linkRel, normalizeRule, slugify } from './markdown.mjs';
 
 const LANE_TAG_RE = /^Role: (?:root|leaf|shared)\. Lane: (core|claude|imperium|codex|antigravity)\./;
 const HEADING_RE = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+\s*)?$/;
@@ -81,7 +81,7 @@ function hostAnchors(text) {
   return out;
 }
 
-/** Count of each violation key ("token" or "link:<target>[#anchor]") of one core file, with the first line of each. */
+/** Count of each violation key ("token", "link:<target>[#anchor]" or "link:pack-root") of one core file, with the first line of each. */
 function scanFile(repo, f, text) {
   const lines = body(text).split('\n');
   const offset = text.split('\n').length - lines.length;
@@ -102,6 +102,8 @@ function scanFile(repo, f, text) {
       for (let at = hay.indexOf(needle, from); at >= 0; at = hay.indexOf(needle, from)) { hit(t.text, ln); from = at + needle.length; }
     }
     for (const m of line.matchAll(LINK_RE)) {
+      // Agent bodies keep the placeholder: no loader states a base folder for their relative links.
+      if (!f.startsWith('agents/') && m[1].replace(/^</, '').startsWith(PLUGIN_ROOT_PREFIX)) hit('link:pack-root', ln);
       const target = linkRel(repo.root, f, m[1]);
       if (!target || target === f || !repo.has(target)) continue;
       const tText = target.endsWith('.md') ? repo.read(target) : null;
