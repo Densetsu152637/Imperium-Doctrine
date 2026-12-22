@@ -27,7 +27,11 @@ env:
             && startsWith(github.head_ref, 'release/') && github.head_ref) || '' }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Cancel only for a new head or a new base. A run cancelled before the matrix expands leaves a failed
+  # `xhost` check that no later run replaces, so a title or body edit, or a reopen, queues instead.
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request'
+        && (github.event.action == 'synchronize' || github.event.changes.base != null) }}
 jobs:
   scope:
     runs-on: ubuntu-latest
