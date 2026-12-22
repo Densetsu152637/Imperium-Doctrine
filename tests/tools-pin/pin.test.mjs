@@ -1,8 +1,9 @@
 // The pinned copy of the tools: the offline check, and the online check against a local stand-in for Imperium-Tools.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,4 +115,51 @@ test('tools-pin: an update writes the release and removes what it no longer hold
   assert.equal(verifyCopy(checkout, options).ok, true);
   assert.equal(updateCopy(checkout, 'latest', options).ok, false);
   assert.equal(main(['--verify', '--version']).code, 2);
+});
+
+test('tools-pin: an empty folder in a copied path fails, as an absent submodule would leave one', (t) => {
+  const { checkout } = fixture(t);
+  mkdirSync(join(checkout, 'scripts/plan/view/vendored'));
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/plan\/view\/vendored\/: not in the lock/);
+});
+
+/** Every file under a folder, its Git folder included, with its hash. */
+const snapshot = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => join(entry.parentPath, entry.name))
+  .sort()
+  .map((path) => path + ' ' + createHash('sha256').update(readFileSync(path)).digest('hex'));
+
+test('tools-pin: GIT_DIR and its companions, as inside a hook, do not reach another repository', (t) => {
+  const { checkout, options } = fixture(t);
+  const other = join(checkout, '..', 'other');
+  mkdirSync(other);
+  git(other, 'init', '--quiet', '--initial-branch=main');
+  put(other, 'kept.txt', 'kept\n');
+  git(other, 'add', '.');
+  git(other, 'commit', '--quiet', '-m', 'kept');
+  const before = snapshot(other);
+  const inherited = { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other, GIT_INDEX_FILE: join(other, '.git', 'index') };
+  const saved = Object.fromEntries(Object.keys(inherited).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, inherited);
+  try {
+    assert.equal(verifyCopy(checkout, options).error, undefined);
+    assert.equal(updateCopy(checkout, lock.version, options).error, undefined);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  assert.deepEqual(snapshot(other), before);
+});
+
+test('tools-pin: started through a linked folder, a broken copy still fails', (t) => {
+  const { checkout } = fixture(t);
+  const linked = join(checkout, '..', 'linked');
+  symlinkSync(join(root, 'scripts'), linked, 'junction');
+  put(checkout, PLAN, 'edited\n');
+  const result = spawnSync(process.execPath, [join(linked, 'tools-sync.mjs'), '--root', checkout], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /differs from the lock/);
 });

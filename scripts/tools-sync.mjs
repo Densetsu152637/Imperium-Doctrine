@@ -11,10 +11,10 @@
 // CI also runs this file as it is on the base branch, so it imports nothing but Node.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const REPOSITORY = 'Densetsu152637/Imperium-Tools';
 export const LOCK = 'scripts/imperium-tools.lock.json';
@@ -75,11 +75,15 @@ export const readLock = (root) => {
   return errors.length ? fail(...errors) : ok(lock);
 };
 
-const filesUnder = (root, directory) =>
-  existsSync(join(root, directory))
-    ? readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) =>
+/** Every file under `directory`, and every empty folder as `name/`: a submodule that is not checked out is one. */
+const filesUnder = (root, directory) => {
+  if (!existsSync(join(root, directory))) return [];
+  const entries = readdirSync(join(root, directory), { withFileTypes: true });
+  return entries.length
+    ? entries.flatMap((entry) =>
         entry.isDirectory() ? filesUnder(root, `${directory}/${entry.name}`) : [`${directory}/${entry.name}`])
-    : [];
+    : [`${directory}/`];
+};
 
 /** The offline check: every locked file is present and unchanged, and the copied directories hold nothing else. */
 export const checkCopy = (root) => {
@@ -98,8 +102,10 @@ export const checkCopy = (root) => {
   return errors.length + extra.length ? fail(...errors, ...extra) : lock;
 };
 
+/** Git sets GIT_DIR and others inside hooks, and they override `-C`: no call may see any of them. */
+const gitEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)));
 const git = (directory, ...args) =>
-  execFileSync('git', ['-C', directory, ...args], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  execFileSync('git', ['-C', directory, ...args], { env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
 /** Fetch `main` and the release tag into a temporary bare repository, and hand `use` the tag's commit and files. */
 const withRelease = (version, remote, use) => {
@@ -203,7 +209,13 @@ export const main = (argv) => {
   return { code: 0, out: `tools-sync ${options.value.mode}: ${Object.keys(files).length} files of ${REPOSITORY} v${version} (${commit})` };
 };
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+/** Real paths on both sides, so that a start through a linked folder still runs. */
+const startedDirectly = () => {
+  const started = attempt('start', () => realpathSync(resolve(process.argv[1] ?? '')) === realpathSync(fileURLToPath(import.meta.url)));
+  return Boolean(process.argv[1]) && started.ok && started.value;
+};
+
+if (startedDirectly()) {
   const { code, out } = main(process.argv.slice(2));
   process.stdout.write(`${out}\n`);
   process.exitCode = code;
