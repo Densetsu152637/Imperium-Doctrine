@@ -63,6 +63,8 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/is-main.mjs',
   'scripts/plan/version.mjs',
 ];
+// DOCTRINE/plan-claims: the on-demand claim rules ship everywhere, the guard with Claude Code.
+const PLAN_CLAIM_PATHS = ['guides/plan-claim.md'];
 const PLAN_VIEW_PATHS = [
   'scripts/plan/reach.mjs',
   'scripts/plan/repos.mjs',
@@ -81,10 +83,10 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
 };
 
 function difference(left, right) {

@@ -10,6 +10,12 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit",
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/plan-guard.mjs"], "timeout": 10 }
+        ]
+      },
+      {
         "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"], "timeout": 10 }

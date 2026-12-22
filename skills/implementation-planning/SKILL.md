@@ -67,6 +67,7 @@ When a plan grows past a handful of nodes, or several PRs would edit the same ta
 - To show a person the plan, write the interactive page with `view --out <file.html>` ([the page](../../guides/plan-tool.md#the-page)). It contains the plan's whole text, so keep it out of public repositories.
 - Consolidate with the tool: `merge A B --as A` keeps every acceptance item with its origin and records the old IDs as aliases (it refuses nodes that are not pending, a security node mixed with others and any merge that makes a cycle); `split` is the inverse; `oversplit` lists chains of tiny nodes worth merging and changes nothing; `move-to-issue <ID> owner/repo#N` turns a node into an issue.
 - Root or the assigned plan owner stays the single writer. The tool's lock stops two writers at once and its writes are all or nothing.
+- With a [live plan](../../guides/plan-tool.md#live-plan), root hands out claims at dispatch, collects hand-ins with `sync`, publishes in batches with a cheap review and marks done itself; `roadmap-sync` is for Markdown tables.
 - Start from an existing Markdown plan with `import-md <plan.md>`; the node table of the [plan template](plan-template.md) imports as is.
 
 ## Consolidation

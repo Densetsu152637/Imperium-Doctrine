@@ -78,6 +78,20 @@
     },
     {
       "event": "PreToolUse",
+      "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit",
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/plan-guard.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "PreToolUse",
       "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
         {
