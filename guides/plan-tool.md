@@ -59,4 +59,6 @@ Roles stop mistakes, not intent. On hosts without the guard below (Codex, Gemini
 
 ### Guard (Claude lane)
 
-`plan-guard.mjs` refuses a subagent `--as root` and `--branch-copy` in a command and Edit, Write or NotebookEdit inside a registered live folder. It does not see a shell that writes a plan file, a statement built from variables, or a changed state folder set inside a command.
+The check in `plan-guard.mjs` runs inside the Git guard (Bash, PowerShell, Monitor) and the intake gate (Edit, Write, NotebookEdit and the filesystem and desktop-commander MCP writers). It refuses a subagent the plan tool with `--as root` or `--branch-copy`, and writes inside a registered live folder, or below a plan history when the registry cannot be read.
+
+It is a guard against mistakes. A script file, a program or statement built from variables, text piped into a shell, a shell that writes a plan file, other MCP writers and a changed state folder set inside a command pass.

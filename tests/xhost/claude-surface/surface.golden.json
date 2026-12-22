@@ -78,20 +78,6 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Bash|PowerShell|Edit|Write|NotebookEdit",
-      "commands": [
-        {
-          "type": "command",
-          "command": "node",
-          "args": [
-            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/plan-guard.mjs"
-          ],
-          "timeout": 10
-        }
-      ]
-    },
-    {
-      "event": "PreToolUse",
       "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
         {
@@ -106,7 +92,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Bash|PowerShell",
+      "matcher": "Bash|PowerShell|Monitor",
       "commands": [
         {
           "type": "command",
@@ -162,7 +148,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Edit|Write|NotebookEdit",
+      "matcher": "^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$",
       "commands": [
         {
           "type": "command",

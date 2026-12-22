@@ -37,7 +37,7 @@ Open an owner only when the brief names it or your own work triggers it, and rea
 
 | Trigger | Load |
 | ------- | ---- |
-| `claim renew`, `update`, `claim end --pr` | [plan claim](../guides/plan-claim.md) |
+| your brief names a plan claim | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
 | Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
 | Incorrect behavior or incidents | `doctrine:debugging` |

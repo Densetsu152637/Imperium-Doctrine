@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle, liveFolders } from '../../scripts/hooks/plan-guard.mjs';
+import { planDecision } from '../../scripts/hooks/lib/hook-io.mjs';
 
-const script = fileURLToPath(new URL('../../scripts/hooks/plan-guard.mjs', import.meta.url));
+const hook = (name) => fileURLToPath(new URL(`../../scripts/hooks/${name}`, import.meta.url));
 let root;
 let live;
 let env;
@@ -90,9 +91,79 @@ describe('plan-guard', () => {
     assert.equal(reason(sub('Write', { file_path: path.join(live, 'x') }), broken), null);
   });
 
-  test('runs as a hook process', () => {
-    const run = spawnSync(process.execPath, [script], { encoding: 'utf8', env: { ...process.env, ...env }, input: JSON.stringify(bash('node plan.mjs publish --as root')) });
-    assert.equal(run.status, 0, run.stderr);
+  test('starting through a wrapper is still refused', () => {
+    for (const command of [
+      'env X=1 node scripts/plan.mjs publish --as root',
+      'sudo node plan.mjs publish --as root',
+      'ls | xargs node plan.mjs complete --as root',
+      'nohup ./plan.mjs publish --as=root',
+      'timeout 60 node plan.mjs publish --as root',
+      'sudo bash -c "node plan.mjs publish --as root"',
+      'cmd /c node plan.mjs publish --as root',
+    ]) assert.match(reason(bash(command)) ?? '', /plan-root/, command);
+  });
+
+  test('only mentioning the words passes', () => {
+    for (const command of [
+      'grep -rn -- "--as root" scripts/plan.mjs',
+      'rg -e --branch-copy scripts/plan.mjs',
+      'git commit -m "docs: the plan tool takes --as root"',
+      'node --test --test-name-pattern "--as root" tests/plan.test.mjs',
+      'echo node scripts/plan.mjs publish --as root',
+      'env | grep -- --branch-copy plan.mjs',
+    ]) assert.equal(reason(bash(command)), null, command);
+  });
+
+  test('covers Monitor and MCP writers', () => {
+    assert.match(reason(sub('Monitor', { command: 'node plan.mjs publish --as root' })) ?? '', /plan-root/);
+    assert.equal(reason(sub('Monitor', { ws: { url: 'wss://example' } })), null);
+    const file = path.join(live, 'docs', 'x.md');
+    for (const [tool, input] of [
+      ['mcp__filesystem__write_file', { path: file }],
+      ['mcp__filesystem__move_file', { source: file, destination: path.join(root, 'y') }],
+      ['mcp__plugin_desktop-commander_desktop-commander__edit_block', { file_path: file }],
+    ]) assert.match(reason(sub(tool, input)) ?? '', /plan-files/, tool);
+    assert.equal(reason(sub('mcp__filesystem__write_file', { path: path.join(root, 'y') })), null);
+  });
+
+  test('without a readable registry, a folder with a plan history stays closed', () => {
+    const state = path.join(root, 'unread');
+    fs.mkdirSync(state);
+    fs.writeFileSync(path.join(state, 'live.json'), 'not json');
+    const folder = path.join(root, 'history');
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, '.plan.history.jsonl'), '');
+    const unread = { IMPERIUM_PLAN_STATE_DIR: state };
+    assert.match(reason(sub('Write', { file_path: path.join(folder, 'nodes', 'a.md') }), unread) ?? '', /plan-files/);
+    assert.equal(reason(sub('Write', { file_path: path.join(root, 'a.md') }), unread), null);
+  });
+
+  test('a Git Bash drive path is the same folder', { skip: process.platform !== 'win32' }, () => {
+    const posix = path.join(live, 'x').replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`).replaceAll('\\', '/');
+    assert.match(reason(sub('Write', { file_path: posix })) ?? '', /plan-files/);
+  });
+
+  test('a failing check denies a subagent and never reaches root', async () => {
+    const broken = () => Promise.reject(new Error('missing'));
+    const denied = await planDecision(bash('ls'), env, broken);
+    assert.match(denied.hookSpecificOutput.permissionDecisionReason, /plan-unreadable/);
+    assert.equal(await planDecision({ ...bash('ls'), agent_id: undefined }, env, broken), null);
+  });
+
+  test('runs inside the git guard and the intake gate', () => {
+    for (const [args, input, rule] of [
+      [[hook('git-guard.mjs')], bash('node plan.mjs publish --as root'), /plan-root/],
+      [[hook('intake-gate.mjs'), '--mode', 'pre'], sub('Write', { file_path: path.join(live, 'x') }), /plan-files/],
+    ]) {
+      const run = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, ...env }, input: JSON.stringify(input) });
+      assert.equal(run.status, 0, run.stderr);
+      assert.match(run.stdout, rule);
+    }
+  });
+
+  test('the git guard keeps its own decision, with a live plan too', () => {
+    const run = spawnSync(process.execPath, [hook('git-guard.mjs')], { encoding: 'utf8', env: { ...process.env, ...env }, input: JSON.stringify(bash('git push --force origin main')) });
     assert.match(run.stdout, /"permissionDecision":"deny"/);
+    assert.doesNotMatch(run.stdout, /plan-/);
   });
 });

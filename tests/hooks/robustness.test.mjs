@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 26);
+    assert.equal(cmds.length, 25);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -70,13 +70,12 @@ describe('plugin wiring', () => {
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [
-      ['Bash|PowerShell|Edit|Write|NotebookEdit', 'plan-guard.mjs'],
       ['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
-      ['Bash|PowerShell', 'git-guard.mjs'],
+      ['Bash|PowerShell|Monitor', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
       ['SubagentHandback', 'result-gate.mjs'],
       ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'],
-      ['Edit|Write|NotebookEdit', 'intake-gate.mjs'],
+      ['^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$', 'intake-gate.mjs'],
       ['Skill', 'skill-guard.mjs'],
       ['^(Bash|PowerShell|Read|mcp__filesystem__(read_file|read_text_file|list_directory|search_files))$', 'context-hint.mjs'],
     ]);

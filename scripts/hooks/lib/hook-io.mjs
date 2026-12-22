@@ -41,6 +41,19 @@ export function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
   });
 }
 
+/**
+ * A subagent's plan check, loaded on demand and added to a guard that already runs. A fault in it denies the
+ * subagent's call, and never reaches root or the guard it is added to.
+ */
+export async function planDecision(input, env, load) {
+  if (!isSubagent(input)) return null;
+  try {
+    return (await load()).handle(input, env);
+  } catch {
+    return preToolDecision('deny', 'DOCTRINE-DENY:plan-unreadable: the plan check failed. Report it to root.');
+  }
+}
+
 /** Parse hook input. Returns a plain object or null. */
 export function parseInput(text) {
   try {
