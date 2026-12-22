@@ -12,7 +12,7 @@ export const SYSTEMS = Object.freeze({
   full: Object.freeze(['ubuntu-latest', 'windows-latest', 'macos-latest']),
 });
 /** Jobs the gate waits for; the workflow's `gate` job must list exactly these in `needs`. */
-export const JOBS = Object.freeze(['scope', 'docs', 'plan-windows', 'xhost']);
+export const JOBS = Object.freeze(['scope', 'docs', 'freeze', 'plan-windows', 'xhost']);
 const CHEAP_SKIPS = Object.freeze(['plan-windows']);
 const TRAIN_BASE = /^release\/.+/;
 
