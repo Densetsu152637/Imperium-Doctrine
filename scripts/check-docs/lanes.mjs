@@ -3,7 +3,7 @@
 //   Rule 14  core text names no host token, links no host-lane file and links no host-lane section, except inside a
 //            `(Claude lane)` or `(Imperium lane)` section. Every violation is an error.
 //   Rule 15  every `<!-- floor: <owner path>#<anchor> <sha8> -->` marker of the Lane B entry holds the current hash of
-//            its owner section. Inactive until CONFIG.lanes.floorMarkersActive is true (slice S2).
+//            its owner section. On while CONFIG.lanes.floorMarkersActive is true.
 import { createHash } from 'node:crypto';
 import { CONFIG } from './config.mjs';
 import { LINK_RE, PLUGIN_ROOT_PREFIX, body, collectAnchors, linkRel, normalizeRule, slugify } from './markdown.mjs';
