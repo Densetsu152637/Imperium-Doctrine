@@ -18,7 +18,10 @@ const MAX_DEPTH = 3;
 const RUNNERS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd', 'eval', 'iex', 'invoke-expression',
   'start-process']);
 /** These only start the program named after them. */
-const WRAPPERS = new Set(['env', 'sudo', 'xargs', 'nohup', 'timeout', 'nice', 'time', 'command', 'exec', 'call', '&']);
+const WRAPPERS = new Set(['env', 'sudo', 'xargs', 'nohup', 'timeout', 'nice', 'time', 'command', 'exec', 'call', '&',
+  'npx', 'bun', 'tsx', 'wsl', 'find']);
+/** Shell words that stand before the command they run. */
+const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{']);
 const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'Monitor']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 /** MCP file writers, matched as in hooks.json. */
@@ -55,15 +58,28 @@ const statesRoot = (words) => words.some((word, i) =>
 const isNode = (name) => name === 'node' || name === 'nodejs';
 const isPlanTool = (word) => programName(word) === 'plan.mjs';
 
-/** The words from the program the command starts: past assignments and wrappers, to Node, the plan tool or a shell. */
+/** The index of the command's first word: past assignments, shell keywords and `function name`. */
+function lead(words) {
+  let at = 0;
+  while (at < words.length) {
+    if (KEYWORDS.has(words[at]) || /^\w+=/.test(words[at])) at += 1;
+    else if (words[at] === 'function') at += 2;
+    // PowerShell: `$r = node ...`.
+    else if (/^\$[\w:]+$/.test(words[at]) && words[at + 1] === '=') at += 2;
+    else break;
+  }
+  return at;
+}
+
+/** The words from the program the command starts, past wrappers too, to Node, the plan tool or a shell. */
 function started(words) {
-  const from = words.findIndex((word) => !/^\w+=/.test(word));
-  if (from < 0) return [];
-  const head = programName(words[from]);
-  if (!WRAPPERS.has(head)) return words.slice(from);
-  const at = words.findIndex((word, i) => i > from
+  const rest = words.slice(lead(words));
+  if (!rest.length) return [];
+  rest[0] = rest[0].replace(/^\$[\w:]+=/, '');
+  if (!WRAPPERS.has(programName(rest[0]))) return rest;
+  const at = rest.findIndex((word, i) => i > 0
     && (isNode(programName(word)) || isPlanTool(word) || RUNNERS.has(programName(word))));
-  return at < 0 ? [] : words.slice(at);
+  return at < 0 ? [] : rest.slice(at);
 }
 
 /** True when these words run the plan tool with a coordinating session's statement. */

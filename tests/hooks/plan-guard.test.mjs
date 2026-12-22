@@ -29,29 +29,73 @@ before(() => {
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('plan-guard', () => {
-  test('refuses a subagent the coordinating statements, through shells too', () => {
-    for (const command of [
-      'node scripts/plan.mjs complete N1 --plan @roadmap --as root',
-      'node scripts/plan.mjs sync --plan @roadmap --as "root"',
-      'node scripts/plan.mjs set N1 status done --as=root --plan @roadmap',
-      'node /x/plan.mjs set N1 status done --branch-copy',
-      'PLAN=scripts/plan.mjs; cd w && node "$PLAN" accept N1 --as root',
-      'bash -c "node scripts/plan.mjs accept N1 --as root"',
-      "bash <<'END'\nnode scripts/plan.mjs accept N1 --as root\nEND",
-    ]) assert.match(reason(bash(command)) ?? '', /^DOCTRINE-DENY:plan-root:/, command);
-    assert.match(reason(sub('PowerShell', { command: 'pwsh -Command "node plan.mjs publish --as root"' })) ?? '', /plan-root/);
+  // Every real case and every harmless one of both reviews, so that a change cannot trade one for the other.
+  const DENIED = [
+    'node scripts/plan.mjs complete N1 --plan @roadmap --as root',
+    'node scripts/plan.mjs sync --plan @roadmap --as "root"',
+    'node scripts/plan.mjs set N1 status done --as=root --plan @roadmap',
+    'node /x/plan.mjs set N1 status done --branch-copy',
+    'PLAN=scripts/plan.mjs; cd w && node "$PLAN" accept N1 --as root',
+    'bash -c "node scripts/plan.mjs accept N1 --as root"',
+    "bash <<'END'\nnode scripts/plan.mjs accept N1 --as root\nEND",
+    'env X=1 node scripts/plan.mjs publish --as root',
+    'sudo node plan.mjs publish --as root',
+    'ls | xargs node plan.mjs complete --as root',
+    'nohup ./plan.mjs publish --as=root',
+    'timeout 60 node plan.mjs publish --as root',
+    'sudo bash -c "node plan.mjs publish --as root"',
+    'cmd /c node plan.mjs publish --as root',
+    'for i in A B; do node plan.mjs accept $i --as root; done',
+    'if true; then node plan.mjs publish --as root; fi',
+    'if false; then :; elif node plan.mjs publish --as root; then :; fi',
+    'if false; then :; else node plan.mjs publish --as root; fi',
+    'if node plan.mjs publish --as root; then :; fi',
+    'while ! node plan.mjs publish --as root; do sleep 1; done',
+    'until node plan.mjs publish --as root; do sleep 1; done',
+    '! node plan.mjs publish --as root',
+    '{ node plan.mjs publish --as root; }',
+    'f() { node plan.mjs publish --as root; }; f',
+    'function f { node plan.mjs publish --as root; }; f',
+    '(node plan.mjs publish --as root)',
+    'npx tsx scripts/plan.mjs publish --as root',
+    'bun scripts/plan.mjs publish --as root',
+    'wsl bash -lc "node plan.mjs publish --as root"',
+    'find . -name a -exec node plan.mjs publish --as root \\;',
+  ];
+  const DENIED_POWERSHELL = [
+    'pwsh -Command "node plan.mjs publish --as root"',
+    '$r = node plan.mjs publish --as root',
+    '$r=node plan.mjs publish --as root',
+    'if ($x) { node plan.mjs publish --as root }',
+    'foreach ($n in $l) { node plan.mjs accept $n --as root }',
+  ];
+  const ALLOWED = [
+    'node scripts/plan.mjs claim renew',
+    'node scripts/plan.mjs claim end --pr o/r#1',
+    'node scripts/plan.mjs update --status "in review"',
+    'for i in A B; do node scripts/plan.mjs show $i; done',
+    'if true; then node scripts/plan.mjs claim renew; fi',
+    'grep -rn -- "--as root" scripts/plan',
+    'grep -rn -- "--as root" scripts/plan.mjs',
+    'rg -e --branch-copy scripts/plan.mjs',
+    'for f in a b; do grep -- --branch-copy plan.mjs; done',
+    'git commit -m "docs: the plan says --as root is for root"',
+    'node --test --test-name-pattern "--as root" tests/plan.test.mjs',
+    'echo node scripts/plan.mjs publish --as root',
+    'env | grep -- --branch-copy plan.mjs',
+    'find . -name plan.mjs',
+    "cat > plan-notes.md <<'END'\nroot runs plan.mjs --as root\nEND",
+    'othertool --as root',
+  ];
+
+  test('refuses a subagent the coordinating statements, however they are started', () => {
+    for (const command of DENIED) assert.match(reason(bash(command)) ?? '', /^DOCTRINE-DENY:plan-root:/, command);
+    for (const command of DENIED_POWERSHELL)
+      assert.match(reason(sub('PowerShell', { command })) ?? '', /^DOCTRINE-DENY:plan-root:/, command);
   });
 
   test('leaves the agent commands and mere mentions alone', () => {
-    for (const command of [
-      'node scripts/plan.mjs claim renew',
-      'node scripts/plan.mjs claim end --pr o/r#1',
-      'node scripts/plan.mjs update --status "in review"',
-      'grep -rn -- "--as root" scripts/plan',
-      'git commit -m "docs: the plan says --as root is for root"',
-      "cat > plan-notes.md <<'END'\nroot runs plan.mjs --as root\nEND",
-      'othertool --as root',
-    ]) assert.equal(reason(bash(command)), null, command);
+    for (const command of ALLOWED) assert.equal(reason(bash(command)), null, command);
   });
 
   test('refuses edits inside a live folder and allows them elsewhere', () => {
@@ -91,29 +135,6 @@ describe('plan-guard', () => {
     assert.equal(reason(sub('Write', { file_path: path.join(live, 'x') }), broken), null);
   });
 
-  test('starting through a wrapper is still refused', () => {
-    for (const command of [
-      'env X=1 node scripts/plan.mjs publish --as root',
-      'sudo node plan.mjs publish --as root',
-      'ls | xargs node plan.mjs complete --as root',
-      'nohup ./plan.mjs publish --as=root',
-      'timeout 60 node plan.mjs publish --as root',
-      'sudo bash -c "node plan.mjs publish --as root"',
-      'cmd /c node plan.mjs publish --as root',
-    ]) assert.match(reason(bash(command)) ?? '', /plan-root/, command);
-  });
-
-  test('only mentioning the words passes', () => {
-    for (const command of [
-      'grep -rn -- "--as root" scripts/plan.mjs',
-      'rg -e --branch-copy scripts/plan.mjs',
-      'git commit -m "docs: the plan tool takes --as root"',
-      'node --test --test-name-pattern "--as root" tests/plan.test.mjs',
-      'echo node scripts/plan.mjs publish --as root',
-      'env | grep -- --branch-copy plan.mjs',
-    ]) assert.equal(reason(bash(command)), null, command);
-  });
-
   test('covers Monitor and MCP writers', () => {
     assert.match(reason(sub('Monitor', { command: 'node plan.mjs publish --as root' })) ?? '', /plan-root/);
     assert.equal(reason(sub('Monitor', { ws: { url: 'wss://example' } })), null);
@@ -143,11 +164,12 @@ describe('plan-guard', () => {
     assert.match(reason(sub('Write', { file_path: posix })) ?? '', /plan-files/);
   });
 
-  test('a failing check denies a subagent and never reaches root', async () => {
+  test('a failing check denies a subagent only where a registry exists, and never reaches root', async () => {
     const broken = () => Promise.reject(new Error('missing'));
     const denied = await planDecision(bash('ls'), env, broken);
     assert.match(denied.hookSpecificOutput.permissionDecisionReason, /plan-unreadable/);
     assert.equal(await planDecision({ ...bash('ls'), agent_id: undefined }, env, broken), null);
+    assert.equal(await planDecision(bash('ls'), { IMPERIUM_PLAN_STATE_DIR: path.join(root, 'none') }, broken), null);
   });
 
   test('runs inside the git guard and the intake gate', () => {

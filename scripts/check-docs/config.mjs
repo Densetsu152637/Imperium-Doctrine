@@ -5,10 +5,10 @@ export const CONFIG = {
   entryFiles: ['IMPERIUM.md', 'AGENTS.md', 'CLAUDE.md', 'workflows/AGENTS.root.md', 'workflows/AGENTS.leaf.md'],
   entryBudgetBytes: 10000,
   // The root workflow is injected whole by the SessionStart loader (9,500-char cap minus its directive).
-  fileBudgets: { 'workflows/AGENTS.root.md': 8800 },
+  fileBudgets: { 'workflows/AGENTS.root.md': 8800, 'scripts/plan/README.md': 37125 },
   otherBudgetBytes: 16000,
-  // Plan documents are transient (deleted at completion), and scripts/plan is a pinned copy whose reference is sized
-  // at its source, so neither has a byte budget.
+  // Plan documents are transient (deleted at completion), and scripts/plan is a pinned copy whose code is sized at its
+  // source. Its README has its own entry above, so growth is seen when the copy moves.
   budgetExemptDirs: ['docs/plans', 'scripts/plan'],
   skillMaxLines: 500,
   descriptionMax: 1536,
