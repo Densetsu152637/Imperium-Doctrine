@@ -4,7 +4,11 @@ on:
     # main for post-merge validation; train/** for the merge train (scripts/merge-train.mjs), whose
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
     branches: [main, 'train/**']
+  # A pull request into a release train (release/**) runs the cheap scope: docs and xhost on Ubuntu only,
+  # security changes included. .github/ci-scope.mjs decides; anything else runs every job on every system.
+  # `edited` reruns a pull request retargeted from a train to main, so cheap results never stand for it.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
     inputs:
       release_version:
@@ -23,8 +27,31 @@ env:
             && startsWith(github.head_ref, 'release/') && github.head_ref) || '' }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Cancel only for a new head or a new base. A run cancelled before the matrix expands leaves a failed
+  # `xhost` check that no later run replaces, so a title or body edit, or a reopen, queues instead.
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request'
+        && (github.event.action == 'synchronize' || github.event.changes.base != null) }}
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.decide.outputs.scope }}
+      os: ${{ steps.decide.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Decide the scope
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: node .github/ci-scope.mjs scope
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -86,6 +113,8 @@ jobs:
       - name: Test pursue replays
         run: node tests/pursue/index.js
   plan-windows:
+    needs: scope
+    if: needs.scope.outputs.scope != 'cheap'
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -99,12 +128,13 @@ jobs:
         run: node --test tests/plan
   xhost:
     # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
+    needs: scope
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(needs.scope.outputs.os) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -178,3 +208,21 @@ jobs:
             node scripts/hosts/host-install.mjs --pack "dist/hosts/$host" --target "$preview_root/$host" --host "$host" --dry-run
           done
           rmdir -- "$preview_root"
+  gate:
+    # The one check that says the run is complete: it fails when a job that should have run did not succeed.
+    needs: [scope, docs, plan-windows, xhost]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Require every job that should run
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          SCOPE: ${{ needs.scope.outputs.scope }}
+        run: node .github/ci-scope.mjs gate
