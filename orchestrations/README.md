@@ -94,7 +94,7 @@ It does not prove that the workflow works against a live model or a real reposit
 
 ## Parity with other hosts
 
-Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. Until they exist, this Node harness is the only parity check, and the contract is a description of the Claude Code scripts.
+Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. They do not yet: until they do, this Node harness is the only trace check, and the contract is a description of the Claude Code scripts.
 
 ## Portable runner
 
@@ -133,4 +133,4 @@ To reuse a successful Claude Innovate ideator fixture in a Ratio replay, move ea
 
 The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
 
-The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. Closing that needs each adapter to send the script's prompts and a fake host that records every request for comparison with `trace.golden.json`; a passing `ratio` job does not show trace parity.
+The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. Closing that needs each adapter to send the script's prompts and a fake host that records every request for comparison with `trace.golden.json`; a passing `ratio` job does not show trace parity. This is the first part of WF-DCT/RATIO; the node stays open until parity is met.
