@@ -1,10 +1,10 @@
 # Scripts
 
-Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`). The plan tool (`plan.mjs`) is described in [plan/README.md](plan/README.md).
+Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. `scripts/check-docs/` separates per-file checks from repository rules. `repository.mjs` runs the latter in report order. The CLI retains all exports. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
+`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
 
 ### Lanes (rules 14 and 15)
 
@@ -35,18 +35,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## usage-report
 
-`node scripts/usage-report.mjs <session.jsonl> [--before <ISO>] [--subagents <dir>] [--json] [--agents]` reports token use for one Claude Code root session and the `subagents/agent-*.jsonl` transcripts beside it. It runs locally and only prints; no data leaves the machine.
-
-- Usage is deduplicated by `message.id`; the last streamed record of a message carries its final usage.
-- Weighted units: input + 0.1 × cache read + 1.25 × cache write + 5 × output (list-price ratios).
-- `--before <ISO>` (with `Z` or an explicit offset; an offset-less time is refused because it would read as local time) applies a frozen cutoff: root main-chain records at or after it are ignored, and a subagent transcript counts, whole, only if its first record is before it. A subagent still running at the cutoff therefore counts its later records too, so a snapshot taken later can report slightly more than a measurement taken nearer the cutoff.
-- Per agent: turns, first-turn and final context, cache read and write, output, units, model, profile and task ID (from `Profile:` and `Task ID:` in the brief), `Skill` calls, tool calls naming the leaf entrance or a profile, and the `SubagentHandback` message length.
-- First-turn attachment sizes use `attachment.content` (for `deferred_tools_delta`, the newline-joined `addedNames`; for `instructions`, the sum of `files[].content`), not the record's JSON length.
-- Rollups: per profile, model, task ID, and gate. Task IDs `<node>/gate-<plan|impl>-r<N>` roll up to `<node>/gate-<plan|impl>`, and `<node>/fix-r<N>` to `<node>/fix`.
-- Root: compactions, context median and maximum, and tool-result characters per tool.
-- Transcripts are the host's format and may change; unparsable or non-object lines, non-numeric usage fields, content records without a string timestamp when a cutoff applies (they are skipped), and assistant records without usage or id are counted under "Unknown shapes" instead of failing.
-
-Its tests run over a synthetic two-agent fixture: `node --test tests/usage-report`.
+`node scripts/usage-report.mjs <session.jsonl> [--before <ISO>] [--subagents <dir>] [--json] [--agents]` reports token use for one Claude Code root session and the `subagents/agent-*.jsonl` transcripts beside it, with rollups per profile, model, task ID and gate (`<node>/gate-<plan|impl>-r<N>`, `<node>/fix-r<N>`). It runs locally and only prints. Weighted units use each priced model's list prices; `--help` lists the options. A pinned copy ([tools-sync](#tools-sync)).
 
 ## inbox
 
@@ -64,9 +53,9 @@ Its tests run over a synthetic two-agent fixture: `node --test tests/usage-repor
 
 `node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep over every worktree. Options: `--integration <ref>` (default `<remote>/HEAD`, else `<remote>/main`), `--remote <name>`, `--no-fetch`, `--no-gh`, `--dry-run`. It runs `git fetch --prune` first (a failed fetch means pushed-ness is not used as proof), runs git from the primary checkout, and refuses the primary checkout, locked worktrees, a worktree holding the caller's current directory, and any worktree whose `git status --porcelain --untracked-files=all --ignored` lists anything but build output (`scripts/retire/inspect.mjs` `BUILD_DIRS`). Proof that the head is safe, in order: a `--merged-head`, ancestry of the integration ref, a remote-tracking ref containing it, or `gh pr list --state merged --head <branch>` reporting it. It then runs `git worktree remove` (never `--force`) and `git branch -d`, or `-D` when the proof is a merged PR head or a push. It prints JSON (`records` with status `retired`, `would retire`, `retained` or `excluded`, the reason or proof, the build output and bytes, and `bytesFreed`); exit 0, 1 when a named worktree was retained, 2 on usage or git errors. A redirected build directory is not removed by the script; that stays with step 7 of safe cleanup. `node scripts/merge-train.mjs ... --retire` runs the same step after its merges, on the worktrees whose head is a merged PR's head, and adds `retired` to its summary. Its tests: `node --test tests/retire`.
 
-## changelog-assemble
+## tools-sync
 
-Node fragments: see [changelog-assemble](changelog-assemble/README.md).
+`plan.mjs` ([plan](plan/README.md)), `usage-report.mjs` and `changelog-assemble.mjs` ([fragments](changelog-assemble/README.md)) are a pinned copy of [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools): fix them there. `tools-sync.mjs [--verify | --version <x.y.z>]` checks and updates it.
 
 ## publish-check
 

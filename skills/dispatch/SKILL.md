@@ -82,7 +82,7 @@ When an eligible Codex tool result is replaced by a bounded preview, treat the p
 
 ### Task IDs
 
-- Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
+- Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` (a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there) rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
 
 ### Finished work
 

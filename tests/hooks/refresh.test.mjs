@@ -23,6 +23,29 @@ describe('refresh', () => {
     assert.equal(optionEnv(config).CLAUDE_PLUGIN_OPTION_WORKFLOWDIR, repo);
   });
 
+  const withMarketplace = (config, type) => {
+    const folder = mkdtempSync(join(tmpdir(), 'd-market-'));
+    mkdirSync(join(folder, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(folder, '.claude-plugin', 'marketplace.json'), JSON.stringify({ plugins: [{ name: 'doctrine', source: './' }] }));
+    writeFileSync(join(folder, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'doctrine', version: '10.0.0' }));
+    writeFileSync(join(config, 'plugins', 'known_marketplaces.json'), JSON.stringify({ 'imperium-doctrine': { source: { source: type, path: folder } } }));
+    return folder;
+  };
+
+  test('reads the folder of a directory marketplace, also when the cached copy is gone', () => {
+    for (const installPath of [repo, join(tmpdir(), 'doctrine-cache-that-is-gone')]) {
+      const config = fakeConfig({ installPath });
+      const folder = withMarketplace(config, 'directory');
+      assert.deepEqual(installedDoctrine(config), { installPath: resolve(folder), version: '10.0.0' });
+    }
+  });
+
+  test('keeps the installed copy for any other marketplace', () => {
+    const config = fakeConfig();
+    withMarketplace(config, 'github');
+    assert.deepEqual(installedDoctrine(config), { installPath: repo, version: '9.9.9' });
+  });
+
   test('prints the newest install\'s workflow with a superseding header', async () => {
     const config = fakeConfig({ options: { workflowDir: repo } });
     const data = mkdtempSync(join(tmpdir(), 'doctrine-refresh-data-'));

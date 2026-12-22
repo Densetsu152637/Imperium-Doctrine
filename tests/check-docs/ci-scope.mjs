@@ -41,11 +41,9 @@ test('ci-scope: only a pull request into release/** is cheap', () => {
 test('ci-scope: the gate passes only when every job that should run succeeded', () => {
   const passes = (scope, changes) => checkGate({ needs: needsOf({ ...green, ...changes }), scope }).ok;
   assert.ok(passes('full', {}));
-  assert.ok(passes('cheap', { 'plan-windows': 'skipped' }));
-  for (const scope of ['full', '', undefined, 'other']) assert.ok(!passes(scope, { 'plan-windows': 'skipped' }), String(scope));
+  assert.ok(passes('cheap', {}));
   for (const name of JOBS) {
-    for (const result of ['failure', 'cancelled']) assert.ok(!passes('cheap', { [name]: result }), `${name} ${result}`);
-    if (name !== 'plan-windows') assert.ok(!passes('cheap', { [name]: 'skipped' }), `${name} skipped`);
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.ok(!passes('cheap', { [name]: result }), `${name} ${result}`);
   }
   assert.ok(!passes('full', { added: 'skipped' }));
   assert.ok(!checkGate({ needs: {}, scope: 'full' }).ok);
@@ -71,7 +69,10 @@ test('ci-scope: the workflow takes its systems from the script and gates every j
   assert.deepEqual(names, [...JOBS, 'gate']);
   assert.match(jobBlock('gate'), new RegExp(`\\n    needs: \\[${JOBS.join(', ')}\\]\\n`));
   assert.match(jobBlock('gate'), /\n    if: \$\{\{ always\(\) \}\}\n/);
-  assert.match(jobBlock('plan-windows'), /\n    if: needs\.scope\.outputs\.scope != 'cheap'\n/);
+  // The pinned copy is compared in every scope, and by the base branch's checker on a pull request.
+  assert.doesNotMatch(jobBlock('tools-pin'), /\n    if:/);
+  assert.match(jobBlock('tools-pin'), /\n        run: node scripts\/tools-sync\.mjs --verify\n/);
+  assert.match(jobBlock('tools-pin'), /node "\$RUNNER_TEMP\/tools-sync\.mjs" --verify --root "\$GITHUB_WORKSPACE"/);
   assert.match(jobBlock('xhost'), /\n        os: \$\{\{ fromJSON\(needs\.scope\.outputs\.os\) \}\}\n/);
   assert.match(workflow, /\n    types: \[opened, synchronize, reopened, edited\]\n/);
   // Same-head events must not cancel: the cancelled run's failed check would stay on the head.

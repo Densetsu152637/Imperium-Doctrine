@@ -32,7 +32,7 @@ For several packages, publish in dependency order (dependencies before their dep
 
 A node PR based on `main` (not a train) also adds exactly one `changelog.d/<node-id-slug>.md` fragment and never edits `CHANGELOG-<x.y>.md`; the release prep assembles the fragments into that file.
 
-The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Its tests are `node --test tests/changelog`.
+The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Run it from the project root or pass `--root`. The script is a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there.
 ## Release-train prep
 
 Run this checklist when a release train leaves. A train is the long-lived `release/<version>` branch that collects node PRs (release trains in the git publication skill). Root runs the checklist before it opens the train PR; a leaf may gather the evidence and report it. Leaving a train does not authorize a release. The version bump still needs [release autonomy](#release-autonomy) or the user's authority, and the release gates above still apply.

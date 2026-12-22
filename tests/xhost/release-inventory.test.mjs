@@ -85,6 +85,14 @@ const POLICY_PATHS = [
   'skills/pursue/policy.md',
 ];
 
+const TOOLS_COPY_PATHS = [
+  'scripts/imperium-tools.lock.json',
+  'scripts/tools-sync.mjs',
+  'scripts/plan/FORMATS.md',
+  'scripts/plan/is-main.mjs',
+  'scripts/plan/version.mjs',
+];
+
 function pursuePathsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
@@ -95,7 +103,7 @@ function pursuePathsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      POLICY_PATHS.includes(file));
+      POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file));
     return [host.id, added];
   }));
 }
@@ -104,7 +112,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 44 : 41, host);
+    assert.equal(additions[host].length, host === 'claude-code' || runnerPack ? 49 : 46, host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
@@ -118,6 +126,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes('scripts/pursue-ledger.mjs'), host);
     assert.ok(additions[host].includes('scripts/pursue/ledger-seed.mjs'), host);
     assert.ok(additions[host].includes('scripts/plan/view/style.css'), host);
+    assert.deepEqual(TOOLS_COPY_PATHS.filter((file) => !additions[host].includes(file)), [], host);
   }
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 0, result.out);

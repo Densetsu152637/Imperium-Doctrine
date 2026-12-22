@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 // Reviewed v0.16.0 lock sizes. The comparison uses the locked paths, not these counts.
 const REVIEWED_LOCK_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
@@ -55,6 +55,14 @@ const WORKFLOW_PATHS = ['workflows/security-assess.js'];
 const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json']
   .map((name) => `orchestrations/security-assess/${name}`);
 // PLAN-VIEW ships the plan page and the repository names in every package.
+// TOOLS/D1: the pinned copy of the tools adds its lock, its checker and the new plan files.
+const TOOLS_COPY_PATHS = [
+  'scripts/imperium-tools.lock.json',
+  'scripts/tools-sync.mjs',
+  'scripts/plan/FORMATS.md',
+  'scripts/plan/is-main.mjs',
+  'scripts/plan/version.mjs',
+];
 const PLAN_VIEW_PATHS = [
   'scripts/plan/reach.mjs',
   'scripts/plan/repos.mjs',
@@ -73,10 +81,10 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS] },
 };
 
 function difference(left, right) {
@@ -163,7 +171,7 @@ export function run(argv, changes = REVIEWED_PATH_CHANGES) {
   return issues.length ? failure(issues) : { code: 0, out: `ok: exact package paths match for ${HOSTS.join(', ')}\n` };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   const { code, out } = run(process.argv.slice(2));
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exitCode = code;
