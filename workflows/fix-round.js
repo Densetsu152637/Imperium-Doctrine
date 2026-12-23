@@ -51,7 +51,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   commit, head: (standalone fix revision or null for a handoff), worktree,
  *   rounds: [{ round, confirmed: [{ id, severity, title, location, fix }] }],
  *   open: [finding], rerun: [check name], registerEntry: (a proposed new flake entry, unwritten, or null),
- *   ciMustCover: pending checks after a standalone preflight lease refusal,
+ *   ciMustCover: pending checks after a standalone lease refusal,
+ *   needsProof: optional commands a refused lease left unrun,
  *   pushed: false, handoff: (optional root action, PR/head identity and concise evidence),
  * }
  */
