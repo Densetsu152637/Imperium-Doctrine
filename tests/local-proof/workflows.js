@@ -108,3 +108,38 @@ test('the owner file says who follows the setting', () => {
   assert.match(owner, /`pr-backlog-sweep` follows the setting/);
   assert.match(owner, /`scripts\/merge-train\.mjs` still requires green hosted checks[^\n]*Imperium-Tools/);
 });
+
+test('a record that does not confirm the change ordinary makes it security work', async () => {
+  const green = pr({ checks: [{ name: 'gate', state: 'success' }] });
+  for (const ordinary of [false, undefined, null, 'yes']) {
+    const row = await sweep({ facts: green, record: { ...proof, ordinary } });
+    assert.strictEqual(row.action, 'hand-merge-security', String(ordinary));
+  }
+  assert.strictEqual((await sweep({ facts: green, record: null })).action, 'merge-train');
+});
+
+const twins = (args = {}) => {
+  const owners = { implementer: 'i1', critic: 'c1' };
+  return script('pr-backlog-sweep', {
+    repos: [{ name: 'r', slug: 'one/r', path: '1', mergeEvidence: 'local-proof' }, { name: 'r', slug: 'two/r', path: '2', mergeEvidence: 'hosted-ci' }],
+    triageRecords: { 'one/r#1': { owners, localProof: proof }, 'two/r#1': { owners, localProof: proof } },
+    ...args,
+  }, (_, o) => ({ prs: [pr({ files: ['a'] })] }));
+};
+
+test('two repositories of one name keep their own setting, rows and order', async () => {
+  const { result, calls } = await twins();
+  assert.deepStrictEqual(result.prs.map((row) => [row.repo, row.action, row.after]), [['one/r', 'merge-local-proof', []], ['two/r', 'wait', []]]);
+  assert.deepStrictEqual(calls.map((call) => call.options.label), ['facts:one/r', 'facts:two/r']);
+  assert.deepStrictEqual(result.chains, []);
+});
+
+test('a repository is named by owner/name, or by its name only when no other has it', async () => {
+  assert.deepStrictEqual((await twins({ prs: [{ repo: 'two/r', n: 1 }] })).result.prs.map((row) => row.repo), ['two/r']);
+  const vague = (await twins({ prs: [{ repo: 'r', n: 1 }] })).result;
+  assert.deepStrictEqual(vague.prs, []);
+  assert.match(vague.unverified.join('\n'), /"r" names more than one repository/);
+  const outage = { name: 'gate', state: 'failure', outageCause: 'billing', required: false };
+  const { result } = await script('pr-backlog-sweep', { repos: [{ name: 'r', slug: 'o/r', path: '.' }], actRehearsals: [{ repo: 'r', n: 1, head: HEAD, passed: false }] }, () => ({ prs: [pr({ checks: [outage] })] }));
+  assert.notStrictEqual(result.prs[0].action, 'act-fallback');
+});

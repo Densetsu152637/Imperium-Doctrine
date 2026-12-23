@@ -32,11 +32,12 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repos           [{ name, slug, base, path, mergeEvidence }]   repositories to sweep (slug is owner/name, path an absolute
  *                                                  checkout; mergeEvidence 'local-proof' only when that is the stricter of the
  *                                                  session-start value and `local-proof.mjs setting` there, else hosted-ci)
- *   prs             [number | { repo, n }]         optional: only these PRs (a bare number applies to every repo)
+ *   prs             [number | { repo, n }]         optional: only these PRs (a bare number applies to every repo). Here and
+ *                                                  in actRehearsals repo is owner/name; a bare name counts only when unique
  *   mode            string                         default 'backlog'. 'deps' adds a verdict per dependency bump
  *   triageRecords   { ... }                         optional recorded workers, CI and dependency verdicts keyed by owner/repo#PR;
  *                                                  localProof { head, critic, receiptVerified, converged, ordinary } is what root
- *                                                  verified for merge evidence
+ *                                                  verified for merge evidence; without ordinary: true the PR is security work
  *   register        string                         optional flake or failure-signature register path (passed to triage-ci)
  *   securityLabels  [string]                       optional labels that make a PR security-boundary: root hand-merges it
  *   macosCancelHours number                        optional: a macOS cancellation older than this is infra (default 6)
@@ -46,7 +47,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   tier            number                         optional intensity 1-3 (default 2)
  *
  * returns {
- *   prs: [{ repo, n, class, evidence, action, after }],
+ *   prs: [{ repo (owner/name), n, class, evidence, action, after }],
  *   chains: [[{ repo, n }]],        (PRs that touch a common file, in merge order)
  *   closeCandidates: [{ repo, n, reason }],
  *   ownerDecisions: [string],
@@ -67,7 +68,12 @@ const CAP = RANK[a.ceiling] ?? 2
 const modelFor = (want) => MODELS[Math.min(RANK[want] ?? 1, CAP)]
 const allRepos = a.repos || []
 const repos = TIER <= 1 ? allRepos.slice(0, 1) : allRepos
-const only = (a.prs || []).map((p) => (typeof p === 'object' ? p : { n: p }))
+// A repository is identified by owner/name everywhere; a bare name is read only when no other repository has it.
+const slugOf = (id) => {
+  const named = allRepos.filter((r) => r.name === id)
+  return named.length === 1 ? named[0].slug : id
+}
+const only = (a.prs || []).map((p) => (typeof p === 'object' ? { ...p, repo: p.repo && slugOf(p.repo) } : { n: p }))
 const RULES = 'Read-only: do not rerun jobs, update branches, comment, close, push or merge. Use the forge CLI for reads only. End the separate leaf report with a valid doctrine-result/1 fenced JSON block. Return only the supplied stage schema in the structured response.'
 
 const PR_FACTS = {
@@ -111,7 +117,10 @@ const FACTS = { type: 'object', properties: { prs: { type: 'array', items: PR_FA
 const ACTION_OF = { merge: 'merge-train', 'merge-after-rerun': 'rerun', fix: 'fix-round', close: 'close' }
 
 const unverified = []
-if (TIER <= 1 && allRepos.length > 1) unverified.push(`tier 1 swept ${repos[0]?.name}; not swept: ${allRepos.slice(1).map((r) => r.name).join(', ')}`)
+for (const id of new Set(only.map((p) => p.repo).filter(Boolean))) {
+  if (allRepos.filter((r) => r.name === id).length > 1) unverified.push(`"${id}" names more than one repository; give owner/name`)
+}
+if (TIER <= 1 && allRepos.length > 1) unverified.push(`tier 1 swept ${repos[0]?.slug}; not swept: ${allRepos.slice(1).map((r) => r.slug).join(', ')}`)
 
 // Stage 1: facts, one Economy explorer per repository.
 phase('Facts')
@@ -121,17 +130,17 @@ const read = await pipeline(
   repos,
   (r) => agent(
     `Read the open pull requests of ${r.slug} (checkout ${r.path}, base ${r.base || 'main'}).${filter} For each PR give: number, title, labels, mergeable (CONFLICTING when the forge says so), how many commits it is behind the base, the head branch and current head SHA, the base branch, the head SHA of the latest check run (a CONFLICTING PR has no pull_request run: use an empty string), the changed file paths, every check with its forge check-run identifier as checkId when available, its OS (when the name shows one), state, and for a cancelled check its age in hours, a saved log path or run URL for each failure, for each failing check the cause the run or job records when it did not run for a reason outside the code (runner outage, billing, quota; empty when none is recorded), whether each check is required by branch protection, whether it is a dependency bump (dependabot or renovate) with its bump size (patch, minor, major, none) and whether the bump changes a data or file format. Report what the forge shows; do not judge. ${RULES}`,
-    { label: `facts:${r.name}`, phase: 'Facts', schema: FACTS, agentType: 'doctrine:explorer', model: modelFor('economy'), effort: 'low' }
+    { label: `facts:${r.slug}`, phase: 'Facts', schema: FACTS, agentType: 'doctrine:explorer', model: modelFor('economy'), effort: 'low' }
   )
 )
 
 const prs = []
 repos.forEach((r, i) => {
   for (const p of read[i]?.prs || []) {
-    if (only.length && !only.some((o) => (!o.repo || o.repo === r.name) && o.n === p.n)) continue
-    prs.push({ repo: r.name, slug: r.slug, path: r.path, ...p })
+    if (only.length && !only.some((o) => (!o.repo || o.repo === r.slug) && o.n === p.n)) continue
+    prs.push({ repo: r.slug, slug: r.slug, path: r.path, ...p })
   }
-  if (!read[i]) unverified.push(`${r.name}: the facts explorer failed; no PR of it was swept`)
+  if (!read[i]) unverified.push(`${r.slug}: the facts explorer failed; no PR of it was swept`)
 })
 
 // Code decides which failures need triage: a macOS cancellation older than the threshold is infra by rule; a
@@ -203,7 +212,7 @@ const actFallback = (p) => {
   const broken = p.checks.filter((c) => c.state === 'failure' || c.state === 'cancelled')
   if (!broken.length || !p.fresh) return null
   if (!broken.every((c) => c.outageCause && c.required === false)) return null
-  const rehearsal = actRehearsals.find((x) => x.repo === p.repo && x.n === p.n && x.head === p.headSha)
+  const rehearsal = actRehearsals.find((x) => slugOf(x.repo) === p.slug && x.n === p.n && x.head === p.headSha)
   if (rehearsal && rehearsal.passed !== true) return null
   const causes = [...new Set(broken.map((c) => c.outageCause))].join(', ')
   const state = rehearsal ? `local act rehearsal of ${p.headSha} passed` : `local act rehearsal of ${p.headSha} not yet run`
@@ -215,16 +224,18 @@ const TRAIN = /^(?:refs\/heads\/)?release\/.+$/
 const proven = (p, secure) => {
   const record = observed(p)?.localProof
   const owners = observed(p)?.owners
-  return !secure && allRepos.find((repo) => repo.name === p.repo)?.mergeEvidence === 'local-proof'
+  return !secure && allRepos.find((repo) => repo.slug === p.slug)?.mergeEvidence === 'local-proof'
     && TRAIN.test(p.baseBranch || '') && !TRAIN.test(p.headBranch || '')
     && sha(p.headSha) && record?.head === p.headSha
-    && record.receiptVerified === true && record.converged === true && record.ordinary === true
+    && record.receiptVerified === true && record.converged === true
     && Boolean(owners?.critic) && record.critic === owners.critic && owners.critic !== owners.implementer
     && !p.checks.some((c) => c.required && c.state !== 'success')
 }
 const rows = prs.map((p) => {
   const labels = (p.labels || []).map((l) => String(l).toLowerCase())
-  const secure = SEC.length > 0 && labels.some((l) => SEC.includes(l))
+  const record = observed(p)?.localProof
+  // Doubt means security: a merge-evidence record that does not confirm the change ordinary.
+  const secure = labels.some((l) => SEC.includes(l)) || (record != null && record.ordinary !== true)
   const out = { repo: p.repo, n: p.n, class: 'green', evidence: '', action: 'merge-train', after: [] }
   if (p.mergeable === 'CONFLICTING') {
     return { ...out, class: 'conflicting', evidence: `CONFLICTING with ${p.behind} commits behind; no pull_request run exists, so no checks were read`, action: 'update-branch' }
