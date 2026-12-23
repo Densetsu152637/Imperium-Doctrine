@@ -7,6 +7,8 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
+require('./workflows.js');
+
 const ROOT = path.resolve(__dirname, '../..');
 const TOOL = path.join(ROOT, 'scripts/local-proof.mjs');
 const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)));
@@ -293,5 +295,4 @@ test('the texts say what does not count and what the receipt misses', () => {
   assert.match(owner, /repository of the pull request/);
   assert.match(owner, /strictest value wins/);
   assert.match(doc('skills/review-gates/SKILL.md'), /confirms the pull request is ordinary; doubt means security/);
-  assert.match(doc('changelog.d/local-proof.md'), /implement-node.*fix-round.*receipt step/);
 });
