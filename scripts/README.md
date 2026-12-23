@@ -65,6 +65,10 @@ Read-only check root runs before a push and before `gh pr create` or `gh pr read
 
 Root's worktree admission step and the leaf preflight check: see [fresh-base](fresh-base/README.md).
 
+## local-proof
+
+`local-proof.mjs run --out <file> [--base <ref>] --affected <part: why> ... -- <command> [-- <command> ...]` records that commands passed on the exact commit of a clean tree; `verify <file> --head <sha>` accepts only a complete receipt with every command at exit 0 and matching commit and tree. One argument after `--` runs through the shell. Without `--base` the base is the merge base with `origin/HEAD`. It is evidence against mistakes, not against a dishonest author. The receipt holds no output, environment or personal paths; used by [merge evidence](../skills/git-publication/SKILL.md#merge-evidence).
+
 ## week-survey
 
 Read-only end-of-week survey of branches, worktrees and storage: see [week-survey](week-survey/README.md).

@@ -59,6 +59,10 @@ Links load lazily: the agent opens `AGENTS.md`, then each companion only when ne
 
 Machine-specific paths, such as where worktrees go, live in the gitignored [`local-paths/`](local-paths/README.md) folder. Setup and supported files are in its README.
 
+## Merge evidence
+
+The `merge_evidence` option of the `doctrine` plugin (`/config`) is `local-proof` (default) or `hosted-ci`: whether an ordinary pull request into a release train merges on local evidence or waits for hosted CI. A project line or `local-paths/overrides.md` can set it too; see [merge evidence](skills/git-publication/SKILL.md#merge-evidence).
+
 ## Choosing a personality
 
 The top-level root can use one conversational personality. Select it with the `personality` option of the `doctrine` plugin, set through `/config` (stored in your user settings under `pluginConfigs`; fallback file `${CLAUDE_PLUGIN_DATA}/personality.txt`), naming a file from the [personality catalogue](personalities/catalogue.md). The plugin's SessionStart hook injects the chosen file and the voice rules into the main session only. With no selection root uses a neutral tone; the rules are in [personality selection](personalities/README.md#selection). Personalities affect only the root's conversational tone, never deliverables, and subagents never receive them.

@@ -16,7 +16,7 @@ Slow jobs (native builds per operating system, bundles, browsers) multiply CI co
 | Merge kind | Must be green on the exact head being merged |
 | ---------- | -------------------------------------------- |
 | PR into the integration branch | The standardised tests (one OS) |
-| Node PR into a release train branch, security-boundary PRs included | The cheap checks only (lint, format, typecheck, docs checks). The train PR takes the row for its own target |
+| Node PR into a release train branch, security-boundary PRs included | The cheap checks only (lint, format, typecheck, docs checks). The train PR takes the row for its own target. Ordinary PRs do not wait under `local-proof` [merge evidence](../../guides/git-publication.md#merge-evidence) |
 | PR that changes a security boundary, straight into the integration branch or `main`, or a release train PR carrying one | The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge) |
 | Integration branch into the release branch, and every release tag | The full matrix: every leg of every job, macOS included |
 

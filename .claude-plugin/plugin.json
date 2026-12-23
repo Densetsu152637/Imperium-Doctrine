@@ -50,6 +50,12 @@
       "description": "Optional personality file name from personalities/ (for example luxion.md). Applied to the main session only. Leave empty for none.",
       "default": ""
     },
+    "merge_evidence": {
+      "type": "string",
+      "title": "Merge evidence",
+      "description": "What an ordinary pull request into a release train needs before it merges: local-proof (default) or hosted-ci, which waits for the hosted gate. Leave empty for the default.",
+      "default": ""
+    },
     "workflowDir": {
       "type": "string",
       "title": "Workflow directory",
