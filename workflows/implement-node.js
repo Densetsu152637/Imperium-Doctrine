@@ -33,6 +33,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   worktree    string     optional assigned worktree
  *   checks      [string]   optional focused checks to run in hosted CI
  *   noBuilds    boolean    optional skip local builds and tests
+ *   commitOnly  boolean    optional no push or pull request; the local runs the brief names are allowed
  *   tier        number     optional intensity 1-3 (default 2)
  *   maxRounds   number     optional maximum critic rounds
  *   agentBudget number     optional host agent limit
@@ -63,12 +64,17 @@ const SEV = ['critical', 'high', 'medium', 'low']
 const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
 const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
+  : a.commitOnly
+  ? 'The local runs the brief names are allowed, under a hardware lock lease (queue on refusal, never bypass it); run no other builds, test suites or linters.'
   : 'Do not run builds, test suites or linters locally for routine validation: rely on CI. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
 // Merge evidence (skill git-publication): the receipt an ordinary pull request into a release train needs.
 const PROOF = a.noBuilds ? '' : ' Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
 const checks = (a.checks || []).length ? ` CI judges these checks on the pushed branch; do not run them locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${a.checks.join('; ')}.` : ''
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
-const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${PROOF} Cite the PR run for the pushed SHA as your validation. ${TEXT_RULE}${checks}`
+const PUBLISH = a.commitOnly
+  ? 'Commit only: do not push and do not open a pull request, whatever your profile says; root publishes.'
+  : `When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch.`
+const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. ${PUBLISH} Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${PROOF}${a.commitOnly ? '' : ' Cite the PR run for the pushed SHA as your validation.'} ${TEXT_RULE}${checks}`
 
 const DONE = {
   type: 'object',
@@ -101,7 +107,7 @@ ${a.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
 ${acceptance}
 ${RULES}
-Return the absolute worktree path, the branch, the head commit SHA, the draft PR URL, a short summary and each acceptance check with pass true or false.`
+Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
 
 const criticTask = `${id}/gate-impl-r1`
 const owners = a.owners
@@ -170,6 +176,7 @@ const head = await agent(
 if (!head?.commit || !head.worktree || !head.branch) {
   return { ...empty, handoff: ownership(null, 'recover-implementer') }
 }
+if (a.commitOnly) head.pr = null
 
 const IMPROVE_ON = Boolean(a.improve)
 const diffLines = Number.isInteger(a.diffLines) && a.diffLines >= 0 ? a.diffLines : null

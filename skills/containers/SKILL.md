@@ -29,7 +29,7 @@ This guide owns Compose discovery, project identity, command semantics, and cont
 
 - `docker compose ... exec -T SERVICE COMMAND` runs in an existing service (omit `-T` for interactive use); it does not create a fresh environment.
 - `docker compose ... run --rm SERVICE COMMAND` gives a fresh one-off environment; verify it has the files, dependencies, and environment the check needs. `run` does not publish service ports by default; `--rm` removes only the one-off container, while volumes/databases may remain shared.
-- Apply [shared resource isolation](../../guides/git-worktrees.md#parallel-work-and-worktrees) before concurrent container checks.
+- Apply [shared resource isolation](../worktrees/SKILL.md#parallel-work-and-worktrees) before concurrent container checks.
 
 ## Cleanup
 

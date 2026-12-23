@@ -8,7 +8,8 @@ export const CONFIG = {
   fileBudgets: { 'workflows/AGENTS.root.md': 8800, 'scripts/plan/README.md': 37125 },
   otherBudgetBytes: 16000,
   // Plan documents are transient (deleted at completion), and scripts/plan is a pinned copy whose code is sized at its
-  // source. Its README has its own entry above, so growth is seen when the copy moves.
+  // source. Its README has its own entry above, so growth is seen when the copy moves
+  // (it equals the size on purpose: each pin update raises it).
   budgetExemptDirs: ['docs/plans', 'scripts/plan'],
   skillMaxLines: 500,
   descriptionMax: 1536,
