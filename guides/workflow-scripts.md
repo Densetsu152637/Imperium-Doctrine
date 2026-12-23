@@ -2,21 +2,21 @@
 
 Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctrine workflow script.
 
-The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude-plugin/plugin.json`. The [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
+`.claude-plugin/plugin.json` registers the JavaScript in [`workflows/`](../workflows); the [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
 
 ## Running
 
-- Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
-- The host accepts `ultracode` or `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine’s opt-in rules. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
+- Claude Code runs `/doctrine:<name>`, or the Workflow tool by name; `args` is a JSON value, not a JSON-encoded string.
+- The host accepts `ultracode` or `/effort ultracode`; Doctrine’s opt-in rules: [procedure workflows](#procedure-workflows). The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
 - A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
 - One swarm at a time. Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
-- A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
+- A run returns a value and a run id; resume it with the same script, args and `resumeFromRunId`.
 
 | Script | Main args | Returns |
 | ------ | --------- | ------- |
 | `swarm-review` | `repos`, optional `partitions`, `budget`, `known`, `report`, `tier` | coverage, per-partition counts, confirmed findings, PR-sized fix nodes |
 | `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
-| `implement-node` | Node, brief, acceptance, branch, worktree, CI and review options, optional `handoffOnly` and root-supplied `diffLines` | Initial implementation and critic evidence, or an initial handoff for root to bind the pair. Open findings go back to root without another dispatch. |
+| `implement-node` | Node, brief, acceptance, branch, worktree, CI and review options, optional `handoffOnly` and root-supplied `diffLines` | Implementation and critic evidence, or a handoff for root to bind the pair; open findings return to root. With [`chains`](#chains-of-nodes), it fixes too. |
 | `review-fix` | `findings` or `reportPaths`, `repos`, optional `writers`, `maxWriters`, `ownedElsewhere`, `branchPrefix`, `notes`, `noBuilds`, `ceiling`, `tier` | nodes (finding ids, commit, status), skipped with reasons, handed to root; `pushed: false` |
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier`, `blindCritic`, `record` | cited answer, confidence, claims, gaps, coverage; with `blindCritic` (tiers 2 and 3), a second critic's disagreements are added to gaps, never voted on; with `record`, a paper-research record (goal, prompt, methods, dates, sources, limitations) built in code |
@@ -41,17 +41,28 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 | `salvage-leaf` | `worktree`, `task`, `preserveDir`, optional `resultFile`, `goals`, `acceptance`, `expectedHead`, `leafStopped`, `ceiling`, `models`, `tier` | `preserved` (first; the diff is written outside the worktree), cause and who classified it, `writerStopped`, `replacementBrief` (null unless preserved), `safeToTransfer`; `pushed: false` |
 | `security-assess` | `mode` (`review` or `vet-tooling`), `repo` or `components` (name, path, kind, boundary), optional `scope`, `authorizedTargets`, `securityBoundary`, `ceiling`, `models`, `tier` | threat model, findings with two-lens status, a verdict and evidence locators per component, coverage, `notRun`; `pushed: false` |
 
-When a repository writer cap applies, pass its stable `owner/repository` identifier as `repoKey` to `implement-node` or `fix-round`. The workflow adds it to its writer briefs.
+### Chains of nodes
 
-See each script header for its full contract. For PR review, give `review-changes` the PR, exact base and head SHAs and their three-dot range. Pass `currentHead` if available. Root verifies both revisions before dispatch.
+`chains` writes, reviews and fixes each node until converged, chains in parallel, their nodes in order. A third review round in one finding `class` gives that chain `decision needed`; root merges.
 
-One-shot reviews stay pending until root supplies recorded `owners` and verified `completion` for the branch, worktree and revisions. Use `handoffOnly` or `owners` for direct root dispatch. Composite workflows forward these options. A run ID resumes the script. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle) for worker locators.
+```json
+{ "repo": "/work/app", "base": "origin/release/1.2.0", "model": "haiku", "criticModel": "sonnet", "chains": [
+  [ { "id": "APP-1", "brief": "Add export.", "acceptance": ["export test passes"], "branch": "node/app-1", "worktree": "/trees/app-1" } ],
+  [ { "id": "LIB-1", "brief": "Refuse unsigned manifests.", "acceptance": ["unsigned is refused"], "repo": "/work/lib",
+      "branch": "node/lib-1", "worktree": "/trees/lib-1", "model": "sonnet", "criticModel": "opus", "criticType": "auditor" } ] ] }
+```
 
-Triage takes the PR, failed SHA and head branch. Every failing `release/` head goes through triage, including a single job. The recorded PR pair and distinct train-wide fixer handle the aggregate. Keep each `checkId` through diagnosis and confirmation. Otherwise use exact name, OS and log locator. Duplicate identities stay unresolved. Backlog records use `owner/repo#PR` keys. Outside a PR, `fix-round` uses `standalone: true` for independent implementation and review.
+Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `fix-round`.
 
-Resume a landing chain with `continuations` by unit, including its worktree, reviewed base and head, and original slots. Verification checks both observed commits before publication.
+For PR review, give `review-changes` the PR, exact base and head SHAs, their three-dot range and any `currentHead`; root verifies both revisions before dispatch.
 
-Resume rule capture with its `checkpoint` to preserve the target, version and checks. Identify its claim by `ownPr` (full URL or `owner/repo#number`) or the complete `headRepository` and branch. The audit keeps same-named fork and ambiguous claims.
+One-shot reviews stay pending until root supplies recorded `owners` and verified `completion` (branch, worktree, revisions). `handoffOnly` or `owners` give direct root dispatch; composites forward them; a run ID resumes. Worker locators: [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+
+Triage takes the PR, failed SHA and head branch; every failing `release/` head goes through it, even for one job, and the recorded PR pair and a distinct train-wide fixer handle the aggregate. Keep each `checkId` through diagnosis and confirmation, else exact name, OS and log locator; duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. Outside a PR, `fix-round` takes `standalone: true` for independent implementation and review.
+
+Resume a landing chain with `continuations` by unit (worktree, reviewed base and head, original slots); both commits are verified before publication.
+
+Resume rule capture with its `checkpoint` (target, version, checks), its claim named by `ownPr` (URL or `owner/repo#number`) or `headRepository` and branch; same-named fork and ambiguous claims are kept.
 
 ## Procedure workflows
 
@@ -60,9 +71,9 @@ Doctrine default: routine procedure workflows run without a trigger word unless 
 - Procedure workflows are the scripts a prose owner runs as a routine step. The library includes `capture-rule`, `debug-failure`, `digest-links`, `fix-round`, `implement-node`, `inspect-media`, `land-chain`, `memory-prune`, `migrate`, `plan-check`, `pr-backlog-sweep`, `release-gates`, `review-changes`, `review-fix`, `roadmap-sync`, `salvage-leaf`, `security-assess`, `shepherd-local`, `triage-ci`, `upgrade-deps`, `validate-queue`, `walk-journeys`. Each owner points to its script first and keeps its policy. The owner's steps remain the fallback where no workflow runner exists.
 - Feature swarms are `swarm-review`, `swarm-roadmap`, `research` and `innovate`. They fan out wide or open a question, so they run when the owner opts in with a swarm trigger word or asks for them by name ([swarm skill](../skills/swarm/SKILL.md)).
 - Every workflow leaves root's decisions to root: accepting or rejecting a finding, owner decisions, push, merge, tag, publish, memory edits and the model ceiling. The authorized initial implementer can publish its own feature draft. Workflows leave readiness, merges, and all other publication decisions with root.
-- Tier: `tier` is 1 to 3, default 2. Tier 1 caps a run at 3 agents, children included. The [swarm skill](../skills/swarm/SKILL.md#intensity-ladder) states what each tier adds.
+- Tier: `tier` is 1 to 3 (default 2); tier 1 caps a run at 3 agents, children included ([intensity ladder](../skills/swarm/SKILL.md#intensity-ladder)).
 - Models: each stage sets `model` and `effort` in `agent(..., { model, effort })` at the minimum capable tier: Economy for explorers, validators and extraction; Specialist for implementers, debuggers, critics, documenters and navigators; Frontier only for a security-boundary auditor, a hard architect stage, or after a recorded capability gap ([model and effort](../skills/dispatch/model-and-effort.md)). Model names come from `args.models`, with the host's names as defaults, never from a profile name. Every `agent()` call in a shipped script must pass `model`, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model.
-- Ceiling: `args.ceiling` is `light`, `balanced` or `heavy`. It clamps each stage's model. A stage above the ceiling uses the ceiling and logs that it did. Root chooses the ceiling.
+- Ceiling: root sets `args.ceiling` (`light`, `balanced` or `heavy`); a stage above it uses the ceiling and logs that.
 - Nesting: one level under Claude Code. A composite workflow calls at most one child through `workflow()`, and a composite is never itself a child. Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. `swarm-roadmap` calls `implement-node`, so no workflow calls `swarm-roadmap`; a workflow that needs a composite has root run it afterwards.
 - Registration files are append-only. Adding a workflow adds lines and never reorders or rewrites an existing one: `.claude-plugin/plugin.json` (`workflows`), `scripts/doc-map.json`, the table above, the [swarm library](../skills/swarm/SKILL.md#workflow-library) and the dry-run cases in `tests/check-docs/workflow-scripts.mjs`. Concurrent PRs then conflict only on the same line. The skills index names each workflow from its meta. Add procedure names to its procedure list and the list above.
 

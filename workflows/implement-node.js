@@ -1,10 +1,11 @@
 export const meta = {
   name: 'implement-node',
-  description: 'Implement and review a node once, then return its PR ownership and any outstanding work',
-  whenToUse: 'Before building a plan node as one PR, prepare its worktree brief and independent review for root.',
+  description: 'Implement and review a node, or run chains of nodes until each converges',
+  whenToUse: 'Building a plan node as one PR, or several chains of nodes through write, review and fix in one call.',
   phases: [
     { title: 'Implement', detail: 'one initial implementer creates the node in its worktree' },
     { title: 'Review', detail: 'one independent critic reviews the initial head' },
+    { title: 'Fix', detail: 'with chains only: an implementer closes the findings before the next review' },
     { title: 'Handoff', detail: 'return the proposed implementation and review work to root to bind reusable workers' },
   ],
 }
@@ -17,6 +18,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * Imperium Doctrine built-in workflow: implement-node.
  * Class: procedure. Nesting: none (no child workflows).
  * Runs the initial PR pair only. When root will bind resumable workers itself, handoffOnly prepares an assignment without dispatching.
+ * With `chains` it instead runs every node of every chain to convergence: write, review, fix, review. Chains run in
+ * parallel and nodes inside a chain in order; a node that does not converge stops its chain and no other. A third
+ * review round with findings in one defect class ends that chain as 'decision needed' with no further fixer.
  * Tier 1 keeps the caller's maximum cap of 3 agents, with one implementer and one critic.
  *
  * args (object):
@@ -44,11 +48,18 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   combined    boolean    optional combined review and improvement pass
  *   diffLines   number     optional changed-line count supplied by root or the implementer
  *   diffKind    string     optional implementation, mechanical, docs or policy
+ *   chains      array      optional independent chains, each an ordered array of nodes { id, brief, branch, acceptance?,
+ *                          repo?, repoKey?, base?, worktree?, checks?, model?, criticModel?, criticType?: "critic" or "auditor" };
+ *                          a field a node omits comes from the argument of the same name. With chains, id, brief,
+ *                          branch and acceptance are not needed, and maxRounds (default 6) bounds each node's reviews
  * returns {
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
+ *   chains: optional, with the chains argument only: [{ status, nodes: [{ id, status: 'converged' | 'decision needed' |
+ *           'unconverged' | 'failed' | 'not-started', branch, worktree, commit, pr, acceptance, rounds, open, why, needsProof,
+ *           classes, tokens }] }]; the top-level status is then 'converged', 'decision needed' or 'unconverged'
  * }
  */
 
@@ -62,7 +73,6 @@ const base = a.base || 'origin/main'
 const MODEL = a.model || TIERS.economy
 const CRITIC_MODEL = a.criticModel || TIERS.economy
 const SEV = ['critical', 'high', 'medium', 'low']
-const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
 const QUICK = "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them."
 const HW = QUICK + ' ' + (a.noBuilds
   ? 'The machine is CPU-bound: run no builds or test suites; CI judges them.'
@@ -71,12 +81,12 @@ const HW = QUICK + ' ' + (a.noBuilds
   : 'Do not run builds, test suites or compiling linters locally for routine validation: CI runs the full suites; only a merge-evidence run or a CI-first checks exception goes local. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.')
 // Merge evidence (skill git-publication): the receipt an ordinary pull request into a release train needs.
 const PROOF = a.noBuilds ? '' : ' Compile or run the narrowest test while a lease is free; if a lease is refused, commit, push where allowed and return "needs proof": the head, and in needsProof the commands to run. Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
-const checks = (a.checks || []).length ? ` CI judges these checks on the pushed branch; do not run their builds or tests locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${a.checks.join('; ')}.` : ''
+const checksLine = (list) => (list || []).length ? ` CI judges these checks on the pushed branch; do not run their builds or tests locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${list.join('; ')}.` : ''
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
-const PUBLISH = a.commitOnly
+const publishRule = (base) => a.commitOnly
   ? 'Commit only: do not push and do not open a pull request, whatever your profile says; root publishes.'
   : `When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch.`
-const RULES = `Follow your Doctrine implementer profile. Commit at each working milestone. ${PUBLISH} Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${PROOF}${a.commitOnly ? '' : ' Cite the PR run for the pushed SHA as your validation.'} ${TEXT_RULE}${checks}`
+const rulesFor = (base, checks) => `Follow your Doctrine implementer profile. Commit at each working milestone. ${publishRule(base)} Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${PROOF}${a.commitOnly ? '' : ' Cite the PR run for the pushed SHA as your validation.'} ${TEXT_RULE}${checksLine(checks)}`
 
 const DONE = {
   type: 'object',
@@ -85,31 +95,138 @@ const DONE = {
 }
 const FINDINGS = {
   type: 'object',
-  properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix'] } } },
+  properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' }, class: { type: 'string', description: 'class name | how it was searched | other instances or none found' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix', 'class'] } } },
   required: ['findings'],
 }
 const IMPROVE_ITEM = { type: 'object', properties: { rank: { type: 'number' }, title: { type: 'string' }, benefit: { type: 'string' }, cost: { type: 'string' }, risk: { type: 'string' }, change: { type: 'string' }, location: { type: 'string' } }, required: ['rank', 'title', 'benefit', 'cost', 'risk', 'change', 'location'] }
 const IMPROVE_FIELDS = { improvements: { type: 'array', items: IMPROVE_ITEM }, outOfScope: { type: 'array', items: { type: 'string' } } }
 const FINDINGS_IMPROVE = { type: 'object', properties: { ...FINDINGS.properties, ...IMPROVE_FIELDS }, required: FINDINGS.required }
+const ASK_CLASS = " Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '."
 const ASK_IMPROVE = ' Also return at most 3 ranked in-scope improvements (rank 1 is best; benefit, cost, risk, the smallest change and a location path:line), and list ideas outside the node scope in outOfScope. Improvements never replace findings.'
 const KIND = ['mechanical', 'docs', 'policy'].includes(a.diffKind) ? a.diffKind : 'implementation'
 const topThree = (list) => [...(list || [])].sort((x, y) => x.rank - y.rank).slice(0, 3)
 const uniq = (list) => [...new Set(list || [])]
 
-const repoLine = a.repoKey ? `repo: ${a.repoKey}\n` : ''
-const where = a.worktree
-  ? `Work in the existing worktree ${a.worktree}.`
-  : a.repo
-    ? `Create a worktree of ${a.repo} for branch ${a.branch || `a new branch named for ${id}`} from ${base} under the Doctrine worktree rules (the project's worktree location) and work only there.`
-    : `You run in a fresh worktree: create branch ${a.branch || `a new branch named for ${id}`} from ${base} in it.`
-const implementerBrief = `Implement plan node ${id}.
-${repoLine}${where}
+const whereFor = (node, from) => node.worktree
+  ? `Work in the existing worktree ${node.worktree}.`
+  : node.repo
+    ? `Create a worktree of ${node.repo} for branch ${node.branch || `a new branch named for ${node.id}`} from ${from} under the Doctrine worktree rules (the project's worktree location) and work only there.`
+    : `You run in a fresh worktree: create branch ${node.branch || `a new branch named for ${node.id}`} from ${from} in it.`
+const checkList = (list) => (list || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
+const briefFor = (node, from) => `Implement plan node ${node.id}.
+${node.repoKey ? `repo: ${node.repoKey}\n` : ''}${whereFor(node, from)}
 Brief:
-${a.brief || '(no brief given: stop and report blocked)'}
+${node.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
-${acceptance}
-${RULES}
+${checkList(node.acceptance)}
+${rulesFor(from, node.checks)}
 Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
+const implementerBrief = briefFor({ ...a, id }, base)
+
+const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
+Brief:
+${node.brief || ''}
+Acceptance checks:
+${checkList(node.acceptance)}${a.noBuilds ? '' : pending.length ? `\nMerge evidence is pending: a lease was refused and root will run ${pending.map((c) => `\`${c}\``).join(', ')}. A missing receipt, or a new test not yet seen failing, is not by itself a finding.` : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}`
+
+// The chains mode. A class is named by the text before the first '|', so the same class is recognised between rounds.
+const classKey = (finding) => String(finding.class || '').split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase()
+const CLASS_LIMIT = 3
+const runChains = async () => {
+  let spent = 0
+  const take = () => spent < BUDGET && ++spent > 0
+  const chains = a.chains.map((chain) => (Array.isArray(chain) ? chain : []))
+  // Host token counts are run-wide, so they belong to one node only when one chain runs.
+  const meter = chains.length === 1 && typeof budget !== 'undefined' && typeof budget?.spent === 'function' ? () => budget.spent() : null
+  const ids = chains.flat().map((node) => node?.id)
+
+  const deliver = async (spec) => {
+    const node = { repo: a.repo, repoKey: a.repoKey, base, checks: a.checks, model: a.model, criticModel: a.criticModel, criticType: a.criticType || 'critic', ...spec }
+    const id = node.id
+    const from = node.base
+    const audits = node.criticType === 'auditor'
+    const writer = node.model || MODEL
+    const critic = node.criticModel || CRITIC_MODEL
+    const out = { id, status: 'failed', branch: node.branch || null, worktree: node.worktree || null, commit: null, pr: null, acceptance: [], rounds: [], open: [], classes: [] }
+    const stop = (status, why) => ({ ...out, status, ...(why ? { why } : {}) })
+    if (!id || ids.filter((other) => other === id).length > 1) return stop('failed', 'a node needs an id of its own')
+    if (typeof node.brief !== 'string' || !node.brief.trim() || !node.branch) return stop('failed', 'a node needs a brief and a branch')
+    if (!['critic', 'auditor'].includes(node.criticType)) return stop('failed', `unknown criticType ${node.criticType}`)
+
+    const pending = []
+    const accept = (head) => {
+      if (!head?.commit || !head.worktree || !head.branch) return false
+      Object.assign(out, { branch: head.branch, worktree: head.worktree, commit: head.commit, pr: a.commitOnly ? null : head.pr || out.pr, acceptance: head.acceptance || [] })
+      // A command stays owed until a later turn returns a receipt for its head.
+      if (head.receipt && !(head.needsProof || []).length) pending.length = 0
+      for (const command of head.needsProof || []) if (!pending.includes(command)) pending.push(command)
+      if (pending.length) out.needsProof = [...pending]
+      else delete out.needsProof
+      return true
+    }
+
+    if (!take()) return stop('failed', 'agent budget spent')
+    let head = await agent(briefFor(node, from),
+      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: writer, ...(node.worktree || node.repo ? {} : { isolation: 'worktree' }) })
+    if (!accept(head)) return stop('failed', 'the implementer returned no commit')
+
+    const counts = {}
+    const limit = a.maxRounds || 6
+    for (let round = 1; round <= limit; round++) {
+      if (!take()) return stop('unconverged', 'agent budget spent')
+      const earlier = out.open.length ? `\nDelta round. Earlier findings: ${JSON.stringify(out.open)}. Confirm each class is closed across the whole diff and that nothing new broke; name a class that is still open exactly as before.` : ''
+      const review = await agent(`${reviewFor(node, from, head, round, pending)}${earlier}`,
+        { label: `critic:${id}:r${round}`, taskId: `${id}/gate-impl-r${round}`, phase: 'Review', schema: FINDINGS, agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: critic })
+      if (!review) return stop('failed', `review round ${round} returned nothing`)
+      const open = review.findings || []
+      const classes = uniq(open.map(classKey))
+      for (const name of classes) counts[name] = (counts[name] || 0) + 1
+      out.open = open
+      out.rounds.push({ round, raw: open.length, classes })
+      const failing = out.acceptance.filter((c) => !c.pass)
+      if (!open.length) return failing.length ? stop('unconverged', `acceptance not passing: ${failing.map((c) => c.check).join('; ')}`) : stop('converged')
+      out.classes = classes.filter((name) => counts[name] >= CLASS_LIMIT)
+      if (out.classes.length) return stop('decision needed', `${CLASS_LIMIT} review rounds in one defect class: redesign, weaken the promise or narrow the scope`)
+      if (round === limit || !take()) return stop('unconverged', round === limit ? `${limit} review rounds used` : 'agent budget spent')
+      head = await agent(`Fix the findings of review round ${round} for plan node ${id} on branch ${head.branch} in ${head.worktree}. Close every instance of each finding's class, not only the cited line, and add a test that would have caught it, seen failing first. A finding you believe is wrong: say why in the summary.
+Findings:
+${JSON.stringify(open)}
+Brief:
+${node.brief}
+Acceptance checks:
+${checkList(node.acceptance)}
+${rulesFor(from, node.checks)}
+Return the absolute worktree path, the branch, the new head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`,
+        { label: `fix:${id}:r${round}`, taskId: `${id}/fix-r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: writer })
+      if (!accept(head)) return stop('failed', `fix round ${round} returned no commit`)
+    }
+    return stop('unconverged', `${limit} review rounds used`)
+  }
+
+  const runChain = async (chain) => {
+    const nodes = []
+    let status = chain.length ? 'converged' : 'failed'
+    for (const spec of chain) {
+      if (status !== 'converged') {
+        nodes.push({ id: spec?.id, status: 'not-started', why: 'an earlier node of this chain did not converge' })
+        continue
+      }
+      const before = meter ? meter() : 0
+      const result = await deliver(spec || {})
+      if (meter) result.tokens = meter() - before
+      status = result.status
+      nodes.push(result)
+      log(`${result.id}: ${result.status} after ${(result.rounds || []).length} review round(s)`)
+    }
+    return { status, nodes }
+  }
+
+  const settled = await parallel(chains.map((chain) => () => runChain(chain)))
+  const results = settled.map((r, i) => r || { status: 'failed', nodes: chains[i].map((node) => ({ id: node?.id, status: 'failed', why: 'the chain stopped with an error' })) })
+  const status = results.some((r) => r.status === 'decision needed') ? 'decision needed'
+    : results.length && results.every((r) => r.status === 'converged') ? 'converged' : 'unconverged'
+  return { id, status, branch: null, worktree: null, commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false, chains: results }
+}
 
 const criticTask = `${id}/gate-impl-r1`
 const owners = a.owners
@@ -142,6 +259,7 @@ const empty = {
   id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null,
   commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
 }
+if (Array.isArray(a.chains)) return runChains()
 if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
 // A one-shot workflow has no proof of resumable workers. A completed review is
 // reusable only when root supplies its bound pair and matching current revision.
@@ -196,11 +314,7 @@ const combinedOn = IMPROVE_ON && Boolean(a.combined) && !improveSkip
 const round = 1
 phase('Review')
 const review = await agent(
-  `Critic gate, round ${round}, for plan node ${id}: review branch ${head.branch} (head ${head.commit}) against ${base} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.
-Brief:
-${a.brief || ''}
-Acceptance checks:
-${acceptance}${a.noBuilds ? '' : needsProof.length ? `\nMerge evidence is pending: a lease was refused and root will run ${needsProof.map((c) => `\`${c}\``).join(', ')}. A missing receipt, or a new test not yet seen failing, is not by itself a finding.` : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}${combinedOn ? ASK_IMPROVE : ''}`,
+  `${reviewFor({ ...a, id }, base, head, round, needsProof)}${combinedOn ? ASK_IMPROVE : ''}`,
     { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
 

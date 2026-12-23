@@ -3,16 +3,19 @@
   "source": "workflows/implement-node.js",
   "description": "One plan node delivered by one implementer in its own worktree, then one independent critic on the initial head, with a root handoff for open work; the implementer pushes its own feature branch and opens a draft PR, and nothing marks it ready or merges.",
   "tiers": [1, 2, 3],
-  "phases": ["Implement", "Review", "Handoff"],
+  "phases": ["Implement", "Review", "Fix", "Handoff"],
   "roles": {
     "implementer": { "profile": "doctrine:implementer", "phases": ["Implement"] },
-    "critic": { "profile": "doctrine:critic", "phases": ["Review"] }
+    "critic": { "profile": "doctrine:critic", "phases": ["Review"] },
+    "auditor": { "profile": "doctrine:auditor", "phases": ["Review"] },
+    "fixer": { "profile": "doctrine:implementer", "phases": ["Fix"] }
   },
   "args": {
     "type": "object",
     "properties": {
       "owners": { "type": "object" },
       "completion": { "type": "object" },
+      "chains": { "type": "array", "description": "independent chains of nodes, each run to convergence; nodes of a chain in order" },
       "id": { "type": "string", "description": "node id, e.g. DCT-SWARM/1" },
       "brief": { "type": "string", "description": "the node's goal and scope" },
       "acceptance": { "type": "array", "items": { "type": "string" }, "description": "boolean acceptance checks" },
@@ -42,7 +45,8 @@
     "type": "object",
     "properties": {
       "id": { "type": "string" },
-      "status": { "type": "string", "enum": ["converged", "unconverged", "failed", "handoff"] },
+      "status": { "type": "string", "enum": ["converged", "unconverged", "failed", "handoff", "decision needed"] },
+      "chains": { "type": "array", "items": { "type": "object", "properties": { "status": { "type": "string", "enum": ["converged", "decision needed", "unconverged", "failed", "not-started"] }, "nodes": { "type": "array", "items": { "type": "object" } } }, "required": ["status", "nodes"] } },
       "branch": { "type": ["string", "null"] },
       "worktree": { "type": ["string", "null"] },
       "commit": { "type": ["string", "null"] },

@@ -62,7 +62,7 @@ export function bodyOf(source) {
  * WeakSet of the trace events that are child-workflow calls) and `error` (null, or the problem that stopped the
  * script). The labels seen before a stop are kept, so a failure still names them.
  */
-export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dispatch, childWorkflow, observe }) {
+export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dispatch, childWorkflow, observe, budget }) {
   const trace = []
   const logs = []
   const missing = []
@@ -173,7 +173,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   // and the labels it reached are kept), not a throw out of runWorkflow.
   const outcome = await settle(async () => {
     const fn = new AsyncFunction(...HOST, body.value)
-    return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null), tiers))
+    return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), budget ?? clone(fixture.budget ?? null), tiers))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
   return { result: outcome.value, trace, logs, missing, children, childEvents, concurrent, error: null }

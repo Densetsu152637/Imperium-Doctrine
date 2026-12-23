@@ -10,8 +10,10 @@ obligation before(agents.merge) requires critic_converged(verdicts)
 
 pub type Args = {
   id?: Str,
-  brief: Str,
+  brief?: Str,
   acceptance?: [Str],
+  chains?: [[ChainNode]],
+  criticType?: Str,
   branch?: Str,
   base?: Str,
   repo?: Str,
@@ -30,9 +32,13 @@ type Acceptance = { check: Str, pass: Bool }
 type Owners = { implementer: Str, critic: Str }
 type Completion = { branch: Str, worktree: Str, baseRef: Str, base: Str, reviewedBase: Str,
   head: Str, reviewedHead: Str, pr?: Str, acceptance: [Acceptance], open: [Finding] }
-type Head = { worktree: Str, branch: Str, commit: Str, summary: Str, acceptance: [Acceptance] }
+type Head = { worktree: Str, branch: Str, commit: Str, summary: Str, acceptance: [Acceptance], receipt?: Str, needsProof?: [Str] }
+type ChainNode = { id?: Str, brief?: Str, acceptance?: [Str], branch?: Str, repo?: Str, repoKey?: Str, base?: Str, worktree?: Str, criticType?: Str }
+type ChainRound = { round: Int, raw: Int, classes: [Str] }
+type NodeResult = { id: Str, status: Str, branch: Str?, worktree: Str?, commit: Str?, acceptance: [Acceptance], rounds: [ChainRound], open: [Finding], classes: [Str], why: Str?, needsProof: [Str] }
+type ChainResult = { status: Str, nodes: [NodeResult] }
 enum Severity { critical, high, medium, low }
-type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str }
+type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, class: Str }
 type Findings = { findings: [Finding] }
 type Round = { round: Int, raw: Int, confirmed: [Finding] }
 type Convergence = { reviewed: Bool, findings: [Finding], acceptance: [Acceptance] }
@@ -40,7 +46,7 @@ type Settings = { args: Args, id: Str, base: Str, criteria: Str, rounds: Int, al
 pub type Handoff = { action: Str, request: Args, implementerTask: Str, criticTask: Str, head: Str?, findings: [Finding], initialFindingCount?: Int, reviewedBase?: Str, reviewedHead?: Str }
 pub type Output = {
   id: Str, status: Str, branch: Str?, worktree: Str?, commit: Str?, pr: Str?, acceptance: [Acceptance],
-  rounds: [Round], open: [Finding], fixedUnreviewed: Bool, pushed: Bool, handoff?: Handoff,
+  rounds: [Round], open: [Finding], fixedUnreviewed: Bool, pushed: Bool, handoff?: Handoff, chains?: [ChainResult],
 }
 type Host = {
   write_head: fn(workflow.AgentOpts, Untrusted<Str>) -> Head?,
@@ -80,13 +86,13 @@ fn implement(options: Settings, adapter: Host) -> Head? {
     "Use the isolated worktree for {repo} and branch {branch} from {options.base}."
   } else { "In the isolated worktree, create branch {branch} from {options.base}." }
   let repository = if let key = a.repoKey { "repo: {key}\n" } else { "" }
-  let brief = "Implement plan node {options.id}.\n{repository}{scope}\nBrief:\n{a.brief}\nAcceptance checks:\n{options.criteria}\n{writer_rules(a.noBuilds ?? false)}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false."
+  let brief = "Implement plan node {options.id}.\n{repository}{scope}\nBrief:\n{a.brief ?? ""}\nAcceptance checks:\n{options.criteria}\n{writer_rules(a.noBuilds ?? false)}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false."
   adapter.write_head({run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}, brief)
 }
 
-fn review(options: Settings, adapter: Host, head: Head, round: Int) -> Findings? {
-  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-.\nBrief:\n{options.args.brief}\nAcceptance checks:\n{options.criteria}"
-  adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile: "critic", tier: basic}, brief)
+fn review(options: Settings, adapter: Host, head: Head, round: Int, profile: Str, earlier: Str) -> Findings? {
+  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{earlier}"
+  adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile, tier: basic}, brief)
 }
 
 fn exact_sha(value: Str) -> Bool {
@@ -114,11 +120,120 @@ fn matching_completion(a: Args, options: Settings, done: Completion) -> Bool {
     and list.all(checks, |check| list.any(done.acceptance, |result| result.check == check))
 }
 
+/// A class is named by the text before the first '|', so the same class is recognised between rounds.
+fn class_key(finding: Finding) -> Str {
+  text.lower(text.join(text.words(text.before(finding.class, "|")), " "))
+}
+
+fn stopped(result: NodeResult, status: Str, why: Str?) -> NodeResult {
+  {..result, status, why}
+}
+
+/// Keep what the latest writer turn reported; a command stays owed until a later turn returns a receipt.
+fn accepted(result: NodeResult, head: Head) -> NodeResult {
+  let new_commands = head.needsProof ?? []
+  let owed = if not maybe.is_none(head.receipt) and list.is_empty(new_commands) { [] } else { result.needsProof }
+  {..result, branch: head.branch, worktree: head.worktree, commit: head.commit, acceptance: head.acceptance,
+    needsProof: list.unique(owed + new_commands)}
+}
+
+fn usable(head: Head) -> Bool {
+  head.commit != "" and head.worktree != "" and head.branch != ""
+}
+
+/// Write, review and fix one node until it converges, one class reaches three review rounds, or the rounds run out.
+/// The host's budgets bound the number of agents; agentBudget and token counts belong to the Claude adapter.
+fn deliver_node(a: Args, adapter: Host, node: ChainNode) -> NodeResult {
+  let id = node.id ?? ""
+  let empty: NodeResult = {id, status: "failed", branch: node.branch, worktree: node.worktree, commit: none,
+    acceptance: [], rounds: [], open: [], classes: [], why: none, needsProof: []}
+  let critic_type = node.criticType ?? a.criticType ?? "critic"
+  if id == "" or text.trim(node.brief ?? "") == "" or (node.branch ?? "") == "" {
+    return stopped(empty, "failed", "a node needs an id, a brief and a branch")
+  }
+  if critic_type != "critic" and critic_type != "auditor" { return stopped(empty, "failed", "unknown criticType {critic_type}") }
+  let node_args: Args = {..a, id, brief: node.brief, acceptance: node.acceptance, branch: node.branch,
+    repo: node.repo ?? a.repo, repoKey: node.repoKey ?? a.repoKey, base: node.base ?? a.base, worktree: node.worktree}
+  let options = settings(node_args)
+  let first = implement(options, adapter)
+  if maybe.is_none(first) { return stopped(empty, "failed", "the implementer returned no commit") }
+  var head = first ?? {worktree: "", branch: "", commit: "", summary: "", acceptance: []}
+  if not usable(head) { return stopped(empty, "failed", "the implementer returned no commit") }
+  var result = accepted(empty, head)
+  var counts = map.from::<Str, Int>([])
+  let limit = a.maxRounds ?? 6
+  for round in 1..=limit {
+    let earlier = if list.is_empty(result.open) { "" } else {
+      "\nDelta round. Earlier findings: {json.stringify(result.open)}. Confirm each class is closed across the whole diff and that nothing new broke; name a class that is still open exactly as before."
+    }
+    let verdict = review(options, adapter, head, round, critic_type, earlier)
+    if maybe.is_none(verdict) { return stopped(result, "failed", "review round {round} returned nothing") }
+    let open = if let answer = verdict { answer.findings } else { [] }
+    let classes = list.unique(list.map(open, |finding| class_key(finding)))
+    for name in classes {
+      counts = map.set(counts, name, (map.get(counts, name) ?? 0) + 1)
+    }
+    result = {..result, open, rounds: result.rounds + [{round, raw: list.len(open), classes}]}
+    let failing = list.filter(result.acceptance, |check| not check.pass)
+    if list.is_empty(open) {
+      if list.is_empty(failing) { return stopped(result, "converged", none) }
+      return stopped(result, "unconverged", "acceptance not passing")
+    }
+    let repeated = list.filter(classes, |name| (map.get(counts, name) ?? 0) >= 3)
+    if not list.is_empty(repeated) {
+      return stopped({..result, classes: repeated}, "decision needed", "3 review rounds in one defect class: redesign, weaken the promise or narrow the scope")
+    }
+    if round == limit { return stopped(result, "unconverged", "{limit} review rounds used") }
+    let brief = "Fix the findings of review round {round} for plan node {id} on branch {head.branch} in {head.worktree}. Close every instance of each finding's class, not only the cited line, and add a test that would have caught it, seen failing first. A finding you believe is wrong: say why in the summary.\nFindings:\n{json.stringify(open)}\nBrief:\n{node.brief ?? ""}\nAcceptance checks:\n{options.criteria}\n{writer_rules(a.noBuilds ?? false)}\nReturn the absolute worktree path, branch, new head commit SHA, summary and each acceptance check with pass true or false."
+    let next = adapter.write_head({run: "implement-node", phase: "Fix", label: "fix:{id}:r{round}", profile: "implementer", access: write, tier: basic}, brief)
+    if maybe.is_none(next) { return stopped(result, "failed", "fix round {round} returned no commit") }
+    head = next ?? head
+    if not usable(head) { return stopped(result, "failed", "fix round {round} returned no commit") }
+    result = accepted(result, head)
+  }
+  stopped(result, "unconverged", "{limit} review rounds used")
+}
+
+/// Run the nodes of one chain in order; the first that does not converge stops the chain.
+fn run_chain(a: Args, adapter: Host, chain: [ChainNode]) -> ChainResult {
+  var status = if list.is_empty(chain) { "failed" } else { "converged" }
+  var nodes: [NodeResult] = []
+  for node in chain {
+    if status != "converged" {
+      nodes = nodes + [{id: node.id ?? "", status: "not-started", branch: none, worktree: none, commit: none,
+        acceptance: [], rounds: [], open: [], classes: [], why: "an earlier node of this chain did not converge", needsProof: []}]
+      continue
+    }
+    let result = deliver_node(a, adapter, node)
+    status = result.status
+    nodes = nodes + [result]
+  }
+  {status, nodes}
+}
+
+fn run_chains(a: Args, adapter: Host) -> Output {
+  let chains = a.chains ?? []
+  let replies = workflow.parallel(list.map(chains, |chain| || run_chain(a, adapter, chain)))
+  let results = list.map(replies, |reply| match reply {
+    Ok {value} => value,
+    Err {error} => {
+      if cancelled() { raise error }
+      {status: "failed", nodes: []}
+    },
+  })
+  let status = if list.any(results, |chain| chain.status == "decision needed") { "decision needed" }
+    else if not list.is_empty(results) and list.all(results, |chain| chain.status == "converged") { "converged" }
+    else { "unconverged" }
+  {id: a.id ?? "node", status, branch: none, worktree: none, commit: none, pr: none, acceptance: [], rounds: [], open: [],
+    fixedUnreviewed: false, pushed: false, chains: results}
+}
+
 fn execute(a: Args, adapter: Host) -> Output {
   let options = settings(a)
   let failed: Output = {id: options.id, status: "failed", branch: a.branch, worktree: a.worktree, commit: none, pr: none,
     acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false}
-  if text.trim(a.brief) == "" or options.rounds < 1 { return failed }
+  if not maybe.is_none(a.chains) { return run_chains(a, adapter) }
+  if text.trim(a.brief ?? "") == "" or options.rounds < 1 { return failed }
   let ownership: Handoff = {action: "bind-pr-pair", request: a, implementerTask: "implement:{options.id}",
     criticTask: "critic:{options.id}:r1", head: none, findings: []}
   if let done = a.completion {
@@ -139,7 +254,7 @@ fn execute(a: Args, adapter: Host) -> Output {
     }
     let current: Handoff = {..ownership, head: head.commit,
       request: {..a, branch: head.branch, worktree: head.worktree}}
-    if let verdict = review(options, adapter, head, 1) {
+    if let verdict = review(options, adapter, head, 1, "critic", "") {
       let converged = critic_converged({reviewed: true, findings: verdict.findings, acceptance: head.acceptance})
       let action = if converged { "bind-reviewed-pair" } else if list.is_empty(verdict.findings) { "verify-acceptance" } else { "triage-pr-findings" }
       return {..failed, status: if converged { "handoff" } else { "unconverged" },
@@ -166,12 +281,29 @@ test "open findings stop after the first implementer and critic" {
     write_head: |options, brief| {
       {worktree: "/worktrees/example", branch: "node/example", commit: "initial", summary: "", acceptance: []}
     },
-    review: |options, brief| { {findings: [{id: "F1", severity: high, title: "Invalid result", location: "x:1", evidence: "The caller loses its result", fix: "Return it"}]} },
+    review: |options, brief| { {findings: [{id: "F1", severity: high, title: "Invalid result", location: "x:1", evidence: "The caller loses its result", fix: "Return it", class: "lost result | searched the callers | none found"}]} },
   })
   assert_eq(answer.status, "unconverged")
   assert_eq(answer.commit, "initial")
   assert_eq(list.len(answer.open), 1)
   assert_eq(list.len(answer.rounds), 1)
+}
+
+test "a third round in one class needs a decision while the other chain finishes" {
+  let answer = execute({chains: [[{id: "A", brief: "Fix a caller", branch: "node/a"}], [{id: "B", brief: "Add a check", branch: "node/b"}]]}, {
+    write_head: |options, brief| {
+      {worktree: "/worktrees/example", branch: "node/example", commit: "initial", summary: "", acceptance: []}
+    },
+    review: |options, brief| {
+      {findings: if text.starts_with(options.label, "critic:A:") {
+        [{id: "F1", severity: high, title: "Invalid result", location: "x:1", evidence: "The caller loses its result", fix: "Return it", class: "lost result | searched the callers | none found"}]
+      } else { [] }}
+    },
+  })
+  assert_eq(answer.status, "decision needed")
+  let chains = answer.chains ?? []
+  assert_eq(list.map(chains, |chain| chain.status), ["decision needed", "converged"])
+  assert_eq(list.len(chains[0].nodes[0].rounds), 3)
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.
