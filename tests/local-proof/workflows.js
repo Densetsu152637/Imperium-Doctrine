@@ -12,7 +12,7 @@ async function script(name, args, answer) {
   const calls = [];
   const hooks = {
     agent: async (prompt, options) => { calls.push({ prompt, options }); return answer(prompt, options); },
-    pipeline: (items, step) => Promise.all(items.map(step)),
+    pipeline: (items, ...steps) => Promise.all(items.map((item) => steps.reduce(async (value, step) => step(await value, item), item))),
     parallel: (steps) => Promise.all(steps.map((step) => step())),
     workflow: async () => null, phase: () => {}, log: () => {},
     budget: { total: null, spent: () => 0, remaining: () => Infinity },
@@ -142,4 +142,76 @@ test('a repository is named by owner/name, or by its name only when no other has
   const outage = { name: 'gate', state: 'failure', outageCause: 'billing', required: false };
   const { result } = await script('pr-backlog-sweep', { repos: [{ name: 'r', slug: 'o/r', path: '.' }], actRehearsals: [{ repo: 'r', n: 1, head: HEAD, passed: false }] }, () => ({ prs: [pr({ checks: [outage] })] }));
   assert.notStrictEqual(result.prs[0].action, 'act-fallback');
+});
+
+const green = () => pr({ checks: [{ name: 'gate', state: 'success' }] });
+const owners = { implementer: 'i1', critic: 'c1' };
+const sweepAs = (repos, triageRecords, facts = green(), args = {}) => script('pr-backlog-sweep', { repos, triageRecords, ...args }, () => ({ prs: [facts] }));
+const listing = (slug, mergeEvidence = 'local-proof') => ({ name: 'r', slug, path: '.', mergeEvidence });
+
+test('owner/name is compared without case', async () => {
+  const { result } = await sweepAs([listing('Own/R')], { 'own/r#1': { owners, localProof: { ...proof, ordinary: false } } });
+  assert.deepStrictEqual([result.prs[0].repo, result.prs[0].action], ['Own/R', 'hand-merge-security']);
+  const named = await sweepAs([listing('Own/R')], {}, green(), { prs: [{ repo: 'OWN/r', n: 1 }] });
+  assert.strictEqual(named.result.prs.length, 1);
+  const rehearsal = { n: 1, head: HEAD };
+  const failed = await sweepAs([listing('Own/R')], {}, pr({ checks: [{ name: 'g', state: 'failure', outageCause: 'billing', required: false }] }),
+    { actRehearsals: [{ ...rehearsal, repo: 'Own/R', passed: true }, { ...rehearsal, repo: 'own/r', passed: false }] });
+  assert.notStrictEqual(failed.result.prs[0].action, 'act-fallback');
+});
+
+test('on duplicates the strictest setting and the strictest record win', async () => {
+  const proved = { owners, localProof: proof };
+  for (const repos of [[listing('o/r'), listing('O/R', 'hosted-ci')], [listing('o/r', 'hosted-ci'), listing('O/R')]]) {
+    const { result, calls } = await sweepAs(repos, { 'o/r#1': proved }, pr());
+    assert.deepStrictEqual(result.prs.map((row) => row.action), ['wait']);
+    assert.strictEqual(calls.length, 1);
+  }
+  const doubted = { owners, localProof: { ...proof, ordinary: false } };
+  for (const records of [{ 'o/r#1': proved, 'O/R#1': doubted }, { 'o/r#1': doubted, 'O/R#1': proved }]) {
+    assert.strictEqual((await sweepAs([listing('o/r')], records)).result.prs[0].action, 'hand-merge-security');
+  }
+  const unproved = { 'o/r#1': proved, 'O/R#1': { owners, localProof: { ...proof, converged: false } } };
+  assert.strictEqual((await sweepAs([listing('o/r')], unproved, pr())).result.prs[0].action, 'wait');
+});
+
+test('a record that matches no listed pull request is reported', async () => {
+  const { result } = await sweepAs([listing('o/r')], { 'o/other#1': { owners } }, green(), { actRehearsals: [{ repo: 'o/r', n: 9, head: HEAD, passed: false }] });
+  assert.match(result.unverified.join('\n'), /o\/other#1: .*matches no listed pull request/);
+  assert.match(result.unverified.join('\n'), /o\/r#9: .*matches no listed pull request/);
+  assert.strictEqual(result.verified, false);
+});
+
+const node = (id, repo, over = {}) => ({ id, title: id, repo, status: 'pending', deps: [], gated: false, gate: '', acceptance: ['a'], brief: 'b', ...over });
+async function roadmap(args) {
+  const inputs = [];
+  const source = fs.readFileSync(path.join(ROOT, 'workflows', 'swarm-roadmap.js'), 'utf8').replace(/^export const meta/m, 'const meta');
+  const hooks = { agent: async () => null, pipeline: async () => [], parallel: async () => [], phase: () => {}, log: () => {},
+    workflow: async (_, input) => { inputs.push(input); return { status: 'converged', branch: input.branch }; },
+    budget: { total: null, spent: () => 0, remaining: () => Infinity } };
+  const result = await new AsyncFunction(...Object.keys(hooks), 'args', source)(...Object.values(hooks), args);
+  return { result, inputs };
+}
+
+test('swarm-roadmap reads repository names without case and refuses one name for two checkouts', async () => {
+  const { result, inputs } = await roadmap({ nodes: [node('A', 'Own/R'), node('B', 'own/r')], writers: { 'own/r': 1, 'OWN/R': 2 }, repos: { 'OWN/r': '/x' }, repoKeys: { 'own/R': 'own/r' } });
+  assert.strictEqual(result.size.cap, 1);
+  assert.deepStrictEqual(inputs.map((input) => [input.repo, input.repoKey]), [['/x', 'own/r'], ['/x', 'own/r']]);
+  const twins = await roadmap({ nodes: [node('A', 'r', { root: '/1' }), node('B', 'R', { root: '/2' })] });
+  assert.strictEqual(twins.inputs.length, 0);
+  assert.match(twins.result.blocked[0].reason, /more than one checkout/);
+});
+
+const review = (args) => script('swarm-review', args, (_, o) => (o.label.startsWith('review:') ? { coverage: 'all', findings: [] } : o.label.startsWith('scout:') ? { partitions: [], skipped: [] } : null));
+
+test('swarm-review keeps repositories of one name apart and reports a partition it cannot place', async () => {
+  const { calls } = await review({ repos: ['/1/app', '/2/App'] });
+  assert.deepStrictEqual(calls.map((call) => call.options.label).filter((label) => label.startsWith('scout:')), ['scout:/1/app', 'scout:/2/App']);
+  for (const tier of [1, 2]) {
+    const { result, calls: made } = await review({ tier, repos: ['/1/app', '/2/app'], partitions: [{ id: 'p1', repo: 'app', scope: 's', sec: false }] });
+    assert.match(result.coverage.skipped.join('\n'), /p1: .*no single listed repository/);
+    assert.ok(!made.some((call) => call.options.label === 'review:p1'));
+  }
+  const cased = await review({ tier: 1, repos: ['/1/App'], partitions: [{ id: 'p1', repo: 'app', scope: 's', sec: false }] });
+  assert.match(cased.calls[0].prompt, /\/1\/App/);
 });

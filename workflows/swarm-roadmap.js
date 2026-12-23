@@ -52,7 +52,12 @@ const a = typeof args === 'string' ? { plan: args } : (args || {})
 const TIER = a.tier || 2
 const base = a.base || 'origin/main'
 const writers = a.writers || {}
-const capFor = (repo) => writers[repo] ?? writers.default ?? 1
+// Repository names are compared without case. Entries that differ only in case: the lowest writer cap wins, and a
+// checkout or key counts only where they agree.
+const low = (value) => String(value).toLowerCase()
+const named = (map, repo) => Object.entries(map || {}).filter(([key]) => low(key) === low(repo)).map(([, value]) => value)
+const one = (map, repo) => (new Set(named(map, repo)).size === 1 ? named(map, repo)[0] : undefined)
+const capFor = (repo) => (named(writers, repo).length ? Math.min(...named(writers, repo)) : writers.default ?? 1)
 const maxWriters = a.maxWriters || 4
 const totalCap = TIER <= 1 ? 1 : Infinity
 
@@ -95,6 +100,8 @@ const blockReason = (n) => {
   if (!n.acceptance.length) return 'no acceptance checks written'
   const missing = n.deps.filter((d) => !byId[d])
   if (missing.length) return `unknown deps ${missing.join(', ')}`
+  const roots = new Set(nodes.filter((m) => low(m.repo) === low(n.repo) && m.root).map((m) => m.root))
+  if (roots.size > 1) return `repo "${n.repo}" names more than one checkout; use owner/name`
   return null
 }
 // Ready: pending, not gated, acceptance written, every input done (or, with stack, at most one converged-in-run input).
@@ -108,8 +115,8 @@ const readyBase = (n) => {
 
 const blocked = nodes.filter((n) => n.status === 'pending' && blockReason(n)).map((n) => ({ id: n.id, reason: blockReason(n) }))
 const initial = nodes.filter((n) => readyBase(n))
-const repos = [...new Set(initial.map((n) => n.repo))]
-const cap = Math.min(totalCap, maxWriters, repos.reduce((s, r) => s + Math.min(capFor(r), initial.filter((n) => n.repo === r).length), 0))
+const repos = [...new Set(initial.map((n) => low(n.repo)))]
+const cap = Math.min(totalCap, maxWriters, repos.reduce((s, r) => s + Math.min(capFor(r), initial.filter((n) => low(n.repo) === r).length), 0))
 log(`tier ${TIER}: ${initial.length} ready node(s) across ${repos.length} repo(s) -> up to ${cap} concurrent implement-node run(s); ${blocked.length} blocked, ${nodes.filter((n) => n.status === 'pending' && !blockReason(n) && !readyBase(n)).length} waiting on inputs`)
 
 // Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against implement-node's
@@ -125,8 +132,8 @@ const runNode = async (n, from) => {
     ...(assignment?.owners ? { owners: assignment.owners } : {}),
     ...(assignment?.completion ? { completion: assignment.completion } : {}),
     branch: `node/${n.id.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-    ...(a.repoKeys?.[n.repo] ? { repoKey: a.repoKeys[n.repo] } : {}),
-    ...(a.repos?.[n.repo] ? { repo: a.repos[n.repo] } : n.root ? { repo: n.root } : {}),
+    ...(one(a.repoKeys, n.repo) ? { repoKey: one(a.repoKeys, n.repo) } : {}),
+    ...(one(a.repos, n.repo) ? { repo: one(a.repos, n.repo) } : n.root ? { repo: n.root } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
@@ -145,7 +152,7 @@ const delivered = []
 const failed = []
 const skippedByCap = []
 let dispatched = 0
-const busy = (repo) => [...running.values()].filter((r) => r.repo === repo).length
+const busy = (repo) => [...running.values()].filter((r) => low(r.repo) === low(repo)).length
 for (;;) {
   for (const n of nodes) {
     const from = readyBase(n)

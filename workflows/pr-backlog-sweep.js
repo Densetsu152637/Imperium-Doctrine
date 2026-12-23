@@ -66,12 +66,20 @@ const RANK = { economy: 0, specialist: 1, frontier: 2 }
 const MODELS = [TIERS.economy, TIERS.specialist, TIERS.frontier]
 const CAP = RANK[a.ceiling] ?? 2
 const modelFor = (want) => MODELS[Math.min(RANK[want] ?? 1, CAP)]
-const allRepos = a.repos || []
+// GitHub ignores case in owner/name. A repository listed twice is one, under the stricter setting.
+const lower = (value) => String(value).toLowerCase()
+const listed = new Map()
+for (const r of a.repos || []) {
+  const first = listed.get(lower(r.slug))
+  listed.set(lower(r.slug), first ? { ...first, mergeEvidence: first.mergeEvidence === r.mergeEvidence ? r.mergeEvidence : 'hosted-ci' } : r)
+}
+const allRepos = [...listed.values()]
 const repos = TIER <= 1 ? allRepos.slice(0, 1) : allRepos
 // A repository is identified by owner/name everywhere; a bare name is read only when no other repository has it.
+const namedBy = (id) => [...new Set((a.repos || []).filter((r) => r.name === id).map((r) => lower(r.slug)))]
 const slugOf = (id) => {
-  const named = allRepos.filter((r) => r.name === id)
-  return named.length === 1 ? named[0].slug : id
+  const key = listed.has(lower(id)) ? lower(id) : namedBy(id).length === 1 ? namedBy(id)[0] : null
+  return key ? listed.get(key).slug : id
 }
 const only = (a.prs || []).map((p) => (typeof p === 'object' ? { ...p, repo: p.repo && slugOf(p.repo) } : { n: p }))
 const RULES = 'Read-only: do not rerun jobs, update branches, comment, close, push or merge. Use the forge CLI for reads only. End the separate leaf report with a valid doctrine-result/1 fenced JSON block. Return only the supplied stage schema in the structured response.'
@@ -118,7 +126,7 @@ const ACTION_OF = { merge: 'merge-train', 'merge-after-rerun': 'rerun', fix: 'fi
 
 const unverified = []
 for (const id of new Set(only.map((p) => p.repo).filter(Boolean))) {
-  if (allRepos.filter((r) => r.name === id).length > 1) unverified.push(`"${id}" names more than one repository; give owner/name`)
+  if (namedBy(id).length > 1) unverified.push(`"${id}" names more than one repository; give owner/name`)
 }
 if (TIER <= 1 && allRepos.length > 1) unverified.push(`tier 1 swept ${repos[0]?.slug}; not swept: ${allRepos.slice(1).map((r) => r.slug).join(', ')}`)
 
@@ -160,7 +168,16 @@ for (const p of prs) {
 const keyOf = (p) => `${p.slug}#${p.n}`
 const checkKey = (pr, check) => JSON.stringify([keyOf(pr), typeof check.checkId === 'string' && check.checkId.trim()
   ? check.checkId : [check.name, check.os || '', check.url || check.logPath || '']])
-const observed = (p) => a.triageRecords?.[keyOf(p)]
+// Records under keys that differ only in case are one pull request: a doubtful merge-evidence record wins, and any
+// other field counts only where they all agree.
+const observed = (p) => {
+  const found = Object.entries(a.triageRecords || {}).filter(([key]) => lower(key) === lower(keyOf(p))).map(([, record]) => record)
+  if (found.length < 2) return found[0]
+  const same = (field) => new Set(found.map((r) => JSON.stringify(r?.[field]))).size === 1 ? found[0]?.[field] : undefined
+  const doubt = found.find((r) => r?.localProof != null && r.localProof.ordinary !== true)
+  return { ...Object.fromEntries(['owners', 'classifications', 'review', 'dependencyReview'].map((f) => [f, same(f)])),
+    localProof: doubt ? doubt.localProof : same('localProof') }
+}
 const sha = (value) => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value)
 phase('Classify')
 let triage = null
@@ -212,10 +229,10 @@ const actFallback = (p) => {
   const broken = p.checks.filter((c) => c.state === 'failure' || c.state === 'cancelled')
   if (!broken.length || !p.fresh) return null
   if (!broken.every((c) => c.outageCause && c.required === false)) return null
-  const rehearsal = actRehearsals.find((x) => slugOf(x.repo) === p.slug && x.n === p.n && x.head === p.headSha)
-  if (rehearsal && rehearsal.passed !== true) return null
+  const rehearsals = actRehearsals.filter((x) => slugOf(x.repo) === p.slug && x.n === p.n && x.head === p.headSha)
+  if (rehearsals.some((x) => x.passed !== true)) return null
   const causes = [...new Set(broken.map((c) => c.outageCause))].join(', ')
-  const state = rehearsal ? `local act rehearsal of ${p.headSha} passed` : `local act rehearsal of ${p.headSha} not yet run`
+  const state = rehearsals.length ? `local act rehearsal of ${p.headSha} passed` : `local act rehearsal of ${p.headSha} not yet run`
   return `hosted checks did not run (${causes}); ${state}`
 }
 // Merge evidence local-proof (skill git-publication): an ordinary pull request into a release train that root has
@@ -326,6 +343,11 @@ if (MODE === 'deps') {
     row.evidence += ` | bump verdict ${v.verdict}: ${v.reason}`
   }
 }
+
+// A record root made for a pull request that was not listed here is said, not dropped.
+const swept = new Set(prs.map((p) => lower(keyOf(p))))
+const recorded = [...Object.keys(a.triageRecords || {}), ...actRehearsals.map((x) => `${slugOf(x.repo)}#${x.n}`)]
+for (const key of new Set(recorded)) if (!swept.has(lower(key))) unverified.push(`${key}: recorded, but matches no listed pull request`)
 
 // Order: PRs that touch the same file merge one after the other, lowest number first.
 const fileOwners = new Map()

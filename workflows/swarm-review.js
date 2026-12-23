@@ -49,8 +49,15 @@ const SPEC = { model: TIERS.specialist, effort: 'medium' }
 const FRONT = { model: TIERS.frontier, effort: 'high' }
 
 const input = typeof args === 'string' ? { repos: [args] } : Array.isArray(args) ? { repos: args } : (args || {})
-const repos = (input.repos || []).map((r, i) => (typeof r === 'string' ? { name: r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || `repo-${i + 1}`, root: r } : r))
-const given = input.partitions || []
+const listedRepos = (input.repos || []).map((r, i) => (typeof r === 'string' ? { name: r.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || `repo-${i + 1}`, root: r } : r))
+// Names are compared without case. Repositories that share one are named by their checkout, so that neither gets the
+// other's partitions; a partition whose name then fits none, and has no root of its own, is reported as skipped.
+const low = (value) => String(value).toLowerCase()
+const repos = listedRepos.map((r) => (listedRepos.filter((o) => low(o.name) === low(r.name)).length > 1 ? { ...r, name: r.root } : r))
+const placed = (input.partitions || []).map((p) => ({ ...p, repo: repos.find((r) => low(r.name) === low(p.repo))?.name ?? p.repo }))
+const fits = (p) => !repos.length || p.root || repos.some((r) => r.name === p.repo)
+const given = placed.filter(fits)
+const unplaced = placed.filter((p) => !fits(p)).map((p) => `${p.id}: repo "${p.repo}" names no single listed repository`)
 const TIER = input.tier || 2
 const BUDGET = input.budget || 6000
 const known = (input.known || []).length ? ` Known in-flight defects (mark "known", do not report as new): ${input.known.join('; ')}.` : ''
@@ -229,7 +236,7 @@ ${JSON.stringify(findings, null, 1)}`,
     { label: 'synthesize', phase: 'Synthesize', schema: NODES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
   ) : null
   return {
-    coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: dropped.map((d) => `${d}: tier-1 cap`) },
+    coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: [...unplaced, ...dropped.map((d) => `${d}: tier-1 cap`)] },
     perPartition: parts.map((p) => ({ id: p.id, repo: p.repo, coverage: p.coverage, raw: p.raw, confirmed: p.confirmed.length })),
     completeness: [],
     findings,
@@ -280,7 +287,7 @@ ${JSON.stringify(findings, null, 1)}`,
 ) : null
 
 return {
-  coverage: { partitions: allUnits.length, reviewed: parts.length, failed, skipped },
+  coverage: { partitions: allUnits.length, reviewed: parts.length, failed, skipped: [...unplaced, ...skipped] },
   perPartition: parts.map((p) => ({ id: p.id, repo: p.repo, coverage: p.coverage, raw: p.raw, confirmed: p.confirmed.length })),
   completeness: done.filter((r) => r.completeness).map((r) => ({ repo: r.completeness.repo, confirmed: r.completeness.confirmed.length })),
   findings,
