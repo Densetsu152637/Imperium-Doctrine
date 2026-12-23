@@ -42,7 +42,7 @@
       "criticModel": { "type": "string", "description": "model for each node's critic" },
       "only": { "type": "array", "items": { "type": "string" }, "description": "node ids to restrict dispatch to" },
       "stack": { "type": "boolean", "description": "start a dependent on its single converged input's branch" },
-      "noBuilds": { "type": "boolean", "description": "nodes skip builds and rely on CI" },
+      "noBuilds": { "type": "boolean", "description": "nodes skip builds and rely on CI (quick checks still run)" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
       "implementNode": { "type": ["string", "object"], "description": "child workflow name, or { scriptPath }" }
     }

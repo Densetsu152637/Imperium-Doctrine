@@ -80,7 +80,7 @@ A swarm must not overload the owner's machine; three swarms at once (about 35 ag
 6. A completeness critic per repository looks for cross-partition gaps (protocol versus client, spec versus implementation), verified the same way.
 7. Synthesize into nodes under the [plan node rule](../implementation-planning/SKILL.md): one node is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks.
 8. Pipeline by default: each item flows through its stages without waiting for the others. Use a barrier only for a cross-item need: deduplication before expensive verification, an early exit on zero results, or grouping by shared cause.
-9. Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as [machine load](#machine-load) requires.
+9. Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers run quick checks only, rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as [machine load](#machine-load) requires.
 10. Honest coverage: every workflow returns what it covered, what failed and what it skipped. Never cap silently, and never report a partial run as complete.
 
 After a run, root reads the result, triages the findings or nodes under `doctrine:review-gates`, and publishes any commits itself.

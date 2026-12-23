@@ -48,6 +48,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
+ *   needsProof: optional commands a refused lease left unrun,
  * }
  */
 
@@ -62,14 +63,15 @@ const MODEL = a.model || TIERS.economy
 const CRITIC_MODEL = a.criticModel || TIERS.economy
 const SEV = ['critical', 'high', 'medium', 'low']
 const acceptance = (a.acceptance || []).map((c, i) => `${i + 1}. ${c}`).join('\n') || '(none given: write them from the brief before coding and report them)'
-const HW = a.noBuilds
-  ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
+const QUICK = "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them."
+const HW = QUICK + ' ' + (a.noBuilds
+  ? 'The machine is CPU-bound: run no builds or test suites; CI judges them.'
   : a.commitOnly
-  ? 'The local runs the brief names are allowed, under a hardware lock lease (queue on refusal, never bypass it); run no other builds, test suites or linters.'
-  : 'Do not run builds, test suites or linters locally for routine validation: rely on CI. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+  ? 'The local runs the brief names are allowed, as are a compile or the narrowest test of your change and a merge-evidence run, all under a hardware lock lease (never bypass it; on refusal return "needs proof"); run no other builds, test suites or compiling linters.'
+  : 'Do not run builds, test suites or compiling linters locally for routine validation: CI runs the full suites; only a merge-evidence run or a CI-first checks exception goes local. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.')
 // Merge evidence (skill git-publication): the receipt an ordinary pull request into a release train needs.
-const PROOF = a.noBuilds ? '' : ' Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
-const checks = (a.checks || []).length ? ` CI judges these checks on the pushed branch; do not run them locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${a.checks.join('; ')}.` : ''
+const PROOF = a.noBuilds ? '' : ' Compile or run the narrowest test while a lease is free; if a lease is refused, commit, push where allowed and return "needs proof": the head, and in needsProof the commands to run. Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
+const checks = (a.checks || []).length ? ` CI judges these checks on the pushed branch; do not run their builds or tests locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${a.checks.join('; ')}.` : ''
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
 const PUBLISH = a.commitOnly
   ? 'Commit only: do not push and do not open a pull request, whatever your profile says; root publishes.'
@@ -78,7 +80,7 @@ const RULES = `Follow your Doctrine implementer profile. Commit at each working 
 
 const DONE = {
   type: 'object',
-  properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, pr: { type: 'string' }, summary: { type: 'string' }, receipt: { type: 'string', description: 'path of the local-proof receipt, where merge evidence applies' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } } },
+  properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, pr: { type: 'string' }, summary: { type: 'string' }, receipt: { type: 'string', description: 'path of the local-proof receipt, where merge evidence applies' }, needsProof: { type: 'array', items: { type: 'string' }, description: 'commands a refused lease left unrun, for root to queue' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } } },
   required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance'],
 }
 const FINDINGS = {
@@ -177,6 +179,8 @@ if (!head?.commit || !head.worktree || !head.branch) {
   return { ...empty, handoff: ownership(null, 'recover-implementer') }
 }
 if (a.commitOnly) head.pr = null
+const needsProof = head.needsProof || []
+const pending = needsProof.length ? { needsProof } : {}
 
 const IMPROVE_ON = Boolean(a.improve)
 const diffLines = Number.isInteger(a.diffLines) && a.diffLines >= 0 ? a.diffLines : null
@@ -196,7 +200,7 @@ const review = await agent(
 Brief:
 ${a.brief || ''}
 Acceptance checks:
-${acceptance}${a.noBuilds ? '' : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}${combinedOn ? ASK_IMPROVE : ''}`,
+${acceptance}${a.noBuilds ? '' : needsProof.length ? `\nMerge evidence is pending: a lease was refused and root will run ${needsProof.map((c) => `\`${c}\``).join(', ')}. A missing receipt, or a new test not yet seen failing, is not by itself a finding.` : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}${combinedOn ? ASK_IMPROVE : ''}`,
     { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
 
@@ -217,7 +221,8 @@ return {
   status: cleanReview ? 'handoff' : 'unconverged',
   branch: head.branch, worktree: head.worktree, commit: head.commit, pr: head.pr || null,
   acceptance: head.acceptance, rounds, open, pushed: Boolean(head.pr),
-  handoff: { ...ownership(head, action, open), initialReview: review ? { head: head.commit, findingCount: open.length } : null },
+  ...pending,
+  handoff: { ...ownership(head, action, open), ...pending, initialReview: review ? { head: head.commit, findingCount: open.length } : null },
   ...(close ? { close } : {}),
   ...improvement,
   ...(IMPROVE_ON && diffLines !== null ? { diffLines } : {}),
