@@ -85,6 +85,8 @@ const CLASSIFY_AT = pick(a.known ? 0 : 1)
 const HW = a.noBuilds
   ? 'The machine is CPU-bound: do not run builds, test suites or linters locally; rely on CI.'
   : 'Do not run builds, test suites or linters locally unless a CI-first checks exception applies (skill ci-and-hardware): the failing job log cannot explain the failure, the hosted CI is recorded as down, the repository is private, or the check needs hardware the hosted runners lack. For a CI failure, run only the focused reproduction. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.'
+// Merge evidence (skill git-publication): the receipt an ordinary pull request into a release train needs.
+const PROOF = a.noBuilds ? '' : ' Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
 const NOACT = 'Never push, rerun CI, merge, comment on the PR or write the flake register.'
 const logOf = (c) => (c.log ? `Log excerpt:\n${String(c.log).slice(-12000)}` : c.logPath ? `Read the saved log at ${c.logPath} (tail and error matches first).` : c.url ? `Fetch the job log from ${c.url} (tail and error matches first).` : 'No log was given: classify unknown.')
 const prior = (a.prior || []).length ? `\nEarlier gate findings the fix must not reopen:\n${a.prior.map((p) => `- ${typeof p === 'string' ? p : JSON.stringify(p)}`).join('\n')}` : ''
@@ -118,6 +120,7 @@ const DONE = {
     branch: { type: 'string' },
     commit: { type: 'string' },
     summary: { type: 'string' },
+    receipt: { type: 'string', description: 'path of the local-proof receipt, where merge evidence applies' },
     intent: { type: 'string' },
     leaseRefused: { type: 'boolean', description: 'true when a hardware lock lease for the preflight checks was refused' },
     notRun: { type: 'array', items: { type: 'string' }, description: 'preflight checks that were not run' },
@@ -274,7 +277,7 @@ const SLOT_CHECK = slots.map((slot) =>
   `\nFor the slot assignment, search ${slot.file} and its affected paths for "${slot.from}"; any remaining match is a finding.`
 ).join('')
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
-const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW} Report the commit SHA. Root pushes the reviewed SHA and CI judges it. ${TEXT_RULE}`
+const RULES = `${prior}${PREFLIGHT_RULE}${SLOT_RULE}\nFollow your Doctrine implementer profile. Commit at each working milestone; ${NOACT} ${HW}${PROOF} Report the commit SHA. Root pushes the reviewed SHA and CI judges it. ${TEXT_RULE}`
 
 if (!standalone) {
   return handoff('resume-pr-fix', cls?.class || null, {
@@ -282,7 +285,7 @@ if (!standalone) {
     securityBoundary: Boolean(a.securityBoundary),
     ceiling: a.ceiling || null,
     implementerBrief: `${repoLine}${brief}\n${where}${RULES}`,
-    criticBrief: `Review only the fix diff since ${a.head || 'the failing head'} on the exact new SHA. Read-only; do not edit, commit or run builds. Check the cause, whether tests or controls were weakened, whether earlier findings reopened, and whether the fix stays in scope.${prior}${SLOT_CHECK} ${NOACT}`,
+    criticBrief: `Review only the fix diff since ${a.head || 'the failing head'} on the exact new SHA. Read-only; do not edit, commit or run builds. Check the cause, whether tests or controls were weakened, whether earlier findings reopened, and whether the fix stays in scope.${a.noBuilds ? '' : ' Where merge evidence applies to the new head, run the plugin\'s scripts/local-proof.mjs verify on the implementer\'s receipt for it, check its affected list and the shown failures; a missing or rejected receipt is a finding.'}${prior}${SLOT_CHECK} ${NOACT}`,
     preflight: a.noBuilds ? [] : PREFLIGHT,
     slotAssignment: a.slotAssignment || null,
     maxRounds: MAX,
@@ -332,7 +335,7 @@ Task the fix answers: ${brief}${KIND === 'conflict' ? `\nThe implementer recorde
 Check:
 1. The fix addresses the cause the log shows, not only the symptom.
 2. No test is skipped, weakened or loosened, no tolerance widened and no check turned off, unless the commit explains why the old expectation was wrong; otherwise that is an acceptance-changing finding. A security control relaxed to pass is a finding for root, never accepted.
-3. The fix does not reopen the earlier findings and does not change behaviour beyond the failure.${prior}${SLOT_CHECK}
+3. The fix does not reopen the earlier findings and does not change behaviour beyond the failure.${prior}${SLOT_CHECK}${a.noBuilds ? '' : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}
 Return the findings (empty when none) and no improvements: this is a CI fix round, not an improvement pass.`,
     { label: `critic:r${round}`, phase: 'Review', schema: FINDINGS, agentType: 'doctrine:critic', model: REVIEW_AT.model, effort: REVIEW_AT.effort }
   )

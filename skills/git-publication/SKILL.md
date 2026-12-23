@@ -65,7 +65,7 @@ Neither value changes anything else, and no value removes the evidence. Security
 
 The value is resolved for the repository of the pull request, not for the session's folder. It takes every level: a standalone line `merge_evidence: <value>` in that repository's `AGENTS.md` or `CLAUDE.md`, and the user's setting. The strictest value wins, so a project can tighten the user's choice and never loosen it; an unknown or unreadable value counts as `hosted-ci` and is reported in one line; with none set it is `local-proof`. A host passes the user's setting as the plugin option `merge_evidence` where it runs Doctrine's hooks, or as that line in `local-paths/overrides.md` of the Doctrine pack ([owner overrides](../../guides/owner-overrides.md)). The session-start line states only the user's value. Before a merge into a train root runs `node <pack>/scripts/local-proof.mjs setting` in the pull request's repository and takes the stricter of its answer and that line; on a host that shows no line (Codex and Imperium among them) the user's setting is read in one place, `local-paths/overrides.md`, which the command includes.
 
-The `pr-backlog-sweep` workflow and `scripts/merge-train.mjs` still require green hosted checks: until they are adapted, they follow `hosted-ci` whatever the setting.
+The `pr-backlog-sweep` follows the setting: root passes each repository's resolved value and records the verified receipt, and without them it follows `hosted-ci`. `scripts/merge-train.mjs` still requires green hosted checks whatever the setting; that tool now lives in Imperium-Tools and gets its own change there.
 
 ## Publish check
 
