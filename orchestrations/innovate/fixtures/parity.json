@@ -92,32 +92,273 @@
    ]
   }
  },
+ "script": [
+  {
+   "when": {
+    "path": "tier:1"
+   },
+   "ok": true,
+   "text": "PARITY-TIER:1"
+  },
+  {
+   "when": {
+    "path": "label:ideate:cross-domain analogy"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|bdfd771f8c3a7750"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|bdfd771f8c3a7750"
+  },
+  {
+   "when": {
+    "path": "label:ideate:first principles"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|bb60580dd5f9822e"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|bb60580dd5f9822e"
+  },
+  {
+   "when": {
+    "path": "label:judge"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Judge|judge|doctrine:critic|-|standard|b04b60ec2748a06f"
+   },
+   "ok": true,
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|b04b60ec2748a06f"
+  },
+  {
+   "when": {
+    "path": "tier:2"
+   },
+   "ok": true,
+   "text": "PARITY-TIER:2"
+  },
+  {
+   "when": {
+    "path": "label:ideate:cross-domain analogy"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a0f2507120797e21"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a0f2507120797e21"
+  },
+  {
+   "when": {
+    "path": "label:ideate:failure-mode first"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|e01a78bd7c3c54f4"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|e01a78bd7c3c54f4"
+  },
+  {
+   "when": {
+    "path": "label:ideate:first principles"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|c2a07330a203f872"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|c2a07330a203f872"
+  },
+  {
+   "when": {
+    "path": "label:ideate:inversion"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|5fa5ee648c5bbd91"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|5fa5ee648c5bbd91"
+  },
+  {
+   "when": {
+    "path": "label:ideate:minimal viable"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|f95efa378c72862b"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|f95efa378c72862b"
+  },
+  {
+   "when": {
+    "path": "label:judge"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Judge|judge|doctrine:critic|-|standard|9259772be0523458"
+   },
+   "ok": true,
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|9259772be0523458"
+  },
+  {
+   "when": {
+    "path": "tier:3"
+   },
+   "ok": true,
+   "text": "PARITY-TIER:3"
+  },
+  {
+   "when": {
+    "path": "label:ideate:cross-domain analogy"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a32afcef5e34f2ad"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a32afcef5e34f2ad"
+  },
+  {
+   "when": {
+    "path": "label:ideate:failure-mode first"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|af60a84ecdadb016"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|af60a84ecdadb016"
+  },
+  {
+   "when": {
+    "path": "label:ideate:first principles"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:first principles|doctrine:innovator|-|standard|9096d676da44de13"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:first principles|doctrine:innovator|-|standard|9096d676da44de13"
+  },
+  {
+   "when": {
+    "path": "label:ideate:inversion"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:inversion|doctrine:innovator|-|standard|7b2ca021c88770c2"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:inversion|doctrine:innovator|-|standard|7b2ca021c88770c2"
+  },
+  {
+   "when": {
+    "path": "label:ideate:minimal viable"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|335ee6b51b7bf84f"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:minimal viable|doctrine:innovator|-|standard|335ee6b51b7bf84f"
+  },
+  {
+   "when": {
+    "path": "label:ideate:user and operator"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Ideate|ideate:user and operator|doctrine:innovator|-|standard|51b1f533a21c9ee1"
+   },
+   "ok": true,
+   "text": "PARITY:Ideate|ideate:user and operator|doctrine:innovator|-|standard|51b1f533a21c9ee1"
+  },
+  {
+   "when": {
+    "path": "label:judge"
+   },
+   "ok": true,
+   "text": "seen"
+  },
+  {
+   "when": {
+    "path": "call:Judge|judge|doctrine:critic|-|standard|8f598b31742676df"
+   },
+   "ok": true,
+   "text": "PARITY:Judge|judge|doctrine:critic|-|standard|8f598b31742676df"
+  }
+ ],
  "tiers": {
   "1": {
    "calls": [
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|bdfd771f8c3a7750",
      "label": "ideate:cross-domain analogy",
-     "profile": "doctrine:innovator",
-     "tier": 1,
-     "isolation": null,
-     "promptHash": "bdfd771f8c3a7750"
+     "barrier": 1,
+     "branch": 1
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|bb60580dd5f9822e",
      "label": "ideate:first principles",
-     "profile": "doctrine:innovator",
-     "tier": 1,
-     "isolation": null,
-     "promptHash": "bb60580dd5f9822e"
+     "barrier": 1,
+     "branch": 0
     },
     {
-     "phase": "Judge",
+     "id": "Judge|judge|doctrine:critic|-|standard|b04b60ec2748a06f",
      "label": "judge",
-     "profile": "doctrine:critic",
-     "tier": 1,
-     "isolation": null,
-     "promptHash": "b04b60ec2748a06f"
+     "barrier": null,
+     "branch": null
     }
    ],
    "result": {
@@ -157,52 +398,40 @@
   "2": {
    "calls": [
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a0f2507120797e21",
      "label": "ideate:cross-domain analogy",
-     "profile": "doctrine:innovator",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "a0f2507120797e21"
+     "barrier": 1,
+     "branch": 1
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|e01a78bd7c3c54f4",
      "label": "ideate:failure-mode first",
-     "profile": "doctrine:innovator",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "e01a78bd7c3c54f4"
+     "barrier": 1,
+     "branch": 4
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|c2a07330a203f872",
      "label": "ideate:first principles",
-     "profile": "doctrine:innovator",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "c2a07330a203f872"
+     "barrier": 1,
+     "branch": 0
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|5fa5ee648c5bbd91",
      "label": "ideate:inversion",
-     "profile": "doctrine:innovator",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "5fa5ee648c5bbd91"
+     "barrier": 1,
+     "branch": 2
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|f95efa378c72862b",
      "label": "ideate:minimal viable",
-     "profile": "doctrine:innovator",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "f95efa378c72862b"
+     "barrier": 1,
+     "branch": 3
     },
     {
-     "phase": "Judge",
+     "id": "Judge|judge|doctrine:critic|-|standard|9259772be0523458",
      "label": "judge",
-     "profile": "doctrine:critic",
-     "tier": 2,
-     "isolation": null,
-     "promptHash": "9259772be0523458"
+     "barrier": null,
+     "branch": null
     }
    ],
    "result": {
@@ -245,60 +474,46 @@
   "3": {
    "calls": [
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:cross-domain analogy|doctrine:innovator|-|standard|a32afcef5e34f2ad",
      "label": "ideate:cross-domain analogy",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "a32afcef5e34f2ad"
+     "barrier": 1,
+     "branch": 1
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:failure-mode first|doctrine:innovator|-|standard|af60a84ecdadb016",
      "label": "ideate:failure-mode first",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "af60a84ecdadb016"
+     "barrier": 1,
+     "branch": 4
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:first principles|doctrine:innovator|-|standard|9096d676da44de13",
      "label": "ideate:first principles",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "9096d676da44de13"
+     "barrier": 1,
+     "branch": 0
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:inversion|doctrine:innovator|-|standard|7b2ca021c88770c2",
      "label": "ideate:inversion",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "7b2ca021c88770c2"
+     "barrier": 1,
+     "branch": 2
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:minimal viable|doctrine:innovator|-|standard|335ee6b51b7bf84f",
      "label": "ideate:minimal viable",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "335ee6b51b7bf84f"
+     "barrier": 1,
+     "branch": 3
     },
     {
-     "phase": "Ideate",
+     "id": "Ideate|ideate:user and operator|doctrine:innovator|-|standard|51b1f533a21c9ee1",
      "label": "ideate:user and operator",
-     "profile": "doctrine:innovator",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "51b1f533a21c9ee1"
+     "barrier": 1,
+     "branch": 5
     },
     {
-     "phase": "Judge",
+     "id": "Judge|judge|doctrine:critic|-|standard|8f598b31742676df",
      "label": "judge",
-     "profile": "doctrine:critic",
-     "tier": 3,
-     "isolation": null,
-     "promptHash": "8f598b31742676df"
+     "barrier": null,
+     "branch": null
     }
    ],
    "result": {

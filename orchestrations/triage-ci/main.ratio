@@ -116,7 +116,14 @@ fn classify_and_verify(c: Check, adapter: Host, details: Details) -> Classified?
 
 fn proposed_routes(classified: [Classified], adapter: Host) -> [Group] {
   if list.is_empty(classified) { return [] }
-  let details = host.pretty(json.encode(classified))
+  // Keys are set one at a time: an encoded record sorts them, and the script's order is part of the prompt.
+  let rows = list.map(classified, |item| {
+    let fields = [("name", json.encode(item.name)), ("os", json.encode(item.os)), ("class", json.encode(item.class)),
+      ("confidence", json.encode(item.confidence)), ("cause", json.encode(item.cause)), ("signature", json.encode(item.signature)),
+      ("evidence", json.encode(item.evidence)), ("disputed", json.encode(item.disputed))]
+    list.fold(fields, json.parse(r"{}"), |row, (key, value)| json.set(row, "/{key}", value))
+  })
+  let details = host.pretty(json.encode(rows))
   let brief = "Route CI failures for root. Group the classified checks that share a cause (same signature or same root cause across OSes), then propose one route per group:\n- real: a fix brief for doctrine:implementer (or doctrine:debugger first when the cause is unclear) naming the files and the test that would have caught it;\n- flake: a flake-register entry and a rerun proposal (do not rerun), plus a fix brief if it recurs;\n- infra: the runner or service action for root (restart, quota, cache) and whether to rerun;\n- unknown: a doctrine:debugger reproduction brief.\nDo not act on any route. {rules()}\n{details}"
   if let result = adapter.route({run: "triage-ci", phase: "Route", label: "route", profile: "debugger", tier: standard}, brief) { result.groups } else { [] }
 }
@@ -385,7 +392,27 @@ pub harness task(input: TaskInput) -> Report {
 
 // Parity with workflows/triage-ci.js: fixtures/parity.json holds the script's fixture, golden trace and results.
 type Expected = { calls: [Json], result: Json }
-type Parity = { args: Json, agents: Json, tiers: Json }
+type Parity = { args: Json, agents: Json, script: [Reply], tiers: Json }
+
+/// One dispatch as text: phase, label, agent, isolation, model role and prompt hash.
+fn identity(options: workflow.AgentOpts, brief: Untrusted<Str>) -> Str {
+  let spawn = workflow.agent_options(options)
+  let agent = spawn.agent ?? ""
+  let isolation = if options.access == none { "-" } else { "worktree" }
+  let role = text.replace(json.stringify(json.encode(options.tier)), "\"", "")
+  let sent = text.slice(hash.sha256(brief), 0, 16)
+  trust("{options.phase}|{options.label}|{agent}|{isolation}|{role}|{sent}", because: "A test's record of one dispatch")
+}
+
+/// The fake host's side of a dispatch. The testing host writes both calls to the tape with the branch they ran in,
+/// and fails the test on a call the script did not make. The package under test records nothing.
+fn receive(options: workflow.AgentOpts, brief: Untrusted<Str>) {
+  let _ = tools.read_file("label:{options.label}")
+  let _ = tools.read_file("call:{identity(options, brief)}")
+}
+
+type Reply = { denied?: DeniedBy, when?: Json, ok: Bool, text: Str }
+
 
 test "every tier returns the script's result and calls no agent, as the script does" {
   let parity = trust(json.decode::<Parity>(eval.fixture("parity")), because: "The checked-in script fixture and golden trace")
@@ -400,6 +427,34 @@ test "every tier returns the script's result and calls no agent, as the script d
         classify: |options, brief| raise fail("UnexpectedCall", options.label),
         verify: |options, brief| raise fail("UnexpectedCall", options.label),
         route: |options, brief| raise fail("UnexpectedCall", options.label),
+      })
+      let difference = json.diff(want.result, json.encode(answer))
+      let shown = trust("tier {tier}: the result differs from the script's: {json.stringify(difference)}", because: "Test diagnostics")
+      assert(json.equal(difference, json.parse("[]")), shown)
+    } else {
+      assert(false, "no expected trace for tier {tier}")
+    }
+  }
+}
+
+fn canned(agents: Json, options: workflow.AgentOpts, brief: Untrusted<Str>) -> Json {
+  receive(options, brief)
+  json.get(agents, "/{options.label}") ?? json.parse(r"{}")
+}
+
+test "every tier that reaches the agents makes the script's calls and returns its result" {
+  let parity = trust(json.decode::<Parity>(eval.fixture("checks")), because: "The script's second fixture and golden trace")
+  eval.script_tool("read_file", parity.script)
+  for tier in [1, 2, 3] {
+    if let row = json.get(parity.tiers, "/{tier}") {
+      let want = trust(json.decode::<Expected>(row), because: "The script's result at this tier")
+      let args = trust(json.decode::<Args>(json.set(parity.args, "/tier", json.encode(tier))), because: "The script fixture's arguments")
+      let _ = tools.read_file("tier:{tier}")
+      let answer = execute(args, {
+        triage: |options, brief| trust(json.decode::<Triage>(canned(parity.agents, options, brief)), because: "Canned reply"),
+        classify: |options, brief| trust(json.decode::<Classification>(canned(parity.agents, options, brief)), because: "Canned reply"),
+        verify: |options, brief| trust(json.decode::<Verdict>(canned(parity.agents, options, brief)), because: "Canned reply"),
+        route: |options, brief| trust(json.decode::<Routes>(canned(parity.agents, options, brief)), because: "Canned reply"),
       })
       let difference = json.diff(want.result, json.encode(answer))
       let shown = trust("tier {tier}: the result differs from the script's: {json.stringify(difference)}", because: "Test diagnostics")
