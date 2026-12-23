@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COPIED, LOCK, checkCopy, hashOf, main, updateCopy, verifyCopy } from '../../scripts/tools-sync.mjs';
+import '../quiet-git.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lock = JSON.parse(readFileSync(join(root, LOCK), 'utf8'));
