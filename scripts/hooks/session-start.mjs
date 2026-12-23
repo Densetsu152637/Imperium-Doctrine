@@ -73,8 +73,8 @@ function readText(file) {
   }
 }
 
-function candidatesNote(env, sessionId = '', cwd = '') {
-  const note = `${mergeEvidenceLine(env, cwd)}
+function candidatesNote(env, sessionId = '') {
+  const note = `${mergeEvidenceLine(env)}
 lesson candidates file: ${candidatesPath(env)}`;
   if (!str(sessionId)) return note;
   const script = slashed(path.join(pluginRoot(env), 'scripts', 'inbox.mjs'));
@@ -83,8 +83,8 @@ Report inbox (leaf result files) for this session: ${slashed(inboxDir(sessionId,
 }
 
 /** The persona part: personality + voice + root-only note + candidates path (the note alone without a valid selection). */
-export function buildContext(env = process.env, sessionId = '', cwd = '') {
-  const note = candidatesNote(env, sessionId, cwd);
+export function buildContext(env = process.env, sessionId = '') {
+  const note = candidatesNote(env, sessionId);
   const sel = selectPersonality(env);
   if (!sel?.file) {
     const invalid = sel?.invalid ? ` The configured personality "${sel.invalid}" is not a file in the plugin's personalities/ directory, so none is loaded.` : '';
@@ -106,19 +106,19 @@ export function buildContext(env = process.env, sessionId = '', cwd = '') {
   return parts.join('\n\n') + tail;
 }
 
-function personaPointer(env, sessionId, cwd) {
+function personaPointer(env, sessionId) {
   const sel = selectPersonality(env);
-  const note = candidatesNote(env, sessionId, cwd);
+  const note = candidatesNote(env, sessionId);
   if (!sel?.file) return note;
   const root = pluginRoot(env).split('\\').join('/');
   return `Root-only personality (selected: ${sel.name}): read ${root}/personalities/${sel.name} and ${root}/personalities/voice.md and apply them to your user-facing replies only.\n\n${note}`;
 }
 
 /** Collect the wanted parts as { full, mid?, pointer }; absent parts are skipped. */
-function collect(parts, source, env, sessionId, cwd) {
+function collect(parts, source, env, sessionId) {
   const out = {};
   let unreadable = false;
-  if (parts.includes('persona')) out.persona = { full: buildContext(env, sessionId, cwd), pointer: personaPointer(env, sessionId, cwd) };
+  if (parts.includes('persona')) out.persona = { full: buildContext(env, sessionId), pointer: personaPointer(env, sessionId) };
   if (parts.includes('ledger')) out.ledger = buildLedgerPart(env);
   if (parts.includes('workflow')) {
     out.workflow = buildWorkflowPart(source, env);
@@ -155,8 +155,7 @@ export function handle(input, env = process.env, opts = {}) {
   const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
   // Intake must be redone after the context is cleared, compacted or resumed; done once, in the workflow part.
   if (parts.includes('workflow') && ['compact', 'clear', 'resume'].includes(source)) clearIntake(input.session_id, env);
-  const cwd = str(input.cwd) || str(env.CLAUDE_PROJECT_DIR);
-  const text = fit(collect(parts, source, env, str(input.session_id), cwd), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
+  const text = fit(collect(parts, source, env, str(input.session_id)), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }

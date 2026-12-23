@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "121817c",
+  "source": "2c89292",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -992,7 +992,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace; except under (5), which runs the hosted job's own commands), and do not run several heavy builds in parallel."
+      "text": "Even then, run the narrowest command covering the change (one crate, package or test target, not the whole workspace; except under (5), which runs the hosted job's own commands, and (6), which runs all the affected parts), and do not run several heavy builds in parallel."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -3305,6 +3305,14 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "The critic and \"seen failing\" always apply, an empty check list is never green, and projects without trains keep the default merge."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The strictest value wins, so a project can tighten the user's choice and never loosen it; an unknown or unreadable value counts as hosted-ci and is reported in one line; with none set it is local-proof."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The session-start line states only the user's value."
     },
     {
       "file": "skills/git-publication/SKILL.md",

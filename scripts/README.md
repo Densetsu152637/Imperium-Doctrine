@@ -67,7 +67,7 @@ Root's worktree admission step and the leaf preflight check: see [fresh-base](fr
 
 ## local-proof
 
-`local-proof.mjs run --out <file> [--base <ref>] --affected <part: why> ... -- <command> [-- <command> ...]` records that commands passed on the exact commit of a clean tree; `verify <file> --head <sha>` accepts only a complete receipt with every command at exit 0 and matching commit and tree. One argument after `--` runs through the shell. Without `--base` the base is the merge base with `origin/HEAD`. It is evidence against mistakes, not against a dishonest author. The receipt holds no output, environment or personal paths; used by [merge evidence](../skills/git-publication/SKILL.md#merge-evidence).
+`local-proof.mjs run --out <file> --base <train> --affected <part: why> ... -- <program> [<arg> ...] [-- ...]` records that commands passed on the exact commit of a clean tree; `verify <file> --head <sha>` accepts only a complete receipt with every command at exit 0 and matching commit and tree; `setting` prints the `merge_evidence` value for the current repository. Commands start without a shell, and shells, operators and `true` are refused because they can hide an exit code. It is evidence against mistakes, not against a dishonest author: it does not notice a program that hides its own failures or runs skipped or zero tests, edits restored before the run ends, or changes in `assume-unchanged` and ignored files. The receipt holds the working folder relative to the repository and no output, environment or personal paths; used by [merge evidence](../skills/git-publication/SKILL.md#merge-evidence).
 
 ## week-survey
 

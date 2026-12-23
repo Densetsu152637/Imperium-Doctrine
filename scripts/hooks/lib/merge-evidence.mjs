@@ -31,31 +31,32 @@ function projectValues(cwd) {
   return found;
 }
 
-function resolved(values, source) {
-  if (values.some((v) => !VALUES.includes(v))) return { value: STRICT, source, problem: 'unknown value' };
-  return { value: values.includes(STRICT) ? STRICT : values[0], source };
-}
-
+// Every level counts and the strictest value wins, so a project can tighten the user's choice and never loosen it.
+// Without `cwd` the answer is the user's value alone.
 export function mergeEvidence(env = process.env, cwd = '') {
+  let found;
   let source = 'project';
   try {
-    if (cwd) {
-      const project = projectValues(cwd);
-      if (project.length) return resolved(project, source);
-    }
+    const project = cwd ? projectValues(cwd).map((value) => ({ value, source })) : [];
     source = 'user';
     const option = String(env.CLAUDE_PLUGIN_OPTION_MERGE_EVIDENCE ?? '').trim();
-    if (option) return resolved([option], source);
     const line = readOwnerOverrides(env).merge_evidence;
-    if (line !== undefined) return resolved([line], source);
+    found = [
+      ...project,
+      ...(option ? [{ value: option, source }] : []),
+      ...(line === undefined ? [] : [{ value: line, source }]),
+    ];
   } catch {
     return { value: STRICT, source, problem: 'unreadable' };
   }
-  return { value: VALUES[0], source: 'default' };
+  const unknown = found.find((f) => !VALUES.includes(f.value));
+  if (unknown) return { value: STRICT, source: unknown.source, problem: 'unknown value' };
+  const chosen = found.find((f) => f.value === STRICT) ?? found[0];
+  return chosen ? { value: chosen.value, source: chosen.source } : { value: VALUES[0], source: 'default' };
 }
 
-export function mergeEvidenceLine(env, cwd) {
-  const { value, source, problem } = mergeEvidence(env, cwd);
-  if (source === 'default') return `merge_evidence: ${value}`;
-  return `merge_evidence: ${value} (${source}${problem ? ` setting ${problem}, so the stricter value` : ''})`;
+/** The session-start line: the user's value only, since the pull request's repository is not known there. */
+export function mergeEvidenceLine(env) {
+  const { value, problem } = mergeEvidence(env);
+  return `user merge_evidence: ${value}${problem ? ` (${problem}, so the stricter one)` : ''}`;
 }

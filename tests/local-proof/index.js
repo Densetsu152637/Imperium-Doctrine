@@ -44,11 +44,11 @@ const reseal = (file, change) => {
 
 test('a passing run verifies, and the receipt holds no output, environment or local path', (t) => {
   const r = repo(t);
-  const done = r.run(...pass, '--', 'node -e "console.log(\'OUTPUT-MARKER\')"');
+  const done = r.run(...pass, '--', 'node', '-e', "console.log('OUTPUT-MARKER')");
   assert.strictEqual(done.status, 0, done.stderr);
   assert.strictEqual(r.verify().status, 0);
   const text = fs.readFileSync(r.out, 'utf8');
-  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'commit', 'tree', 'base', 'os', 'time', 'affected', 'commands', 'digest']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands', 'digest']);
   assert.deepStrictEqual(Object.keys(JSON.parse(text).commands[0]), ['command', 'exitCode', 'durationMs']);
   for (const leak of [r.dir, os.homedir()]) assert.ok(!text.includes(JSON.stringify(leak).slice(1, -1)));
 });
@@ -108,7 +108,7 @@ test('a receipt with a missing field is incomplete', (t) => {
   const r = repo(t);
   r.run(...pass);
   const whole = fs.readFileSync(r.out, 'utf8');
-  const drops = [...['commit', 'tree', 'base', 'os', 'time', 'affected', 'commands'].map((k) => (x) => delete x[k]),
+  const drops = [...['commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands'].map((k) => (x) => delete x[k]),
     ...['command', 'exitCode', 'durationMs'].map((k) => (x) => delete x.commands[0][k]), (x) => { x.commands = []; }, (x) => { x.affected = []; }];
   for (const drop of drops) {
     fs.writeFileSync(r.out, whole);
@@ -121,9 +121,10 @@ test('a receipt with a missing field is incomplete', (t) => {
 
 test('a command naming a local path or assigning a variable is refused before it runs', (t) => {
   const r = repo(t);
-  for (const command of [['node', path.join(os.homedir(), 'x.js')], ['node', 'C:\\work\\x.js'], ['node /srv/work/x.js'], ['TOKEN=abc node -e 0']]) {
+  for (const command of [['node', path.join(os.homedir(), 'x.js')], ['node', 'C:\\work\\x.js'], ['node', '/srv/work/x.js'], ['node', '-e', '0', 'TOKEN=abc']]) {
     const done = r.run('--', ...command);
     assert.strictEqual(done.status, 2, command.join(' '));
+    assert.match(done.stderr, /absolute path/, command.join(' '));
     assert.ok(!fs.existsSync(r.out));
   }
 });
@@ -140,6 +141,34 @@ test('--out never replaces a file that is not a receipt', (t) => {
   fs.writeFileSync(r.out, 'keep me');
   assert.strictEqual(r.run(...pass).status, 2);
   assert.strictEqual(fs.readFileSync(r.out, 'utf8'), 'keep me');
+});
+
+test('a command that can hide an exit code is refused before it runs', (t) => {
+  const r = repo(t);
+  const hiding = [['node -e process.exit(1) | sort'], ['node -e 0; true'], ['node', '-e', '0', '|', 'sort'], ['node', '-e', '0', '||', 'true'],
+    ['node', '-e', '0', ';', 'true'], ['node', '-e', '0', '&'], ['bash', '-c', 'node -e 0 | sort'], ['cmd', '/c', 'node -e 0 | sort'], ['pwsh', '-c', '0'], ['true']];
+  for (const command of hiding) {
+    const done = r.run('--', ...command);
+    assert.strictEqual(done.status, 2, command.join(' '));
+    assert.match(done.stderr, /hide an exit code/, command.join(' '));
+    assert.ok(!fs.existsSync(r.out));
+  }
+  assert.strictEqual(r.run('--', 'node', '-e', 'process.exit(1); 0 || 1').status, 1, 'script text is not a shell operator');
+  assert.strictEqual(r.run('--', 'npm', '--version').status, 0, 'npm runs without a shell on every system');
+});
+
+test('the receipt records the folder inside the repository, and the base must be named', (t) => {
+  const r = repo(t);
+  fs.mkdirSync(path.join(r.dir, 'sub'));
+  fs.writeFileSync(path.join(r.dir, 'sub/b.txt'), 'b');
+  r.git('add', 'sub/b.txt');
+  r.git('commit', '-qm', 'b');
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  const args = (...base) => ['run', '--out', r.out, ...base, '--affected', 'a.txt: edited', ...pass];
+  assert.strictEqual(spawnSync(process.execPath, [TOOL, ...args('--base', 'HEAD')], { cwd: path.join(r.dir, 'sub') }).status, 0);
+  assert.strictEqual(read(r.out).folder, 'sub');
+  assert.strictEqual(r.tool(...args()).status, 2);
 });
 
 // The merge_evidence setting.
@@ -174,8 +203,6 @@ test('merge_evidence defaults to local-proof and takes both values from the opti
     p.userLine(value);
     assert.deepStrictEqual(await resolve(p.env(), p.project), { value, source: 'user' });
   }
-  p.userLine('local-proof');
-  assert.strictEqual((await resolve(p.env(option('hosted-ci')), p.project)).value, 'hosted-ci');
 });
 
 test('an unknown or unreadable merge_evidence counts as hosted-ci', async (t) => {
@@ -191,32 +218,45 @@ test('an unknown or unreadable merge_evidence counts as hosted-ci', async (t) =>
   assert.deepStrictEqual(await resolve(p.env(), p.project), { value: 'hosted-ci', source: 'project', problem: 'unreadable' });
 });
 
-test('a project line wins over the user, from a subdirectory too; fenced examples do not count', async (t) => {
+test('the strictest value of all levels wins: a project can tighten the user\'s choice, never loosen it', async (t) => {
   const p = places(t);
   userDir(p);
   fs.writeFileSync(path.join(p.project, 'CLAUDE.md'), '```\nmerge_evidence: hosted-ci\n```\n');
   assert.strictEqual((await resolve(p.env(), p.project)).source, 'default');
-  p.projectLine('local-proof');
-  p.userLine('hosted-ci');
   const sub = path.join(p.project, 'sub');
   fs.mkdirSync(sub);
-  assert.deepStrictEqual(await resolve(p.env(option('hosted-ci')), sub), { value: 'local-proof', source: 'project' });
+  p.projectLine('local-proof');
+  assert.deepStrictEqual(await resolve(p.env(option('hosted-ci')), sub), { value: 'hosted-ci', source: 'user' });
+  p.userLine('hosted-ci');
+  assert.strictEqual((await resolve(p.env(), sub)).value, 'hosted-ci');
+  assert.strictEqual((await resolve(p.env(option('local-proof')), sub)).value, 'hosted-ci', 'override line under a looser option');
+  p.userLine('local-proof');
+  assert.strictEqual((await resolve(p.env(option('hosted-ci')), sub)).value, 'hosted-ci', 'option over a looser override line');
   p.projectLine('hosted-ci', 'CLAUDE.md');
-  assert.strictEqual((await resolve(p.env(), sub)).value, 'hosted-ci', 'two project files that differ');
+  assert.deepStrictEqual(await resolve(p.env(option('local-proof')), sub), { value: 'hosted-ci', source: 'project' });
 });
 
-test('session start tells root the value in one line, changes nothing else, and tells subagents nothing', async (t) => {
+test('session start states only the user\'s value, whatever the session folder says', async (t) => {
   const { handle } = await load('scripts/hooks/session-start.mjs');
   const p = places(t);
   const env = (value) => ({ CLAUDE_PLUGIN_ROOT: ROOT, CLAUDE_PLUGIN_DATA: p.project, ...option(value) });
   const context = (value, input = {}) => handle({ cwd: p.project, ...input }, env(value))?.hookSpecificOutput.additionalContext;
+  p.projectLine('hosted-ci');
   const [local, hosted] = ['local-proof', 'hosted-ci'].map((v) => context(v));
-  assert.match(local, /^merge_evidence: local-proof \(user\)$/m);
-  assert.match(hosted, /^merge_evidence: hosted-ci \(user\)$/m);
-  const rest = (s) => s.replace(/^merge_evidence:.*$/m, '');
+  assert.match(local, /^user merge_evidence: local-proof$/m);
+  assert.match(hosted, /^user merge_evidence: hosted-ci$/m);
+  const rest = (s) => s.replace(/^user merge_evidence:.*$/m, '');
   assert.strictEqual(rest(local), rest(hosted), 'the rules root is given do not depend on the value');
-  assert.match(context('nope'), /^merge_evidence: hosted-ci \(user setting unknown value, so the stricter value\)$/m);
+  assert.match(context('nope'), /^user merge_evidence: hosted-ci \(unknown value, so the stricter one\)$/m);
   assert.strictEqual(context('local-proof', { agent_id: 'a' }), undefined);
+});
+
+test('setting resolves for the repository it is run in', (t) => {
+  const r = repo(t);
+  const value = () => spawnSync(process.execPath, [TOOL, 'setting'], { cwd: r.dir, encoding: 'utf8', env: { ...process.env, CLAUDE_PLUGIN_ROOT: temp(t), CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: '' } }).stdout.trim();
+  assert.strictEqual(value(), 'merge_evidence: local-proof');
+  fs.writeFileSync(path.join(r.dir, 'AGENTS.md'), 'merge_evidence: hosted-ci\n');
+  assert.strictEqual(value(), 'merge_evidence: hosted-ci (project)');
 });
 
 test('the owner text keeps the security and main rules the same under both values', () => {
@@ -232,4 +272,26 @@ test('the owner text keeps the security and main rules the same under both value
 test('the plugin declares the option the hook reads, empty by default', () => {
   const { userConfig } = require(path.join(ROOT, '.claude-plugin/plugin.json'));
   assert.strictEqual(userConfig.merge_evidence.default, '');
+});
+
+const doc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+test('a local proof runs all affected parts, not the narrowest command', () => {
+  assert.match(doc('skills/ci-and-hardware/SKILL.md'), /and \(6\), which runs all the affected parts/);
+});
+
+test('the pull request template and the fix loop name the local-proof exception', () => {
+  const template = doc('templates/github/pull_request_template.md');
+  assert.strictEqual(template.match(/local-proof receipt/g)?.length, 2);
+  assert.match(doc('skills/review-gates/SKILL.md'), /until CI is green, or under `local-proof`/);
+});
+
+test('the texts say what does not count and what the receipt misses', () => {
+  const owner = doc('skills/git-publication/SKILL.md');
+  assert.match(owner, /skipped or zero tests are not a pass/i);
+  assert.match(owner, /restored edits, `assume-unchanged` files and ignored files/);
+  assert.match(owner, /repository of the pull request/);
+  assert.match(owner, /strictest value wins/);
+  assert.match(doc('skills/review-gates/SKILL.md'), /confirms the pull request is ordinary; doubt means security/);
+  assert.match(doc('changelog.d/local-proof.md'), /implement-node.*fix-round.*receipt step/);
 });

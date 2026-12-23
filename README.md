@@ -61,7 +61,7 @@ Machine-specific paths, such as where worktrees go, live in the gitignored [`loc
 
 ## Merge evidence
 
-The `merge_evidence` option of the `doctrine` plugin (`/config`) is `local-proof` (default) or `hosted-ci`: whether an ordinary pull request into a release train merges on local evidence or waits for hosted CI. A project line or `local-paths/overrides.md` can set it too; see [merge evidence](skills/git-publication/SKILL.md#merge-evidence).
+The `merge_evidence` option of the `doctrine` plugin (`/config`) is `local-proof` (default) or `hosted-ci`: whether an ordinary pull request into a release train merges on local evidence or waits for hosted CI. A project line or `local-paths/overrides.md` can set it too, and the strictest value wins; see [merge evidence](skills/git-publication/SKILL.md#merge-evidence).
 
 ## Choosing a personality
 

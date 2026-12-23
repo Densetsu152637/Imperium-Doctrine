@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // A receipt that a local run passed on one exact commit (merge evidence, skill git-publication).
-//   local-proof.mjs run --out <file> [--base <ref>] --affected <part: why> ... -- <command> [-- <command> ...]
+//   local-proof.mjs run --out <file> --base <train> --affected <part: why> ... -- <program> [<arg> ...] [-- ...]
 //   local-proof.mjs verify <file> --head <full sha>
-// One argument after `--` runs through the shell; several run as that program and its arguments.
+//   local-proof.mjs setting    the merge_evidence value for the repository it is run in (plugin option not included)
+// Each command is one program with its arguments, started without a shell. Not noticed: a program that hides its own
+// failures or runs skipped or zero tests, edits restored before the run ends, assume-unchanged and ignored files.
 // The receipt is evidence against mistakes, not against a dishonest author: anyone who can run this can also write
 // the file. It holds no output, environment variables, usernames or paths; a command that would put one in it is
 // refused. Run it inside the repository. Exit 0: ok. 1: a command failed or the receipt is not accepted. 2: refused.
@@ -12,11 +14,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mergeEvidence } from './hooks/lib/merge-evidence.mjs';
 
 const SCHEMA = 'local-proof/1';
 const SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const USAGE = 'usage: local-proof.mjs run --out <file> [--base <ref>] --affected <part: why> ... -- <command> [-- <command> ...]\n'
-  + '       local-proof.mjs verify <file> --head <full sha>';
+const USAGE = 'usage: local-proof.mjs run --out <file> --base <train> --affected <part: why> ... -- <program> [<arg> ...] [-- ...]\n'
+  + '       local-proof.mjs verify <file> --head <full sha>\n'
+  + '       local-proof.mjs setting';
+// Programs that can report success for a command that failed.
+const WRAPPERS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'csh', 'tcsh', 'cmd', 'powershell', 'pwsh', 'env', 'true']);
 
 class Refusal extends Error {}
 
@@ -46,6 +52,19 @@ function personal(word) {
     || /(?:^|[\s;&|])[a-z_][a-z0-9_]*=/i.test(word.replace(/(^|\s)-[^\s=]*=/g, '$1'));
 }
 
+function hidesExit([program, ...args]) {
+  return /[\s|&;<>]/.test(program)
+    || WRAPPERS.has(path.basename(program).toLowerCase().replace(/\.exe$/, ''))
+    || args.some((a) => /^(?:\||\|\||\|&|&|&&|;)$/.test(a));
+}
+
+// npm and npx are scripts on Windows, which cannot start without a shell; run their entry file with node.
+function start([program, ...args], cwd) {
+  const npm = process.platform === 'win32' && /^(npm|npx)$/.exec(program)?.[1];
+  const argv = npm ? [path.join(path.dirname(process.execPath), 'node_modules/npm/bin', `${npm}-cli.js`), ...args] : args;
+  return spawnSync(npm ? process.execPath : program, argv, { cwd, stdio: 'inherit' });
+}
+
 function parseRun(argv) {
   const opts = { commands: [], affected: [] };
   let i = 0;
@@ -58,7 +77,7 @@ function parseRun(argv) {
     if (argv[i] === '--') opts.commands.push([]);
     else opts.commands.at(-1).push(argv[i]);
   }
-  if (!opts.out || !opts.affected.length || !opts.commands.length || opts.commands.some((c) => !c.length)) throw new Refusal(USAGE);
+  if (!opts.out || !opts.base || !opts.affected.length || !opts.commands.length || opts.commands.some((c) => !c.length)) throw new Refusal(USAGE);
   return opts;
 }
 
@@ -77,27 +96,31 @@ export function run(argv, cwd = process.cwd()) {
   if ([...opts.commands.flat(), ...opts.affected].some(personal)) {
     throw new Refusal('a command or --affected entry holds an absolute path, a username or a variable assignment; use repository-relative commands');
   }
+  if (opts.commands.some(hidesExit)) {
+    throw new Refusal('a command can hide an exit code; give one program with its arguments per --, without shells or operators');
+  }
   const out = path.resolve(cwd, opts.out);
   removeOldReceipt(out, cwd);
   const before = snapshot(cwd);
   if (before.status) throw new Refusal('the tree is dirty; commit first');
-  const base = git(opts.base ? ['rev-parse', '--verify', `${opts.base}^{commit}`] : ['merge-base', 'HEAD', 'origin/HEAD'], cwd);
+  const base = git(['rev-parse', '--verify', `${opts.base}^{commit}`], cwd);
+  const folder = git(['rev-parse', '--show-prefix'], cwd).replace(/\/$/, '') || '.';
+  if (personal(folder)) throw new Refusal('the working folder name holds a username');
   const receipt = {
     schema: SCHEMA,
     commit: before.commit,
     tree: before.tree,
     base,
+    folder,
     os: `${process.platform} ${os.release()}`,
     time: new Date().toISOString(),
     affected: opts.affected,
     commands: [],
   };
   for (const command of opts.commands) {
-    const start = Date.now();
-    const r = command.length === 1
-      ? spawnSync(command[0], { cwd, shell: true, stdio: 'inherit' })
-      : spawnSync(command[0], command.slice(1), { cwd, stdio: 'inherit' });
-    receipt.commands.push({ command, exitCode: r.status ?? -1, durationMs: Date.now() - start });
+    const started = Date.now();
+    const r = start(command, cwd);
+    receipt.commands.push({ command, exitCode: r.status ?? -1, durationMs: Date.now() - started });
   }
   const after = snapshot(cwd);
   if (after.commit !== before.commit || after.tree !== before.tree || after.status) {
@@ -113,7 +136,7 @@ export function reject(receipt, head, cwd = process.cwd()) {
   const text = (v) => typeof v === 'string' && v !== '';
   const complete = receipt?.schema === SCHEMA
     && [receipt.commit, receipt.tree, receipt.base].every((v) => SHA.test(v))
-    && text(receipt.os) && text(receipt.time) && text(receipt.digest)
+    && text(receipt.folder) && text(receipt.os) && text(receipt.time) && text(receipt.digest)
     && Array.isArray(receipt.affected) && receipt.affected.length > 0 && receipt.affected.every(text)
     && Array.isArray(receipt.commands) && receipt.commands.length > 0
     && receipt.commands.every((c) => Array.isArray(c?.command) && c.command.length > 0 && c.command.every(text)
@@ -140,6 +163,11 @@ function main([mode, ...argv]) {
   try {
     if (mode === 'run') return run(argv);
     if (mode === 'verify') return verify(argv);
+    if (mode === 'setting' && !argv.length) {
+      const { value, source, problem } = mergeEvidence(process.env, process.cwd());
+      console.log(`merge_evidence: ${value}${source === 'default' ? '' : ` (${source}${problem ? `, ${problem}` : ''})`}`);
+      return 0;
+    }
     throw new Refusal(USAGE);
   } catch (error) {
     console.error(`local-proof: ${error.message}`);
