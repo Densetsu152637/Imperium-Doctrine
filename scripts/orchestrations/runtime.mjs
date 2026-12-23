@@ -76,6 +76,10 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   const workflows = fixture.workflows ?? {}
   const sink = () => scope.getStore() ?? trace
 
+  // Which barrier and branch each call ran in (the outermost one wins); a call outside a barrier has no entry.
+  const concurrent = new WeakMap()
+  let barriers = 0
+
   // Each branch of a barrier records into its own sequence, so its calls keep their order (a verifier before its
   // arbiter). The branches run concurrently, so the barrier appends the sequences sorted by content. A branch that
   // rejects does not hide its siblings: every branch settles first, the events of all of them are recorded, and only
@@ -85,6 +89,8 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   const barrier = async (thunks) => {
     const branches = thunks.map(() => [])
     const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], async () => thunk())))
+    const id = ++barriers
+    branches.forEach((events, i) => events.forEach((event) => concurrent.set(event, [id, i])))
     const ordered = branches.map((events) => ({ key: JSON.stringify(events), events })).sort((a, b) => byText(a.key, b.key))
     sink().push(...ordered.flatMap((branch) => branch.events))
     const failure = settled.find((outcome) => outcome.status === 'rejected')
@@ -170,5 +176,5 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), clone(fixture.budget ?? null), tiers))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
-  return { result: outcome.value, trace, logs, missing, children, childEvents, error: null }
+  return { result: outcome.value, trace, logs, missing, children, childEvents, concurrent, error: null }
 }

@@ -251,6 +251,9 @@ jobs:
       - name: Check and test the Ratio packages
         shell: bash
         run: node .github/ratio-packages.mjs "$RUNNER_TEMP/ratio-bin/ratio"
+      - name: Compare the calls the packages make with the scripts, and reject changed packages
+        shell: bash
+        run: node .github/ratio-parity.mjs --verify "$RUNNER_TEMP/ratio-bin/ratio"
   gate:
     # The one check that says the run is complete: it fails when a job that should have run did not succeed.
     needs: [scope, docs, tools-pin, xhost, ratio]

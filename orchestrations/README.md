@@ -127,10 +127,23 @@ ratio check orchestrations/migrate ratio/wf_support
 ratio test orchestrations/migrate --with ratio/wf_support
 ```
 
-These packages are experimental pending the Imperium pack loader. The Ratio tests exercise workflow decisions with injected fake agents. Claude Code's fixtures and golden traces continue to check the JavaScript adapters.
+These packages are experimental pending the Imperium pack loader.
 
 To reuse a successful Claude Innovate ideator fixture in a Ratio replay, move each idea's `test` field to `experiment` before decoding the typed reply. Ratio reserves `test` as a keyword. Keep absent or failed replies as failures. The Ratio adapter uses the original `test` key when serializing ideas into the judge brief.
 
 The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
 
-The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. Closing that needs each adapter to send the script's prompts and a fake host that records every request for comparison with `trace.golden.json`; a passing `ratio` job does not show trace parity. This is the first part of WF-DCT/RATIO; the node stays open until parity is met.
+### Trace parity
+
+Two packages are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
+
+| Compared | By |
+| --- | --- |
+| order, concurrent grouping and count of calls; phase, label, agent, isolation, model role, prompt hash | the tape |
+| returned result | `ratio test` |
+
+`innovate` is compared on its contract fixture, `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
+
+Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen. The other six packages are not compared.
+
+`innovate` prompts live in `prompts.json`; `--write` puts them into script and package and regenerates fixtures; a node test catches stale files.

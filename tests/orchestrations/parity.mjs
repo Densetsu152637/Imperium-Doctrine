@@ -1,0 +1,30 @@
+// The Ratio parity inputs: generated prompt text and fixtures are current. `ratio test` does the comparison itself.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { difference, dispatches, ratioBlock, scriptBlock, stale, withBlock } from '../../.github/ratio-parity.mjs'
+
+test('the shared prompt text and the parity fixtures are current', async () => {
+  assert.deepEqual((await stale()).map(({ path }) => path), [])
+})
+
+test('one template gives both languages, with their own escapes', () => {
+  const prompts = { judge: 'Say "{word}" {x}\n`${`' }
+  assert.equal(scriptBlock(prompts), 'const PROMPTS = {\n  judge: (v) => `Say "${v.word}" ${v.x}\\n\\`\\${\\``,\n}')
+  assert.equal(ratioBlock(prompts), 'fn judge_prompt(word: Untrusted<Str>, x: Untrusted<Str>) -> Untrusted<Str> {\n  "Say \\"{word}\\" {x}\\n`$\\{`"\n}')
+  assert.equal(withBlock('no markers', 'x'), null)
+})
+
+test('the tape reader keeps order and branches, and reports the first difference', () => {
+  const line = (key, text) => JSON.stringify({ e: key, v: ['s', text] })
+  const tape = [
+    line('test@0/e1#0', 'PARITY-TIER:1'),
+    line('test@0/c1#0.b1/e2#0', 'PARITY:b'),
+    line('test@0/c1#0.b0/e2#0', 'PARITY:a'),
+    JSON.stringify({ e: 'test@0/e3#0', k: 'invalid', x: { msg: 'no scripted result for `read_file`' } }),
+  ].join('\n')
+  const made = dispatches(tape)[1]
+  const wanted = [{ id: 'a', barrier: 1, branch: 0 }, { id: 'b', barrier: 1, branch: 1 }]
+  assert.match(difference(wanted, made), /^step 2: the script sends nothing, the package sent "unexpected"$/)
+  assert.equal(difference(wanted, made.slice(0, 2)), null)
+  assert.match(difference(wanted, [{ id: 'a', barrier: null }, { id: 'b', barrier: null }]), /^step 1: /)
+})
