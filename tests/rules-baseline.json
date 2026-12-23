@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "cc178ea",
+  "source": "d70d7f2",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -97,10 +97,6 @@
     {
       "file": "agents/critic.md",
       "text": "Treat reviewed product/source paths as read-only; return repairs to root."
-    },
-    {
-      "file": "agents/critic.md",
-      "text": "When the brief requests an improvement pass (critic rounds, Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect."
     },
     {
       "file": "agents/debugger.md",
@@ -4232,7 +4228,11 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "There is no fixed round limit; preferences never extend the triage loop and go to the improvement pass instead."
+      "text": "Preferences never extend the triage loop; they go to the improvement pass."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "An unfixed security fault goes to a private record, never a public issue."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -4329,6 +4329,10 @@
     {
       "file": "skills/review-gates/critic-rounds.md",
       "text": "It lists out-of-scope suggestions separately, judged against the brief's scope and non-goals; they do not count toward the 3."
+    },
+    {
+      "file": "skills/review-gates/critic-rounds.md",
+      "text": "Return improvements separately from defects; never present an improvement as a defect."
     },
     {
       "file": "skills/security-assessment/SKILL.md",
