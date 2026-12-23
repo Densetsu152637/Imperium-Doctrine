@@ -53,13 +53,14 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                          repo, repoKey, base, checks, model, criticModel and criticType fall back to the argument of
  *                          the same name; every other node field is per node only. With chains the arguments are chains,
  *                          those seven, id, noBuilds, commitOnly, tier, maxRounds (default 6, bounds each node's
- *                          reviews) and agentBudget; any other argument or node field is refused, not dropped
+ *                          reviews) and agentBudget; any other argument or node field is refused. Nodes of different chains
+ *                          may not share a worktree or a branch of one repository
  * returns {
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
- *   why: optional reason the chains arguments were refused, before any agent ran,
+ *   why: optional reason the chains arguments were refused before any agent ran,
  *   chains: optional [{ status, nodes: [{ id, status: 'converged' | 'decision needed' |
  *           'unconverged' | 'failed' | 'not-started', branch, worktree, commit, pr, acceptance, rounds, open, why, needsProof,
  *           classes, receipt, tokens }] }], each round { round, raw, classes, fixer (what the fixer then reported),
@@ -126,7 +127,8 @@ Acceptance checks:
 ${checkList(node.acceptance)}
 ${rulesFor(from, node.checks)}
 Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
-const implementerBrief = briefFor({ ...a, id }, base)
+// Single-node only: chain arguments are checked before any text is built from them.
+const implementerBrief = a.chains == null ? briefFor({ ...a, id }, base) : ''
 
 const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
 Brief:
@@ -140,6 +142,33 @@ const CLASS_LIMIT = 3
 const SHARED_FIELDS = ['repo', 'repoKey', 'base', 'checks', 'model', 'criticModel', 'criticType']
 const CHAIN_ARGS = [...SHARED_FIELDS, 'chains', 'id', 'noBuilds', 'commitOnly', 'tier', 'maxRounds', 'agentBudget']
 const NODE_FIELDS = [...SHARED_FIELDS, 'id', 'brief', 'acceptance', 'branch', 'worktree']
+// What a node works in. A Windows path ignores case; either name of the repository identifies it.
+const folder = (path) => {
+  const plain = String(path).replace(/\\/g, '/').replace(/(?!^)\/+$/, '')
+  return /^([a-z]:|\/\/)/i.test(plain) ? plain.toLowerCase() : plain
+}
+const places = (spec) => {
+  const node = { repo: a.repo, repoKey: a.repoKey, ...spec }
+  const repos = [node.repoKey && String(node.repoKey).toLowerCase(), node.repo && folder(node.repo)].filter(Boolean)
+  return [
+    ...(node.worktree ? [`worktree ${folder(node.worktree)}`] : []),
+    ...(node.branch ? (repos.length ? repos : ['']).map((repo) => `branch ${node.branch} ${repo}`.trim()) : []),
+  ]
+}
+// Two chains run at once, so they must not write into one place. Inside a chain the nodes run in turn.
+const shared = (chains) => {
+  const owners = new Map()
+  for (const [chain, nodes] of chains.entries()) {
+    for (const node of nodes) {
+      for (const place of places(node)) {
+        const owner = owners.get(place)
+        if (owner && owner.chain !== chain) return `nodes ${owner.id} and ${node.id} of different chains share the ${place}`
+        owners.set(place, { chain, id: node.id })
+      }
+    }
+  }
+  return null
+}
 const unused = (object, known) => Object.keys(object).filter((key) => object[key] !== undefined && !known.includes(key))
 const textList = (value) => value === undefined || value === null || (Array.isArray(value) && value.every((item) => typeof item === 'string'))
 // Why the chains arguments cannot be run as written, or null. Nothing is dropped in silence.
@@ -151,7 +180,8 @@ const refusal = () => {
   const dropped = unused(a, CHAIN_ARGS)
   if (dropped.length) return `chain mode does not use these arguments: ${dropped.join(', ')} (per-node fields go on the node)`
   if (a.maxRounds !== undefined && !(Number.isInteger(a.maxRounds) && a.maxRounds > 0)) return 'maxRounds must be a positive integer'
-  return null
+  if (!textList(a.checks)) return 'checks must be an array of strings'
+  return shared(a.chains)
 }
 const runChains = async () => {
   let spent = 0

@@ -7,8 +7,8 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 ## Running
 
 - Claude Code runs `/doctrine:<name>`, or the Workflow tool by name; `args` is a JSON value, not a JSON-encoded string.
-- The host accepts `ultracode` or `/effort ultracode`; Doctrine’s opt-in rules: [procedure workflows](#procedure-workflows). The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
-- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
+- The host accepts `ultracode` or `/effort ultracode`; Doctrine’s opt-in rules: [procedure workflows](#procedure-workflows). The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index.
+- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
 - One swarm at a time. Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
 - A run returns a value and a run id; resume it with the same script, args and `resumeFromRunId`.
 
@@ -43,7 +43,7 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 
 ### Chains of nodes
 
-`chains` writes, reviews and fixes each node until converged, chains in parallel, nodes in order. 3 rounds in a finding `class`, withdrawals aside, give that chain `decision needed`; root merges.
+`chains` writes, reviews and fixes each node until converged, chains in parallel, nodes in order. 3 rounds in a finding `class`, withdrawals aside, give that chain `decision needed`; root merges. `worktree` names an existing worktree; a later node starts from its own `base`.
 
 ```json
 { "repo": "/work/app", "base": "origin/release/1.2.0", "model": "haiku", "criticModel": "sonnet", "chains": [

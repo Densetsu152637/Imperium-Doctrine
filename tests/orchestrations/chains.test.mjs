@@ -92,7 +92,7 @@ test('each node chooses its repository, base, models and critic type, and needsP
 })
 
 test('a node that cannot run stops its own chain before any agent', async () => {
-  const { calls, result } = await chains({ chains: [[node('A1', { criticType: 'nobody' }), node('A2')], [node('B1', { branch: '' })], [node('C1')], [node('C1')]] })
+  const { calls, result } = await chains({ chains: [[node('A1', { criticType: 'nobody' }), node('A2')], [node('B1', { branch: '' })], [node('C1')], [node('C1', { branch: 'node/C2', worktree: '/w/C2' })]] })
   assert.equal(calls.length, 0)
   assert.deepEqual(result.chains.map((c) => c.status), ['failed', 'failed', 'failed', 'failed'])
   assert.equal(result.chains[0].nodes[1].status, 'not-started')
@@ -210,4 +210,31 @@ test('a turn without a commit keeps its reason, and the latest receipt reaches t
       : label === 'implement:B1' ? written('B1', { receipt: '/r/receipt.json' }) : undefined))
   assert.match(result.chains[0].nodes[0].why, /no such file/)
   assert.equal(result.chains[1].nodes[0].receipt, '/r/receipt.json')
+})
+
+test('nodes of different chains may not share a worktree or a branch; nodes of one chain may', async () => {
+  const at = (id, extra) => node(id, extra)
+  for (const [one, two, why] of [
+    [{ worktree: 'F:\\Trees\\S' }, { worktree: 'f:/trees/s/' }, /worktree f:\/trees\/s/],
+    [{ worktree: '/w/s/' }, { worktree: '/w/s' }, /worktree \/w\/s/],
+    [{ branch: 'node/s' }, { branch: 'node/s' }, /branch node\/s/],
+    [{ branch: 'node/s', repo: '/r/x' }, { branch: 'node/s', repo: '/r/x/', repoKey: 'o/x' }, /branch node\/s/],
+    [{ branch: 'node/s', repoKey: 'O/X' }, { branch: 'node/s', repoKey: 'o/x' }, /branch node\/s o\/x/],
+  ]) {
+    const { calls, result } = await chains({ chains: [[at('A1', one)], [at('B1', two)]] })
+    assert.equal(calls.length, 0)
+    assert.match(result.why, why)
+    assert.match(result.why, /A1 and B1/)
+  }
+  for (const args of [
+    { chains: [[node('A1', { branch: 'node/s', worktree: '/w/s' }), node('A2', { branch: 'node/s', worktree: '/w/s' })], [node('B1')]] },
+    { chains: [[node('A1', { branch: 'node/s', repo: '/r/a' })], [node('B1', { branch: 'node/s', repo: '/r/b' })]] },
+    { chains: [[node('A1', { worktree: '/w/S' })], [node('B1', { worktree: '/w/s' })]] },
+  ]) assert.equal((await chains(args)).result.status, 'converged')
+})
+
+test('checks given as a string is refused with its name', async () => {
+  const { calls, result } = await chains({ chains: [[node('A1')]], checks: 'lint' })
+  assert.equal(calls.length, 0)
+  assert.match(result.why, /checks must be an array/)
 })

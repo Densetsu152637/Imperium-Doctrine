@@ -233,6 +233,40 @@ fn unstarted(node: ChainNode, status: Str, why: Str) -> NodeResult {
     classes: [], why, needsProof: [], receipt: none}
 }
 
+/// A Windows path ignores case; separators and a trailing one do not count.
+fn folder(path: Str) -> Str {
+  let plain = re.replace(r"(.)/+$", text.replace(path, "\\", "/"), "$1")
+  if re.is_match(r"^([A-Za-z]:|//)", plain) { text.lower(plain) } else { plain }
+}
+
+/// What a node works in; either name of the repository identifies it.
+fn places(a: Args, node: ChainNode) -> [Str] {
+  var repos: [Str] = []
+  if let key = node.repoKey ?? a.repoKey { repos = repos + [text.lower(key)] }
+  if let repo = node.repo ?? a.repo { repos = repos + [folder(repo)] }
+  if list.is_empty(repos) { repos = [""] }
+  var found: [Str] = []
+  if let worktree = node.worktree { found = ["worktree {folder(worktree)}"] }
+  if let branch = node.branch { found = found + list.map(repos, |repo| text.trim("branch {branch} {repo}")) }
+  found
+}
+
+/// Two chains run at once, so they must not write into one place. Inside a chain the nodes run in turn.
+fn shared(a: Args, chains: [[ChainNode]]) -> Str? {
+  var owners: [{place: Str, chain: Int, id: Str}] = []
+  for chain in 0..list.len(chains) {
+    for node in chains[chain] {
+      for place in places(a, node) {
+        if list.any(owners, |owner| owner.place == place and owner.chain != chain) {
+          return "nodes of different chains share the {place}: {node.id ?? ""} is one"
+        }
+        owners = owners + [{place, chain, id: node.id ?? ""}]
+      }
+    }
+  }
+  none
+}
+
 /// Why the chains arguments cannot be run as written. The decoder already refuses a field the types do not have.
 fn refusal(a: Args) -> Str? {
   let chains = a.chains ?? []
@@ -249,7 +283,7 @@ fn refusal(a: Args) -> Str? {
     return "chain mode does not use these arguments: {text.join(dropped, ", ")} (per-node fields go on the node)"
   }
   if (a.maxRounds ?? 1) < 1 { return "maxRounds must be a positive integer" }
-  none
+  shared(a, chains)
 }
 
 /// Run the nodes of one chain in order; the first that does not converge stops the chain.
@@ -398,10 +432,25 @@ test "duplicate ids, ignored arguments and empty chains run no agent" {
     write_head: |options, brief| { none },
     review: |options, brief| { none },
   }
-  let twice = execute({chains: [[node], [node]]}, adapter).chains ?? []
+  let other: ChainNode = {id: "C", brief: "Add a check", branch: "node/d"}
+  let twice = execute({chains: [[node], [other]]}, adapter).chains ?? []
   assert_eq(list.map(twice, |chain| chain.nodes[0].why ?? ""), ["a node needs an id of its own", "a node needs an id of its own"])
   assert(text.contains(execute({chains: [[node]], worktree: "/w", agentBudget: 2}, adapter).why ?? "", "worktree, agentBudget"))
   assert_eq(execute({chains: []}, adapter).status, "failed")
+}
+
+test "chains that share a worktree or a branch run no agent" {
+  let adapter: Host = {
+    write_head: |options, brief| { none },
+    review: |options, brief| { none },
+  }
+  let one: ChainNode = {id: "A", brief: "b", branch: "node/a", worktree: "F:\\Trees\\S"}
+  let two: ChainNode = {id: "B", brief: "b", branch: "node/b", worktree: "f:/trees/s/"}
+  assert(text.contains(execute({chains: [[one], [two]]}, adapter).why ?? "", "worktree f:/trees/s"))
+  let three: ChainNode = {id: "C", brief: "b", branch: "node/a", repoKey: "O/X"}
+  let four: ChainNode = {id: "D", brief: "b", branch: "node/a", repoKey: "o/x"}
+  assert(text.contains(execute({chains: [[three], [four]]}, adapter).why ?? "", "branch node/a o/x"))
+  assert_eq(execute({chains: [[one, one]]}, adapter).why ?? "", "")
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.
