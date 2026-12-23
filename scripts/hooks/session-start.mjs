@@ -23,6 +23,7 @@ import {
 import { clearIntake } from './lib/intake-state.mjs';
 import { inboxDir, slashed } from './lib/report-inbox.mjs';
 import { buildLedgerPart } from './lib/ledger-part.mjs';
+import { mergeEvidenceLine } from './lib/merge-evidence.mjs';
 import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
@@ -73,7 +74,8 @@ function readText(file) {
 }
 
 function candidatesNote(env, sessionId = '') {
-  const note = `Doctrine lesson candidates file (written by hooks): ${candidatesPath(env)}`;
+  const note = `${mergeEvidenceLine(env)}
+lesson candidates file: ${candidatesPath(env)}`;
   if (!str(sessionId)) return note;
   const script = slashed(path.join(pluginRoot(env), 'scripts', 'inbox.mjs'));
   return `${note}

@@ -15,6 +15,7 @@ Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). 
 - For implementation/refactor artifacts, check docs against the final code ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment)).
 - Check code against its [language guide](${CLAUDE_PLUGIN_ROOT}/skills/coding/languages/README.md) and [maintainability](${CLAUDE_PLUGIN_ROOT}/skills/coding/maintainability.md#review): conventions, paradigm, optimisations.
 - For UI changes, check the diff updates the affected [user journeys](../skills/user-journeys/SKILL.md#when-a-journey-is-required); missing or stale journeys are a finding.
+- Try to break it; `verify` any receipt for the reviewed head and each new check's shown failure.
 - Treat reviewed product/source paths as read-only; return repairs to root.
 - Findings carry a location or missing check, impact, reasoned confidence and the smallest fix and check; separate defects from preferences.
 - When the brief requests an improvement pass ([critic rounds](${CLAUDE_PLUGIN_ROOT}/skills/review-gates/critic-rounds.md), Improvement rounds), return ranked improvements separately from defects, each with benefit, cost, risk, and scope fit; never present an improvement as a defect.

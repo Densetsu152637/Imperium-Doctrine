@@ -48,6 +48,11 @@
         "title": "Root personality",
         "default": ""
       },
+      "merge_evidence": {
+        "type": "string",
+        "title": "Merge evidence",
+        "default": ""
+      },
       "workflowDir": {
         "type": "string",
         "title": "Workflow directory",

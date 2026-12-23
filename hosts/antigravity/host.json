@@ -43,6 +43,7 @@
       "scripts/inbox.mjs",
       "scripts/ledger",
       "scripts/ledger.mjs",
+      "scripts/local-proof.mjs",
       "scripts/plan",
       "scripts/plan.mjs",
       "scripts/imperium-tools.lock.json",

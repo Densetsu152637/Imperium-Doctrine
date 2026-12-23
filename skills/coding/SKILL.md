@@ -30,5 +30,6 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts.
 ## Validation and completion
 
 - Add/update behavior-focused tests for material behavioral changes and regressions, covering relevant edge/failure paths. No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk.
-- Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation ([CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks)). Cite the PR run as validation. Run locally only for the five exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, or local PR checks that a project or the owner has switched on.
+- A new test, check, drill or proof counts only once it has been seen failing against a deliberately broken version; report how it was broken.
+- Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation ([CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks)). Cite the PR run as validation. Run locally only for the exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, local PR checks that a project or the owner has switched on, or a merge evidence receipt.
 - Measure before claiming performance gains.

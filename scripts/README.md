@@ -2,6 +2,8 @@
 
 Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
+A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <v0.16.0 packages> <candidate packages>`, both built with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then `node --test tests/xhost/release-inventory.test.mjs`.
+
 ## check-docs
 
 `node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
@@ -64,6 +66,10 @@ Read-only check root runs before a push and before `gh pr create` or `gh pr read
 ## fresh-base
 
 Root's worktree admission step and the leaf preflight check: see [fresh-base](fresh-base/README.md).
+
+## local-proof
+
+`local-proof.mjs run --out <file> --base <train> --affected <part: why> ... -- <program> [<arg> ...] [-- ...]` records that commands passed on the exact commit of a clean tree; `verify <file> --head <sha>` accepts only a complete receipt with every command at exit 0 and matching commit and tree; `setting` prints the `merge_evidence` value for the current repository. Commands start without a shell, and shells, operators and `true` are refused because they can hide an exit code. It is evidence against mistakes, not against a dishonest author: it does not notice a program that hides its own failures or runs skipped or zero tests, edits restored before the run ends, or changes in `assume-unchanged` and ignored files. The receipt holds the working folder relative to the repository and no output, environment or personal paths; used by [merge evidence](../skills/git-publication/SKILL.md#merge-evidence).
 
 ## week-survey
 

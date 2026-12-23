@@ -61,6 +61,7 @@ Command text handling (quoting, separators, PowerShell script blocks and assignm
 - **persona:** see [Personality selection](#personality-selection), then the lesson-candidates path and the session's [report inbox](report-inbox.md) with its rollup command.
 - **skills:** sorted one-line `doctrine:<name>: <description>` entries from plugin `SKILL.md` frontmatter under a root-only header. Over budget, least-used skills show only by name so triggers remain visible. Simple quoted descriptions drop trailing comments and collapse whitespace. Missing, unclosed or block-scalar descriptions show the name only. Files without frontmatter are skipped. Over the cap, this part points to the `SKILL.md` files.
 - **Workflow root:** `workflowDir` (`CLAUDE_PLUGIN_OPTION_WORKFLOWDIR`) selects a local checkout instead of the installed plugin. Personality files still come from the plugin root. If its root workflow is unreadable, the workflow part names the path and the persona part still runs.
+- **Merge evidence:** the persona part states the [merge_evidence](../skills/git-publication/SKILL.md#merge-evidence) user's value only (plugin option env `CLAUDE_PLUGIN_OPTION_MERGE_EVIDENCE` and `local-paths/overrides.md`); project lines are resolved per pull request repository by `local-proof.mjs setting`.
 - **Ownership:** this plugin owns session-start loading, including `CLAUDE.md` pointers after clear, compact, resume and fork. No other plugin should inject the workflow or `CLAUDE.md`.
 
 [Owner override hooks](owner-overrides.md) enforce opted-in root edit and writer limits.

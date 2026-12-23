@@ -102,6 +102,8 @@ jobs:
         run: node tests/publish-check/index.js
       - name: Test fresh-base step
         run: node --test tests/fresh-base
+      - name: Test local proof and merge evidence
+        run: node --test tests/local-proof
       - name: Test week survey
         run: node --test tests/week-survey
       - name: Test pursue replays
