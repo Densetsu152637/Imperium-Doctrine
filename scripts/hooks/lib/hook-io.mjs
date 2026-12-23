@@ -41,6 +41,23 @@ export function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
   });
 }
 
+/**
+ * A subagent's plan check, loaded on demand and added to a guard that already runs. A fault in it denies the
+ * subagent's call where the plan tool keeps a registry of live plans, and never reaches root or the guard it is
+ * added to.
+ */
+export async function planDecision(input, env, load) {
+  if (!isSubagent(input)) return null;
+  try {
+    return (await load()).handle(input, env);
+  } catch {
+    // Decided here, without the failed module: no registry file, no live plan to protect.
+    const state = env.IMPERIUM_PLAN_STATE_DIR || path.join(os.homedir(), '.imperium-tools', 'plan-state');
+    if (!fs.existsSync(path.join(state, 'live.json'))) return null;
+    return preToolDecision('deny', 'DOCTRINE-DENY:plan-unreadable: the plan check failed. Report it to root.');
+  }
+}
+
 /** Parse hook input. Returns a plain object or null. */
 export function parseInput(text) {
   try {
@@ -170,6 +187,11 @@ function summarize(out) {
   if (h?.additionalContext) return { context_chars: h.additionalContext.length };
   return 'output';
 }
+
+const GIT_LOCATION = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/i;
+/** The environment without the variables that send Git to another repository, as Git sets them inside hooks. */
+export const withoutGitLocation = (env = process.env) =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !GIT_LOCATION.test(name)));
 
 /** True when the module at metaUrl is the process entry point (so tests can import handlers). */
 export function isMain(metaUrl) {

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 
 // Reviewed v0.16.0 lock sizes. The comparison uses the locked paths, not these counts.
 const REVIEWED_LOCK_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
@@ -54,11 +54,66 @@ const WORKFLOW_PATHS = ['workflows/security-assess.js'];
 // The CLI-capable runner packs also carry the workflow's orchestration contract files.
 const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json']
   .map((name) => `orchestrations/security-assess/${name}`);
+// PLAN-VIEW ships the plan page and the repository names in every package.
+// TOOLS/D1: the pinned copy of the tools adds its lock, its checker and the new plan files.
+const TOOLS_COPY_PATHS = [
+  'scripts/imperium-tools.lock.json',
+  'scripts/tools-sync.mjs',
+  'scripts/plan/FORMATS.md',
+  'scripts/plan/is-main.mjs',
+  'scripts/plan/version.mjs',
+  'scripts/plan/accept.mjs',
+  'scripts/plan/claim-commands.mjs',
+  'scripts/plan/claims.mjs',
+  'scripts/plan/facts.mjs',
+  'scripts/plan/git.mjs',
+  'scripts/plan/github.mjs',
+  'scripts/plan/history.mjs',
+  'scripts/plan/journal.mjs',
+  'scripts/plan/live.mjs',
+  'scripts/plan/merge3.mjs',
+  'scripts/plan/origin.mjs',
+  'scripts/plan/place.mjs',
+  'scripts/plan/plan-git.mjs',
+  'scripts/plan/policy.mjs',
+  'scripts/plan/publish.mjs',
+  'scripts/plan/reverts.mjs',
+  'scripts/plan/revision.mjs',
+  'scripts/plan/rights.mjs',
+  'scripts/plan/snapshot.mjs',
+  'scripts/plan/stages.mjs',
+  'scripts/plan/state.mjs',
+  'scripts/plan/sync.mjs',
+  'scripts/plan/text.mjs',
+  'scripts/plan/transaction.mjs',
+  'scripts/plan/trust.mjs',
+  'scripts/plan/usable.mjs',
+  'scripts/plan/verify.mjs',
+];
+// DOCTRINE/plan-claims: the on-demand claim rules ship everywhere, the guard with Claude Code.
+const PLAN_CLAIM_PATHS = ['guides/plan-claim.md'];
+const PLAN_VIEW_PATHS = [
+  'scripts/plan/reach.mjs',
+  'scripts/plan/repos.mjs',
+  'scripts/plan/view/client/app.mjs',
+  'scripts/plan/view/client/dom.mjs',
+  'scripts/plan/view/client/drawing.mjs',
+  'scripts/plan/view/client/filters.mjs',
+  'scripts/plan/view/client/layout.mjs',
+  'scripts/plan/view/client/list.mjs',
+  'scripts/plan/view/client/overview.mjs',
+  'scripts/plan/view/client/panel.mjs',
+  'scripts/plan/view/client/relations.mjs',
+  'scripts/plan/view/model.mjs',
+  'scripts/plan/view/page.mjs',
+  'scripts/plan/view/style.css',
+  'scripts/plan/view/target.mjs',
+];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...WORKFLOW_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...RUNNER_ASSET_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS] },
 };
 
 function difference(left, right) {
@@ -145,7 +200,7 @@ export function run(argv, changes = REVIEWED_PATH_CHANGES) {
   return issues.length ? failure(issues) : { code: 0, out: `ok: exact package paths match for ${HOSTS.join(', ')}\n` };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMain(import.meta.url)) {
   const { code, out } = run(process.argv.slice(2));
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exitCode = code;

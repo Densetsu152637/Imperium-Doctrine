@@ -63,6 +63,8 @@ Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skil
 
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
+- With a [live plan](../../guides/plan-tool.md#live-plan), take the node's claim for the writer's worktree at dispatch and name node ID and path in the brief, never the token; collect, publish and mark done as root.
+
 - Before spawning anything for a node, run `node scripts/ledger.mjs board` (the work ledger) for an existing item, branch, worktree or PR for it. If one exists, resume, reassign or close it; never start a second agent on the same node or branch, and check the remote for pushes by other sessions (cloud or local) first. Then `ledger add` or `set` it as running with its locators and agent ids.
 1. Discover context ([shared discovery](${CLAUDE_PLUGIN_ROOT}/AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
 2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](${CLAUDE_PLUGIN_ROOT}/profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect, and so is a dispatch through a generic agent type that loads no profile); supply the [assignment contract](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#assignment-and-result-contracts) and [instruction manifest](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/coordination.md#instruction-manifest).
@@ -82,7 +84,7 @@ When an eligible Codex tool result is replaced by a bounded preview, treat the p
 
 ### Task IDs
 
-- Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
+- Give every brief a task ID. Review-gate critics use `<node>/gate-<plan|impl>-r<N>` and fix assignments `<node>/fix-r<N>`, where N is the round, so `scripts/usage-report.mjs` (a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there) rolls usage up per gate and per node ([usage](${CLAUDE_PLUGIN_ROOT}/skills/dispatch/usage.md)).
 
 ### Finished work
 

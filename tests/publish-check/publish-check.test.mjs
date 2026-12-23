@@ -8,6 +8,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { main, parse } from '../../scripts/publish-check.mjs';
 import { runCheck } from '../../scripts/publish-check/check.mjs';
+import '../quiet-git.mjs';
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1' };
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -48,6 +49,27 @@ before(() => {
 after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('publish-check', () => {
+  test('GIT_DIR and its companions, as inside a hook, do not move the check to another repository', () => {
+    const other = path.join(root, 'other');
+    git(root, 'init', '-q', other);
+    write(path.join(other, 'other.txt'), 'o');
+    git(other, 'add', '-A');
+    git(other, 'commit', '-q', '-m', 'other');
+    const expected = runCheck(base());
+    const inherited = { GIT_DIR: path.join(other, '.git'), GIT_WORK_TREE: other, GIT_INDEX_FILE: path.join(other, '.git', 'index') };
+    const saved = Object.fromEntries(Object.keys(inherited).map((name) => [name, process.env[name]]));
+    Object.assign(process.env, inherited);
+    try {
+      assert.deepEqual(runCheck(base()), expected);
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+    assert.equal(expected.ok, true, expected.error);
+  });
+
   test('a clean reviewed head with matching claims and pointer is ready', () => {
     const r = runCheck({ ...base(), pointer: pointer(3, 8, resultFile) });
     assert.equal(r.ok, true, r.error);

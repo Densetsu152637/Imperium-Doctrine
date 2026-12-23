@@ -18,7 +18,7 @@ function checkBudget(ctx, f, text, isSkill) {
     if (lineCount > CONFIG.skillMaxLines) ctx.add('error', f, 1, `SKILL.md has ${lineCount} lines (max ${CONFIG.skillMaxLines})`);
     return;
   }
-  if (CONFIG.budgetExemptDirs.some((d) => f.startsWith(`${d}/`))) return;
+  if (!Object.hasOwn(CONFIG.fileBudgets, f) && CONFIG.budgetExemptDirs.some((d) => f.startsWith(`${d}/`))) return;
   const bytes = statSync(join(ctx.root, f)).size;
   const max = CONFIG.fileBudgets[f] ?? (CONFIG.entryFiles.includes(f) ? CONFIG.entryBudgetBytes : CONFIG.otherBudgetBytes);
   if (bytes > max) ctx.add('error', f, 1, `file is ${bytes} bytes (budget ${max})`);

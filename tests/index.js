@@ -3,9 +3,7 @@
 // `node tests/pursue/index.js`), and tests/merge-train is not run by CI, so neither is loaded here.
 import('./check-docs/index.js');
 import('./orchestrations/index.js');
-import('./usage-report/index.js');
 import('./hooks/index.js');
 import('./xhost/index.js');
 import('./retire/index.js');
-import('./changelog/index.js');
-import('./plan/index.js');
+import('./tools-pin/index.js');

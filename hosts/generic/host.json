@@ -45,6 +45,8 @@
       "scripts/ledger.mjs",
       "scripts/plan",
       "scripts/plan.mjs",
+      "scripts/imperium-tools.lock.json",
+      "scripts/tools-sync.mjs",
       "scripts/publish-check",
       "scripts/publish-check.mjs",
       "scripts/retire",
