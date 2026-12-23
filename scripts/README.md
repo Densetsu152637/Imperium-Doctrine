@@ -2,6 +2,8 @@
 
 Plain Node (24 or later), no dependencies. Hook scripts are described in [hooks](../hooks/README.md); the git guard lets a subagent push only its own feature branch and open a draft PR (rules `leaf-push` and `leaf-pr`).
 
+A new script changes the host packages, so its affected parts include the release inventory: `node .github/release-inventory.mjs <v0.16.0 packages> <candidate packages>`, both built with `node scripts/hosts/host-build.mjs --build --out <dir>` (the reference commit is in `.github/workflows/docs.yml`), then `node --test tests/xhost/release-inventory.test.mjs`.
+
 ## check-docs
 
 `node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
