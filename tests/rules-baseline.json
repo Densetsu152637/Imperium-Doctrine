@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "398d8eb",
+  "source": "cc178ea",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -116,10 +116,6 @@
     },
     {
       "file": "agents/implementer.md",
-      "text": "Commit at each working milestone, not only at the end, so root can integrate and review partial work."
-    },
-    {
-      "file": "agents/implementer.md",
       "text": "Never merge, mark ready or push elsewhere (skill doctrine:git-usage, Leaf push and draft PR)."
     },
     {
@@ -208,7 +204,7 @@
     },
     {
       "file": "agents/validator.md",
-      "text": "For checks the project's CI covers, do not run builds, test suites or linters locally unless a CI-first checks exception applies: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes (CI-first checks)."
+      "text": "For checks the project's CI covers, do not run builds, test suites or compiling linters locally unless a CI-first checks exception applies: rely on the PR or train CI run for the revision and report its URL or run ID; a check stays unverified until that run completes."
     },
     {
       "file": "agents/validator.md",
@@ -976,19 +972,15 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Local builds, test suites and linters (for example cargo build, cargo test, cargo clippy) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation."
+      "text": "Local builds, test suites and compiling linters (for example cargo build, cargo test, cargo clippy) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Do not run builds, test suites or linters locally for routine validation, including formatters and single-file linters (a local-proof receipt is exception (6) below)."
+      "text": "Do not run builds, test suites or compiling linters locally for routine validation (a local-proof receipt is exception (6) below)."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Briefs say \"rely on CI; do not run builds or tests locally\", except where they ask for a local-proof receipt, which the result then reports."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Local runs are allowed only for six exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU; (5) local PR checks that a project or the owner has switched on, when hosted CI is slow or unavailable; (6) the run a local-proof merge evidence receipt records."
+      "text": "Local runs are allowed only for six exceptions, and the reason is recorded: (1) reproducing a specific CI failure whose log cannot explain it, narrowed to the failing job and test; (2) a recorded hosted-CI outage (no runner, quota, billing or disabled Actions), where the local act rehearsal fallback applies; (3) a private repository; (4) a check that needs hardware the hosted runners lack, such as a GPU; (5) local PR checks that a project or the owner has switched on, when hosted CI is slow or unavailable; (6) the run a local-proof merge evidence receipt records and, before it, a writer's compile or narrowest test while a lease is free."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -3528,7 +3520,7 @@
     },
     {
       "file": "skills/github-actions/SKILL.md",
-      "text": "Do not run actionlint or pre-commit hooks locally for routine validation."
+      "text": "Locally, run actionlint and pre-commit hooks only as quick checks."
     },
     {
       "file": "skills/github-actions/SKILL.md",
@@ -4449,6 +4441,10 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Use a barrier only for a cross-item need: deduplication before expensive verification, an early exit on zero results, or grouping by shared cause."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Hardware: no builds while the machine is CPU-bound (reviewers read and reason; implementers run quick checks only, rely on CI and say so); builds, tests and local-model runs that do run hold a hardware lock lease, as machine load requires."
     },
     {
       "file": "skills/swarm/SKILL.md",
