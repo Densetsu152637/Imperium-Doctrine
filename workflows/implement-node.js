@@ -57,7 +57,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
- *   chains: optional, with the chains argument only: [{ status, nodes: [{ id, status: 'converged' | 'decision needed' |
+ *   chains: optional [{ status, nodes: [{ id, status: 'converged' | 'decision needed' |
  *           'unconverged' | 'failed' | 'not-started', branch, worktree, commit, pr, acceptance, rounds, open, why, needsProof,
  *           classes, tokens }] }]; the top-level status is then 'converged', 'decision needed' or 'unconverged'
  * }
