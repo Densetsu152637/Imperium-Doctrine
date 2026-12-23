@@ -51,7 +51,7 @@ Root's commands all take `--plan @<name> --as root`, left out below:
 1. Once: `live init --plan <dir> --name <name> --dir <folder> --base <branch>` (it creates `@<name>`, so it takes neither flag), then `claim reconcile`.
 2. At dispatch: `claim take <ID> --worktree <worktree>`, and name the node ID and that absolute path in the brief's plan claim. The claim's token stays in the worktree's private Git folder and never goes into a brief.
 3. Collect: after the hand-in, `sync --apply` and `complete <ID> --prs <refs>`; after the merge, `sync` and `accept`. Root marks work done itself; an agent's report never does.
-4. Publish in batches: `publish` opens a pull request with the plan's changes. Give it a cheap review and merge it yourself.
+4. Publish in batches: `publish` opens a pull request with the plan's changes. Give it a cheap review and merge it yourself. If somebody else changed the plan on the target branch since the last publish, `publish` changes nothing and exits 5 with the changes and a `--digest`: a script or worker stops and hands this to root, which looks at each change and answers `--take main` or `--take live` with that digest.
 
 The agent's side is [plan claim](plan-claim.md).
 

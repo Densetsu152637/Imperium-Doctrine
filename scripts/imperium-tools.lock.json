@@ -1,8 +1,8 @@
 {
   "schema": "imperium-tools-lock/1",
   "repository": "Densetsu152637/Imperium-Tools",
-  "version": "0.2.0",
-  "commit": "74ad77ff1e2dd1588dc5f3e4b8ce10bd6204d499",
+  "version": "0.2.1",
+  "commit": "0e514eac6a903b991b163685161777c230a1eef9",
   "files": {
     "scripts/changelog-assemble.mjs": {
       "source": "plugins/imperium-tools/tools/changelog-assemble.mjs",
@@ -14,15 +14,15 @@
     },
     "scripts/plan.mjs": {
       "source": "plugins/imperium-tools/tools/plan.mjs",
-      "sha256": "fcc55800f2204f792577dff8fb1f2ff63e60a98b975c63eb7f00b57b02547aab"
+      "sha256": "9795d59d232b9fce41a6cf4f7240436f08dcbc4a2104d481e2024bac4f569a5a"
     },
     "scripts/plan/FORMATS.md": {
       "source": "plugins/imperium-tools/tools/plan/FORMATS.md",
-      "sha256": "ac2fa6293ffbf86dd558295bfccc86481dba56db5b4c6e4d6eef333010784e1a"
+      "sha256": "bb576ccbccfa20321732da4e704b5c1b49f317c2ebfdde867b9616dd47678301"
     },
     "scripts/plan/README.md": {
       "source": "plugins/imperium-tools/tools/plan/README.md",
-      "sha256": "f4b5938bbdb585bde950b8729ec3be8632eabf66ee338eda70f8a552d4a39edc"
+      "sha256": "44d9ee6eda33ed4e403eb2eaf0a292087e6936b1c26f2ee76193efd59c7ed87a"
     },
     "scripts/plan/accept.mjs": {
       "source": "plugins/imperium-tools/tools/plan/accept.mjs",
@@ -34,7 +34,7 @@
     },
     "scripts/plan/claim-commands.mjs": {
       "source": "plugins/imperium-tools/tools/plan/claim-commands.mjs",
-      "sha256": "e9a0fa7395749921221acbe8c7192fdb3386fb0c240cda9fdcc11c9250413f26"
+      "sha256": "4c228677791d456284cea37a606495f3174bec06e736943b08506354e7f86437"
     },
     "scripts/plan/claims.mjs": {
       "source": "plugins/imperium-tools/tools/plan/claims.mjs",
@@ -78,7 +78,7 @@
     },
     "scripts/plan/merge3.mjs": {
       "source": "plugins/imperium-tools/tools/plan/merge3.mjs",
-      "sha256": "c802cc3beb83c671059eefb90abc960ed0c2cefe7369a3cc7e2cde34d9a7272a"
+      "sha256": "c0a01ffc1764402de8b76b03bb31699aa7e9351e4542e4ce586851c4a783402b"
     },
     "scripts/plan/ops.mjs": {
       "source": "plugins/imperium-tools/tools/plan/ops.mjs",
@@ -94,7 +94,7 @@
     },
     "scripts/plan/plan-git.mjs": {
       "source": "plugins/imperium-tools/tools/plan/plan-git.mjs",
-      "sha256": "96636ef4b34d1359f22d062a94cde565675b675c50d62b6956384a9413b71bb3"
+      "sha256": "5227a1d9ea2ecf64d3bfe007b5909943f97154a9043954422d47dd2161408575"
     },
     "scripts/plan/policy.mjs": {
       "source": "plugins/imperium-tools/tools/plan/policy.mjs",
@@ -102,7 +102,7 @@
     },
     "scripts/plan/publish.mjs": {
       "source": "plugins/imperium-tools/tools/plan/publish.mjs",
-      "sha256": "a60609aaed008905f218b0efd138f78834e64a7da928d94790dbad3b53a76537"
+      "sha256": "2e2045e7c4e3c906e0a8f477acf1c875abefe9ee286859ee32b3c1958c9beee0"
     },
     "scripts/plan/reach.mjs": {
       "source": "plugins/imperium-tools/tools/plan/reach.mjs",
@@ -170,7 +170,7 @@
     },
     "scripts/plan/text.mjs": {
       "source": "plugins/imperium-tools/tools/plan/text.mjs",
-      "sha256": "39af8a3668fef113a9a0a397c57ad8290f6c6ab73101f8f0286f9a35f16bbee9"
+      "sha256": "54a5cddda07384408e45f614761f7dc6485521a51a5cd3ee6a599f9cf269c752"
     },
     "scripts/plan/transaction.mjs": {
       "source": "plugins/imperium-tools/tools/plan/transaction.mjs",
@@ -186,11 +186,11 @@
     },
     "scripts/plan/verify.mjs": {
       "source": "plugins/imperium-tools/tools/plan/verify.mjs",
-      "sha256": "389952a276c0a492658ff9c42f75c4bf9b43a858706ea9418c92ec27afe076e8"
+      "sha256": "2ef73b429588d8c85a7106a56b3a3a5c7357b00e64f728665f36cd4ed7890bc1"
     },
     "scripts/plan/version.mjs": {
       "source": "plugins/imperium-tools/tools/plan/version.mjs",
-      "sha256": "b8713d98dfc659018f41241d39401c96fec5cce0be0778c4aa8e5b3598d6c49a"
+      "sha256": "755cc54c93c28dce6e0d90b87bbbbbc309f7683e002ae04cad92fd073f4a92bc"
     },
     "scripts/plan/view/client/app.mjs": {
       "source": "plugins/imperium-tools/tools/plan/view/client/app.mjs",
