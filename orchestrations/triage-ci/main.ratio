@@ -377,3 +377,27 @@ pub harness task(input: TaskInput) -> Report {
   let args = trust(json.decode::<Args>(json.parse(input.brief)), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
   {text: json.stringify(run(args)), ok: true}
 }
+
+// Parity with workflows/triage-ci.js: fixtures/parity.json holds the script's fixture, golden trace and results.
+type Expected = { calls: [Json], result: Json }
+type Parity = { args: Json, agents: Map<Str, Json>, tiers: Map<Str, Expected> }
+
+test "every tier returns the script's result and calls no agent, as the script does" {
+  let parity = trust(json.decode::<Parity>(eval.fixture("parity")), because: "The checked-in script fixture and golden trace")
+  for tier in [1, 2, 3] {
+    if let want = map.get(parity.tiers, "{tier}") {
+      // The script's golden trace for this fixture is empty. A call here fails the test and changes the result.
+      assert_eq(list.len(want.calls), 0, "tier {tier}: the golden trace now has calls, so record and compare them")
+      let args = trust(json.decode::<Args>(json.set(parity.args, "/tier", json.encode(tier))), because: "The script fixture's arguments")
+      let answer = execute(args, {
+        triage: |options, brief| raise fail("UnexpectedCall", options.label),
+        classify: |options, brief| raise fail("UnexpectedCall", options.label),
+        verify: |options, brief| raise fail("UnexpectedCall", options.label),
+        route: |options, brief| raise fail("UnexpectedCall", options.label),
+      })
+      assert_eq(json.diff(want.result, json.encode(answer)), json.parse("[]"), "tier {tier}: the result differs from the script's")
+    } else {
+      assert(false, "no expected trace for tier {tier}")
+    }
+  }
+}

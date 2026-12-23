@@ -1,0 +1,343 @@
+{
+ "args": {
+  "problem": "How could two checkouts share one build cache safely?",
+  "context": "Both checkouts build the same toolchain; the cache must not leak between branches.",
+  "ideas": 2
+ },
+ "agents": {
+  "ideate:first principles": {
+   "ideas": [
+    {
+     "title": "Key the cache on content hashes",
+     "idea": "Derive every cache key from the input bytes, so two checkouts never share a stale output.",
+     "test": "Build twice from identical inputs and confirm one cache hit."
+    },
+    {
+     "title": "Separate read and write roots",
+     "idea": "Let checkouts read a shared store but write only their own partition.",
+     "test": "Write from one checkout and confirm the other cannot overwrite it."
+    }
+   ]
+  },
+  "ideate:cross-domain analogy": {
+   "ideas": [
+    {
+     "title": "Borrow content-addressed storage",
+     "idea": "Store artifacts by digest, as package managers do, so identical outputs are stored once.",
+     "test": "Store two identical artifacts and count the bytes on disk."
+    }
+   ]
+  },
+  "ideate:inversion": {
+   "ideas": [
+    {
+     "title": "Share the inputs, not the outputs",
+     "idea": "Share only the resolved dependency set and let each checkout compile its own outputs.",
+     "test": "Measure the build time saved against a cold build."
+    }
+   ]
+  },
+  "ideate:minimal viable": {
+   "ideas": [
+    {
+     "title": "A read-only seed directory",
+     "idea": "Copy a verified seed into each checkout at start and never share writes.",
+     "test": "Start two checkouts from one seed and diff their caches after a build."
+    }
+   ]
+  },
+  "ideate:failure-mode first": {
+   "ideas": [
+    {
+     "title": "Fence every entry with its branch",
+     "idea": "Record the branch and commit in each entry and refuse a hit from another branch.",
+     "test": "Build branch A, then branch B, and check that B never reuses A."
+    }
+   ]
+  },
+  "ideate:user and operator": {
+   "ideas": [
+    {
+     "title": "A cache report for operators",
+     "idea": "Print the hit rate and the bytes shared at the end of each build, so operators can see the effect.",
+     "test": "Run two builds and check the printed hit rate."
+    }
+   ]
+  },
+  "judge": {
+   "ideas": [
+    {
+     "id": "L1-1",
+     "lens": "first principles",
+     "title": "Key the cache on content hashes",
+     "idea": "Derive every cache key from the input bytes, so two checkouts never share a stale output.",
+     "tier": "promising",
+     "score": 8,
+     "reason": "Removes the stale-output failure by construction; the test is cheap."
+    },
+    {
+     "id": "L2-1",
+     "lens": "cross-domain analogy",
+     "title": "Borrow content-addressed storage",
+     "idea": "Store artifacts by digest, as package managers do, so identical outputs are stored once.",
+     "tier": "promising",
+     "score": 7,
+     "reason": "Proven in package managers; the storage saving is measurable."
+    }
+   ],
+   "synthesis": "Combine content-hash keys with digest storage, fenced by branch, and report the hit rate.",
+   "next": [
+    "Prototype content-hash keys on one target",
+    "Measure the hit rate on two checkouts"
+   ]
+  }
+ },
+ "tiers": {
+  "1": {
+   "calls": [
+    {
+     "phase": "Ideate",
+     "label": "ideate:cross-domain analogy",
+     "profile": "doctrine:innovator",
+     "tier": 1,
+     "isolation": null,
+     "promptHash": "bdfd771f8c3a7750"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:first principles",
+     "profile": "doctrine:innovator",
+     "tier": 1,
+     "isolation": null,
+     "promptHash": "bb60580dd5f9822e"
+    },
+    {
+     "phase": "Judge",
+     "label": "judge",
+     "profile": "doctrine:critic",
+     "tier": 1,
+     "isolation": null,
+     "promptHash": "b04b60ec2748a06f"
+    }
+   ],
+   "result": {
+    "problem": "How could two checkouts share one build cache safely?",
+    "lenses": [
+     "first principles",
+     "cross-domain analogy"
+    ],
+    "ideas": [
+     {
+      "id": "L1-1",
+      "lens": "first principles",
+      "title": "Key the cache on content hashes",
+      "idea": "Derive every cache key from the input bytes, so two checkouts never share a stale output.",
+      "tier": "promising",
+      "score": 8,
+      "reason": "Removes the stale-output failure by construction; the test is cheap."
+     },
+     {
+      "id": "L2-1",
+      "lens": "cross-domain analogy",
+      "title": "Borrow content-addressed storage",
+      "idea": "Store artifacts by digest, as package managers do, so identical outputs are stored once.",
+      "tier": "promising",
+      "score": 7,
+      "reason": "Proven in package managers; the storage saving is measurable."
+     }
+    ],
+    "synthesis": "Combine content-hash keys with digest storage, fenced by branch, and report the hit rate.",
+    "next": [
+     "Prototype content-hash keys on one target",
+     "Measure the hit rate on two checkouts"
+    ],
+    "failedLenses": []
+   }
+  },
+  "2": {
+   "calls": [
+    {
+     "phase": "Ideate",
+     "label": "ideate:cross-domain analogy",
+     "profile": "doctrine:innovator",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "a0f2507120797e21"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:failure-mode first",
+     "profile": "doctrine:innovator",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "e01a78bd7c3c54f4"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:first principles",
+     "profile": "doctrine:innovator",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "c2a07330a203f872"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:inversion",
+     "profile": "doctrine:innovator",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "5fa5ee648c5bbd91"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:minimal viable",
+     "profile": "doctrine:innovator",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "f95efa378c72862b"
+    },
+    {
+     "phase": "Judge",
+     "label": "judge",
+     "profile": "doctrine:critic",
+     "tier": 2,
+     "isolation": null,
+     "promptHash": "9259772be0523458"
+    }
+   ],
+   "result": {
+    "problem": "How could two checkouts share one build cache safely?",
+    "lenses": [
+     "first principles",
+     "cross-domain analogy",
+     "inversion",
+     "minimal viable",
+     "failure-mode first"
+    ],
+    "ideas": [
+     {
+      "id": "L1-1",
+      "lens": "first principles",
+      "title": "Key the cache on content hashes",
+      "idea": "Derive every cache key from the input bytes, so two checkouts never share a stale output.",
+      "tier": "promising",
+      "score": 8,
+      "reason": "Removes the stale-output failure by construction; the test is cheap."
+     },
+     {
+      "id": "L2-1",
+      "lens": "cross-domain analogy",
+      "title": "Borrow content-addressed storage",
+      "idea": "Store artifacts by digest, as package managers do, so identical outputs are stored once.",
+      "tier": "promising",
+      "score": 7,
+      "reason": "Proven in package managers; the storage saving is measurable."
+     }
+    ],
+    "synthesis": "Combine content-hash keys with digest storage, fenced by branch, and report the hit rate.",
+    "next": [
+     "Prototype content-hash keys on one target",
+     "Measure the hit rate on two checkouts"
+    ],
+    "failedLenses": []
+   }
+  },
+  "3": {
+   "calls": [
+    {
+     "phase": "Ideate",
+     "label": "ideate:cross-domain analogy",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "a32afcef5e34f2ad"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:failure-mode first",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "af60a84ecdadb016"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:first principles",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "9096d676da44de13"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:inversion",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "7b2ca021c88770c2"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:minimal viable",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "335ee6b51b7bf84f"
+    },
+    {
+     "phase": "Ideate",
+     "label": "ideate:user and operator",
+     "profile": "doctrine:innovator",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "51b1f533a21c9ee1"
+    },
+    {
+     "phase": "Judge",
+     "label": "judge",
+     "profile": "doctrine:critic",
+     "tier": 3,
+     "isolation": null,
+     "promptHash": "8f598b31742676df"
+    }
+   ],
+   "result": {
+    "problem": "How could two checkouts share one build cache safely?",
+    "lenses": [
+     "first principles",
+     "cross-domain analogy",
+     "inversion",
+     "minimal viable",
+     "failure-mode first",
+     "user and operator"
+    ],
+    "ideas": [
+     {
+      "id": "L1-1",
+      "lens": "first principles",
+      "title": "Key the cache on content hashes",
+      "idea": "Derive every cache key from the input bytes, so two checkouts never share a stale output.",
+      "tier": "promising",
+      "score": 8,
+      "reason": "Removes the stale-output failure by construction; the test is cheap."
+     },
+     {
+      "id": "L2-1",
+      "lens": "cross-domain analogy",
+      "title": "Borrow content-addressed storage",
+      "idea": "Store artifacts by digest, as package managers do, so identical outputs are stored once.",
+      "tier": "promising",
+      "score": 7,
+      "reason": "Proven in package managers; the storage saving is measurable."
+     }
+    ],
+    "synthesis": "Combine content-hash keys with digest storage, fenced by branch, and report the hit rate.",
+    "next": [
+     "Prototype content-hash keys on one target",
+     "Measure the hit rate on two checkouts"
+    ],
+    "failedLenses": []
+   }
+  }
+ }
+}

@@ -133,4 +133,10 @@ To reuse a successful Claude Innovate ideator fixture in a Ratio replay, move ea
 
 The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
 
-The adapters currently omit the JavaScript improvement and close passes, optional research and review report files, and the research record export. Exact trace parity, including prompt hashes and parallel branch ordering, remains open. Closing that needs each adapter to send the script's prompts and a fake host that records every request for comparison with `trace.golden.json`; a passing `ratio` job does not show trace parity. This is the first part of WF-DCT/RATIO; the node stays open until parity is met.
+### Trace parity
+
+Two packages have a `ratio test` that compares with the script at every golden tier. `innovate`: order and grouping of calls, phase, label, profile, tier, isolation, prompt hash and result (not the schema hash, model, effort or failure fixtures). `triage-ci`: its golden trace is empty for its fixture, so only "no agent call" and the result.
+
+The test reads `fixtures/parity.json`, derived from `fixture.json`, the golden trace and the script's result. Prompt texts live in `prompts.json` and are written into both script and package, because a workflow script cannot read a file. `node scripts/orchestrations/parity.mjs --write` regenerates both; a node test fails when they are stale.
+
+Schema hashes cannot match: the script sends a hand-written schema, Ratio derives one from the reply type, and `type Idea = { test: Str }` does not parse (`test` is reserved), so `innovate` asks for `experiment`. The other six packages still send their own prompts and leave out some passes; a passing `ratio` job says nothing about their parity.
