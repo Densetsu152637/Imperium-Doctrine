@@ -25,7 +25,7 @@ Use the Skill tool for the owner index triggers. SessionStart supplies the root 
 
 The SubagentStart hook injects this section and the leaf workflow. Load skills with the Skill tool when a brief or leaf-index trigger applies. Resolve agent-body links against the installed plugin root.
 
-- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for what your commands need and release before returning, leaving no heavy job running past it; never `/hwlock break` or message sessions; never hold a lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it. Denial naming your main loop: report to root at once; any other: do other ready work, retry when told, wait at most the brief's bound (else about 10 min), then report the run unverified and rely on CI ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
+- Heavy hardware runs: your commands are locked per agent automatically; call `hardware_lock` only for what your commands need and release before returning, leaving no heavy job running past it; never `/hwlock break` or message sessions; never hold a lease while waiting on another; a denial naming your own agent means you hold the lease: release or run inside it. Denial naming your main loop: report to root at once; any other: do other ready work, then commit, push if your profile allows, and return `needs proof` with head and commands ([shared hardware tests](../guides/validation.md#shared-hardware-tests)).
 
 ### Dispatch and agents
 

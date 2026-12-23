@@ -67,9 +67,9 @@ fn settings(a: Args) -> Settings {
 
 fn writer_rules(no_builds: Bool) -> Str {
   if no_builds {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or linters. Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds or test suites. Before each push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Report acceptance evidence and any checks left for CI."
   } else {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or linters unless a CI-first checks exception applies (skill ci-and-hardware). Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or compiling linters unless a CI-first checks exception applies (skill ci-and-hardware). Before each push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Report acceptance evidence and any checks left for CI."
   }
 }
 

@@ -49,7 +49,7 @@ Syntax and events: [GitHub workflow reference](https://docs.github.com/en/action
 
 Run the project's own build and test scripts through PR CI under [CI-first checks](../../guides/validation.md#ci-first-checks). Workflow syntax and expression errors are caught by [actionlint](https://github.com/rhysd/actionlint) in CI; plain YAML validation does not understand Actions semantics, so do not substitute it.
 
-Do not run actionlint or [pre-commit](https://pre-commit.com/) hooks locally for routine validation. Configure the project's `.pre-commit-config.yaml` with its existing pinned versions so CI runs the same fast formatter, lint, whitespace and workflow checks on the PR. Keep expensive integration tests and full container runs out of the default fast hook; CI runs them on the node or train PR.
+Locally, run actionlint and [pre-commit](https://pre-commit.com/) hooks only as [quick checks](../ci-and-hardware/SKILL.md#ci-first-checks). Configure the project's `.pre-commit-config.yaml` with its existing pinned versions so CI runs the same fast formatter, lint, whitespace and workflow checks on the PR. Keep expensive integration tests and full container runs out of the default fast hook; CI runs them on the node or train PR.
 
 ## Control hosted runtime
 
