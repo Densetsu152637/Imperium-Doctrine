@@ -90,7 +90,7 @@ fn implement(options: Settings, adapter: Host) -> Head? {
   adapter.write_head({run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}, brief)
 }
 
-fn review(options: Settings, adapter: Host, head: Head, round: Int, profile: Str, earlier: Str) -> Findings? {
+fn review(options: Settings, adapter: Host, head: Head, round: Int, profile: Str, earlier: Untrusted<Str>) -> Findings? {
   let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{earlier}"
   adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile, tier: basic}, brief)
 }
@@ -163,7 +163,7 @@ fn deliver_node(a: Args, adapter: Host, node: ChainNode) -> NodeResult {
   var counts = map.from::<Str, Int>([])
   let limit = a.maxRounds ?? 6
   for round in 1..=limit {
-    let earlier = if list.is_empty(result.open) { "" } else {
+    let earlier: Untrusted<Str> = if list.is_empty(result.open) { "" } else {
       "\nDelta round. Earlier findings: {json.stringify(result.open)}. Confirm each class is closed across the whole diff and that nothing new broke; name a class that is still open exactly as before."
     }
     let verdict = review(options, adapter, head, round, critic_type, earlier)
