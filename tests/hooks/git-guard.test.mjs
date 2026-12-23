@@ -5,6 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateGitCommand } from '../../scripts/hooks/lib/git-rules.mjs';
 import { decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
+import '../quiet-git.mjs';
 
 describe('git-guard suite', () => {
   let tmp;
