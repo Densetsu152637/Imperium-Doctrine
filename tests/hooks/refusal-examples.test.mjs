@@ -58,14 +58,14 @@ describe('refusal examples', () => {
     assert.deepEqual(v.value.gaps, ['not run on Linux']);
   });
 
-  test('a string lesson is left out with a note and gets no trigger', () => {
-    const kept = { trigger: 'when', lesson: 'do' };
-    for (const lessons of ['always check', ['always check', kept]]) {
-      const v = validateResultText(report(block({ lessons })), env);
-      assert.deepEqual(v.errors, []);
-      assert.deepEqual(v.value.lessons, Array.isArray(lessons) ? [kept] : []);
-      assert.match(v.value.gaps.join('\n'), /lesson left out.*always check/);
-    }
+  test('a string lesson is refused, naming the accepted form, and nothing is dropped', () => {
+    const lessons = ['ALWAYS-CHECK-X'];
+    const text = report(block({ lessons }));
+    assert.deepEqual(extractResult(text).value.lessons, lessons);
+    assert.match(validateResultText(text, env).errors.join('; '), /\$\.lessons\[0\]: expected object/);
+    assert.match(handBack('lesson-leaf', text), /a lesson is \{"trigger","lesson"\}/);
+    const corrected = report(block({ lessons: [{ trigger: 'when', lesson: 'ALWAYS-CHECK-X' }] }));
+    assert.equal(handBack('lesson-leaf', corrected), '');
   });
 
   test('a missing goal, pass or evidence stays an error', () => {
