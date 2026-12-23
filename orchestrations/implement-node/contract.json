@@ -97,6 +97,7 @@
       },
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
+      "needsProof": { "type": "array", "items": { "type": "string" } },
       "handoff": { "type": "object" },
       "close": { "type": "object" },
       "improvements": {

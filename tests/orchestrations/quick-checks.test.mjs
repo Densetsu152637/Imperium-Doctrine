@@ -11,7 +11,7 @@ import { runWorkflow } from '../../scripts/orchestrations/trace.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const QUICK = "Before each push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them.";
+const QUICK = "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them.";
 // A ban on running formatters or single-file linters; "compiling linters" may still be banned.
 const BAN = /including formatters|\b(?:do not|don't|never)\b[^.]*\brun\b[^.]*\b(?:formatters|actionlint|(?<!compiling )linters)\b/i;
 
@@ -29,14 +29,14 @@ test('every copy of the quick-check sentence is identical to the one in the CI s
   }
 });
 
-async function prompts(name, args) {
+async function prompts(name, args, agents = {}) {
   const { source, fixture } = loadOrchestration(root, name);
   const seen = [];
-  await runWorkflow({
+  const run = await runWorkflow({
     source, args: { ...fixture.args, ...args }, tier: 2, fixture,
-    dispatch: (prompt, options) => { seen.push({ prompt, label: options.label }); return fixture.agents[options.label] ?? null; },
+    dispatch: (prompt, options) => { seen.push({ prompt, label: options.label }); return { ...fixture.agents, ...agents }[options.label] ?? null; },
   });
-  return seen;
+  return Object.assign(seen, { run });
 }
 
 for (const noBuilds of [false, true]) {
@@ -47,6 +47,38 @@ for (const noBuilds of [false, true]) {
     assert.equal(prompt.includes('needs proof'), !noBuilds);
   });
 }
+
+test('a commit-only writer brief never queues on a refused lease', async () => {
+  const [{ prompt }] = await prompts('implement-node', { commitOnly: true, noBuilds: false });
+  assert.ok(prompt.includes(QUICK), prompt);
+  assert.ok(prompt.includes('on refusal return "needs proof"'), prompt);
+  assert.ok(prompt.includes('a compile or the narrowest test of your change'), prompt);
+  assert.doesNotMatch(prompt, /queue on refusal/);
+});
+
+const COMMAND = 'cargo test -p marker';
+
+test('implement-node returns a needs-proof writer result and tells its critic the proof is pending', async () => {
+  const { fixture } = loadOrchestration(root, 'implement-node');
+  const label = 'implement:EX-NODE/1';
+  const seen = await prompts('implement-node', { noBuilds: false }, { [label]: { ...fixture.agents[label], needsProof: [COMMAND] } });
+  assert.deepEqual(seen.run.result.needsProof, [COMMAND]);
+  assert.deepEqual(seen.run.result.handoff.needsProof, [COMMAND]);
+  const critic = seen.find((call) => call.label.startsWith('critic:')).prompt;
+  assert.ok(critic.includes(COMMAND) && critic.includes('Merge evidence is pending'), critic);
+  assert.doesNotMatch(critic, /missing or rejected receipt is a finding/);
+});
+
+test('fix-round returns a needs-proof writer result as unverified', async () => {
+  const fix = { worktree: '/w', branch: 'fix/lock-release', commit: '2'.repeat(40), summary: 'needs proof', needsProof: [COMMAND] };
+  const seen = await prompts('fix-round', { standalone: true, pr: null, noBuilds: false }, { 'fix:r1': fix, 'critic:r1': { findings: [] } });
+  assert.equal(seen.run.result.status, 'unverified');
+  assert.deepEqual(seen.run.result.needsProof, [COMMAND]);
+  assert.ok(seen.run.result.ciMustCover.includes(COMMAND));
+  const critic = seen.find((call) => call.label === 'critic:r1').prompt;
+  assert.ok(critic.includes('Merge evidence is pending'), critic);
+  assert.doesNotMatch(critic, /missing or rejected receipt is a finding/);
+});
 
 test('validate-queue with a local-proof command yields a receipt that verify accepts', async (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'quick-checks-'));
