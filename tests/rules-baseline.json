@@ -1,6 +1,6 @@
 {
   "description": "Normative sentences (never, must, only, always, do not) of the instruction files; scripts/check-docs.mjs fails when one is no longer reachable from the entrances. Regenerate with --write-rules-baseline and commit the diff with the rule change it records.",
-  "source": "a267d2b",
+  "source": "cc6106a",
   "rules": [
     {
       "file": "AGENTS.md",
@@ -976,7 +976,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Do not run builds, test suites or compiling linters locally for routine validation."
+      "text": "Do not run builds, test suites or compiling linters locally for routine validation (a local-proof receipt is exception (6) below)."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1001,6 +1001,10 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "Under release trains, node PRs run only cheap CI (lint, format, typecheck, docs checks) and the expensive suites run on the train PR only."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Each repository's CI configuration implements the split with path or base-branch filters; until it does, only the expensive jobs on a node PR are advisory and the train PR is their gate."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1165,10 +1169,6 @@
     {
       "file": "skills/ci-and-hardware/SKILL.md",
       "text": "On a denial from another holder, do other ready work, then wait with a bounded timeout (the brief's, else about 10 minutes); if still queued, report the build or test as unverified, state that CI is the check of record, and never abandon it silently or report it passed."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Context: the owner's standing rule is that builds and tests skip the lock, but the mod may still lock them and a leaf never bypasses it; a writer refused a lease does not wait but commits, pushes and returns needs proof with the head and commands; another leaf waits a bounded time, reports the run unverified and leaves it to CI."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -3276,6 +3276,10 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
+      "text": "Where it does not yet, root treats only the node PR's expensive jobs as advisory and gates on them at the train PR."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
       "text": "A node PR into a train runs only the cheap checks, security-boundary PRs included, in every repository: the train cannot reach the integration branch or main until the full suites have passed on every required system on the train PR, under the security-boundary rule of the CI merge gates."
     },
     {
@@ -3324,7 +3328,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Local checks do not replace required CI (the one exception is merge evidence); unavailable checks are unverified, not passed."
+      "text": "Local checks do not replace required CI (the exceptions are merge evidence and the local act fallback below); unavailable checks are unverified, not passed."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -4452,7 +4456,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node (and swarm-roadmap through it) pushes, and only each implementer's own feature branch as a draft PR."
+      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when swarm-roadmap or review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only)."
     },
     {
       "file": "skills/swarm/SKILL.md",

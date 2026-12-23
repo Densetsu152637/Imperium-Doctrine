@@ -19,9 +19,9 @@ const RUNNERS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd
   'start-process']);
 /** These only start the program named after them. */
 const WRAPPERS = new Set(['env', 'sudo', 'xargs', 'nohup', 'timeout', 'nice', 'time', 'command', 'exec', 'call', '&',
-  'npx', 'bun', 'tsx', 'wsl', 'find']);
+  'npx', 'bun', 'bunx', 'pnpm', 'deno', 'tsx', 'wsl', 'find']);
 /** Shell words that stand before the command they run. */
-const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{']);
+const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', 'coproc']);
 const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'Monitor']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 /** MCP file writers, matched as in hooks.json. */

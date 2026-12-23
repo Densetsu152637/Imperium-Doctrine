@@ -11,7 +11,7 @@ Role: shared. Lane: core. Load when: the task involves datasets, statistical cla
 
 Use this workflow for quantitative analysis, dataset transformations, statistical interpretation, or numerical conclusions, including plans to assess a statistical claim when its dataset is missing. It owns analytical methods; use relevant spreadsheet, database, plotting, or other artifact skills for implementation and presentation.
 
-Load [research](../../workflows/AGENTS.research.md) when external source assessment or qualifying research interpretation is also required; its exception applies only to assignments meeting its eligibility. Assigned analysts use the [analyst profile](../../profiles/AGENTS.analyst.md).
+Load [research](../research/SKILL.md) when external source assessment or qualifying research interpretation is also required; its exception applies only to assignments meeting its eligibility. Assigned analysts use the [analyst profile](../../profiles/AGENTS.analyst.md).
 
 - Define the question, intended decision, population, observation unit, metrics, and denominators before selecting methods; distinguish exploratory analysis from a prespecified test.
 - Preserve source data; write transformations and outputs only to assigned paths/resources. Handle sensitive data under [environment configuration](../environment-configuration/SKILL.md#secret-handling).
@@ -27,6 +27,6 @@ Load [research](../../workflows/AGENTS.research.md) when external source assessm
 ## Deliver and validate
 
 - Check decisive computations independently where practical (join/count invariants, reconciliation to source totals, small known cases or an alternative calculation).
-- Validate the delivered tables, formulas, charts, and conclusions under [shared validation](../../guides/validation.md#shared-validation-rules). Load [vision](../../workflows/AGENTS.vision.md) for rendered visual acceptance; appearance alone cannot establish numerical correctness.
+- Validate the delivered tables, formulas, charts, and conclusions under [shared validation](../../guides/validation.md#shared-validation-rules). Load [vision](../media-analysis/vision.md) for rendered visual acceptance; appearance alone cannot establish numerical correctness.
 - Deliver the answer, reproducible calculation paths, dataset revisions, consequential transformations, uncertainty, and material quality/access limitations. Charts must expose labels, scales, and units; conclusions must trace to their calculations.
 - Distinguish confirmed results from assumptions and analyses left unrun. Set a bounded checkpoint under [shared execution defaults](../../AGENTS.md#execution-defaults), or root scheduling (skill `doctrine:dispatch`) for delegated work; stop when more analysis cannot change the decision.

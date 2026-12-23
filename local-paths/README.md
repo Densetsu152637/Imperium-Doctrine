@@ -12,7 +12,7 @@ Per-user, machine-specific paths the workflow resolves. Everything in this folde
 
 | File | Read by | Placeholders | Without the file |
 | --- | --- | --- | --- |
-| `worktrees.md` | [Worktrees](../guides/git-worktrees.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<branch>` (as-is, slashes included) | `<worktree root>/Git-Worktrees/<repository-name>/<branch>` outside every other checkout, or the host's managed-worktree path |
+| `worktrees.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees), when creating a worktree | `<repository-name>` (basename of the repository's top-level directory), `<branch>` (as-is, slashes included) | `<worktree root>/Git-Worktrees/<repository-name>/<branch>` outside every other checkout, or the host's managed-worktree path |
 | `plan.md` | [Agent pool](../skills/dispatch/pool.md), when setting the session cap | none | Default subagent peak of 8 |
 | `storage.md` | [Worktrees](../skills/worktrees/SKILL.md#parallel-work-and-worktrees) and [build output](../skills/ci-and-hardware/SKILL.md#build-output), when creating a worktree or building | `<repository-name>`, `<branch>` | Each missing line takes its default: worktrees at `worktrees.md`'s path, build output in the checkout, free-space floor 50 GB, build-cache cap 20 GB |
 

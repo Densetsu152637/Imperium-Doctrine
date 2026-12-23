@@ -28,7 +28,7 @@ import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
 export const MAX_CHARS = 9500;
-// Precautionary combined size for the four parts. The host caps each entry at 10,000 characters and has no
+// Precautionary combined size for the five parts. The host caps each entry at 10,000 characters and has no
 // confirmed total cap. (Entries missing on resume were the host skipping text identical to an entry already in the
 // resumed transcript, not a size cap.)
 // 20,100 (Unreleased, DCT-GUIDE2WF/1): the owner-index row and the two saved-workflow lines add about 260 characters

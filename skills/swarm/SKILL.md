@@ -74,7 +74,7 @@ A swarm must not overload the owner's machine; three swarms at once (about 35 ag
 
 1. Scout inline first: list the files, read the plan's node table or scope the diff, so the workflow gets a real work list. Hand an open-ended scope to a scout agent only when listing it inline would cost more than a scout.
 2. Partition by reading budget, along module boundaries, so each agent's scope fits one context.
-3. Specialists by role, as Doctrine agent types: `doctrine:critic` or `doctrine:auditor` for review, `doctrine:implementer` with worktree isolation for writes, `doctrine:explorer` for scouting, `doctrine:researcher` for evidence, `doctrine:debugger` for failures, `doctrine:innovator` for ideas, `doctrine:architect` for synthesis into plans. Model per stage follows the [minimum-capable rule](../dispatch/model-and-effort.md#tier-selection): Economy for scouting, partitioning and other mechanical stages, higher only for a stage that names why Economy cannot do it, and Frontier also needs a closed-list trigger. The library scripts set no `model`, so pass a tier where the host allows.
+3. Specialists by role, as Doctrine agent types: `doctrine:critic` or `doctrine:auditor` for review, `doctrine:implementer` with worktree isolation for writes, `doctrine:explorer` for scouting, `doctrine:researcher` for evidence, `doctrine:debugger` for failures, `doctrine:innovator` for ideas, `doctrine:architect` for synthesis into plans. Model per stage follows the [minimum-capable rule](../dispatch/model-and-effort.md#tier-selection): Economy for scouting, partitioning and other mechanical stages, higher only for a stage that names why Economy cannot do it, and Frontier also needs a closed-list trigger. The library scripts set a tier per stage; where a script takes a model or ceiling argument, its header comment names it.
 4. Auditors on security boundaries: untrusted input, permissions, sandboxing, IPC or network surfaces, secrets, process spawning.
 5. Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree.
 6. A completeness critic per repository looks for cross-partition gaps (protocol versus client, spec versus implementation), verified the same way.
@@ -97,7 +97,7 @@ Agents of one swarm may message each other under [peer messaging](../../guides/p
 
 ## Workflow library
 
-Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only `implement-node` (and `swarm-roadmap` through it) pushes, and only each implementer's own feature branch as a draft PR.
+Each script states its args and return shape in a header comment, so ports to other hosts keep the same contract. All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only `implement-node` pushes, also when `swarm-roadmap` or `review-fix` runs it, and only each implementer's own feature branch as a draft PR (`capture-rule` runs it commit-only).
 
 | Workflow | Shape | Use |
 | -------- | ----- | --- |

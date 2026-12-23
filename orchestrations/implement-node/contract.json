@@ -24,6 +24,7 @@
       "worktree": { "type": "string", "description": "absolute path of an existing worktree" },
       "checks": { "type": "array", "items": { "type": "string" }, "description": "focused checks to run green before each commit" },
       "noBuilds": { "type": "boolean", "description": "skip builds and heavy tests; rely on CI (quick checks still run)" },
+      "commitOnly": { "type": "boolean", "description": "no push or pull request; the local runs the brief names are allowed" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
       "maxRounds": { "type": "integer", "description": "critic rounds" },
       "agentBudget": { "type": "integer", "description": "cap on agents in total" },

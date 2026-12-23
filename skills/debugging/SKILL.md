@@ -23,7 +23,7 @@ Script-first: the [debug-failure workflow](../../workflows/debug-failure.js) run
 
 1. Reproduce with the smallest representative case. If reproduction is unavailable, preserve evidence and label conclusions provisional.
 2. Maintain a compact hypothesis ledger: candidate cause, supporting/contradicting evidence, discriminating check, and result.
-3. Change one relevant factor at a time where practical. Preserve the failing evidence before changes and isolate mutable test resources under [Git usage](../../guides/git-worktrees.md#parallel-work-and-worktrees).
+3. Change one relevant factor at a time where practical. Preserve the failing evidence before changes and isolate mutable test resources under [Git usage](../worktrees/SKILL.md#parallel-work-and-worktrees).
 4. For timing or concurrency failures, measure frequencies and timing; a single successful rerun does not establish an intermittent fix.
 5. Use a bounded checkpoint under [shared execution defaults](../../AGENTS.md#execution-defaults), or root scheduling (skill `doctrine:dispatch`) when dispatching leaves. Stop when the causal chain is supported, remaining hypotheses cannot change the repair, or access/budget prevents further discrimination. Use [recovery](../recovery/stalls.md#stalls-and-recovery) for failed milestones; ordinary hypothesis experiments are not recovery retries.
 

@@ -94,7 +94,7 @@ It does not prove that the workflow works against a live model or a real reposit
 
 ## Parity with other hosts
 
-Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. They do not yet: until they do, this Node harness is the only trace check, and the contract is a description of the Claude Code scripts.
+Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. CI compares two of the eight ([Trace parity](#trace-parity)); for the other six this harness is the only trace check.
 
 ## Portable runner
 

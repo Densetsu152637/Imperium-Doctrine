@@ -20,7 +20,7 @@ For a focused threat review or an agent-tooling vetting, run `workflow security-
 Assigned reviewers use the [auditor profile](../../profiles/AGENTS.auditor.md).
 
 - Verify access to the relevant code and configuration. Establish the review objective, authorized targets/environment, revision, and expected controls. A focused review is not a whole-system assurance claim.
-- Identify assets, attacker capabilities, entry points, trust boundaries, and sensitive data flows from actual sources. Load [architecture](../../workflows/AGENTS.architecture.md) when design reasoning is also needed and [research](../../workflows/AGENTS.research.md) for external advisory/source verification.
+- Identify assets, attacker capabilities, entry points, trust boundaries, and sensitive data flows from actual sources. Load [architecture](../architecture/SKILL.md) when design reasoning is also needed and [research](../research/SKILL.md) for external advisory/source verification.
 - Prefer source review and controlled local tests with synthetic data. Active probing must stay within authorized targets, methods, and resources; a security assignment does not grant access or mutation permissions. Handle credentials and sensitive output under [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 
 ## Review and substantiation

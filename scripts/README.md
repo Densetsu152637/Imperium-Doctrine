@@ -6,7 +6,7 @@ A new script changes the host packages, so its affected parts include the releas
 
 ## check-docs
 
-`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on every push. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
+`node scripts/check-docs.mjs` checks links, anchors, role lines, skill frontmatter, size budgets, eval coverage of skills and private data in the failure catalog; CI runs it on pull requests and on pushes to `main` and `train/**`. Its tests: `node --test tests/check-docs`. Rule 17 holds the swarm trigger lexicon (`orchestrations/triggers.json`) to the Opt-in and Intensity ladder sections of `skills/swarm/SKILL.md`: the comparison and the tier arithmetic live in `scripts/swarm-lexicon.mjs`, and `tests/check-docs/swarm-lexicon.mjs` covers the schema, each rung and the failure paths. They include a row-keyed snapshot of the always-loaded files' routes (`tests/startup-routes.json`: each index row's trigger and Load targets, each prose bullet's links), so dropping, retargeting or rewording a trigger fails; after a deliberate change, regenerate it with `UPDATE_ROUTES=1 node --test tests/check-docs/routes.mjs` and record reworded triggers in `tests/startup-routes-mapping.md`.
 
 ### Lanes (rules 14 and 15)
 
@@ -57,7 +57,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## tools-sync
 
-`plan.mjs` ([plan](plan/README.md)), `usage-report.mjs` and `changelog-assemble.mjs` ([fragments](changelog-assemble/README.md)) are a pinned copy of [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools): fix them there. `tools-sync.mjs [--verify | --version <x.y.z>]` checks and updates it.
+`plan.mjs` ([plan](plan/README.md)), `usage-report.mjs` and `changelog-assemble.mjs` ([fragments](changelog-assemble/README.md)) are a pinned copy of [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools): fix them there. `tools-sync.mjs [--verify | --version <x.y.z>]` checks and updates it. The copies of `retire`, `merge-train`, `publish-check`, `fresh-base` and `context` are maintained in Imperium-Tools and are pinned from there next.
 
 ## publish-check
 

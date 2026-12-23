@@ -1,6 +1,6 @@
 # Imperium Doctrine
 
-A Claude Code workflow and plugin for coding agents. It defines how a root agent plans, delegates and integrates as the only coordinator, and how leaf subagents execute narrow or wide goals, using assignment profiles, domain workflows (research, debugging, security, browser verification and others), shared guides, and selectable root personalities. [`AGENTS.md`](AGENTS.md) is the small entry point every agent loads: it owns shared priority and loading rules and routes root to the [root workflow](workflows/AGENTS.root.md) and each leaf to the narrow [leaf entrance](workflows/AGENTS.leaf.md); both carry trigger-to-section indexes ([root owner index](workflows/AGENTS.root.md#owner-index), [leaf index](workflows/AGENTS.leaf.md#leaf-index)), so agents load only the sections their task triggers. Host-specific tool mappings live in [`guides/host-adapters.md`](guides/host-adapters.md).
+A Claude Code workflow and plugin for coding agents. It defines how a root agent plans, delegates and integrates as the only coordinator, and how leaf subagents execute narrow or wide goals, using assignment profiles, domain workflows (research, debugging, security, browser verification and others), shared guides, and selectable root personalities. [`AGENTS.md`](AGENTS.md) is the small entry point every agent loads: it owns shared priority and loading rules and routes root to the [root workflow](workflows/AGENTS.root.md) and each leaf to the narrow [leaf entrance](workflows/AGENTS.leaf.md); both carry trigger-to-section indexes ([root owner index](workflows/AGENTS.root.md#owner-index), [leaf index](workflows/AGENTS.leaf.md#leaf-index)), so agents load only the sections their task triggers. Host-specific tool mappings live in the [host adapters](hosts/README.md).
 
 ## Setup
 
@@ -16,7 +16,7 @@ Add an eager import of this repository's [`CLAUDE.md`](CLAUDE.md) to your person
 @D:/Git\ Repositories/Imperium-Doctrine/CLAUDE.md
 ```
 
-The root personality is a separate plugin option; see [Choosing a personality](#choosing-a-personality). The repository `CLAUDE.md` imports `AGENTS.md` and points to the Claude Code host adapter. Imports are eager; companion links inside `AGENTS.md` are not, and are resolved relative to the file that contains them. Details, including how subagents inherit the instructions, are in the [Claude Code adapter](guides/host-adapters.md#claude-code).
+The root personality is a separate plugin option; see [Choosing a personality](#choosing-a-personality). The repository `CLAUDE.md` imports `AGENTS.md` and points to the Claude Code host adapter. Imports are eager; companion links inside `AGENTS.md` are not, and are resolved relative to the file that contains them. Details, including how subagents inherit the instructions, are in the [Claude Code adapter](hosts/claude-code.md#loading).
 
 ### Plugin (hooks and skills)
 
@@ -30,7 +30,7 @@ Or from a shell: `claude plugin marketplace add Densetsu152637/Imperium-Doctrine
 
 ### Other hosts (Codex, Antigravity, generic)
 
-Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection found 24 plugin skill paths and two hooks. This checks discovery. It does not exercise a model session. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
+Claude Code installs are unchanged. For OpenAI Codex, follow the [local marketplace installation guide](hosts/codex.md#local-plugin-installation). Registration and installation were exercised with Codex CLI 0.179.0-alpha.5.1; app-server inspection of that build found 24 plugin skill paths and two hooks; the package now generates more. This checks discovery. It does not exercise a model session. Review hook sources and grant trust in the Codex CLI manually. Google Antigravity and generic host packages are also offline-built and have no live validation.
 
 ```text
 node scripts/hosts/host-build.mjs --list
@@ -83,7 +83,7 @@ The top-level root can use one conversational personality. Select it with the `p
 
 ## Changelog
 
-See [CHANGELOG-0.17.md](CHANGELOG-0.17.md) for the 0.17.1 train and earlier releases. The eight [Ratio workflow adapters](orchestrations/README.md#ratio-packages) are experimental. Exact trace parity and live integration with the Imperium pack loader remain unverified.
+See [CHANGELOG-0.17.md](CHANGELOG-0.17.md) for the 0.17.1 train and earlier releases. The eight [Ratio workflow adapters](orchestrations/README.md#ratio-packages) are experimental. CI compares traces for two of them; the other six and live integration with the Imperium pack loader remain unverified.
 
 ## Licence
 

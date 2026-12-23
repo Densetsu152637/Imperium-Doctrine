@@ -9,7 +9,7 @@ Role: shared. Lane: core. Load when: the task needs external evidence or a compa
 
 ## Scope and documentation
 
-Load this core for external evidence, comparisons of external options and research plans; internal design-option comparisons go to [architecture](../../workflows/AGENTS.architecture.md). Root, when selecting research ceiling, model, or effort, also loads research dispatch; workers do not. Load [paper documentation](paper.md) only under the manuscript scope below. Assigned workers use the [researcher profile](../../profiles/AGENTS.researcher.md).
+Load this core for external evidence, comparisons of external options and research plans; internal design-option comparisons go to [architecture](../architecture/SKILL.md). Root, when selecting research ceiling, model, or effort, also loads research dispatch; workers do not. Load [paper documentation](paper.md) only under the manuscript scope below. Assigned workers use the [researcher profile](../../profiles/AGENTS.researcher.md).
 
 Script: the [`research` workflow](../../workflows/research.js) runs a multi-angle sweep, deep read, completeness check and cited synthesis for one question. It is a feature swarm, so run it only when the owner opts in; without a workflow runner, follow the methods below.
 
