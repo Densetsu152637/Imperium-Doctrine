@@ -73,9 +73,22 @@ function readText(file) {
   }
 }
 
+/** Above this many untriaged lessons the candidates line asks for triage. */
+const TRIAGE_DUE_OVER = 20;
+
+/** How many lessons wait in the candidates file (triage deletes its lines); empty when it cannot be read. */
+function waitingNote(env) {
+  try {
+    const count = fs.readFileSync(candidatesPath(env), 'utf8').split('\n').filter((l) => l.trim()).length;
+    return count ? ` (${count} waiting${count > TRIAGE_DUE_OVER ? ', triage due' : ''})` : '';
+  } catch {
+    return '';
+  }
+}
+
 function candidatesNote(env, sessionId = '') {
   const note = `${mergeEvidenceLine(env)}
-lesson candidates file: ${candidatesPath(env)}`;
+lesson candidates file: ${candidatesPath(env)}${waitingNote(env)}`;
   if (!str(sessionId)) return note;
   const script = slashed(path.join(pluginRoot(env), 'scripts', 'inbox.mjs'));
   return `${note}

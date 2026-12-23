@@ -47,6 +47,25 @@ export function schemaId(schema) {
   return typeof c === 'string' && c ? c : RESULT_SCHEMA_ID;
 }
 
+const isLessonText = (l) => typeof l === 'string';
+
+/**
+ * The two harmless written forms, read the same by every reader: a string next_action is root's action and a string
+ * in gaps is a one-item list. A string lesson is left out with a note in gaps; it gets no invented trigger.
+ */
+function readForms(v) {
+  const out = { ...v };
+  if (typeof v.next_action === 'string') out.next_action = { action: v.next_action, owner: 'root' };
+  if (typeof v.gaps === 'string') out.gaps = [v.gaps];
+  const lessons = [v.lessons].flat();
+  const texts = lessons.filter(isLessonText);
+  if (texts.length && (out.gaps === undefined || Array.isArray(out.gaps))) {
+    out.lessons = lessons.filter((l) => !isLessonText(l));
+    out.gaps = [...(out.gaps ?? []), ...texts.map((t) => `lesson left out (it needs {trigger, lesson}): ${t.slice(0, 500)}`)];
+  }
+  return out;
+}
+
 /**
  * Locate the result block: the last fenced json block whose object has "schema" equal to the id.
  * Returns { found: true, value, line, open, close } | { found: false, malformed: string|null }.
@@ -63,7 +82,7 @@ export function extractResult(text, id = RESULT_SCHEMA_ID) {
       if (malformed === null && b.text.includes(id)) malformed = `the fenced json block at line ${b.line} that mentions "${id}" is not valid JSON (${String(e.message).slice(0, 100)})`;
       continue;
     }
-    if (v && typeof v === 'object' && !Array.isArray(v) && v.schema === id) return { found: true, value: v, line: b.line, open: b.open, close: b.close };
+    if (v && typeof v === 'object' && !Array.isArray(v) && v.schema === id) return { found: true, value: readForms(v), line: b.line, open: b.open, close: b.close };
   }
   return { found: false, malformed };
 }
@@ -103,8 +122,24 @@ export function gateReason(errors, id = RESULT_SCHEMA_ID) {
   return (
     `Your final report must end with a fenced json result block ("schema": "${id}") that matches the result template, after at most ${PROSE_CAP_CHARS} characters of prose. ` +
     `Problems: ${errors.join('; ')}. ` +
-    `Resend your report with a valid block as the last fenced json block (fields: schema, task_id, status, verdicts, commits, paths, next_action, lessons; optional details).`
+    `Resend your report with a valid block as the last fenced json block.`
   );
+}
+
+/** A complete minimal block that passes validation, for refusals. It ends with a line break so text may follow. */
+export function resultExample(id = RESULT_SCHEMA_ID) {
+  const example = {
+    schema: id,
+    task_id: '<task-id>',
+    status: 'ready for review',
+    verdicts: [{ goal: '<goal>', pass: null, evidence: '<command and result>' }],
+    commits: [],
+    paths: [],
+    next_action: { action: '<next step>', owner: 'root' },
+    lessons: [],
+    gaps: [],
+  };
+  return `\nMinimal block that passes (fill in <...>; set pass true or false once checked):\n\`\`\`json\n${JSON.stringify(example)}\n\`\`\`\n`;
 }
 
 /* ---------- workflow leaf detection ---------- */
