@@ -12,7 +12,7 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
-// Prompt text comes from orchestrations/innovate/prompts.json (scripts/orchestrations/parity.mjs --write).
+// Prompt text comes from orchestrations/innovate/prompts.json (.github/ratio-parity.mjs --write).
 // doctrine:prompts:begin
 const PROMPTS = {
   context: (v) => `\nContext: ${v.context}`,

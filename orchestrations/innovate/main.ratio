@@ -24,7 +24,7 @@ type Host = {
   judge: fn(workflow.AgentOpts, Untrusted<Str>) -> Judgment?,
 }
 
-// Prompt text comes from prompts.json (scripts/orchestrations/parity.mjs --write).
+// Prompt text comes from prompts.json (.github/ratio-parity.mjs --write).
 // doctrine:prompts:begin
 fn context_prompt(context: Untrusted<Str>) -> Untrusted<Str> {
   "\nContext: {context}"
@@ -82,9 +82,10 @@ fn candidate_pool(lenses: [Lens], replies: [Ideas?]) -> [Candidate] {
 fn judge_request(a: Args, context_line: Untrusted<Str>, pool: [Candidate]) -> Request? {
   if list.is_empty(pool) { return none }
   // Keep the ideator's typed reply stable and use the shared fixture's key in the judge brief.
+  // Keys are set one at a time: an encoded record sorts them, and the script's order is part of the prompt.
   let rows = list.map(pool, |item| {
-    let row = json.encode({ id: item.id, lens: item.lens, title: item.title, idea: item.idea })
-    json.set(row, "/test", json.encode(item.experiment))
+    let fields = [("id", item.id), ("lens", item.lens), ("title", item.title), ("idea", item.idea), ("test", item.experiment)]
+    list.fold(fields, json.parse(r"{}"), |row, (key, value)| json.set(row, "/{key}", json.encode(value)))
   })
   let brief = judge_prompt(a.problem, context_line, host.pretty(json.encode(rows)))
   { options: { run: "innovate", phase: "Judge", label: "judge", profile: "critic", tier: standard }, brief }
@@ -165,7 +166,7 @@ test "translate the Claude fixture test key before decoding a typed ideator repl
 // Parity with workflows/innovate.js: fixtures/parity.json holds the script's fixture, golden trace and results.
 type Event = { phase: Str, label: Str, profile: Str, tier: Int, isolation: Str?, promptHash: Untrusted<Str> }
 type Expected = { calls: [Event], result: Json }
-type Parity = { args: Json, agents: Map<Str, Json>, tiers: Map<Str, Expected> }
+type Parity = { args: Json, agents: Json, tiers: Json }
 
 fn event(request: Request, tier: Int) -> Event {
   let spawn = workflow.agent_options(request.options)
@@ -182,20 +183,21 @@ fn event(request: Request, tier: Int) -> Event {
 test "every tier sends the script's calls and returns its result" {
   let parity = trust(json.decode::<Parity>(eval.fixture("parity")), because: "The checked-in script fixture and golden trace")
   for tier in [1, 2, 3] {
-    if let want = map.get(parity.tiers, "{tier}") {
+    if let row = json.get(parity.tiers, "/{tier}") {
+      let want = trust(json.decode::<Expected>(row), because: "The script's trace and result at this tier")
       let args = trust(json.decode::<Args>(json.set(parity.args, "/tier", json.encode(tier))), because: "The script fixture's arguments")
       // The fake host answers only a request the script also sent, with the script fixture's reply for its label.
       let ran = execute(args, {
         ideate: |options, brief| {
           if list.contains(want.calls, event({ options, brief }, tier)) {
-            let reply = map.get(parity.agents, options.label) ?? json.parse("{}")
+            let reply = json.get(parity.agents, "/{options.label}") ?? json.parse(r"{}")
             let renamed = text.replace(json.stringify(reply), "\"test\":", "\"experiment\":")
             trust(json.decode::<Ideas>(json.parse(renamed)), because: "Canned ideator reply")
           } else { none }
         },
         judge: |options, brief| {
           if list.contains(want.calls, event({ options, brief }, tier)) {
-            let reply = map.get(parity.agents, options.label) ?? json.parse("{}")
+            let reply = json.get(parity.agents, "/{options.label}") ?? json.parse(r"{}")
             trust(json.decode::<Judgment>(reply), because: "Canned judge reply")
           } else { none }
         },
@@ -204,9 +206,14 @@ test "every tier sends the script's calls and returns its result" {
       let lens_calls = list.sort_by(list.map(ran.requests, |request| event(request, tier)), |call| call.label)
       let sent = list.concat(lens_calls, if let asked = ran.judge { [event(asked, tier)] } else { [] })
       for i in list.range(0, math.max(list.len(sent), list.len(want.calls))) {
-        assert_eq(list.get(sent, i), list.get(want.calls, i), "tier {tier}: first difference at call {i + 1} (sent, then the script's)")
+        let ours = list.get(sent, i)
+        let theirs = list.get(want.calls, i)
+        let shown = trust("tier {tier}: first difference at call {i + 1}: sent {json.stringify(json.encode(ours))}, the script sent {json.stringify(json.encode(theirs))}", because: "Test diagnostics")
+        assert(ours == theirs, shown)
       }
-      assert_eq(json.diff(want.result, json.encode(ran.output)), json.parse("[]"), "tier {tier}: the result differs from the script's")
+      let difference = json.diff(want.result, json.encode(ran.output))
+      let shown = trust("tier {tier}: the result differs from the script's: {json.stringify(difference)}", because: "Test diagnostics")
+      assert(json.equal(difference, json.parse("[]")), shown)
     } else {
       assert(false, "no expected trace for tier {tier}")
     }

@@ -4,15 +4,15 @@
 //     package between `doctrine:prompts` markers, because a workflow script cannot read a file.
 //   - orchestrations/<name>/fixtures/parity.json holds what the package's `ratio test` compares with: the script's
 //     fixture, its golden trace (without schema hashes) and the result the script returns at each tier.
-//   node scripts/orchestrations/parity.mjs           check that the generated text is current (exit 1 if not)
-//   node scripts/orchestrations/parity.mjs --write   regenerate it
+//   node .github/ratio-parity.mjs           check that the generated text is current (exit 1 if not)
+//   node .github/ratio-parity.mjs --write   regenerate it
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isMain } from '../hooks/lib/hook-io.mjs';
-import { runWorkflow } from './runtime.mjs';
+import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
+import { runWorkflow } from '../scripts/orchestrations/runtime.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
 export const PARITY = ['innovate', 'triage-ci'];
@@ -94,7 +94,7 @@ const main = async (argv) => {
     }
     return 0;
   }
-  for (const { path } of files) process.stderr.write(`${path} is stale: node scripts/orchestrations/parity.mjs --write\n`);
+  for (const { path } of files) process.stderr.write(`${path} is stale: node .github/ratio-parity.mjs --write\n`);
   return files.length ? 1 : 0;
 };
 

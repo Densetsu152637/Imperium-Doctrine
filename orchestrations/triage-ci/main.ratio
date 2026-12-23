@@ -27,7 +27,8 @@ type Group = { signature: Str, class: Class, checks: [Str], checkIds?: [Str], ro
 type Routes = { groups: [Group] }
 type Triage = { checks: [NamedClass], groups: [Group] }
 type Handoff = { action: Str, train: Bool, repo: Str?, pr: Str?, head: Str?, headBranch: Str?, base: Str?,
-  implementer: Str?, prImplementer: Str?, trainImplementer: Str?, critic: Str?, classified: [Classified], unresolved: [Str], checks: [Check] }
+  implementer: Str?, prImplementer: Str?, trainImplementer: Str?, critic: Str?, classified: [Classified], unresolved: [Str], checks: [Listed], next: Str }
+type Listed = { name: Str, checkId?: Str, os?: Str, logPath?: Str, url?: Str, excerpt: Str? }
 type Output = { checks: [Classified], groups: [Group], failed: [Str], handoffs?: [Handoff] }
 type PRResult = { checks: [Classified], groups: [Group], failed: [Str], handoff: Handoff }
 type Host = {
@@ -220,16 +221,20 @@ fn route_pr(input: PRInput) -> PRResult {
   let action = if not exact { "verify-pr-head" } else if not paired { "bind-pr-owners" }
     else if not list.is_empty(unresolved) { "classify-pr-ci" }
     else if not verified { "confirm-classifications" } else { "apply-reviewed-routes" }
-  let checks = list.map::<Check, Check>(input.checks, |job| {
-    let keyed: Check = {..job, checkId: check_key(job)}
-    if let value = job.log { {..keyed, log: text.slice(value, -2000)} } else { keyed }
+  let checks = list.map::<Check, Listed>(input.checks, |job| {
+    let excerpt: Str? = if let value = job.log { text.slice(value, -2000) } else { none }
+    let row: Listed = {name: job.name, checkId: check_key(job), excerpt}
+    let os = if let value = job.os { {..row, os: value} } else { row }
+    let path = if let value = job.logPath { {..os, logPath: value} } else { os }
+    if let value = job.url { {..path, url: value} } else { path }
   })
   {checks: if verified and list.is_empty(unresolved) { classified } else { [] },
     groups: route_pr_groups(input, classified, train, owner, verified, unresolved),
     failed: if verified { unresolved } else { list.map(input.checks, |job| check_key(job)) },
     handoff: {action, train, repo: input.repo, pr: input.pr, head: input.head, headBranch: input.headBranch,
       base: input.base, implementer: owner, prImplementer: pr_owner, trainImplementer: if train { train_owner } else { none },
-      critic, classified, unresolved, checks}}
+      critic, classified, unresolved, checks,
+      next: "Root checks the exact PR head. Resolve missing or unknown diagnoses before fixes and reuse the recorded critic to confirm the full classification set."}}
 }
 
 /// A classified check that names its pull request; a value the handoff lacks stays absent.
@@ -380,12 +385,13 @@ pub harness task(input: TaskInput) -> Report {
 
 // Parity with workflows/triage-ci.js: fixtures/parity.json holds the script's fixture, golden trace and results.
 type Expected = { calls: [Json], result: Json }
-type Parity = { args: Json, agents: Map<Str, Json>, tiers: Map<Str, Expected> }
+type Parity = { args: Json, agents: Json, tiers: Json }
 
 test "every tier returns the script's result and calls no agent, as the script does" {
   let parity = trust(json.decode::<Parity>(eval.fixture("parity")), because: "The checked-in script fixture and golden trace")
   for tier in [1, 2, 3] {
-    if let want = map.get(parity.tiers, "{tier}") {
+    if let row = json.get(parity.tiers, "/{tier}") {
+      let want = trust(json.decode::<Expected>(row), because: "The script's trace and result at this tier")
       // The script's golden trace for this fixture is empty. A call here fails the test and changes the result.
       assert_eq(list.len(want.calls), 0, "tier {tier}: the golden trace now has calls, so record and compare them")
       let args = trust(json.decode::<Args>(json.set(parity.args, "/tier", json.encode(tier))), because: "The script fixture's arguments")
@@ -395,7 +401,9 @@ test "every tier returns the script's result and calls no agent, as the script d
         verify: |options, brief| raise fail("UnexpectedCall", options.label),
         route: |options, brief| raise fail("UnexpectedCall", options.label),
       })
-      assert_eq(json.diff(want.result, json.encode(answer)), json.parse("[]"), "tier {tier}: the result differs from the script's")
+      let difference = json.diff(want.result, json.encode(answer))
+      let shown = trust("tier {tier}: the result differs from the script's: {json.stringify(difference)}", because: "Test diagnostics")
+      assert(json.equal(difference, json.parse("[]")), shown)
     } else {
       assert(false, "no expected trace for tier {tier}")
     }

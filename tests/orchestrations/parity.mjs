@@ -1,7 +1,7 @@
 // The Ratio parity inputs: generated prompt text and fixtures are current. `ratio test` does the comparison itself.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ratioBlock, scriptBlock, stale, withBlock } from '../../scripts/orchestrations/parity.mjs'
+import { ratioBlock, scriptBlock, stale, withBlock } from '../../.github/ratio-parity.mjs'
 
 test('the shared prompt text and the parity fixtures are current', async () => {
   assert.deepEqual((await stale()).map(({ path }) => path), [])

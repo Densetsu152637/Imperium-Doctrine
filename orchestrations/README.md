@@ -137,6 +137,6 @@ The Ratio adapters return structured results for the core tier flows. They accep
 
 Two packages have a `ratio test` that compares with the script at every golden tier. `innovate`: order and grouping of calls, phase, label, profile, tier, isolation, prompt hash and result (not the schema hash, model, effort or failure fixtures). `triage-ci`: its golden trace is empty for its fixture, so only "no agent call" and the result.
 
-The test reads `fixtures/parity.json`, derived from `fixture.json`, the golden trace and the script's result. Prompt texts live in `prompts.json` and are written into both script and package, because a workflow script cannot read a file. `node scripts/orchestrations/parity.mjs --write` regenerates both; a node test fails when they are stale.
+The test reads `fixtures/parity.json`, derived from `fixture.json`, the golden trace and the script's result. Prompt texts live in `prompts.json` and are written into both script and package, because a workflow script cannot read a file. `node .github/ratio-parity.mjs --write` regenerates both; a node test fails when they are stale.
 
 Schema hashes cannot match: the script sends a hand-written schema, Ratio derives one from the reply type, and `type Idea = { test: Str }` does not parse (`test` is reserved), so `innovate` asks for `experiment`. The other six packages still send their own prompts and leave out some passes; a passing `ratio` job says nothing about their parity.
