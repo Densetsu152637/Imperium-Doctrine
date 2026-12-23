@@ -15,7 +15,7 @@ Assigned designers use the [architect profile](../../profiles/AGENTS.architect.m
 
 - Establish the problem, requirements, non-goals, compatibility obligations, operational constraints, and measurable acceptance criteria. Identify accepted decisions and the owner of unresolved choices.
 - Map the current architecture from actual sources (contracts, dependencies, data ownership, deployment boundaries); distinguish implemented behavior from aspirational documentation.
-- Load [research](../../workflows/AGENTS.research.md), [data analysis](../../workflows/AGENTS.data-analysis.md), or [security review](../../workflows/AGENTS.security.md) when the decision needs their methods; each scoped exception retains its own eligibility.
+- Load [research](../research/SKILL.md), [data analysis](../data-analysis/SKILL.md), or [security review](../security-assessment/SKILL.md) when the decision needs their methods; each scoped exception retains its own eligibility.
 
 ## Alternatives and decision
 

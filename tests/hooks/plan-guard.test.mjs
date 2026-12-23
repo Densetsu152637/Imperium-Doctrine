@@ -31,6 +31,10 @@ after(() => fs.rmSync(root, { recursive: true, force: true }));
 describe('plan-guard', () => {
   // Every real case and every harmless one of both reviews, so that a change cannot trade one for the other.
   const DENIED = [
+    'bunx tsx scripts/plan.mjs publish --as root',
+    'pnpm exec tsx scripts/plan.mjs publish --as root',
+    'deno run -A scripts/plan.mjs publish --as root',
+    'coproc node scripts/plan.mjs publish --as root',
     'node scripts/plan.mjs complete N1 --plan @roadmap --as root',
     'node scripts/plan.mjs sync --plan @roadmap --as "root"',
     'node scripts/plan.mjs set N1 status done --as=root --plan @roadmap',

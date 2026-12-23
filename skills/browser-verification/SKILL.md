@@ -9,12 +9,12 @@ Role: shared. Lane: core. Load when: the task verifies a website or interactive 
 
 ## Scope and inputs
 
-Use this workflow to verify websites or interactive applications through actual user journeys. It owns behavioral inspection; [vision](../../workflows/AGENTS.vision.md) owns visual inspection and [audio](../../workflows/AGENTS.audio.md) owns listening checks. Load relevant browser/computer-use skills and use supported host controls.
+Use this workflow to verify websites or interactive applications through actual user journeys. It owns behavioral inspection; [vision](../media-analysis/vision.md) owns visual inspection and [audio](../media-analysis/audio.md) owns listening checks. Load relevant browser/computer-use skills and use supported host controls.
 
 Assigned testers use the [navigator profile](../../profiles/AGENTS.navigator.md).
 
 - Identify the target URL/application, build/revision, environment, user role, starting state, device/viewport, required journeys, and expected outcomes.
-- Establish service readiness under [shared validation](../../guides/validation.md#shared-validation-rules). Use assigned accounts, fixtures, and isolated sessions where available; define ownership and cleanup for state created by checks under [Git resource isolation](../../guides/git-worktrees.md#parallel-work-and-worktrees).
+- Establish service readiness under [shared validation](../../guides/validation.md#shared-validation-rules). Use assigned accounts, fixtures, and isolated sessions where available; define ownership and cleanup for state created by checks under [Git resource isolation](../worktrees/SKILL.md#parallel-work-and-worktrees).
 - Identify steps with external effects (sending, purchasing, publishing, changing shared records). Execute them only within existing authorization and assigned resources; use a sandbox where available and report untested live behavior.
 
 ## Journey verification

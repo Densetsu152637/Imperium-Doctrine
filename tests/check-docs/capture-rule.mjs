@@ -192,3 +192,22 @@ test('claim exclusion needs exact PR identity or both head repository and branch
     assert.equal(competing.result.version, '0.13.4');
   }
 });
+
+test('the edit is commit-only: the implementer is never told to publish', async () => {
+  const { calls } = await run({});
+  const { childArgs } = calls.children[0];
+  const src = readFileSync(join(root, 'workflows', 'implement-node.js'), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  const prompts = [];
+  const hooks = {
+    agent: async (prompt) => { prompts.push(prompt); return prompts.length === 1 ? { worktree: 'F:/w', branch: childArgs.branch, commit: 'abc123', pr: 'none', summary: 's', acceptance: [] } : { findings: [] }; },
+    phase: () => {},
+    log: () => {},
+  };
+  const result = await new AsyncFunction(...Object.keys(hooks), 'args', src)(...Object.values(hooks), childArgs);
+  assert.doesNotMatch(prompts[0], /push your feature branch|open a draft PR|for the pushed SHA/);
+  assert.match(prompts[0], /Commit only: do not push and do not open a pull request/);
+  assert.match(prompts[0], /local runs the brief names are allowed/);
+  assert.equal(result.pushed, false);
+  assert.equal(result.pr, null);
+});
