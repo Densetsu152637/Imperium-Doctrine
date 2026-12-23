@@ -48,7 +48,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   combined    boolean    optional combined review and improvement pass
  *   diffLines   number     optional changed-line count supplied by root or the implementer
  *   diffKind    string     optional implementation, mechanical, docs or policy
- *   chains      array      optional independent chains, each an ordered array of nodes { id, brief, branch, acceptance?,
+ *   chains      [array]    optional independent chains, each an ordered array of nodes { id, brief, branch, acceptance?,
  *                          repo?, repoKey?, base?, worktree?, checks?, model?, criticModel?, criticType?: "critic" or "auditor" };
  *                          a field a node omits comes from the argument of the same name. With chains, id, brief,
  *                          branch and acceptance are not needed, and maxRounds (default 6) bounds each node's reviews
