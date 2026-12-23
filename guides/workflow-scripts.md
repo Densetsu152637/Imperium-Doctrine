@@ -43,7 +43,7 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 
 ### Chains of nodes
 
-`chains` writes, reviews and fixes each node until converged, chains in parallel, their nodes in order. A third review round in one finding `class` gives that chain `decision needed`; root merges.
+`chains` writes, reviews and fixes each node until converged, chains in parallel, nodes in order. 3 rounds in a finding `class`, withdrawals aside, give that chain `decision needed`; root merges.
 
 ```json
 { "repo": "/work/app", "base": "origin/release/1.2.0", "model": "haiku", "criticModel": "sonnet", "chains": [

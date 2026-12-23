@@ -46,6 +46,7 @@
     "properties": {
       "id": { "type": "string" },
       "status": { "type": "string", "enum": ["converged", "unconverged", "failed", "handoff", "decision needed"] },
+      "why": { "type": "string" },
       "chains": { "type": "array", "items": { "type": "object", "properties": { "status": { "type": "string", "enum": ["converged", "decision needed", "unconverged", "failed", "not-started"] }, "nodes": { "type": "array", "items": { "type": "object" } } }, "required": ["status", "nodes"] } },
       "branch": { "type": ["string", "null"] },
       "worktree": { "type": ["string", "null"] },

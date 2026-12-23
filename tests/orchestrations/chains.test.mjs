@@ -112,3 +112,102 @@ test('host token counts are reported per node only when one chain can own them',
   assert.equal((await run({ chains: [[node('A1')]] })).result.chains[0].nodes[0].tokens, 5)
   assert.equal('tokens' in (await run({ chains: [[node('A1')], [node('B1')]] })).result.chains[0].nodes[0], false)
 })
+
+test('an agent error keeps what its chain already has and leaves the other chains running', async () => {
+  const boom = (at) => (label) => {
+    if (label === at) throw new Error('host budget exhausted')
+    return label === 'implement:A1' ? written('A1', { pr: 'https://example.invalid/pull/1' }) : undefined
+  }
+  const args = { chains: [[node('A1'), node('A2'), node('A3')], [node('B1')]] }
+  const { result } = await chains(args, boom('implement:A2'))
+  const [a, b] = result.chains
+  assert.deepEqual(a.nodes.map((n) => n.status), ['converged', 'failed', 'not-started'])
+  assert.deepEqual([a.nodes[0].commit, a.nodes[0].pr], ['c1', 'https://example.invalid/pull/1'])
+  assert.match(a.nodes[1].why, /host budget exhausted/)
+  assert.equal(b.status, 'converged')
+
+  // Late in a node: its commit, open findings and owed commands stay.
+  const late = await chains({ chains: [[node('A1')]] }, (label) => {
+    if (label === 'fix:A1:r1') throw new Error('lost')
+    if (label === 'implement:A1') return written('A1', { needsProof: ['run it'] })
+    return label === 'critic:A1:r1' ? { findings: [finding('x')] } : undefined
+  })
+  const [n] = late.result.chains[0].nodes
+  assert.deepEqual([n.status, n.commit, n.open.length, n.needsProof], ['failed', 'c1', 1, ['run it']])
+})
+
+test('the fixer reason reaches the next critic as an unproven claim, and a withdrawn finding does not count', async () => {
+  const cls = (id) => ({ findings: [finding('missed caller', { id })] })
+  const { calls, result } = await chains({ chains: [[node('A1')]] }, (label) => ({
+    'fix:A1:r1': written('A1', { commit: 'c2', summary: 'R1-1 is wrong: the caller does not exist' }),
+    'critic:A1:r1': cls('R1-1'),
+    'critic:A1:r2': { ...cls('R2-1'), withdrawn: ['R1-1'] },
+    'critic:A1:r3': cls('R3-1'),
+  })[label])
+  const prompt = calls.find((c) => c.label === 'critic:A1:r2').prompt
+  assert.match(prompt, /unproven[\s\S]*the caller does not exist/)
+  const [n] = result.chains[0].nodes
+  assert.equal(n.rounds[0].fixer, 'R1-1 is wrong: the caller does not exist')
+  assert.deepEqual(n.rounds[1].withdrawn, ['R1-1'])
+  // Rounds 2 and 3 count, round 1 does not: the third counted round is the fourth.
+  assert.ok(calls.some((c) => c.label === 'fix:A1:r3'))
+  assert.equal(n.status, 'converged')
+})
+
+test('a finding the critic still reports, or was never shown, is not withdrawn', async () => {
+  const { result } = await chains({ chains: [[node('A1')]] }, (label) => (label.startsWith('critic:')
+    ? { findings: [finding('missed caller', { id: 'F1' })], withdrawn: ['F1', 'F2'] } : undefined))
+  const [n] = result.chains[0].nodes
+  assert.equal(n.status, 'decision needed')
+  assert.deepEqual(n.rounds.map((r) => r.withdrawn), [undefined, undefined, undefined])
+})
+
+test('a requested check without a matching passing answer never converges, also after a fix round', async () => {
+  const run = async (extra, answer) => (await chains({ chains: [[node('A1', extra)]] }, answer)).result.chains[0].nodes[0]
+  const first = (acceptance) => (label) => (label === 'implement:A1' ? written('A1', { acceptance }) : undefined)
+  for (const [extra, acceptance] of [[{}, []], [{ acceptance: ['ok', 'two'] }, [{ check: 'ok', pass: true }]],
+    [{}, [{ check: 'other', pass: true }]], [{ acceptance: [] }, []], [{}, [{ check: 'ok', pass: 'false' }]]]) {
+    assert.equal((await run(extra, first(acceptance))).status, 'unconverged')
+  }
+  // The fixer drops the check that failed: it stays owed.
+  const dropped = await run({ acceptance: [] }, (label) => ({
+    'implement:A1': written('A1', { acceptance: [{ check: 'mine', pass: false }] }),
+    'critic:A1:r1': { findings: [finding('x')] },
+    'fix:A1:r1': written('A1', { acceptance: [{ check: 'another', pass: true }] }),
+  })[label])
+  assert.equal(dropped.status, 'unconverged')
+  assert.match(dropped.why, /not reported: mine/)
+})
+
+test('a review without a findings list is not a clean review', async () => {
+  const { result } = await chains({ chains: [[node('A1')]] }, (label) => (label === 'critic:A1:r1' ? {} : undefined))
+  assert.equal(result.chains[0].nodes[0].status, 'failed')
+})
+
+test('arguments and node fields that chain mode would drop are refused by name', async () => {
+  const good = [[node('A1')]]
+  for (const [args, why] of [
+    [{ chains: good, worktree: '/w/top', acceptance: ['top'] }, /worktree, acceptance|acceptance, worktree/],
+    [{ chains: good, maxRounds: 0 }, /maxRounds/],
+    [{ chains: [] }, /non-empty/],
+    [{ chains: [node('A1')] }, /non-empty/],
+    [{ chains: 'A1', brief: 'b', branch: 'node/x' }, /non-empty/],
+  ]) {
+    const { calls, result } = await chains(args)
+    assert.equal(calls.length, 0)
+    assert.equal(result.status, 'failed')
+    assert.match(result.why, why)
+  }
+  const { calls, result } = await chains({ chains: [[node('A1', { acceptence: ['x'] })], [node('B1', { acceptance: 'ok' })]] })
+  assert.equal(calls.length, 0)
+  assert.match(result.chains[0].nodes[0].why, /acceptence/)
+  assert.match(result.chains[1].nodes[0].why, /arrays of strings/)
+})
+
+test('a turn without a commit keeps its reason, and the latest receipt reaches the result', async () => {
+  const { result } = await chains({ chains: [[node('A1')], [node('B1')]] }, (label) => (
+    label === 'implement:A1' ? written('A1', { commit: '', summary: 'blocked: no such file' })
+      : label === 'implement:B1' ? written('B1', { receipt: '/r/receipt.json' }) : undefined))
+  assert.match(result.chains[0].nodes[0].why, /no such file/)
+  assert.equal(result.chains[1].nodes[0].receipt, '/r/receipt.json')
+})
