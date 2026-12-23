@@ -63,7 +63,9 @@ A merge of the base branch that resolves no conflicts needs no critic round; a c
 
 Neither value changes anything else, and no value removes the evidence. Security-boundary PRs still wait for the named gate on the exact head, and every train PR into the integration branch or `main` still waits for its full suites on every required system. The critic and "seen failing" always apply, an empty check list is never green, and projects without trains keep the [default merge](#default-merge).
 
-The value comes from a standalone line `merge_evidence: <value>` in the project's `AGENTS.md` or `CLAUDE.md` (stricter when they differ), else the user's setting, else `local-proof`; an unknown or unreadable value counts as `hosted-ci` and is reported in one line. A host passes the user's setting as the plugin option `merge_evidence` where it runs Doctrine's hooks, or as that line in `local-paths/overrides.md` ([owner overrides](../../guides/owner-overrides.md)); the option wins over the line. Root takes the value in force from the session-start line, and where the host shows none reads these places itself.
+The value comes from a standalone line `merge_evidence: <value>` in the project's `AGENTS.md` or `CLAUDE.md` (stricter when they differ), else the user's setting, else `local-proof`; an unknown or unreadable value counts as `hosted-ci` and is reported in one line. A host passes the user's setting as the plugin option `merge_evidence` where it runs Doctrine's hooks, or as that line in `local-paths/overrides.md` ([owner overrides](../../guides/owner-overrides.md)); the option wins over the line. Root takes the value in force from the session-start line. On a host that shows none (Codex and Imperium among them), root reads the user's setting in one place before it merges into a train, `local-paths/overrides.md` of the Doctrine pack; a project line in its loaded instructions still wins.
+
+The `pr-backlog-sweep` workflow and `scripts/merge-train.mjs` still require green hosted checks: until they are adapted, they follow `hosted-ci` whatever the setting.
 
 ## Publish check
 
