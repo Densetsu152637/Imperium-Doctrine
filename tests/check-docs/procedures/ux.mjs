@@ -92,14 +92,29 @@ test('prototype export handoff requires existing edit access and approval', () =
   ]);
 });
 
-test('existing live brief and focus checks apply to the booking and outline cases', () => {
+test('visual brief intake preserves content approval and a testable repeat-use priority', () => {
   const brief = procedure('Review a build and its visual brief');
   assert.ok(routeLink(guidePath, brief, browserPath, 'ux-review'));
   assertOrder(brief, [
-    /falls behind a sticky footer/, /observed ability to continue or recover/,
+    /record the approved source and revision/,
+    /image has no source or its revision is unapproved/,
+    /leave that criterion pending for the user's decision/,
+    /which recurring action the brief prioritizes/,
+    /repeat booking.*visible and operable.*sticky footer.*narrowest supported width/,
+    /footer hides it/, /observed ability to continue or recover/,
+  ]);
+});
+
+test('approved UI diagnostics guide inspection while observations supply the verdict', () => {
+  const brief = procedure('Review a build and its visual brief');
+  assert.ok(routeLink(guidePath, brief, 'skills/coding/ui-design.md', 'review-with-real-screenshots'));
+  assertOrder(brief, [
     /bright image halo/, /spacing token/, /adjusting the crop/,
-    /removes a default focus outline/, /tab into the control/,
+    /already authorizes a diagnostic for changed UI code/,
+    /flags a removed outline/, /tab into the control/,
     /compliant replacement clears/, /missing indicator needs a fix and another walk/,
+    /diagnostic is advisory/, /journey verdict from observed behavior/,
+    /existing review directly when no diagnostic is available/,
   ]);
 });
 
