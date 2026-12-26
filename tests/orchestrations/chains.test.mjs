@@ -1,6 +1,7 @@
 // Run with node --test tests/orchestrations/chains.test.mjs.
 // The chains mode of implement-node, against a fake backend that answers each agent call by its label.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { loadOrchestration } from '../../scripts/orchestrations/contracts.mjs'
@@ -8,10 +9,20 @@ import { runWorkflow } from '../../scripts/orchestrations/runtime.mjs'
 import { valueProblems } from '../../scripts/orchestrations/schema.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const { source } = loadOrchestration(root, 'implement-node')
+const { source, contract } = loadOrchestration(root, 'implement-node')
 
-const node = (id, extra = {}) => ({ id, brief: `brief of ${id}`, acceptance: ['ok'], branch: `node/${id}`, base: 'origin/release/0.0.0', worktree: `/w/${id}`, ...extra })
-const written = (id, extra = {}) => ({ worktree: `/w/${id}`, branch: `node/${id}`, commit: 'c1', pr: '', summary: '', acceptance: [{ check: 'ok', pass: true }], ...extra })
+const baseSha = 'a'.repeat(40)
+const headSha = 'b'.repeat(40)
+const pair = { implementer: 'worker.writer', critic: 'worker.critic' }
+const node = (id, extra = {}) => ({ id, brief: 'Fix a caller', acceptance: ['ok'], branch: `node/${id}`,
+  repoKey: 'example/project', base: 'origin/release/0.0.0', baseSha, worktree: `/w/${id}`, ...extra })
+const written = (id, extra = {}) => ({ worktree: `/w/${id}`, branch: `node/${id}`, commit: headSha,
+  pr: '', summary: '', acceptance: [{ check: 'ok', pass: true }], ...extra })
+const done = (id, extra = {}) => ({ ...node(id), owners: pair, completion: {
+  branch: `node/${id}`, worktree: `/w/${id}`, baseRef: node(id).base, base: baseSha, reviewedBase: baseSha,
+  head: headSha, reviewedHead: headSha, acceptance: written(id).acceptance, open: [], needsProof: [],
+}, ...extra })
+
 const finding = (name, extra = {}) => ({ id: 'F', severity: 'high', title: 't', location: 'x:1', evidence: 'e', fix: 'f', class: `${name} | searched the diff | none found`, ...extra })
 
 // `answer(label)` returns the value of one call, or undefined for the default: a commit, or a clean review.
@@ -33,208 +44,170 @@ async function chains(args, answer = () => undefined, delay = () => 0) {
 }
 const labels = (calls, ids) => calls.filter((c) => ids.includes(c.id)).map((c) => c.label)
 
-test('two chains of two nodes run to convergence, in order within a chain and in parallel between chains', async () => {
-  const review = (id) => (id.startsWith('A') ? { findings: [finding('weak test')] } : undefined)
-  const { calls, result } = await chains({ chains: [[node('A1'), node('A2')], [node('B1'), node('B2')]] },
-    (label) => (/^critic:.*:r1$/.test(label) ? review(label.split(':')[1]) : undefined), (id) => (id.startsWith('A') ? 20 : 0))
-  assert.equal(result.status, 'converged')
-  assert.deepEqual(result.chains.map((c) => [c.status, c.nodes.map((n) => n.status)]), [['converged', ['converged', 'converged']], ['converged', ['converged', 'converged']]])
-  assert.deepEqual(labels(calls, ['A1', 'A2']), ['implement:A1', 'critic:A1:r1', 'fix:A1:r1', 'critic:A1:r2', 'implement:A2', 'critic:A2:r1', 'fix:A2:r1', 'critic:A2:r2'])
-  assert.deepEqual(labels(calls, ['B1', 'B2']), ['implement:B1', 'critic:B1:r1', 'implement:B2', 'critic:B2:r1'])
-  const order = calls.map((c) => c.label)
-  assert.ok(order.indexOf('implement:B2') < order.indexOf('implement:A2'), 'the fast chain does not wait for the slow one')
+test('ready nodes run in parallel, then root completion advances only its own chain', async () => {
+  const wave = [[node('A1'), node('A2')], [node('B1'), node('B2')]]
+  const first = await chains({ chains: wave }, () => undefined, (id) => (id === 'A1' ? 20 : 0))
+  assert.deepEqual(labels(first.calls, ['A1', 'A2']), ['implement:A1', 'critic:A1:r1'])
+  assert.deepEqual(labels(first.calls, ['B1', 'B2']), ['implement:B1', 'critic:B1:r1'])
+  assert.ok(first.calls.findIndex((call) => call.label === 'critic:B1:r1') < first.calls.findIndex((call) => call.label === 'critic:A1:r1'))
+  assert.deepEqual(first.result.chains.map((chain) => chain.nodes.map((item) => item.status)), [
+    ['handoff', 'not-started'], ['handoff', 'not-started'],
+  ])
+
+  const second = await chains({ chains: [[done('A1'), node('A2')], [done('B1'), node('B2')]] })
+  assert.deepEqual(labels(second.calls, ['A1', 'B1']), [])
+  assert.deepEqual(labels(second.calls, ['A2', 'B2']).sort(), ['critic:A2:r1', 'critic:B2:r1', 'implement:A2', 'implement:B2'])
+  assert.equal(second.result.chains[0].nodes[0].status, 'converged')
+  assert.deepEqual(second.result.chains[0].nodes[0].handoff.owners, pair)
 })
 
-test('a third review round in one defect class ends the chain with decision needed and no further fixer', async () => {
-  const same = ['Missed caller | a | none found', 'missed  caller | b | x:2', 'MISSED CALLER']
-  const { calls, result } = await chains({ chains: [[node('A1'), node('A2')], [node('B1'), node('B2')]] }, (label) => {
-    const [kind, id, round] = label.split(':')
-    return kind === 'critic' && id === 'A1' ? { findings: [finding('', { class: same[Number(round.slice(1)) - 1] ?? 'missed caller' })] } : undefined
-  })
-  assert.equal(result.status, 'decision needed')
+test('findings are returned to root without dispatching a fixer or relabelling a worker as an owner', async () => {
+  const { calls, result } = await chains({ chains: [[node('A1'), node('A2')], [node('B1')]] },
+    (label) => label === 'critic:A1:r1' ? { findings: [finding('missed caller')] } : undefined)
+  assert.deepEqual(labels(calls, ['A1', 'A2']), ['implement:A1', 'critic:A1:r1'])
   const [stopped, other] = result.chains
-  assert.equal(stopped.status, 'decision needed')
-  assert.deepEqual(stopped.nodes.map((n) => n.status), ['decision needed', 'not-started'])
-  assert.deepEqual(stopped.nodes[0].classes, ['missed caller'])
-  assert.deepEqual(labels(calls, ['A1', 'A2']), ['implement:A1', 'critic:A1:r1', 'fix:A1:r1', 'critic:A1:r2', 'fix:A1:r2', 'critic:A1:r3'])
-  assert.equal(other.status, 'converged')
-  assert.deepEqual(other.nodes.map((n) => n.status), ['converged', 'converged'])
-})
-
-test('different classes do not add up, and maxRounds bounds the loop', async () => {
-  const { result } = await chains({ chains: [[node('A1')]], maxRounds: 4 }, (label) => (label.startsWith('critic:') ? { findings: [finding(`class ${label}`)] } : undefined))
-  assert.equal(result.status, 'unconverged')
-  assert.equal(result.chains[0].nodes[0].rounds.length, 4)
-})
-
-test('the findings schema refuses a finding without class', async () => {
-  const { calls } = await chains({ chains: [[node('A1')]] })
-  const { schema } = calls.find((c) => c.kind === 'critic').options
+  const handoff = stopped.nodes[0].handoff
+  assert.equal(handoff.action, 'triage-pr-findings')
+  assert.equal(handoff.owners, null)
+  assert.equal(handoff.workerTasks.critic, 'A1/gate-impl-r1')
+  assert.equal(handoff.reviewedBase, baseSha)
+  assert.equal(handoff.reviewedHead, headSha)
+  assert.deepEqual(handoff.findings, [finding('missed caller')])
+  assert.equal(stopped.nodes[1].status, 'not-started')
+  assert.equal(other.nodes[0].handoff.action, 'bind-reviewed-pair')
   const { class: _, ...bare } = finding('x')
-  assert.deepEqual(valueProblems(schema, { findings: [finding('x')] }), [])
-  assert.match(valueProblems(schema, { findings: [bare] }).join('\n'), /class/)
+  assert.match(valueProblems(calls.find((call) => call.label === 'critic:A1:r1').options.schema, { findings: [bare] }).join('\n'), /class/)
 })
 
-test('each node chooses its repository, base, models and critic type, and needsProof reaches the result', async () => {
-  const one = node('A1', { repo: '/r/one', model: 'sonnet', criticModel: 'opus', criticType: 'auditor', base: 'origin/release/1' })
-  const two = node('A2', { repoKey: 'example/two' })
-  const { calls, result } = await chains({ chains: [[one, two]] }, (label) => (label === 'implement:A1' ? written('A1', { needsProof: ['run the narrow test'] }) : undefined))
-  const call = (label) => calls.find((c) => c.label === label)
-  assert.equal(call('implement:A1').options.model, 'sonnet')
-  assert.equal(call('critic:A1:r1').options.model, 'opus')
-  assert.equal(call('critic:A1:r1').options.agentType, 'doctrine:auditor')
-  assert.equal(call('critic:A2:r1').options.agentType, 'doctrine:critic')
-  assert.match(call('implement:A1').prompt, /open a draft PR against release\/1 /)
-  assert.match(call('critic:A1:r1').prompt, /against origin\/release\/1 [\s\S]*run the narrow test/)
-  assert.match(call('implement:A2').prompt, /^Implement plan node A2\.\nrepo: example\/two\n/)
-  assert.deepEqual(result.chains[0].nodes[0].needsProof, ['run the narrow test'])
-  assert.equal('needsProof' in result.chains[0].nodes[1], false)
-})
-
-test('a node that cannot run stops its own chain before any agent', async () => {
-  const { calls, result } = await chains({ chains: [[node('A1', { criticType: 'nobody' }), node('A2')], [node('B1', { branch: '' })], [node('C1')], [node('C1', { branch: 'node/C2', worktree: '/w/C2' })]] })
+test('root ownership and completion must bind the reviewed target and proof before advancing', async () => {
+  const blocked = [
+    done('A1', { owners: { implementer: 'implement:A1', critic: 'actual-critic' } }),
+    done('A1', { completion: { ...done('A1').completion, worktree: '/w/B1' } }),
+    done('A1', { completion: { ...done('A1').completion, reviewedBase: headSha } }),
+    done('A1', { completion: { ...done('A1').completion, open: [finding('open')] } }),
+    done('A1', { completion: { ...done('A1').completion, needsProof: ['run one'] } }),
+    done('A1', { completion: { ...done('A1').completion, needsProof: undefined } }),
+  ]
+  for (const incomplete of blocked) {
+    const { calls, result } = await chains({ chains: [[incomplete, node('A2')]] })
+    assert.equal(calls.length, 0)
+    assert.equal(result.chains[0].nodes[0].handoff.action, 'verify-completion')
+    assert.equal(result.chains[0].nodes[1].status, 'not-started')
+  }
+  const { calls, result } = await chains({ chains: [[node('A1', { owners: pair })]] })
   assert.equal(calls.length, 0)
-  assert.deepEqual(result.chains.map((c) => c.status), ['failed', 'failed', 'failed', 'failed'])
-  assert.equal(result.chains[0].nodes[1].status, 'not-started')
+  assert.deepEqual(result.chains[0].nodes[0].handoff.owners, pair)
+  assert.equal(result.chains[0].nodes[0].handoff.action, 'resume-recorded-pair')
 })
 
-test('an agent that returns nothing, or a failing check, does not converge', async () => {
-  const { result } = await chains({ chains: [[node('A1')], [node('B1')], [node('C1')]] }, (label) => (
-    label === 'implement:A1' ? null : label === 'critic:B1:r1' ? null : label === 'implement:C1' ? written('C1', { acceptance: [{ check: 'ok', pass: false }] }) : undefined))
-  assert.deepEqual(result.chains.map((c) => c.status), ['failed', 'failed', 'unconverged'])
-  assert.equal(result.status, 'unconverged')
-})
-
-test('host token counts are reported per node only when one chain can own them', async () => {
-  let used = 0
-  const run = async (args) => runWorkflow({ source, args, tier: 2, fixture: {}, budget: { spent: () => (used += 5) },
-    dispatch: (_, o) => (o.label.startsWith('critic') ? { findings: [] } : written(o.label.split(':')[1])) })
-  assert.equal((await run({ chains: [[node('A1')]] })).result.chains[0].nodes[0].tokens, 5)
-  assert.equal('tokens' in (await run({ chains: [[node('A1')], [node('B1')]] })).result.chains[0].nodes[0], false)
-})
-
-test('an agent error keeps what its chain already has and leaves the other chains running', async () => {
-  const boom = (at) => (label) => {
-    if (label === at) throw new Error('host budget exhausted')
-    return label === 'implement:A1' ? written('A1', { pr: 'https://example.invalid/pull/1' }) : undefined
+test('root-bound identities are enforced before writing and again before reviewing', async () => {
+  for (const [one, two, why] of [
+    [{ worktree: 'F:\\Trees\\S' }, { worktree: 'f:/trees/s/' }, /worktree f:\/trees\/s/],
+    [{ worktree: '/w/s' }, { worktree: '/w/./s' }, /worktree.*canonical/],
+    [{ branch: 'node/s', repo: '/r/x', repoKey: 'O/X' }, { branch: 'node/s', repoKey: 'o/x' }, /branch node\/s in o\/x/],
+    [{ repo: '/r/x', repoKey: 'O/X' }, { repo: '/r/x/', repoKey: 'o/y' }, /conflicting repoKey/],
+  ]) {
+    const { calls, result } = await chains({ chains: [[node('A1', one)], [node('B1', two)]] })
+    assert.equal(calls.length, 0)
+    assert.match(result.why, why)
   }
-  const args = { chains: [[node('A1'), node('A2'), node('A3')], [node('B1')]] }
-  const { result } = await chains(args, boom('implement:A2'))
-  const [a, b] = result.chains
-  assert.deepEqual(a.nodes.map((n) => n.status), ['converged', 'failed', 'not-started'])
-  assert.deepEqual([a.nodes[0].commit, a.nodes[0].pr], ['c1', 'https://example.invalid/pull/1'])
-  assert.match(a.nodes[1].why, /host budget exhausted/)
-  assert.equal(b.status, 'converged')
 
-  // Late in a node: its commit, open findings and owed commands stay.
-  const late = await chains({ chains: [[node('A1')]] }, (label) => {
-    if (label === 'fix:A1:r1') throw new Error('lost')
-    if (label === 'implement:A1') return written('A1', { needsProof: ['run it'] })
-    return label === 'critic:A1:r1' ? { findings: [finding('x')] } : undefined
-  })
-  const [n] = late.result.chains[0].nodes
-  assert.deepEqual([n.status, n.commit, n.open.length, n.needsProof], ['failed', 'c1', 1, ['run it']])
+  const { calls, result } = await chains({ chains: [[node('A1')], [node('B1')]] },
+    (label) => label === 'implement:A1' ? written('B1') : undefined)
+  assert.deepEqual(labels(calls, ['A1']), ['implement:A1'])
+  assert.match(calls.find((call) => call.label === 'implement:A1').prompt, /branch node\/A1 in \/w\/A1/)
+  assert.equal(result.chains[0].nodes[0].handoff.action, 'recover-implementer')
+  assert.equal(result.chains[0].nodes[0].commit, null)
+  assert.equal(result.chains[1].nodes[0].handoff.action, 'bind-reviewed-pair')
+
+  const separate = await chains({ chains: [
+    [node('A1', { branch: 'node/shared', repoKey: 'o/a' })],
+    [node('B1', { branch: 'node/shared', repoKey: 'o/b' })],
+  ] }, (label) => label.startsWith('implement:') ? written(label.split(':')[1], { branch: 'node/shared' }) : undefined)
+  assert.equal(separate.calls.length, 4)
+  assert.deepEqual(separate.result.chains.map((chain) => chain.nodes[0].handoff.action), ['bind-reviewed-pair', 'bind-reviewed-pair'])
 })
 
-test('the fixer reason reaches the next critic as an unproven claim, and a withdrawn finding does not count', async () => {
-  const cls = (id) => ({ findings: [finding('missed caller', { id })] })
-  const { calls, result } = await chains({ chains: [[node('A1')]] }, (label) => ({
-    'fix:A1:r1': written('A1', { commit: 'c2', summary: 'R1-1 is wrong: the caller does not exist' }),
-    'critic:A1:r1': cls('R1-1'),
-    'critic:A1:r2': { ...cls('R2-1'), withdrawn: ['R1-1'] },
-    'critic:A1:r3': cls('R3-1'),
-  })[label])
-  const prompt = calls.find((c) => c.label === 'critic:A1:r2').prompt
-  assert.match(prompt, /unproven[\s\S]*the caller does not exist/)
-  const [n] = result.chains[0].nodes
-  assert.equal(n.rounds[0].fixer, 'R1-1 is wrong: the caller does not exist')
-  assert.deepEqual(n.rounds[1].withdrawn, ['R1-1'])
-  // Rounds 2 and 3 count, round 1 does not: the third counted round is the fourth.
-  assert.ok(calls.some((c) => c.label === 'fix:A1:r3'))
-  assert.equal(n.status, 'converged')
-})
-
-test('a finding the critic still reports, or was never shown, is not withdrawn', async () => {
-  const { result } = await chains({ chains: [[node('A1')]] }, (label) => (label.startsWith('critic:')
-    ? { findings: [finding('missed caller', { id: 'F1' })], withdrawn: ['F1', 'F2'] } : undefined))
-  const [n] = result.chains[0].nodes
-  assert.equal(n.status, 'decision needed')
-  assert.deepEqual(n.rounds.map((r) => r.withdrawn), [undefined, undefined, undefined])
-})
-
-test('a requested check without a matching passing answer never converges, also after a fix round', async () => {
-  const run = async (extra, answer) => (await chains({ chains: [[node('A1', extra)]] }, answer)).result.chains[0].nodes[0]
-  const first = (acceptance) => (label) => (label === 'implement:A1' ? written('A1', { acceptance }) : undefined)
-  for (const [extra, acceptance] of [[{}, []], [{ acceptance: ['ok', 'two'] }, [{ check: 'ok', pass: true }]],
-    [{}, [{ check: 'other', pass: true }]], [{ acceptance: [] }, []], [{}, [{ check: 'ok', pass: 'false' }]]]) {
-    assert.equal((await run(extra, first(acceptance))).status, 'unconverged')
+test('a stale receipt never discharges owed validation, even if review errors with noBuilds', async () => {
+  const claim = { receipt: '/r/stale-receipt.json', needsProof: ['run the narrow test'] }
+  for (const failed of [false, true]) {
+    const { calls, result } = await chains({ noBuilds: true, chains: [[node('A1')]] }, (label) => {
+      if (label === 'implement:A1') return written('A1', claim)
+      if (label === 'critic:A1:r1' && failed) throw new Error('critic transport failed')
+    })
+    const [item] = result.chains[0].nodes
+    assert.equal(item.commit, headSha)
+    assert.equal(item.receipt, claim.receipt)
+    assert.deepEqual(item.handoff.needsProof, claim.needsProof)
+    assert.equal(item.handoff.action, failed ? 'resume-pr-review' : 'verify-proof')
+    const prompt = calls.find((call) => call.kind === 'critic').prompt
+    assert.match(prompt, /stale-receipt\.json/)
+    assert.match(prompt, /run the narrow test/)
+    assert.ok(prompt.includes(baseSha))
   }
-  // The fixer drops the check that failed: it stays owed.
-  const dropped = await run({ acceptance: [] }, (label) => ({
-    'implement:A1': written('A1', { acceptance: [{ check: 'mine', pass: false }] }),
-    'critic:A1:r1': { findings: [finding('x')] },
-    'fix:A1:r1': written('A1', { acceptance: [{ check: 'another', pass: true }] }),
-  })[label])
-  assert.equal(dropped.status, 'unconverged')
-  assert.match(dropped.why, /not reported: mine/)
 })
 
-test('a review without a findings list is not a clean review', async () => {
-  const { result } = await chains({ chains: [[node('A1')]] }, (label) => (label === 'critic:A1:r1' ? {} : undefined))
-  assert.equal(result.chains[0].nodes[0].status, 'failed')
+test('publication reflects a draft-producing wave and a commit-only wave', async () => {
+  const pr = 'https://example.invalid/pull/1'
+  const draft = await chains({ chains: [[node('A1')]] }, (label) => label === 'implement:A1' ? written('A1', { pr }) : undefined)
+  assert.equal(draft.result.pushed, true)
+  assert.equal(draft.result.chains[0].nodes[0].handoff.pr, pr)
+  assert.match(draft.calls[0].prompt, /open a draft PR/)
+  const commit = await chains({ commitOnly: true, chains: [[node('A1')]] })
+  assert.equal(commit.result.pushed, false)
+  assert.equal(commit.result.chains[0].nodes[0].pushed, false)
+  assert.match(commit.calls[0].prompt, /Commit only/)
 })
 
-test('arguments and node fields that chain mode would drop are refused by name', async () => {
+test('the documented chain example validates and selects the requested auditor', async () => {
+  const guide = readFileSync(new URL('../../guides/workflow-scripts.md', import.meta.url), 'utf8')
+  const chainExample = guide.split('### Chains of nodes')[1].split('```json')[1].split('```')[0]
+  const example = JSON.parse(chainExample)
+  assert.deepEqual(valueProblems(contract.args, example), [])
+  const { calls } = await chains(example, () => null)
+  assert.deepEqual(calls.map((call) => call.label).sort(), ['implement:A'])
+  const reviewed = await chains({ chains: [[node('A1', { model: 'sonnet', criticType: 'auditor', criticModel: 'opus' })]] })
+  assert.equal(reviewed.calls[0].options.model, 'sonnet')
+  assert.equal(reviewed.calls[1].options.model, 'opus')
+  assert.equal(reviewed.calls[1].options.agentType, 'doctrine:auditor')
+})
+
+test('malformed chain input is refused before dispatch, including a present null chains field', async () => {
   const good = [[node('A1')]]
   for (const [args, why] of [
-    [{ chains: good, worktree: '/w/top', acceptance: ['top'] }, /worktree, acceptance|acceptance, worktree/],
+    [{ chains: null, brief: 'b', branch: 'node/x' }, /chains/],
+    [{ chains: [] }, /chains/],
+    [{ chains: [node('A1')] }, /chains/],
+    [{ chains: good, noBuilds: 'false' }, /noBuilds/],
+    [{ chains: good, commitOnly: 'false' }, /commitOnly/],
+    [{ chains: good, tier: '2' }, /tier/],
+    [{ chains: good, agentBudget: -1 }, /agentBudget/],
+    [{ chains: good, agentBudget: '2' }, /agentBudget/],
     [{ chains: good, maxRounds: 0 }, /maxRounds/],
-    [{ chains: [] }, /non-empty/],
-    [{ chains: [node('A1')] }, /non-empty/],
-    [{ chains: 'A1', brief: 'b', branch: 'node/x' }, /non-empty/],
+    [{ chains: good, worktree: '/w/top' }, /worktree/],
+    ...[[{ id: 3 }, /id/], [{ branch: false }, /branch/], [{ worktree: [] }, /worktree/], [{ baseSha: 'short' }, /baseSha/],
+      [{ checks: 'lint' }, /checks/], [{ acceptance: null }, /acceptance/], [{ repoKey: null }, /repoKey/],
+      [{ criticType: 'nobody' }, /criticType/], [{ acceptence: ['x'] }, /acceptence/]]
+      .map(([extra, why]) => [{ chains: [[node('A1', extra)]] }, why]),
   ]) {
     const { calls, result } = await chains(args)
     assert.equal(calls.length, 0)
     assert.equal(result.status, 'failed')
     assert.match(result.why, why)
   }
-  const { calls, result } = await chains({ chains: [[node('A1', { acceptence: ['x'] })], [node('B1', { acceptance: 'ok' })]] })
-  assert.equal(calls.length, 0)
-  assert.match(result.chains[0].nodes[0].why, /acceptence/)
-  assert.match(result.chains[1].nodes[0].why, /arrays of strings/)
 })
 
-test('a turn without a commit keeps its reason, and the latest receipt reaches the result', async () => {
-  const { result } = await chains({ chains: [[node('A1')], [node('B1')]] }, (label) => (
-    label === 'implement:A1' ? written('A1', { commit: '', summary: 'blocked: no such file' })
-      : label === 'implement:B1' ? written('B1', { receipt: '/r/receipt.json' }) : undefined))
-  assert.match(result.chains[0].nodes[0].why, /no such file/)
-  assert.equal(result.chains[1].nodes[0].receipt, '/r/receipt.json')
+test('acceptance without an answer and review without findings both stay open', async () => {
+  const missingCheck = await chains({ chains: [[node('A1')]] }, (label) => label === 'implement:A1' ? written('A1', { acceptance: [] }) : undefined)
+  assert.equal(missingCheck.result.chains[0].nodes[0].handoff.action, 'verify-acceptance')
+  const missingFindings = await chains({ chains: [[node('A1')]] }, (label) => label === 'critic:A1:r1' ? {} : undefined)
+  assert.equal(missingFindings.result.chains[0].nodes[0].handoff.action, 'resume-pr-review')
 })
 
-test('nodes of different chains may not share a worktree or a branch; nodes of one chain may', async () => {
-  const at = (id, extra) => node(id, extra)
-  for (const [one, two, why] of [
-    [{ worktree: 'F:\\Trees\\S' }, { worktree: 'f:/trees/s/' }, /worktree f:\/trees\/s/],
-    [{ worktree: '/w/s/' }, { worktree: '/w/s' }, /worktree \/w\/s/],
-    [{ branch: 'node/s' }, { branch: 'node/s' }, /branch node\/s/],
-    [{ branch: 'node/s', repo: '/r/x' }, { branch: 'node/s', repo: '/r/x/', repoKey: 'o/x' }, /branch node\/s/],
-    [{ branch: 'node/s', repoKey: 'O/X' }, { branch: 'node/s', repoKey: 'o/x' }, /branch node\/s o\/x/],
-  ]) {
-    const { calls, result } = await chains({ chains: [[at('A1', one)], [at('B1', two)]] })
-    assert.equal(calls.length, 0)
-    assert.match(result.why, why)
-    assert.match(result.why, /A1 and B1/)
-  }
-  for (const args of [
-    { chains: [[node('A1', { branch: 'node/s', worktree: '/w/s' }), node('A2', { branch: 'node/s', worktree: '/w/s' })], [node('B1')]] },
-    { chains: [[node('A1', { branch: 'node/s', repo: '/r/a' })], [node('B1', { branch: 'node/s', repo: '/r/b' })]] },
-    { chains: [[node('A1', { worktree: '/w/S' })], [node('B1', { worktree: '/w/s' })]] },
-  ]) assert.equal((await chains(args)).result.status, 'converged')
-})
-
-test('checks given as a string is refused with its name', async () => {
-  const { calls, result } = await chains({ chains: [[node('A1')]], checks: 'lint' })
-  assert.equal(calls.length, 0)
-  assert.match(result.why, /checks must be an array/)
+test('host token counts are reported per node only when one chain can own them', async () => {
+  let used = 0
+  const run = async (args) => runWorkflow({ source, args, tier: 2, fixture: {}, budget: { spent: () => (used += 5) },
+    dispatch: (_, options) => options.label.startsWith('critic') ? { findings: [] } : written(options.label.split(':')[1]) })
+  assert.equal((await run({ chains: [[node('A1')]] })).result.chains[0].nodes[0].tokens, 5)
+  assert.equal('tokens' in (await run({ chains: [[node('A1')], [node('B1')]] })).result.chains[0].nodes[0], false)
 })

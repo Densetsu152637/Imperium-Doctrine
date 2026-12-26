@@ -16,7 +16,7 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 | ------ | --------- | ------- |
 | `swarm-review` | `repos`, optional `partitions`, `budget`, `known`, `report`, `tier` | coverage, per-partition counts, confirmed findings, PR-sized fix nodes |
 | `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
-| `implement-node` | Node, brief, acceptance, branch, worktree, CI and review options, optional `handoffOnly` and root-supplied `diffLines` | Implementation and critic evidence, or a handoff for root to bind the pair; open findings return to root. With [`chains`](#chains-of-nodes), it fixes too. |
+| `implement-node` | Node or [chains](#chains-of-nodes) | Implementation, review and root handoff |
 | `review-fix` | `findings` or `reportPaths`, `repos`, optional `writers`, `maxWriters`, `ownedElsewhere`, `branchPrefix`, `notes`, `noBuilds`, `ceiling`, `tier` | nodes (finding ids, commit, status), skipped with reasons, handed to root; `pushed: false` |
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier`, `blindCritic`, `record` | cited answer, confidence, claims, gaps, coverage; with `blindCritic` (tiers 2 and 3), a second critic's disagreements are added to gaps, never voted on; with `record`, a paper-research record (goal, prompt, methods, dates, sources, limitations) built in code |
@@ -43,14 +43,14 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 
 ### Chains of nodes
 
-`chains` writes, reviews and fixes each node until converged, chains in parallel, nodes in order. 3 rounds in a finding `class`, withdrawals aside, give that chain `decision needed`; root merges. `worktree` must exist; a later node starts from its own `base`.
+Independent chains run in parallel.
 
 ```json
-{"repo":"/work/app","base":"origin/release/1.2.0","model":"haiku","criticModel":"sonnet","chains":[
-  [{"id":"APP-1","brief":"Add export.","acceptance":["export test passes"],"branch":"node/app-1","worktree":"/t/app-1"}],
-  [{"id":"LIB-1","brief":"Refuse unsigned.","acceptance":["unsigned is refused"],"repo":"/work/lib",
-      "branch":"node/lib-1","worktree":"/t/lib-1","model":"sonnet","criticModel":"opus","criticType":"auditor"}] ] }
+{"repoKey":"org/app","baseSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","chains":[
+  [{"id":"A","brief":"Add a check.","branch":"node/a","worktree":"/t/a"}]]}
 ```
+
+Root binds canonical targets, triages findings and resumes the recorded pair. A node advances on actual `owners` and verified `completion` with matching revisions, passing acceptance and cleared findings and proof.
 
 Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `fix-round`.
 

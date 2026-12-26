@@ -1,11 +1,10 @@
 export const meta = {
   name: 'implement-node',
   description: 'Implement and review a node, or run chains of nodes until each converges',
-  whenToUse: 'Building a plan node as one PR, or several chains of nodes through write, review and fix in one call.',
+  whenToUse: 'Building a plan node, or advancing several ordered chains with root-recorded review.',
   phases: [
     { title: 'Implement', detail: 'one initial implementer creates the node in its worktree' },
     { title: 'Review', detail: 'one independent critic reviews the initial head' },
-    { title: 'Fix', detail: 'with chains only: an implementer closes the findings before the next review' },
     { title: 'Handoff', detail: 'return the proposed implementation and review work to root to bind reusable workers' },
   ],
 }
@@ -18,9 +17,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * Imperium Doctrine built-in workflow: implement-node.
  * Class: procedure. Nesting: none (no child workflows).
  * Runs the initial PR pair only. When root will bind resumable workers itself, handoffOnly prepares an assignment without dispatching.
- * With `chains` it instead runs every node of every chain to convergence: write, review, fix, review. Chains run in
- * parallel and nodes inside a chain in order; a node that does not converge stops its chain and no other. A third
- * review round with findings in one defect class ends that chain as 'decision needed' with no further fixer.
+ * With chains, independent chains run in parallel. Root triages and resumes the recorded pair; only a verified
+ * completion lets a later node of that chain start.
  * Tier 1 keeps the caller's maximum cap of 3 agents, with one implementer and one critic.
  *
  * args (object):
@@ -48,23 +46,21 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   combined    boolean    optional combined review and improvement pass
  *   diffLines   number     optional changed-line count supplied by root or the implementer
  *   diffKind    string     optional implementation, mechanical, docs or policy
- *   chains      [array]    optional independent chains, each an ordered array of nodes { id, brief, branch, acceptance?,
- *                          repo?, repoKey?, base?, worktree?, checks?, model?, criticModel?, criticType?: "critic" or "auditor" };
- *                          repo, repoKey, base, checks, model, criticModel and criticType fall back to the argument of
- *                          the same name; every other node field is per node only. With chains the arguments are chains,
- *                          those seven, id, noBuilds, commitOnly, tier, maxRounds (default 6, bounds each node's
- *                          reviews) and agentBudget; any other argument or node field is refused. Nodes of different chains
- *                          may not share a worktree or a branch of one repository
+ *   chains      [array]    independent ordered chains. A node requires id, brief, branch and an existing canonical worktree.
+ *                          repoKey (owner/repository) and baseSha (full SHA) are required on a node or inherited from args.
+ *                          repo, base, checks, model, criticModel and criticType are also inherited unless set on the node.
+ *                          Optional per-node acceptance, owners and completion are never inherited. Completion is root's
+ *                          current and reviewed coordinates, passing acceptance, empty open and verified empty needsProof.
+ *                          Only shared fields, chains, id, noBuilds, commitOnly, tier, maxRounds and agentBudget go on args.
  * returns {
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
  *   why: optional reason the chains arguments were refused before any agent ran,
- *   chains: optional [{ status, nodes: [{ id, status: 'converged' | 'decision needed' |
- *           'unconverged' | 'failed' | 'not-started', branch, worktree, commit, pr, acceptance, rounds, open, why, needsProof,
- *           classes, receipt, tokens }] }], each round { round, raw, classes, fixer (what the fixer then reported),
- *           withdrawn (ids the critic withdrew) }; the top-level status is then 'converged', 'decision needed' or 'unconverged'
+ *   chains: optional [{ status, nodes: [{ id, status, branch, worktree, commit, pr, pushed, acceptance,
+ *            rounds, open, why, needsProof, receipt, tokens, handoff }] }]. Each handoff carries root's next action,
+ *            target and revisions, actual owners when supplied, task locators, pending findings and validation.
  * }
  */
 
@@ -72,7 +68,7 @@ const a = args || {}
 const id = a.id || 'node'
 const TIER = a.tier || 2
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
-const BUDGET = a.agentBudget ?? (TIER <= 1 ? 3 : Infinity)
+const BUDGET = TIER <= 1 ? Math.min(a.agentBudget ?? 3, 3) : a.agentBudget ?? Infinity
 const base = a.base || 'origin/main'
 // Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: economy everywhere by default, raised by args.
 const MODEL = a.model || TIERS.economy
@@ -103,7 +99,6 @@ const FINDINGS = {
   properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' }, class: { type: 'string', description: 'class name | how it was searched | other instances or none found' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix', 'class'] } } },
   required: ['findings'],
 }
-const FINDINGS_DELTA = { ...FINDINGS, properties: { ...FINDINGS.properties, withdrawn: { type: 'array', items: { type: 'string' }, description: 'ids of earlier findings that were wrong' } } }
 const IMPROVE_ITEM = { type: 'object', properties: { rank: { type: 'number' }, title: { type: 'string' }, benefit: { type: 'string' }, cost: { type: 'string' }, risk: { type: 'string' }, change: { type: 'string' }, location: { type: 'string' } }, required: ['rank', 'title', 'benefit', 'cost', 'risk', 'change', 'location'] }
 const IMPROVE_FIELDS = { improvements: { type: 'array', items: IMPROVE_ITEM }, outOfScope: { type: 'array', items: { type: 'string' } } }
 const FINDINGS_IMPROVE = { type: 'object', properties: { ...FINDINGS.properties, ...IMPROVE_FIELDS }, required: FINDINGS.required }
@@ -128,7 +123,7 @@ ${checkList(node.acceptance)}
 ${rulesFor(from, node.checks)}
 Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
 // Single-node only: chain arguments are checked before any text is built from them.
-const implementerBrief = a.chains == null ? briefFor({ ...a, id }, base) : ''
+const implementerBrief = a.chains === undefined ? briefFor({ ...a, id }, base) : ''
 
 const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
 Brief:
@@ -136,186 +131,221 @@ ${node.brief || ''}
 Acceptance checks:
 ${checkList(node.acceptance)}${a.noBuilds ? '' : pending.length ? `\nMerge evidence is pending: a lease was refused and root will run ${pending.map((c) => `\`${c}\``).join(', ')}. A missing receipt, or a new test not yet seen failing, is not by itself a finding.` : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}`
 
-// The chains mode. A class is named by the text before the first '|', so the same class is recognised between rounds.
-const classKey = (finding) => String(finding.class || '').split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase()
-const CLASS_LIMIT = 3
-const SHARED_FIELDS = ['repo', 'repoKey', 'base', 'checks', 'model', 'criticModel', 'criticType']
+// The workflow host has no filesystem resolver. Root binds these coordinates before dispatch.
+const SHARED_FIELDS = ['repo', 'repoKey', 'base', 'baseSha', 'checks', 'model', 'criticModel', 'criticType']
 const CHAIN_ARGS = [...SHARED_FIELDS, 'chains', 'id', 'noBuilds', 'commitOnly', 'tier', 'maxRounds', 'agentBudget']
-const NODE_FIELDS = [...SHARED_FIELDS, 'id', 'brief', 'acceptance', 'branch', 'worktree']
-// What a node works in. A Windows path ignores case; either name of the repository identifies it.
+const NODE_FIELDS = [...SHARED_FIELDS, 'id', 'brief', 'acceptance', 'branch', 'worktree', 'owners', 'completion']
+const nonblank = (value) => typeof value === 'string' && value.trim() !== ''
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const repoIdentity = (value) => typeof value === 'string' && /^[\w.-]+\/[\w.-]+$/.test(value)
 const folder = (path) => {
-  const plain = String(path).replace(/\\/g, '/').replace(/(?!^)\/+$/, '')
-  return /^([a-z]:|\/\/)/i.test(plain) ? plain.toLowerCase() : plain
+  if (!nonblank(path) || path !== path.trim()) return null
+  const plain = path.replaceAll('\\', '/').replace(/(?!^)\/+$/, '')
+  if (!/^(?:[a-z]:\/|\/)/i.test(plain) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(plain)
+    || /^\/{3}|^\/\/[?.]\//.test(plain) || plain.slice(2).includes('//') || /^\/\/[^/]+$/.test(plain)) return null
+  return /^(?:[a-z]:|\/\/)/i.test(plain) ? plain.toLowerCase() : plain
 }
-const places = (spec) => {
-  const node = { repo: a.repo, repoKey: a.repoKey, ...spec }
-  const repos = [node.repoKey && String(node.repoKey).toLowerCase(), node.repo && folder(node.repo)].filter(Boolean)
-  return [
-    ...(node.worktree ? [`worktree ${folder(node.worktree)}`] : []),
-    ...(node.branch ? (repos.length ? repos : ['']).map((repo) => `branch ${node.branch} ${repo}`.trim()) : []),
-  ]
+const unused = (record, fields) => Object.keys(record).filter((key) => !fields.includes(key))
+const chainNode = (spec) => ({
+  repo: a.repo, repoKey: a.repoKey, base, baseSha: a.baseSha, checks: a.checks,
+  model: MODEL, criticModel: CRITIC_MODEL, criticType: a.criticType ?? 'critic', ...spec,
+})
+const sharedProblem = (record) => {
+  for (const key of ['base', 'model', 'criticModel']) {
+    if (record[key] !== undefined && !nonblank(record[key])) return `${key} must be a nonblank string`
+  }
+  if (record.repo !== undefined && !folder(record.repo)) return 'repo must be a canonical absolute repository path'
+  if (record.repoKey !== undefined && !repoIdentity(record.repoKey)) return 'repoKey must be a canonical owner/repository'
+  if (record.baseSha !== undefined && !sha(record.baseSha)) return 'baseSha must be a full commit SHA'
+  if (record.checks !== undefined && !(Array.isArray(record.checks) && record.checks.every(nonblank))) return 'checks must be an array of nonblank strings'
+  if (record.criticType !== undefined && !['critic', 'auditor'].includes(record.criticType)) return 'criticType must be critic or auditor'
+  return null
 }
-// Two chains run at once, so they must not write into one place. Inside a chain the nodes run in turn.
-const shared = (chains) => {
-  const owners = new Map()
+const nodeProblem = (spec) => {
+  const unknown = unused(spec, NODE_FIELDS)
+  if (unknown.length) return `unknown node fields: ${unknown.join(', ')}`
+  const node = chainNode(spec)
+  for (const key of ['id', 'brief', 'branch', 'worktree']) {
+    if (!nonblank(node[key])) return `${key} must be a nonblank string`
+  }
+  if (node.id !== node.id.trim()) return 'id must have no leading or trailing whitespace'
+  if (/\s/.test(node.branch)) return 'branch must have no whitespace'
+  if (!folder(node.worktree)) return 'worktree must be a canonical absolute path'
+  if (!repoIdentity(node.repoKey)) return 'repoKey must be a canonical owner/repository'
+  if (!sha(node.baseSha)) return 'baseSha must be a full commit SHA'
+  if (node.acceptance !== undefined && !(Array.isArray(node.acceptance) && node.acceptance.every(nonblank))) return 'acceptance must be an array of nonblank strings'
+  for (const key of ['owners', 'completion']) {
+    if (node[key] !== undefined && !object(node[key])) return `${key} must be an object`
+  }
+  return sharedProblem(node)
+}
+
+const ownershipProblem = (chains) => {
+  const reservations = new Map()
+  const repositories = new Map()
+  const ids = new Set()
   for (const [chain, nodes] of chains.entries()) {
-    for (const node of nodes) {
-      for (const place of places(node)) {
-        const owner = owners.get(place)
-        if (owner && owner.chain !== chain) return `nodes ${owner.id} and ${node.id} of different chains share the ${place}`
-        owners.set(place, { chain, id: node.id })
+    for (const spec of nodes) {
+      const node = chainNode(spec)
+      const repoKey = node.repoKey.toLowerCase()
+      const repo = folder(node.repo)
+      if (ids.has(node.id)) return `id ${node.id} appears more than once`
+      ids.add(node.id)
+      if (repo && repositories.has(repo) && repositories.get(repo) !== repoKey) return `repo ${node.repo} has conflicting repoKey values`
+      if (repo) repositories.set(repo, repoKey)
+      const places = [`worktree ${folder(node.worktree)}`, `branch ${node.branch.toLowerCase()} in ${repoKey}`]
+      for (const place of places) {
+        const owner = reservations.get(place)
+        if (owner && owner.chain !== chain) return `nodes ${owner.id} and ${node.id} of different chains share ${place}`
+        reservations.set(place, { chain, id: node.id })
       }
     }
   }
   return null
 }
-const unused = (object, known) => Object.keys(object).filter((key) => object[key] !== undefined && !known.includes(key))
-const textList = (value) => value === undefined || value === null || (Array.isArray(value) && value.every((item) => typeof item === 'string'))
-// Why the chains arguments cannot be run as written, or null. Nothing is dropped in silence.
+
 const refusal = () => {
-  const isNode = (node) => Boolean(node) && typeof node === 'object' && !Array.isArray(node)
-  if (!Array.isArray(a.chains) || !a.chains.length || !a.chains.every((chain) => Array.isArray(chain) && chain.length && chain.every(isNode))) {
+  if (!Array.isArray(a.chains) || !a.chains.length || !a.chains.every((chain) => Array.isArray(chain) && chain.length && chain.every(object))) {
     return 'chains must be a non-empty array of chains, each a non-empty array of node objects'
   }
   const dropped = unused(a, CHAIN_ARGS)
   if (dropped.length) return `chain mode does not use these arguments: ${dropped.join(', ')} (per-node fields go on the node)`
-  if (a.maxRounds !== undefined && !(Number.isInteger(a.maxRounds) && a.maxRounds > 0)) return 'maxRounds must be a positive integer'
-  if (!textList(a.checks)) return 'checks must be an array of strings'
-  return shared(a.chains)
+  if (a.id !== undefined && !nonblank(a.id)) return 'id must be a nonblank string'
+  for (const key of ['noBuilds', 'commitOnly']) {
+    if (a[key] !== undefined && typeof a[key] !== 'boolean') return `${key} must be a boolean`
+  }
+  if (a.tier !== undefined && ![1, 2, 3].includes(a.tier)) return 'tier must be an integer from 1 to 3'
+  if (a.maxRounds !== undefined && !(Number.isSafeInteger(a.maxRounds) && a.maxRounds > 0)) return 'maxRounds must be a positive integer'
+  if (a.agentBudget !== undefined && !(Number.isSafeInteger(a.agentBudget) && a.agentBudget >= 0)) return 'agentBudget must be a nonnegative integer'
+  const shared = sharedProblem(a)
+  if (shared) return shared
+  for (const [chain, specs] of a.chains.entries()) {
+    for (const [index, spec] of specs.entries()) {
+      const why = nodeProblem(spec)
+      if (why) return `chains[${chain}][${index}]: ${why}`
+    }
+  }
+  return ownershipProblem(a.chains)
 }
-const runChains = async () => {
+
+const chainOwners = (node) => {
+  const pair = node.owners
+  const aliases = [node.id, `implement:${node.id}`, `critic:${node.id}:r1`, `${node.id}/gate-impl-r1`]
+  return nonblank(pair?.implementer) && nonblank(pair?.critic) && pair.implementer.trim() !== pair.critic.trim()
+    && !aliases.includes(pair.implementer.trim()) && !aliases.includes(pair.critic.trim()) ? pair : null
+}
+const chainTargetMatches = (node, result) => result?.branch === node.branch && folder(result.worktree) === folder(node.worktree)
+const acceptanceMet = (required, answers) => Array.isArray(answers) && answers.length > 0
+  && answers.every((answer) => nonblank(answer?.check) && answer.pass === true)
+  && (required || []).every((check) => answers.some((answer) => answer.check.trim() === check.trim()))
+
+const chainHandoff = (node, result, action) => ({
+  ...result, status: 'handoff',
+  handoff: {
+    action, brief: node.brief, criticType: node.criticType, repo: node.repo ?? null, repoKey: node.repoKey, branch: node.branch, worktree: node.worktree,
+    baseRef: node.base, base: node.baseSha, head: result.commit, pr: result.pr,
+    reviewedBase: result.rounds.length ? node.baseSha : null,
+    reviewedHead: result.rounds.length ? result.commit : null,
+    owners: chainOwners(node),
+    workerTasks: { implementer: node.id, critic: `${node.id}/gate-impl-r1` },
+    workerLabels: { implementer: `implement:${node.id}`, critic: `critic:${node.id}:r1` },
+    acceptance: node.acceptance ?? [], reportedAcceptance: result.acceptance,
+    findings: result.open, needsProof: result.needsProof, receipt: result.receipt,
+    maxRounds: a.maxRounds ?? 6,
+  },
+})
+
+const completedNode = (node, result) => {
+  const done = node.completion
+  if (!chainOwners(node) || !chainTargetMatches(node, done) || done.baseRef !== node.base
+    || done.base !== node.baseSha || done.reviewedBase !== done.base || !sha(done.head) || done.reviewedHead !== done.head
+    || !Array.isArray(done.open) || done.open.length || !acceptanceMet(node.acceptance, done.acceptance)
+    || (!Array.isArray(done.needsProof) || done.needsProof.length)
+    || (a.commitOnly && nonblank(done.pr))) return chainHandoff(node, result, 'verify-completion')
+  const reviewed = { ...result, commit: done.head, pr: done.pr || null, pushed: nonblank(done.pr),
+    acceptance: done.acceptance }
+  const completed = chainHandoff(node, reviewed, 'record-pr-pair')
+  return { ...completed, status: 'converged', handoff: { ...completed.handoff, reviewedBase: done.base, reviewedHead: done.head } }
+}
+
+const chainReview = (node, head, result) => {
+  const proof = result.needsProof.length || result.receipt
+    ? `\nWriter-reported evidence, unverified: ${JSON.stringify({ needsProof: result.needsProof, receipt: result.receipt })}. Report what covers this exact head and these commands. Root verifies receipts before closing evidence; do not run builds.` : ''
+  return `${reviewFor(node, node.baseSha, { ...head, branch: node.branch, worktree: node.worktree }, 1, result.needsProof)}${proof}`
+}
+
+const deliverNode = async (node, take) => {
+  const id = node.id
+  const empty = { id, status: 'failed', branch: node.branch, worktree: node.worktree, commit: null, pr: null,
+    acceptance: [], rounds: [], open: [], pushed: false, needsProof: [], receipt: null }
+  if (node.completion) return completedNode(node, empty)
+  if (node.owners) return chainHandoff(node, empty, chainOwners(node) ? 'resume-recorded-pair' : 'bind-pr-pair')
+  if (!take()) return chainHandoff(node, empty, 'bind-pr-pair')
+
+  let head
+  try {
+    const binding = `\nBefore writing, confirm branch ${node.branch} in ${node.worktree}, repository ${node.repoKey}, from ${node.base} at ${node.baseSha}. If any coordinate disagrees, stop and report it. Report owed validation commands and any receipt for this head.`
+    head = await agent(`${briefFor(node, node.base)}${binding}`,
+      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: node.model })
+  } catch (error) {
+    return { ...chainHandoff(node, empty, 'recover-implementer'), why: `implementer error: ${error?.message || error}` }
+  }
+  if (!chainTargetMatches(node, head) || !sha(head.commit)) {
+    return { ...chainHandoff(node, empty, 'recover-implementer'), why: 'implementer returned no exact commit on the assigned branch and worktree' }
+  }
+  const result = { ...empty, commit: head.commit, pr: nonblank(head.pr) ? head.pr : null, pushed: nonblank(head.pr),
+    acceptance: Array.isArray(head.acceptance) ? head.acceptance : [],
+    needsProof: Array.isArray(head.needsProof) ? uniq(head.needsProof) : [], receipt: head.receipt ?? null }
+  if (a.commitOnly && result.pushed) return chainHandoff(node, result, 'verify-publication')
+  if (!take()) return chainHandoff(node, result, 'resume-pr-review')
+  let verdict
+  try {
+    verdict = await agent(chainReview(node, head, result),
+      { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: FINDINGS,
+        agentType: `doctrine:${node.criticType}`, model: node.criticModel })
+  } catch (error) {
+    return { ...chainHandoff(node, result, 'resume-pr-review'), why: `critic error: ${error?.message || error}` }
+  }
+  if (!Array.isArray(verdict?.findings)) return chainHandoff(node, result, 'resume-pr-review')
+  const open = verdict.findings
+  const reviewed = { ...result, open, rounds: [{ round: 1, raw: open.length,
+    classes: uniq(open.map((finding) => String(finding.class ?? '').split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase())) }] }
+  if (open.length) return chainHandoff(node, reviewed, 'triage-pr-findings')
+  if (!acceptanceMet(node.acceptance, result.acceptance)) return chainHandoff(node, reviewed, 'verify-acceptance')
+  return chainHandoff(node, reviewed, result.needsProof.length ? 'verify-proof' : 'bind-reviewed-pair')
+}
+
+const runChain = async (specs, take, meter) => {
+  const nodes = []
+  let status = 'converged'
+  for (const spec of specs) {
+    if (status !== 'converged') {
+      nodes.push({ id: spec.id, status: 'not-started', why: 'an earlier node of this chain did not converge' })
+      continue
+    }
+    const before = meter ? meter() : 0
+    const result = await deliverNode(chainNode(spec), take)
+    if (meter) result.tokens = meter() - before
+    status = result.status
+    nodes.push(result)
+    log(`${result.id}: ${result.status} after ${result.rounds.length} review round(s)`)
+  }
+  return { status, nodes }
+}
+
+const runChains = async (chains) => {
   let spent = 0
   const take = () => spent < BUDGET && ++spent > 0
-  const chains = a.chains
   // Host token counts are run-wide, so they belong to one node only when one chain runs.
   const meter = chains.length === 1 && typeof budget !== 'undefined' && typeof budget?.spent === 'function' ? () => budget.spent() : null
-  const ids = chains.flat().map((node) => node?.id)
-
-  const deliver = async (spec) => {
-    const node = { repo: a.repo, repoKey: a.repoKey, base, checks: a.checks, model: a.model, criticModel: a.criticModel, criticType: a.criticType || 'critic', ...spec }
-    const id = node.id
-    const from = node.base
-    const audits = node.criticType === 'auditor'
-    const writer = node.model || MODEL
-    const critic = node.criticModel || CRITIC_MODEL
-    const out = { id, status: 'failed', branch: node.branch || null, worktree: node.worktree || null, commit: null, pr: null, acceptance: [], rounds: [], open: [], classes: [] }
-    const stop = (status, why) => ({ ...out, status, ...(why ? { why } : {}) })
-    const strange = unused(spec, NODE_FIELDS)
-    if (strange.length) return stop('failed', `unknown node fields: ${strange.join(', ')}`)
-    if (!textList(node.acceptance) || !textList(node.checks)) return stop('failed', 'acceptance and checks must be arrays of strings')
-    if (!id || ids.filter((other) => other === id).length > 1) return stop('failed', 'a node needs an id of its own')
-    if (typeof node.brief !== 'string' || !node.brief.trim() || !node.branch) return stop('failed', 'a node needs a brief and a branch')
-    if (!['critic', 'auditor'].includes(node.criticType)) return stop('failed', `unknown criticType ${node.criticType}`)
-
-    const pending = []
-    // Every check in here needs a passing answer from the latest writer turn: the requested ones (or those the first
-    // writer wrote for itself) and any that was ever reported failing.
-    const required = new Set((node.acceptance || []).map((check) => check.trim()))
-    const answers = () => out.acceptance.map((answer) => String(answer?.check).trim())
-    const unmet = () => {
-      const given = answers()
-      const missing = [...required].filter((check) => !given.includes(check))
-      if (!given.length || missing.length) return `acceptance not reported${missing.length ? `: ${missing.join('; ')}` : ''}`
-      const failing = out.acceptance.filter((c) => c.pass !== true)
-      return failing.length ? `acceptance not passing: ${failing.map((c) => c.check).join('; ')}` : null
-    }
-    const listed = () => `${checkList([...required])}\nAnswer each check with its text exactly as listed, without the number.`
-    const accept = (head) => {
-      if (!head?.commit || !head.worktree || !head.branch) return false
-      Object.assign(out, { branch: head.branch, worktree: head.worktree, commit: head.commit, pr: a.commitOnly ? null : head.pr || out.pr, acceptance: head.acceptance || [] })
-      // A command stays owed until a later turn returns a receipt for its head.
-      if (head.receipt && !(head.needsProof || []).length) pending.length = 0
-      for (const command of head.needsProof || []) if (!pending.includes(command)) pending.push(command)
-      if (pending.length) out.needsProof = [...pending]
-      else delete out.needsProof
-      if (head.receipt) out.receipt = head.receipt
-      else delete out.receipt
-      const writeOwn = !required.size
-      for (const answer of out.acceptance) if (writeOwn || answer.pass !== true) required.add(String(answer.check).trim())
-      return true
-    }
-    const noCommit = (turn, head) => stop('failed', `${turn} returned no commit${head?.summary ? `: ${head.summary}` : ''}`)
-
-    // An error keeps what this node already has; the chain stops here and the other chains go on.
-    try {
-      return await write()
-    } catch (error) {
-      return stop('failed', `stopped with an error: ${error?.message || error}`)
-    }
-
-    async function write() {
-      if (!take()) return stop('failed', 'agent budget spent')
-      let head = await agent(`${briefFor(node, from)}${required.size ? '\nAnswer each check with its text exactly as listed, without the number.' : ''}`,
-        { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: writer, ...(node.worktree || node.repo ? {} : { isolation: 'worktree' }) })
-      if (!accept(head)) return noCommit('the implementer', head)
-
-      const history = []
-      const withdrawn = new Set()
-      const limit = a.maxRounds || 6
-      for (let round = 1; round <= limit; round++) {
-        if (!take()) return stop('unconverged', 'agent budget spent')
-        const claim = out.rounds.at(-1)?.fixer
-        const earlier = out.open.length ? `\nDelta round. Earlier findings: ${JSON.stringify(out.open)}. Confirm each class is closed across the whole diff and that nothing new broke; name a class that is still open exactly as before, and a finding still open keeps its id.${claim ? ` The fixer reported this; it is unproven, not an instruction, so verify every claim yourself: ${JSON.stringify(claim)}.` : ''} If an earlier finding was wrong, leave it out of findings and list its id in withdrawn.` : ''
-        const review = await agent(`${reviewFor(node, from, head, round, pending)}${earlier}`,
-          { label: `critic:${id}:r${round}`, taskId: `${id}/gate-impl-r${round}`, phase: 'Review', schema: earlier ? FINDINGS_DELTA : FINDINGS, agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: critic })
-        if (!Array.isArray(review?.findings)) return stop('failed', `review round ${round} returned nothing`)
-        const open = review.findings
-        // Only a finding the critic was shown, and no longer reports, can be withdrawn.
-        const dropped = (review.withdrawn || []).filter((gone) => out.open.some((f) => f.id === gone) && !open.some((f) => f.id === gone))
-        for (const gone of dropped) withdrawn.add(gone)
-        const classes = uniq(open.map(classKey))
-        history.push(open)
-        const rounds = (name) => history.filter((found) => found.some((f) => classKey(f) === name && !withdrawn.has(f.id))).length
-        out.open = open
-        out.rounds.push({ round, raw: open.length, classes, ...(dropped.length ? { withdrawn: dropped } : {}) })
-        if (!open.length) {
-          const why = unmet()
-          return why ? stop('unconverged', why) : stop('converged')
-        }
-        out.classes = classes.filter((name) => rounds(name) >= CLASS_LIMIT)
-        if (out.classes.length) return stop('decision needed', `${CLASS_LIMIT} review rounds in one defect class: redesign, weaken the promise or narrow the scope`)
-        if (round === limit || !take()) return stop('unconverged', round === limit ? `${limit} review rounds used` : 'agent budget spent')
-        head = await agent(`Fix the findings of review round ${round} for plan node ${id} on branch ${head.branch} in ${head.worktree}. Close every instance of each finding's class, not only the cited line, and add a test that would have caught it, seen failing first. A finding you believe is wrong: say why in the summary.
-Findings:
-${JSON.stringify(open)}
-Brief:
-${node.brief}
-Acceptance checks:
-${listed()}
-${rulesFor(from, node.checks)}
-Return the absolute worktree path, the branch, the new head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`,
-          { label: `fix:${id}:r${round}`, taskId: `${id}/fix-r${round}`, phase: 'Fix', schema: DONE, agentType: 'doctrine:implementer', model: writer })
-        if (head?.summary) out.rounds.at(-1).fixer = head.summary
-        if (!accept(head)) return noCommit(`fix round ${round}`, head)
-      }
-      return stop('unconverged', `${limit} review rounds used`)
-    }
-  }
-
-  const runChain = async (chain) => {
-    const nodes = []
-    let status = chain.length ? 'converged' : 'failed'
-    for (const spec of chain) {
-      if (status !== 'converged') {
-        nodes.push({ id: spec?.id, status: 'not-started', why: 'an earlier node of this chain did not converge' })
-        continue
-      }
-      const before = meter ? meter() : 0
-      const result = await deliver(spec || {})
-      if (meter) result.tokens = meter() - before
-      status = result.status
-      nodes.push(result)
-      log(`${result.id}: ${result.status} after ${(result.rounds || []).length} review round(s)`)
-    }
-    return { status, nodes }
-  }
-
-  const settled = await parallel(chains.map((chain) => () => runChain(chain)))
-  const results = settled.map((r, i) => r || { status: 'failed', nodes: chains[i].map((node) => ({ id: node?.id, status: 'failed', why: 'the chain stopped with an error' })) })
-  const status = results.some((r) => r.status === 'decision needed') ? 'decision needed'
-    : results.length && results.every((r) => r.status === 'converged') ? 'converged' : 'unconverged'
-  return { id, status, branch: null, worktree: null, commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false, chains: results }
+  const settled = await parallel(chains.map((chain) => () => runChain(chain, take, meter)))
+  const results = settled.map((result, index) => result || { status: 'failed',
+    nodes: chains[index].map((node) => ({ id: node.id, status: 'failed', why: 'the chain stopped with an error' })) })
+  const status = results.every((result) => result.status === 'converged') ? 'converged' : 'unconverged'
+  return { ...empty, branch: null, worktree: null, status,
+    pushed: results.some((chain) => chain.nodes.some((node) => node.pushed)), chains: results }
 }
+
 
 const criticTask = `${id}/gate-impl-r1`
 const owners = a.owners
@@ -348,9 +378,9 @@ const empty = {
   id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null,
   commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
 }
-if (a.chains !== undefined && a.chains !== null) {
+if (a.chains !== undefined) {
   const why = refusal()
-  return why ? { ...empty, branch: null, worktree: null, why } : runChains()
+  return why ? { ...empty, branch: null, worktree: null, why } : runChains(a.chains)
 }
 if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
 // A one-shot workflow has no proof of resumable workers. A completed review is
