@@ -91,13 +91,27 @@ test('the script falls back only after the preferred roadmap child name is missi
   assert.deepEqual(stopped.result.failed, ['EX/1'])
 })
 
-test('the script does not deliver another node’s roadmap report', async () => {
+test('unbound child receipts keep the launched JavaScript writer scope reserved', async () => {
   const source = roadmapSource()
   const fixture = roadmapFixture()
+  const [first, dependent, , other] = fixture.agents.plan.nodes
+  const nodes = [{ ...first, paths: ['src/shared'] }, dependent, { ...other, paths: ['src/shared/part'] }]
   const replies = fixture.workflowReplies['implement-node']
-  const wrong = { ...fixture, workflowReplies: { 'implement-node': { ...replies, 'EX/1': replies['EX/4'] } } }
-  const run = await runWorkflow({ source, args: { ...wrong.args, tier: 1 }, tier: 1, fixture: wrong })
-  assert.deepEqual(run.result.delivered, [])
-  assert.deepEqual(run.result.failed, ['EX/1'])
-  assert.equal(run.result.readyAfterMerge.includes('EX/2'), false)
+  const { id, ...body } = replies[other.id]
+  for (const identity of [{ id }, {}]) {
+    for (const live of [{ pr: 'https://example.invalid/pull/27' }, { handoff: { action: 'triage-pr-findings' } }]) {
+      const reply = { ...body, ...identity, ...live }
+      const workflowReplies = { 'implement-node': { ...replies, [first.id]: reply } }
+      const run = await runWorkflow({
+        source, args: { ...fixture.args, nodes, tier: 2, stack: true }, tier: 2,
+        fixture: { ...fixture, workflowReplies },
+      })
+      assert.equal(run.error, null)
+      assert.deepEqual(run.children.map(({ input }) => input.id), [first.id])
+      assert.deepEqual(run.result.delivered, [])
+      assert.deepEqual(run.result.failed, [first.id])
+      assert.equal(run.result.readyAfterMerge.includes(dependent.id), false)
+      assert.deepEqual(run.result.blocked, [{ id: other.id, reason: 'overlapping write reservation' }])
+    }
+  }
 })

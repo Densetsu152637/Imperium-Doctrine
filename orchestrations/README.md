@@ -30,7 +30,7 @@ orchestrations/
 
 ### The schema subset
 
-Schemas use object (with `properties` and `required`), array (with `items`), string, boolean, number, integer and enum. A `type` may be a union with `null`, for example `["string", "null"]`, where a branch can return null. Other JSON Schema keywords are refused, so every schema reads the same in JSON Schema and in a Ratio package. Extra object properties are allowed.
+Schemas use object (with `properties` and `required`), array (with `items`), string, boolean, number, integer and enum. A `type` may be a union with `null`, for example `["string", "null"]`, where a branch can return null. Other JSON Schema keywords are refused, so every schema reads the same in JSON Schema and in a Ratio package. Script fixtures allow extra object properties. Ratio's typed record schemas close them.
 
 ## Fixture
 
@@ -131,7 +131,7 @@ ratio test orchestrations/migrate --with ratio/wf_support
 
 These packages are experimental pending the Imperium pack loader. The Innovate replay decodes the fixture's `test` field as `experiment`, since Ratio reserves `test`. The judge brief retains the original key. Missing and failed replies remain failures.
 
-The adapters use the caller's permissions and leave publication with the caller. The roadmap scheduler recomputes readiness each wave and forwards the repository key. Live writer reservation and child package lookup still require verification in Imperium.
+The adapters use the caller's permissions. Ratio implement-node can open a draft from an exact base binding and leaves final publication with root. The roadmap forwards repository keys and keeps an open PR or handoff reserved for root even when the child ID is invalid. Live reservations and package lookup need verification in Imperium.
 
 ### Trace parity
 
@@ -149,6 +149,6 @@ Change review compares exact-head validation routing with no new dispatches. Imp
 
 The verifier rejects changes to call count, prompt, model role, nested concurrency, and child input or dispatch target.
 
-The tape does not compare derived reply schemas, effort, or the general failure fixtures. The Innovate smoke test records five native-adapter start attempts that the testing host refuses.
+The tape does not compare reply-schema hashes, effort, or general failure fixtures. JavaScript and native record schemas differ on extra fields. The Innovate smoke test records five native-adapter start attempts that the testing host refuses.
 
 Shared prompts for innovate, migrate, and commit-only implement-node live in `prompts.json`. Use `--write` to regenerate prompts and fixtures. A Node test checks that they are current.

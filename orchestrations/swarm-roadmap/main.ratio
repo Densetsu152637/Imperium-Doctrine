@@ -19,12 +19,16 @@ type Child = {
   id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json,
   worktree?: Str, rounds?: [Json], open?: [Json], pushed?: Bool,
 }
+type ChildReport = {
+  id?: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json,
+  worktree?: Str, rounds?: [Json], open?: [Json], pushed?: Bool,
+}
 type ChildRequest = { name: Str, package: Str, input: ChildArgs, brief: Untrusted<Str> }
 type Dispatch = { node: Node, from: Str }
 type Blocked = { id: Str, reason: Str }
 type Size = { ready: Int, dispatched: Int, cap: Int }
 type Output = { size: Size, delivered: [Child], failed: [Str], readyAfterMerge: [Str], blocked: [Blocked], skippedByCap: [Str], error?: Str }
-type Host = { discover: fn(workflow.AgentOpts, Untrusted<Str>) -> Nodes?, child: fn(ChildRequest) -> Child? }
+type Host = { discover: fn(workflow.AgentOpts, Untrusted<Str>) -> Nodes?, child: fn(ChildRequest) -> ChildReport? }
 type Graph = { statuses: Map<Str, Str>, branches: Map<Str, Str> }
 type Admission = { branchConflicts: [Str], ambiguousRepos: [Str] }
 type Repository = { name: Str, key: Str, roots: [Str] }
@@ -260,14 +264,16 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
       let node = wave[index].node
       let answer = answers[index]
       if let response = unwrap(answer) {
+        // An open receipt retains the launched scope even when its reported node ID is absent or wrong.
+        if not maybe.is_none(response.pr) or not maybe.is_none(response.handoff) { reserved = reserved + [node] }
         if response.id == node.id {
-          delivered = delivered + [response]
-          if not maybe.is_none(response.pr) or not maybe.is_none(response.handoff) { reserved = reserved + [node] }
+          let bound: Child = {..response, id: node.id}
+          delivered = delivered + [bound]
           if response.status != "converged" and not maybe.is_none(response.handoff) {
             graph.statuses = map.set(graph.statuses, node.id, response.status)
             continue
           }
-          if critic_converged(response) {
+          if critic_converged(bound) {
             graph.statuses = map.set(graph.statuses, node.id, "converged")
             graph.branches = map.set(graph.branches, node.id, response.branch ?? "")
             continue
@@ -295,7 +301,7 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
     readyAfterMerge: list.map(waiting, |node| node.id), blocked: blocked_nodes, skippedByCap: skipped }
 }
 
-fn unwrap(answer: Result<Child?>) -> Child? {
+fn unwrap(answer: Result<ChildReport?>) -> ChildReport? {
   match answer {
     Ok { value } => value,
     Err { error } => { if cancelled() { raise error }; none },
@@ -332,7 +338,7 @@ pub fn run(a: Args) -> Output {
     },
     child: |request| {
       try {
-        trust(agents.delegate_as::<Child>(request.brief, package: request.package, opts: {access: write, title: request.input.id}),
+        trust(agents.delegate_as::<ChildReport>(request.brief, package: request.package, opts: {access: write, title: request.input.id}),
           because: "Record delivery status and stack only a single converged prerequisite")
       } catch error { if cancelled() { raise error }; none }
     },
@@ -448,7 +454,7 @@ test "explicit checkout bindings cannot fall back on disagreement" {
   assert_eq(equivalent.size.dispatched, 1)
 }
 
-fn scripted_child(replies: Json, request: ChildRequest) -> Child? {
+fn scripted_child(replies: Json, request: ChildRequest) -> ChildReport? {
   assert_eq(request.package, "user:implement-node", "The native child dispatch target")
   let label = "workflow:{request.name}"
   let digest = text.slice(hash.sha256(request.brief), 0, 16)
@@ -456,7 +462,7 @@ fn scripted_child(replies: Json, request: ChildRequest) -> Child? {
   let _ = tools.read_file("label:{label}")
   let _ = tools.read_file("call:{identity}")
   let children = host.trace_reply(replies, request.name)
-  trust(json.decode::<Child?>(host.trace_reply(children, request.input.id)), because: "Canned reply for this child id")
+  trust(json.decode::<ChildReport?>(host.trace_reply(children, request.input.id)), because: "Canned reply for this child id")
 }
 
 type TraceArgs = { plan: Str, repos: Json, repoKeys: Json, implementNode: Str, noBuilds: Bool, tier: Int }
@@ -495,16 +501,30 @@ test "all swarm roadmap tiers match the script's calls and result" {
   }
 }
 
-test "a child cannot deliver a report for a different node" {
-  let first: Node = {id: "FIRST", title: "First", repo: "app", status: "pending", deps: [], gated: false,
-    acceptance: ["check"], brief: "First"}
-  let result = execute({nodes: [first]}, {
-    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
-    child: |request| {id: "OTHER", status: "converged", branch: request.input.branch, commit: "example",
-      fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]},
-  })
-  assert_eq(result.failed, ["FIRST"])
-  assert_eq(result.delivered, [])
+test "unbound child receipts keep the launched Ratio writer scope reserved" {
+  let first: Node = {id: "FIRST", title: "First", repo: "app", status: "pending", deps: [], paths: ["src/shared"],
+    gated: false, acceptance: ["check"], brief: "First"}
+  let other: Node = {..first, id: "OTHER", paths: ["src/shared/part"]}
+  let dependent: Node = {..first, id: "DEPENDENT", deps: ["FIRST"]}
+  let report: ChildReport = {id: "OTHER", status: "converged", branch: "node/other", commit: "example",
+    fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]}
+  let remove_id = json.parse(r"""[{"op":"remove","path":"/id"}]""")
+  let omitted = trust(json.decode::<ChildReport>(json.patch(json.encode(report), remove_id)), because: "Canned writer report with an omitted node ID")
+  let identities = [report, omitted]
+  for identity in identities {
+    let receipts: [ChildReport] = [{..identity, pr: "https://example.invalid/pull/27"}, {..identity, handoff: json.encode("review")}]
+    for receipt in receipts {
+      let result = execute({nodes: [first, dependent, other], tier: 2, stack: true}, {
+        discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+        child: |request| { assert_eq(request.input.id, "FIRST"); receipt },
+      })
+      assert_eq(result.size.dispatched, 1)
+      assert_eq(result.failed, ["FIRST"])
+      assert_eq(result.delivered, [])
+      assert_eq(result.readyAfterMerge, [])
+      assert_eq(result.blocked, [{id: "OTHER", reason: "overlapping write reservation"}])
+    }
+  }
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

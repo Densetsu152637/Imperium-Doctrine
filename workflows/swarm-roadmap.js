@@ -224,9 +224,10 @@ for (;;) {
   if (!running.size) break
   const { id, r: response, e } = await Promise.race([...running.values()].map((x) => x.p))
   running.delete(id)
+  // The receipt can signal an open writer even when its reported node ID cannot be trusted.
+  if (response?.pr || response?.handoff) reserved.push(byId[id])
   const r = response?.id === id ? response : null
   if (response && !r) log(`${id}: rejected a child report for a different or missing node id`)
-  if (r?.pr || r?.handoff) reserved.push(byId[id])
   if (r?.handoff && r.status !== 'converged') {
     state[id] = r.status
     delivered.push(r)
