@@ -35,8 +35,27 @@ test('client: root UI acceptance and leaf implementation or review reach the web
   assert.ok(anchors.has('select-the-applicable-checks'));
   const entry = section(guide, 'Select the applicable checks');
   assert.match(entry, /implementation and review/);
-  assert.match(entry, /plain React SPA skips the Next\.js checks/);
   assert.match(entry, /private route skips public indexability/);
+});
+
+test('client: plain React ref review reaches the React check and skips Next.js', () => {
+  const guide = read(guidePath);
+  const entry = section(guide, 'Select the applicable checks');
+  assert.match(entry, /plain React SPA[^\n]+\]\(#react-refs\)[^\n]+skips the Next\.js checks/);
+  const refs = section(guide, 'React refs');
+  assert.match(refs, /mutable ref reads and writes out of ordinary render/);
+  assert.match(refs, /useImperativeHandle.*props cannot express/);
+  assert.doesNotMatch(section(guide, 'Next.js server and client boundaries'), /useImperativeHandle/);
+});
+
+test('client: Next.js 16 Pages Router development reaches A08 without loading RSC checks', () => {
+  const guide = read(guidePath);
+  const entry = section(guide, 'Select the applicable checks');
+  assert.match(entry, /Next\.js 16 Pages Router[^\n]+\]\(#nextjs-development-bundler\)[^\n]+skips the Server Component checks/);
+  const bundler = section(guide, 'Next.js development bundler');
+  assert.match(bundler, /Next\.js 16 and later.*Turbopack.*webpack/);
+  assert.match(bundler, /App Router and Pages Router/);
+  assert.doesNotMatch(section(guide, 'Next.js server and client boundaries'), /Turbopack/);
 });
 
 test('client: framework branches identify a valid case and a different diagnostic for each stack', () => {
@@ -44,7 +63,6 @@ test('client: framework branches identify a valid case and a different diagnosti
   const next = section(guide, 'Next.js server and client boundaries');
   assert.match(next, /Client Component imports a server-only module/);
   assert.match(next, /server-rendered.*children/);
-  assert.match(next, /Next\.js 16 and later.*Turbopack.*webpack/);
   assert.match(next, /independent requests.*sequential/);
   const vue = section(guide, 'Vue and Nuxt');
   assert.match(vue, /reactive filter.*second route/);
@@ -115,7 +133,16 @@ test('client: visual reference, token drift and interruption make distinct evide
   assert.match(review, /independent review.*canonical diff.*current rendered evidence/);
 });
 
-test('client: a public-config change checks emitted artifacts in addition to the dev route', () => {
+test('client: Vite config-only implementation and review route to artifact checks', () => {
+  const design = read('skills/coding/ui-design.md');
+  assert.match(design, /Load when:[^\n]+browser build configuration/);
+  const route = section(design, 'Web implementation');
+  assert.match(route, /browser build configuration[^\n]+\]\(web-implementation\.md#select-the-applicable-checks\)/);
+  const guide = read(guidePath);
+  assert.match(guide, /Load when: implementing or reviewing[^\n]+browser build configuration/);
+  const entry = section(guide, 'Select the applicable checks');
+  assert.match(entry, /Vite frontend[^\n]+`envPrefix` or `define`[^\n]+\]\(#vite-public-configuration\)[^\n]+even when the component code is unchanged/);
+  assert.match(entry, /Unrelated backend configuration[^\n]+stays with its configuration owner/);
   const config = section(read(guidePath), 'Vite public configuration');
   assert.match(config, /\]\(\.\.\/environment-configuration\/SKILL\.md#secret-handling\)/);
   assert.match(config, /development route and the production artifact/);

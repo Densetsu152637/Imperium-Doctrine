@@ -1,12 +1,12 @@
 # UI design
 
-Role: shared. Lane: core. Load when: designing, building or reviewing a user interface (an application, website, component or theme), including its visual review.
+Role: shared. Lane: core. Load when: designing, building or reviewing a user interface (an application, website, component or theme), including its visual review and changes to its browser build configuration.
 
 Host-neutral defaults for any app or website. A project's own design system, tokens and UI document take precedence; this guide fills gaps and gives a review checklist. Journeys for every UI change are written under [user journeys](../user-journeys/SKILL.md); behavioral journey checks are in [browser verification](../browser-verification/SKILL.md); visual inspection of screenshots follows [media analysis](../media-analysis/SKILL.md).
 
 ## Web implementation
 
-For client framework, server rendering, shareable URL or public indexability changes, load the applicable [web implementation checks](web-implementation.md#select-the-applicable-checks). Follow the separate journey and rendered review for any affected user-facing behavior.
+For client framework, browser build configuration, server rendering, shareable URL or public indexability changes, load the applicable [web implementation checks](web-implementation.md#select-the-applicable-checks). Follow the separate journey and rendered review for any affected user-facing behavior.
 
 ## Principles, ranked
 

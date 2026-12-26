@@ -1,22 +1,36 @@
 # Web implementation
 
-Role: shared. Lane: core. Load when: implementing or reviewing a web rendering boundary, client framework integration, shareable route state or public-page indexability.
+Role: shared. Lane: core. Load when: implementing or reviewing a web rendering boundary, client framework integration, browser build configuration, shareable route state or public-page indexability.
 
 Use with [UI design](ui-design.md), the relevant [language guide](languages/README.md) and the project's installed framework and scripts.
 
 ## Select the applicable checks
 
-Start implementation and review at the affected routes. Record their entry files, installed framework versions from the manifest and lockfile, active router, render mode and the revision under review. Inspect the project configuration when a route can opt out of the application default. Follow the matching sections below. A plain React SPA skips the Next.js checks, and a private route skips public indexability. Apply [server render and hydration evidence](#server-render-and-hydration-evidence) only where server markup is hydrated.
+Start implementation and review at the affected routes or the frontend that consumes the changed browser build configuration. Record the relevant entry and configuration files, installed framework versions from the manifest and lockfile, the revision, and the active router and render mode where relevant. Inspect project configuration when a route can opt out of the application default.
+
+- A plain React SPA that changes a component ref uses [React refs](#react-refs) and skips the Next.js checks.
+- A Next.js 16 Pages Router development toolchain change uses the [Next.js development bundler](#nextjs-development-bundler) check and skips the Server Component checks. For a changed App Router boundary, use [Next.js server and client boundaries](#nextjs-server-and-client-boundaries).
+- A Vite frontend change to `envPrefix` or `define` uses [Vite public configuration](#vite-public-configuration) even when the component code is unchanged. Unrelated backend configuration stays with its configuration owner.
+- A private route skips public indexability. Use [server render and hydration evidence](#server-render-and-hydration-evidence) where server markup is hydrated.
 
 For review, record the source locator and the observed or missing evidence separately. Use the project's own checks under [CI-first validation](../ci-and-hardware/SKILL.md#ci-first-checks) and keep running an actual journey under [browser verification](../browser-verification/SKILL.md#journey-verification) as a separate check. An analyzer can identify an import boundary problem. Loading, error recovery and hydration need the built route or its existing hosted behavior test. Keep evidence for each checked route and revision.
+
+## React refs
+
+Keep mutable ref reads and writes out of ordinary render, apart from deterministic one-time initialization. A component that reads `inputRef.current` during render to decide its visible label can show stale text because changes to a ref do not schedule a render. Put render inputs in props or state and move the DOM read to the event or effect that needs it.
+
+Expose a small `useImperativeHandle` interface only when props cannot express the operation, such as a parent requesting focus after a failed submission. Verify that the keyboard focus moves to the intended field and that the parent depends only on the exposed focus method. Follow the [React guide](languages/react.md#conventions) for the installed version's ref interface.
 
 ## Next.js server and client boundaries
 
 - Confirm the changed route uses the App Router before applying its Server Component model. Follow the import graph from each `'use client'` entry and keep server-only reads, SDKs and credentials out of it. Keep request I/O in the appropriate server boundary and browser APIs, event handlers and interaction state in the smallest client subtree that needs them. A Client Component can still contribute to the initial server HTML.
 - Review each server-to-client prop against the installed React version's supported serialization contract. Pass the fields the browser needs, such as an order ID and amount. An ordinary callback or database client instance fails that boundary. Compose server-rendered content as `children` in a client-owned slot from the server parent. For example, a Server Component can pass an order summary into a client expander without the expander importing the summary's data module.
-- If a Client Component imports a server-only module, follow the transitive import path and move the read or rendering back to the server boundary. Verify the corrected graph with the framework build, then check the loading, open and failure states of the expander in the built route. For imperative behavior such as exposing focus, use a small `useImperativeHandle` interface only when props cannot express the action. Keep mutable ref reads and writes out of ordinary render, apart from deterministic one-time initialization, and follow the [React guide](languages/react.md#conventions) for the installed version's ref interface.
+- If a Client Component imports a server-only module, follow the transitive import path and move the read or rendering back to the server boundary. Verify the corrected graph with the framework build, then check the loading, open and failure states of the expander in the built route.
 - For a measured slow route, compare a request trace with its actual data dependencies. When independent requests are sequential, start them together in the server layer and recheck the trace. Review which route imports cross into the client graph and compare client bundle output before and after moving work. Follow the project's [performance checks](languages/react.md#performance).
-- For Next.js 16 and later, prefer Turbopack for development within the authorized change scope. Keep webpack when a required plugin or incompatibility depends on it. Confirm the installed version and actual script or config before proposing a change. Validate the affected development route and production output using the project check paths.
+
+## Next.js development bundler
+
+For Next.js 16 and later, prefer Turbopack for development within the authorized change scope. Keep webpack when a required plugin or incompatibility depends on it. This applies to the App Router and Pages Router. Confirm the installed version and actual script or configuration. For example, before switching a Pages Router development script that invokes webpack explicitly, check whether it relies on a webpack-only plugin. Validate the affected development route and production output using the project check paths.
 
 ## Vue and Nuxt
 
