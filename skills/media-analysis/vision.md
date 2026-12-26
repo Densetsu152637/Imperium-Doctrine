@@ -13,7 +13,7 @@ Generic ceiling and selection rules (skill `doctrine:dispatch`) apply except: as
 Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.md).
 
 - Supply current outputs and comparisons as accessible image paths/references, plus intended style, viewing scale, acceptance criteria, and specific questions.
-- For PDFs, slides, or UI, inspect actual rendered pages/screens. Do not judge unseen regions or inaccessible/insufficient-resolution inputs.
+- For PDFs, slides, or UI, inspect actual rendered pages/screens. Do not judge unseen regions or inaccessible/insufficient-resolution inputs. For document-specific handoff checks, follow [presentation and PDF handoff](../coding/document-production.md#presentation-and-pdf-handoff) and [page and field verification](../coding/document-production.md#page-and-field-verification).
 - Split by image batch, page, screen, or evaluation dimension, in batches small enough to detect required detail.
 
 ## Inspection and repair loop

@@ -15,6 +15,7 @@ const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 const CONNECTOR_GUIDE = 'guides/host-connectors.md';
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
+const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
@@ -157,7 +158,7 @@ function selectedAdditionsByHost() {
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
-      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE ||
+      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB);
     return [host.id, added];
   }));
@@ -167,7 +168,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 92 : runnerPack ? 89 : 86, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 93 : runnerPack ? 90 : 87, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -176,6 +177,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
       host === 'claude-code' ? PURSUE_TIMEOUT_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
+    assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
     assert.equal(additions[host].includes(ASSET_DESIGN_STUB), host !== 'claude-code', host);
@@ -264,4 +266,12 @@ test('requires the promoted connector guide in every portable package', (t) => {
   assert.equal(result.code, 1);
   assert.equal(result.out, ['antigravity', 'codex', 'generic']
     .map((host) => 'error: ' + host + ': missing ' + CONNECTOR_GUIDE + '\n').join(''));
+});
+
+test('release inventory rejects a missing document production guide', (t) => {
+  const additions = selectedAdditionsByHost();
+  additions.generic = additions.generic.filter((file) => file !== DOCUMENT_PRODUCTION_GUIDE);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, 'error: generic: missing ' + DOCUMENT_PRODUCTION_GUIDE + '\n');
 });
