@@ -4,7 +4,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { CONFIG } from './config.mjs';
 import { toPosix } from './files.mjs';
-import { LINK_RE, PLUGIN_ROOT_PREFIX, parseFrontmatter, stripCode } from './markdown.mjs';
+import { FRONTMATTER_FIELD, LINK_RE, PLUGIN_ROOT_PREFIX, parseFrontmatter, stripCode } from './markdown.mjs';
+import { checkPublicHomePaths } from './privacy.mjs';
 
 const SKILL_FILE_RE = /^skills\/[^/]+\/SKILL\.md$/;
 
@@ -48,12 +49,17 @@ function checkSkillDescription(ctx, f, fm) {
   else if (fm.description.length > CONFIG.descriptionWarn) ctx.add('warning', f, 1, `description is ${fm.description.length} chars (above ${CONFIG.descriptionWarn})`);
 }
 
-/** Plain YAML scalars may not contain ': ' or ' #'; such values must be quoted. */
+/** Check reserved prefixes and separators in the supported plain-scalar syntax. */
 function checkUnquotedScalars(ctx, f, text) {
   const raw = text.split(/\r?\n/);
   for (let i = 1; i < raw.length && raw[i] !== '---'; i++) {
-    const m = /^([A-Za-z0-9_-]+):\s+(.*)$/.exec(raw[i]);
-    if (m && !/^["'>|]/.test(m[2]) && /: | #/.test(m[2])) ctx.add('error', f, i + 1, `frontmatter \`${m[1]}\` contains ': ' or ' #'; quote the value`);
+    const field = FRONTMATTER_FIELD.exec(raw[i]);
+    if (!field || /^["'>|]/.test(field[2])) continue;
+    if (/^[@`]/.test(field[2])) {
+      ctx.add('error', f, i + 1, `frontmatter \`${field[1]}\` starts with a reserved YAML indicator; quote the value`);
+    } else if (/: | #/.test(field[2])) {
+      ctx.add('error', f, i + 1, `frontmatter \`${field[1]}\` contains ': ' or ' #'; quote the value`);
+    }
   }
 }
 
@@ -129,6 +135,7 @@ export function checkMarkdownFile(ctx, f) {
   checkRoleLine(ctx, f, text, isSkill);
   checkSkillFrontmatter(ctx, f, text, isSkill);
   checkLinks(ctx, f, text);
+  checkPublicHomePaths(ctx, f, text);
 }
 
 /** Rule 5: plugin manifests parse and carry a `name`. */

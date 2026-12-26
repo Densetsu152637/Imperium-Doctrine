@@ -7,20 +7,24 @@ import { toPosix } from './files.mjs';
 export const PLUGIN_ROOT_PREFIX = '${CLAUDE_PLUGIN_ROOT}/';
 export const LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 
-/** Blank fenced code blocks and inline code, preserving line structure. */
-export function stripCode(text) {
+/** Blank fenced code blocks while preserving line structure and inline code. */
+export function stripFencedCode(text) {
   const lines = text.split('\n');
   let fence = null;
-  const out = lines.map((line) => {
+  return lines.map((line) => {
     const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (fence) {
       if (m && m[1][0] === fence[0] && m[1].length >= fence.length && /^\s*$/.test(line.slice(m[0].length))) fence = null;
       return '';
     }
     if (m) { fence = m[1]; return ''; }
-    return line.replace(/(`+)[^`\n]*?\1/g, (s) => ' '.repeat(s.length));
+    return line;
   });
-  return out;
+}
+
+/** Blank fenced code blocks and inline code, preserving line structure. */
+export function stripCode(text) {
+  return stripFencedCode(text).map((line) => line.replace(/(`+)[^`\n]*?\1/g, (s) => ' '.repeat(s.length)));
 }
 
 /** GitHub-style anchor slug of a heading's text. */
@@ -53,6 +57,9 @@ export function collectAnchors(text) {
   return anchors;
 }
 
+// The supported top-level key syntax excludes indented continuations.
+export const FRONTMATTER_FIELD = /^([A-Za-z0-9_-]+):\s*(.*)$/;
+
 /** YAML frontmatter as a flat key to string map (folded values joined), or null when there is none. */
 export function parseFrontmatter(text) {
   const lines = text.split(/\r?\n/);
@@ -62,8 +69,8 @@ export function parseFrontmatter(text) {
   const data = {};
   let key = null;
   for (let i = 1; i < end; i++) {
-    const m = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[i]);
-    if (m && !/^\s/.test(lines[i])) {
+    const m = FRONTMATTER_FIELD.exec(lines[i]);
+    if (m) {
       key = m[1];
       let v = m[2].trim();
       if (/^[>|][+-]?$/.test(v)) v = '';
