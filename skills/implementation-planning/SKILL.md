@@ -57,7 +57,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 - Optional `## Groups` section: feature or epic headings listing member node IDs, with the rollup status (done when all members are done). Groups carry no edges, owner or PR.
 - A `## Dependency graph` section holds a Mermaid `graph TD` (or plain edge list) derived from the node table, plus the ready set and critical path as a non-authoritative snapshot; update it with the table and recompute the snapshot from the table at pickup, never trusting it.
 - Root (or the assigned plan owner) is the single writer. Workers report outcomes; root updates the node table and outcome at each node transition and commits the plan document with the task's commits under [git usage](../git-usage/SKILL.md#branches-and-commits).
-- To move stale Markdown rows forward from their PR facts, use [roadmap-sync](../../workflows/roadmap-sync.js) from the canonical roadmap write slot. If no runner is available, apply the PR facts in that slot. A roadmap commit stays local unless the owner independently authorizes publication.
+- For stale Markdown rows, use the read-only [roadmap-sync](../../workflows/roadmap-sync.js) proposal or gather the PR facts manually. Root applies verified changes under the [canonical write procedure](../../guides/plan-tool.md#canonical-roadmap).
 
 ## Plans as data
 
