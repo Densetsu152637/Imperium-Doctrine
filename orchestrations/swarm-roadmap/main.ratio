@@ -12,8 +12,8 @@ obligation before(agents.merge) requires critic_converged(verdicts)
 type Node = { id: Str, title: Str, repo: Str, root?: Str, status: Str, deps: [Str], paths?: [Str], gated: Bool, gate?: Str, acceptance: [Str], brief: Str }
 type Nodes = { nodes: [Node] }
 type Assignment = { owners?: Json, completion?: Json }
-type Args = { handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, repoKeys?: Map<Str, Str>, noBuilds?: Bool, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
-type ChildArgs = { handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, noBuilds: Bool, agentBudget: Int? }
+type Args = { replyFormat?: Str, handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, repoKeys?: Map<Str, Str>, noBuilds?: Bool, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
+type ChildArgs = { replyFormat?: Str, deliveryReceipt?: Bool, handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, noBuilds: Bool, agentBudget: Int? }
 type Acceptance = { check: Str, pass: Bool }
 type Child = {
   id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json,
@@ -199,7 +199,9 @@ fn child_args(a: Args, tier: Int, choice: Dispatch, used_plan_agent: Bool) -> Ch
   let assignment = map.get(a.assignments ?? map.from::<Str, Assignment>([]), node.id)
   let owners = if let entry = assignment { entry.owners } else { none }
   let completion = if let entry = assignment { entry.completion } else { none }
-  {handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief, acceptance: node.acceptance, repo, repoKey: binding(a.repoKeys, node.repo) ?? node.repo, branch, base: choice.from, tier,
+  let version = if a.replyFormat == "ratio-strict-v1" { "ratio-strict-v1" } else { none }
+  let receipt = if maybe.is_some(version) { true } else { none }
+  {replyFormat: version, deliveryReceipt: receipt, handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief, acceptance: node.acceptance, repo, repoKey: binding(a.repoKeys, node.repo) ?? node.repo, branch, base: choice.from, tier,
     noBuilds: a.noBuilds ?? false, agentBudget: agent_budget}
 }
 
@@ -214,7 +216,9 @@ fn child_request(input: ChildArgs) -> ChildRequest {
     present_field("repo", json.encode(input.repo))
   let limits = [("noBuilds", json.encode(input.noBuilds)), ("tier", json.encode(input.tier))] +
     present_field("agentBudget", json.encode(input.agentBudget))
-  let brief = json.stringify(host.json_object(start + flags + destination + limits))
+  let version = present_field("replyFormat", json.encode(input.replyFormat)) +
+    present_field("deliveryReceipt", json.encode(input.deliveryReceipt))
+  let brief = json.stringify(host.json_object(start + flags + destination + limits + version))
   { name: "implement-node", package: "user:implement-node", input, brief }
 }
 
@@ -279,6 +283,9 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
             continue
           }
         }
+      } else if a.replyFormat == "ratio-strict-v1" {
+        // A rejected receipt does not establish that the child left no open writer.
+        reserved = reserved + [node]
       }
       graph.statuses = map.set(graph.statuses, node.id, "failed")
       failed = failed + [node.id]
@@ -327,22 +334,32 @@ fn execute(a: Args, adapter: Host) -> Output {
   {size: {ready: 0, dispatched: 0, cap: 0}, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: "plan read failed"}
 }
 
-/// Schedule ready nodes and return their local delivery reports without integrating them.
-pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
+fn report_host(replay: host.StrictReplay?, delegate: fn(ChildRequest) -> ChildReport?) -> Host {
+  {
     discover: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Nodes>())
+        return trust(json.decode::<Nodes?>(reply), because: "The scripted strict roadmap")
+      }
       let spawn = workflow.agent_options(options)
       try {
         trust(agents.delegate_as::<Nodes>(brief, opts: spawn), because: "Validate roadmap dependencies and bounds before scheduling")
       } catch error { if cancelled() { raise error }; none }
     },
-    child: |request| {
-      try {
-        trust(agents.delegate_as::<ChildReport>(request.brief, package: request.package, opts: {access: write, title: request.input.id}),
-          because: "Record delivery status and stack only a single converged prerequisite")
-      } catch error { if cancelled() { raise error }; none }
-    },
-  }))
+    child: delegate,
+  }
+}
+
+fn delegate_child(request: ChildRequest) -> ChildReport? {
+  try {
+    trust(agents.delegate_as::<ChildReport>(request.brief, package: request.package, opts: {access: write, title: request.input.id}),
+      because: "Record delivery status and stack only a single converged prerequisite")
+  } catch error { if cancelled() { raise error }; none }
+}
+
+/// Schedule ready nodes and return their local delivery reports without integrating them.
+pub fn run(a: Args) -> Output {
+  workflow.run({}, || execute(a, report_host(none, delegate_child)))
 }
 
 test "only the root can make a reported dependency done" {
@@ -460,12 +477,15 @@ fn scripted_child(replies: Json, request: ChildRequest) -> ChildReport? {
   let digest = text.slice(hash.sha256(request.brief), 0, 16)
   let identity = trust("child|Deliver|{label}|{digest}", because: "The logical child name and exact input actually dispatched")
   let _ = tools.read_file("label:{label}")
-  let _ = tools.read_file("call:{identity}")
+  let dispatched = if request.input.replyFormat == "ratio-strict-v1" {
+    host.schema_identity(identity, json.schema::<ChildReport>())
+  } else { identity }
+  let _ = tools.read_file("call:{dispatched}")
   let children = host.trace_reply(replies, request.name)
   trust(json.decode::<ChildReport?>(host.trace_reply(children, request.input.id)), because: "Canned reply for this child id")
 }
 
-type TraceArgs = { plan: Str, repos: Json, repoKeys: Json, implementNode: Str, noBuilds: Bool, tier: Int }
+type TraceArgs = { replyFormat?: Str, plan: Str, repos: Json, repoKeys: Json, implementNode: Str, noBuilds: Bool, tier: Int }
 
 fn fixture_bindings(value: Json) -> Map<Str, Str> {
   let entries = list.map(json.keys(value), |key| {
@@ -480,7 +500,7 @@ fn fixture_arguments(fixture: host.TraceFixture, tier: Int) -> Args {
   // Ratio can record scalar trust decisions, but its tape cannot encode native Map values.
   let input = trust(json.decode::<TraceArgs>(host.trace_arguments(fixture, tier)), because: "The script fixture's arguments")
   assert_eq(input.implementNode, "implement-node", "Both hosts must select the same logical child")
-  {plan: input.plan, repos: fixture_bindings(input.repos), repoKeys: fixture_bindings(input.repoKeys), noBuilds: input.noBuilds, tier: input.tier}
+  {replyFormat: input.replyFormat, plan: input.plan, repos: fixture_bindings(input.repos), repoKeys: fixture_bindings(input.repoKeys), noBuilds: input.noBuilds, tier: input.tier}
 }
 
 test "all swarm roadmap tiers match the script's calls and result" {
@@ -532,4 +552,23 @@ test "unbound child receipts keep the launched Ratio writer scope reserved" {
 pub harness task(input: TaskInput) -> Report {
   let args = trust(json.decode::<Args>(json.parse(input.brief)), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
   {text: json.stringify(run(args)), ok: true}
+}
+
+test "strict swarm-roadmap tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  let replies = fixture.workflowReplies ?? json.parse(r"{}")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let adapter = report_host(
+      |options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity),
+      |request| scripted_child(replies, request),
+    )
+    let result = execute(fixture_arguments(fixture, tier), adapter)
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([("Nodes", json.schema::<Nodes>()), ("ChildReport", json.schema::<ChildReport>())])))
 }

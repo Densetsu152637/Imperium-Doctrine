@@ -149,6 +149,20 @@ Change review compares exact-head validation routing with no new dispatches. Imp
 
 The verifier rejects changes to call count, prompt, model role, nested concurrency, and child input or dispatch target.
 
-The tape does not compare reply-schema hashes, effort, or general failure fixtures. JavaScript and native record schemas differ on extra fields. The Innovate smoke test records five native-adapter start attempts that the testing host refuses.
+The Innovate smoke test records five native-adapter start attempts that the testing host refuses. Effort and general workflow failure fixtures are beyond this comparison. The default JavaScript reply format continues to allow extra fields and keeps its existing goldens.
+
+### Strict reply format
+
+Pass `replyFormat: "ratio-strict-v1"` alongside the workflow's usual arguments. The eight packages above support the format on their mirrored routes. For example, run a fixture offline with:
+
+```sh
+node scripts/workflows/run.mjs migrate --backend fake --args '{"transform":"Rename a caller","tier":1,"replyFormat":"ratio-strict-v1"}'
+```
+
+The portable runner sends the exact JSON schema with the Antigravity backend. Codex and Gemini CLI cannot forward this schema as written and reject the opt-in before dispatch. Review improvements and small-diff review use the default format. A strict roadmap passes the version and requests a single-node receipt from implement-node. The receipt keeps the reviewed revision, PR or worktree location, acceptance and root handoff. An invalid receipt keeps the launched write scope reserved.
+
+The native compiler exports the schema of each typed report, including the roadmap child receipt. The strict JavaScript adapter uses these schemas on its actual calls and checks closed records. Innovate accepts `experiment` on the wire and carries it into its existing `test` field for the judge. Implement-node can omit `pr` when no draft exists. The existing formats continue to accept and return extension fields where they did before.
+
+Pinned CI compares strict schema and prompt hashes, call order and concurrency against the strict goldens at every fixture tier, including check triage and validation-only review. A schema-only mutation that still permits the fixture must fail the comparison. The physical Ratio delegation target remains a separate check from the logical child receipt.
 
 Shared prompts for innovate, migrate, and commit-only implement-node live in `prompts.json`. Use `--write` to regenerate prompts and fixtures. A Node test checks that they are current.

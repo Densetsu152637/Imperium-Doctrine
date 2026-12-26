@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto'
 import { isStrictReply, replyProblems } from './schema.mjs'
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-const HOST = ['agent', 'parallel', 'pipeline', 'phase', 'log', 'workflow', 'args', 'budget', 'tiers']
+const HOST = ['agent', 'parallel', 'pipeline', 'phase', 'log', 'workflow', 'args', 'budget', 'tiers', 'observeChildReply']
 
 /** The event fields, in the order every golden file writes them. */
 export const EVENT_FIELDS = ['phase', 'label', 'profile', 'tier', 'isolation', 'schema', 'promptHash']
@@ -103,7 +103,8 @@ function createChildReplay({ fixture, tier, currentPhase, record, missing, child
   const workflowReplies = fixture.workflowReplies ?? {}
   let childClock = 0
 
-  const workflow = async (name, input) => {
+  const pending = new WeakMap()
+  const workflow = (name, input) => {
     const key = typeof name === 'string' ? name : JSON.stringify(name)
     const event = {
       phase: currentPhase(),
@@ -120,6 +121,12 @@ function createChildReplay({ fixture, tier, currentPhase, record, missing, child
     children.push(child)
     const span = { start: ++childClock, end: null }
     childSpans.set(event, span)
+    const reply = resolveChild(key, child, span)
+    pending.set(reply, event)
+    return reply
+  }
+
+  const resolveChild = async (key, child, span) => {
     try {
       const value = await childResponse(key, child.input)
       child.resolved = true
@@ -127,6 +134,12 @@ function createChildReplay({ fixture, tier, currentPhase, record, missing, child
     } finally {
       span.end = ++childClock
     }
+  }
+
+  const observeChildReply = (reply, schema) => {
+    const event = pending.get(reply)
+    if (!event) throw new Error('Cannot bind reply schema to an unknown child invocation')
+    event.schema = hash(JSON.stringify(schema), 12)
   }
 
   // Even an in-memory reply settles asynchronously, so the recorded lifetimes include overlapping starts.
@@ -143,7 +156,7 @@ function createChildReplay({ fixture, tier, currentPhase, record, missing, child
     if (!Object.hasOwn(workflows, key) || workflows[key] === null) throw new Error(`workflow ${key} is not registered`)
     return clone(workflows[key])
   }
-  return { workflow, children, childEvents, childSpans }
+  return { workflow, children, childEvents, childSpans, observeChildReply }
 }
 
 /** Apply label-specific v1 replies without changing any caller's default fixture. */
@@ -173,7 +186,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   const state = { phase: null }
   const agents = fixtureReplies(fixture, args)
   const { trace, concurrent, branchPaths, record, barrier } = createTraceRecorder()
-  const { workflow, children, childEvents, childSpans } = createChildReplay({
+  const { workflow, children, childEvents, childSpans, observeChildReply } = createChildReplay({
     fixture, tier, currentPhase: () => state.phase, record, missing, childWorkflow,
   })
 
@@ -190,9 +203,10 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     }
     record(event)
     observe?.(options, event)
+    if (dispatch && !isStrictReply(options.schema)) return dispatch(prompt, options)
     if (dispatch) {
       const reply = await dispatch(prompt, options)
-      if (isStrictReply(options.schema)) validateReply(reply, options, 'dispatch')
+      validateReply(reply, options, 'dispatch')
       return reply
     }
     if (!Object.hasOwn(agents, label)) {
@@ -224,7 +238,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   // and the labels it reached are kept), not a throw out of runWorkflow.
   const outcome = await settle(async () => {
     const fn = new AsyncFunction(...HOST, body.value)
-    return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), budget ?? clone(fixture.budget ?? null), tiers))
+    return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), budget ?? clone(fixture.budget ?? null), tiers, observeChildReply))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
   return { result: outcome.value, trace, logs, missing, children, childEvents, childSpans, concurrent, branchPaths, error: null }

@@ -3,7 +3,7 @@
 //   - orchestrations/<name>/prompts.json holds the prompt texts once. They are written into the script and the
 //     package between `doctrine:prompts` markers, because a workflow script cannot read a file.
 //   - orchestrations/<name>/fixtures/parity.json holds the script fixture, golden dispatches and expected outcomes.
-//     Native tapes expose prompt and child-input hashes. Reply schemas are checked when decoding canned reports.
+//     Strict tapes also expose the exact reply schema hash from the compiler type used by each adapter.
 //   node .github/ratio-parity.mjs           check that the generated text is current (exit 1 if not)
 //   node .github/ratio-parity.mjs --write   regenerate it
 //   node .github/ratio-parity.mjs --verify <ratio program>   compare the calls each package makes under `ratio test`
@@ -14,7 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
 import { fixtureReplies, runWorkflow } from '../scripts/orchestrations/runtime.mjs';
-import { REPLY_FORMAT, strictScript } from './ratio-strict.mjs';
+import { REPLY_FORMAT, assertStrictBindings, strictScript } from './ratio-strict.mjs';
 import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,13 +59,15 @@ const json = (path) => JSON.parse(read(path));
 // The Ratio tier that stands for each model the script asks for.
 const ROLE = { haiku: 'basic', sonnet: 'standard', opus: 'frontier' };
 const identity = (event, model) => [event.phase, event.label, event.profile, event.isolation ?? '-', ROLE[model], event.promptHash].join('|');
-const childIdentity = (event) => ['child', event.phase, event.label, event.promptHash].join('|');
+const childIdentity = (event) => ['child', event.phase, event.label, event.promptHash, ...(event.schema ? [event.schema] : [])].join('|');
 
 /** Extra fixtures for paths not reached by a contract's main fixture. */
 const SCENARIOS = {
   'triage-ci': ['checks'],
   'review-changes': ['validation', 'validation-hold'],
 };
+
+const extraStrict = (name) => name === 'research' ? ['strict-blind'] : [];
 
 const validationArgs = (args, scenario) => {
   const request = args.validationPush;
@@ -121,9 +123,10 @@ const scenarioFiles = async (name, source, scenario) => {
   const strict = scenario === 'strict' || scenario?.startsWith('strict-');
   const variant = strict ? scenario.slice('strict-'.length) || null : scenario;
   const validationScenario = name === 'review-changes' && variant !== null;
-  const prefix = validationScenario ? 'validation.' : variant ? `${variant}.` : '';
+  const prefix = validationScenario ? 'validation.' : variant && variant !== 'blind' ? `${variant}.` : '';
   const fixture = json(`orchestrations/${name}/${prefix}fixture.json`);
   const args = strict ? { ...fixture.args, replyFormat: REPLY_FORMAT } : fixture.args;
+  if (variant === 'blind') args.blindCritic = true;
   const tierArgs = validationScenario ? validationArgs(args, variant) : {};
   const goldenPath = `orchestrations/${name}/${scenario ? `${scenario}.golden.json` : 'trace.golden.json'}`;
   const contract = json(`orchestrations/${name}/contract.json`);
@@ -179,8 +182,9 @@ export const generated = async () => {
     const workflowPath = `workflows/${name}.js`;
     let script = read(workflowPath);
     const schemas = `orchestrations/${name}/golden/strict-reply-schemas.txt`;
-    const strict = existsSync(join(root, schemas));
-    if (strict) script = strictScript(script, json(schemas));
+    const compiled = json(schemas);
+    assertStrictBindings(name, read(`orchestrations/${name}/main.ratio`), compiled);
+    script = strictScript(script, compiled);
     if (existsSync(join(root, `orchestrations/${name}/prompts.json`))) {
       const prompts = json(`orchestrations/${name}/prompts.json`);
       for (const [path, block] of [[`workflows/${name}.js`, scriptBlock(prompts)], [`orchestrations/${name}/main.ratio`, ratioBlock(prompts)]]) {
@@ -190,9 +194,9 @@ export const generated = async () => {
         files.push({ path, text });
       }
     }
-    if (strict && !files.some(({ path }) => path === workflowPath)) files.push({ path: workflowPath, text: script });
+    if (!files.some(({ path }) => path === workflowPath)) files.push({ path: workflowPath, text: script });
     const variants = SCENARIOS[name] ?? [];
-    const scenarios = strict ? [null, ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant)] : [null, ...variants];
+    const scenarios = [null, ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant), ...extraStrict(name)];
     for (const scenario of scenarios) files.push(...await scenarioFiles(name, script, scenario));
   }
   return files;
@@ -297,8 +301,7 @@ export const verifyPackage = (ratio, dir, name, withs, filter) => {
     const problems = run.status === 0 ? [] : [`${name}: ratio test failed\n${commandOutput(run)}`];
     const texts = readdirSync(tapes).filter((file) => file.endsWith('.jsonl')).map((file) => readFileSync(join(tapes, file), 'utf8'));
     const variants = SCENARIOS[name] ?? [];
-    const strict = existsSync(join(dir, 'golden', 'strict-reply-schemas.txt'));
-    const scenarios = strict ? ['parity', ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant)] : ['parity', ...variants];
+    const scenarios = ['parity', ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant), ...extraStrict(name)];
     const differences = scenarios.flatMap((scenario) => compareFixture(dir, name, scenario, texts));
     return { problems: [...problems, ...differences], tapes: texts };
   } finally {
@@ -396,7 +399,11 @@ const verify = (ratio) => {
 };
 
 const main = async (argv) => {
-  if (argv[0] === '--verify') return verify(resolve(argv[1]));
+  if (argv[0] === '--verify') {
+    const files = await stale();
+    if (files.length) throw new Error('Strict and legacy replay fixtures must be generated before verification');
+    return verify(resolve(argv[1]));
+  }
   const files = await stale();
   if (argv.includes('--write')) {
     for (const { path, text } of files) {

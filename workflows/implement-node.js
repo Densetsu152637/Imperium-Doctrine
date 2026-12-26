@@ -11,6 +11,15 @@ export const meta = {
 
 // doctrine:tiers:begin
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Head: {"type":"object","properties":{"acceptance":{"type":"array","items":{"type":"object","properties":{"check":{"type":"string"},"pass":{"type":"boolean"}},"required":["check","pass"],"additionalProperties":false}},"branch":{"type":"string"},"commit":{"type":"string"},"needsProof":{"type":"array","items":{"type":"string"}},"pr":{"type":"string"},"receipt":{"type":"string"},"summary":{"type":"string"},"worktree":{"type":"string"}},"required":["acceptance","branch","commit","summary","worktree"],"additionalProperties":false},
+  Findings: {"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"class":{"type":"string"},"evidence":{"type":"string"},"fix":{"type":"string"},"id":{"type":"string"},"location":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]},"title":{"type":"string"}},"required":["class","evidence","fix","id","location","severity","title"],"additionalProperties":false}},"withdrawn":{"type":"array","items":{"type":"string"}}},"required":["findings"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
 // doctrine:tiers:end
 
 /*
@@ -68,6 +77,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  */
 
 const a = args || {}
+if (strictReplies && a.deliveryReceipt && a.chains !== undefined) throw new Error('A roadmap delivery receipt must describe one node')
+if (strictReplies && a.improve) throw new Error('ratio-strict-v1 does not cover implementation improvement review')
 const id = a.id || 'node'
 const TIER = a.tier || 2
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
@@ -497,7 +508,7 @@ const deliverNode = async (node, take, resuming) => {
   try {
     const binding = `\nBefore writing, confirm branch ${node.branch} in ${node.worktree}, repository ${node.repoKey}, from ${node.base} at ${node.baseSha}. If any coordinate disagrees, stop and report it. Report owed validation commands and any receipt for this head.`
     head = await agent(`${briefFor(node, node.base)}${binding}`,
-      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: node.model })
+      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: node.model })
   } catch (error) {
     return chainResult(node, cp, 'recover-implementer', `implementer error: ${error?.message || error}`)
   }
@@ -509,7 +520,7 @@ const deliverNode = async (node, take, resuming) => {
   try {
     const audits = node.criticType === 'auditor'
     const verdict = await agent(chainReview(node, head, written),
-      { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: FINDINGS,
+      { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: replySchema(FINDINGS, 'Findings'),
         agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: node.criticModel })
     if (findings(verdict?.findings)) return chainResult(node, reviewedState(written, verdict.findings, []))
     if (findingShapes(verdict?.findings)) return chainResult(node, written, 'resume-pr-review', 'critic returned duplicate finding IDs')
@@ -580,6 +591,15 @@ const ownership = (head, action, findings = []) => {
   }
 }
 
+const nodeReply = (result) => {
+  if (!strictReplies || !a.deliveryReceipt) return result
+  const { id, status, branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed, handoff } = result
+  return {
+    id, status, acceptance, rounds, open, fixedUnreviewed, pushed,
+    ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}), ...(commit ? { commit } : {}),
+    ...(pr ? { pr } : {}), ...(handoff ? { handoff } : {}),
+  }
+}
 const empty = {
   id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null,
   commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
@@ -588,7 +608,7 @@ if (a.chains !== undefined) {
   const why = refusal()
   return why ? { ...empty, branch: null, worktree: null, why } : runChains(a.chains)
 }
-if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
+if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return nodeReply(empty)
 // A one-shot workflow has no proof of resumable workers. A completed review is
 // reusable only when root supplies its bound pair and matching current revision.
 if (a.completion) {
@@ -602,27 +622,27 @@ if (a.completion) {
     && Array.isArray(done.acceptance) && done.acceptance.length > 0
     && done.acceptance.every((check) => check?.pass === true)
     && (a.acceptance || []).every((check) => done.acceptance.some((result) => result.check === check))
-  if (!valid) return { ...empty, status: 'handoff', handoff: ownership(null, 'verify-completion') }
-  return {
+  if (!valid) return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, 'verify-completion') })
+  return nodeReply({
     ...empty, status: 'converged', worktree: done.worktree, commit: done.head, pr: done.pr || null,
     acceptance: done.acceptance, pushed: Boolean(done.pr),
     handoff: { ...ownership({ ...done, commit: done.head }, 'record-pr-pair'), reviewedBase: done.base, reviewedHead: done.head },
-  }
+  })
 }
 if (a.owners) {
-  return { ...empty, status: 'handoff', handoff: ownership(null, bound ? 'resume-implementer' : 'bind-pr-pair') }
+  return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, bound ? 'resume-implementer' : 'bind-pr-pair') })
 }
 if (a.handoffOnly || BUDGET < 2) {
-  return { ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') }
+  return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') })
 }
 
 phase('Implement')
 const head = await agent(
   implementerBrief,
-  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
 )
 if (!head?.commit || !head.worktree || !head.branch) {
-  return { ...empty, handoff: ownership(null, 'recover-implementer') }
+  return nodeReply({ ...empty, handoff: ownership(null, 'recover-implementer') })
 }
 if (a.commitOnly) head.pr = null
 const needsProof = head.needsProof || []
@@ -645,7 +665,7 @@ let response
 try {
   response = await agent(
     `${reviewFor({ ...a, id }, base, head, round, needsProof)}${combinedOn ? ASK_IMPROVE : ''}`,
-    { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
+    { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: replySchema(combinedOn ? FINDINGS_IMPROVE : FINDINGS, 'Findings'), agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
 } catch {
   log('The critic call failed. Review can resume on the recorded head.')
@@ -664,7 +684,7 @@ const improvement = !IMPROVE_ON ? {} : improveSkip ? { improvements: [], outOfSc
   : { improvements: [], outOfScope: [], skipped: 'resume-same-critic' }
 const close = a.close ? { ran: false, skipped: 'root-owned', pr: null, docs: [], noImpactReason: null, lessonCandidates: [] } : null
 
-return {
+return nodeReply({
   ...empty,
   status: cleanReview ? 'handoff' : 'unconverged',
   branch: head.branch, worktree: head.worktree, commit: head.commit, pr: head.pr || null,
@@ -674,4 +694,4 @@ return {
   ...(close ? { close } : {}),
   ...improvement,
   ...(IMPROVE_ON && diffLines !== null ? { diffLines } : {}),
-}
+})

@@ -11,7 +11,7 @@ type Repo = {name: Str, root: Str, ref?: Str}
 type Unit = {id: Str, repo: Str, root?: Str, scope: Str, sec: Bool}
 type Slice = {id: Str, scope: Str, sec: Bool, lines: Int}
 type Scout = {partitions: [Slice], skipped: [Str]}
-type Args = {repos: [Repo], partitions?: [Unit], tier?: Int, budget?: Int, known?: [Str], noBuilds?: Bool, rules?: Str}
+type Args = { replyFormat?: Str,repos: [Repo], partitions?: [Unit], tier?: Int, budget?: Int, known?: [Str], noBuilds?: Bool, rules?: Str}
 type Configuration = {tier: Int, budget: Int, rules: Str}
 enum FindingSeverity {critical, high, medium, low}
 type Finding = {id: Str, severity: FindingSeverity, category: Str, title: Str, location: Str, evidence: Str, impact: Str, fix: Str}
@@ -261,14 +261,46 @@ fn execute(a: Args, adapter: Host) -> Output {
   aggregate(s, adapter, a.repos, work)
 }
 
+fn report_host(replay: host.StrictReplay?) -> Host {
+  {
+    scout: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Scout>())
+        trust(json.decode::<Scout?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |spawn| trust(agents.delegate_as::<Scout>(brief, opts: spawn), because: "Partition descriptions feed read-only review"))
+      }
+    },
+    review: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Review>())
+        trust(json.decode::<Review?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |spawn| trust(agents.delegate_as::<Review>(brief, opts: spawn), because: "Findings remain evidence candidates"))
+      }
+    },
+    vote: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Votes>())
+        trust(json.decode::<Votes?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |spawn| trust(agents.delegate_as::<Votes>(brief, opts: spawn), because: "Match the returned verdicts to findings"))
+      }
+    },
+    synthesize: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Synthesis>())
+        trust(json.decode::<Synthesis?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |spawn| trust(agents.delegate_as::<Synthesis>(brief, opts: spawn), because: "Return recommendations for owner review"))
+      }
+    },
+  }
+}
+
 /// Run bounded partition reviews and report coverage and independently verified findings.
 pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
-    scout: |options, brief| host.ask(options, |spawn| trust(agents.delegate_as::<Scout>(brief, opts: spawn), because: "Partition descriptions feed read-only review")),
-    review: |options, brief| host.ask(options, |spawn| trust(agents.delegate_as::<Review>(brief, opts: spawn), because: "Findings remain evidence candidates")),
-    vote: |options, brief| host.ask(options, |spawn| trust(agents.delegate_as::<Votes>(brief, opts: spawn), because: "Match the returned verdicts to findings")),
-    synthesize: |options, brief| host.ask(options, |spawn| trust(agents.delegate_as::<Synthesis>(brief, opts: spawn), because: "Return recommendations for owner review")),
-  }))
+  workflow.run({}, || execute(a, report_host(none)))
 }
 
 test "tier one reports omitted and failed partitions" {
@@ -310,4 +342,24 @@ test "all swarm review tiers match the script's calls and result" {
 pub harness task(input: TaskInput) -> Report {
   let args = trust(json.decode::<Args>(json.parse(input.brief)), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
   {text: json.stringify(run(args)), ok: true}
+}
+
+test "strict swarm-review tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([
+    ("Scout", json.schema::<Scout>()),
+    ("Review", json.schema::<Review>()),
+    ("Votes", json.schema::<Votes>()),
+    ("Synthesis", json.schema::<Synthesis>()),
+  ])))
 }

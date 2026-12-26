@@ -107,3 +107,12 @@ function checkValue(schema, value, path, strict) {
   }
   return out
 }
+
+/** Supply the same strict validator to room-hosted scripts that cannot import modules. */
+export function strictReplyValidatorSource() {
+  return [
+    `const kindOf = ${kindOf.toString()}`,
+    `const matches = ${matches.toString()}`,
+    checkValue.toString(),
+  ].join('\n')
+}

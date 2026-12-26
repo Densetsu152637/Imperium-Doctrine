@@ -142,5 +142,23 @@
         }
       }
     }
+  },
+  "strictAgents": {
+    "implement:EX-NODE/1": {
+      "worktree": "/example/worktrees/example-1",
+      "branch": "node/example-1",
+      "commit": "aaaaaaa",
+      "summary": "Adds the example module and its check.",
+      "acceptance": [
+        {
+          "check": "the example check passes",
+          "pass": true
+        },
+        {
+          "check": "the example module has no unused export",
+          "pass": true
+        }
+      ]
+    }
   }
 }

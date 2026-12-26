@@ -10,6 +10,8 @@ import user:wf_support as host
 obligation before(agents.merge) requires critic_converged(verdicts)
 
 pub type Args = {
+  replyFormat?: Str,
+  deliveryReceipt?: Bool,
   id?: Str,
   brief?: Str,
   acceptance?: [Str],
@@ -714,12 +716,30 @@ fn execute(a: Args, adapter: Host) -> Output {
   {..failed, handoff: {..ownership, action: "recover-implementer"}}
 }
 
+fn report_host(replay: host.StrictReplay?) -> Host {
+  {
+    write_head: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Head>())
+        trust(json.decode::<Head?>(reply), because: "The scripted strict report")
+      } else {
+        try { trust(agents.delegate_as::<Head>(brief, opts: workflow.agent_options(options)), because: "Accept declared local revision as review input only") } catch error { if cancelled() { raise error }; none }
+      }
+    },
+    review: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Findings>())
+        trust(json.decode::<Findings?>(reply), because: "The scripted strict report")
+      } else {
+        try { trust(agents.delegate_as::<Findings>(brief, opts: workflow.agent_options(options)), because: "Review findings remain subject to refutation") } catch error { if cancelled() { raise error }; none }
+      }
+    },
+  }
+}
+
 /// Implement and critique a node within the caller's local worktree permissions.
 pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
-    write_head: |options, brief| try { trust(agents.delegate_as::<Head>(brief, opts: workflow.agent_options(options)), because: "Accept declared local revision as review input only") } catch error { if cancelled() { raise error }; none },
-    review: |options, brief| try { trust(agents.delegate_as::<Findings>(brief, opts: workflow.agent_options(options)), because: "Review findings remain subject to refutation") } catch error { if cancelled() { raise error }; none },
-  }))
+  workflow.run({}, || execute(a, report_host(none)))
 }
 
 test "open findings stop after the first implementer and critic" {
@@ -1229,6 +1249,25 @@ test "an ordinary unbound Ratio writer cannot publish a draft" {
   assert_eq(result.status, "failed")
 }
 
+/// Encode the versioned single-node receipt sent across a roadmap child boundary.
+fn delivery_receipt(result: Output) -> Json {
+  let core = [
+    ("id", json.encode(result.id)), ("status", json.encode(result.status)),
+    ("acceptance", json.encode(result.acceptance)), ("rounds", json.encode(result.rounds)),
+    ("open", json.encode(result.open)), ("fixedUnreviewed", json.encode(result.fixedUnreviewed)),
+    ("pushed", json.encode(result.pushed)),
+  ]
+  let optional = [
+    ("branch", json.encode(result.branch)), ("worktree", json.encode(result.worktree)),
+    ("commit", json.encode(result.commit)), ("pr", json.encode(result.pr)), ("handoff", json.encode(result.handoff)),
+  ]
+  let present = list.filter(optional, |entry| {
+    let (_, value) = entry
+    not json.equal(value, json.parse("null"))
+  })
+  host.json_object(core + present)
+}
+
 /// Accept the workflow arguments as JSON in the host task brief.
 @task
 pub harness task(input: TaskInput) -> Report {
@@ -1237,5 +1276,43 @@ pub harness task(input: TaskInput) -> Report {
     if json.equal(chains, json.parse("null")) { return {text: "chains must be a non-empty array of chains", ok: false} }
   }
   let args = trust(json.decode::<Args>(value), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
-  {text: json.stringify(run(args)), ok: true}
+  let receipt = args.replyFormat == "ratio-strict-v1" and (args.deliveryReceipt ?? false)
+  if receipt and maybe.is_some(args.chains) { return {text: "A roadmap delivery receipt must describe one node", ok: false} }
+  let result = run(args)
+  let output = if receipt { delivery_receipt(result) } else { json.encode(result) }
+  {text: json.stringify(output), ok: true}
+}
+
+test "strict implement-node tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_fields(fixture, tier, json.encode(result), [
+      "/id", "/status", "/branch", "/worktree", "/commit", "/pr", "/acceptance", "/rounds", "/open", "/fixedUnreviewed", "/pushed",
+      "/handoff/action", "/handoff/head", "/handoff/findings",
+    ])
+    if let handoff = result.handoff {
+      assert_eq(handoff.request.repoKey, args.repoKey)
+      assert_eq(handoff.request.base, args.base)
+      assert_eq(handoff.request.branch, result.branch)
+      assert_eq(handoff.request.worktree, result.worktree)
+      assert_eq(handoff.request.noBuilds, true)
+      assert_eq(handoff.request.commitOnly, true)
+      assert_eq(handoff.implementerTask, "implement:{result.id}")
+      assert_eq(handoff.criticTask, "critic:{result.id}:r1")
+      assert_eq(handoff.initialFindingCount, list.len(result.open))
+    } else {
+      assert(false, "Native handoff must retain root's revision and task locators")
+    }
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([
+    ("Head", json.schema::<Head>()),
+    ("Findings", json.schema::<Findings>()),
+  ])))
 }

@@ -8,7 +8,7 @@ import std:workflow
 import user:wf_support as host
 
 type Check = { name: Str, checkId?: Str, os?: Str, log?: Str, logPath?: Str, url?: Str }
-type Args = { checks?: [Check], repo?: Str, pr?: Str, head?: Str, headBranch?: Str, base?: Str, register?: Str, tier?: Int,
+type Args = { replyFormat?: Str, checks?: [Check], repo?: Str, pr?: Str, head?: Str, headBranch?: Str, base?: Str, register?: Str, tier?: Int,
   owners?: Owners, classifications?: RecordSet, review?: RecordedReview, pullRequests?: [PRInput] }
 type Owners = { implementer?: Str, trainImplementer?: Str, critic?: Str }
 type RecordSet = { head: Str, checks: [NamedClass] }
@@ -278,14 +278,46 @@ fn execute(a: Args, adapter: Host) -> Output {
   finish(checks, classified, proposed_routes(classified, adapter))
 }
 
+fn report_host(replay: host.StrictReplay?) -> Host {
+  {
+    triage: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Triage>())
+        trust(json.decode::<Triage?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Triage>(brief, opts: opts), because: "Return read-only CI advice"))
+      }
+    },
+    classify: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Classification>())
+        trust(json.decode::<Classification?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Classification>(brief, opts: opts), because: "Send classification data to a read-only verifier"))
+      }
+    },
+    verify: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Verdict>())
+        trust(json.decode::<Verdict?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Verdict>(brief, opts: opts), because: "Disagreement downgrades a classification to unknown"))
+      }
+    },
+    route: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Routes>())
+        trust(json.decode::<Routes?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Routes>(brief, opts: opts), because: "Routes remain advisory"))
+      }
+    },
+  }
+}
+
 /// Triage failing checks and return proposed routes for the caller to review.
 pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
-    triage: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Triage>(brief, opts: opts), because: "Return read-only CI advice")),
-    classify: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Classification>(brief, opts: opts), because: "Send classification data to a read-only verifier")),
-    verify: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Verdict>(brief, opts: opts), because: "Disagreement downgrades a classification to unknown")),
-    route: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Routes>(brief, opts: opts), because: "Routes remain advisory")),
-  }))
+  workflow.run({}, || execute(a, report_host(none)))
 }
 
 test "contradiction downgrades a check and missing classification stays failed" {
@@ -465,4 +497,35 @@ test "every tier that reaches the agents makes the script's calls and returns it
       assert(false, "no expected trace for tier {tier}")
     }
   }
+}
+
+test "strict triage-ci tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "strict triage-ci check tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict-checks")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([
+    ("Triage", json.schema::<Triage>()),
+    ("Classification", json.schema::<Classification>()),
+    ("Verdict", json.schema::<Verdict>()),
+    ("Routes", json.schema::<Routes>()),
+  ])))
 }
