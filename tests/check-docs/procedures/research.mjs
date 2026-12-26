@@ -26,6 +26,15 @@ test('root and leaf keep local reuse and ordinary literature search outside manu
   assert.match(research, /Ordinary responses need citations near supported claims/);
 });
 
+test('ordinary literature reviews report material search methods within the existing retention scope', () => {
+  const methods = research.split('\n## Research methods\n')[1]?.split('\n## ')[0];
+  const scope = research.split('\n## Scope and documentation\n')[1]?.split('\n## ')[0];
+  assert.match(methods, /ordinary literature review, report the sources searched, exact queries, filters and material coverage limits/);
+  assert.match(methods, /\[documentation scope\]\(#scope-and-documentation\) for retention/);
+  assert.match(scope, /Mandatory persistent .*evidence ledgers.*apply only to paper-related research/);
+  assert.match(scope, /retain only task-required evidence, and create repository research documents only when requested/);
+});
+
 function researchProcedure(heading) {
   const scope = research.split('\n## Gather and assess evidence\n')[1]?.split('\n## ')[0];
   const procedure = scope?.split('\n### ' + heading + '\n')[1]?.split('\n### ')[0];
@@ -97,8 +106,8 @@ const cases = [
   {
     heading: 'Literature search and appraisal',
     request: 'preserve distinct studies with matching titles and years',
-    sufficient: /Verify shared study identity or a version relationship from identifiers and record details before merging/,
-    insufficient: /Two records with the same normalized title and year but distinct registrations and unrelated cohorts remain distinct/,
+    sufficient: /Merge only when a consistent persistent identifier or corroborating bibliographic details establish the same study or a version relationship/,
+    insufficient: /Two records with the same normalized title and year but distinct registrations and unrelated cohorts remain distinct.*An identifier shared by conflicting records does not resolve the match/s,
   },
   {
     heading: 'Literature search and appraisal',
