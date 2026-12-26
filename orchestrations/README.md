@@ -77,7 +77,7 @@ node scripts/workflow-trace.mjs --write <name>
 
 Within a `parallel` or `pipeline` barrier the branches run concurrently. Each branch's own calls keep their order (a verifier before its arbiter), and the branches are listed sorted by content, so the golden does not depend on timing.
 
-A fixture can declare `workflowReplies[workflowName][input.id]` when a child returns a different report for each input id. The harness rejects requests for an id without a reply. Use `workflows` for a single canned response or a registered name failure.
+Use `workflowReplies[name][input.id]` for per-node reports. A missing id fails the call. Use `workflows` for a fixed reply or `null` if the name is unavailable.
 
 ## What the check proves
 
@@ -96,7 +96,7 @@ It does not prove that the workflow works against a live model or a real reposit
 
 ## Parity with other hosts
 
-Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. The Ratio CI job compares the packages listed under [Trace parity](#trace-parity).
+The Ratio adapters must reproduce their JavaScript golden traces and prompt hashes in every tier. See [Trace parity](#trace-parity) for CI coverage.
 
 ## Portable runner
 
@@ -120,24 +120,22 @@ Maintainers regenerate the Claude fallback after mapping changes with `node scri
 
 ## Ratio packages
 
-The Doctrine pack lists eight Ratio adapters under `[ratio.packages]`. Each has a task entry that accepts a JSON argument object and returns the workflow report as JSON. The adapters import `std:workflow` and delegate to typed Doctrine agents. The writer adapters report local worktree changes and have a critic-convergence obligation on any future `agents.merge` call.
+The eight Ratio adapters in `[ratio.packages]` accept JSON arguments and return JSON reports. They use typed Doctrine agents through `std:workflow`. Writer packages report local worktree changes and require critic convergence before any `agents.merge` call.
 
-Doctrine CI (the `ratio` job in `docs.yml`) makes Ratio v0.9.0 from its pinned commit and runs `node .github/ratio-packages.mjs <ratio program>`: `ratio check` and `ratio test` over every listed package, failing when a package has no passing test. For one package, from the Doctrine checkout:
+The `ratio` CI job builds pinned Ratio v0.9.0. `node .github/ratio-packages.mjs <ratio program>` checks each package and requires a passing test. To check one package from the checkout, run the following commands.
 
 ```sh
 ratio check orchestrations/migrate ratio/wf_support
 ratio test orchestrations/migrate --with ratio/wf_support
 ```
 
-These packages are experimental pending the Imperium pack loader.
+These packages are experimental pending the Imperium pack loader. The Innovate replay decodes the fixture's `test` field as `experiment`, since Ratio reserves `test`. The judge brief retains the original key. Missing and failed replies remain failures.
 
-To reuse a successful Claude Innovate ideator fixture in a Ratio replay, move each idea's `test` field to `experiment` before decoding the typed reply. Ratio reserves `test` as a keyword. Keep absent or failed replies as failures. The Ratio adapter uses the original `test` key when serializing ideas into the judge brief.
-
-The Ratio adapters return structured results for the core tier flows. They accept JSON objects and use the caller's host permissions. Implementers report local commits and keep publication with the caller. The roadmap scheduler recomputes readiness at each bounded wave and forwards the repository key to its child. Live writer reservation and child package lookup still require verification in Imperium.
+The adapters use the caller's permissions and leave publication with the caller. The roadmap scheduler recomputes readiness each wave and forwards the repository key. Live writer reservation and child package lookup still require verification in Imperium.
 
 ### Trace parity
 
-Innovate, CI triage, migration, research, swarm review, and swarm roadmap are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
+`node .github/ratio-parity.mjs --verify <ratio program>` reads testing-host tapes. The fake host records each dispatch and its branch.
 
 | Compared | By |
 | --- | --- |
@@ -145,10 +143,10 @@ Innovate, CI triage, migration, research, swarm review, and swarm roadmap are co
 | child operation name, argument hash, and concurrent starts | the tape |
 | returned result and the Ratio roadmap dispatch target | `ratio test` |
 
-`innovate`, `migrate`, `research`, `swarm-review`, and `swarm-roadmap` are compared on their contract fixtures. `triage-ci` also uses `checks.fixture.json`, which reaches agents. The roadmap fixture uses the JavaScript selector `implement-node` for the same logical child that Ratio dispatches as `user:implement-node`. JavaScript tests also exercise successful and failed fallback between the script host's registered names.
+The verifier runs `innovate`, `migrate`, `research`, `swarm-review`, `swarm-roadmap`, and `triage-ci` in every fixture tier. Triage also uses `checks.fixture.json` to reach agents. The roadmap fixture uses JavaScript's `implement-node` and checks Ratio's `user:implement-node` target. Separate JavaScript tests cover both fallback outcomes.
 
 The verifier rejects changes to call count, prompt, model role, nested concurrency, and child input or dispatch target.
 
-Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen.
+The tape does not compare derived reply schemas, effort, or the general failure fixtures. The Innovate smoke test sees five live-adapter start attempts before the testing host refuses them.
 
 `innovate` and `migrate` prompts live in their package's `prompts.json`; `--write` puts them into script and package and regenerates fixtures; a node test catches stale files.
