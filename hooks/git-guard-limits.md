@@ -17,9 +17,23 @@ The git guard analyses command text by unwrapping shells and wrappers. It cannot
   Realistic commands are far below these (a typical wrapped command is 1 to 3 levels). To proceed, split the command into simple ones.
 - **`analysis-error`**: the analysis threw, including a stack overflow on pathologically nested text. The reason reads "git-guard could not analyse this command safely" plus the error name and message.
 
-What still fails open: hook input that cannot be read or is over the 8 MiB stdin cap, a hook module that fails to load (the hook then produces no decision), input that is not a Bash or PowerShell command, an unknown intake state (logged), a hook that hits the host's timeout, and every other hook (they enforce policy on agent identity or paths, have no analyser to fail, and blocking all work on a hook bug is the worse failure). Tests: `tests/hooks/git-guard-fail-closed.test.mjs` and the limit rows of `tests/hooks/git-rules-regression.test.mjs`.
+The native Claude Git guard also leaves unrelated tools and unknown intake states to the host. It logs unknown intake states. The command-analysis tests are in `tests/hooks/git-guard-fail-closed.test.mjs` and `tests/hooks/git-rules-regression.test.mjs`.
 
 Also fail open for leaf pushes: a repository with no `refs/remotes/<remote>/HEAD` and no `init.defaultBranch` (only `main`, `master`, `experimental` and `DOCTRINE_INTEGRATION_BRANCH` are protected there, so set the variable for another default or integration branch), for root, an aliased git subcommand whose alias lives in a config file or the environment, and a substituted subcommand unless its arguments force, mirror or skip hooks (a subagent runs only builtin subcommands, so no alias runs for it), a command name built entirely at run time whose words show no push (`$X origin HEAD:main`), for root, config exported into the environment (`export GIT_CONFIG_COUNT=...`, `$env:`) before a push (a subagent may not export those variables), environment set in an earlier tool call or by a script, and direct edits of `.git/config`.
+
+## Hook event input
+
+Stdin is capped at 8 MiB, separate from command limits. The total read deadline is 10 seconds, or 1 second for hooks that require input. After 3 seconds without bytes, a still-open stream is accepted only if it contains a complete JSON object. Complete input at EOF proceeds immediately. New bytes reset only the idle timer.
+
+Overflow, interruption, incomplete input at idle and total timeout discard the event. The native Claude Git guard defers for unreadable or malformed input. Codex and Antigravity deny and identify the input failure. Empty or malformed JSON at EOF gets the generic denial. Required-input hooks apply their existing unavailable-input rule. Input trace records the failure category without event data.
+
+## Portable wrapper lifecycle
+
+The wrapper has a 5-second shell analysis deadline within the host budget. Codex registers 20 seconds. The opt-in Antigravity template uses [the host default](https://antigravity.google/docs/hooks/#timeouts-and-failure-behavior). The wrapper waits for the worker to exit before replying. Analysis timeout returns one host-shaped denial with exit status zero.
+
+The worker path is relative to the pack. A valid shell request with a missing worker logs `DOCTRINE-HOOK:missing-worker` to stderr and defers. Codex leaves stdout empty. Antigravity emits its allow decision and retains host permission checks. Restore the verified pack to recover. A missing adapter or broken worker still denies. Without registration, Node, a loadable entry, or time to respond before host termination, there is no Doctrine decision.
+
+The worker is a thread and shares the wrapper's lifetime. Separate read-only Git queries have their own timeouts. Worker or wrapper retirement gives no guarantee that Git queries have exited.
 
 ## Leaf pushes and pull requests
 

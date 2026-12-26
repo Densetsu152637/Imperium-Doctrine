@@ -1,6 +1,6 @@
 // Shared hook IO: stdin parsing, output helpers, paths, trace logging.
 import { dataDir } from './data-dir.mjs';
-import { portableHook } from './portable-hook.mjs';
+import { portableDenial, portableHook } from './portable-hook.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,35 +10,73 @@ export const RESULT_SCHEMA_ID = 'doctrine-result/1';
 export { dataDir, PLUGIN_DIR_ID } from './data-dir.mjs';
 
 const STDIN_TIMEOUT_MS = 10000;
+const STDIN_IDLE_MS = 3000;
+const REQUIRED_STDIN_TIMEOUT_MS = 1000;
 const STDIN_MAX_BYTES = 8 * 1024 * 1024;
+const INPUT_DENIALS = {
+  oversized: 'Hook input exceeded the byte limit.',
+  'idle-timeout': 'Hook input stalled before a complete event arrived.',
+  timeout: 'Hook input exceeded the total read deadline.',
+  interrupted: 'Hook input was interrupted.',
+};
 
-/** Read all of stdin as text. Resolves to '' on error or timeout. */
-export function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
-  return new Promise((resolve) => {
+/** Read a single bounded hook event. Only complete results carry text. */
+export function readHookInput(stream, { timeoutMs = STDIN_TIMEOUT_MS, idleMs = STDIN_IDLE_MS } = {}) {
+  return new Promise(resolve => {
+    if (stream.readableEnded) return resolve({ status: 'complete', text: '' });
+    if (stream.destroyed) return resolve({ status: 'interrupted' });
+
     const chunks = [];
     let size = 0;
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
+    const deadline = performance.now() + timeoutMs;
+    let idleTimer;
+    const text = () => Buffer.concat(chunks, size).toString('utf8');
+    const finish = result => {
       clearTimeout(timer);
-      process.stdin.pause();
-      resolve(size > STDIN_MAX_BYTES ? '' : Buffer.concat(chunks).toString('utf8'));
+      clearTimeout(idleTimer);
+      stream.off('data', onData);
+      stream.off('end', onEnd);
+      stream.off('error', onInterrupted);
+      stream.off('close', onInterrupted);
+      stream.pause();
+      // A host can still have the other end of the pipe open after we finish.
+      if (stream === process.stdin) stream.destroy();
+      resolve(result);
     };
-    const timer = setTimeout(() => { size = Infinity; finish(); }, timeoutMs);
-    timer.unref?.();
-    try {
-      process.stdin.on('data', (c) => {
-        size += c.length;
-        if (size <= STDIN_MAX_BYTES) chunks.push(c);
-      });
-      process.stdin.on('end', finish);
-      process.stdin.on('error', finish);
-      process.stdin.on('close', finish);
-    } catch {
-      finish();
-    }
+    const onTimeout = () => finish({ status: 'timeout' });
+    const onEnd = () => performance.now() >= deadline ? onTimeout() : finish({ status: 'complete', text: text() });
+    const onInterrupted = () => finish({ status: 'interrupted' });
+    const onIdle = () => {
+      if (performance.now() >= deadline) return onTimeout();
+      const pending = text();
+      const input = parseInput(pending);
+      finish(input ? { status: 'complete', text: pending, input } : { status: 'idle-timeout' });
+    };
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(onIdle, idleMs);
+    };
+    const onData = chunk => {
+      if (performance.now() >= deadline) return onTimeout();
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (size + bytes.length > STDIN_MAX_BYTES) return finish({ status: 'oversized' });
+      size += bytes.length;
+      chunks.push(bytes);
+      armIdle();
+    };
+    const timer = setTimeout(onTimeout, timeoutMs);
+    stream.once('end', onEnd);
+    stream.once('error', onInterrupted);
+    stream.once('close', onInterrupted);
+    armIdle();
+    stream.on('data', onData);
   });
+}
+
+/** Read complete stdin text for hooks that treat unavailable input as empty. */
+export async function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
+  const result = await readHookInput(process.stdin, { timeoutMs });
+  return result.text ?? '';
 }
 
 /**
@@ -156,10 +194,16 @@ export async function runHook(name, handler, env = process.env, host = env.DOCTR
   process.exitCode = 0;
   let input = null;
   try {
-    input = parseInput(await readStdin(opts.requireInput ? 1000 : STDIN_TIMEOUT_MS));
     const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
+    const result = await readHookInput(process.stdin, opts.requireInput ? { timeoutMs: REQUIRED_STDIN_TIMEOUT_MS } : undefined);
+    if (result.status === 'complete') input = result.input ?? parseInput(result.text);
+    else trace(name, null, { input: result.status }, env);
     if (!input && !portable && !opts.requireInput) return;
-    const out = portable ? await portableHook(host, input) : await handler(input, env);
+    const inputFailure = INPUT_DENIALS[result.status];
+    let out;
+    if (!portable) out = await handler(input, env);
+    else if (inputFailure) out = portableDenial(host, 'DOCTRINE-DENY:guard-error: ' + inputFailure);
+    else out = await portableHook(host, input);
     if (out && typeof out === 'object') {
       trace(name, input, { out: summarize(out) }, env);
       process.stdout.write(JSON.stringify(out) + '\n');
