@@ -12,6 +12,7 @@ import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripCode } from '../../scripts/check-docs.mjs';
 import { checkRules } from '../../scripts/check-docs/rules.mjs';
+import { roleOf, section, slugify } from '../../scripts/check-docs/markdown.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SNAPSHOT = join(ROOT, 'tests/startup-routes.json');
@@ -150,7 +151,7 @@ const REQUESTS = [
   {
     name: "network design",
     request: ["Review my proposed office network design and address plan.", "network design", "skills/operations/infrastructure.md"],
-    companions: [["interface migrations", "doctrine:architecture"]],
+    companions: [["design decisions", "doctrine:architecture"]],
     mutation: "drop leaf architecture row",
     nearMiss: ["Review the selection criteria for the installer UI.", "ui implementation", "doctrine:user-journeys"],
   },
@@ -174,7 +175,7 @@ const REQUESTS = [
   {
     name: "business decision",
     request: ["Draft the partner proposal for our project from these approved terms.", "business decisions", "doctrine:everyday-tasks"],
-    nearMiss: ["Draft the API contract for the partner integration.", "interface migrations", "doctrine:architecture"],
+    nearMiss: ["Design the partner integration migration to the new API contract.", "interface migrations", "doctrine:architecture"],
   },
   {
     name: "commercial narrative",
@@ -211,12 +212,12 @@ const REQUESTS = [
   {
     name: "database storage design",
     request: ["Design storage for this database and use the table and retention evidence I supplied.", "storage design", "skills/coding/languages/sql.md"],
-    nearMiss: ["Design an archive for the project's PDF files.", "interface migrations", "doctrine:architecture"],
+    nearMiss: ["Design an archive for the project's PDF files.", "design decisions", "doctrine:architecture"],
   },
   {
     name: "build diagnosis",
     request: ["Diagnose the compiler failure shown in this build log.", "incorrect behavior", "doctrine:debugging"],
-    nearMiss: ["Design a package boundary that supports both builds.", "interface migrations", "doctrine:architecture"],
+    nearMiss: ["Design a package boundary that supports both builds.", "design decisions", "doctrine:architecture"],
   },
   {
     name: "language testing",
@@ -225,8 +226,8 @@ const REQUESTS = [
   },
   {
     name: "language review",
-    request: ["Review resource ownership and errors in these new Go functions.", "structure and design of new functions", "doctrine:coding#language defaults"],
-    follow: [["Load the [language guide]", "skills/coding/languages/README.md"], ["| Go |", "skills/coding/languages/go.md"]],
+    request: ["Review resource ownership and errors in these new Go functions.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+    follow: [["Load the [language guide]", "skills/coding/languages/README.md"], ["| Go |", "skills/coding/languages/go.md", "Index"]],
     nearMiss: ["Edit the explanation of the resource policy for the partner.", "partner communications", "doctrine:everyday-tasks"],
   },
   {
@@ -254,26 +255,39 @@ function requireTarget(rows, cue, target, request) {
   return routes;
 }
 
-function guidePath(target) {
-  return target.split('#')[0].replace(/^doctrine:(.+)$/, 'skills/$1/SKILL.md');
+function ownerGuide(target, read) {
+  const [owner, anchor] = target.split('#');
+  const isSkill = owner.startsWith('doctrine:');
+  const file = owner.replace(/^doctrine:(.+)$/, 'skills/$1/SKILL.md');
+  const text = read(file);
+  assert.equal(roleOf(text), 'shared', file);
+  if (!anchor) return { file, text };
+
+  const headings = stripCode(text).map((line) => /^#{1,6}\s+(.+?)\s*$/.exec(line)?.[1]).filter(Boolean);
+  const heading = headings.find((title) => (isSkill ? title.toLowerCase() : slugify(title)) === anchor);
+  assert.ok(heading, `Missing owner section: ${target}`);
+  return { file, text: section(text, heading).lines.join('\n') };
 }
 
-function requestRoutes(rows, [request, cue, target], companions = [], follow = []) {
+function followLink(owner, [cue, expected, heading], read) {
+  const guide = ownerGuide(owner, read);
+  const scope = heading ? section(guide.text, heading)?.lines.join('\n') : guide.text;
+  assert.ok(scope, `Missing guide section: ${owner} / ${heading}`);
+  const lines = stripCode(scope).filter((line) => line.includes(cue));
+  const edge = `${owner}${heading ? ` / ${heading}` : ''} → ${expected}`;
+  assert.equal(lines.length, 1, edge);
+  assert.ok(routesOf(guide.file, lines[0]).includes(expected), edge);
+  return expected;
+}
+
+function requestRoutes(rows, [request, cue, target], { companions = [], follow = [], read = readRepo } = {}) {
   const chosen = requireTarget(rows, cue, target, request);
   const additional = companions.flatMap(([key, guide]) => requireTarget(rows, key, guide, request));
-  const downstream = follow.reduce((steps, [source, expected]) => {
-    const from = guidePath(steps.at(-1) ?? target);
-    const lines = readRepo(from).split('\n').filter((line) => line.includes(source));
-    assert.equal(lines.length, 1, `${from}: ${source}`);
-    assert.ok(routesOf(from, lines[0]).includes(expected), `${from} → ${expected}`);
-    return [...steps, expected];
-  }, []);
-  const targets = [...chosen, ...additional, ...downstream];
-  for (const destination of new Set(targets)) {
-    const resource = guidePath(destination);
-    assert.match(readRepo(resource), /^Role: shared\./m, resource);
-  }
-  return targets;
+  for (const destination of new Set([...chosen, ...additional])) ownerGuide(destination, read);
+
+  const downstream = follow.reduce((steps, link) => [...steps, followLink(steps.at(-1) ?? target, link, read)], []);
+  for (const destination of downstream) ownerGuide(destination, read);
+  return [...chosen, ...additional, ...downstream];
 }
 
 const LEAF_ENTRY = 'workflows/AGENTS.leaf.md';
@@ -289,7 +303,7 @@ for (const [role, entrance] of Object.entries(ROLE_ENTRIES)) {
     const sharedRows = leafRows(routes);
     for (const { name, request, nearMiss, companions, follow } of REQUESTS) {
       await t.test(name, () => {
-        requestRoutes(sharedRows, request, companions, follow);
+        requestRoutes(sharedRows, request, { companions, follow });
         const adjacent = requestRoutes(sharedRows, nearMiss);
         assert.ok(!adjacent.includes(request[2]), nearMiss[0]);
       });
@@ -305,9 +319,67 @@ for (const { name, request, companions, mutation } of REQUESTS.filter(({ mutatio
     assert.notEqual(after, before, mutation);
     const rows = leafRows(startupRoutes((path) => path === file ? after : readRepo(path)));
     const [[cue]] = companions;
-    assert.throws(() => requestRoutes(rows, request, companions), { message: new RegExp(cue) });
+    assert.throws(() => requestRoutes(rows, request, { companions }), { message: new RegExp(cue) });
   });
 }
+
+// A link elsewhere in the guide is insufficient when the entry names a section.
+const LINK_MOVES = [
+  ['language review', 0, 'Documentation alignment'],
+  ['language review', 1, 'Using a guide'],
+  ['component code review', 0, 'Documentation alignment'],
+];
+
+for (const [scenario, hop, wrongHeading] of LINK_MOVES) {
+  const fixture = REQUESTS.find(({ name }) => name === scenario);
+  const { request, follow } = fixture;
+  const owner = hop === 0 ? request[2] : follow[hop - 1][1];
+  const [cue, target, heading] = follow[hop];
+  test(`startup routes: ${scenario} rejects moving the link to ${wrongHeading}`, () => {
+    const { file } = ownerGuide(owner, readRepo);
+    const before = readRepo(file);
+    const [line] = before.split('\n').filter((text) => text.includes(cue));
+    assert.ok(line, cue);
+    const wrongSection = section(before, wrongHeading);
+    assert.ok(wrongSection, wrongHeading);
+    const [wrongSectionHeading] = wrongSection.lines;
+    const after = before.replace(`${line}\n`, '').replace(wrongSectionHeading, `${wrongSectionHeading}\n${line}`);
+    assert.notEqual(after, before);
+    assert.ok(routesOf(file, after).includes(target), 'The moved link still resolves in the file');
+
+    const read = (path) => path === file ? after : readRepo(path);
+    const edge = `${owner}${heading ? ` / ${heading}` : ''} → ${target}`;
+    assert.throws(() => requestRoutes(leafRows(startupRoutes()), request, { follow, read }), (error) =>
+      error instanceof assert.AssertionError && error.actual === 0 && error.expected === 1 &&
+      error.message.startsWith(edge));
+  });
+}
+
+test('startup routes: rendering evidence needs a direct link from the user-journeys guide', () => {
+  const { request, follow } = REQUESTS.find(({ name }) => name === 'rendering evidence review');
+  const { file } = ownerGuide(request[2], readRepo);
+  const before = readRepo(file);
+  const after = before.replace('[UI design](../coding/ui-design.md)', 'UI design');
+  assert.notEqual(after, before);
+  assert.ok(routesOf(file, after).includes('skills/browser-verification/SKILL.md'));
+  const read = (path) => path === file ? after : readRepo(path);
+  assert.throws(() => requestRoutes(leafRows(startupRoutes()), request, { follow, read }), {
+    message: 'doctrine:user-journeys → skills/coding/ui-design.md',
+  });
+});
+
+test('startup routes: a skill section label must name a real heading', () => {
+  const { request, follow } = REQUESTS.find(({ name }) => name === 'language review');
+  const file = 'skills/coding/SKILL.md';
+  const before = readRepo(file);
+  const after = before.replace('## Apply these rules', '## Review checklist');
+  assert.notEqual(after, before);
+  assert.ok(routesOf(file, after).includes('skills/coding/languages/README.md'));
+  const read = (path) => path === file ? after : readRepo(path);
+  assert.throws(() => requestRoutes(leafRows(startupRoutes()), request, { follow, read }), {
+    message: 'Missing owner section: doctrine:coding#apply these rules',
+  });
+});
 
 // Use the real normative checker without the lane-floor checker, so a digest change cannot mask a lost rule.
 const RULE_BASELINE = 'tests/rules-baseline.json';
