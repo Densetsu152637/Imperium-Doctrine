@@ -62,7 +62,7 @@ The following synthetic records illustrate how to apply the checks.
 
 Use the [backup rehearsal contract](SKILL.md#backup-restore-rehearsal) for destination authorization, objectives, timing, receipt and disposal. Obtain the expected digest, member inventory and minimum recoverable point from the recovery owner. Reject unapproved paths, collisions, links, incomplete records and stale recovery points before writing. Ask the owner for a complete current export when preflight fails. Use the intended application to establish native readback.
 
-This Node.js 24 fixture uses a workshop export. Its gzip payload contains a JSON array of members with `name` and `text` fields. The two approved members are `manifest.json` with sequence 42 and `session.json` with the expected session. Pass the export and approved SHA-256 digest, the minimum sequence, and the authorized canonical path of the isolated empty directory. Keep the target under one writer. The example checks its application record before materializing the fixed path.
+The Node.js 24 workshop fixture is a gzip archive of JSON members with `name` and `text` fields. Its manifest records sequence 42 and its session is the essential record. Pass the export, approved digest, minimum sequence and authorized canonical directory. Use an isolated empty target with a sole writer.
 
 ```javascript
 import assert from 'node:assert/strict';
@@ -76,13 +76,22 @@ const sessionName = 'session.json';
 const maxArchiveBytes = 16_384;
 const maxExpandedBytes = 32_768;
 
+/** Read to EOF within the compressed limit, or reject on the extra byte. */
+export async function readBounded(archive) {
+  const buffer = Buffer.alloc(maxArchiveBytes + 1);
+  let length = 0;
+  while (length < buffer.length) {
+    const { bytesRead } = await archive.read(buffer, length, buffer.length - length, null);
+    if (bytesRead === 0) return buffer.subarray(0, length);
+    length += bytesRead;
+  }
+  assert.fail('archive size limit exceeded');
+}
+
 async function readArchive(source, digest) {
   const archive = await open(source, 'r');
-  const buffer = Buffer.alloc(maxArchiveBytes + 1);
   try {
-    const { bytesRead } = await archive.read(buffer);
-    assert.ok(bytesRead <= maxArchiveBytes, 'archive size limit exceeded');
-    const bytes = buffer.subarray(0, bytesRead);
+    const bytes = await readBounded(archive);
     assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, 'archive identity mismatch');
     const content = gunzipSync(bytes, { maxOutputLength: maxExpandedBytes });
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));

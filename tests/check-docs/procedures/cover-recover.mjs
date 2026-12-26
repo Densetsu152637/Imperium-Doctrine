@@ -128,6 +128,46 @@ for (const { name, members, digest, cause } of rejectedArchives) {
   });
 }
 
+test('bounded archive reads retain successive short reads until EOF', async () => {
+  const { readBounded } = await recoveryExample();
+  const source = Buffer.from('workshop fixture archive bytes');
+  let cursor = 0;
+  const shortReader = {
+    async read(buffer, offset, length, position) {
+      assert.equal(offset, cursor);
+      assert.equal(length, buffer.length - offset);
+      assert.equal(position, null);
+      const end = Math.min(cursor + 3, source.length);
+      const bytesRead = source.copy(buffer, offset, cursor, end);
+      cursor = end;
+      return { bytesRead };
+    },
+  };
+  assert.deepEqual(await readBounded(shortReader), source);
+});
+
+for (const [bound, padding, level, cause] of [
+  ['compressed', 16_384, 0, /archive size limit exceeded/],
+  ['expanded', 32_768, 9, { code: 'ERR_BUFFER_TOO_LARGE' }],
+]) {
+  test('archive rehearsal rejects the ' + bound + ' size limit before writing', async () => {
+    const { restoreArchive } = await recoveryExample();
+    using sandbox = mkdtempDisposableSync(join(tmpdir(), 'doctrine-archive-limit-'));
+    using target = mkdtempDisposableSync(join(sandbox.path, 'restore-'));
+    const destination = realpathSync(target.path);
+    const source = join(sandbox.path, archiveName);
+    const bytes = gzipSync(' '.repeat(padding) + JSON.stringify([manifest, essential]), { level });
+    assert.equal(bytes.length > 16_384, bound === 'compressed');
+    writeFileSync(source, bytes, { flag: 'wx' });
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    await assert.rejects(
+      restoreArchive({ source, digest, minimumSequence: 42, target: destination, approvedTarget: destination }),
+      cause,
+    );
+    assert.deepEqual(readdirSync(destination), []);
+  });
+}
+
 function evaluateWindow(previous, row) {
   if (row.observed !== row.evaluated || row.attempts !== 20 || row.failed > row.attempts) {
     const label = previous.active ? 'unknown (was firing)' : 'unknown';
