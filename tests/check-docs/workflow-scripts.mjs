@@ -221,7 +221,10 @@ const CASES = {
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'migrate': [{ transform: 'Rename f to g' }],
   'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
-  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
+  'roadmap-sync': [
+    { plan: 'roadmap.md', worktree: 'F:/w', writeSlot: { checkout: 'F:/w', branch: 'main', exclusive: true } },
+    { plan: 'F:/w/roadmap.md', worktree: 'F:/w', writeSlot: { checkout: 'F:/w', branch: 'main', exclusive: true }, repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] },
+  ],
   // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
   'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
   'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
@@ -1852,6 +1855,34 @@ test('plan-check consolidate: returns a draft, writes and pushes nothing, and th
   assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
 });
 
+const roadmapArgs = {
+  plan: 'roadmap.md',
+  worktree: 'F:/w',
+  repo: 'roadmap',
+  writeSlot: { checkout: 'F:/w', branch: 'main', exclusive: true },
+};
+
+test('roadmap-sync: an unverified target or unavailable write slot stops before dispatch', async () => {
+  for (const writeSlot of [
+    undefined,
+    { ...roadmapArgs.writeSlot, checkout: 'F:/elsewhere' },
+    { ...roadmapArgs.writeSlot, branch: 'experimental' },
+    { ...roadmapArgs.writeSlot, branch: 'node/feature' },
+    { ...roadmapArgs.writeSlot, branch: '' },
+    { ...roadmapArgs.writeSlot, exclusive: false },
+  ]) {
+    const { result, agents } = await dryRun('roadmap-sync', { ...roadmapArgs, writeSlot });
+    assert.equal(agents, 0);
+    assert.equal(result.status, 'failed');
+    assert.match(result.reason, /canonical primary main checkout/);
+    assert.equal(result.commit, null);
+  }
+  const { result, agents } = await dryRun('roadmap-sync', { ...roadmapArgs, plan: '@roadmap' });
+  assert.equal(agents, 0);
+  assert.equal(result.status, 'failed');
+  assert.match(result.reason, /live graph aliases/);
+});
+
 test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
   const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
   const agent = (prompt, opts) => {
@@ -1859,7 +1890,7 @@ test('roadmap-sync: the shared node-table fixture gives the expected ready, bloc
     if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
     return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
   };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  const { result } = await dryRun('roadmap-sync', roadmapArgs, { agents: 0, agent });
   assert.equal(result.status, 'synced');
   assert.deepEqual(result.ready, fixture.expected.ready);
   assert.deepEqual(result.blocked, fixture.expected.blocked);
@@ -1873,7 +1904,7 @@ test('roadmap-sync: a table with no flip, drift or count change makes no edit an
     calls.push(opts.label);
     return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
   };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  const { result } = await dryRun('roadmap-sync', roadmapArgs, { agents: 0, agent });
   assert.equal(result.status, 'no-change');
   assert.equal(result.verified, true);
   assert.deepEqual(calls, ['facts:roadmap']);
@@ -1888,7 +1919,7 @@ test('roadmap-sync: the edit prompt keeps CRLF line endings and carries the comp
     prompts.verify = prompt;
     return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
   };
-  await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  await dryRun('roadmap-sync', roadmapArgs, { agents: 0, agent });
   assert.ok(fixture.facts.table.crlf, 'the shared fixture is a CRLF file');
   assert.match(prompts.edit, /uses CRLF line endings; every line you write keeps CRLF line endings/);
   assert.match(prompts.edit, /replace the revision line "Revision r1" with exactly this text: "Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done"/);
@@ -1907,7 +1938,7 @@ test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are 
     return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
   };
   const addRows = [{ id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' }];
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
+  const { result } = await dryRun('roadmap-sync', { ...roadmapArgs, addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
   assert.equal(result.status, 'synced');
   assert.match(prompts.edit, /uses LF line endings; keep LF/);
   assert.doesNotMatch(prompts.edit, /CRLF/);

@@ -2,6 +2,7 @@
   "args": {
     "plan": "roadmap.md",
     "worktree": "F:/Git-Worktrees/example/roadmap",
+    "writeSlot": { "checkout": "F:/Git-Worktrees/example/roadmap", "branch": "main", "exclusive": true },
     "repo": "roadmap",
     "rowFormat": "| ID | Status | Depends on | Owner | Paths | PR |",
     "changelog": "changelog.d/roadmap-sync.md"

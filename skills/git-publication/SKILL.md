@@ -9,6 +9,8 @@ Role: root. Lane: core. Load when: starting feature work that ends in a pull req
 
 Establish starting-branch evidence during local preflight; switching branches later grants no starting-main authority.
 
+The [canonical roadmap](../../guides/plan-tool.md#canonical-roadmap) has standing scoped local commit authority only. Publish it only when the owner independently authorizes roadmap publication, including at session end.
+
 ## Starting-on-main authorization
 
 Root, whose assigned checkout is already on `main` at the start of its work (including when `main` is the default branch), may push validated, committed work to `origin/main` without further permission. Leaves never push to `main`, the default branch or the integration branch, whatever their starting branch or assignment; a hook denies it inside subagents. An implementer leaf pushes only its own feature branch, under the [feature PR lifecycle](#feature-pr-lifecycle); any other leaf commits and returns its result. Root pushes accepted work to `main` once root records it `accepted` and root's [review gates](../review-gates/SKILL.md#gates) have passed or do not apply. Normal fast-forward pushes only: explicit no-push instructions, required checks, branch protections, and higher-priority or host restrictions still apply.

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'roadmap-sync',
   description: 'Doctrine roadmap sync: reads the plan node table and the state of each PR cell, moves rows forward from those facts, recounts, and commits one edit in the roadmap worktree that a critic checks; never pushes, merges or marks a PR ready',
-  whenToUse: 'A plan or roadmap has merged or opened PRs whose node rows are stale: reconcile the statuses from the PR facts and get one commit for root to push.',
+  whenToUse: 'A canonical Markdown roadmap has stale rows and root holds the exclusive write slot on its primary main checkout.',
   phases: [
     { title: 'Facts', detail: 'one explorer per repo reads the node table and the state of each PR of its repo (read only)' },
     { title: 'Flip', detail: 'code derives each row status from its PR fact, moves only forward, recounts, and finds dangling dependencies, ready and blocked rows and format drift' },
@@ -25,13 +25,14 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * The status of a row comes from its PR fact in code, never from an agent's claim. A flip only moves a row forward
  * (pending, in progress, in review, done). A PR that is closed unmerged, and a row marked blocked or owner-deferred, is
  * left to the owner. The commit sha comes from the critic reading git, not from the documenter's report.
- * Commits only: root pushes, marks ready and merges; the script never pushes.
+ * Commits only. Root holds the exclusive slot across Facts, Edit and Verify. The script never publishes the roadmap.
  * The revision line is computed in code: when the plan has one and an edit is made, the flip stage appends the flipped
  * and added row ids to it, and the edit stage writes that exact text. The edit stage never invents revision text.
  *
  * args (object):
  *   plan          string     path of the plan document with the node table, absolute or relative to worktree
- *   worktree      string     absolute path of the roadmap worktree that the one commit is made in
+ *   worktree      string     absolute path of the canonical roadmap's primary Git checkout
+ *   writeSlot     { checkout, branch, exclusive }  root's verified primary checkout, current branch and exclusive writer slot
  *   repo          string     optional name of the plan repo as the PR cells name it (its checkout is worktree)
  *   repos         { name: path }   optional map from other repo names to absolute checkout paths, read for their PR facts
  *   stale         [string]   optional row ids a prior pickup flagged; a stale row with no PR to check is listed under notApplied
@@ -77,6 +78,10 @@ const result = (status, extra = {}) => ({
 const planPath = String(a.plan || '')
 if (!planPath) return result('failed', { reason: 'no plan given' })
 if (!a.worktree) return result('failed', { reason: 'no worktree given' })
+if (planPath.startsWith('@')) return result('failed', { reason: 'live graph aliases use the claim and plan tool procedure' })
+if (a.writeSlot?.checkout !== a.worktree || a.writeSlot?.branch !== 'main' || a.writeSlot?.exclusive !== true) {
+  return result('failed', { reason: 'root must verify the canonical primary main checkout and hold the exclusive roadmap write slot' })
+}
 const repoName = String(a.repo || 'plan')
 const planFile = /^([A-Za-z]:[\\/]|\/)/.test(planPath) ? planPath : `${a.worktree}/${planPath}`
 
@@ -306,8 +311,8 @@ if (!passed) {
   const why = found.map((v) => `${v.id}: ${v.reason}`).join('; ') || verify.reason || 'no verdict'
   return result('failed', { ...base, changelogLine, reason: `the critic did not pass the commit: ${why}`, remaining: remainingRepos })
 }
-log(`roadmap-sync: commit ${verify.head} with ${flips.length} flip(s) and ${added.length} added row(s); root pushes`)
+log(`roadmap-sync: local commit ${verify.head} with ${flips.length} flip(s) and ${added.length} added row(s)`)
 return result('synced', {
   ...base, commit: verify.head, changelogLine, revisionLine, verified: true,
-  reason: `${flips.length} flip(s), ${added.length} added row(s); the commit is for root to push`,
+  reason: `${flips.length} flip(s), ${added.length} added row(s); the commit is local`,
 })

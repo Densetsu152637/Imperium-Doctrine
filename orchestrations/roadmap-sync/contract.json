@@ -13,7 +13,17 @@
     "type": "object",
     "properties": {
       "plan": { "type": "string", "description": "path of the plan document with the node table, absolute or relative to worktree" },
-      "worktree": { "type": "string", "description": "absolute path of the roadmap worktree that the one commit is made in" },
+      "worktree": { "type": "string", "description": "absolute path of the canonical roadmap's primary Git checkout" },
+      "writeSlot": {
+        "type": "object",
+        "description": "Root verifies this checkout, scopes its plan and changelog paths, and holds the write slot throughout the run.",
+        "properties": {
+          "checkout": { "type": "string" },
+          "branch": { "type": "string", "enum": ["main"] },
+          "exclusive": { "type": "boolean" }
+        },
+        "required": ["checkout", "branch", "exclusive"]
+      },
       "repo": { "type": "string", "description": "name of the plan repo as the PR cells name it; its checkout is worktree" },
       "repos": { "type": "object", "description": "map from other repo names to absolute checkout paths, read for their PR facts" },
       "stale": { "type": "array", "items": { "type": "string" }, "description": "row ids a prior pickup flagged" },
@@ -38,7 +48,7 @@
       "ceiling": { "type": "string", "description": "capability ceiling: light, balanced or heavy (default heavy)" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" }
     },
-    "required": ["plan", "worktree"]
+    "required": ["plan", "worktree", "writeSlot"]
   },
   "returns": {
     "type": "object",
