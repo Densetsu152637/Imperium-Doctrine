@@ -374,6 +374,14 @@ fn transition_valid(change: Transition) -> Bool {
     and (if change.kind == "proof" { not list.is_empty(change.commands ?? []) and nonblank(change.receipt ?? "") } else { true })
 }
 
+fn matches_critic_review(cp: Checkpoint, change: Transition) -> Bool {
+  if let owners = valid_chain_owners(cp.id, cp.owners) {
+    return cp.stage == "review" and change.kind == "review"
+      and change.head == cp.head and change.base == cp.base and change.worker == owners.critic
+  }
+  false
+}
+
 fn advance_checkpoint(request: Args, cp: Checkpoint, next: Transition?) -> Checkpoint? {
   if let change = next {
     let phase = checkpoint_phase(cp)
@@ -389,8 +397,7 @@ fn advance_checkpoint(request: Args, cp: Checkpoint, next: Transition?) -> Check
         }
         return none
       }
-      if change.kind == "review" and change.worker == owners.critic and change.base == cp.base
-        and unique_finding_ids(change.findings ?? []) {
+      if matches_critic_review(cp, change) and unique_finding_ids(change.findings ?? []) {
         return reviewed_state(cp, change.findings ?? [], change.withdrawn ?? [])
       }
       if change.kind == "proof" {
@@ -473,7 +480,7 @@ fn continued_node(options: Settings, saved: Checkpoint, node: ChainNode) -> Node
   if let done = a.completion { return completed_node(options, cp, done, true) }
   if let advanced = advance_checkpoint(a, cp, node.transition) { return chain_result(options, advanced, none, none) }
   if let change = node.transition {
-    if cp.stage == "review" and change.kind == "review" and not unique_finding_ids(change.findings ?? []) {
+    if matches_critic_review(cp, change) and not unique_finding_ids(change.findings ?? []) {
       return chain_result(options, cp, "resume-pr-review", "critic returned duplicate finding IDs")
     }
   }
@@ -1053,6 +1060,14 @@ test "duplicate initial and resumed critic IDs leave the exact previous review c
   }}
   let fixed = (execute({chains: [[{..a, checkpoint: chosen.checkpoint, transition: repair}]]}, adapter).chains ?? [])[0].nodes[0]
   let resumed = {..review, head: fixed_head, findings: [{..finding, id: "R2"}, {..finding, id: "R2", title: "Other"}], withdrawn: ["R1"]}
+  for mixed in [{..resumed, head}, {..resumed, base: head}, {..resumed, worker: "misrouted-critic"}] {
+    let stale = (execute({chains: [[{..a, checkpoint: fixed.checkpoint, transition: mixed}]]}, adapter).chains ?? [])[0].nodes[0]
+    assert_eq(if let handoff = stale.handoff { handoff.action } else { "" }, "verify-transition")
+    assert_eq(stale.why, "transition does not match the checkpoint stage, target, head, pair or evidence")
+    assert_eq(stale.commit, fixed_head)
+    assert_eq(list.len(stale.rounds), 1)
+    assert_eq(stale.needsProof, ["docs"])
+  }
   let blocked = (execute({chains: [[{..a, checkpoint: fixed.checkpoint, transition: resumed}]]}, adapter).chains ?? [])[0].nodes[0]
   assert_eq(blocked.why, "critic returned duplicate finding IDs")
   assert_eq(blocked.commit, fixed_head)

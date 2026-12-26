@@ -461,6 +461,12 @@ test('duplicate IDs in a resumed review retain the previously accepted finding a
     written: written('A1', { commit: fixedHead, receipt: '/proof/stale', summary: 'Dispute R1' }) })
   const duplicate = [finding('old', { id: 'R2' }), finding('new', { id: 'R2', title: 'Different finding' })]
   const seen = { kind: 'review', head: fixedHead, base: baseSha, worker: pair.critic, findings: duplicate, withdrawn: ['R1'] }
+  for (const identity of [{ head: headSha }, { base: headSha }, { worker: 'misrouted-critic' }]) {
+    const stale = await resume(fixed.checkpoint, { ...seen, ...identity })
+    assert.equal(stale.handoff.action, 'verify-transition')
+    assert.match(stale.why, /transition does not match/)
+    assert.deepEqual(stale.checkpoint, fixed.checkpoint)
+  }
   const blocked = await resume(fixed.checkpoint, seen)
   assert.equal(blocked.handoff.action, 'resume-pr-review')
   assert.match(blocked.why, /duplicate finding IDs/)

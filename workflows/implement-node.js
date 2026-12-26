@@ -385,6 +385,9 @@ const triagedState = (cp, change) => {
   return withDerivedPhase({ ...cp, open, rounds })
 }
 
+const matchesCriticReview = (cp, change) => cp.stage === 'review' && change?.kind === 'review'
+  && change.head === cp.head && change.base === cp.base && change.worker === checkpointOwners(cp)?.critic
+
 const advanceCheckpoint = (node, cp, change) => {
   if (!change) return withDerivedPhase(cp)
   if (!checkpointOwners(cp) || change.head !== cp.head || checkpointPhase(cp)?.stage !== change.kind) return null
@@ -393,7 +396,7 @@ const advanceCheckpoint = (node, cp, change) => {
     case 'implement':
     case 'fix': return change.worker === cp.owners.implementer && chainTargetMatches(node, change.written)
       && change.written.commit !== cp.head && !cp.rounds.some((round) => round.head === change.written.commit) ? writerState(cp, change.written) : null
-    case 'review': return change.worker === cp.owners.critic && change.base === cp.base && findings(change.findings)
+    case 'review': return matchesCriticReview(cp, change) && findings(change.findings)
       ? reviewedState(cp, change.findings, change.withdrawn) : null
     case 'proof': return change.commands.every((command) => cp.needsProof.includes(command))
       ? withDerivedPhase({ ...cp, needsProof: cp.needsProof.filter((command) => !change.commands.includes(command)), receipt: change.receipt }) : null
@@ -450,7 +453,7 @@ const continuedNode = (node) => {
   const cp = { ...saved, owners: saved.owners ?? pair }
   if (node.completion) return completedNode(node, cp)
   const advanced = advanceCheckpoint(node, cp, node.transition)
-  if (!advanced && cp.stage === 'review' && node.transition?.kind === 'review' && duplicateFindingIds(node.transition.findings)) {
+  if (!advanced && matchesCriticReview(cp, node.transition) && duplicateFindingIds(node.transition.findings)) {
     return chainResult(node, cp, 'resume-pr-review', 'critic returned duplicate finding IDs')
   }
   return advanced ? chainResult(node, advanced) : chainResult(node, cp, 'verify-transition', 'transition does not match the checkpoint stage, target, head, pair or evidence')
