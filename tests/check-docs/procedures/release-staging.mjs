@@ -9,9 +9,11 @@ import { MANIFEST_NAME, verifyInstall } from '../../../scripts/hosts/lib/install
 import { LOCK_NAME, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
 import { run as install } from '../../../scripts/hosts/host-install.mjs';
 import { runWorkflow } from '../../../scripts/orchestrations/runtime.mjs';
+import { valueProblems } from '../../../scripts/orchestrations/schema.mjs';
 
 const root = new URL('../../../', import.meta.url);
 const workflow = readFileSync(new URL('workflows/release-gates.js', root), 'utf8');
+const contract = JSON.parse(readFileSync(new URL('orchestrations/release-gates/contract.json', root), 'utf8'));
 const copy = 'Version 1.4.0 is ready for review.';
 const identity = {
   destination: 'sample/preview', version: '1.4.0', revision: 'a'.repeat(40),
@@ -23,10 +25,14 @@ const observed = { ...identity, observedAt: '2026-01-01T12:05:00.000Z' };
 const packet = { candidate, approvals: [approved], readbacks: [observed] };
 
 async function review(input) {
-  const run = await runWorkflow({ source: workflow, args: { mode: 'evidence', packet: input } });
+  const args = { mode: 'evidence', packages: [], packet: input };
+  assert.deepEqual(valueProblems(contract.args, args), []);
+  const run = await runWorkflow({ source: workflow, args });
   assert.equal(run.error, null);
   assert.deepEqual(run.trace, []);
+  assert.deepEqual(valueProblems(contract.returns, run.result), []);
   assert.equal(run.result.mode, 'evidence');
+  assert.equal(run.result.verified, false);
   assert.equal(run.result.authorized, false);
   assert.equal(run.result.published, false);
   assert.equal(run.result.pushed, false);
@@ -35,7 +41,8 @@ async function review(input) {
 
 test('operator release-gates mode matches exact supplied facts without authority', async () => {
   assert.deepEqual(await review(packet), {
-    mode: 'evidence', status: 'match', reasons: [], authorized: false, published: false, pushed: false,
+    mode: 'evidence', order: [], rows: [], packages: [], advice: [], problems: [], verified: false, remaining: [],
+    published: false, pushed: false, authorizes: 'root', status: 'match', reasons: [], authorized: false,
   });
 });
 

@@ -30,9 +30,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                  dryRun = the dry-run publish command (npm publish --dry-run, cargo publish --dry-run, twine check or the
  *                  ecosystem's equivalent; a command that is not a dry run is refused), intended = [paths the dry run must
  *                  list, no more and no fewer], install = the clean-directory install command of mode post,
- *                  smoke = the smoke command of mode post
+ *                  smoke = the smoke command of mode post. Use an empty array in evidence mode.
  *   mode         string    optional 'pre' (default), 'post', or 'evidence' (supplied destination facts only)
- *   packet       object    evidence mode input: candidate with minObservedAt, approvals [row with decision],
+ *   packet       {}        optional evidence mode input: candidate with minObservedAt, approvals [row with decision],
  *                          readbacks [row with observedAt]. Each row has destination, version, revision, artifactDigest,
  *                          url and copy. Timestamps are canonical UTC ISO strings. Result: hold/match, reasons,
  *                          authorized: false, published: false and pushed: false.
@@ -54,10 +54,17 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   published: false,
  *   pushed: false,
  *   authorizes: 'root',
+ *   status,      (optional evidence mode comparison, hold or match)
+ *   reasons,     (optional evidence mode reason objects, with code and optional source and field)
+ *   authorized: false, (optional evidence mode flag, no authorization is granted)
  * }
  */
 
 const a = args || {}
+const releaseResult = (mode, details) => ({
+  mode, order: [], rows: [], packages: [], advice: [], problems: [], verified: false,
+  remaining: [], published: false, pushed: false, authorizes: 'root', ...details,
+})
 if (a.mode === 'evidence') {
   // A single destination per call. Compare supplied facts without contacting a host or making an approval decision.
   const fields = ['destination', 'version', 'revision', 'artifactDigest', 'url', 'copy']
@@ -81,9 +88,8 @@ if (a.mode === 'evidence') {
     const time = Date.parse(value)
     return Number.isFinite(time) && new Date(time).toISOString() === value ? time : NaN
   }
-  const result = (reasons) => ({
-    mode: 'evidence', status: reasons.length ? 'hold' : 'match', reasons,
-    authorized: false, published: false, pushed: false,
+  const result = (reasons) => releaseResult('evidence', {
+    status: reasons.length ? 'hold' : 'match', reasons, authorized: false,
   })
   const candidate = a.packet?.candidate
   const minTime = instant(candidate?.minObservedAt)
@@ -159,7 +165,7 @@ const visit = (p) => {
 }
 valid.forEach(visit)
 
-const out = (o) => ({ mode: MODE, order: order.map((p) => p.name), rows: [], packages: [], advice: [], problems, verified: false, remaining: [], published: false, pushed: false, authorizes: 'root', ...o })
+const out = (details) => releaseResult(MODE, { order: order.map((p) => p.name), problems, ...details })
 
 if (!order.length || problems.some((m) => m.startsWith('dependency cycle'))) {
   log('no checkable packages (valid, unique, acyclic): nothing to run')
