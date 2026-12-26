@@ -37,6 +37,31 @@
   },
   "workflows": {},
   "failures": {
+    "critic-missing-findings": {
+      "tier": 2,
+      "agents": { "critic:EX-NODE/1:r1": {} },
+      "expect": {
+        "labels": ["implement:EX-NODE/1", "critic:EX-NODE/1:r1"],
+        "return": {
+          "status": "unconverged", "branch": "node/example-1", "worktree": "/example/worktrees/example-1",
+          "commit": "aaaaaaa", "pr": "https://example.invalid/pull/1", "rounds": [], "open": [], "pushed": true
+        }
+      }
+    },
+    "acceptance-omitted": {
+      "tier": 2,
+      "agents": {
+        "implement:EX-NODE/1": {
+          "worktree": "/example/worktrees/example-1", "branch": "node/example-1", "commit": "aaaaaaa",
+          "pr": "https://example.invalid/pull/1", "summary": "Adds the example module and its check.", "acceptance": []
+        },
+        "critic:EX-NODE/1:r1": { "findings": [] }
+      },
+      "expect": {
+        "labels": ["implement:EX-NODE/1", "critic:EX-NODE/1:r1"],
+        "return": { "status": "unconverged", "commit": "aaaaaaa", "pr": "https://example.invalid/pull/1", "open": [] }
+      }
+    },
     "implementer-failed": {
       "tier": 2,
       "agents": { "implement:EX-NODE/1": null },

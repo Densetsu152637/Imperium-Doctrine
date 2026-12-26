@@ -343,7 +343,10 @@ test('inspect-media: an unsolicited Verify item does not replace a missing scope
 });
 
 test('inspect-media: unique Verify records confirm both items in a reordered mixed batch', async () => {
-  const { result } = await verifyMixed([scopedConfirmation, ordinaryConfirmation]);
+  const { result, prompts } = await verifyMixed([scopedConfirmation, ordinaryConfirmation]);
+  const prompt = prompts.get('verify:1');
+  assert.match(prompt, /exactly one verdict row for each assigned item ID/);
+  assert.match(prompt, /For scoped items, repeat the supplied locator exactly/);
   assert.deepEqual(result.items.map(({ verdict }) => verdict), ['pass', 'pass']);
   assert.deepEqual(result.unverified, []);
   assert.deepEqual(result.coverage, { inspected: ['u1', 'u2'], notInspected: [], complete: true });

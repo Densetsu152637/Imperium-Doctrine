@@ -587,11 +587,12 @@ test('implement-node returns the initial pair and the unaccepted finding without
 const PR_BASE = 'a'.repeat(40);
 const PR_HEAD = 'b'.repeat(40);
 const PR_OWNERS = { implementer: 'worker-writer-1', critic: 'worker-critic-1' };
+const passingWriterReply = (schema) => ({ ...fake(schema), acceptance: [{ check: 'ok', pass: true }] });
 
 test('one-shot clean review remains pending; prebound and current completed records never dispatch another pair', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' };
-  const review = (p, o) => o.phase === 'Review' ? { findings: [] } : undefined;
-  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond: review });
+  const respond = (p, o) => o.phase === 'Review' ? { findings: [] } : passingWriterReply(o.schema);
+  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond });
   assert.equal(initial.agents, 2);
   assert.equal(initial.result.status, 'handoff');
   assert.equal(initial.result.handoff.action, 'bind-reviewed-pair');
@@ -1240,6 +1241,7 @@ test('DCT-ORIGWF/1b: a combined round that does not converge discards its improv
 test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the same critic on a 150-line diff, skips under 150, and is off by default', async () => {
   const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true };
   const respond = (p, o) => {
+    if (o.label === 'implement:N') return passingWriterReply(o.schema);
     if (o.label?.startsWith('critic:')) return { findings: [] };
     return undefined;
   };
@@ -1267,6 +1269,7 @@ test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the sa
 test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improvements and runs no separate pass', async () => {
   const calls = [];
   const respond = (p, o) => {
+    if (o.label === 'implement:N') return passingWriterReply(o.schema);
     if (o.label?.startsWith('critic:')) return { findings: [], improvements: [IMP(1, 'a'), IMP(2, 'b')], outOfScope: ['o'] };
     return undefined;
   };

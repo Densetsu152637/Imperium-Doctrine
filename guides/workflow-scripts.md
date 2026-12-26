@@ -41,11 +41,15 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 | `salvage-leaf` | `worktree`, `task`, `preserveDir`, optional `resultFile`, `goals`, `acceptance`, `expectedHead`, `leafStopped`, `ceiling`, `models`, `tier` | `preserved` (first; the diff is written outside the worktree), cause and who classified it, `writerStopped`, `replacementBrief` (null unless preserved), `safeToTransfer`; `pushed: false` |
 | `security-assess` | `mode` (`review` or `vet-tooling`), `repo` or `components` (name, path, kind, boundary), optional `scope`, `authorizedTargets`, `securityBoundary`, `ceiling`, `models`, `tier` | threat model, findings with two-lens status, a verdict and evidence locators per component, coverage, `notRun`; `pushed: false` |
 
+### Single-node handoff
+
+After the implementer returns a head, a failed critic call or a response without a findings list returns `resume-pr-review` with the branch, worktree, commit and any draft PR. Root can resume the review on that head with the same critic.
+
+An explicit empty findings list permits `bind-reviewed-pair` once the implementer has reported passing answers for every requested acceptance check. If the caller gave no checks, the implementer must report its own passing checks. A clean review with missing or failing answers returns `verify-acceptance`. Open findings go to `triage-pr-findings`.
+
 ### Visual-only video inspection
 
-For a frame-only verdict or digest, use `artifacts[].visualOnly` with `revision`, integer `audioStreamCount: 0`, and `probe`. Use an independent, authorized parser on the immutable rendition and retain its complete container inventory. Record a hash for external or mutable exports. In `probe`, identify the parser and inventory. Silent or muted tracks still count.
-
-The proof must match one caller video by path and kind, the returned revision, and any revision from Select. Invalid evidence keeps the usual vision and audio requirements. Visual review still requires vision. A known trackless video returns unable for speech because it has no source audio. Present a pass using its item, revision and coverage. `transcriptOnly` flags a unit that requires unverified audio capability.
+For `artifacts[].visualOnly`, follow the [video preflight](../skills/media-analysis/video.md#preflight-for-visual-only-inspection). Match one video, the returned revision, and any Select revision.
 
 ### Chains of nodes
 

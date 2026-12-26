@@ -310,7 +310,7 @@ const vbatches = []
 for (let i = 0; i < pool.length; i += BATCH) vbatches.push(pool.slice(i, i + BATCH))
 if (vbatches.length) phase('Verify')
 const vfound = await parallel(vbatches.map((b, k) => () => agent(
-  `Second inspector (read-only) for media verdicts. For each item, go to its locator and inspect it yourself, then give your own verdict pass, fail or unable with brief evidence. Do not look for the first verdict; you are not given one. Acceptance: ${a.acceptance}.${where} Items: ${JSON.stringify(b.map((it) => ({ id: it.id, locator: it.locator, visualScope: it.visual ? visualScope(it.visual) : undefined })))}. ${RULES}`,
+  `Second inspector (read-only) for media verdicts. For each item, go to its locator and inspect it yourself, then give your own verdict pass, fail or unable with brief evidence. Return exactly one verdict row for each assigned item ID. For scoped items, repeat the supplied locator exactly. Do not look for the first verdict; you are not given one. Acceptance: ${a.acceptance}.${where} Items: ${JSON.stringify(b.map((it) => ({ id: it.id, locator: it.locator, visualScope: it.visual ? visualScope(it.visual) : undefined })))}. ${RULES}`,
   { label: `verify:${k + 1}`, phase: 'Verify', schema: VERIFY, agentType: 'doctrine:inspector', ...stage('Verify', 'specialist', 'medium') }
 )))
 vbatches.forEach((b, k) => {

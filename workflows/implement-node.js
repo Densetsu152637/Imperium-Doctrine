@@ -623,17 +623,23 @@ const combinedOn = IMPROVE_ON && Boolean(a.combined) && !improveSkip
 
 const round = 1
 phase('Review')
-const review = await agent(
-  `${reviewFor({ ...a, id }, base, head, round, needsProof)}${combinedOn ? ASK_IMPROVE : ''}`,
+let response
+try {
+  response = await agent(
+    `${reviewFor({ ...a, id }, base, head, round, needsProof)}${combinedOn ? ASK_IMPROVE : ''}`,
     { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
+} catch {
+  log('The critic call failed. Review can resume on the recorded head.')
+}
 
+const review = Array.isArray(response?.findings) ? response : null
 const open = review?.findings || []
 const rounds = review ? [{ round, raw: open.length, confirmed: [] }] : []
-const failing = (head.acceptance || []).filter((c) => !c.pass)
-const cleanReview = Boolean(review) && !open.length && !failing.length
+const accepted = acceptanceMet(a.acceptance, head.acceptance)
+const cleanReview = Boolean(review) && !open.length && accepted
 const action = !review ? 'resume-pr-review' : open.length ? 'triage-pr-findings'
-  : failing.length ? 'verify-acceptance' : 'bind-reviewed-pair'
+  : !accepted ? 'verify-acceptance' : 'bind-reviewed-pair'
 const improvement = !IMPROVE_ON ? {} : improveSkip ? { improvements: [], outOfScope: [], skipped: improveSkip }
   : !cleanReview ? { improvements: [], outOfScope: [], skipped: 'not-converged' }
   : combinedOn ? { improvements: topThree(review.improvements), outOfScope: uniq(review.outOfScope) }
