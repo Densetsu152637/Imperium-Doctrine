@@ -6,6 +6,8 @@ Behavioral mechanics (readiness, evidence, redaction, external effects, cleanup)
 
 ## Walk
 
+For a standalone usability, accessibility or localization walkthrough, also load [experience verification](SKILL.md#experience-verification) and apply the relevant cases.
+
 Run `workflow walk-journeys` (script: [walk-journeys](../../workflows/walk-journeys.js)) for this walk; if no runner or not permitted, follow the steps below by hand. The script keeps the steps and heuristics here as its policy.
 
 1. Pick the journeys: those the change touched, plus journeys that share its screens or components; for a full UX review, the whole index.
