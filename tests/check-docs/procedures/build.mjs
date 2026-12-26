@@ -1,45 +1,155 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { collectAnchors, section as findSection } from '../../../scripts/check-docs/markdown.mjs';
+import { agentCalls } from '../../../scripts/check-docs/workflow-scripts.mjs';
+import { routesOf, startupRoutes } from '../routes.mjs';
 
 const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const root = readRepo('workflows/AGENTS.root.md');
-const leaf = readRepo('workflows/AGENTS.leaf.md');
-const skill = readRepo('skills/debugging/SKILL.md');
+const ROOT = 'workflows/AGENTS.root.md';
+const LEAF = 'workflows/AGENTS.leaf.md';
+const SKILL = 'skills/debugging/SKILL.md';
+const CI = 'skills/ci-and-hardware/SKILL.md#ci-first-checks';
+const TRIAGE = SKILL + '#build-failure-triage';
+const buildRequests = [
+  {
+    name: 'CMake compilation failed on the hosted runner',
+    matches: /^incorrect behavior or incidents$|^(?=.*\b(?:diagnos\w*|investigat\w*|failed|failures?)\b).*\b(?:build|compiler|linker)s?\b/,
+    intake: /compiler/,
+  },
+  {
+    name: 'Packaged output has the old build digest after deploy',
+    matches: /^incorrect behavior or incidents$|^(?=.*\b(?:diagnos\w*|investigat\w*|stale)\b).*\bartifacts?\b/,
+    intake: /stale artifact/,
+  },
+];
+const proactiveRequests = [
+  {
+    name: 'Choose Bun for a repository with native dependencies',
+    matches: /^(?:architecture, interface migrations, design decisions$|(?:choose|adopt|select).*\bbun\b)/,
+    owner: 'architecture',
+    section: 'Alternatives and decision',
+  },
+  {
+    name: 'Plan activation for a new Flox environment',
+    matches: /^configuration or secrets$|^(?=.*\bflox\b).*\b(?:activation|setup)\b/,
+    owner: 'environment-configuration',
+    section: 'Environment wiring',
+  },
+  {
+    name: 'Plan a Turbopack migration before changing the current bundler',
+    matches: /^architecture, interface migrations, design decisions$|^(?=.*\bturbopack\b).*\b(?:migration|migrate|switch)\b/,
+    owner: 'architecture',
+    section: 'Alternatives and decision',
+  },
+];
 
 function section(text, heading) {
-  const lines = text.split('\n');
-  const start = lines.indexOf(heading);
-  assert.notEqual(start, -1, heading);
-  const level = heading.indexOf(' ');
-  const end = lines.findIndex((line, index) => index > start && /^#+ /.test(line) && line.indexOf(' ') <= level);
-  return lines.slice(start + 1, end === -1 ? lines.length : end).join('\n');
+  const match = findSection(text, heading);
+  assert.ok(match, 'Missing section: ' + heading);
+  return match.lines.join('\n');
 }
 
-test('leaf build diagnosis enters debugging through incorrect behavior and preserves CI-first authority', () => {
-  const index = section(leaf, '## Leaf index');
-  assert.match(index, /^\| Incorrect behavior or incidents \| .*doctrine:debugging.*\|$/m);
-  assert.match(index, /^\| Builds, tests or lints the project's CI covers \| .*doctrine:ci-and-hardware.*CI-first checks.*\|$/m);
-  assert.doesNotMatch(index, /^\| Incorrect behavior or incidents \| .*doctrine:architecture.*\|$/m);
+function follow(read, edge) {
+  const [file, anchor] = edge.split('#');
+  const text = read(file);
+  if (anchor) assert.ok(collectAnchors(text).has(anchor), 'Missing route target: ' + edge);
+  return text;
+}
+
+function owners(read, entrance, request) {
+  const entries = startupRoutes(read);
+  if (entrance === ROOT) {
+    const shared = entries.find(({ file, key }) => file === ROOT && key === 'shared owners: every entry in the');
+    assert.ok(shared?.routes.includes(LEAF + '#leaf-index'), 'Root must inherit the shared leaf index');
+    follow(read, LEAF + '#leaf-index');
+  }
+  return entries
+    .filter(({ file, kind, key }) => (file === LEAF || file === entrance) && kind === 'row' && request.matches.test(key))
+    .flatMap(({ routes }) => routes)
+    .toSorted();
+}
+
+function checkBuildRoute(read, entrance, request) {
+  assert.deepEqual(owners(read, entrance, request), ['doctrine:debugging']);
+  const guide = read(SKILL);
+  const intake = section(guide, 'Scope and inputs');
+  const handoff = intake.split('\n').find((line) => routesOf(SKILL, line).includes(TRIAGE));
+  assert.match(handoff ?? '', request.intake, 'Build must pass through matching debugging intake');
+  const investigation = section(guide, 'Investigation');
+  const triage = section(follow(read, TRIAGE), 'Build failure triage');
+  const ciEdges = routesOf(SKILL, triage).filter((route) => route.startsWith('skills/ci-and-hardware/'));
+  assert.deepEqual(ciEdges, [CI], 'Build must inherit CI-first authority');
+  const ci = section(follow(read, ciEdges[0]), 'CI-first checks');
+  assert.match(ci, /Read failing job logs first/);
+  assert.match(ci, /Do not run builds, test suites.*locally for routine validation/);
+  assert.match(ci, /full suite runs on the.*release train/);
+  return { investigation, triage };
+}
+
+for (const entrance of [LEAF, ROOT]) {
+  for (const request of buildRequests) {
+    test(entrance + ' routes ' + request.name + ' through intake and CI-first checking', () => {
+      checkBuildRoute(readRepo, entrance, request);
+    });
+  }
+  for (const request of proactiveRequests) {
+    test(entrance + ' routes ' + request.name + ' to its existing owner', () => {
+      assert.deepEqual(owners(readRepo, entrance, request), ['doctrine:' + request.owner]);
+      section(readRepo('skills/' + request.owner + '/SKILL.md'), request.section);
+    });
+  }
+}
+
+test('script-first investigation reaches a registered debugger with the same debugging skill', () => {
+  const { investigation } = checkBuildRoute(readRepo, ROOT, buildRequests[0]);
+  const workflow = routesOf(SKILL, investigation).find((target) => target.endsWith('/debug-failure.js'));
+  assert.ok(workflow, 'Investigation must link its script');
+  const investigator = agentCalls(follow(readRepo, workflow)).find(({ text }) => /phase:\s*'Investigate'/.test(text));
+  const role = /agentType:\s*'doctrine:([^']+)'/.exec(investigator?.text ?? '')?.[1];
+  assert.equal(role, 'debugger');
+  const debuggerProfile = readRepo('agents/' + role + '.md');
+  assert.ok(routesOf('agents/' + role + '.md', debuggerProfile).includes('doctrine:debugging'));
 });
 
-test('root inherits the same failure route without a separate build playbook', () => {
-  const ownerIndex = section(root, '## Owner index');
-  assert.match(ownerIndex, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(section(leaf, '## Leaf index'), /^\| Incorrect behavior or incidents \| .*doctrine:debugging.*\|$/m);
-  assert.match(section(leaf, '## Leaf index'), /^\| Architecture, interface migrations, design decisions \| .*doctrine:architecture.*\|$/m);
-  assert.match(section(leaf, '## Leaf index'), /^\| Configuration or secrets \| .*doctrine:environment-configuration.*\|$/m);
+const buildMutations = [
+  ['a competing direct root compiler route', ROOT, (text) => text.replace(
+    '\nShared owners:', '\n| Diagnose a failed compiler | doctrine:architecture |\n\nShared owners:')],
+  ['a stale-artifact shortcut to design', LEAF, (text) => text.replace(
+    '\n| Incorrect behavior', '\n| Investigate a stale artifact | doctrine:architecture |\n| Incorrect behavior'), buildRequests[1]],
+  ['a triage link bypassing the CI-first section', SKILL, (text) => text.replace(
+    'ci-and-hardware/SKILL.md#ci-first-checks', 'ci-and-hardware/SKILL.md#local-pr-checks')],
+  ['a missing CI-first section', 'skills/ci-and-hardware/SKILL.md', (text) => text.replace(
+    '## CI-first checks', '## Missing build authority')],
+  ['a missing intake handoff', SKILL, (text) => text.replace(
+    '[Build failure triage](#build-failure-triage) after this intake', 'directly to a rebuild')],
+];
+for (const [name, path, mutate, request = buildRequests[0]] of buildMutations) {
+  test('build routing rejects ' + name, () => {
+    const before = readRepo(path);
+    const after = mutate(before);
+    assert.notEqual(after, before);
+    const mutatedRead = (file) => file === path ? after : readRepo(file);
+    assert.throws(() => checkBuildRoute(mutatedRead, ROOT, request), { name: 'AssertionError' });
+  });
+}
+
+test('a competing Bun selection shortcut fails the prospective-owner check', () => {
+  const original = readRepo(LEAF);
+  const mutant = original.replace('\n| Incorrect behavior', '\n| Choose Bun | doctrine:debugging |\n| Incorrect behavior');
+  assert.notEqual(mutant, original);
+  const mutatedRead = (file) => file === LEAF ? mutant : readRepo(file);
+  assert.deepEqual(owners(mutatedRead, LEAF, proactiveRequests[0]), ['doctrine:architecture', 'doctrine:debugging']);
 });
 
-test('failed generation takes precedence over missing headers; runner failures leave compilation open', () => {
-  assert.match(section(skill, '## Scope and inputs'), /\[Build failure triage\]\(#build-failure-triage\).*after this intake/);
-  const investigation = section(skill, '## Investigation');
-  const triage = section(investigation, '### Build failure triage');
-  assert.match(triage, /read the failing job log.*#ci-first-checks/);
+test('failed generation takes precedence over missing headers and runner setup leaves compilation open', () => {
+  const { triage } = checkBuildRoute(readRepo, LEAF, buildRequests[0]);
   assert.match(triage, /1\. Follow the failed target’s prerequisites.*first reliable error in a failed prerequisite.*missing generated header.*generator failed.*runner setup.*compilation unverified/);
   assert.match(triage, /2\. Choose one check below.*same target and configuration.*Stop with the missing evidence/);
   assert.match(triage, /3\. Verify the repaired task.*artifact identity or digest.*consumer actually loaded.*older bytes.*cache key.*fresh, correctly selected artifact still fails/);
 });
+
+const skill = readRepo(SKILL);
 
 const cases = [
   ['TypeScript and JavaScript', 'an unresolved import requires effective resolution evidence; bundled output does not clear type errors', [
@@ -106,6 +216,7 @@ const cases = [
     /unsupported version.*dependency or language feature.*minimum-supported-version job/,
     /ownership or trait error.*borrow or obligation chain.*linker error.*target linker and native library or symbol/,
     /default-feature check leaves a failing alternate feature combination unverified/,
+    /CI-first checks.*local exception.*installed .*sccache.*without pinning cores.*local rerun unverified/,
   ]],
   ['Swift and Xcode', 'a simulator succeeds but the device archive fails signing', [
     /SwiftPM package from an Xcode workspace or project.*Package\.swift.*Package\.resolved/,
@@ -113,10 +224,11 @@ const cases = [
     /bundle identifier, entitlements, team and provisioning profile using redacted metadata/,
     /simulator build without signing leaves device signing unverified/,
   ]],
-  ['PyTorch', 'a CPU fixture helps isolate a tensor error but leaves CUDA behavior open', [
-    /native extension build.*accelerator versions, compiler ABI and target architecture/,
-    /loader and collation through forward, loss and backward.*shape, dtype and device.*gradient recording and precision/,
-    /CPU-only fixture cannot establish CUDA behavior/,
+  ['Native extension build', 'a native extension compiler mismatch uses supplied build metadata and stops before model execution', [
+    /supplied failing job log and redacted build metadata/,
+    /extension target.*framework and accelerator versions.*compiler ABI/,
+    /separately from dependency and link failures/,
+    /stop when the evidence runs out or verification would require model execution/,
   ]],
   ['Flox environments', 'resolved packages do not prove noninteractive activation or service readiness', [
     /manifest and lock, target system and noninteractive shell/,
@@ -134,8 +246,13 @@ const cases = [
 
 cases.forEach(([heading, description, checks]) => {
   test('build diagnosis: ' + description, () => {
-    const triage = section(skill, '### Build failure triage');
-    const branch = section(triage, '#### ' + heading);
+    const triage = section(skill, 'Build failure triage');
+    const branch = section(triage, heading);
     checks.forEach((check) => assert.match(branch, check));
   });
+});
+
+test('native extension diagnosis stays within build evidence', () => {
+  const native = section(skill, 'Native extension build');
+  assert.doesNotMatch(native, /\b(?:train|training|gradient|backward|collation)\b/i);
 });

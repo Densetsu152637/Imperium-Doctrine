@@ -77,17 +77,16 @@ The cases below are diagnostic examples. Run only the project’s existing autho
 #### Rust
 
 - Confirm the workspace root and member, target, toolchain, declared `rust-version`, lockfile and selected features. Check a resolution failure against the selected graph before changing code. For an unsupported version, identify the dependency or language feature that requires a newer compiler and check the project’s minimum-supported-version job.
-- For compiler diagnostics, start with the earliest relevant ownership or trait error and follow its borrow or obligation chain. For a linker error, inspect the target linker and native library or symbol after compilation succeeds. Rerun the affected package and feature combination, including the declared minimum toolchain when affected. A default-feature check leaves a failing alternate feature combination unverified.
+- For compiler diagnostics, start with the earliest relevant ownership or trait error and follow its borrow or obligation chain. For a linker error, inspect the target linker and native library or symbol after compilation succeeds. Rerun the affected package and feature combination, including the declared minimum toolchain when affected. A default-feature check leaves a failing alternate feature combination unverified. Follow [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks) for the rerun. Under a recorded local exception that requires a shared compiler cache, use the installed `sccache` without pinning cores. If the required cache is unavailable, leave the local rerun unverified.
 
 #### Swift and Xcode
 
 - Distinguish a SwiftPM package from an Xcode workspace or project using the invoked job and manifests. For package resolution, inspect `Package.swift`, `Package.resolved`, the selected package revision and the Swift tools version. For Xcode, match scheme, configuration, destination and SDK before reading the first compile, link or archive error.
 - If the archive fails at signing, compare the bundle identifier, entitlements, team and provisioning profile using redacted metadata. Verify a repair on the same authorized archive target. A simulator build without signing leaves device signing unverified.
 
-#### PyTorch
+#### Native extension build
 
-- For a native extension build, compare the PyTorch and accelerator versions, compiler ABI and target architecture from the existing environment. For a runtime failure after loading, trace a small available batch from loader and collation through forward, loss and backward. Record shape, dtype and device at the first mismatch. Check gradient recording and precision boundaries before blaming the build. For instance, a correctly shaped CPU label in a CUDA-only loss needs a device-placement check, and a finite full-precision run with a mixed-precision failure needs a focused precision check.
-- Verify with the smallest already authorized fixture that reaches the failing boundary. A CPU-only fixture cannot establish CUDA behavior. If accelerator evidence is unavailable, report that limit and stop without starting training.
+- Read the supplied failing job log and redacted build metadata. Identify the extension target, framework and accelerator versions, compiler ABI and architecture. Investigate a compiler mismatch separately from dependency and link failures. For example, compare the ABI setting in the recorded compiler invocation with the metadata of the linked framework library. For build-only diagnosis, stop when the evidence runs out or verification would require model execution.
 
 #### Flox environments
 
