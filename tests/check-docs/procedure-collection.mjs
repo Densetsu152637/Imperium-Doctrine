@@ -91,24 +91,19 @@ test('the docs command ignores linked procedure files', (t) => {
   assert.doesNotMatch(output, /linked procedure/);
 });
 
-test('the docs command fails when a procedure import fails', (t) => {
+test('the docs command reports an import failure and a later procedure test failure', (t) => {
   const { root, procedures } = fixture(t);
   mkdirSync(procedures);
-  writeFileSync(join(procedures, 'unloadable.mjs'), "import './missing-dependency.mjs';");
-  const { status, output } = runSuite(root);
-  assert.equal(status, 1, output);
-  assert.match(output, /missing-dependency\.mjs/);
-});
-
-test('the docs command fails when a collected test fails', (t) => {
-  const { root, procedures } = fixture(t);
-  mkdirSync(procedures);
-  writeFileSync(join(procedures, 'failure.mjs'), `
+  writeFileSync(join(procedures, 'a-unloadable.mjs'), "import './missing-dependency.mjs';");
+  writeFileSync(join(procedures, 'z-failure.mjs'), `
     import assert from 'node:assert/strict';
     import test from 'node:test';
     test('failing procedure', () => assert.equal(1, 2));
   `);
   const { status, output } = runSuite(root);
   assert.equal(status, 1, output);
+  assert.match(output, /missing-dependency\.mjs/);
   assert.match(output, /^not ok \d+ - failing procedure$/m);
+  const failures = Array.from(output.matchAll(/^not ok \d+ - (.+)$/gm), ([, name]) => name);
+  assert.deepEqual(failures, ['import procedure a-unloadable.mjs', 'failing procedure']);
 });

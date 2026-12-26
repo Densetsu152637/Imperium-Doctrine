@@ -22,6 +22,12 @@ import('./pr-text.mjs');
 import('./iwc-manifest.mjs');
 import('./procedure-collection.mjs');
 
+function reportCollectionFailure(name, error) {
+  test(name, async () => {
+    throw error;
+  });
+}
+
 async function collectProcedures() {
   const directory = join(__dirname, 'procedures');
   if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) return;
@@ -31,12 +37,14 @@ async function collectProcedures() {
     .map((entry) => entry.name)
     .toSorted();
   for (const name of procedures) {
-    await import(pathToFileURL(join(directory, name)));
+    try {
+      await import(pathToFileURL(join(directory, name)));
+    } catch (error) {
+      reportCollectionFailure(`import procedure ${name}`, error);
+    }
   }
 }
 
 collectProcedures().catch((error) => {
-  test('load documentation procedure tests', async () => {
-    throw error;
-  });
+  reportCollectionFailure('discover documentation procedure tests', error);
 });
