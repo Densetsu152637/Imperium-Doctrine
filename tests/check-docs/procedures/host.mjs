@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -7,8 +7,8 @@ import { collectAnchors } from '../../../scripts/check-docs/markdown.mjs';
 import { checkWorkflowScripts } from '../../../scripts/check-docs/workflow-scripts.mjs';
 import { dataDir } from '../../../scripts/hooks/lib/data-dir.mjs';
 import { checkPointer, formatPointer, saveReport } from '../../../scripts/hooks/lib/report-inbox.mjs';
-import { lintInstructions } from '../../../scripts/hosts/lib/lint.mjs';
-import { renderPackage, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
+import { run as runHostBuild } from '../../../scripts/hosts/host-build.mjs';
+import { buildPackage, renderPackage, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 import { validate } from '../../../scripts/hosts/lib/schema.mjs';
 import { parseArgs, rollup } from '../../../scripts/inbox.mjs';
@@ -19,86 +19,6 @@ const registry = loadRegistry();
 const codex = registry.hosts.find((host) => host.id === 'codex');
 const claude = registry.hosts.find((host) => host.id === 'claude-code');
 const projected = renderPackage(codex, { root: DEFAULT_ROOT }).contents;
-const fenceStart = /^ {0,3}(~{3,}|`{3,})\s*(\S*)/;
-const shellLabels = new Set(['sh', 'bash', 'shell', 'zsh', 'fish', 'ksh', 'dash', 'powershell', 'pwsh', 'cmd', 'bat']);
-const argumentMention = /\$(?:ARGUMENTS\b|\{ARGUMENTS\})/;
-const printfStatement = /^\s*printf[ \t]+(?:'%s\\n'|"%s\\n")[ \t]+(\S+)(?:[ \t]+#.*)?[ \t]*$/;
-const printfArguments = new Map(['$ARGUMENTS', '${ARGUMENTS}'].flatMap((argument) => [
-  [argument, 'expansion'],
-  ['"' + argument + '"', 'expansion'],
-  ["'" + argument + "'", 'literal'],
-  ['\\' + argument, 'literal'],
-  ['"\\' + argument + '"', 'literal'],
-]));
-
-function statementKind(text) {
-  if (!text.trim() || /^\s*#/.test(text)) return 'literal';
-  const statement = printfStatement.exec(text);
-  return printfArguments.get(statement?.[1]) ?? 'unsupported';
-}
-
-function assessShellFence(lines, { dialect, openAt, skillPath }, closed) {
-  if (!shellLabels.has(dialect)) return [];
-  const firstMention = lines.findIndex((line) => argumentMention.test(line));
-  if (firstMention < 0) return [];
-
-  // Accept a whole fence in this small grammar, or leave it for manual review.
-  const kinds = lines.map(statementKind);
-  const location = { projected: skillPath, origin: skillPath };
-  if (!closed || !['sh', 'bash'].includes(dialect) || kinds.includes('unsupported')) {
-    return [{
-      ...location,
-      line: openAt + firstMention + 2,
-      status: 'unverified',
-      problem: 'review argument placeholder in unsupported shell context',
-    }];
-  }
-  return kinds.flatMap((kind, index) => kind === 'expansion' ? [{
-    ...location,
-    line: openAt + index + 2,
-    problem: 'unbound $ARGUMENTS in shell example',
-  }] : []);
-}
-
-function shellFindings(text, skillPath) {
-  const findings = [];
-  const lines = text.split(/\r?\n/);
-  let fence = null;
-  for (const [index, line] of lines.entries()) {
-    const marker = fenceStart.exec(line);
-    if (!marker) continue;
-    if (!fence) {
-      fence = { marker: marker[1], dialect: marker[2].toLowerCase(), openAt: index, skillPath };
-    } else if (!marker[2] && marker[1][0] === fence.marker[0] && marker[1].length >= fence.marker.length
-      && !line.slice(marker[0].length).trim()) {
-      findings.push(...assessShellFence(lines.slice(fence.openAt + 1, index), fence, true));
-      fence = null;
-    }
-  }
-  if (fence) findings.push(...assessShellFence(lines.slice(fence.openAt + 1), fence, false));
-  return findings;
-}
-
-function checkCodexSkill(contents, skillPath = source, stubPath = stub) {
-  const lines = contents.get(stubPath).toString().split(/\r?\n/);
-  const end = lines.indexOf('---', 1);
-  const location = { projected: stubPath, origin: skillPath };
-  if (lines[0] !== '---' || end < 0) return [{ ...location, line: 1, problem: 'missing generated frontmatter' }];
-  const keys = lines.slice(1, end).map((line) => line.split(':', 1)[0]);
-  const missing = ['name', 'description'].filter((key) => !keys.includes(key)).map((key) => ({
-    ...location, line: 1, problem: 'missing key ' + key,
-  }));
-  const diagnostics = lines.slice(1, end).flatMap((line, index) => {
-    const [, key, value] = /^([\w-]+):\s*(.+)$/.exec(line) ?? [];
-    if (!key) return [{ ...location, line: index + 2, problem: 'malformed frontmatter entry' }];
-    if (!['name', 'description'].includes(key)) {
-      return [{ ...location, line: index + 2, problem: 'unsupported key ' + key }];
-    }
-    const shape = key === 'name' ? /^[a-z0-9-]+$/ : /^"(?:[^"\\\u0000-\u001f]|\\["\\bfnrt]|\\u[\da-fA-F]{4})+"$/;
-    return shape.test(value) ? [] : [{ ...location, line: index + 2, problem: 'malformed value for ' + key }];
-  });
-  return [...missing, ...diagnostics, ...shellFindings(contents.get(skillPath).toString(), skillPath)];
-}
 
 function withText(contents, file, text) {
   return new Map([...contents, [file, Buffer.from(text)]]);
@@ -140,73 +60,74 @@ test('Antigravity renders a Git guard template and the generic host supplies onl
   assert.equal(genericPack.has('hooks/hooks.json'), false);
 });
 
-test('generated Codex skills have no definite metadata or supported shell errors', (t) => {
-  const skillPaths = [...projected.keys()].filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file));
-  assert.ok(skillPaths.includes(source));
-  for (const skillPath of skillPaths) {
-    const stubPath = '.agents/' + skillPath;
-    assert.ok(projected.has(stubPath), stubPath);
-    const findings = checkCodexSkill(projected, skillPath, stubPath);
-    for (const finding of findings.filter(({ status }) => status === 'unverified')) {
-      t.diagnostic(finding.projected + ':' + finding.line + ' (origin ' + finding.origin + '): ' + finding.problem);
+test('ordinary lint passes the fresh Codex projection', () => {
+  const result = runHostBuild(['--lint', '--host', 'codex']);
+  assert.equal(result.code, 0, result.out);
+});
+
+test('ordinary lint checks destination substitutions and stub metadata in an existing Codex pack', async (t) => {
+  const out = mkdtempSync(join(tmpdir(), 'doctrine-codex-lint-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const { dir } = buildPackage(codex, { root: DEFAULT_ROOT, out });
+  const lint = () => runHostBuild(['--lint', '--pack-dir', dir]);
+  const sourceFile = join(dir, source);
+  const stubFile = join(dir, stub);
+  const baselineSkill = readFileSync(sourceFile, 'utf8');
+  const baselineStub = readFileSync(stubFile, 'utf8');
+  assert.equal(lint().code, 0);
+
+  await t.test('distinct explanatory, literal, executable and unverified contexts', () => {
+    const control = [
+      baselineSkill.trimEnd(),
+      'The source host calls this `$ARGUMENTS`.',
+      '~~~bash',
+      "# printf '%s\\n' $ARGUMENTS",
+      "printf '%s\\n' '$ARGUMENTS'",
+      "printf '%s\\n' \\$ARGUMENTS",
+      '~~~',
+      '~~~bash',
+      "cat <<'EXAMPLE'",
+      'printf "%s\\n" "$ARGUMENTS"',
+      'EXAMPLE',
+      '~~~',
+      '~~~pwsh',
+      'Write-Output "$ARGUMENTS"',
+      '~~~',
+    ].join('\n') + '\n';
+    writeFileSync(sourceFile, control);
+    const pass = lint();
+    assert.equal(pass.code, 0, pass.out);
+
+    for (const [dialect, statement] of [['bash', 'printf "%s\\n" "$ARGUMENTS"'], ['sh', "printf '%s\\n' ${ARGUMENTS}"]]) {
+      writeFileSync(sourceFile, control + '~~~' + dialect + '\n' + statement + '\n~~~\n');
+      const fail = lint();
+      assert.equal(fail.code, 1, fail.out);
+      const line = control.split('\n').length + 1;
+      assert.equal(fail.out.trim(), `codex: ${source}:${line} (origin ${source}): unbound $ARGUMENTS in shell example`);
     }
-    assert.deepEqual(findings.filter(({ status }) => status !== 'unverified'), []);
-  }
-});
+    writeFileSync(sourceFile, baselineSkill);
+    writeFileSync(stubFile, baselineStub.trimEnd() + '\n\n~~~bash\nprintf "%s\\n" "$ARGUMENTS"\n~~~\n');
+    const stubFailure = lint();
+    assert.equal(stubFailure.code, 1, stubFailure.out);
+    const line = baselineStub.trimEnd().split('\n').length + 3;
+    assert.equal(stubFailure.out.trim(), `codex: ${stub}:${line} (origin ${source}): unbound $ARGUMENTS in shell example`);
+    writeFileSync(stubFile, baselineStub);
+  });
 
-test('Codex link lint passes both controls while the shell check rejects the foreign substitution', () => {
-  const text = projected.get(source).toString().trimEnd();
-  const prose = text + '\n\nThe source host calls its argument placeholder `$ARGUMENTS`.\n';
-  const literalLines = ["# printf '%s\\n' $ARGUMENTS", "printf '%s\\n' '$ARGUMENTS'", "printf '%s\\n' \\$ARGUMENTS"];
-  const expansionExamples = [['bash', 'printf "%s\\n" "$ARGUMENTS"'], ['sh', "printf '%s\\n' ${ARGUMENTS}"]];
-  for (const [dialect, expansion] of expansionExamples) {
-    const prefix = [prose, '~~~' + dialect, ...literalLines];
-    const controlText = [...prefix, '~~~', ''].join('\n');
-    const candidateText = [...prefix, expansion, '~~~', ''].join('\n');
-    const control = withText(projected, source, controlText);
-    const broken = withText(projected, source, candidateText);
-    assert.deepEqual(lintInstructions(codex, broken), []);
-    assert.deepEqual(checkCodexSkill(control), [], dialect);
-    assert.deepEqual(checkCodexSkill(broken), [{
-      projected: source,
-      origin: source,
-      line: candidateText.split(/\r?\n/).length - 2,
-      problem: 'unbound $ARGUMENTS in shell example',
-    }], dialect);
-  }
-});
-
-test('Codex shell examples with a here-document or another dialect remain unverified', () => {
-  const text = projected.get(source).toString().trimEnd();
-  const scenarios = [
-    ['bash', ["cat <<'EXAMPLE'", 'printf "%s\\n" "$ARGUMENTS"', 'EXAMPLE'], 1],
-    ['pwsh', ['Write-Output "$ARGUMENTS"'], 0],
-  ];
-  for (const [dialect, lines, mention] of scenarios) {
-    const candidate = withText(projected, source, [text, '~~~' + dialect, ...lines, '~~~', ''].join('\n'));
-    assert.deepEqual(lintInstructions(codex, candidate), []);
-    assert.deepEqual(checkCodexSkill(candidate), [{
-      projected: source,
-      origin: source,
-      line: text.split(/\r?\n/).length + mention + 2,
-      status: 'unverified',
-      problem: 'review argument placeholder in unsupported shell context',
-    }], dialect);
-  }
-});
-
-test('Codex link lint passes the generated stub with a source-only key while the metadata check rejects it', () => {
-  const stubText = projected.get(stub).toString();
-  const broken = withText(projected, stub, stubText.replace('\n---\n', '\nargument-hint: review target\n---\n'));
-  const malformed = withText(projected, stub, stubText.replace(/^description: .*$/m, 'description: [review target]'));
-  assert.deepEqual(lintInstructions(codex, broken), []);
-  assert.deepEqual(checkCodexSkill(projected), []);
-  assert.deepEqual(checkCodexSkill(broken), [{
-    projected: stub, origin: source, line: 4, problem: 'unsupported key argument-hint',
-  }]);
-  assert.deepEqual(checkCodexSkill(malformed), [{
-    projected: stub, origin: source, line: 3, problem: 'malformed value for description',
-  }]);
+  await t.test('distinct unsupported keys and malformed values in generated metadata', () => {
+    const changes = [
+      [baselineStub.replace('\n---\n', '\nargument-hint: review target\n---\n'), 4, 'unsupported key argument-hint'],
+      [baselineStub.replace(/^description: .*$/m, 'description: [review target]'), 3, 'malformed value for description'],
+    ];
+    for (const [text, line, problem] of changes) {
+      writeFileSync(stubFile, text);
+      const fail = lint();
+      assert.equal(fail.code, 1, fail.out);
+      assert.equal(fail.out.trim(), `codex: ${stub}:${line} (origin ${source}): ${problem}`);
+    }
+    writeFileSync(stubFile, baselineStub);
+    assert.equal(lint().code, 0);
+  });
 });
 
 function reportsIn(fixture, env, rounds, taskId = 'fixture-task') {
