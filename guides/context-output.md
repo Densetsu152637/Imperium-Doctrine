@@ -62,7 +62,7 @@ For a compaction notice, use its exact lookup scope and host with `list` or `sta
 
 For related-skill requests, use only supplied or authorized metadata. Without that scope, leave discovery pending. The [shared discovery rules](../AGENTS.md#context-and-discovery) govern any later instruction load.
 
-1. Record origin, revision and canonical IDs. Match declared triggers, deduplicate identical IDs at the same revision, and keep instruction bodies out. Withhold manual-only entries, entries requiring separate authority, and entries missing prerequisites. If version, trigger, eligibility or a stated size limit cannot be checked, report the missing field as unknown.
+1. Record origin, revision and canonical IDs. Match declared triggers, deduplicate by origin, ID and revision, and keep instruction bodies out. Withhold manual-only entries, entries requiring separate authority, and entries missing prerequisites. Withhold a match if its size exceeds a stated load budget or the size cannot be checked against that budget. Report unknown version, trigger, eligibility or size. Withhold when a required field is unknown. Resolve different origins that claim the same ID and revision before suggesting either.
 2. Cite a match's revision and trigger. A weak or tied match needs a narrower task or explicit choice. Honor a decline. On revision change, discard stale suggestions and recheck the named entries.
 
 ### Example skill comparison
@@ -73,17 +73,20 @@ For “compare two drafts,” the supplied `editor-tools@41` inventory lists `dr
 | --- | --- |
 | Both entries at 41 | Suggest `draft-review@41` for “compare drafts,” awaiting selection. Withhold publishing. |
 | Publishing entry alone | No eligible match. |
+| Review needs 900 bytes and the load budget is 600 bytes | Withhold. Above budget. |
+| The budget is 600 bytes but review size is missing | Withhold. Size unknown. |
+| Another origin claims the same review ID and revision | Keep the records distinct. Ask which origin applies. |
 | Two eligible entries with the same trigger | Ambiguous. Show both and ask which fits. |
 | User declines `draft-review` | Declined. Load nothing. |
 | Inventory moves to 42, review entry has only a description | The 41 suggestion is stale. Eligibility and trigger at 42 are unknown. Withhold the suggestion. |
 
 ## Preview a proposed package selection
 
-Pin the host, release revision and lock digest for each supplied projection. Compare exact paths and hashes. Record additions, removals, changes, inclusion or exclusion under the [host package rules](../hosts/README.md#building-packages), and any missing declared dependency.
+Pin the host, release revision and lock digest for each supplied projection. Compare exact paths and hashes. Record additions, removals, changes, inclusion or exclusion under the [host package rules](../hosts/README.md#building-packages), and any missing declared dependency. Follow declared dependencies transitively within the supplied projections and record the closure or blocking omission. If a declared entry needs a script that needs an excluded config, record both edges and the blocked config even when verification succeeds.
 
-For an authorized target, record the expected successful verification for each artifact separately. Require the candidate check to say it matches its `generated.lock`, and the target check to say it matches its `.doctrine-install.json`. With both files present, verify mode selects the lock. A lock success leaves prior manifest verification unknown and the receipt incomplete. Record only verified digests. If either digest or the target changes, treat the receipt as stale and verify again.
+Record each successful verification separately. An authorized bare target can proceed to dry-run with no prior install evidence. Require the candidate check to say it matches its `generated.lock`, and, when a prior install is claimed or a manifest exists, require the target check to say it matches its `.doctrine-install.json`. With both files present, verify mode selects the lock. A lock success leaves prior manifest verification unknown and the receipt incomplete. Record only verified digests. If either digest or the target changes, treat the receipt as stale and verify again.
 
-Use the [installer dry-run](../hosts/README.md#installing-packages) for collision evidence and stop on refusal or verification failure. The preview creates no rollback snapshot. Include a previous snapshot locator only if supplied and verified. Installation or rollback follows its existing owner and authorization.
+Record the [installer dry-run](../hosts/README.md#installing-packages) outcome and collision details in the receipt. Stop on refusal or verification failure, or when required prior verification is unknown. The preview creates no rollback snapshot. Include a previous snapshot locator only if supplied and verified. Installation or rollback follows its existing owner and authorization.
 
 ## Settings and privacy
 

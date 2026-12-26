@@ -42,42 +42,64 @@ test('root recovery and a leaf with the relevant host adapter reach the bounded 
   assert.match(refine, /Stop when the lines establish the cause or a fresh read is needed/);
 });
 
-function standaloneRow(index) {
-  return index.split('\n').find((line) => line.startsWith('| ' + STANDALONE_TRIGGER + ' |'));
+function leafTable(doc) {
+  const index = section(doc, '## Leaf index');
+  const table = /^\| Trigger \| Load \|\n(?:\|[^\n]*\|\n?)+/m.exec(index)?.[0];
+  assert.ok(table, 'Leaf index trigger table');
+  return table;
 }
 
-function overlayIndex(doc, heading, additionalCell) {
-  const startingIndex = section(doc, heading);
-  if (standaloneRow(startingIndex)) return doc;
-  const row = '| ' + STANDALONE_TRIGGER + ' | [context output](../guides/context-output.md) |' + additionalCell;
-  return doc.replace(startingIndex, startingIndex.trimEnd() + '\n' + row + '\n');
+function standaloneRow(doc) {
+  return leafTable(doc).split('\n').find((line) => line.startsWith('| ' + STANDALONE_TRIGGER + ' |'));
 }
 
-test('proposed both-role index links reach standalone procedures in each rendered package', () => {
-  const roles = [
-    ['workflows/AGENTS.root.md', '## Owner index', ' |'],
-    ['workflows/AGENTS.leaf.md', '## Leaf index', ''],
-  ];
+const proposedRow = '| ' + STANDALONE_TRIGGER + ' | [context output](../guides/context-output.md) |';
+
+function overlayLeaf(doc) {
+  if (standaloneRow(doc)) return doc;
+  const table = leafTable(doc);
+  return doc.replace(table, table.trimEnd() + '\n' + proposedRow + '\n');
+}
+
+test('a row outside the leaf index table cannot satisfy proposed ingress', () => {
+  const raw = readDoc('workflows/AGENTS.leaf.md');
+  const table = leafTable(raw);
+  const withoutRoute = raw.replace(table, table.replace((standaloneRow(raw) ?? proposedRow) + '\n', ''));
+  const stray = withoutRoute.replace(leafTable(withoutRoute), leafTable(withoutRoute).trimEnd() + '\n\n' + proposedRow + '\n');
+  assert.equal(standaloneRow(stray), undefined);
+});
+
+test('registered host entries reach the proposed leaf row directly and through root Shared owners', () => {
+  const rootFile = 'workflows/AGENTS.root.md';
+  const leafFile = 'workflows/AGENTS.leaf.md';
 
   for (const host of loadRegistry(repoRoot).hosts) {
     const { contents } = renderPackage(host, { root: repoRoot });
-    const packedGuide = contents.get(guidePath)?.toString();
+    const packed = (file) => contents.get(file)?.toString().replace(/\r\n/g, '\n');
+    const entryFile = host.entry.file;
+    assert.ok(packed(entryFile), host.id);
+    if (entryFile !== 'AGENTS.md') {
+      const imported = /^@(AGENTS\.md)$/m.exec(packed(entryFile))?.[1];
+      assert.equal(resolveLink(entryFile, imported)?.path, 'AGENTS.md', host.id);
+    }
+    const sharedEntry = packed('AGENTS.md');
+    assert.ok(sharedEntry?.includes('](' + rootFile + ')'), host.id);
+    assert.ok(sharedEntry?.includes('](' + leafFile + ')'), host.id);
+
+    const ownerIndex = section(packed(rootFile), '## Owner index');
+    assert.doesNotMatch(ownerIndex, /\| Skill discovery or package provenance comparison \|/);
+    const inheritedTarget = /^Shared owners:.*\]\(([^)]+)\)/m.exec(ownerIndex)?.[1];
+    assert.deepEqual(resolveLink(rootFile, inheritedTarget), { path: leafFile, suffix: '#leaf-index', fromRoot: false }, host.id);
+
+    const overlaid = overlayLeaf(packed(leafFile));
+    const rewrites = rewriteLinks(overlaid, leafFile, knownPaths([...contents.keys()]));
+    const loadCell = standaloneRow(rewrites.text).split('|')[2];
+    const target = /\]\(([^)]+)\)/.exec(loadCell)?.[1];
+    assert.equal(resolveLink(leafFile, target)?.path, guidePath, host.id);
+    const packedGuide = packed(guidePath);
     assert.ok(packedGuide, host.id);
     assert.ok(section(packedGuide, '## Compare context discovery metadata'));
     assert.ok(section(packedGuide, '## Preview a proposed package selection'));
-
-    const entry = contents.get('AGENTS.md')?.toString();
-    assert.ok(entry, host.id);
-    for (const [file, heading, additionalCell] of roles) {
-      assert.ok(entry.includes('](' + file + ')'), file);
-      const text = contents.get(file)?.toString().replace(/\r\n/g, '\n');
-      assert.ok(text, file);
-      const overlaid = overlayIndex(text, heading, additionalCell);
-      const rewrites = rewriteLinks(overlaid, file, knownPaths(contents.keys()));
-      const loadCell = standaloneRow(section(rewrites.text, heading)).split('|')[2];
-      const target = /\]\(([^)]+)\)/.exec(loadCell)?.[1];
-      assert.equal(resolveLink(file, target)?.path, guidePath, host.id + ' ' + file);
-    }
   }
 });
 
@@ -158,7 +180,7 @@ test('skill metadata view supplies a description but no body or proof of authori
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: draft-review\ndescription: Review two drafts\n---\nPrivate instruction body.\n');
   assert.deepEqual(listSkills({ CLAUDE_PLUGIN_ROOT: directory }), [{ name: 'draft-review', description: 'Review two drafts' }]);
 
-  assert.match(section(guide, '## Compare context discovery metadata'), /version, trigger, eligibility or a stated size limit cannot be checked, report the missing field as unknown/);
+  assert.match(section(guide, '## Compare context discovery metadata'), /Report unknown version, trigger, eligibility or size/);
 });
 
 test('versioned skill walkthrough keeps selection, exclusions and changed evidence distinct', () => {
@@ -166,6 +188,12 @@ test('versioned skill walkthrough keeps selection, exclusions and changed eviden
   assert.match(cases, /editor-tools@41.*draft-review.*compare drafts.*eligible.*draft-publish.*manual-only.*publication authority/);
   assert.match(cases, /Both entries at 41 \| Suggest `draft-review@41` for “compare drafts,” awaiting selection\. Withhold publishing/);
   assert.match(cases, /Publishing entry alone \| No eligible match/);
+  assert.match(cases, /Review needs 900 bytes and the load budget is 600 bytes \| Withhold\. Above budget/);
+  assert.match(cases, /budget is 600 bytes but review size is missing \| Withhold\. Size unknown/);
+  assert.match(cases, /Another origin claims the same review ID and revision \| Keep the records distinct\. Ask which origin applies/);
+  const admission = section(guide, '## Compare context discovery metadata');
+  assert.match(admission, /deduplicate by origin, ID and revision/);
+  assert.match(admission, /size exceeds a stated load budget or the size cannot be checked against that budget/);
   assert.match(cases, /Two eligible entries with the same trigger \| Ambiguous/);
   assert.match(cases, /User declines `draft-review` \| Declined\. Load nothing/);
   assert.match(cases, /Inventory moves to 42.*41 suggestion is stale\. Eligibility and trigger at 42 are unknown\. Withhold the suggestion/);
@@ -192,12 +220,22 @@ test('package dry-run is read-only and content drift or an unapproved collision 
 
   const dryRun = () => preview(['--pack', packageDir, '--target', target, '--host', 'generic', '--dry-run']);
   assert.match(verify(['--verify', packageDir]).out, /matches its generated\.lock/);
+  const bare = verify(['--verify', target]);
+  assert.equal(bare.code, 1);
+  assert.match(bare.out, /generated\.lock: missing/);
   const planned = dryRun();
   assert.equal(planned.code, 0);
   assert.match(planned.out, /dry run: generic: 1 written, 0 unchanged, 0 backed up/);
   assert.deepEqual(readdirSync(target), []);
 
   writeFileSync(join(target, 'guide.md'), 'local copy');
+  const prior = JSON.stringify({
+    schema: 'doctrine-install/1', host: 'generic', files: { 'guide.md': sha256('local copy') },
+  });
+  writeFileSync(join(target, MANIFEST_NAME), prior);
+  const previouslyInstalled = verify(['--verify', target]);
+  assert.equal(previouslyInstalled.code, 0);
+  assert.match(previouslyInstalled.out, /matches its \.doctrine-install\.json/);
   const collision = dryRun();
   assert.equal(collision.code, 1);
   assert.match(collision.out, /refusing to overwrite.*guide\.md/);
@@ -206,10 +244,17 @@ test('package dry-run is read-only and content drift or an unapproved collision 
   const stale = dryRun();
   assert.equal(stale.code, 1);
   assert.match(stale.out, /hash differs from the lock/);
-  assert.deepEqual(readdirSync(target), ['guide.md']);
+  assert.deepEqual(readdirSync(target), [MANIFEST_NAME, 'guide.md']);
+  assert.equal(readFileSync(join(target, MANIFEST_NAME), 'utf8'), prior);
   assert.equal(readFileSync(join(target, 'guide.md'), 'utf8'), 'local copy');
 
   const changedDigest = writeLock(packageDir, { 'guide.md': sha256('Changed after review') });
+  const blockedTarget = join(directory, 'blocked');
+  mkdirSync(join(blockedTarget, MANIFEST_NAME), { recursive: true });
+  const blocked = preview(['--pack', packageDir, '--target', blockedTarget, '--host', 'generic', '--dry-run']);
+  assert.equal(blocked.code, 1);
+  assert.match(blocked.out, /\.doctrine-install\.json: the destination exists and is not a regular file/);
+  assert.deepEqual(readdirSync(blockedTarget), [MANIFEST_NAME]);
   assert.notEqual(changedDigest, approvedDigest);
   const verifiedAgain = verify(['--verify', packageDir]);
   assert.equal(verifiedAgain.code, 0);
@@ -217,6 +262,10 @@ test('package dry-run is read-only and content drift or an unapproved collision 
 
   const compare = section(guide, '## Preview a proposed package selection');
   assert.match(compare, /previous snapshot locator only if supplied and verified/);
+  assert.match(compare, /Follow declared dependencies transitively.*record the closure or blocking omission/);
+  assert.match(compare, /authorized bare target can proceed to dry-run with no prior install evidence/);
+  assert.match(compare, /when a prior install is claimed or a manifest exists/);
+  assert.match(compare, /installer dry-run.*outcome and collision details in the receipt/);
   assert.match(compare, /If either digest or the target changes, treat the receipt as stale and verify again/);
 });
 
