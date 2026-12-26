@@ -35,7 +35,14 @@ test('PostgreSQL containment needs matching operator support and selective plan 
   assert.match(guide, /\| .@>. on .jsonb.[^\n]*GIN[^\n]*jsonb_path_ops/);
   assert.match(guide, /\| .\?. on .jsonb.[^\n]*GIN[^\n]*jsonb_ops/);
   assert.match(guide, /actual rows per loop[^\n]*estimated rows/);
-  assert.match(guide, /40 of 2 million[^\n]*candidate[^\n]*common value[^\n]*without the index/);
+  assert.match(guide, /PostgreSQL 16\.4[^\n]*2 million events[^\n]*payload @> \$1/);
+  assert.match(guide, /rare bind[^\n]*"kind":"refund"[^\n]*common bind[^\n]*"kind":"view"/);
+  assert.match(guide, /\| Rare, baseline \| Seq Scan \| 60 \| 40 \| 20,000 \|/);
+  assert.match(guide, /\| Rare, candidate \| Bitmap Heap Scan over GIN \| 60 \| 40 \| 160 \|/);
+  assert.match(guide, /Keep the index candidate for the rare bind[^\n]*shared blocks fall from 20,000 to 160/);
+  assert.match(guide, /\| Common, baseline \| Seq Scan \| 80,000 \| 640,000 \| 20,000 \|/);
+  assert.match(guide, /\| Common, candidate \| Seq Scan \| 80,000 \| 640,000 \| 20,000 \|/);
+  assert.match(guide, /Hold the recommendation for the common bind[^\n]*scans the same blocks[^\n]*underestimates matches eightfold/);
 });
 
 test('PostgreSQL requires tenant and isolation evidence before accepting a faster plan', () => {
@@ -45,7 +52,7 @@ test('PostgreSQL requires tenant and isolation evidence before accepting a faste
   assert.match(guide, /owner bypass[^\n]*BYPASSRLS/);
   assert.match(guide, /60 connections[^\n]*80[^\n]*exceeds/);
   assert.match(guide, /100 ms pool acquisition limit and 400 ms statement timeout can fit an 800 ms request/);
-  assert.match(guide, /300 ms lock timeout inside that statement leaves at most 100 ms/);
+  assert.match(guide, /300 ms lock timeout[^\n]*290 ms waiting[^\n]*20 ms on other work[^\n]*90 ms remain/);
   assert.match(guide, /unsafe isolation[^\n]*hold/);
 });
 
@@ -56,7 +63,9 @@ test('ClickHouse orders the event table for the workload and checks late-event a
   assert.match(guide, /rows per insert[^\n]*part creation[^\n]*merge backlog/);
   assert.match(guide, /read_rows[^\n]*read_bytes/);
   assert.match(guide, /late arrivals[^\n]*raw aggregation[^\n]*freshness/);
-  assert.match(guide, /partial totals[^\n]*hold/);
+  assert.match(guide, /one tenant over one day[^\n]*96 to 12[^\n]*786,432 to 98,304 rows/);
+  assert.match(guide, /12,480 events[^\n]*two-minute freshness lag[^\n]*five-minute target[^\n]*keep the rollup candidate/);
+  assert.match(guide, /12,470 events[^\n]*seven minutes behind[^\n]*hold/);
 });
 
 test('MySQL binds an online index review to InnoDB version, lock evidence and replica freshness', () => {
@@ -66,5 +75,13 @@ test('MySQL binds an online index review to InnoDB version, lock evidence and re
   assert.match(guide, /metadata locks[^\n]*long transactions/);
   assert.match(guide, /replication lag[^\n]*freshness[^\n]*storage headroom/);
   assert.match(guide, /wrong version[^\n]*stale[^\n]*hold/);
-  assert.match(guide, /\[migration procedure\]\(\.\.\/\.\.\/operations\/migrations\.md\)/);
+  assert.match(guide, /MySQL 8\.0\.36[^\n]*InnoDB[^\n]*shop_id, created_at/);
+  assert.match(guide, /50 ms[^\n]*250 ms[^\n]*2 s[^\n]*5 s[^\n]*28 GiB[^\n]*8 GiB[^\n]*advance to migration planning/);
+  assert.match(guide, /9 s replication lag[^\n]*hold/);
+  assert.match(guide, /\[persistence planning\]\(\.\.\/\.\.\/architecture\/SKILL\.md#contracts-and-persistence\)/);
+  assert.match(guide, /project's authorized database migration process/);
+  assert.match(guide, /Engine evidence for DDL[^\n]*where available/);
+
+  const architecture = read('skills/architecture/SKILL.md');
+  assert.match(architecture, /^## Contracts and persistence\n\nApply when[^\n]*persisted data\./m);
 });
