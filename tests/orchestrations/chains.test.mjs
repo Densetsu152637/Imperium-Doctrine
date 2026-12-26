@@ -181,7 +181,8 @@ test('the documented chain example validates and selects the requested auditor',
   assert.deepEqual(valueProblems(contract.args, example), [])
   assert.deepEqual(valueProblems(contract.args, { id: 'A', brief: 'Fix it', branch: 'node/a', acceptance: ['ok'] }), [])
   const { calls } = await chains(example, () => null)
-  assert.deepEqual(calls.map((call) => call.label).sort(), ['implement:A'])
+  // A reply of nothing hands over to a fresh implementer, three times.
+  assert.deepEqual(calls.map((call) => call.label).sort(), ['implement:A', 'implement:A:h1', 'implement:A:h2', 'implement:A:h3'])
   const reviewed = await chains({ chains: [[node('A1', { model: 'sonnet', criticType: 'auditor', criticModel: 'opus' })]] })
   assert.equal(reviewed.calls[0].options.model, 'sonnet')
   assert.equal(reviewed.calls[1].options.model, 'opus')

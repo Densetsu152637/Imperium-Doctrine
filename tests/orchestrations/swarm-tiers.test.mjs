@@ -139,7 +139,7 @@ test('implement-node starts one implementer for a whole forest', async () => {
     `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
   const forest = [{ id: 'a1', brief: 'First.', acceptance: ['one'] }, { id: 'a2', brief: 'Second.', acceptance: ['two'] }];
   const prompts = [];
-  await run({ id: 'F', forest, branch: 'node/f' }, async (prompt) => { prompts.push(prompt); return null; }, null, null, () => {}, () => {}, {}, null);
+  await run({ id: 'F', forest, branch: 'node/f' }, async (prompt) => { prompts.push(prompt); return {}; }, null, null, () => {}, () => {}, {}, null);
   assert.equal(prompts.length, 1);
   assert.match(prompts[0], /Node a1: First\./);
   assert.match(prompts[0], /a2: two/);

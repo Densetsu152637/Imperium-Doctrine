@@ -113,3 +113,101 @@ test('the commit-only golden retains the exact JavaScript root handoff without a
   assert.equal(handoff.owners, null);
   assert.deepEqual(handoff.initialReview, { head: commit, findingCount: open.length });
 });
+
+const handover = { finished: 'parser', left: 'wire the parser into the command', files: ['src/a.js'], head: writer.commit };
+const runHandover = async (replies, args = {}, tier = 2) => {
+  const prompts = [];
+  const queue = [...replies];
+  const run = await runWorkflow({
+    source,
+    args: { ...fixture.args, commitOnly: false, acceptance: ['ok'], ...args, tier },
+    tier,
+    dispatch: (prompt, { label }) => {
+      prompts.push({ label, prompt });
+      return label === criticLabel ? { findings: [] } : queue.shift();
+    },
+  });
+  assert.equal(run.error, null);
+  return { result: run.result, prompts, labels: prompts.map(({ label }) => label) };
+};
+const finished = { ...writer, acceptance: [passed] };
+const partial = { ...writer, acceptance: [], handover };
+
+test('a hand-over starts a fresh implementer in the same worktree before the critic', async () => {
+  const { result, prompts, labels } = await runHandover([partial, finished]);
+  assert.deepEqual(labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
+  assert.ok(prompts[1].prompt.includes(writer.worktree));
+  assert.ok(prompts[1].prompt.includes('wire the parser into the command'));
+  assert.deepEqual(result.agents, { implementers: 2, critics: 1 });
+  assert.equal(result.handoff.workerLabels.implementer, `${writerLabel}:h1`);
+});
+
+test('a reply of nothing is a hand-over from the branch state', async () => {
+  const { labels, prompts } = await runHandover([null, finished]);
+  assert.deepEqual(labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
+  assert.match(prompts[1].prompt, /returned nothing: take the state from the branch/);
+});
+
+test('hand-overs stop at the limit and no critic reviews unfinished work', async () => {
+  const { result, labels } = await runHandover([partial, partial, partial, partial, finished]);
+  assert.equal(labels.length, 4);
+  assert.equal(result.status, 'unconverged');
+  assert.equal(result.handoff.action, 'recover-implementer');
+  assert.deepEqual(result.handoff.handover, handover);
+  assert.deepEqual(result.agents, { implementers: 4, critics: 0 });
+});
+
+test('tier 1 keeps three agents: one fresh implementer and the critic', async () => {
+  assert.deepEqual((await runHandover([partial, finished], {}, 1)).labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
+  const stuck = await runHandover([partial, partial, finished], {}, 1);
+  assert.equal(stuck.labels.length, 2);
+  assert.equal(stuck.result.handoff.action, 'recover-implementer');
+});
+
+test('a forest reports its agent counts without any hand-over', async () => {
+  const { result } = await runHandover([{ ...writer, acceptance: [{ check: 'N1: ok', pass: true }] }], { acceptance: [], forest: [{ id: 'N1', brief: 'b', acceptance: ['ok'] }] });
+  assert.deepEqual(result.agents, { implementers: 1, critics: 1 });
+});
+
+const chainArgs = (extra = {}) => ({ chains: [[{
+  id: 'C1', brief: 'do it', branch: 'node/c1', worktree: '/w/c1', repoKey: 'o/r', baseSha: 'b'.repeat(40), acceptance: ['ok'], ...extra,
+}]] });
+const chainHead = { worktree: '/w/c1', branch: 'node/c1', commit: 'c'.repeat(40), pr: '', summary: 's', acceptance: [passed] };
+const runChainOnce = async (replies, args) => {
+  const queue = [...replies];
+  const run = await runWorkflow({
+    source, args: { ...args, commitOnly: true, tier: 2 }, tier: 2,
+    dispatch: (prompt, { label }) => (label.startsWith('critic:') ? { findings: [] } : queue.shift()),
+  });
+  assert.equal(run.error, null);
+  return { node: run.result.chains[0].nodes[0], labels: run.trace.map(({ label }) => label) };
+};
+
+test('a chain node continues after a hand-over and names the last writer', async () => {
+  const { node, labels } = await runChainOnce([{ ...chainHead, handover }, chainHead], chainArgs({ start: true }));
+  assert.deepEqual(labels, ['implement:C1', 'implement:C1:h1', 'critic:C1:r1']);
+  assert.deepEqual(node.agents, { implementers: 2, critics: 1 });
+  assert.equal(node.handoff.workerLabels.implementer, 'implement:C1:h1');
+});
+
+test('a fix round moves to a fresh implementer by a handover transition, at most three times', async () => {
+  const owners = { implementer: 'writer-1', critic: 'critic-1' };
+  let { node } = await runChainOnce([], chainArgs({ owners, checkpoint: undefined }));
+  const step = async (checkpoint, transition, ownersNow) => (await runChainOnce([], chainArgs({ owners: ownersNow, checkpoint, transition }))).node;
+  let cp = node.checkpoint;
+  const fresh = { id: 'R1-1', severity: 'high', title: 't', location: 'a:1', evidence: 'e', fix: 'f', class: 'c' };
+  cp = (await step(cp, { kind: 'implement', head: null, worker: 'writer-1', written: chainHead }, owners)).checkpoint;
+  cp = (await step(cp, { kind: 'review', head: cp.head, base: cp.base, worker: 'critic-1', findings: [fresh], withdrawn: [] }, owners)).checkpoint;
+  cp = (await step(cp, { kind: 'triage', head: cp.head, accepted: ['R1-1'] }, owners)).checkpoint;
+  assert.equal(cp.stage, 'fix');
+  let current = owners;
+  for (const n of [2, 3, 4]) {
+    node = await step(cp, { kind: 'handover', head: cp.head, worker: current.implementer, successor: `writer-${n}` }, current);
+    current = { implementer: `writer-${n}`, critic: 'critic-1' };
+    cp = node.checkpoint;
+    assert.equal(node.handoff.action, 'resume-implementer');
+    assert.deepEqual(cp.owners, current);
+  }
+  node = await step(cp, { kind: 'handover', head: cp.head, worker: current.implementer, successor: 'writer-5' }, current);
+  assert.equal(node.handoff.action, 'verify-transition');
+});

@@ -146,7 +146,7 @@ test('every shipped workflow script passes and plugin.json lists exactly them', 
 function fake(schema, path = 'v', i = 0) {
   if (schema.enum) return schema.enum[0];
   switch (schema.type) {
-    case 'object': return Object.fromEntries(Object.entries(schema.properties || {}).map(([k, s]) => [k, k === 'id' ? `id${i}` : fake(s, `${path}.${k}`, i)]));
+    case 'object': return Object.fromEntries(Object.entries(schema.properties || {}).filter(([k]) => k !== 'handover').map(([k, s]) => [k, k === 'id' ? `id${i}` : fake(s, `${path}.${k}`, i)]));
     case 'array': return [0, 1].map((j) => fake(schema.items || {}, `${path}${j}`, j));
     case 'boolean': return true;
     case 'number': return 1;
