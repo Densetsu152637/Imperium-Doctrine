@@ -43,7 +43,7 @@ Where a host has no native control for a term, its adapter says so and Doctrine'
 
 ## Building packages
 
-Package selection skips existing generated packages inside an extracted source archive, including builds under a custom `--out` directory. It checks each package's file inventory and hashes and leaves neighboring source files eligible for selection. Rebuilding over an existing target requires an intact generated package. If the target contains local changes you want to keep, choose a new output directory.
+Package selection skips existing generated packages inside an extracted source archive, including builds under a custom `--out` directory. It checks each package's lock metadata, file inventory and hashes and leaves neighboring source files eligible for selection. The builder refuses targets within an intact generated package. Rebuilding over an existing target also requires an intact generated package. If the target contains local changes you want to keep, choose a new output directory.
 
 Run `node scripts/hosts/host-build.mjs --lint` to check generated Markdown and agent instructions for missing files, anchors and Claude-only controls across the non-Claude hosts. Add `--pack-dir dist/hosts/codex` to inspect a built package. This checks instructions independently of the lock hashes. Executable workflows have their own runner checks. Run `node scripts/agent-models.mjs --check --host all` to check default model selection against every registry entry.
 

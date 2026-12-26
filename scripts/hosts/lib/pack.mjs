@@ -8,7 +8,7 @@
 // Claude Code installs read the plugin tree itself, so its package is the lane selection copied byte for byte.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { listFiles } from '../../check-docs/files.mjs';
 import { laneOf } from '../../check-docs/lanes.mjs';
 import { adapterFiles } from '../adapters/index.mjs';
@@ -20,6 +20,8 @@ export { knownPaths, resolveLink, rewriteLinks } from './links.mjs';
 
 export const LOCK_NAME = 'generated.lock';
 const LOCK_SCHEMA = 'doctrine-pack/1';
+// Host status values accepted by the v1 lock format, as defined in hosts/host.schema.json.
+const LOCK_STATUSES = ['verified live', 'offline only', 'unverified'];
 /** Shared runtime paths that every package carries, including scripts whose default lane is Claude. */
 const RUNTIME = [
   'LICENSE',
@@ -53,9 +55,12 @@ function readPackageLock(dir) {
 
 function packageHashes(dir) {
   const lock = readPackageLock(dir);
-  if (lock?.schema !== LOCK_SCHEMA || lock.host !== basename(dir) || typeof lock.status !== 'string') return null;
+  if (lock?.schema !== LOCK_SCHEMA || lock.host !== basename(dir) || !LOCK_STATUSES.includes(lock.status)) return null;
   if (!Number.isSafeInteger(lock.rewritten) || lock.rewritten < 0) return null;
-  if (![lock.unlinked, lock.generated, lock.missingInclude].every(Array.isArray)) return null;
+  if (![lock.generated, lock.missingInclude].every((paths) =>
+    Array.isArray(paths) && paths.every((path) => typeof path === 'string'))) return null;
+  if (!Array.isArray(lock.unlinked) || !lock.unlinked.every((link) =>
+    typeof link?.file === 'string' && typeof link.target === 'string')) return null;
   const { files } = lock;
   return files && typeof files === 'object' && !Array.isArray(files) ? files : null;
 }
@@ -71,6 +76,22 @@ function isGeneratedPackage(dir) {
     const file = join(dir, path);
     return Object.hasOwn(hashes, path) && lstatSync(file).isFile() && sha256(readFileSync(file)) === hashes[path];
   });
+}
+
+function* ancestors(dir) {
+  let current = dir;
+  for (;;) {
+    yield current;
+    const parent = dirname(current);
+    if (parent === current) return;
+    current = parent;
+  }
+}
+
+function containingPackage(dir) {
+  // Resolve the nearest ancestor that exists so a junction or symlink cannot hide an enclosing package.
+  const existing = ancestors(dirname(resolve(dir))).find((path) => lstatSync(path, { throwIfNoEntry: false }));
+  return existing ? ancestors(realpathSync(existing)).find(isGeneratedPackage) : undefined;
 }
 
 function sourceFiles(root) {
@@ -96,10 +117,12 @@ export function selectFiles(host, root) {
   return { files: chosen.sort(), missingInclude };
 }
 
-/** Build the package of `host` into `<out>/<host.id>`; returns { dir, lock }. Refuses to replace source or unverified output. */
+/** Build the package of `host` into `<out>/<host.id>`; returns { dir, lock }. Refuses output inside a generated package or replacement of source or unverified output. */
 export function buildPackage(host, { root, out, tiers = null }) {
   const dir = join(out, host.id);
   const { contents, metadata } = renderPackage(host, { root, tiers });
+  const ancestor = containingPackage(dir);
+  if (ancestor) throw new Error(`${dir} is inside a verified generated package at ${ancestor}; refusing to build there`);
   const target = lstatSync(dir, { throwIfNoEntry: false });
   if (target) {
     if (!target.isDirectory() || !isGeneratedPackage(dir)) {

@@ -2,7 +2,7 @@
 // the generic adapter's skill stubs and the generated.lock hashes. No packaged link may point to an absent file.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -316,6 +316,68 @@ test('the builder preserves an incomplete output and refuses to replace the sour
   assert.throws(() => buildPackage(generic, { root, out }), /refusing to clear it/);
   assert.equal(readFileSync(extra, 'utf8'), 'unrelated data');
   assert.ok(existsSync(join(dir, LOCK_NAME)));
+});
+
+test('nested output refuses to write inside a verified package', async (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'xhost-output-overlap-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const root = join(scratch, 'source');
+  const out = join(root, 'dist', 'hosts');
+  const generic = byId.generic;
+  mkdirSync(join(root, 'guides'), { recursive: true });
+  writeFileSync(join(root, 'AGENTS.md'), '# Archive fixture\n');
+  writeFileSync(join(root, 'guides/example.md'), '# Guide fixture\n');
+  const expected = selectFiles(generic, root);
+  const { dir, lock } = buildPackage(generic, { root, out });
+  const receipt = join(dir, LOCK_NAME);
+  const original = readFileSync(receipt);
+  function assertRefusal(parent) {
+    assert.throws(() => buildPackage(generic, { root, out: join(parent, 'extra', 'nested') }), /inside a verified generated package/);
+    assert.equal(existsSync(join(parent, 'extra')), false);
+    assert.deepEqual(readFileSync(receipt), original);
+    assert.deepEqual(verifyLock(dir), []);
+    assert.deepEqual(selectFiles(generic, root), expected);
+  }
+  assertRefusal(dir);
+  await t.test('resolves the physical ancestor through a directory alias', (aliasTest) => {
+    const alias = join(scratch, 'alias');
+    try {
+      symlinkSync(join(dir, 'guides'), alias, process.platform === 'win32' ? 'junction' : 'dir');
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EACCES') throw error;
+      aliasTest.skip('this environment disallows directory aliases');
+      return;
+    }
+    assertRefusal(alias);
+  });
+  assert.deepEqual(buildPackage(generic, { root, out }).lock, lock);
+});
+
+test('damaged package metadata cannot hide source or authorize replacement', (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'xhost-lock-metadata-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const root = join(scratch, 'source');
+  const out = join(root, 'dist', 'hosts');
+  const generic = byId.generic;
+  mkdirSync(root);
+  writeFileSync(join(root, 'AGENTS.md'), '# Archive fixture\n\nRole: shared. Lane: core.\n');
+  const { dir, lock } = buildPackage(generic, { root, out });
+  const receipt = join(dir, LOCK_NAME);
+  const original = readFileSync(join(dir, 'AGENTS.md'));
+  const damagedFields = {
+    generated: [null],
+    missingInclude: [null],
+    unlinked: [{ file: 1, target: 'missing.md' }],
+    status: 'retired',
+  };
+  for (const [field, value] of Object.entries(damagedFields)) {
+    const damaged = JSON.stringify({ ...lock, [field]: value });
+    writeFileSync(receipt, damaged);
+    assert.ok(selectFiles(generic, root).files.includes('dist/hosts/generic/AGENTS.md'), field);
+    assert.throws(() => buildPackage(generic, { root, out }), /refusing to clear it/, field);
+    assert.equal(readFileSync(receipt, 'utf8'), damaged, field);
+    assert.deepEqual(readFileSync(join(dir, 'AGENTS.md')), original, field);
+  }
 });
 
 test('host-build --build and --verify work through the command line entry', () => {
