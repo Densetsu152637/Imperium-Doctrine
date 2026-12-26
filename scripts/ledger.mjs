@@ -103,7 +103,7 @@ export function run(argv, opts = {}) {
     const list = select(board.value, { repo: flags.repo, state: flags.state, session: mine, all: flags.all });
     const warn = board.value.skipped ? `
 warning: skipped ${board.value.skipped} malformed event(s) in the log` : '';
-    return ok(flags.json ? JSON.stringify(list.slice(0, 40)) : renderBoard(list) + warn);
+    return ok(flags.json ? JSON.stringify(list) : renderBoard(list) + warn);
   }
   if (cmd === 'prune') {
     const done = prune(dir, now);

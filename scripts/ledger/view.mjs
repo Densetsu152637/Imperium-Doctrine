@@ -31,7 +31,7 @@ export function renderBoard(list, max = BOARD_ROWS) {
     const block = i.blockers.length ? ` [blocked: ${clip(i.blockers.join('; '), 40)}]` : '';
     return `${clip(i.id, 22)} | ${clip(i.repo, 16)} | ${i.state} | ${i.owner} | ${clip(label(i), isRequest(i) ? REQUEST_CHARS : NEXT_CHARS)}${block}`;
   });
-  const more = list.length > max ? `\n+${list.length - max} more (narrow with --repo or --state)` : '';
+  const more = list.length > max ? `\n+${list.length - max} more not shown (narrow with --repo or --state, or use board --json for every row)` : '';
   return `id | repo | state | owner | next\n${rows.join('\n')}${more}`;
 }
 

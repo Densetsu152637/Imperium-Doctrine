@@ -97,7 +97,20 @@ describe('cli', () => {
     for (let i = 0; i < 45; i++) must(run(['add', `N${i}`, 'repo=r', `title=${'x'.repeat(200)}`], { env }));
     const out = must(run(['board'], { env }));
     assert.equal(out.split('\n').length, 1 + 40 + 1);
-    assert.match(out, /\+5 more/);
+    assert.match(out, /\+5 more not shown .*--json/);
+  });
+
+  test('board --json returns every row, also an old untouched item the table leaves out', () => {
+    const env = fresh();
+    must(run(['add', 'OLD', 'repo=r', 'title=t', '--session', 'gone'], { env, ...at('2026-01-01T00:00:00Z') }));
+    for (let i = 0; i < 45; i++) must(run(['add', `N${i}`, 'repo=r', 'title=t'], { env, ...at('2026-01-09T00:00:00Z') }));
+    const table = must(run(['board'], { env }));
+    assert.doesNotMatch(table, /^OLD /m);
+    assert.match(table, /\+6 more not shown/);
+    const rows = JSON.parse(must(run(['board', '--json'], { env })));
+    assert.equal(rows.length, 46);
+    const old = rows.find((i) => i.id === 'OLD');
+    assert.deepEqual([old.session, old.updatedAt], ['gone', '2026-01-01T00:00:00.000Z']);
   });
 
   test('next ranks root-owned, unblocked items', () => {

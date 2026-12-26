@@ -26,8 +26,9 @@ test('request queue: the ledger and check-in guides link the rule, and recovery 
   const recovery = read('skills/recovery/SKILL.md');
   assert.ok(recovery.includes(link));
   assert.match(recovery, /On recovery, read the work ledger, then the checkpoint file/);
-  assert.match(recovery, /An item is abandoned when the host's session list shows its session ended/);
-  assert.match(recovery, /no update for 7 days\. Never claim a live session's item/);
+  assert.match(recovery, /An item is abandoned when this host's session list shows its session ended or archived \(compare IDs without a `local_` prefix\)/);
+  assert.match(recovery, /missing from that list counts only if a record shows it belonged to this host/);
+  assert.match(recovery, /only after 7 days without a ledger update\. Never claim a live session's item/);
   const prompts = read('skills/pursue/check-in.md').split('\n## Scheduled check-in prompts\n')[1]?.split('\n## ')[0] ?? '';
   assert.ok(prompts.includes(link));
   assert.match(prompts, /For this check-in's status only: one line if nothing changed/);
