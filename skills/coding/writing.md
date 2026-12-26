@@ -4,7 +4,7 @@ Role: shared. Lane: core. Load when: writing or reviewing documentation, specifi
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
-To move work to a host without an adapter that cannot load AGENTS.md or read the project files, or to check what it can do, use [host handoffs](host-handoffs.md).
+For handoffs to, or fitness of, an adapterless host that cannot load AGENTS.md or read the project files, use [host handoffs](host-handoffs.md).
 
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 
@@ -83,7 +83,7 @@ Exercise the staged steps with synthetic values and record the observed output. 
 
 For a multi-step project procedure that someone else, or a later session, will carry out. A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; personal, business, medical, legal or financial advice stays with `doctrine:everyday-tasks`. Run none of its steps; change or send nothing.
 
-Write ordered steps usable without this conversation, each with:
+Write ordered steps, usable without this chat, each with:
 
 - **Inputs:** source, seen (with locator) or missing.
 - **Owner:** performer, else `unassigned`; never invent a name.
@@ -92,13 +92,13 @@ Write ordered steps usable without this conversation, each with:
 
 List each open decision with its decider, your recommendation and what would change it. Put an observable stop point before every irreversible or outward step and any step missing an input or decision.
 
-Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Delete the old bucket after copying" fails; "Delete only once counts match and the data owner approves" passes.
+Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step.
 
 ## Prompt drafts
 
 When asked to draft or improve a prompt, return the copyable prompt. State the goal, target, evidence or source to inspect, scope boundaries, output format and a user-visible success check. Keep material unknowns as labeled placeholders. Keep direct implementation requests on the implementation route.
 
-For a request to rewrite “fix exported settings,” a draft can read: “Fix the settings export in the settings screen. Trace the export to [authoritative settings file]. Keep other settings behavior intact. The exported file must contain the saved value for the setting after saving and exporting. Return the changed paths and the check result.” When the user asks to fix the settings export directly, open the implementation and verify the fix through the export flow.
+For “fix exported settings,” a draft can read: “Fix the settings export in the settings screen. Trace the export to [authoritative settings file]. Keep other settings behavior intact. The exported file must contain the saved value for the setting after saving and exporting. Return the changed paths and the check result.” When the user asks to fix the settings export directly, open the implementation and verify the fix through the export flow.
 
 ## Presentation and PDF handoff
 
