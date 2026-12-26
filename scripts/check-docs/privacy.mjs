@@ -2,8 +2,8 @@
 // reject real home paths.
 import { CONFIG } from './config.mjs';
 
-// The home-path pattern captures the user segment for the placeholder check.
-const HOME_PATH = /(?:\b[A-Za-z]:[\\/]+Users|\/mnt\/[A-Za-z]\/Users|(?:^|[\s`'"(<\[=#{?&*_])\/(?:Users|home))[\\/]+([^\\/\s`'")>\]*?#&]+)/gi;
+// Keep ordinary URL path segments outside the match. File URIs may have an empty or explicit authority.
+const HOME_PATH = /(?:^|[\s`'"(<\[=#{?&*_])(?:[A-Za-z]:[\\/]+Users|\/(?:Users|home|mnt\/[A-Za-z]\/Users)|file:(?:\/(?!\/)|\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])?\/)(?:[A-Za-z]:\/Users|Users|home|mnt\/[A-Za-z]\/Users))[\\/]+([^\\/\s`'")>\]*?#&]+)/gi;
 const PUBLIC_ENTRY_DOCS = new Set(['README.md', ...CONFIG.entryFiles]);
 
 // [label, regex]
@@ -28,12 +28,14 @@ function hasHomePath(text) {
 
 function hasHomePathWithEscapes(text) {
   if (hasHomePath(text)) return true;
-  try {
-    return hasHomePath(decodeURIComponent(text));
-  } catch {
-    // A malformed escape leaves only the raw text available for matching.
-    return false;
-  }
+  const decoded = text.replace(/(?:%[0-9a-f]{2})+/gi, (escape) => {
+    try {
+      return decodeURIComponent(escape);
+    } catch {
+      return escape;
+    }
+  });
+  return decoded !== text && hasHomePath(decoded);
 }
 
 /** Keep a public-entry diagnostic's severity and location while withholding unsafe message text. */
@@ -47,7 +49,7 @@ export function publicHomePathLines(file, text, links) {
   if (!PUBLIC_ENTRY_DOCS.has(file)) return new Set();
   const lines = new Set();
   text.split('\n').forEach((line, i) => {
-    if (hasHomePath(line)) lines.add(i + 1);
+    if (hasHomePathWithEscapes(line)) lines.add(i + 1);
   });
   for (const [line, target] of links) {
     if (hasHomePathWithEscapes(target)) lines.add(line);

@@ -116,6 +116,39 @@ test('cover docs recognizes emphasized commands and ignores quoted fenced exampl
   assert.deepEqual(await findings(t, { ...files, 'commands/retired-command.md': '# Restored\n' }), []);
 });
 
+test('cover docs skips list-contained fences and resumes at ordinary commands', async (t) => {
+  const file = 'commands/sample.md';
+  const command = [
+    '# Sample',
+    '',
+    '- Example:',
+    '',
+    '    ~~~text',
+    '    /doctrine:list-example',
+    '    ~~~',
+    '  Then run `/doctrine:list-command`.',
+    '',
+    '12. > ### Another example',
+    '    > - ```text',
+    '    >   /doctrine:quoted-list-example',
+    '    >   ```',
+    '',
+    '- ```text',
+    '  /doctrine:implicit-list-example',
+    'Run **/doctrine:after-list-command**.',
+  ].join('\n');
+  const files = { [file]: command };
+  assert.deepEqual(await findings(t, files), [
+    { level: 'error', file, line: 8, msg: 'unknown Doctrine command `/doctrine:list-command`' },
+    { level: 'error', file, line: 17, msg: 'unknown Doctrine command `/doctrine:after-list-command`' },
+  ]);
+  assert.deepEqual(await findings(t, {
+    ...files,
+    'commands/list-command.md': '# List command\n',
+    'commands/after-list-command.md': '# After list command\n',
+  }), []);
+});
+
 test('cover docs reports the public home path location without the matched value', async (t) => {
   const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
   const files = {
@@ -161,6 +194,36 @@ test('cover docs redacts public Markdown home paths from every link diagnostic',
   ]);
   assert.doesNotMatch(JSON.stringify(result), /fixture-account|workspace/);
   assert.match(result.find(({ line }) => line === 8).msg, /ordinary\.md/);
+});
+
+test('cover docs rejects local file URIs and redacts them from broken links', async (t) => {
+  const file = 'README.md';
+  const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
+  const uri = `file://${personalPath}`;
+  const readme = [
+    '# Sample',
+    `Open [folder](<${uri}>).`,
+    `See [broken](<missing.md?path=${uri}>).`,
+    `Open [localhost](<file://localhost${personalPath}>).`,
+    `The direct form is \`file:${personalPath}\`.`,
+    `See [encoded](present.md?path=${encodeURIComponent(uri)}).`,
+    'Use [the example](file:///home/user/workspace).',
+    'See [HTTPS](https://example.com/home/community).',
+    'See [mounted docs](https://example.com/mnt/c/Users/community).',
+    'See [Windows docs](https://example.com/C:/Users/community).',
+    'See [the network share](file://home/public-files/manual.md).',
+    'Open `file:///C:/Users/fixture-account/workspace`.',
+    'Open `file:///mnt/c/Users/fixture-account/workspace`.',
+    'Optional text %ZZ and `file:///home/%66ixture-account/workspace`.',
+  ].join('\n');
+  const result = await findings(t, { [file]: readme, 'present.md': '# Present\n' });
+  assert.deepEqual(result, [
+    { level: 'error', file, line: 3, msg: 'link target not found: [redacted link target]' },
+    ...[2, 3, 4, 5, 6, 12, 13, 14].map((line) => ({
+      level: 'error', file, line, msg: 'home path in public documentation: replace the account segment with a placeholder',
+    })),
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-account|workspace|file:\/\//);
 });
 
 test('cover docs also redacts home paths in repository-wide link findings', async (t) => {

@@ -7,28 +7,79 @@ import { toPosix } from './files.mjs';
 export const PLUGIN_ROOT_PREFIX = '${CLAUDE_PLUGIN_ROOT}/';
 export const LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
 
+// Block continuations are needed only to measure the indentation at which a fence begins.
+const QUOTE_PREFIX = /^ {0,3}> ?/;
+const LIST_PREFIX = /^( {0,3}(?:[-+*]|[0-9]{1,9}[.)]))( +|$)/;
+const THEMATIC_BREAK = /^ {0,3}(?:(?:\* *){3,}|(?:- *){3,})$/;
+const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,})/;
+
+function expandTabs(line) {
+  let addedSpaces = 0;
+  return line.replace(/\t/g, (_, index) => {
+    const width = 4 - (index + addedSpaces) % 4;
+    addedSpaces += width - 1;
+    return ' '.repeat(width);
+  });
+}
+
+function continueContainers(line, containers) {
+  const active = [];
+  let content = line;
+  for (const container of containers) {
+    const prefix = container.type === 'quote'
+      ? QUOTE_PREFIX.exec(content)?.[0]
+      : ' '.repeat(container.indent);
+    if (container.type === 'list' && !content.trim()) {
+      active.push(container);
+    } else if (prefix && content.startsWith(prefix)) {
+      content = content.slice(prefix.length);
+      active.push(container);
+    } else {
+      break;
+    }
+  }
+  return { active, content };
+}
+
+function openContainers(line, active) {
+  const containers = [...active];
+  let content = line;
+  for (;;) {
+    const quote = QUOTE_PREFIX.exec(content);
+    if (quote) {
+      containers.push({ type: 'quote' });
+      content = content.slice(quote[0].length);
+      continue;
+    }
+    const list = LIST_PREFIX.exec(content);
+    if (!list || THEMATIC_BREAK.test(content)) return { containers, content };
+    const padding = list[2].length > 4 ? 1 : Math.max(1, list[2].length);
+    const indent = list[1].length + padding;
+    containers.push({ type: 'list', indent });
+    content = content.slice(indent);
+  }
+}
+
 /** Blank fenced code blocks while preserving line structure and inline code. */
 export function stripFencedCode(text) {
-  const lines = text.split('\n');
+  let containers = [];
   let fence = null;
-  return lines.map((line) => {
-    const quote = /^(?: {0,3}>[ \t]?)+/.exec(line)?.[0] ?? '';
-    const quoteDepth = quote.split('>').length - 1;
-    const content = line.slice(quote.length);
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(content);
-    if (fence && quoteDepth < fence.quoteDepth) fence = null;
-    if (fence) {
-      const closesFence = quoteDepth === fence.quoteDepth && marker
-        && marker[1][0] === fence.delimiter[0] && marker[1].length >= fence.delimiter.length
-        && /^\s*$/.test(content.slice(marker[0].length));
-      if (closesFence) fence = null;
+  return text.split('\n').map((line) => {
+    const continued = continueContainers(expandTabs(line), containers);
+    if (fence && continued.active.length === containers.length) {
+      const closing = FENCE_MARKER.exec(continued.content);
+      if (closing && closing[1][0] === fence[0] && closing[1].length >= fence.length
+        && /^\s*$/.test(continued.content.slice(closing[0].length))) fence = null;
       return '';
     }
-    if (marker) {
-      fence = { delimiter: marker[1], quoteDepth };
-      return '';
-    }
-    return line;
+    // Leaving a list item or block quote implicitly closes its unclosed fence.
+    fence = null;
+    const opened = openContainers(continued.content, continued.active);
+    containers = opened.containers;
+    const marker = FENCE_MARKER.exec(opened.content);
+    if (!marker || (marker[1][0] === '`' && opened.content.slice(marker[0].length).includes('`'))) return line;
+    fence = marker[1];
+    return '';
   });
 }
 
