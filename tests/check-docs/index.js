@@ -1,4 +1,9 @@
 // Entry point so `node --test tests/check-docs` works: Node resolves the directory to this file.
+const { lstatSync, readdirSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { pathToFileURL } = require('node:url');
+
 import('./cases.mjs');
 import('./guards.mjs');
 import('./routes.mjs');
@@ -15,3 +20,23 @@ import('./agent-models.mjs');
 import('./ci-scope.mjs');
 import('./pr-text.mjs');
 import('./iwc-manifest.mjs');
+import('./procedure-collection.mjs');
+
+async function collectProcedures() {
+  const directory = join(__dirname, 'procedures');
+  if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) return;
+
+  const procedures = readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
+    .map((entry) => entry.name)
+    .toSorted();
+  for (const name of procedures) {
+    await import(pathToFileURL(join(directory, name)));
+  }
+}
+
+collectProcedures().catch((error) => {
+  test('load documentation procedure tests', async () => {
+    throw error;
+  });
+});
