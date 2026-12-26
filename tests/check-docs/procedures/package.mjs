@@ -68,7 +68,8 @@ test('portable wheel consumer verifies installed module origin, bundled data and
   assert.match(procedure, /fresh virtual environment[\s\S]*outside the source checkout/);
   assert.match(procedure, /resolved module path[\s\S]*environment's site-packages/);
   assert.match(procedure, /JSON resource through the public API[\s\S]*installed CLI/);
-  assert.match(procedure, /control wheel with the JSON omitted must fail/);
+  assert.match(procedure, /control wheel with the JSON omitted must fail this smoke check at the resource read/);
+  assert.match(procedure, /A failure earlier in startup leaves the control unverified/);
 });
 
 test('iOS icon qualification checks asset rights, rendered crop and contrast, and built catalog mapping', () => {
