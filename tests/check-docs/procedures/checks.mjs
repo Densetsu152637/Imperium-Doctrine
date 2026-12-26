@@ -6,52 +6,80 @@ import { checkGate, decideScope, SYSTEMS } from '../../../.github/ci-scope.mjs';
 import { openScope } from '../../../scripts/context/policy.mjs';
 import { openStore } from '../../../scripts/context/store.mjs';
 import { handleContext } from '../../../scripts/hooks/context-output.mjs';
+import { buildSkillsPart, frontmatter } from '../../../scripts/hooks/lib/skills-index.mjs';
+import { skillStubs } from '../../../scripts/hosts/adapters/skill-stubs.mjs';
 import { makeContextTmp } from '../../hooks/context-fixture.mjs';
 import { rmTmp } from '../../hooks/helpers.mjs';
 
 const read = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
-test('root and assigned workflow writers reach the existing shared GitHub Actions skill', () => {
-  assert.match(read('AGENTS.md'), /\[root workflow\]\(workflows\/AGENTS\.root\.md\)/);
-  assert.match(read('AGENTS.md'), /\[leaf entrance\]\(workflows\/AGENTS\.leaf\.md\)/);
+test('a missing hosted check reaches GitHub Actions diagnosis through both role entrances', () => {
+  const instruction = read('AGENTS.md');
+  assert.match(instruction, /\[root workflow\]\(workflows\/AGENTS\.root\.md\)/);
+  assert.match(instruction, /\[leaf entrance\]\(workflows\/AGENTS\.leaf\.md\)/);
   assert.match(read('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
+  assert.match(read('workflows/AGENTS.leaf.md'), /^\| GitHub Actions [^|]+\| .doctrine:github-actions. \|$/m);
 
-  const leaf = read('workflows/AGENTS.leaf.md');
-  assert.match(leaf, /^\| GitHub Actions workflows[^|]+\| .doctrine:github-actions. \|$/m);
-  assert.doesNotMatch(leaf, /^\|[^|\n]*Dependency advisory[^|\n]*\|[^|\n]*doctrine:github-actions/m);
+  const entry = /^- doctrine:github-actions: (.+)$/m.exec(buildSkillsPart({})?.full ?? '')?.[1];
+  assert.match(entry ?? '', /diagnos\w+.*GitHub Actions workflows/);
 
-  const guide = read('skills/github-actions/SKILL.md');
-  assert.match(guide, /^Role: shared\..+Load when: .+diagnosing GitHub Actions workflows/m);
+  const path = 'skills/github-actions/SKILL.md';
+  const guide = read(path);
+  const host = JSON.parse(read('hosts/generic/host.json'));
+  const stubs = new Map(skillStubs(host, new Map([[path, Buffer.from(guide)]])));
+  const stub = stubs.get('.agents/skills/github-actions/SKILL.md');
+  assert.ok(stub);
+  assert.equal(frontmatter(stub).description, entry);
+  assert.match(stub, /\[skills\/github-actions\/SKILL\.md\]\(\.\.\/\.\.\/\.\.\/skills\/github-actions\/SKILL\.md\)/);
   assert.match(guide, /^## Diagnose hosted checks$/m);
 });
 
-test('a docs-only train PR still reaches every Docs gate dependency', () => {
+test('an unrelated dependency advisory request has no GitHub Actions trigger in either route', () => {
+  const entry = /^- doctrine:github-actions: (.+)$/m.exec(buildSkillsPart({})?.full ?? '')?.[1];
+  const row = /^\| ([^|]+)\| .doctrine:github-actions. \|$/m.exec(read('workflows/AGENTS.leaf.md'))?.[1];
+  assert.ok(entry && row);
+  assert.doesNotMatch(entry + row, /dependency|advisory/i);
+});
+
+test('a docs-only train PR traces the fixed Linux jobs, xhost scope and missing gate dependency', () => {
   const workflow = read('.github/workflows/docs.yml');
   const events = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:'));
-  const pullRequest = events.match(/\n  pull_request:\n((?: {4}[^\n]*\n)+)/)?.[1];
-  assert.match(pullRequest ?? '', /types: \[opened, synchronize, reopened, edited\]/);
-  assert.doesNotMatch(pullRequest ?? '', /paths(?:-ignore)?:/);
+  const trigger = /\n  pull_request:\n((?: {4}[^\n]*\n)+)/.exec(events)?.[1] ?? '';
+  const actions = /types: \[([^\]]+)\]/.exec(trigger)?.[1].split(', ') ?? [];
+  assert.ok(actions.includes('synchronize'));
+  assert.ok(actions.includes('edited'));
+  assert.ok(!actions.includes('closed'));
+  assert.doesNotMatch(trigger, /(?:paths|branches)(?:-ignore)?:/);
 
-  const gate = workflow.slice(workflow.indexOf('\n  gate:'));
-  const dependencies = /needs: \[([^\]]+)\]/.exec(gate)?.[1].split(', ') ?? [];
-  assert.ok(dependencies.includes('tools-pin'));
-  assert.match(gate, /always\(\)/);
-  assert.deepEqual(workflow.match(/^ *permissions:[^\n]*\n(?: +[^\n]+\n)*/gm), ['permissions:\n  contents: read\n']);
-  assert.match(gate, /run: node \.github\/ci-scope\.mjs gate/);
+  // Normalize only these workflow fields. Run scope and gate decisions through the production script.
+  const entries = [...workflow.split('\njobs:\n')[1].matchAll(/^  ([\w-]+):\n((?: {4}[^\n]*\n|\n)*)/gm)];
+  const jobs = new Map(entries.map(([, name, body]) => [name, body]));
+  const runner = (name) => /^    runs-on: (.+)$/m.exec(jobs.get(name) ?? '')?.[1];
+  const need = (name) => /^    needs: (.+)$/m.exec(jobs.get(name) ?? '')?.[1];
+  assert.deepEqual([...jobs.keys()], ['scope', 'docs', 'tools-pin', 'xhost', 'ratio', 'gate']);
+  assert.ok(['scope', 'docs', 'tools-pin', 'ratio'].every((name) => need(name) === undefined));
+  assert.ok(['scope', 'docs', 'tools-pin', 'ratio', 'gate'].every((name) => runner(name) === 'ubuntu-latest'));
+  assert.equal(need('xhost'), 'scope');
+  assert.match(runner('xhost') ?? '', /^\$\{\{ matrix\.os \}\}$/);
+  assert.match(jobs.get('scope'), /os: \$\{\{ steps\.decide\.outputs\.os \}\}/);
+  assert.match(jobs.get('scope'), /id: decide\n +env:\n +EVENT_NAME: \$\{\{ github\.event_name \}\}\n +BASE_REF: \$\{\{ github\.base_ref \}\}\n +run: node \.github\/ci-scope\.mjs scope/);
+  assert.match(jobs.get('xhost'), /os: \$\{\{ fromJSON\(needs\.scope\.outputs\.os\) \}\}/);
 
-  const event = { eventName: 'pull_request', baseRef: 'release/2.4.0', changedPaths: ['guides/validation.md'] };
-  const scope = decideScope(event);
-  const needs = Object.fromEntries(dependencies.map((job) => [job, { result: 'success' }]));
+  // With no path filter, the docs edit reaches scope and only its event and base affect xhost.
+  const scope = decideScope({ eventName: 'pull_request', baseRef: 'release/0.19.0' });
   assert.deepEqual(SYSTEMS[scope], ['ubuntu-latest']);
-  assert.equal(checkGate({ needs, scope }).ok, true);
-
-  const incomplete = Object.fromEntries(Object.entries(needs).filter(([job]) => job !== 'tools-pin'));
-  assert.deepEqual(checkGate({ needs: incomplete, scope }), { ok: false, error: ['tools-pin: missing'] });
-  assert.deepEqual(checkGate({ needs: { ...needs, xhost: { result: 'skipped' } }, scope }), { ok: false, error: ['xhost: skipped'] });
-  const retargeted = decideScope({ ...event, baseRef: 'main' });
-  assert.ok(SYSTEMS[retargeted].includes('windows-latest'));
-  assert.ok(SYSTEMS[retargeted].includes('macos-latest'));
+  const retargeted = decideScope({ eventName: 'pull_request', baseRef: 'main' });
+  assert.deepEqual(SYSTEMS[retargeted], ['ubuntu-latest', 'windows-latest', 'macos-latest']);
+  const dependencies = need('gate')?.slice(1, -1).split(', ');
+  assert.deepEqual(dependencies, [...jobs.keys()].filter((name) => name !== 'gate'));
+  assert.match(jobs.get('gate'), /always\(\)/);
+  assert.match(jobs.get('gate'), /NEEDS: \$\{\{ toJSON\(needs\) \}\}/);
+  assert.match(jobs.get('gate'), /run: node \.github\/ci-scope\.mjs gate/);
+  assert.deepEqual(workflow.match(/^ *permissions:[^\n]*\n(?: +[^\n]+\n)*/gm), ['permissions:\n  contents: read\n']);
+  const needs = Object.fromEntries(dependencies.filter((job) => job !== 'tools-pin').map((job) => [job, { result: 'success' }]));
+  assert.deepEqual(checkGate({ needs }), { ok: false, error: ['tools-pin: missing'] });
 });
+
 
 for (const [tool, command] of [
   ['Bash', 'git show HEAD:guides/validation.md'],

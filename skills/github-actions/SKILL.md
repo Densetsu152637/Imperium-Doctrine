@@ -1,6 +1,6 @@
 ---
 name: github-actions
-description: Writing or changing GitHub Actions workflows, plus local rehearsal with act.
+description: Use when writing, diagnosing or rehearsing GitHub Actions workflows.
 ---
 
 # GitHub Actions
@@ -81,9 +81,25 @@ For affected-only PR jobs, fast-fail ordering, sccache and nextest, the `push: t
 ## Diagnose hosted checks
 
 1. Start with the workflow used by the failing or missing run. Record the PR head and base, workflow definition revision, revision actually checked out, and run and attempt. A synthetic event or a previous head can explain a condition but cannot establish a current result.
-2. Make one row per job or relevant matrix leg. Record event and action, base or ref, changed-path rule, job condition, `needs`, runner, effective token permissions and trust of the checkout. Mark required check names from the repository protection settings. Apply the actual event and representative near misses to the rows. In the [Doctrine Docs workflow](../../.github/workflows/docs.yml), a PR into `release/**` that changes a docs file still selects every job with the cheap Linux matrix. If `tools-pin` is absent from the final gate's input, the [gate](../../.github/ci-scope.mjs) reports it missing. A retarget to the default branch selects the full matrix.
+2. Make one row per job or relevant matrix leg. Record event and action, base or ref, changed-path rule, job condition, `needs`, runner, effective token permissions and trust of the checkout. Mark required check names from the repository protection settings. Apply the actual event and representative near misses to the rows.
 3. Distinguish an absent run, a skipped job, a failed dependency and an unavailable runner. Inspect the original job log before changing a condition or retrying. Use [Fast-fail ordering](ci-speed.md#fast-fail-ordering) and check the dependency and gate rows again after a fix. For a change in formatter settings or exclusions during a repair, identify the authorized scope, the exact check and coverage affected, and the evidence for correcting the old expectation. Route weakened coverage to [CI fix review](../review-gates/critic-rounds.md#ci-fix-rounds).
 4. Select affected checks from declared hosted jobs and project scripts. In an Expo project, map a native configuration or lockfile change to its configured compatibility target. In a Vue project, map changes affecting single-file component types to its configured Vue-aware typecheck. Capture the job, actual command and checkout revision. If only a generic TypeScript target exists for a Vue change that touches template types, leave template coverage unverified. If there is no hosted Expo compatibility target, report that coverage gap. Use [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks) for where checks may run.
+
+### Trace a docs-only PR
+
+The [Doctrine Docs workflow](../../.github/workflows/docs.yml) admits `pull_request` actions `opened`, `synchronize`, `reopened` and `edited` without base or path filters. The jobs inherit `contents: read`. For a `synchronize` that changes only `guides/validation.md` into `release/0.19.0`, the event triggers the workflow before job scope is determined.
+
+| Jobs | Needs | Runner selection |
+| --- | --- | --- |
+| `scope`, `docs`, `tools-pin`, `ratio` | None | Ubuntu in both scopes |
+| `xhost` | `scope` | Linux for the release-branch PR. Linux, Windows and macOS after a retarget to the default branch. |
+| `gate` | `scope`, `docs`, `tools-pin`, `xhost`, `ratio` | Ubuntu in both scopes. Evaluates completed needs even when an upstream job fails or is skipped. |
+
+For the docs edit, `scope` reads the event and base and sets the cheap OS list. Only `xhost` consumes it as a matrix. The [gate](../../.github/ci-scope.mjs) reads the job results. If `tools-pin` is missing, it reports `tools-pin: missing` and fails. A `closed` event is outside the declared triggers and provides no run evidence.
+
+### Verify action and workflow pins
+
+Apply the existing [authoring pin policy](#author-workflow-files) to each `uses` entry in scope, including reusable workflows and their called actions. Record the approved ref and its policy or review locator, then compare it with the declared ref and the revision resolved by the run. For example, if the review approved `actions/checkout@0123456789abcdef0123456789abcdef01234567`, a run resolving that commit satisfies the pin. A change to `actions/checkout@v4` needs evidence that the tag is permitted and resolved to the reviewed revision. Keep the affected pin evidence open if the ref changed without approval or its resolution cannot be established. Read the pinned source and run setup information when no corresponding checker exists. The Docs workflow's `tools-pin` job checks the bundled tools copy. Review the workflow action and reusable-workflow refs separately.
 
 ### Attribute shell evidence
 
@@ -102,7 +118,6 @@ Exercise any existing workflow policy checker at its own entry point with a read
 1. For an authorized inventory comparison, identify the package manager and checkout revision. Use the supplied manifests, lockfiles and configured tool packages to list exact resolved versions and scopes. Record the advisory snapshot date and source, package and affected range, match evidence and unreadable or missing scopes. A manifest range alone leaves the installed version unknown. For example, a supplied advisory affecting versions before 2.4.0 matches a lock entry at 2.3.9. A separate tool package lacking its lockfile stays unverified even when the app lock is clear.
 2. For a supplied incident, correlate affected lock entries with the exact install or publishing runs, artifacts those runs produced, and job identities and cache keys they used. Record confirmed links and gaps. A run for a different revision does not establish that an affected artifact was published.
 3. Give the existing owner the affected scope, evidence gaps and containment decisions, including whether an affected identity or cache needs a scoped pause. Record the owner's restoration criteria if containment is authorized. For a cache, check that an approved rebuild through the trusted job produces a clean cache in the same trust boundary before restoring use. Follow the [incident investigation](../debugging/SKILL.md#scope-and-inputs) and [dependency change](../operations/dependency-upgrades.md#dependency-upgrades) guides for follow-up.
-
 
 ## Verify before handoff
 
