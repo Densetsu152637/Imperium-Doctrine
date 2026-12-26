@@ -33,7 +33,7 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, a
 Read only brief-named or triggered owners. Open only linked sections or whole unanchored short files. Never open root-only sections. Never open files marked `Role: root` after H1, and `local-paths/README.md`, except assigned review data or root-role sections your profile links. Root files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, coordination and usage-accounting guides, and root skill files lacking `Role: shared`. Load `doctrine:` via host or `skills/<name>/SKILL.md`. Parentheses name sections.
 
 | Trigger | Load |
-| ------- | ---- |
+|---|---|
 | Plan claim named in brief | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
 | Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
@@ -47,7 +47,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video, or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
-| Author original 3D models, 2D assets, pixel art or sprite sheets | `doctrine:asset-design` |
+| Author original 3D models, 2D assets, pixel art, sprite sheets, animation, video, sound | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |

@@ -26,6 +26,7 @@ const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
   'skills/asset-design/2d-assets.md',
   'skills/asset-design/3d-models.md',
+  'skills/asset-design/motion-and-sound.md',
   'skills/asset-design/pixel-art.md',
 ];
 const ASSET_DESIGN_STUB = '.agents/skills/asset-design/SKILL.md';
@@ -183,7 +184,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 105 : runnerPack ? 102 : 99, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 106 : runnerPack ? 103 : 100, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),

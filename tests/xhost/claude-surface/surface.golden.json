@@ -603,7 +603,7 @@
     },
     "asset-design": {
       "name": "asset-design",
-      "description": "Use when creating original 3D models, 2D art assets or pixel art and sprites."
+      "description": "Use when creating original 3D models, 2D art, pixel art and sprites, animation, edited video, voiceover or sound assets."
     },
     "browser-verification": {
       "name": "browser-verification",
