@@ -92,9 +92,15 @@ test('standalone checkpoint comparison loads only checkpoint evidence for a read
 });
 
 test('a leaf with a reused PID follows the stall path and root holds retry and transfer', () => {
-  assert.match(sectionText(leaf, 'Loading'), /reread this entrance, your profile and the manifest owners/);
+  const loading = sectionText(leaf, 'Loading');
+  const resume = /After compaction(?: or |\/)resume,? reread (?:this )?entrance, (?:your )?profile and (?:the )?manifest owners\b/;
+  assert.match(loading, resume);
+  const resumeInstruction = resume.exec(loading)[0];
+  assert.doesNotMatch(resumeInstruction.replace(/ and (?:the )?manifest owners/, ''), resume);
+  assert.doesNotMatch(resumeInstruction.replace(/, (?:your )?profile and/, ' and'), resume);
+
   const stalled = sectionText(leaf, 'Execution and return');
-  assert.match(stalled, /skills\/recovery\/stalls\.md.*report to root/);
+  assert.match(stalled, /skills\/recovery\/stalls\.md\)[^.\n]*\b(?:report to|tell) root\b/);
   assert.equal(roleOf(stalls), 'shared');
   assert.match(sectionText(stalls, 'Stalls and recovery'), /stopping the old writer and verifying writes ceased/);
   const steps = rootSection('Interrupted processes');
