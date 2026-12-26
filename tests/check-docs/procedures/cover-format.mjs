@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -12,15 +12,26 @@ const example = JSON.parse(procedure.match(/\x60\x60\x60json\n([\s\S]+?)\n\x60\x
 const command = procedure.match(/^git (update-ref .+)$/m)[1].split(' ');
 const ref = 'refs/heads/fixture';
 
-function fixture(context) {
+function fixtureDirectory(context) {
   const cwd = mkdtempSync(join(tmpdir(), 'doctrine-format-'));
   context.after(() => rmSync(cwd, { recursive: true, force: true }));
+  return cwd;
+}
+
+function git(cwd, env, args, input) {
+  return spawnSync('git', args, { cwd, env, input, encoding: 'utf8' });
+}
+
+function fixture(context, inheritedEnv = process.env) {
+  const cwd = fixtureDirectory(context);
+  const ambient = Object.entries(withoutGitLocation(inheritedEnv));
   const env = {
-    ...withoutGitLocation(), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(cwd, 'empty.gitconfig'), LC_ALL: 'C',
+    ...Object.fromEntries(ambient.filter(([name]) => !/^GIT_CONFIG(?:_|$)/i.test(name))),
+    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(cwd, 'empty.gitconfig'), LC_ALL: 'C',
     GIT_AUTHOR_NAME: 'Docs Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
     GIT_COMMITTER_NAME: 'Docs Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
   };
-  const run = (args, input) => spawnSync('git', args, { cwd, env, input, encoding: 'utf8' });
+  const run = (args, input) => git(cwd, env, args, input);
   const read = (args, input) => {
     const result = run(args, input);
     assert.equal(result.status, 0, result.error ?? result.stderr);
@@ -30,7 +41,7 @@ function fixture(context) {
   read(['init', '--bare', '--quiet', '--template=']);
   const original = commitFixture(read, example.original);
   read(['update-ref', ref, original]);
-  return { run, read, original };
+  return { cwd, env, run, read, original };
 }
 
 function commitFixture(read, settings, parents = []) {
@@ -113,4 +124,44 @@ test('scoped formatting reports a read-only difference without writing Git objec
   assert.equal(read(['count-objects', '-v']), beforeObjects);
   assert.equal(readFile(read, ref, example.path), example.original);
   assert.equal(readFile(read, ref, example.siblingPath), example.sibling);
+});
+
+test('scoped formatting previews a readable file with no revision token without writing', (context) => {
+  const cwd = fixtureDirectory(context);
+  const path = join(cwd, example.path);
+  writeFileSync(path, example.original);
+  const before = statSync(path);
+
+  // The file reader supplies bytes alone. Both preview modes can use this snapshot.
+  const snapshot = { path: example.path, bytes: readFileSync(path, 'utf8') };
+  const candidate = format(snapshot.bytes);
+  const diff = [{ path: snapshot.path, before: snapshot.bytes, after: candidate }];
+
+  assert.equal(candidate, example.formatted);
+  assert.notEqual(candidate, snapshot.bytes);
+  assert.deepEqual(diff, [{ path: example.path, before: example.original, after: example.formatted }]);
+  assert.equal(readFileSync(path, 'utf8'), example.original);
+  assert.equal(statSync(path).mtimeMs, before.mtimeMs);
+  assert.deepEqual(readdirSync(cwd), [example.path]);
+});
+
+test('scoped formatting fixture ignores both forms of inherited Git command config', (context) => {
+  const config = {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'core.abbrev',
+    GIT_CONFIG_VALUE_0: '12',
+    GIT_CONFIG_PARAMETERS: "'commit.cleanup'='verbatim'",
+  };
+  const { cwd, env, run } = fixture(context, { ...process.env, ...config });
+
+  for (const [key, expected] of [['core.abbrev', '12'], ['commit.cleanup', 'verbatim']]) {
+    const args = ['config', '--get', key];
+    const control = git(cwd, { ...env, ...config }, args);
+    assert.equal(control.status, 0, control.error ?? control.stderr);
+    assert.equal(control.stdout.trim(), expected);
+
+    const isolated = run(args);
+    assert.equal(isolated.status, 1, isolated.error ?? isolated.stderr);
+    assert.equal(isolated.stdout, '');
+  }
 });
