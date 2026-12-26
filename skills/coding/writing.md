@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts.
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits, requested prompt drafts and how-to handoffs.
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
@@ -76,6 +76,21 @@ For example, an 800-word settings export article can use two samples to select d
 Keep a supplied private runbook and the staged candidate private. Inventory its inputs, outputs, local files, accounts, connected services and implicit dependencies. List the inputs the portable version is allowed to use, dependencies removed or replaced, ordered steps, expected output, and stop conditions. Replace a local lookup with an explicit approved input when the reader can supply it. If a required private dependency cannot be removed safely, mark the affected step local-only and leave portability unverified.
 
 Exercise the staged steps with synthetic values and record the observed output. For a private local profile that produces a handoff, substitute a supplied sample profile name and verify the complete handoff. Check that a missing required input stops the draft and that no step falls back to the private profile. Publication remains a separate decision under existing authority.
+
+## Advisory handoffs
+
+For a multi-step project procedure that someone else, or a later session, will carry out. A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; personal, business, medical, legal or financial advice stays with `doctrine:everyday-tasks`. Run none of its steps; change or send nothing.
+
+Write ordered steps usable without this conversation, each with:
+
+- **Inputs:** source, seen (with locator) or missing.
+- **Owner:** performer, else `unassigned`; never invent a name.
+- **Dependencies:** prerequisite steps.
+- **Done:** an observable result.
+
+List each open decision with its decider, your recommendation and what would change it. Put an observable stop point before every irreversible or outward step and any step missing an input or decision.
+
+Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Delete the old bucket after copying" fails; "Delete only once counts match and the data owner approves" passes.
 
 ## Prompt drafts
 
