@@ -55,6 +55,7 @@ const MODEL = TIERS.economy
 const all = (a.branches || []).filter((b) => b && b.repo && b.ref && b.label && Array.isArray(b.commands))
 const queue = TIER <= 1 ? all.slice(0, 1) : all
 const declaredRust = (branch, index) => (branch.rustCommands || []).find((entry) => entry.index === index + 1)
+const declaredNonRust = (branch, index) => (branch.nonRustCommands || []).includes(index + 1)
 const readsCargo = /^\s*cargo(?:\.exe)?\s+(?:\+\w[\w.-]*\s+)?(?:metadata|tree|fmt|-V|--version|--help)(?:\s+[\w+./:= -]+)?\s*$/i
 const rustCommand = (branch, index) => Boolean(declaredRust(branch, index))
   || (!readsCargo.test(branch.commands[index]) && /(?:^|[\s/\\])(?:cargo|rustc)(?:\.exe)?(?:\s|$)/i.test(branch.commands[index]))
@@ -84,6 +85,7 @@ const RUN = {
             rust: { type: 'object', properties: {
               schema: { type: 'string' }, job: { type: 'string' }, run: { type: 'string' }, head: { type: 'string' },
               worktree: { type: 'string' }, command: { type: 'string' }, argv: { type: 'array', items: { type: 'string' } }, exitCode: { type: 'number' },
+              artifact: { type: 'string' }, routeDigest: { type: 'string' }, scope: { type: 'string' },
               verified: { type: 'boolean' }, compiled: { type: 'number' }, fresh: { type: 'number' }, routes: { type: 'number' },
             } } }, required: ['cmd', 'exit'] } },
         },
@@ -105,14 +107,16 @@ if (!queue.length) {
 log(`${queue.length} branch(es) -> 1 holder, lease cpu ${lease.cpu}, ram ${lease.ram} MiB, wait ${WAIT} min (tier ${TIER})${remaining.length ? `; ${remaining.length} left out at tier 1` : ''}`)
 phase('Lease')
 const plan = queue.map((b) => '- label ' + b.label + ': repo ' + b.repo + ', ref ' + b.ref
-  + (b.head ? ', expected head ' + b.head : '') + (b.os ? ', needs OS ' + b.os : '') + '\n'
+  + (b.head ? ', expected head ' + b.head : '') + (b.worktree ? ', assigned worktree ' + b.worktree : '')
+  + (b.os ? ', needs OS ' + b.os : '') + '\n'
   + b.commands.map((command, index) => '    ' + (index + 1) + '. ' + command
     + (rustCommand(b, index) ? ' [Rust gate job ' + b.label + '/' + (index + 1) + ', run ' + runId
-      + ', argv ' + JSON.stringify(declaredRust(b, index)?.argv ?? null) + ']' : '')).join('\n')).join('\n')
+      + ', approved route ' + JSON.stringify(declaredRust(b, index) ?? null) + ']'
+      : declaredNonRust(b, index) ? ' [approved non-Rust]' : ' [unclassified]')).join('\n')).join('\n')
 const run = await agent(
   `You are the one lease holder for this validation batch. Steps, in order:
 1. Call hardware_lock with action "acquire", resources ${JSON.stringify(lease.resources)}, amounts {"cpu": ${lease.cpu}, "ram": ${lease.ram}} (disk takes its default share), expectedMinutes ${WAIT * 3}, reason "validate-queue batch". Do not ask for more than these amounts. If refused or queued, stay in the queue and do other ready work for at most ${WAIT} minute(s) total. Never poll. ${RETRY ? 'Retry acquire once only when hardware_lock explicitly tells you to retry before that deadline. Never restart the wait timer.' : 'Do not retry acquire.'} If no grant arrives by the deadline, run nothing, set leaseGranted false and put the holder named in the denial in holder.
-2. Once granted, handle each branch below one after another, never in parallel. For each: if it names an OS that differs from this host's, run nothing for it and put the reason in skipped. Otherwise create a detached worktree of its repo at its ref${a.worktreeRoot ? ` under ${a.worktreeRoot}` : ' in the owner worktree location'} (folder name validate-<label>). Before running a branch, resolve its exact worktree HEAD and report it in head. Check the declared Rust routes, including nested Cargo. If a required exact head, argv, or fresh run ID is missing, skip the affected branch before launching its job. Use installed scripts/local-rust-cache.mjs run with --job (label/one-based index), --run, --head, --command (exact assigned text), and the original launcher/arguments after --. Report the gate JSON under that command's rust field. Opaque launchers need a reviewed child plan and must use the gate inside the actual runner. If the assignment omitted a Rust route or skipped required preflight, leave it unverified and report why in skipped. Preserve the original shell invocation for known non-Rust commands and report nonRust true after classifying the exact launcher, including its children. If Rust preflight is blocked or that classification cannot be established, report skipped and leave the branch unverified. Read Local Rust CI cache in doctrine:ci-and-hardware for supported routes and aggregate stats reporting.
+2. Once granted, handle each branch below one after another, never in parallel. For each: if it names an OS that differs from this host's, run nothing for it and put the reason in skipped. Otherwise create a detached worktree of its repo at its ref${a.worktreeRoot ? ` under ${a.worktreeRoot}` : ' in the owner worktree location'} (folder name validate-<label>). Before running a branch, match its approved checkout and exact head. Run only the commands classified by the caller. Skip an unclassified branch and report why. For Rust use installed scripts/local-rust-cache.mjs run with --job, --run, --head, --worktree, --command, --route-digest and --artifact exactly as approved, then the approved launcher argv after --. Opaque launchers need the approved child plan in the actual runner. Read the fresh gate artifact locally and relay its JSON in the command rust field. If the cache blocks execution, report why in skipped. The workflow can report a matching holder attestation and still relies on hosted CI. Preserve the original shell invocation for the caller-approved non-Rust commands. Read Local Rust CI cache in doctrine:ci-and-hardware for supported routes and aggregate stats reporting.
 3. Run the eligible branch commands in order inside the worktree. Record every command's exact cmd text as given and exact exit code. For a non-zero exit, also put the last 40 lines of its output in tail before removing the worktree. Keep going after a failing command only when a later command is independent. Otherwise stop that branch and leave its remaining commands out.
 4. ${CLEANUP ? 'After each branch remove its worktree (git worktree remove -f, then prune) and set removed to whether that worked.' : 'Leave the worktrees in place and set removed false.'} Report each worktree path.
 5. Release the lease with hardware_lock action "release" before you return, also after a failure. Do not hold any other lease.
@@ -122,18 +126,19 @@ ${plan}`,
   { label: 'holder', phase: 'Lease', schema: RUN, agentType: 'doctrine:validator', model: MODEL, effort: 'low' }
 )
 
-function verifiedCache(evidence, branch, report, index) {
+function matchesAttestedCache(evidence, branch, report, index) {
   const count = (n) => Number.isSafeInteger(n) && n >= 0
-  const expectedHead = branch.head || branch.ref
   const declared = declaredRust(branch, index)
-  const command = branch.commands[index]
-  const argv = declared?.argv ?? (/^[\w .\/+:-]+$/.test(command) ? command.trim().split(/\s+/) : null)
-  return evidence?.schema === 'doctrine-rust-job/1' && Boolean(runId)
-    && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(expectedHead)
-    && evidence.head === expectedHead && report.head === expectedHead
-    && evidence.worktree === report.worktree && Boolean(report.worktree)
+  const argv = declared?.argv
+  return evidence?.schema === 'doctrine-rust-job/2' && Boolean(runId)
+    && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(branch.head)
+    && evidence.head === branch.head && report.head === branch.head
+    && Boolean(branch.worktree) && evidence.worktree === branch.worktree && report.worktree === branch.worktree
     && evidence.run === runId && evidence.job === branch.label + '/' + (index + 1)
-    && evidence.command === command && Array.isArray(argv) && argv.length > 0
+    && /^[0-9a-f]{64}$/.test(declared?.routeDigest) && evidence.routeDigest === declared.routeDigest
+    && Boolean(declared.artifact) && evidence.artifact === declared.artifact
+    && ['direct-command', 'declared-routes'].includes(evidence.scope)
+    && evidence.command === branch.commands[index] && Array.isArray(argv) && argv.length > 0
     && Array.isArray(evidence.argv) && evidence.argv.length === argv.length
     && argv.every((arg, i) => typeof arg === 'string' && arg === evidence.argv[i])
     && evidence.exitCode === 0 && evidence.verified === true
@@ -162,11 +167,17 @@ if (!run) {
     const cacheOk = b.commands.every((_, i) => {
       const evidence = r.commands?.[i]?.rust
       return rustCommand(b, i)
-        ? verifiedCache(evidence, b, r, i)
-        : !evidence && r.commands?.[i]?.nonRust === true
+        ? !declaredNonRust(b, i) && matchesAttestedCache(evidence, b, r, i)
+        : !evidence && declaredNonRust(b, i)
     })
     const failed = commands.some((c, i) => !c.pass && (!rustCommand(b, i) || r.commands[i].rust?.exitCode !== 0))
-    return { label: b.label, commands, status: failed ? 'fail' : complete && cacheOk ? 'pass' : 'unverified', holder: run.holder }
+    const passes = complete && cacheOk
+    const attested = passes && b.commands.some((_, i) => rustCommand(b, i))
+    return {
+      label: b.label, commands, holder: run.holder,
+      status: failed ? 'fail' : passes && !attested ? 'pass' : 'unverified',
+      ...(attested ? { evidence: 'holder-attested-pass' } : {}),
+    }
   })
   worktreesLeft.push(...(run.branches || []).filter((r) => r.worktree && r.removed !== true).map((r) => r.worktree))
 }

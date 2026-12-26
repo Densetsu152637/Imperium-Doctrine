@@ -688,7 +688,7 @@ test('review-fix skips id-less findings with a reason and honours branchPrefix',
 
 // --- validate-queue
 
-const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
+const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'], nonRustCommands: [1, 2] }));
 const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
   ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0, nonRust: true })) })), ...over }
   : { digest: 'd' });
@@ -707,34 +707,53 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
   const runId = 'execution-a1';
   const command = 'npm run native-check';
   const argv = ['npm', 'run', 'native-check'];
-  const branch = { ...VQ[0], head, commands: [command], rustCommands: [{ index: 1, argv }] };
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/a-1.json';
+  const branch = { ...VQ[0], head, worktree: '/work/a', nonRustCommands: [], commands: [command],
+    rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
   const matching = {
-    schema: 'doctrine-rust-job/1', head, run: runId, job: 'a/1', worktree: 'W/a', command, argv,
+        schema: 'doctrine-rust-job/2', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
+    routeDigest, artifact, scope: 'declared-routes',
     exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
   };
   const run = async (rust, skipped, removed = true) => dryRun('validate-queue', { branches: [branch], runId }, {
     agents: 0,
     agent: (prompt) => {
       assert.match(prompt, /local-rust-cache\.mjs run.+--job.+--run.+--head.+--command/);
-      assert.match(prompt, /nested Cargo/);
+      assert.match(prompt, /approved child plan/);
       assert.match(prompt, /Rust gate job a\/1, run execution-a1/);
       return { leaseGranted: true, branches: [{
-        label: branch.label, head, worktree: 'W/a', removed, commands: skipped ? [] : [{ cmd: command, exit: 0, rust }], skipped,
+        label: branch.label, head, worktree: branch.worktree, removed, commands: skipped ? [] : [{ cmd: command, exit: 0, rust }], skipped,
       }] };
     },
   });
   const passed = await run(matching);
-  assert.equal(passed.result.results[0].status, 'pass');
+  assert.equal(passed.result.results[0].status, 'unverified');
+  assert.equal(passed.result.results[0].evidence, 'holder-attested-pass');
+  assert.equal(passed.result.verified, false);
+  assert.equal(passed.result.relyOnCi, true);
   for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },
-    { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: 'W/b' }, { ...matching, compiled: 0 }]) {
+    { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: '/work/b' }, { ...matching, compiled: 0 },
+    { ...matching, artifact: undefined }, { ...matching, routeDigest: '9'.repeat(64) }]) {
     const result = (await run(rust)).result;
     assert.equal(result.results[0].status, 'unverified');
+    assert.equal(result.results[0].evidence, undefined);
     assert.equal(result.relyOnCi, true);
   }
   const blocked = (await run(undefined, 'sccache unavailable', false)).result;
   assert.equal(blocked.results[0].status, 'unverified');
   assert.equal(blocked.results[0].skipped, 'sccache unavailable');
-  assert.deepEqual(blocked.worktreesLeft, ['W/a']);
+  assert.deepEqual(blocked.worktreesLeft, [branch.worktree]);
+});
+
+test('validate-queue does not promote a holder classification of an unapproved opaque launcher', async () => {
+  const branch = { ...VQ[0], commands: ['npm run unknown'], nonRustCommands: [] };
+  const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent: holderReply({ branches: [{
+    label: branch.label, removed: true, worktree: '/work/a',
+    commands: [{ cmd: branch.commands[0], exit: 0, nonRust: true }],
+  }] }) });
+  assert.equal(result.results[0].status, 'unverified');
+  assert.equal(result.relyOnCi, true);
 });
 
 test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {

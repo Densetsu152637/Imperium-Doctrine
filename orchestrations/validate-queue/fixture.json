@@ -1,8 +1,8 @@
 {
   "args": {
     "branches": [
-      { "repo": "/app", "ref": "main", "commands": ["npm test"], "label": "main" },
-      { "repo": "/app", "ref": "topic", "commands": ["npm test"], "label": "topic" }
+      { "repo": "/app", "ref": "main", "commands": ["npm test"], "nonRustCommands": [1], "label": "main" },
+      { "repo": "/app", "ref": "topic", "commands": ["npm test"], "nonRustCommands": [1], "label": "topic" }
     ]
   },
   "agents": {

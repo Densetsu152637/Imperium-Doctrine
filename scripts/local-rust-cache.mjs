@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,17 +26,20 @@ function logCargo(result) {
   if (diagnostics) process.stderr.write(diagnostics);
   let fresh = 0;
   let built = 0;
+  let buildScript = false;
   for (const line of (result.stdout || '').split(/\r?\n/)) {
     let event;
     try { event = JSON.parse(line); } catch { /* ordinary test or command output */ }
     if (event?.reason === 'compiler-artifact' && typeof event.fresh === 'boolean') {
       if (event.fresh) fresh++;
       else built++;
+    } else if (event?.reason === 'build-script-executed') {
+      buildScript = true;
     } else if (!event?.reason && line) {
       console.log(line);
     }
   }
-  return { fresh, built };
+  return { fresh, built, buildScript };
 }
 
 function rustcCommands(stderr, cache) {
@@ -63,15 +67,19 @@ function runRoute(command, cwd, env, cache) {
   const compiler = executable(program, cwd, projectEnv);
   if (!compiler) throw Error('the planned Rust command is unavailable');
   if (programName(program) === 'rustc') {
-    if (!args.some((value) => value.endsWith('.rs'))) throw Error('direct rustc verification expects an input source file');
+    const diagnostic = args.some((arg) => /^(?:--(?:version|print|help|explain)(?:=|$)|-(?:V|vV|h)$)/.test(arg));
+    if (diagnostic || !args.some((value) => value.endsWith('.rs'))) {
+      throw Error('direct rustc compilation evidence requires a source build without diagnostic-only options');
+    }
     const result = startCommand([cache, compiler, ...args], cwd, projectEnv);
     return result.status === 0 ? { exitCode: 0, compiled: 1, fresh: 0, verified: true } : failed(result.status ?? 1);
   }
   const result = startCommand([compiler, ...cargoArgs(args)], cwd, projectEnv, ['inherit', 'pipe', 'pipe']);
-  const { fresh, built } = logCargo(result);
+  const { fresh, built, buildScript } = logCargo(result);
   if (result.status !== 0) return failed(result.status ?? 1);
   const { compiled, uncovered } = rustcCommands(result.stderr || '', cache);
-  const verified = !uncovered && (fresh > 0 || built > 0) && compiled >= built;
+  if (buildScript) console.error('Rust gate: Cargo reported build scripts whose descendants are outside compiler observation');
+  const verified = !uncovered && !buildScript && (fresh > 0 || built > 0) && compiled >= built;
   return { exitCode: 0, compiled, fresh, verified };
 }
 
@@ -90,6 +98,18 @@ function planRoutes(file, cwd) {
     }
     return { cwd: childCwd, command };
   });
+}
+
+function approvedRoutes(command, cwd, plan) {
+  const routes = plan ? planRoutes(plan, cwd) : null;
+  if (!routes && !rustRoute(command)) throw Error('an opaque Rust launcher requires an explicit child route plan');
+  const normalized = routes?.map((route) => [path.relative(cwd, route.cwd).split(path.sep).join('/') || '.', route.command]) ?? null;
+  const routeDigest = createHash('sha256').update(JSON.stringify([command, normalized])).digest('hex');
+  return { routes, routeDigest };
+}
+
+export function rustRouteDigest(command, directory, plan) {
+  return approvedRoutes(command, fs.realpathSync(directory), plan).routeDigest;
 }
 
 function sameCommand(a, b) {
@@ -140,14 +160,14 @@ function runChild(command, cwd, env) {
   return result.verified ? 0 : result.exitCode || 2;
 }
 
-export function runRustJob(command, directory, plan) {
+export function runRustJob(command, directory, plan, expectedDigest) {
   const cwd = fs.realpathSync(directory);
   const env = process.env;
   const cache = installedCache(cwd, env);
   preflight(cwd, command, env, cache);
   const jobEnv = { ...env, RUSTC_WRAPPER: cache, CARGO_INCREMENTAL: '0' };
-  const routes = plan ? planRoutes(plan, cwd) : null;
-  if (!routes && !rustRoute(command)) throw Error('an opaque Rust launcher requires an explicit child route plan');
+  const { routes, routeDigest } = approvedRoutes(command, cwd, plan);
+  if (expectedDigest && routeDigest !== expectedDigest) throw Error('Rust route digest differs from the approved plan');
   for (const route of routes || []) preflight(route.cwd, route.command, env, cache);
   const before = cacheStats(cache, cwd, jobEnv);
   let result;
@@ -158,13 +178,35 @@ export function runRustJob(command, directory, plan) {
     console.error('sccache shared-daemon snapshots (aggregate): ' + JSON.stringify({ before, after }));
     if (result && (!before || !after)) result.verified = false;
   }
-  return { ...result, routes: routes?.length ?? 1 };
+  return { ...result, routes: routes?.length ?? 1, routeDigest, scope: routes ? 'declared-routes' : 'direct-command' };
 }
 
 export function validRustEvidence(result) {
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
   return result?.exitCode === 0 && result.verified === true && count(result.compiled) && count(result.fresh)
-    && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes;
+    && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes
+    && /^[0-9a-f]{64}$/.test(result.routeDigest)
+    && ['declared-routes', 'direct-command'].includes(result.scope);
+}
+
+function checkoutIdentity(cwd, opts) {
+  const query = (args) => startCommand(['git', ...args], cwd, process.env, ['ignore', 'pipe', 'pipe']);
+  const head = query(['rev-parse', 'HEAD']);
+  const root = query(['rev-parse', '--show-toplevel']);
+  const clean = query(['diff', '--quiet', 'HEAD', '--']);
+  if (head.status !== 0 || head.stdout.trim() !== opts['--head'] || root.status !== 0
+    || fs.realpathSync(root.stdout.trim()) !== opts['--worktree'] || clean.status !== 0) {
+    throw Error('queue Rust job is outside the approved clean worktree or exact head');
+  }
+}
+
+function queueAssignment(opts, cwd) {
+  if (!opts['--job'] || !opts['--run'] || !opts['--command'] || !sha.test(opts['--head'] || '')
+    || !/^[0-9a-f]{64}$/.test(opts['--route-digest'] || '') || !path.isAbsolute(opts['--worktree'] || '')
+    || !path.isAbsolute(opts['--artifact'] || '') || fs.existsSync(opts['--artifact'])) {
+    throw Error('queue Rust job requires its approved identity and a new artifact path');
+  }
+  checkoutIdentity(cwd, opts);
 }
 
 function main(argv) {
@@ -174,22 +216,28 @@ function main(argv) {
   const cwd = fs.realpathSync(process.cwd());
   const command = args.slice(separator + 1);
   if (mode === 'child' && separator === 0) return runChild(command, cwd, process.env);
-  if (mode !== 'run') throw Error('expected run or child mode');
+  if (!['plan', 'run'].includes(mode)) throw Error('expected plan, run or child mode');
   const opts = Object.fromEntries(Array.from({ length: separator / 2 }, (_, i) => [args[2 * i], args[2 * i + 1]]));
-  if (separator % 2 || Object.keys(opts).some((key) => !['--plan', '--job', '--run', '--head', '--command'].includes(key))) {
+  const queueKeys = ['--job', '--run', '--head', '--command', '--worktree', '--artifact', '--route-digest'];
+  if (separator % 2 || Object.keys(opts).length !== separator / 2
+    || Object.keys(opts).some((key) => key !== '--plan' && !queueKeys.includes(key))) {
     throw Error('invalid local Rust cache options');
   }
-  if (opts['--job'] || opts['--head'] || opts['--run'] || opts['--command']) {
-    const actual = startCommand(['git', 'rev-parse', 'HEAD'], cwd, process.env, ['ignore', 'pipe', 'pipe']);
-    if (!opts['--job'] || !opts['--run'] || !opts['--command'] || !sha.test(opts['--head'] || '')
-      || actual.status !== 0 || actual.stdout.trim() !== opts['--head']) throw Error('queue Rust job is not bound to the exact worktree head');
+  const queued = queueKeys.some((key) => Object.hasOwn(opts, key));
+  if (mode === 'plan') {
+    if (queued) throw Error('plan mode only takes an optional child route file and the exact command');
+    console.log(rustRouteDigest(command, cwd, opts['--plan']));
+    return 0;
   }
-  const result = runRustJob(command, cwd, opts['--plan']);
-  if (opts['--job']) {
-    console.log(JSON.stringify({
-      schema: 'doctrine-rust-job/1', job: opts['--job'], run: opts['--run'],
-      head: opts['--head'], worktree: cwd, command: opts['--command'], argv: command, ...result,
-    }));
+  if (queued) queueAssignment(opts, cwd);
+  const result = runRustJob(command, cwd, opts['--plan'], opts['--route-digest']);
+  if (queued) {
+    checkoutIdentity(cwd, opts);
+    fs.writeFileSync(opts['--artifact'], JSON.stringify({
+      schema: 'doctrine-rust-job/2', job: opts['--job'], run: opts['--run'],
+      head: opts['--head'], worktree: opts['--worktree'], artifact: opts['--artifact'],
+      command: opts['--command'], argv: command, ...result,
+    }) + '\n', { flag: 'wx' });
   }
   return result.exitCode || (result.verified ? 0 : 2);
 }

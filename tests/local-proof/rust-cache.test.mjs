@@ -33,6 +33,7 @@ function fixture(t) {
     '  exit 0',
     'fi',
     'if [ "$CACHE_FIXTURE_MODE" = failed ]; then exit 17; fi',
+    'if [ "$CACHE_FIXTURE_MODE" = build-script ]; then echo \'{"reason":"build-script-executed"}\'; fi',
     'if [ "$CACHE_FIXTURE_MODE" = bypass ]; then',
     '  echo "     Running rustc --crate-name unwrapped" >&2',
     '  rustc --crate-name unwrapped',
@@ -66,6 +67,7 @@ test('a nested package command must go through both planned Rust routes', platfo
     "if (process.env.CACHE_FIXTURE_STRIP) delete process.env.RUSTC_WRAPPER;",
     "child('cargo', 'check');",
     "if (!process.env.CACHE_FIXTURE_OMIT) child('rustc', 'src.rs');",
+    "if (process.env.CACHE_FIXTURE_EXTRA) spawnSync('cargo', ['check'], { stdio: 'inherit' });",
   ].join('\n'));
   const command = ['run', '--plan', plan, '--', 'npm', 'run', 'check'];
   const available = spawnSync('npm', ['--version'], { stdio: 'ignore' }).status === 0;
@@ -76,6 +78,10 @@ test('a nested package command must go through both planned Rust routes', platfo
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_OMIT: '1' }).status, 2);
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_STRIP: '1' }).status, 2);
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
+  fs.unlinkSync(f.log);
+  const extra = f.run(gate, command, { CACHE_FIXTURE_EXTRA: '1' });
+  assert.equal(extra.status, 0, extra.stderr);
+  assert.deepEqual(fs.readFileSync(f.log, 'utf8').trim().split('\n'), ['0', '0', '0']);
 });
 
 test('direct Cargo cache checks distinguish fresh, bypass, failed command, and preflight refusal', platform, (t) => {
@@ -85,6 +91,10 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(fresh.status, 0, fresh.stderr);
   assert.equal(fs.existsSync(f.log), false);
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
+  const script = f.run(gate, command, { CACHE_FIXTURE_MODE: 'build-script' });
+  assert.equal(script.status, 2, script.stderr);
+  assert.match(script.stderr, /outside compiler observation/);
+  assert.equal(f.run(gate, ['run', '--', 'rustc', '--version', 'src.rs']).status, 2);
   const failed = f.run(gate, command, { CACHE_FIXTURE_MODE: 'failed' });
   assert.equal(failed.status, 17, failed.stderr);
   assert.match(failed.stderr, /"after":/);
@@ -98,26 +108,50 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(f.run(proof, ['run', '--out', 'unused', '--base', 'HEAD', '--affected', 'metadata', '--', 'cargo', 'metadata']).status, 2);
 });
 
-test('a Rust receipt verifies the covered command and deletes stale records after a bypass', platform, (t) => {
+test('Rust receipts require the exact approved plan and a fresh run identity', platform, (t) => {
   const f = fixture(t);
   f.git('init', '-q');
   f.git('commit', '--allow-empty', '-qm', 'fixture');
   const head = f.git('rev-parse', 'HEAD');
   const out = path.join(f.root, 'proof.json');
-  const record = ['run', '--base', 'HEAD', '--out', out, '--affected', 'crate: changed', '--', 'cargo', 'check'];
+  const approved = path.join(f.root, 'approved.json');
+  const rust = ['cargo', 'check'];
+  const digest = f.run(gate, ['plan', '--', ...rust]);
+  assert.equal(digest.status, 0, digest.stderr);
+  const nonRust = ['node', '-e', '0'];
+  const route = { command: rust, kind: 'rust', routeDigest: digest.stdout.trim() };
+  const supplemental = { command: nonRust, kind: 'non-rust' };
+  const plan = { run: 'proof-run-1', head, worktree: fs.realpathSync(f.cwd), commands: [route, supplemental] };
+  const writePlan = (value) => fs.writeFileSync(approved, JSON.stringify(value));
+  const record = ['run', '--base', 'HEAD', '--out', out, '--affected', 'crate: changed', '--approved-plan', approved, '--', ...rust, '--', ...nonRust];
+  writePlan(plan);
   const passed = f.run(proof, record);
   assert.equal(passed.status, 0, passed.stderr);
   const contents = fs.readFileSync(out, 'utf8');
   assert.ok(!contents.includes(f.root));
   assert.match(contents, /"kind": "rust"/);
-  const verify = (expected) => f.run(proof, ['verify', out, '--head', head, '--expect', expected]);
-  assert.equal(verify('rust').status, 0);
-  assert.equal(verify('non-rust').status, 1);
+  const verify = (...extra) => f.run(proof, ['verify', out, '--head', head, ...extra]);
+  const approvedVerification = ['--expect', 'rust', '--approved-plan', approved];
+  assert.equal(verify(...approvedVerification).status, 0);
+  assert.equal(verify('--expect', 'rust').status, 1);
+  for (const wrong of [
+    { ...plan, run: 'proof-run-2' },
+    { ...plan, commands: [route] },
+    { ...plan, commands: [{ ...route, routeDigest: '0'.repeat(64) }, supplemental] },
+    { ...plan, worktree: f.root },
+  ]) {
+    writePlan(wrong);
+    assert.equal(verify(...approvedVerification).status, 1);
+  }
+  writePlan(plan);
   const bypass = f.run(proof, record, { CACHE_FIXTURE_MODE: 'bypass' });
   assert.equal(bypass.status, 2);
   assert.equal(fs.existsSync(out), false);
-  const metadata = f.run(proof, [...record.slice(0, -1), 'metadata']);
+  assert.equal(f.run(proof, record).status, 0);
+  assert.equal(f.run(proof, ['run', '--out', out, '--invalid']).status, 2);
+  assert.equal(fs.existsSync(out), false);
+  const metadata = f.run(proof, ['run', '--base', 'HEAD', '--out', out, '--affected', 'metadata', '--', 'cargo', 'metadata']);
   assert.equal(metadata.status, 0, metadata.stderr);
-  assert.equal(verify('non-rust').status, 0);
-  assert.equal(verify('rust').status, 1);
+  assert.equal(verify('--expect', 'non-rust').status, 0);
+  assert.equal(verify('--expect', 'rust').status, 1);
 });
