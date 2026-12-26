@@ -59,6 +59,8 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 
 Use the [conversation scenarios](voice-judgment.md) to review how root responds with a selected personality and in neutral tone. Judge the full replies and artifacts against the scenario criteria.
 
+Use the [offline evaluation procedure](voice-judgment.md#offline-evaluation-procedure) for saved trials. Weighted rubric scores are advisory. Apply the [review gates](../skills/review-gates/SKILL.md#gates) to acceptance.
+
 ## Run
 
 From the repository root:
