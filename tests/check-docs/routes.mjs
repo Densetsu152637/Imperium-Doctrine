@@ -303,6 +303,12 @@ const REQUESTS = [
     request: ["Check the Bengali and Yoruba locale catalogs for missing keys.", "locale catalog audit", "doctrine:coding#validation and completion"],
     nearMiss: ["Draft the French version of this partner proposal.", "partner communications", "doctrine:everyday-tasks"],
   },
+  {
+    name: "comparison plan before measurement",
+    request: ["Plan how we will measure these two classifiers and decide which one to recommend.", "numerical analysis", "doctrine:data-analysis"],
+    follow: [["[comparison plan]", "skills/data-analysis/SKILL.md#plan-a-comparison-before-measuring"]],
+    nearMiss: ["Compare the two vendors' published support policies.", "comparing external options", "doctrine:research"],
+  },
 ];
 
 function requireTarget(rows, cue, target, request) {
