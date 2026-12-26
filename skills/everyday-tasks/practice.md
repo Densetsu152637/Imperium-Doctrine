@@ -18,9 +18,10 @@ Example entry: `Freezer 2: alarm at 21:40, door reseated, -12 C at 22:00 (limit 
 1. Name the learner, what they can already do, the equipment, and one observable result with its pass mark. For a risk of injury or damage, apply [safety and referral](safety-and-referral.md) first.
 2. Give the steps, each with its reason, the usual mistake and a way for the learner to see that it worked.
 3. Show one worked example with real values and every step.
-4. Set a new exercise on the same method with different values or a different case, so that copying the example's result fails. Give the key only after the attempt, or when asked.
-5. Check the key independently: have someone who has not seen it solve the exercise, or solve it again yourself by a different method or a real trial. State which check was done. On a mismatch, correct the exercise or key and check again. Label a key that could not be checked `unchecked`.
-6. Mark the attempt against the pass mark, name the first step that went wrong, and give another new exercise if it failed.
+4. Write a new exercise on the same method with different values or a different case, so that copying the example's result fails, and write its key.
+5. Before the learner sees the exercise, check the key independently: have someone who has not seen it solve the exercise, or solve it again yourself by a different method or a real trial. State which check was done. On a mismatch, correct the exercise or key and check again. Label a key that could not be checked `unchecked`.
+6. Set the exercise. Give the key only after the attempt, or when asked.
+7. Mark the attempt against the pass mark and name the first step that went wrong. If it failed, give another new exercise, put through the same check first.
 
 Example, scaling a recipe:
 
