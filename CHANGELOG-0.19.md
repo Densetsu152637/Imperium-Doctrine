@@ -11,6 +11,7 @@ This release changes how the main agent (root) keeps track of your requests, add
 - **No tests after a merge.** Tests run on pull requests, above all on the release pull request. After a merge only release jobs run.
 - **The Git guard is repaired on Codex and other hosts that use the portable hooks.** It now decides within the host's time limit, and refuses with recovery steps when its worker is missing or broken.
 - **More work at once, with better proof.** Independent work starts together with no fixed limit on workers, chains of tasks run in parallel, and an ordinary pull request into a release branch can merge on recorded local evidence.
+- **New licence: AGPL + No AI.** Anyone who distributes a modified version, or runs one as a network service, must share its source. Versions up to 0.18 keep MIT + No AI.
 - **Much more guidance**, grouped below: coding, builds and tests; games, media and user journeys; data, research and documents; releases, operations and recovery; security and private records; planning and coordination; hosts and hooks.
 
 #### Added
@@ -25,6 +26,7 @@ This release changes how the main agent (root) keeps track of your requests, add
 
 #### Changed
 
+- LICENCE. The project is now licensed under the [AGPL + No AI License](LICENSE) (AGPL-3.0 only, plus the No AI terms). Earlier published copies keep the licence they were released under.
 - DCT-QUEUE/1. Root works as a single worker on the work ledger: it records every request before starting any, takes owner requests first, keeps dispatched items open and reads the queue before ending a turn. The ledger gains the `request` kind, the `done` outcome, `next --mine` and `set --claim`, and needs evidence to close an owner request. An item now belongs to the session that added it, so `next --mine` can miss older ones: take them over with `set <id> --claim`.
 - DCT-OVERLORD. Eight Overlord personalities. A saved `sebastian_michaelis.md` selection loads Sebas Tian. If you added that file to an instruction file by hand, change the path to `personalities/sebas_tian.md`.
 - DCT-RULE/voice-judgment. Root keeps independent judgment in every voice, challenges weak premises with evidence and corrects mistakes plainly. Chosen voices stay recognizable in short replies.
