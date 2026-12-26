@@ -9,7 +9,7 @@ Role: shared. Lane: core. Load when: building, testing or linting, or running ch
 
 ## CI-first checks
 
-Local builds, test suites and compiling linters (for example `cargo build`, `cargo test`, `cargo clippy`) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation. CI judges the work instead. Build caches are not kept warm for local validation.
+Local builds, test suites and compiling linters (for example `cargo build`, `cargo test`, `cargo clippy`) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation. CI judges the work instead. Routine validation does not prewarm local build caches.
 
 - Do not run builds, test suites or compiling linters locally for routine validation (a `local-proof` receipt is exception (6) below). Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Commit, push the node branch under [publication](../../guides/git-publication.md) authority, and let CI judge the pushed revision: the cheap checks run on the node PR, and the full suite runs on the [release train](../../guides/git-publication.md#release-trains) PR. Use the hosted result for that revision as the evidence.
 - A leaf's result reports its quick checks and, as validation, CI, naming the PR run (URL or run ID) for the pushed SHA. Briefs say "run the quick checks; full suites run in CI", except where they ask for a `local-proof` receipt, which the result then reports.
@@ -30,6 +30,14 @@ A switch, off by default: a project (in its own instructions) or the owner can t
 - A passing local run counts only for the job it ran. It never stands in for a system this machine cannot run, or for a check that branch protection requires; those stay unverified until hosted CI reports.
 - It never overrides a hosted failure on that head, including one that arrives later.
 - This does not change CI-first checks while the switch is off, and it is separate from the [local act fallback](../../guides/git-publication.md#pull-requests-and-merge-rules), which needs no switch and applies only to a recorded hosted failure.
+
+## Local Rust CI cache
+
+Use the installed Doctrine pack's [local Rust cache gate](local-rust-cache.md) for an authorized local CI job that compiles Rust. Before launch, identify the exact command, worktree and revision. Classify the command and all of its children, including package scripts, aliases, build scripts and secondary runners. Keep known noncompiling commands on their existing route. Leave an unresolved route unverified.
+
+- The gate finds installed sccache in the execution context, checks both Cargo wrapper settings, and passes the resolved executable as job-scoped RUSTC_WRAPPER with CARGO_INCREMENTAL=0. It leaves existing wrappers, persistent environment, the cache backend and local CI preferences intact. A missing tool or a conflicting wrapper blocks the affected Rust job.
+- Use the direct gate for supported Cargo and rustc commands. Opaque launchers need an explicit plan of every Rust route and must invoke the gate in each planned child. The gate detects a missing child, changed environment or incomplete compiler observations; it does not sandbox arbitrary launchers. Unplanned cooperative Cargo children still inherit the job environment. Cache observations alone do not qualify for a whole-job Rust receipt. Opaque launchers, builds with build scripts or procedural macros, and commands that execute test binaries still run with the cache, with hosted CI covering descendants the gate cannot observe.
+- The gate reports aggregate sccache snapshots before and after, including after failure. Treat an all-fresh Cargo report as zero compilations. A hit, miss or non-cacheable request in the shared daemon may have come from another job. Keep actual exits and the applicable [merge evidence](../../guides/git-publication.md#merge-evidence). For authorized rehearsal, execute the gate inside the runner that actually compiles Rust.
 
 ## Build output
 

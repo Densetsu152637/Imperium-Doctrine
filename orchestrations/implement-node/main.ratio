@@ -91,11 +91,16 @@ fn settings(a: Args) -> Settings {
   { args: a, id: a.id ?? "node", base: a.base ?? "origin/main", criteria, rounds, allowance }
 }
 
+fn writer_quick_checks() -> Str {
+  "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them."
+}
+
 fn writer_rules(no_builds: Bool) -> Str {
+  let quick = writer_quick_checks()
   if no_builds {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds or test suites. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds or test suites. {quick} Report acceptance evidence and any checks left for CI."
   } else {
-    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or compiling linters unless a CI-first checks exception applies (skill ci-and-hardware). Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Report acceptance evidence and any checks left for CI."
+    "Follow the Doctrine implementer profile inside the assigned isolated worktree. Commit locally at working milestones. Do not push, open a pull request, mark a pull request ready, merge or run local builds, test suites or compiling linters unless a CI-first checks exception applies (skill ci-and-hardware). {quick} Report acceptance evidence and any checks left for CI."
   }
 }
 
@@ -109,17 +114,26 @@ fn implement(options: Settings, adapter: Host) -> Head? {
   let binding = if let base_sha = a.baseSha {
     "\nBefore writing, confirm branch {branch} in {a.worktree ?? ""}, repository {a.repoKey ?? ""}, from {options.base} at {base_sha}. If any coordinate disagrees, stop and report it."
   } else { "" }
+  let cache = " Any independently authorized local Rust check uses the installed scripts/local-rust-cache.mjs gate (Local Rust CI cache in skill ci-and-hardware), including nested Cargo. Leave unsupported routes unverified."
+  let approved_plan = if a.noBuilds ?? false { "" } else {
+    " For authorized Rust local-proof evidence, classify the exact routes and use the independently approved file with --approved-plan."
+  }
   let rules = if maybe.is_some(a.baseSha) and not (a.commitOnly ?? false) {
-    "Follow the Doctrine implementer profile in the assigned isolated worktree. Commit at working milestones, push only the assigned branch and open its draft PR against {options.base}. Do not force-push, mark ready, merge or run local build or test suites for routine validation. Report the PR URL and hosted validation or unrun checks."
+    let quick = writer_quick_checks()
+    let builds = if a.noBuilds ?? false { "Run no local builds or test suites." } else { "Do not run local builds or test suites for routine validation." }
+    "Follow the Doctrine implementer profile in the assigned isolated worktree. Commit at working milestones, push only the assigned branch and open its draft PR against {options.base}. Do not force-push, mark ready or merge. {builds} {quick} Report the PR URL and hosted validation or unrun checks."
   } else { writer_rules(a.noBuilds ?? false) }
   let checks = if list.is_empty(a.checks ?? []) { "" } else { "\nCI judges: {text.join(a.checks ?? [], "; ")}." }
-  let brief = "Implement plan node {options.id}.\n{repository}{scope}{binding}\nBrief:\n{a.brief ?? ""}\nAcceptance checks:\n{options.criteria}\n{rules}{checks}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false. Report any owed validation commands and an available receipt."
+  let brief = "Implement plan node {options.id}.\n{repository}{scope}{binding}\nBrief:\n{a.brief ?? ""}\nAcceptance checks:\n{options.criteria}\n{rules}{cache}{approved_plan}{checks}\nReturn the absolute worktree path, branch, head commit SHA, summary and each acceptance check with pass true or false. Report any owed validation commands and an available receipt."
 
   adapter.write_head({run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}, brief)
 }
 
 fn review(options: Settings, adapter: Host, head: Head, round: Int, profile: Str, earlier: Untrusted<Str>) -> Findings? {
-  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{earlier}"
+  let receipt_review = if (options.args.noBuilds ?? false) or not list.is_empty(head.needsProof ?? []) { "" } else {
+    "\nWhere merge evidence applies, independently check the affected list and that each new check was seen failing. Run the installed scripts/local-proof.mjs verify <receipt> --head {head.commit}, using --expect rust and --approved-plan <approved file> for Rust or --expect non-rust for independently verified non-Rust. The writer reported {head.receipt ?? "no receipt"}. Root verifies receipts before closing evidence."
+  }
+  let brief = "Critic gate, round {round}, for plan node {options.id}: review branch {head.branch} (head {head.commit}) against {options.base} in {head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R{round}-. Give every finding one text field class: the defect class name, then how you searched for it, then the other instances or 'none found', separated by ' | '.\nBrief:\n{options.args.brief ?? ""}\nAcceptance checks:\n{options.criteria}{receipt_review}{earlier}"
   adapter.review({run: "implement-node", phase: "Review", label: "critic:{options.id}:r{round}", profile, tier: basic}, brief)
 }
 
@@ -759,6 +773,7 @@ test "a writer cannot redirect the critic to a sibling target" {
     },
     review: |options, brief| {
       assert_eq(options.label, "critic:b:r1")
+      assert(text.contains(brief, "--expect rust and --approved-plan"))
       {findings: []}
     },
   })
@@ -773,6 +788,10 @@ test "a stale receipt and owed commands still reach root when the critic fails" 
   let head = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   let adapter: Host = {
     write_head: |options, brief| {
+      assert(text.contains(brief, "scripts/local-rust-cache.mjs gate"))
+      assert(not text.contains(brief, "--approved-plan"))
+      assert(text.contains(brief, "Run no local builds or test suites."))
+      assert(text.contains(brief, writer_quick_checks()))
       {worktree: "/w/a", branch: "node/a", commit: head, pr, summary: "", acceptance: [{check: "ok", pass: true}],
         receipt: "/proof/stale.json", needsProof: ["run test"]}
     },
@@ -791,6 +810,8 @@ test "a stale receipt and owed commands still reach root when the critic fails" 
   assert_eq(if let handoff = item.handoff { handoff.action } else { "" }, "resume-pr-review")
   let local = execute({commitOnly: true, chains: [[a]]}, {
     ..adapter, write_head: |options, brief| {
+      assert(text.contains(brief, "scripts/local-rust-cache.mjs gate"))
+      assert(text.contains(brief, "--approved-plan"))
       {worktree: "/w/a", branch: "node/a", commit: head, summary: "", acceptance: [{check: "ok", pass: true}],
         receipt: "/proof/stale.json", needsProof: ["run test"]}
     },

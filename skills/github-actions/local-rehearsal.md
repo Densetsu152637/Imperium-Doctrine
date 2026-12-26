@@ -26,6 +26,8 @@ act pull_request -W .github/workflows/checks.yml -j checks
 act pull_request -W .github/workflows/checks.yml -j checks -e event.json
 ```
 
+When local rehearsal is authorized for a Rust build, apply the [local Rust CI cache rule](../ci-and-hardware/SKILL.md#local-rust-ci-cache) in the runner that actually starts Cargo. For a container job, a host-side sccache installation alone does not establish that the job can use it.
+
 Use a sanitized `event.json` containing the PR fields your expressions read, for example:
 
 ```json

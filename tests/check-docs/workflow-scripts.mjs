@@ -855,9 +855,9 @@ test('review-fix skips id-less findings with a reason and honours branchPrefix',
 
 // --- validate-queue
 
-const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
+const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'], nonRustCommands: [1, 2] }));
 const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
-  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0 })) })), ...over }
+  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0, nonRust: true })) })), ...over }
   : { digest: 'd' });
 
 test('validate-queue: a refused lease returns unverified for the batch, runs nothing and relies on CI (B1)', async () => {
@@ -867,6 +867,87 @@ test('validate-queue: a refused lease returns unverified for the batch, runs not
   assert.equal(result.relyOnCi, true);
   assert.equal(result.verified, false);
   assert.equal(result.pushed, false);
+});
+
+test('validate-queue: requires job-bound Rust cache evidence and preserves skipped worktree cleanup', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'execution-a1';
+  const command = 'npm run native-check';
+  const argv = ['npm', 'run', 'native-check'];
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/a-1.json';
+  const branch = { ...VQ[0], head, worktree: '/work/a', nonRustCommands: [], commands: [command],
+    rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
+  const matching = {
+        schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'declared-routes',
+    exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
+  };
+  const run = async (rust, skipped, removed = true) => dryRun('validate-queue', { branches: [branch], runId }, {
+    agents: 0,
+    agent: (prompt) => {
+      assert.match(prompt, /local-rust-cache\.mjs run.+--job.+--run.+--head.+--command/);
+      assert.match(prompt, /approved child plan/);
+      assert.match(prompt, /Rust gate job a\/1, run execution-a1/);
+      return { leaseGranted: true, branches: [{
+        label: branch.label, head, worktree: branch.worktree, removed, commands: skipped ? [] : [{ cmd: command, exit: 0, rust }], skipped,
+      }] };
+    },
+  });
+  const passed = await run(matching);
+  assert.equal(passed.result.results[0].status, 'unverified');
+  assert.equal(passed.result.results[0].evidence, 'holder-attested-cache-observations');
+  const whole = await run({ ...matching, scope: 'whole-job' });
+  assert.equal(whole.result.results[0].status, 'unverified');
+  assert.equal(whole.result.results[0].evidence, 'holder-attested-pass');
+  assert.equal(passed.result.verified, false);
+  assert.equal(passed.result.relyOnCi, true);
+  for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },
+    { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: '/work/b' }, { ...matching, compiled: 0 },
+    { ...matching, artifact: undefined }, { ...matching, effectiveFlagsChecked: undefined }, { ...matching, routeDigest: '9'.repeat(64) }]) {
+    const result = (await run(rust)).result;
+    assert.equal(result.results[0].status, 'unverified');
+    assert.equal(result.results[0].evidence, undefined);
+    assert.equal(result.relyOnCi, true);
+  }
+  const blocked = (await run(undefined, 'sccache unavailable', false)).result;
+  assert.equal(blocked.results[0].status, 'unverified');
+  assert.equal(blocked.results[0].skipped, 'sccache unavailable');
+  assert.deepEqual(blocked.worktreesLeft, [branch.worktree]);
+});
+
+test('validate-queue needs direct rustc artifact evidence even when the holder reports exit zero', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'rustc-artifact';
+  const command = 'rustc src.rs';
+  const argv = ['rustc', 'src.rs'];
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/direct.json';
+  const worktree = '/work/a';
+  const branch = { label: 'a', repo: 'r', ref: head, head, worktree, commands: [command], rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
+  const rust = {
+    schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree, command, argv,
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'whole-job', exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
+  };
+  const run = (artifactEmitted) => dryRun('validate-queue', { branches: [branch], runId }, { agents: 0, agent: holderReply({
+    branches: [{ label: 'a', head, worktree, removed: true, commands: [{ cmd: command, exit: 0, rust: { ...rust, artifactEmitted } }] }],
+  }) });
+  const missing = (await run(undefined)).result;
+  assert.equal(missing.results[0].status, 'unverified');
+  assert.equal(missing.results[0].evidence, undefined);
+  const attested = (await run(true)).result;
+  assert.equal(attested.results[0].evidence, 'holder-attested-pass');
+  assert.equal(attested.relyOnCi, true);
+});
+
+test('validate-queue does not promote a holder classification of an unapproved opaque launcher', async () => {
+  const branch = { ...VQ[0], commands: ['npm run unknown'], nonRustCommands: [] };
+  const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent: holderReply({ branches: [{
+    label: branch.label, removed: true, worktree: '/work/a',
+    commands: [{ cmd: branch.commands[0], exit: 0, nonRust: true }],
+  }] }) });
+  assert.equal(result.results[0].status, 'unverified');
+  assert.equal(result.relyOnCi, true);
 });
 
 test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {
