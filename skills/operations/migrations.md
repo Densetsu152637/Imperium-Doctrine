@@ -42,6 +42,26 @@ Start with old values A and B at keys 1 and 2. Expand with an empty new column a
 | The restore drill is missing | Hold contract | The old column remains usable. |
 | No old consumer and the restore drill passed | Contract | The new reader still returns A2, B2 and C. |
 
+### Recurring import recovery
+
+1. Pin the source revision and stream, ordered offset range, record key and correction revision. Run prerequisites before dependents and record the last completed dependency. Treat an identical key and revision with identical content as a duplicate, quarantine conflicting content at the same revision, and replace the previous contribution for an accepted higher revision. Treat a lower revision as stale. Record rejected offsets and reasons under the job's existing error policy.
+2. Stage a bounded batch under a stable publication ID for that stream, source revision and range. Preserve the previous consumer-visible export until the replacement is complete. Publish the export and checkpoint in one transaction where possible. Otherwise confirm durable publication by ID and read back the export before advancing the checkpoint. Serialize or fence concurrent attempts so an older batch cannot replace a newer published result.
+3. After interruption, start from the last verified checkpoint for the pinned stream and revision. Match each durable receipt to its publication ID and exact source range. The first verified range must start at the next offset, and every subsequent range must follow immediately after the preceding verified range. For each range, read back the export identified by that receipt through the consumer entry point. Reconcile its keys, revisions, values and removals against the expected result from the pinned input and the preceding verified state. Account for filtered or rejected offsets under the job policy. Preserve verified receipts and their readback evidence for earlier ranges when several batches are involved. Advance only through the last contiguous, reconciled range. If coverage or readback is missing, publication lags the checkpoint, or rows differ, hold downstream work and recover from the last verified state. Reuse the publication ID when retrying an already published range. Keep duplicate and rejection counts, row-level differences and the recovery decision for the job owner.
+4. Use the project's job runner against an approved disposable target. Interrupt before publication and again after publication but before checkpoint. Retry the same batch, deliver a late correction, and compare exported rows and totals with clean replay from the pinned source. Read the export through the [supported consumer pairs](../architecture/SKILL.md#mixed-version-export-contract). Record a synthetic rehearsal separately from observations through the deployed writer, store and reader. Keep unavailable combinations open.
+
+#### Stock import rehearsal
+
+Replay stream depot-scan at source revision feed-18 in offset order. The second delivery of K-04 revision 1 repeats the first. K-04 revision 2 is a late replacement for the same record.
+
+| Offset | Item key | Revision | Units |
+| --- | --- | --- | --- |
+| 1 | K-04 | 1 | 8 |
+| 2 | K-09 | 1 | 5 |
+| 3 | K-04 | 1 | 8 |
+| 4 | K-04 | 2 | 11 |
+
+Publish through offset 1 before staging offset 2. An interruption while staging 2 leaves checkpoint 1 and only K-04 with 8 visible. Interrupt again after publishing 2 but before saving its checkpoint. Retry from 1 and verify the same publication, two rows and 13 units. The duplicate at 3 leaves 13 units. After 4, both clean and resumed runs should export K-04 with 11 and K-09 with 5, totaling 16. A checkpoint of 2 paired with a publication through 1 must block resume. A receipt covering only offset 4 cannot advance checkpoint 1 without verified publications covering offsets 2 and 3. If the receipt for offset 2 matches but readback returns K-04 with 7 and K-09 with 6, hold at 1 even though the total still equals 13.
+
 ### Engine evidence for DDL
 
 - **PostgreSQL.** For a large index, confirm that `CREATE INDEX CONCURRENTLY` runs outside the migration framework's transaction block. Use the project's approved lock timeout and a blocking transaction in the target fixture to force a lock-budget breach. Record the timeout or cancellation and inspect the catalog. Hold promotion and keep the old access path if the budget was breached or the new index is invalid. Follow the approved cleanup procedure for any invalid index, remove the blocker, and require a valid retry within budget before promoting.

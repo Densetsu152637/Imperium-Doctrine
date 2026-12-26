@@ -51,6 +51,21 @@ Apply when a design changes a public interface, a wire or file format, or persis
 - Justify each new index by the query it serves and its write and storage cost; name indexes that become unused.
 - Change persisted data with expand, migrate, contract: add the new form alongside the old, move data and readers and writers to it, then remove the old form only after no reader depends on it. Each step is separately deployable and reversible until the contract step; executing a large migration follows [migrations](../operations/migrations.md).
 
+### Mixed-version export contract
+
+Inventory live and rollback reader and writer revisions. Diff the fields, types and required values in actual writer output. Run each supported reader over those bytes, including bytes retained across downgrade and a fresh write made after downgrade. Record revision pairs, assertions, output identity and result in CI. Keep the old shape until all active and rollback consumers have migrated. Remove it in a separate authorized step after verifying the recovery path.
+
+For the [stock import rehearsal](../operations/migrations.md#stock-import-rehearsal), the old writer emits item and integer units. The new writer adds revision. CI should check the corrected K-04 export as follows.
+
+| Writer | Reader | Expected values |
+| --- | --- | --- |
+| Old | Old | Item K-04, 11 units |
+| Old | New | Item K-04, 11 units, unknown revision |
+| New | Old | Item K-04, 11 units |
+| New | New | Item K-04, 11 units, revision 2 |
+
+During downgrade, keep the new writer's last export and check it through the rollback reader before resuming writes. Then verify a fresh old-writer export through every still-supported reader. If the rollback reader drops units from the retained export, hold the downgrade even if the new reader returned 11. Restore the supported read path or prepare and rehearse a compatible conversion. Keep removal blocked while any supported rollback reader needs units.
+
 ### Ports and adapters
 
 When the project already uses ports and adapters, trace a use case from the entry adapter through the domain operation to the storage or external port and locate the composition root where it is wired. At a real substitution boundary use a narrow domain interface and run the same contract checks against the old and new adapters. Switch one entry point first, compare observable behavior, and retain a rollback switch until its consumers pass. For example, an expense service can switch its receipt lookup to a SQLite adapter after both stores preserve owner scoping and missing-receipt semantics. An adapter that returns another workspace's receipt fails the contract even when lookup is faster. Keep the previous adapter active until the scope check passes.
