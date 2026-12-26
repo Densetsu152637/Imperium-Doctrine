@@ -207,3 +207,37 @@ test('offline model review independently gates cost, mature slice, manifest, inp
   ]);
   assert.match(text, /heuristic fallback on timeout or invalid input/);
 });
+
+test('selection record preserves each disposition and withdraws stale or failed replay evidence', () => {
+  const text = section('Replay a selection');
+  const [maxEntries, minHitRate, requestCount] = fixtureMatch(text,
+    /at most (\d+) cache entries and at least (\d+)% hits on all (\d+) requests/).map(Number);
+  const [initial, controls] = tables(text);
+  const qualifies = ([, , entries, , requests]) => {
+    if (requests.length !== requestCount || !/^[HM]+$/.test(requests)) return false;
+    const hits = [...requests].filter((result) => result === 'H').length;
+    return Number(entries) <= maxEntries && 100 * hits / requestCount >= minHitRate;
+  };
+
+  const dispositions = (history) => history.map((record, index) => {
+    const [id, action, size, fixture, , refersTo] = record;
+    if (action === 'trial') return [id, qualifies(record) ? 'awaiting replay' : 'rejected'];
+    const trial = history.slice(0, index).find(([priorId]) => priorId === refersTo);
+    assert.equal(trial?.[1], 'trial', `${id} must reference an earlier trial`);
+    assert.equal(trial[2], size, `${id} must replay the same candidate`);
+    if (fixture !== trial[3]) return [id, 'reopened: fixture changed'];
+    return [id, qualifies(trial) && qualifies(record) ? 'selected' : 'reopened: replay failed'];
+  });
+  const [replay, replayFailed, fixtureChanged] = controls;
+  assert.deepEqual(dispositions(initial.slice(0, 1)), [['t1', 'rejected']]);
+  assert.deepEqual(dispositions(initial), [['t1', 'rejected'], ['t2', 'awaiting replay']]);
+  const original = dispositions([...initial, replay]);
+  assert.deepEqual(original, [['t1', 'rejected'], ['t2', 'awaiting replay'], ['t3', 'selected']]);
+
+  assert.deepEqual(dispositions([...initial, replay, replayFailed]),
+    [...original, ['t4', 'reopened: replay failed']]);
+  assert.ok(qualifies(fixtureChanged), 'a passing metric cannot carry a claim across fixture revisions');
+  assert.deepEqual(dispositions([...initial, replay, fixtureChanged]),
+    [...original, ['t5', 'reopened: fixture changed']]);
+  assert.match(text, /selection records an analytical conclusion and confers no authority to change a system/);
+});

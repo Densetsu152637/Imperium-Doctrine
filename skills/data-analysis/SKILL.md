@@ -174,6 +174,29 @@ For the parity check, each record below is part of the same one-example CPU fixt
 
 The candidate costs 26 work units versus 34 for the heuristic in the fully labeled examples. The 30% slice miss rate withholds the first candidate. The 20% case with timely inputs and matched finite scores is eligible for review with these synthetic inputs. Hold cases with pending labels, post-prediction inputs, wrong paths, missing or nonfinite scores, and other incompatible evidence. Review actual readiness with the service owner before any rollout, and monitor for rollback when the mature slice exceeds 20%.
 
+### Replay a selection
+
+1. In the existing experiment or results record, identify the candidate, code and fixture revisions, relevant settings, metric and eligibility rule. Record where a reviewer can obtain the fixed inputs and reproduce the check. Set the comparison rule before the trials.
+2. Append each trial and its disposition in order. Keep rejected and superseded entries with their evidence. Record the input revisions, measured result, reason and any earlier trial the entry replays. A reviewer should be able to reconstruct the selection from the fixed inputs and that history.
+3. Reopen a selection if the fixture, code revision or governing rule changes, or a replay fails to reproduce valid evidence. Append why the selection was withdrawn and retain the earlier decision as history. Leave the current selection unset until the relevant candidates are compared and the result is reproduced under the current inputs. A selection records an analytical conclusion and confers no authority to change a system.
+
+Synthetic cache-size review. Code c1 and rule q1 stay fixed. The rule requires at most 8 cache entries and at least 75% hits on all 20 requests. The analyst compares 4 and 8 entries and confirms the qualifying candidate on the same archived fixture. The sequences below are supplied observations, with H for a hit and M for a miss.
+
+| Entry | Check | Cache entries | Fixture revision | Observed requests | Replays |
+| --- | --- | ---: | --- | --- | --- |
+| t1 | trial | 4 | f1 | HHHHHHHHHHHHMMMMMMMM | — |
+| t2 | trial | 8 | f1 | HHHHHHHHHHHHHHHHMMMM | — |
+
+Append t2 while keeping the t1 rejection. The 8-entry trial is eligible for replay. Append t3 to confirm it. A later replay can take either alternative below, independently.
+
+| Entry | Check | Cache entries | Fixture revision | Observed requests | Replays |
+| --- | --- | ---: | --- | --- | --- |
+| t3 | replay | 8 | f1 | HHHHHHHHHHHHHHHHMMMM | t2 |
+| t4 | replay | 8 | f1 | HHHHHHHHHHHHHMMMMMMM | t2 |
+| t5 | replay | 8 | f2 | HHHHHHHHHHHHHHHHHMMM | t2 |
+
+Keep t3 in the record. Appending t4 withdraws the selection because 13 of 20 fails the gate. Appending t5 instead reopens the comparison because f2 differs from f1, despite the qualifying 17 of 20. Check the original evidence for t4 or compare the candidates on f2 for t5 before recording a new selection. This example replays a decision from supplied observations. It does not measure a running cache.
+
 ## Deliver and validate
 
 - Check decisive computations independently where practical (join/count invariants, reconciliation to source totals, small known cases or an alternative calculation).
