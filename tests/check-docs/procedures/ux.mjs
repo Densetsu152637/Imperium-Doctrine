@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { LINK_RE, linkRel, slugify } from '../../../scripts/check-docs/markdown.mjs';
 
-const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
-const guide = read('skills/user-journeys/SKILL.md');
-const browser = read('skills/browser-verification/SKILL.md');
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const guidePath = 'skills/user-journeys/SKILL.md';
+const walkPath = 'skills/user-journeys/walkthrough.md';
+const browserPath = 'skills/browser-verification/SKILL.md';
+const guide = read(guidePath);
 
 function assertOrder(text, expressions) {
   expressions.reduce((offset, expression) => {
@@ -14,45 +19,95 @@ function assertOrder(text, expressions) {
   }, 0);
 }
 
-function procedure(heading) {
-  const sections = guide.split(/^#{2,3} /m);
-  const section = sections.find((text) => text.startsWith(`${heading}\n`) || text.startsWith(`${heading}\r\n`));
-  assert.ok(section, `missing procedure: ${heading}`);
-  return section;
+function section(text, anchor) {
+  return text.split(/^#{2,3} /m).find((part) => slugify(part.split('\n', 1)[0]) === anchor);
 }
 
-test('an accessibility-only review reaches experience verification from root and leaf', () => {
-  const root = read('workflows/AGENTS.root.md');
+function procedure(heading) {
+  const content = section(guide, slugify(heading));
+  assert.ok(content, `missing procedure: ${heading}`);
+  return content;
+}
+
+function routeLink(sourcePath, text, targetPath, anchor) {
+  return Array.from(text.matchAll(LINK_RE), ([, raw]) => ({
+    path: linkRel(root, sourcePath, raw),
+    anchor: raw.split('#')[1],
+  })).find((link) => link.path === targetPath && link.anchor === anchor);
+}
+
+function routeFromWalk(text) {
+  const scopedInstruction = section(text, 'walk')?.split('\n')
+    .find((line) => /standalone usability, accessibility or localization walkthrough/.test(line));
+  return scopedInstruction && routeLink(walkPath, scopedInstruction, guidePath, 'experience-verification');
+}
+
+test('standalone accessibility walks have a resolvable route from browser and navigator callers', () => {
   const leaf = read('workflows/AGENTS.leaf.md');
-  assert.match(root, /\| UI work \(dispatch, acceptance\) \| `doctrine:user-journeys`/);
-  assert.match(root, /\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(leaf, /\| UI implementation, tweak or review; journey walks \| `doctrine:user-journeys`/);
+  const rootGuide = read('workflows/AGENTS.root.md');
   assert.match(leaf, /\| Interactive journeys \| `doctrine:browser-verification`/);
-  assert.match(browser, /accessibility or localization review beyond functional journeys/);
-  assert.match(browser, /user-journeys\/walkthrough\.md/);
-  assert.match(guide, /\]\(#experience-verification\)/);
-  assert.match(procedure('Experience verification'), /standalone usability, accessibility or localization walkthroughs/);
+  assert.match(leaf, /\| UI implementation, tweak or review; journey walks \| `doctrine:user-journeys`/);
+  assert.match(rootGuide, /\| UI work \(dispatch, acceptance\) \| `doctrine:user-journeys`/);
+  assert.ok(routeLink('workflows/AGENTS.root.md', rootGuide, 'workflows/AGENTS.leaf.md', 'leaf-index'));
+  assert.ok(routeLink(guidePath, guide, guidePath, 'experience-verification'));
+
+  const browserReview = section(read(browserPath), 'ux-review');
+  assert.ok(routeLink(browserPath, browserReview, walkPath));
+  const navigatorPath = 'agents/navigator.md';
+  assert.ok(routeLink(navigatorPath, read(navigatorPath), walkPath));
+  const target = routeFromWalk(read(walkPath));
+  assert.ok(target, 'direct walkthrough callers need an experience review edge');
+  assert.match(section(read(target.path), target.anchor), /existing.*journey walk/);
 });
 
-test('a locale-only catalog review leaves rendered verdicts open and logic-only edits need no journey', () => {
-  assert.match(procedure('Experience verification'), /static catalog or Unicode fixture review.*rendered results unverified/);
-  assert.match(procedure('When a journey is required'), /No UI impact \(logic behind an unchanged interface\) needs none/);
+test('logic-only changes and a dropped or misdirected link cannot route as standalone walks', () => {
+  const nonUi = procedure('When a journey is required').split('\n').find((line) => /No UI impact.*needs none/.test(line));
+  assert.ok(nonUi, 'the actual guide must exempt a logic-only change');
+  assert.equal(routeFromWalk(`## Walk\n\n${nonUi}`), undefined);
+  const walk = read(walkPath);
+  const unlinked = walk.replace(/\[experience verification\]\(SKILL\.md#experience-verification\)/, 'experience verification');
+  const misdirected = walk.replace('SKILL.md#experience-verification', 'SKILL.md#implementer-duties');
+  assert.notEqual(unlinked, walk);
+  assert.notEqual(misdirected, walk);
+  assert.equal(routeFromWalk(unlinked), undefined);
+  assert.equal(routeFromWalk(misdirected), undefined);
 });
 
-test('a prototype handoff and the live brief require separate observations', () => {
+test('representative variants preserve the baseline coverage gates', () => {
+  const entry = procedure('Experience verification');
+  assert.ok(routeLink(guidePath, entry, browserPath, 'ux-review'));
+  assert.ok(routeLink(guidePath, entry, walkPath, 'walk'));
+  assert.ok(routeLink(guidePath, entry, 'skills/coding/ui-design.md', 'review-with-real-screenshots'));
+  assert.match(entry, /pass at two widths with a missing supported forced-colours state or required accessibility scan is incomplete/);
+  assert.match(procedure('Review a build and its visual brief'), /existing component or spacing token/);
+});
+
+test('prototype export handoff requires existing edit access and approval', () => {
   assertOrder(procedure('Review a build and its visual brief'), [
-    /edit and preview/, /approved export revision/, /record the pending handoff/,
-    /verdict and evidence for each/, /below a sticky footer/, /journeys and users affected/,
-    /bright halo/, /adjust the optical inset or crop/,
-    /flags a removed outline/, /tab into the control/, /visible replacement.*clears the flag/, /missing indicator needs a fix and another walk/,
+    /authorized prototype surface/, /already has edit and preview access/,
+    /approves an export/, /record its revision/,
+    /review-only share, missing access or missing approval leaves the handoff pending/,
+    /Sharing and visibility changes require separate authorization/,
+    /Renew approval after material edits/,
   ]);
 });
 
-test('a desktop pass or warm run cannot clear a failed responsive or cold variant', () => {
+test('existing live brief and focus checks apply to the booking and outline cases', () => {
+  const brief = procedure('Review a build and its visual brief');
+  assert.ok(routeLink(guidePath, brief, browserPath, 'ux-review'));
+  assertOrder(brief, [
+    /falls behind a sticky footer/, /observed ability to continue or recover/,
+    /bright image halo/, /spacing token/, /adjusting the crop/,
+    /removes a default focus outline/, /tab into the control/,
+    /compliant replacement clears/, /missing indicator needs a fix and another walk/,
+  ]);
+});
+
+test('desktop or warm results leave failed touch and cold scenarios open', () => {
   assertOrder(procedure('Walk responsive and release variants'), [
-    /supported browser engines/, /keyboard and touch/, /fail that variant/, /same device class/,
+    /touch case/, /virtual keyboard/, /tapping cannot, fail that touch variant/, /replay the same case/,
     /pin the build/, /same named states/, /incomparable and recapture/,
-    /warm run under budget does not clear a failing cold-start budget/, /specified conditions/,
+    /cold-start budget remains failed when only the warm run passes/, /specified conditions/,
   ]);
 });
 
@@ -64,33 +119,58 @@ test('a successful initial render cannot clear a late stale update', () => {
   ]);
 });
 
-test('native semantics and web focus require the equivalent real input and observed result', () => {
+test('composite and native cases use real input and observed announcements', () => {
   assertOrder(procedure('Verify focus and announcements'), [
-    /ui-design\.md#keyboard-and-screen-readers/, /arrows move the active option/,
-    /associated with the field and announced once/, /opener was removed.*logical successor/,
-    /VoiceOver and TalkBack/, /name, role, value and state/, /Activate, correct and close/,
-    /label present in the tree without speech/, /replay with the same reader/,
+    /ui-design\.md#keyboard-and-screen-readers/, /arrow keys/, /field association/,
+    /duplicate announcement/, /logical successor should receive focus/,
+    /VoiceOver and TalkBack/, /swipe and activate/, /name, role, value and state/,
+    /tree label without speech/, /replay with the same reader/,
   ]);
 });
 
-test('catalog key parity cannot clear a mismatched placeholder', () => {
-  assertOrder(procedure('Verify localization and text handling'), [
-    /approved and pending glossary terms/, /plural branches/, /formatter/, /including a fallback/,
-    /\{name\}.*\{nombre\}/, /fail even when key counts match/, /Restore the placeholder/,
-    /approval for pending terms/, /rerun catalog checks and affected views/,
+test('Spanish catalog wording follows glossary approval even when keys and placeholders match', () => {
+  const review = procedure('Verify localization and text handling');
+  assert.ok(routeLink(guidePath, review, 'skills/coding/conventions.md', 'user-facing-text'));
+  assertOrder(review, [
+    /accept `Guardar dirección` when `guardar` is approved/,
+    /Reject `Grabar dirección` while `grabar` is pending/,
+    /Restore the approved wording or obtain approval/,
+    /locale key coverage, named placeholders and applicable plural forms/,
+    /\{nombre\}.*\{name\}/, /fails a call site|even if key counts agree/,
   ]);
+
+  const approved = new Set(['guardar']);
+  const words = new Intl.Segmenter('es', { granularity: 'word' });
+  const actionTerm = (text) => Array.from(words.segment(text)).find(({ isWordLike }) => isWordLike)?.segment.toLocaleLowerCase('es');
+  const accepted = { 'address.save': 'Guardar dirección de {name}' };
+  const pending = { 'address.save': 'Grabar dirección de {name}' };
+  assert.deepEqual(Object.keys(accepted), Object.keys(pending));
+  assert.deepEqual(accepted['address.save'].match(/\{[^}]+\}/g), pending['address.save'].match(/\{[^}]+\}/g));
+  assert.ok(approved.has(actionTerm(accepted['address.save'])));
+  assert.equal(approved.has(actionTerm(pending['address.save'])), false);
 });
 
-test('Bengali fixtures retain a conjunct and vowel sign and expose a lossy comparison', () => {
+test('Bengali edit, tokenization and collation fixtures reject lossy and code-unit results', () => {
   assertOrder(procedure('Verify localization and text handling'), [
-    /include ক্ষ and কি/, /caret, insert and undo/, /reload/, /canonical-equivalent pair ড় and ড় normalizes and matches/,
-    /locale-aware boundaries/, /Bengali collation/, /১২ to 12 only/, /characters are dropped/,
-    /repeat the edit, query and sort/,
+    /include ক্ষ and কি/, /caret, insert and undo/, /reload/, /canonical-equivalent pair ড় and ড়/,
+    /ক্ষ, কি, book from/, /expect ড, ড়, ঢ from the input ঢ, ড়, ড/,
+    /sorting gives ড, ঢ, ড় and fails/, /১২ to 12 only/, /repeat the edit, query and sort/,
   ]);
-  const segmenter = new Intl.Segmenter('bn', { granularity: 'grapheme' });
-  assert.deepEqual(Array.from(segmenter.segment('ক্ষকি'), ({ segment }) => segment), ['ক্ষ', 'কি']);
+  const graphemes = new Intl.Segmenter('bn', { granularity: 'grapheme' });
+  assert.deepEqual(Array.from(graphemes.segment('ক্ষকি'), ({ segment }) => segment), ['ক্ষ', 'কি']);
   assert.equal('ড়'.normalize('NFC'), 'ড়'.normalize('NFC'));
   assert.notEqual('কি'.normalize('NFC'), 'ক'.normalize('NFC'));
+
+  const words = new Intl.Segmenter('bn', { granularity: 'word' });
+  const tokens = Array.from(words.segment('ক্ষ, কি! book।'))
+    .filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment);
+  assert.deepEqual(tokens, ['ক্ষ', 'কি', 'book']);
+
+  const rows = ['ঢ', 'ড়', 'ড'];
+  const collator = new Intl.Collator('bn', { usage: 'sort', sensitivity: 'variant', numeric: false });
+  assert.equal(collator.resolvedOptions().locale, 'bn');
+  assert.deepEqual(rows.toSorted(collator.compare), ['ড', 'ড়', 'ঢ']);
+  assert.deepEqual(rows.toSorted(), ['ড', 'ঢ', 'ড়']);
 });
 
 test('Yoruba equivalence preserves marks that an accent-insensitive search can hide', () => {
