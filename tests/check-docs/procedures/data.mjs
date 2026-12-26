@@ -32,11 +32,12 @@ function checkProseRoute(leaf) {
 }
 
 function checkWritingScope(guide) {
-  const trigger = guide.match(/^Role: shared\. Lane: core\. Load when: ([^\n]+)$/m);
-  assert.ok(trigger, 'Writing guide must declare a shared core trigger');
-  assert.match(trigger[1], /\bdocumentation\b/i, 'Writing guide must load for documentation');
-  assert.match(trigger[1], /\bspecifications?\b/i, 'Writing guide must load for specifications');
-  assert.match(trigger[1], /\breports?\b/i, 'Writing guide must load for reports');
+  const trigger = guide.match(/^# Writing\n\nRole: shared\. Lane: core\. Load when: ([^\n]+)\n/);
+  assert.ok(trigger, 'Expected the Writing title and shared core trigger');
+  const legacy = /^the deliverable is documentation, a specification or a report rather than code\.$/;
+  const expanded = /^writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports(?:, including standalone read-only documentation audits and requested prompt drafts)?\.$/;
+  assert.ok(legacy.test(trigger[1]) || expanded.test(trigger[1]),
+    'Affirmative writing scope must include documentation, specifications and reports');
 }
 
 function legacyWritingGuide(load) {
@@ -78,7 +79,17 @@ test('prose route rejects SQL and coding standards triggers', () => {
 
 test('a writing guide title and prose body do not establish its load intent', () => {
   const guide = '# Writing\n\nRole: shared. Lane: core. Load when: reviewing SQL queries.\n\nDocumentation, specifications and reports.\n';
-  assert.throws(() => checkWritingScope(guide), /Writing guide must load for documentation/);
+  assert.throws(() => checkWritingScope(guide), /Affirmative writing scope/);
+});
+
+test('writing scope rejects an incorrect guide title', () => {
+  const guide = read('skills/coding/writing.md').replace(/^# Writing\n/, '# SQL\n');
+  assert.throws(() => checkWritingScope(guide), /Writing title and shared core trigger/);
+});
+
+test('writing scope rejects documentation topics named only as exclusions', () => {
+  const guide = '# Writing\n\nRole: shared. Lane: core. Load when: reviewing SQL queries, excluding documentation, specifications and reports.\n';
+  assert.throws(() => checkWritingScope(guide), /Affirmative writing scope/);
 });
 
 test('PostgreSQL containment needs matching operator support and selective plan evidence', () => {
