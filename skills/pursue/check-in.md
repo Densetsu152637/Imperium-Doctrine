@@ -86,6 +86,54 @@ through the existing [review brief](../review-gates/SKILL.md#critic-brief). The 
 revision, handoff state and rejected completion claim without opening the payload. The handoff and
 observations grant no permission to send feedback or schedule another run.
 
+## Reconcile parallel assignments
+
+Use the current root assignment record and the two relevant check-in snapshots. Start with the
+repository, worktree, task ID, assigned write paths and observation time for each task. Compare
+task and hardware lease observations against the same check-in time, using the applicable freshness
+window for each source. Keep a missing lease unknown, an expired lease expired, and an old task row
+stale. Even a current hardware lease says nothing about who owns a write path.
+
+To check for a direct source dependency, inspect the changed consumer at the recorded revision and
+resolve its active import with the project's module rules. Compare the resolved module with the
+other task's changed paths at its recorded revision. Record the consumer task, provider task,
+source revision and file/line, and the resolved target. Keep the source observation separate from
+ownership. A comment containing an import yields no edge. If source or resolution is unavailable,
+record an unknown edge. A stale status report alone leaves the current edge unverified.
+
+For example, at fixture revisions `r20` and `r21`, task `B` edits `docs/render.mjs` and task `A`
+edits `lib/format.mjs`. Line 1 of the consumer is this illustrative source:
+
+```js
+import { format } from '../lib/format.mjs';
+```
+
+The write sets are disjoint and the source records a dependency from `B` to `A` at
+`r20:docs/render.mjs:1`, targeting `r21:lib/format.mjs`. Record any stale task observation
+or unavailable lease with the finding. If the edge affects integration, root can sequence the
+dependent validation while the owners continue their authorized disjoint work.
+
+### Recheck a proposed write
+
+Immediately before the write, identify its repository, worktree and exact intended target.
+Resolve relative paths, dot segments, filesystem case rules and any link or junction aliases
+against the assigned worktree. For a new file, verify the existing parent and resolve the final
+name under it. Compare the canonical target with current assignments, including directory
+reservations. For a rename, check both endpoints separately. If identity cannot be established
+or the target leaves the assigned worktree, pause that write and give root the unresolved path.
+
+Hold an overlap and give root the proposed path, canonical target, task IDs and current assignment
+revision. A stale assignment cannot clear a current conflict. If there is no current conflict
+but the authoritative scope is missing, stale or contradictory, refresh it before allowing the
+affected write. With current scope and an already authorized disjoint path, proceed independently.
+These are manual or dry-run decisions under existing authority.
+
+For example, root's current assignment adds `shared.txt` to task `A` while an older snapshot
+still lists it under `B`. Hold `B`'s proposed edit to `notes/../shared.txt` after resolving it
+to `shared.txt`. Its separately authorized edit to `notes/summary.txt` remains eligible. Give
+root the overlap for reassignment or sequencing. For a private machine-readable record, follow
+the [lane handoff procedure](ledger.md#private-lane-handoff).
+
 ## Ownership
 
 Only the foreground collector updates a snapshot. It serializes writers for the same session and
