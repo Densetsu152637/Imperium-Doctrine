@@ -286,8 +286,8 @@ test('the scripted code-review critic obtains authorized analyzer evidence befor
   assert.ok(find, 'Review must reach the critic profile');
   const path = 'agents/critic.md';
   const critic = readRepo(path);
-  const analyzer = critic.split('\n').find((line) => line.includes('language-analyzer')) ?? '';
-  assert.match(analyzer, /Before code review, obtain available authorized language-analyzer results for this head/);
+  const analyzer = critic.split('\n').find((line) => line.includes('language analyzer')) ?? '';
+  assert.match(analyzer, /Before code review, obtain available authorized language analyzer results for this head/);
   assert.match(analyzer, /Ask root for missing runs.*Mark gaps unverified/);
   assert.ok(routesOf(path, critic).includes(LEAF + '#leaf-index'));
   const checkOwner = startupRoutes(readRepo).find(({ file, key }) => file === LEAF && key.startsWith('builds, tests or lints'));
