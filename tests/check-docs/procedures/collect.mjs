@@ -76,9 +76,10 @@ function citationMatches(citation, support, record) {
 function decide(hits, records, { proposal, judgment }) {
   if (judgment === undefined) return 'unverified';
   const citation = proposal?.citation;
-  if (!citation || !hits.some(({ rowid }) => rowid === citation.id)) return 'abstained';
+  if (!citation) return 'abstained';
   const record = records.find(({ id }) => id === citation.id);
   if (!record?.source) return 'unverified';
+  if (!hits.some(({ rowid }) => rowid === citation.id)) return 'abstained';
   if (judgment === null || proposal.answer !== judgment.answer) return 'abstained';
   return citationMatches(citation, judgment.support, record) ? 'answered' : 'abstained';
 }
@@ -154,5 +155,8 @@ test('retrieved rows and pinned citations distinguish answers, abstentions and u
   assert.equal(decide(withoutCitedHit, eligible, checkpoint), 'abstained');
   const missingSource = eligible.filter(({ id }) => id !== checkpoint.proposal.citation.id);
   assert.equal(decide(checkpointHits, missingSource, checkpoint), 'unverified');
+  const [incompleteHits] = replay(t, missingSource, [checkpoint]);
+  assert.deepEqual(incompleteHits.map(({ rowid }) => rowid), [20]);
+  assert.equal(decide(incompleteHits, missingSource, checkpoint), 'unverified');
   assert.equal(decide(restoreHits, eligible, { ...restore, judgment: undefined }), 'unverified');
 });
