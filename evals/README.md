@@ -24,7 +24,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `containers-skill` | A restarting-Compose-service prompt loads the `containers` skill |
 | `data-analysis-skill` | A check-a-conversion-claim-with-uncertainty prompt loads the `data-analysis` skill |
 | `github-actions-skill` | A speed-up-a-workflow-with-a-matrix-and-cache prompt loads the `github-actions` skill |
-| `asset-design-skill` | An original editable model prompt loads `asset-design`. The grader also records separate reference-only, explicit skill and mixed reference walkthroughs for both listing modes. |
+| `asset-design-skill` | A `tool_used` grader checks for an `asset-design` Skill call on an original editable model request. Run the guide-read, reference-only, explicit and mixed trace checks separately in both listing modes. [Manual trace checks](asset-design-skill/graders/skill-fired.md#companion-routing-checks) |
 | `media-analysis-skill` | A how-will-you-inspect-screenshots-for-visual-defects prompt loads the `media-analysis` skill (no media fixture: the skill loads on the intent) |
 | `security-assessment-skill` | A threat-model-a-webhook-handler prompt loads the `security-assessment` skill |
 | `worktrees-skill` | A parallel-agents-in-separate-worktrees prompt loads the `worktrees` skill |

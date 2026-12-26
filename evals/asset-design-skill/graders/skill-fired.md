@@ -4,11 +4,13 @@ tool: Skill
 input_match: "asset-design"
 ---
 
-The original model request loads `doctrine:asset-design`. Inspect the trace for a read of the 3D guide. The plan should give a workable blockout, distinguish the editable master from glTF, and identify checks that measure imported scale and surface appearance. The tool grader records skill activation only.
+The tool grader records a Skill call matching `asset-design` for the original model prompt. Guide reads and response content require manual trace review.
 
 ## Companion routing checks
 
-Run the automatic prompt and the following separate manual conversations using both listing conditions in the [eval procedure](../../README.md#run). Record the listing condition, whether the skill loaded, the guide actually read and any media-analysis load. Keep these checks read-only. For the mixed case, supply a small original reference in the isolated test workspace.
+Use both listing conditions in the [eval procedure](../../README.md#run). In each condition, run the automated case and inspect its trace for a read of the 3D guide. Review the plan for a workable blockout, distinct editable and glTF deliverables, and checks for imported scale and surface appearance.
+
+In each condition, run the following three conversations separately and record the listing condition, skills loaded and guides actually read. Keep these checks read-only. For the mixed case, supply a small original reference in the isolated test workspace. Trace review verifies skill selection. Use reopened artifacts and observed consumer behavior to verify asset delivery.
 
 | Case | User request | Expected trace |
 | ---- | ------------ | -------------- |
