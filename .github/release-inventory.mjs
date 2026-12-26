@@ -46,6 +46,13 @@ const PURSUE_P7_PATHS = [
   'scripts/pursue/policy.mjs',
   'skills/pursue/policy.md',
 ];
+// Goal checks and their launcher ship with the Claude package.
+const PURSUE_TIMEOUT_PATHS = [
+  'scripts/pursue/command-output.mjs',
+  'scripts/pursue/windows-job-command.mjs',
+  'scripts/pursue/windows-run.mjs',
+];
+
 const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS, ...PURSUE_P6_PATHS, ...PURSUE_P2_PATHS];
 // The Claude baseline already ships the ledger. The portable collector now needs it on every host.
 const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
@@ -121,7 +128,7 @@ const LOCAL_PROOF_PATHS = [
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
 const REVIEWED_PATH_CHANGES = {
   antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
   codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
   generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
 };
