@@ -109,6 +109,25 @@ Queue A and B while A stages and verify commit order. With A committed and B sta
 - Keep the main or UI thread free: move parsing, crypto and heavy computation to workers or background threads.
 - Animate compositor-friendly properties and avoid layout thrashing (interleaved reads and writes of layout).
 
+### Retained memory
+
+Use the [profiling procedure](../operations/performance.md#profiling) with an allocation trace for transient cost and comparable heap snapshots for retention.
+
+1. Start each trial in a fresh, equivalent runtime or browser profile. Reach the same idle state and take a snapshot before the first action. Define a fixed batch and a settle point, such as when the panel is closed, queued work is drained and the profiler's collection procedure has completed. Reuse the same settle and collection policy before every snapshot. Clear tool-held references and use the same instrumentation across trials.
+2. Run at least two equal batches. At each settle point record completed actions, instance count and retained bytes for the suspected type, and the strong paths from live roots. Inspect the retaining references in source to find their owner and intended lifetime. An allocation trace gives the creation site. If snapshots cannot establish the path, record the growth and leave the owner unverified.
+3. Repair the specific lifetime boundary, such as unregistering an owned subscription at close or cancelling a timer at disposal. Repeat the same action counts and settle points from a fresh state. Check that live behavior still works while the feature is open and that closed instances stop accumulating. Compare with an expected bounded warmup that increases once and then plateaus.
+
+In a synthetic panel, each open registers a resize listener and allocates a render buffer. Each close detaches the view. Capture the initial idle point and the idle point after each batch of 20 open/close cycles. Replay after disposing the same listener at close. Keep the same one-entry layout cache and temporary buffers in both trials.
+
+| Observation at settled action counts | 0 | 20 | 40 | 60 |
+| --- | --- | --- | --- | --- |
+| Open/close with listener left registered, retained panels | 0 | 20 | 40 | 60 |
+| Open/close with listener removed, retained panels | 0 | 0 | 0 | 0 |
+| Bounded layout cache, entries | 0 | 1 | 1 | 1 |
+| Render buffers still reachable from roots | 0 | 0 | 0 | 0 |
+
+The leaking path is window → resize registration → callback → detached panel. The subscription owner must remove its callback during close. Buffers allocate during each batch and disappear by the settle point in this fixture. The one-entry cache is a warmup control and plateaus across the same batches. In an actual app, verify the cache's configured bound separately from the plateau observed in a trace.
+
 ### Databases and queries
 
 - Read the query plan (`EXPLAIN` or the engine's equivalent) for slow or new queries; add indexes that match filter and sort columns, and drop unused ones that slow writes.
