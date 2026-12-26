@@ -28,7 +28,7 @@ function designTrigger(coding) {
 }
 
 function assertCriticRoute(critic, leaf, coding) {
-  assert.match(critic, /\bLoad\b[^.\r\n]*\bdomain owners\b[^.\r\n]*\[leaf index\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/workflows\/AGENTS\.leaf\.md#leaf-index\)/);
+  assert.match(critic, /(?:^|[.!?][ \t]+)Load (?:the review's )?domain owners from the \[leaf index\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/workflows\/AGENTS\.leaf\.md#leaf-index\)/m);
   assert.match(section(leaf, '## Leaf index'), /^\| Changing or reviewing code, new functions or modules \| `doctrine:coding` \(Apply these rules\)/m);
   designTrigger(coding);
 }
@@ -60,7 +60,7 @@ test('the critic reaches the changed request boundary and leaves a reviewed serv
   assert.match(trace, /missing.+unverified/);
 });
 
-test('the critic route rejects a retargeted leaf-index link or a missing coding owner', () => {
+test('the critic route rejects a diverted directive, a retargeted link or a missing coding owner', () => {
   const critic = read('agents/critic.md');
   const leaf = read(leafWorkflow);
   const coding = read(codingSkill);
@@ -71,6 +71,10 @@ test('the critic route rejects a retargeted leaf-index link or a missing coding 
   const withoutCoding = leaf.replace(/^\| Changing or reviewing code, new functions or modules \|[^\r\n]+/m, '');
   assert.notEqual(withoutCoding, leaf);
   assert.throws(() => assertCriticRoute(critic, withoutCoding, coding), assert.AssertionError);
+
+  const diverted = critic.replace(/Load (?:the review's )?domain owners from the /, 'Load domain owners from the root workflow instead of the ');
+  assert.notEqual(diverted, critic);
+  assert.throws(() => assertCriticRoute(diverted, leaf, coding), assert.AssertionError);
 });
 
 
