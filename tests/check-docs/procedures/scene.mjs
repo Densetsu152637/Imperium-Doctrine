@@ -69,7 +69,7 @@ test('the bounded video timebase entry routes accompanying Blender samples and p
   const clockOnly = timeline.split(/\r?\n/).find((line) => line.startsWith('For a standalone timebase record'));
   assert.ok(clockOnly, 'Missing the clock-only case');
   assert.match(clockOnly, /Convert the supplied interval to elapsed time/);
-  assert.doesNotMatch(clockOnly, /Blender|rig|playback/);
+  assert.doesNotMatch(clockOnly, /\b(?:Blender|rigs?|playback)\b/i);
 });
 
 test('ArkTS hosted check selection reaches the maintained language guide', () => {
