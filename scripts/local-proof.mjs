@@ -99,7 +99,10 @@ function removeOldReceipt(out, cwd) {
   let old;
   try { old = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { old = null; }
   if (![SCHEMA, LEGACY].includes(old?.schema)) throw new Refusal('--out names a file that is not a receipt; choose another');
-  if (spawnSync('git', ['ls-files', '--error-unmatch', out], { cwd }).status === 0) throw new Refusal('--out is a tracked file');
+  const tracked = [cwd, path.dirname(out)].some((directory) => spawnSync(
+    'git', ['ls-files', '--error-unmatch', '--', out], { cwd: directory },
+  ).status === 0);
+  if (tracked) throw new Refusal('--out is a tracked file');
   fs.rmSync(out);
 }
 

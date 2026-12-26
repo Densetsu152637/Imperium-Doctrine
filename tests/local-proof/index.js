@@ -183,6 +183,16 @@ test('a malformed retry with aliases of one destination clears only the stale un
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /tracked file/);
   assert.equal(fs.readFileSync(tracked, 'utf8'), old);
+
+  const neighbor = repo(t);
+  const neighborTracked = path.join(neighbor.dir, 'neighbor-tracked.json');
+  fs.writeFileSync(neighborTracked, old);
+  neighbor.git('add', 'neighbor-tracked.json');
+  neighbor.git('commit', '-qm', 'track a receipt in another checkout');
+  const protectedNeighbor = duplicate(neighborTracked, aliasFor(neighborTracked));
+  assert.equal(protectedNeighbor.status, 2);
+  assert.match(protectedNeighbor.stderr, /tracked file/);
+  assert.equal(fs.readFileSync(neighborTracked, 'utf8'), old);
 });
 
 test('--out never replaces a file that is not a receipt', (t) => {
