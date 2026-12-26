@@ -56,7 +56,6 @@ test('cost procedure: same-source sessions and breakdowns keep separate counters
   assert.match(procedure, /stop before any external handoff without separate authorization/);
 });
 
-
 test('cost procedure: a derived snapshot can continue only from a verified processed prefix', () => {
   const continuity = section(read(guidePath), 'Derived snapshots');
   assert.match(continuity, /same source identity, sufficient length and unchanged processed prefix/);
@@ -70,6 +69,8 @@ test('cost procedure: a derived snapshot can continue only from a verified proce
 test('cost procedure: a distinct paid retry counts once and a missing rate leaves the estimate unknown', () => {
   const guide = read(guidePath);
   const procedure = section(guide, 'Reconcile application budget events');
+  assert.match(procedure, /A duplicate delivery of the same billing record counts once\./);
+  assert.match(procedure, /If a required rate or quantity is missing, keep known token counts visible and mark the corresponding amount unknown\./);
   assert.match(procedure, /conflicting values.*unresolved and exclude them from the attributed subtotal/);
   const example = section(guide, 'Budget incident example');
   const [original, retry, replay, unpriced, unmatched] = rows(example);
@@ -111,17 +112,17 @@ test('cost procedure: an application approval and operational controls have dist
   assert.match(example, /lacks admit-2 or reserve-2, preserve the observed retry record but leave the admission or reservation discrepancy open/);
 });
 
-for (const [name, expected, reversed] of [
-  ['duplicate delivery', 'A duplicate delivery of the same billing record counts once.',
-    'Every duplicate delivery of the same billing record counts toward the budget.'],
-  ['unknown price', 'If a required rate or quantity is missing, keep known token counts visible and mark the corresponding amount unknown.',
-    'If a required rate or quantity is missing, count it as zero when estimating the amount.'],
-]) {
-  test(`cost procedure: reversing the ${name} rule fails the guide contract`, () => {
-    const procedure = section(read(guidePath), 'Reconcile application budget events');
-    assert.ok(procedure.includes(expected));
-    const mutated = procedure.replace(expected, reversed);
-    assert.ok(mutated.includes(reversed));
-    assert.throws(() => assert.ok(mutated.includes(expected)), { code: 'ERR_ASSERTION' });
-  });
-}
+test('cost procedure: a retry with a valid billing ID still needs an approved model', () => {
+  const guide = read(guidePath);
+  const procedure = section(guide, 'Reconcile application budget events');
+  assert.match(procedure, /Compare the observed model on each attempt with the route or fallback authorized for that attempt/);
+  assert.match(procedure, /unknown or outside that approval, retain the observed charge and flag an unresolved route discrepancy/);
+  assert.match(procedure, /Close a discrepancy only when each billed record maps to an approved attempt with evidence that its observed model was permitted/);
+
+  const example = section(guide, 'Budget incident example');
+  const [, retry] = rows(example);
+  assert.deepEqual(retry.slice(1, 5), ['A', '2', 'bill-2', 'sample-a']);
+  assert.match(example, /approvals for sample-a on request A and sample-b on request B/);
+  assert.match(example, /A's retry instead shows sample-b on bill-2 without an approved fallback, keep the observed charge and leave the route discrepancy open/);
+  assert.match(example, /If A's approval permits sample-b for that retry and the fallback conditions are documented as met, the route check passes/);
+});

@@ -47,11 +47,11 @@ For example, a snapshot through byte 240 may resume at byte 240 when an authoriz
 
 Use this procedure for an application with an existing approved paid path. Establish the approval, scope and permitted route or fallback from the existing application owner's supplied records. Check the active [user limits and headroom](budgets.md) separately. A queue admission, dispatch allowance or reservation does not establish application approval.
 
-Trace the original trigger and requested route to queue admission, reservation and each dispatched attempt. Record the request ID, attempt ID, authoritative billing identity when supplied, checkpoint, observed model and units, and reservation disposition. Keep reservations and unsettled attempts visible when reporting headroom. Reconcile release or settlement separately from consumption.
+Trace the original trigger and requested route to queue admission, reservation and each dispatched attempt. Record the request ID, attempt ID, authoritative billing identity when supplied, checkpoint, observed model and units, and reservation disposition. Compare the observed model on each attempt with the route or fallback authorized for that attempt. If the model is unknown or outside that approval, retain the observed charge and flag an unresolved route discrepancy. Keep reservations and unsettled attempts visible when reporting headroom. Reconcile release or settlement separately from consumption.
 
 Count each confirmed usage or charge once by source and stable billing identity. A retry with a distinct confirmed charge consumes budget again. A duplicate delivery of the same billing record counts once. For ambiguous identities, conflicting values or usage without a trustworthy attribution, show the observations as unresolved and exclude them from the attributed subtotal. An otherwise attributable record with missing cost data can still contribute observed units.
 
-For an unexpected charge, check for repeated triggers, missing admissions, mismatched or orphaned reservations, duplicate dispatches and separately recorded side effects. Map every billed record back to an approved attempt before closing the discrepancy. Document the unresolved evidence and refer it to the owner of the relevant record. Do not replay requests or change billing or reservations during reconciliation.
+For an unexpected charge, check for repeated triggers, missing admissions, mismatched or orphaned reservations, duplicate dispatches and separately recorded side effects. Close a discrepancy only when each billed record maps to an approved attempt with evidence that its observed model was permitted and the relevant control records reconcile. Document the unresolved evidence and refer it to the owner of the relevant record. Do not replay requests or change billing or reservations during reconciliation.
 
 Report measured token counts by model and unit. Preserve the source's cache semantics and count inclusive cached input once. With a matching supplied rate for the model, unit, checkpoint and currency, compute the estimate from disjoint chargeable quantities. Report the estimate separately from billed spend. If a required rate or quantity is missing, keep known token counts visible and mark the corresponding amount unknown. Keep unattributed quantities in a separate subtotal when their units are comparable.
 
@@ -80,7 +80,7 @@ The supplied control records trace each attempt and show a separate reservation 
 2. B contributes 400 input and 60 output tokens. Its estimate is unknown because the output rate is missing. The other 400 input tokens remain unattributed. Measured spend is unknown throughout.
 3. A reservation exists for C. Record the missing approval as an unresolved discrepancy and keep its existing reservation visible. If A's retry instead lacks admit-2 or reserve-2, preserve the observed retry record but leave the admission or reservation discrepancy open. Refer the missing authorization or control record to its owner.
 4. If the replay has a different quantity for bill-2, mark bill-2 unresolved and exclude it from the attributed subtotal until the authoritative source resolves the discrepancy.
-
+5. If A's retry instead shows sample-b on bill-2 without an approved fallback, keep the observed charge and leave the route discrepancy open. If A's approval permits sample-b for that retry and the fallback conditions are documented as met, the route check passes.
 
 ## Close-time cost review
 
