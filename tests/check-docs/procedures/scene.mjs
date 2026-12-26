@@ -50,6 +50,26 @@ test('root and leaf can reach the Godot and supplied video timebase checks throu
   assert.equal(follow(video, selected(video, 'Inputs and coverage plan'), 'Check supplied Blender motion evidence'), video);
 });
 
+test('the bounded video timebase entry routes accompanying Blender samples and preserves clock-only review', () => {
+  const media = 'skills/media-analysis/SKILL.md';
+  const bounded = read(media).split(/\r?\n/).find((line) => line.startsWith('For bounded review of'));
+  assert.ok(bounded, 'Missing the bounded supplied-record entry');
+  assert.match(bounded, /supplied video timebase record.*\[Video\]\(video\.md#prepare-the-editable-timeline\)/);
+  assert.equal(follow(media, bounded, 'Video'), video);
+
+  const timeline = selected(video, 'Prepare the editable timeline');
+  const rigSamples = timeline.split(/\r?\n/).find((line) => line.startsWith('When a supplied video timebase comes with'));
+  assert.ok(rigSamples, 'Missing the conditional cue within the bounded timeline section');
+  assert.match(rigSamples, /time-coded Blender rig or animation samples,.*\(#check-supplied-blender-motion-evidence\)/);
+  assert.equal(follow(video, rigSamples, 'check the supplied Blender motion evidence'), video);
+  assert.match(rigSamples, /Keep playback unverified until observed/);
+
+  const clockOnly = timeline.split(/\r?\n/).find((line) => line.startsWith('For a standalone timebase record'));
+  assert.ok(clockOnly, 'Missing the clock-only case');
+  assert.match(clockOnly, /Convert the supplied interval to elapsed time/);
+  assert.doesNotMatch(clockOnly, /Blender|rig|playback/);
+});
+
 test('ArkTS hosted check selection reaches the maintained language guide', () => {
   const row = selected(languages, 'Index').split('\n').find((line) => line.startsWith('| ArkTS (hosted check selection) |'));
   assert.ok(row);
