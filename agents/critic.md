@@ -10,6 +10,7 @@ Role: leaf. Lane: core. Load when: you run as agent `doctrine:critic`; root read
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load the review's domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index), with their eligibility and evidence methods, listing new ones in the loading checkpoint.
 
+- Before code review, obtain available authorized language-analyzer results for this head. Ask root for missing runs. Mark gaps unverified.
 - Independently challenge the artifact on a focused correctness/risk question.
 - Check consequential assumptions, failure paths, interface compatibility, evidence quality and validation support.
 - For implementation/refactor artifacts, check docs against the final code ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment)).

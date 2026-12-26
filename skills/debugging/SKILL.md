@@ -36,6 +36,8 @@ Use [Scope and inputs](#scope-and-inputs) first. For a hosted failure, read the 
 2. Choose one check below that can distinguish the leading causes. Preserve the failing inputs, vary one factor and use the narrowest authorized job or check with the same target and configuration. Stop with the missing evidence if the relevant job logs, toolchain or target are unavailable. Route changes to tool choice through [architecture](../architecture/SKILL.md) and activation changes through [environment configuration](../environment-configuration/SKILL.md) when the task is a design or setup request.
 3. Verify the repaired task on the same configuration before running downstream checks. Record the artifact identity or digest, producer revision and the path the consumer actually loaded. If newly produced bytes pass but the consumer still reads older bytes, trace the output directory, cache key and deployment selection before changing source. If a fresh, correctly selected artifact still fails, continue the investigation at the failing boundary.
 
+If evidence identifies a missing or corrupt tool or dependency, an already authorized repair can include installing or reinstalling the required version. Use the project's pinned package configuration and permitted sources, then recheck the failed prerequisite. If installation or its source is outside the current permission, stop and report the missing authority before changing the environment.
+
 The cases below are diagnostic examples. Run only the project’s existing authorized checks for the identified target.
 
 #### TypeScript and JavaScript

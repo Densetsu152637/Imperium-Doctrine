@@ -279,3 +279,83 @@ test('a cache requirement qualified by a separate exception is rejected', () => 
   const mutatedRead = (file) => file === SKILL ? mutation : readRepo(file);
   assert.throws(() => checkRustCacheAuthority(mutatedRead), { name: 'AssertionError' });
 });
+
+test('the scripted code-review critic obtains authorized analyzer evidence before evaluation', () => {
+  const workflow = readRepo('workflows/review-changes.js');
+  const find = agentCalls(workflow).find(({ text }) => /phase:\s*'Find'.*agentType:\s*'doctrine:critic'/.test(text));
+  assert.ok(find, 'Review must reach the critic profile');
+  const path = 'agents/critic.md';
+  const critic = readRepo(path);
+  const analyzer = critic.split('\n').find((line) => line.includes('language-analyzer')) ?? '';
+  assert.match(analyzer, /Before code review, obtain available authorized language-analyzer results for this head/);
+  assert.match(analyzer, /Ask root for missing runs.*Mark gaps unverified/);
+  assert.ok(routesOf(path, critic).includes(LEAF + '#leaf-index'));
+  const checkOwner = startupRoutes(readRepo).find(({ file, key }) => file === LEAF && key.startsWith('builds, tests or lints'));
+  assert.ok(checkOwner?.routes.includes('doctrine:ci-and-hardware#ci-first checks'));
+  assert.match(critic, /Treat reviewed product\/source paths as read-only/);
+  const ci = section(follow(readRepo, CI), 'CI-first checks');
+  assert.match(ci, /Do not run builds, test suites or compiling linters locally for routine validation/);
+  assert.match(ci, /Local runs are allowed only/);
+});
+
+test('parallel independent repairs retain focused and integration validation under Doctrine', () => {
+  const path = 'guides/validation.md';
+  const validation = section(follow(readRepo, path + '#shared-validation-rules'), 'Shared validation rules');
+  assert.match(validation, /Validate the integrated result.*Rerun affected checks after relevant changes/);
+  const dispatch = readRepo('skills/dispatch/SKILL.md');
+  assert.match(dispatch, /independently ownable deliverables into separate leaves started in parallel/);
+  const { triage } = checkBuildRoute(readRepo, LEAF, buildRequests[0]);
+  assert.match(triage, /narrowest authorized job or check with the same target and configuration/);
+});
+
+const LOOPS = 'skills/operations/loops.md';
+const STALLS = 'skills/recovery/stalls.md';
+
+function checkRepeatedFailure(read) {
+  const loops = read(LOOPS);
+  const retry = loops.split('\n').find((line) => line.includes('same failure')) ?? '';
+  assert.match(retry, /same failure recurs without a new hypothesis.*stop.*ask how to proceed/);
+  assert.match(retry, /permission and safety stops immediately/);
+  assert.deepEqual(routesOf(LOOPS, retry), [STALLS + '#stalls-and-recovery', STALLS + '#stuck-triggers']);
+  const stalls = follow(read, STALLS + '#stuck-triggers');
+  assert.match(section(stalls, 'Stuck triggers'), /Repeated reruns without a new hypothesis: three or more runs.*each failed for the same reason/);
+  assert.match(section(follow(read, STALLS + '#stalls-and-recovery'), 'Stalls and recovery'), /at most two recovery retries after a failed milestone/);
+}
+
+test('identical failures use the recovery trigger and stop immediately on permission and safety limits', () => {
+  checkRepeatedFailure(readRepo);
+});
+
+test('the failure rule rejects a two-attempt threshold or an owner-link bypass', () => {
+  const mutations = [
+    [STALLS, 'three or more runs of the same check', 'two or more runs of the same check'],
+    [LOOPS, '../recovery/stalls.md#stuck-triggers', '../recovery/stalls.md#stalls-and-recovery'],
+  ];
+  for (const [path, before, after] of mutations) {
+    const original = readRepo(path);
+    const mutant = original.replace(before, after);
+    assert.notEqual(mutant, original);
+    assert.throws(() => checkRepeatedFailure((file) => file === path ? mutant : readRepo(file)), { name: 'AssertionError' });
+  }
+});
+
+test('a dependency repair may install a required pinned version only within existing permissions', () => {
+  const triage = section(readRepo(SKILL), 'Build failure triage');
+  const repair = triage.split('\n').find((line) => line.includes('missing or corrupt tool')) ?? '';
+  assert.match(repair, /already authorized repair can include installing or reinstalling the required version/);
+  assert.match(repair, /pinned package configuration and permitted sources.*recheck the failed prerequisite/);
+  assert.match(repair, /outside the current permission, stop.*before changing the environment/);
+});
+
+test('a prospective Next.js 16 development bundler decision reaches preference and compatibility fallback', () => {
+  const request = proactiveRequests.find(({ name }) => name.includes('Turbopack'));
+  assert.deepEqual(owners(readRepo, ROOT, request), ['doctrine:architecture']);
+  const path = 'skills/architecture/SKILL.md';
+  const decision = section(readRepo(path), request.section);
+  assert.match(decision, /Next\.js 16 or later development bundler decision, prefer Turbopack/);
+  assert.match(decision, /Use webpack when a required option, plugin, loader, or behavior is incompatible/);
+  const compatibility = SKILL + '#react-and-nextjs';
+  assert.ok(routesOf(path, decision).includes(compatibility));
+  const diagnostics = section(follow(readRepo, compatibility), 'React and Next.js');
+  assert.match(diagnostics, /required option unsupported by that version blocks a switch/);
+});

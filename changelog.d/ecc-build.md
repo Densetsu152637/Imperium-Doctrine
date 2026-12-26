@@ -1,4 +1,4 @@
 ---
 section: Docs
 ---
-- Expand build troubleshooting to trace the first reliable error through toolchain, dependency, compiler, linker, packaging and runtime stages, and verify the artifact the consumer actually loads.
+- Trace build failures through the first failed prerequisite and verify the artifact the consumer loads. Use authorized analyzer evidence for review, follow recovery limits for repeated failures, and prefer Turbopack for Next.js 16 or later when compatible.
