@@ -24,7 +24,11 @@ When running `inspect-media`, attach `visualOnly: { revision, audioStreamCount: 
 - Use broad sampling for orientation, then continuous playback or sufficiently detailed sequences around consequential transitions. Sparse stills cannot establish absence of brief events or continuity of motion.
 - Split by time range or evaluation dimension, overlapping intervals where events or speech span boundaries; retain inspected ranges, gaps, and resolution/time limitations per modality.
 
+For supplied time-coded rig records, [Check supplied Blender motion evidence](blender-motion.md#check-supplied-blender-motion-evidence).
+
 ### Prepare the editable timeline
+
+When a supplied video timebase comes with time-coded Blender rig or animation samples, [check the supplied Blender motion evidence](blender-motion.md#check-supplied-blender-motion-evidence). Keep playback unverified until observed.
 
 For a standalone timebase record, identify the clock and its scale, timestamp origin and interval convention. Convert the supplied interval to elapsed time with those inputs. If the origin or mapping is missing, keep any placement on another clock unverified.
 

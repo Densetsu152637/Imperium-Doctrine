@@ -15,6 +15,10 @@ const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 const CONNECTOR_GUIDE = 'guides/host-connectors.md';
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
+const SCENE_GUIDES = [
+  'skills/coding/languages/godot-scene.md',
+  'skills/media-analysis/blender-motion.md',
+];
 const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
@@ -159,7 +163,7 @@ function selectedAdditionsByHost() {
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE ||
-      ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB);
+      ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file));
     return [host.id, added];
   }));
 }
@@ -168,7 +172,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 93 : runnerPack ? 90 : 87, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 95 : runnerPack ? 92 : 89, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -180,6 +184,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
+    assert.deepEqual(SCENE_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
     assert.equal(additions[host].includes(ASSET_DESIGN_STUB), host !== 'claude-code', host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
     assert.ok(additions[host].includes('scripts/local-rust-cache.mjs'), host);
