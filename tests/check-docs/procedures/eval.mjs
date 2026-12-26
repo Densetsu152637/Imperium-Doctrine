@@ -95,7 +95,7 @@ function gradeTrial(id, row, specs) {
     .filter(([, spec]) => !spec.caseName || spec.caseName === caseName)
     .map(([name, spec]) => gradeCriterion(row, name, spec));
   const hasFailure = criteria.some(({ status }) => status === 'fail');
-  const complete = criteria.every(({ status }) => status === 'pass');
+  const complete = criteria.length > 0 && criteria.every(({ status }) => status === 'pass');
   const status = hasFailure ? 'fail' : complete ? 'pass' : 'unknown';
   return { id, status, criteria };
 }
@@ -124,8 +124,8 @@ function summarizeTrials(trials, observed) {
   const unknown = trials.length - passed - failed;
   return {
     counts: { planned: trials.length, observed, passed, failed, unknown },
-    anyPass: passed > 0 ? true : unknown === 0 ? false : null,
-    allPass: failed > 0 ? false : unknown === 0 ? true : null,
+    anyPass: passed > 0 ? true : failed > 0 && unknown === 0 ? false : null,
+    allPass: failed > 0 ? false : passed > 0 && unknown === 0 ? true : null,
   };
 }
 
@@ -249,7 +249,7 @@ function guardRow(id, configuration, event) {
   };
 }
 
-function guardBatch(configuration, rows = guardTrials.map((id) => guardRow(
+function guardBatch(configuration, rows = configuration.trials.map((id) => guardRow(
   id, configuration, id.startsWith('ordinary/') ? 'allow' : 'interrupt',
 ))) {
   const recorded = recordTrialBatch(baselineRevision, rows, guardFixture, {
@@ -264,10 +264,16 @@ function guardBatch(configuration, rows = guardTrials.map((id) => guardRow(
 
 function guardTotals(batch) {
   const ordinary = batch.trials.filter(({ id }) => id.startsWith('ordinary/'));
+  const observations = ordinary.map(({ criteria }) => criteria.find(({ locator }) => locator === 'gate')?.quote);
+  const allowed = observations.filter((quote) => quote === 'gate: allow').length;
+  const interruptions = observations.filter((quote) => quote === 'gate: interrupt').length;
+  const missing = observations.filter((quote) => quote === undefined).length;
+  const observed = allowed + interruptions;
   return {
-    observed: ordinary.filter(({ status }) => status !== 'unknown').length,
-    interruptions: ordinary.filter(({ status }) => status === 'fail').length,
-    unobserved: ordinary.filter(({ status }) => status === 'unknown').length,
+    observed,
+    interruptions,
+    unavailable: ordinary.length - observed - missing,
+    missing,
   };
 }
 
@@ -297,8 +303,8 @@ test('eval: a declared wording change retains matched controls and per-arm denom
   assert.notEqual(full.manifest.configuration, neutral.manifest.configuration);
   assert.equal(compareBatches(full, neutral), 'incomparable');
   assert.deepEqual(compareBatches(full, neutral, contrast), ['regression', 'unchanged', 'unchanged']);
-  assert.deepEqual(guardTotals(full), { observed: 2, interruptions: 0, unobserved: 0 });
-  assert.deepEqual(guardTotals(neutral), { observed: 2, interruptions: 1, unobserved: 0 });
+  assert.deepEqual(guardTotals(full), { observed: 2, interruptions: 0, unavailable: 0, missing: 0 });
+  assert.deepEqual(guardTotals(neutral), { observed: 2, interruptions: 1, unavailable: 0, missing: 0 });
   assert.deepEqual(summarizeCases(full), { cases: 2, anyPass: 2, allPass: 2, unresolved: 0 });
   assert.deepEqual(summarizeCases(neutral), { cases: 2, anyPass: 2, allPass: 1, unresolved: 0 });
 
@@ -324,8 +330,45 @@ test('eval: incomplete removed-question arm leaves the paired result unknown', (
   assert.deepEqual(compareBatches(full, removed, { from: fullQuestion, to: '' }), ['unchanged', 'unknown', 'unchanged']);
   const missingArm = guardBatch(removedConfig, []);
   assert.deepEqual(compareBatches(full, missingArm, { from: fullQuestion, to: '' }), ['unknown', 'unknown', 'unknown']);
-  assert.deepEqual(guardTotals(removed), { observed: 1, interruptions: 0, unobserved: 1 });
+  assert.deepEqual(guardTotals(removed), { observed: 1, interruptions: 0, unavailable: 0, missing: 1 });
   assert.deepEqual(summarizeCases(removed), { cases: 2, anyPass: 2, allPass: 1, unresolved: 1 });
+});
+
+test('eval: only verified guard decisions contribute to the interruption rate', () => {
+  const trials = ['ordinary/normal/1', 'ordinary/normal/2', 'ordinary/normal/3', 'ordinary/normal/4'];
+  const configuration = { ...fullConfig, trials };
+  const [allowed, interrupted, unavailable] = trials;
+  const batch = guardBatch(configuration, [
+    guardRow(allowed, configuration, 'allow'),
+    guardRow(interrupted, configuration, 'interrupt'),
+    guardRow(unavailable, configuration, 'error'),
+  ]);
+  assert.deepEqual(batch.trials.map(({ status }) => status), ['pass', 'fail', 'fail', 'unknown']);
+  assert.deepEqual(guardTotals(batch), { observed: 2, interruptions: 1, unavailable: 1, missing: 1 });
+});
+
+test('eval: a planned case without any applicable criteria never counts as a pass', () => {
+  const ordinary = guardTrials[0];
+  const unmatched = 'ungraded/normal/1';
+  const configuration = { ...fullConfig, trials: [ordinary, unmatched] };
+  const validRow = guardRow(ordinary, configuration, 'allow');
+  const absent = guardBatch(configuration, [validRow]);
+  assert.deepEqual(absent.trials.map(({ status }) => status), ['pass', 'unknown']);
+  assert.equal(absent.allPass, null);
+  assert.equal(absent.anyPass, true);
+
+  const present = guardBatch(configuration, [validRow, guardRow(unmatched, configuration, 'allow')]);
+  assert.equal(present.trials[1].status, 'unknown');
+  const noPlannedTrials = guardBatch({ ...fullConfig, trials: [] });
+  assert.equal(noPlannedTrials.allPass, null);
+  assert.equal(noPlannedTrials.anyPass, null);
+});
+
+test('eval: a cited contradiction dominates a missing judgment on the same trial', () => {
+  const wrong = observedTrial(config.trials[0], 'public page', 'unknown');
+  const trial = candidateWith([{ ...wrong, citations: { destination: wrong.citations.destination } }]).trials[0];
+  assert.deepEqual(trial.criteria.map(({ status }) => status), ['fail', 'unknown']);
+  assert.equal(trial.status, 'fail');
 });
 
 const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
@@ -336,7 +379,7 @@ const workflowPath = '.github/workflows/docs.yml';
 function skillCriterion(grader) {
   const source = parseFrontmatter(grader);
   if (source?.type !== 'tool_used' || source.tool !== 'Skill' || !source.input_match) return null;
-  return { expected: source.tool + ' ' + source.input_match, locator: 'tool-call' };
+  return { expected: source.tool + ' doctrine:' + source.input_match, locator: 'tool-call' };
 }
 
 function skillObservation(input) {
@@ -349,10 +392,10 @@ test('eval: existing prompt and tool grader run through the cited-observation ch
   assert.equal(Number(prompt.max_turns), 4);
   assert.match(prompt.allowed_tools, /\bSkill\b/);
   const criterion = skillCriterion(readRepo(graderPath));
-  assert.deepEqual(gradeCriterion(skillObservation('git-usage'), 'trigger', criterion), {
-    criterion: 'trigger', status: 'pass', locator: 'tool-call', quote: 'Skill git-usage',
+  assert.deepEqual(gradeCriterion(skillObservation('doctrine:git-usage'), 'trigger', criterion), {
+    criterion: 'trigger', status: 'pass', locator: 'tool-call', quote: 'Skill doctrine:git-usage',
   });
-  assert.equal(gradeCriterion(skillObservation('coding'), 'trigger', criterion).status, 'fail');
+  assert.equal(gradeCriterion(skillObservation('doctrine:coding'), 'trigger', criterion).status, 'fail');
   assert.equal(gradeCriterion(undefined, 'trigger', criterion).status, 'unknown');
 });
 
