@@ -67,6 +67,21 @@ test('defaults an omitted stock count', () => {
 })
 ```
 
+### Characterize behavior before a refactor
+
+When existing tests leave a behavior the refactor must preserve unpinned, choose the exposed entry point and a fixture that distinguishes the plausible results. Run that fixture on the approved unchanged base through the authorized check path. Record the base revision, input, command and observed output. Turn the observation into a fixed assertion, then run the same fixture and assertion on the refactored revision. Expectations inferred from the refactor leave preserved behavior unverified. If work on the refactor has started, run the fixture separately on the unchanged base. If neither a base run nor authoritative prior evidence is available, name the missing observation. This is a risk-based check, with the reproduction order in [Witness the failure and the fix](#witness-the-failure-and-the-fix).
+
+In this synthetic example a CSV normalizer reads one quoted field per line. On the approved base, each doubled quote decodes to one double quotation mark (`"`), blank physical rows disappear, and a quoted empty field survives. Record the observed array before extracting the row normalizer and replay it through the same CSV entry point.
+
+```json
+{
+  "input": "\"Dock \"\"A\"\"\"\r\n\r\n\"\"\r\n\"West\"",
+  "observed": ["Dock \"A\"", "", "West"]
+}
+```
+
+A refactor that filters empty strings after decoding loses the quoted empty field. A test whose expected array also drops that field can pass on the refactor. Replay the pinned base assertion to expose the loss, then filter blank physical rows before decoding and rerun.
+
 ### Choose a focused fixture
 
 Use these examples with the repository's existing toolchain. Commands and fixture names are representative. Check selectors and available targets against the repository, and report an unavailable runner or environment as unverified.
@@ -143,3 +158,29 @@ Use the [browser verification guide](../browser-verification/SKILL.md#journey-ve
 Record runner, target, filters, fixture and check output beside the tested revision. Use the repository's required threshold and denominator, with per-package results when available. For a package-level claim, link to the existing hosted coverage job and record the package result for that revision. When there is no configured job or package result, leave package coverage unverified. Inspect whether changed branches and failure paths have assertions before relying on a percentage. Treat skipped environments, test discovery gaps and APIs backed by mocks as limitations of the run.
 
 Use [measuring maintainability](maintainability.md#measuring) for structural review. When a configured structural analyzer is relevant to a scoped refactor, compare the affected locations before and after using the same scope, analyzer version and rules. Pair the comparison with behavior tests and report mismatched or unavailable measurements as unverified.
+
+#### Repair a coverage gap
+
+Open the hosted coverage report for the approved base. Locate the owning package, file, condition and unexecuted outcome. Find a caller-visible result for that outcome and choose an input at the decision boundary plus a nearby passing case. Add a named assertion at that boundary. Demonstrate its sensitivity on a deliberately wrong result through the authorized check path, then restore behavior and rerun the same assertion. An assertion-free test can execute the branch and still accept a wrong result.
+
+Compare the hosted report from the tested head with the base report. Record both revision and run locators, the same runner and coverage configuration, owning package, include/exclude rules, test filters, the coverage metric, and its covered and total counts. For branch coverage, match the inventory of instrumented branches or a digest of their stable identifiers. Inspect the original branch in the new report. If the scope, configuration, metric, branch inventory or denominator differs or cannot be verified, report the counts separately and leave the direct comparison unverified. Use a comparable hosted run if the comparison is required.
+
+This synthetic report pair puts an uncovered expired-coupon branch in `checkout/coupons.js`. At the expiration instant the checkout must return `expired`, while a coupon valid for another second still returns `applied`. Temporarily return `applied` after entering the expired branch. The invocation still executes the branch, but the new assertion fails. Restore the correct result and verify that the head report records the original branch hit and moves from 11 of 12 to 12 of 12 branches in the same scope. A narrowed report at 10 of 10 cannot establish that improvement.
+
+```json
+{
+  "coupon": { "expiresAt": 1720000000 }, "now": 1720000000, "expected": "expired",
+  "before": {
+    "revision": "approved-base", "run": "checkout-41", "package": "checkout", "runner": "node24/v8", "config": "branches-v1",
+    "metric": "branches", "include": "checkout/**/*.js", "exclude": ["checkout/**/*.test.js"],
+    "scopeDigest": "sha256:aab3a945d3a31f64d7dbdd54d40b6a6cd74b0c1137f60a84546070cb38c7cbc7",
+    "filters": "all checkout tests", "covered": 11, "total": 12, "expiredBranchHits": 0
+  },
+  "after": {
+    "revision": "test-head", "run": "checkout-42", "package": "checkout", "runner": "node24/v8", "config": "branches-v1",
+    "metric": "branches", "include": "checkout/**/*.js", "exclude": ["checkout/**/*.test.js"],
+    "scopeDigest": "sha256:aab3a945d3a31f64d7dbdd54d40b6a6cd74b0c1137f60a84546070cb38c7cbc7",
+    "filters": "all checkout tests", "covered": 12, "total": 12, "expiredBranchHits": 1
+  }
+}
+```
