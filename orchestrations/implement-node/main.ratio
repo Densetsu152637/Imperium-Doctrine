@@ -847,7 +847,7 @@ test "two recorded fixes and the third review stop only their chain" {
     let wrong: Transition = {kind: "fix", head: cp.head, worker: "new-writer", written: write}
     let refused = (execute({chains: [[{..a, checkpoint: cp, transition: wrong}]]}, adapter).chains ?? [])[0].nodes[0]
     assert_eq(refused.commit, cp.head)
-    let repair = {..wrong, worker: owners.implementer}
+    let repair: Transition = {..wrong, worker: owners.implementer}
     let fixed = (execute({chains: [[{..a, checkpoint: cp, transition: repair}]]}, adapter).chains ?? [])[0].nodes[0]
     cp = fixed.checkpoint ?? fallback
     assert_eq(cp.stage, "review")
@@ -875,8 +875,10 @@ test "two recorded fixes and the third review stop only their chain" {
       assert_eq(chains[0].nodes[1].status, "not-started")
       assert_eq(chains[1].nodes[0].status, "handoff")
       assert_eq(cp.stage, "decision")
-      let forged = {..cp, stage: "fix", stopReason: none}
-      let attempt = {..repair, head: cp.head, written: {..write, commit: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}}
+      let cleared_reason: Str? = none
+      let forged: Checkpoint = {..cp, stage: "fix", stopReason: cleared_reason}
+      let proposed: Head = {..write, commit: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+      let attempt: Transition = {kind: "fix", head: cp.head, worker: owners.implementer, written: proposed}
       let blocked = execute({chains: [[{..a, checkpoint: forged, transition: attempt}, b]]}, adapter)
       assert_eq(blocked.why, "checkpoint is malformed")
     }
@@ -1059,8 +1061,9 @@ test "duplicate initial and resumed critic IDs leave the exact previous review c
     worktree: "/w/a", branch: "node/a", commit: fixed_head, summary: "Dispute the finding", receipt: "/proof/stale", acceptance: [{check: "ok", pass: true}]
   }}
   let fixed = (execute({chains: [[{..a, checkpoint: chosen.checkpoint, transition: repair}]]}, adapter).chains ?? [])[0].nodes[0]
-  let resumed = {..review, head: fixed_head, findings: [{..finding, id: "R2"}, {..finding, id: "R2", title: "Other"}], withdrawn: ["R1"]}
-  for mixed in [{..resumed, head}, {..resumed, base: head}, {..resumed, worker: "misrouted-critic"}] {
+  let resumed: Transition = {..review, head: fixed_head, findings: [{..finding, id: "R2"}, {..finding, id: "R2", title: "Other"}], withdrawn: ["R1"]}
+  let mixed_reports: [Transition] = [{..resumed, head}, {..resumed, base: head}, {..resumed, worker: "misrouted-critic"}]
+  for mixed in mixed_reports {
     let stale = (execute({chains: [[{..a, checkpoint: fixed.checkpoint, transition: mixed}]]}, adapter).chains ?? [])[0].nodes[0]
     assert_eq(if let handoff = stale.handoff { handoff.action } else { "" }, "verify-transition")
     assert_eq(stale.why, "transition does not match the checkpoint stage, target, head, pair or evidence")
@@ -1075,7 +1078,7 @@ test "duplicate initial and resumed critic IDs leave the exact previous review c
   assert_eq(blocked.needsProof, ["docs"])
   assert_eq(blocked.receipt, "/proof/stale")
   assert_eq(list.len(blocked.rounds), 1)
-  let retried = {..resumed, findings: []}
+  let retried: Transition = {..resumed, findings: []}
   let result = (execute({chains: [[{..a, checkpoint: blocked.checkpoint, transition: retried}]]}, adapter).chains ?? [])[0].nodes[0]
   assert_eq(if let handoff = result.handoff { handoff.action } else { "" }, "verify-proof")
   assert_eq(result.rounds[1].withdrawn, ["R1"])
