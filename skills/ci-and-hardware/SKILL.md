@@ -90,11 +90,15 @@ Applies when parallel leaves, worktrees or sessions share one repository's CI. I
 ## Equipment acceptance
 
 1. Before any observation, agree with the asset owner on the change scope, allowed checks, and who can accept the result. A request for a plan permits planning from supplied records. Confirm separate authority before opening equipment, changing slots, firmware or configuration, writing or migrating data, or running load or recovery checks. Apply [shared hardware tests](#shared-hardware-tests) when a check qualifies.
-2. Record the expected model and device ID, slot and upstream path (including shared lanes), negotiated link speed and width, and usable capacity with units and tolerance. Capture the previous configuration and a comparable performance baseline. Set health limits and an authorized stability workload, duration and stop conditions before reviewing results. Preserve the old configuration and a known-good backup or other approved recovery path until the asset owner accepts. Record recovery evidence, rollback trigger and who can execute it.
-3. Match an authorized native observation to the planned device and slot before interpreting the readings. Capture observed identity, negotiated link and capacity, timed health readings and error counters, and any approved workload result under comparable conditions. Record expected value, observed value, evidence locator, and pass, fail or unverified per criterion. A known mismatch fails its criterion. Missing, stale or idle-only observations leave any uncovered criteria unverified. Backup readiness needs its own approved recovery evidence.
+2. Record the expected model and device ID, slot and upstream path (including shared lanes), negotiated link speed and width, and usable capacity with units and tolerance. Capture the previous configuration and performance baseline. Agree on the performance metrics, units, acceptable limits and comparable workload conditions. Set health limits and an authorized stability workload, duration and stop conditions before reviewing results. Preserve the old configuration and a known-good backup or other approved recovery path until the asset owner accepts. Record recovery evidence, rollback trigger and who can execute it.
+3. Match an authorized native observation to the planned device and slot before interpreting the readings. Capture observed identity, upstream path, negotiated link and capacity, timed health readings and error counters, and measurements from any approved workload under comparable conditions. Compare observed upstream topology and measured performance with the plan in every acceptance run, even if the link matches and the workload completes. Record expected value, observed value, evidence locator, and pass, fail or unverified per criterion. A known mismatch fails its criterion, including an unexpected path or an out-of-limit measurement. Missing, stale, idle-only or noncomparable observations leave any uncovered criteria unverified. Backup readiness needs its own approved recovery evidence.
 4. If a device enumerates at a narrower link, hold acceptance even if identity matches. Compare the observed upstream path and negotiation with the planned slot, controller capability and lane sharing. Report any confirmed cause separately from suspected causes. Have the authorized operator correct the confirmed configuration and repeat affected checks. If a stop limit is crossed, stop the check and hand off the agreed rollback trigger and evidence. Give the asset owner the criterion results, outstanding checks and the recovery reference for sign-off. Native proof is required for actual equipment acceptance. Label synthetic replays as synthetic.
 
-Worked record from synthetic inputs only. The supplied replacement enumerates, the link is narrower than planned, and health was observed only at idle.
+Both worked records below use synthetic inputs only.
+
+### Narrow link and idle evidence
+
+The replacement enumerates, the link is narrower than planned, and health was observed only at idle.
 
 | Criterion | Expected | Observed | Result |
 | --- | --- | --- | --- |
@@ -105,6 +109,20 @@ Worked record from synthetic inputs only. The supplied replacement enumerates, t
 | Backup readiness | approved recovery evidence | unavailable | unverified |
 
 Hold acceptance on the link mismatch. Confirm the configured slot and its lane-sharing map before requesting a correction. Keep capacity, negotiated speed, comparable performance and the recovery path open until their evidence is available.
+
+### Full-width link and completed workload
+
+The approved workload completes under comparable conditions. The replacement negotiates the planned link through an unexpected upstream path, and measured throughput falls below the agreed minimum.
+
+| Criterion | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Identity | storage-A | storage-A | pass |
+| Negotiated link | 8 GT/s at x4 | 8 GT/s at x4 | pass |
+| Workload completion | complete | complete | pass |
+| Upstream path | controller A direct | controller B via bridge | fail |
+| Read throughput | 900 MB/s minimum | 780 MB/s | fail |
+
+Hold acceptance on both criteria. Verify the observed path against the approved topology and the workload settings against the baseline record. If the measurements are comparable, give the asset owner the measured shortfall and the path mismatch before any separately authorized correction. Repeat the affected checks after a correction.
 
 ## Lock break (Claude lane)
 
