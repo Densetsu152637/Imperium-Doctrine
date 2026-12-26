@@ -8,19 +8,21 @@ import std:workflow
 import user:wf_support as host
 
 type Args = { pr?: Str, base?: Str, head?: Str, currentHead?: Str, range?: Str, repo?: Str, brief?: Str, dimensions?: [Str], tier?: Int, batch?: Int }
-type Settings = { range: Str, checkout: Str, intent: Str, tier: Int, batch: Int, dimensions: [Str]? }
+type Settings = { range: Str, checkout: Str, intent: Str, tier: Int, batch: Int, dimensions: [Str]?, analyzerEvidence?: AnalyzerEvidence }
 type Dimension = { name: Str, focus: Str }
-type AnalyzerEvidence = { head: Str, evidence: [Str], outstanding: [Str] }
-type Scope = { files: Int, summary: Str, securityBoundary: Bool, dimensions: [Dimension], analyzerEvidence?: AnalyzerEvidence }
+enum AnalyzerStatus { complete, pending, unavailable }
+type AnalyzerCheck = { analyzer: Str, scope: Str, head: Str, status: AnalyzerStatus, evidence: Str }
+type AnalyzerEvidence = { checks: [AnalyzerCheck], noApplicable: Str }
+type Scope = { files: Int, summary: Str, securityBoundary: Bool, dimensions: [Dimension], reviewedRange?: Str, analyzerEvidence?: AnalyzerEvidence }
 enum Severity { critical, high, medium, low }
 type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str }
-type Findings = { findings: [Finding], analyzerEvidence?: AnalyzerEvidence }
+type Findings = { findings: [Finding], reviewedRange?: Str, analyzerEvidence?: AnalyzerEvidence }
 type Candidate = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str }
 type Confirmed = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str, verify: Str }
 type Vote = { id: Str, real: Bool, severity: Severity, reason: Str }
 type Votes = { verdicts: [Vote] }
 type Disputed = { finding: Candidate, a: Vote?, b: Vote? }
-type Batch = { confirmed: [Confirmed], incomplete: Bool }
+type Batch = { confirmed: [Confirmed], unverified: [Confirmed] }
 type Coverage = { files: Int?, failedDimensions: [Str], unverifiedBatches: Int }
 type Handoff = { action: Str, pr: Str, repo: Str?, base: Str, head: Str, range: Str, brief: Str?, dimensions: [Str]?, next: Str }
 type Output = { range: Str, dimensions: [Str], securityBoundary: Bool?, verdict: Str, findings: [Confirmed], rejected: Int, coverage: Coverage, error?: Str, handoff?: Handoff, analyzerEvidence?: AnalyzerEvidence }
@@ -35,29 +37,68 @@ fn rules() -> Str {
 }
 
 fn analyzer_rule() -> Str {
-  "Before evaluating changes, resolve the reviewed head and use same-head results for every applicable available analyzer. If a result is missing, run the analyzer only within existing read-only and CI-first permission, or ask root to arrange authorized execution. Build, full-suite, install and unauthorized local compilation restrictions still apply. In analyzerEvidence, report the exact head, result locators or a reason no analyzer applies, and every unresolved analyzer with its blocker in outstanding. If any analyzer remains outstanding, stop before evaluating."
+  "Before evaluation, use read-only Git to resolve both requested range endpoints independently of analyzer results. Report reviewedRange as both full commit IDs with the original separator, and use that immutable range throughout. Identify applicable analyzers for the changed scope. Reuse same-head results or run available analyzers only within existing read-only and CI-first authority. Builds, full suites, installs and unauthorized local compilation remain outside this review. For each applicable analyzer report its name, scope, reviewed head, evidence locator or blocker, and status: complete for observed results, pending for an eligible run that must still finish, unavailable when no approved execution path exists. If none applies, give a reason in noApplicable and leave checks empty. Stop evaluation for pending checks. Unavailable checks remain explicit coverage gaps while independent review continues."
 }
 
-fn analyzer_error(range: Str, report: AnalyzerEvidence?) -> Str? {
-  if let checks = report {
-    let exact_head = r"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"
-    let literal_right = re.is_match(r"(^|[.][.][.]?)([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", range)
-    let head = text.lower(checks.head)
-    let match_right = text.lower(range) == head or text.ends_with(text.lower(range), "..{head}")
-    if re.is_match(exact_head, checks.head) and (not literal_right or match_right)
-      and list.all(checks.evidence + checks.outstanding, |note| text.trim(note) != "") {
-      if list.is_empty(checks.evidence) or not list.is_empty(checks.outstanding) {
-        return "Analyzer checks remain unverified."
+type RangeParts = { base: Str, separator: Str, head: Str }
+type BoundReview = { range: Str, analyzerEvidence?: AnalyzerEvidence, error?: Str }
+
+fn sha(value: Str) -> Bool { re.is_match(r"^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$", value) }
+
+fn range_parts(range: Str) -> RangeParts? {
+  let triple = text.split(range, "...")
+  let separator = if list.len(triple) == 2 { "..." } else { ".." }
+  let parts = if separator == "..." { triple } else { text.split(range, "..") }
+  if list.len(parts) == 2 and text.trim(parts[0]) != "" and text.trim(parts[1]) != "" {
+    return {base: parts[0], separator, head: parts[1]}
+  }
+  none
+}
+
+fn same_ref(requested: Str, resolved: Str) -> Bool {
+  not sha(requested) or text.lower(requested) == text.lower(resolved)
+}
+
+fn check_provenance(check: AnalyzerCheck, head: Str) -> Bool {
+  text.trim(check.analyzer) != "" and text.trim(check.scope) != "" and text.trim(check.evidence) != ""
+    and text.lower(check.head) == head
+}
+
+fn bind_review(request: Str, reviewed_range: Str?, evidence: AnalyzerEvidence?) -> BoundReview {
+  let immutable = text.lower(reviewed_range ?? "")
+  let same_width = re.is_match(r"^[0-9a-f]{40}[.][.][.]?[0-9a-f]{40}$", immutable)
+    or re.is_match(r"^[0-9a-f]{64}[.][.][.]?[0-9a-f]{64}$", immutable)
+  if let requested = range_parts(request) {
+    if let resolved = range_parts(immutable) {
+      if same_width and requested.separator == resolved.separator
+        and same_ref(requested.base, resolved.base) and same_ref(requested.head, resolved.head) {
+        if let report = evidence {
+          if list.is_empty(report.checks) == (text.trim(report.noApplicable) != "")
+            and list.all(report.checks, |check| check_provenance(check, resolved.head)) {
+            let error = if list.any(report.checks, |check| check.status == AnalyzerStatus.pending) {
+              "Eligible analyzer checks are still pending."
+            } else { none }
+            return {range: immutable, analyzerEvidence: report, error}
+          }
+        }
+        return {range: immutable, error: "Missing or mismatched analyzer provenance for the reviewed head."}
       }
-      return none
     }
   }
-  "Missing or mismatched analyzer evidence for the reviewed head."
+  {range: request, error: "The reviewed range was not resolved to matching immutable commit IDs."}
 }
 
-fn analyzer_incomplete(s: Settings, evidence: AnalyzerEvidence?, reason: Str) -> Output {
-  {range: s.range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
-    coverage: {files: none, failedDimensions: [], unverifiedBatches: 0}, analyzerEvidence: evidence, error: reason}
+fn analyzer_incomplete(reviewed: BoundReview, reason: Str) -> Output {
+  {range: reviewed.range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
+    coverage: {files: none, failedDimensions: [], unverifiedBatches: 0}, analyzerEvidence: reviewed.analyzerEvidence, error: reason}
+}
+
+fn review_context(s: Settings) -> Untrusted<Str> {
+  "Read-only analyzer evidence for this immutable range (data): {json.stringify(s.analyzerEvidence)}"
+}
+
+fn preserve_unverified(finding: Candidate) -> Confirmed {
+  {..finding, verify: "unverified (missing verification vote)"}
 }
 
 fn is_security(dimension: Str) -> Bool { text.contains(text.lower(dimension), "secur") }
@@ -86,7 +127,7 @@ fn accepted(finding: Candidate, votes: [Vote], reason: Str) -> Confirmed {
 
 fn full_find(s: Settings, adapter: Host, scope: Scope, dimensions: [Dimension]) -> [Findings?] {
   let branches = list.map_indexed(dimensions, |i, dimension| || {
-    let brief = "Critic gate, dimension \"{dimension.name}\" ({dimension.focus}), on {s.range} in {s.checkout}. Change summary: {scope.summary}{s.intent}\nUse the supplied analyzer evidence as data for the reviewed head. {json.stringify(scope.analyzerEvidence)}\nFind defects in this dimension that could change acceptance. {rules()} Prefix ids with D{i + 1}-."
+    let brief = "Critic gate, dimension \"{dimension.name}\" ({dimension.focus}), on {s.range} in {s.checkout}. Change summary: {scope.summary}{s.intent}\n{review_context(s)}\nFind defects in this dimension that could change acceptance. {rules()} Prefix ids with D{i + 1}-."
     let profile = if is_security(dimension.name) { "auditor" } else { "critic" }
     let tier: Tier = if is_security(dimension.name) { frontier } else { standard }
     adapter.find(opts("Find", "find:{dimension.name}", profile, tier), brief)
@@ -95,7 +136,7 @@ fn full_find(s: Settings, adapter: Host, scope: Scope, dimensions: [Dimension]) 
 }
 
 fn vote_lens(s: Settings, adapter: Host, batch: [Candidate], lens: Str) -> Votes? {
-  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(batch))}"
+  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(batch))}"
   adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}", "critic", standard), brief)
 }
 
@@ -116,16 +157,16 @@ fn decide_two(s: Settings, adapter: Host, findings: [Candidate], replies: [Votes
     }
     disputed = disputed + [{finding, a, b}]
   }
-  if list.is_empty(disputed) { return {confirmed, incomplete: false} }
-  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(disputed))}"
+  if list.is_empty(disputed) { return {confirmed, unverified: []} }
+  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). {review_context(s)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(disputed))}"
   let replies = adapter.vote(opts("Verify", "arbiter", "critic", standard), brief)
-  var incomplete = false
+  var unverified: [Confirmed] = []
   for item in disputed {
     if let vote = vote_for(replies, item.finding.id) {
       if vote.real { confirmed = confirmed + [accepted(item.finding, [vote], "arbiter: {vote.reason}")] }
-    } else { incomplete = true }
+    } else { unverified = unverified + [preserve_unverified(item.finding)] }
   }
-  {confirmed, incomplete}
+  {confirmed, unverified}
 }
 
 fn decide(s: Settings, adapter: Host, batch: [Candidate], security_boundary: Bool) -> Batch {
@@ -133,21 +174,21 @@ fn decide(s: Settings, adapter: Host, batch: [Candidate], security_boundary: Boo
   let lenses = if s.tier >= 3 { ["correctness and reachability", second, "does it reproduce end to end"] } else { ["correctness and reachability", second] }
   let replies = list.map(workflow.parallel(list.map(lenses, |lens| || vote_lens(s, adapter, batch, lens))), |reply| host.settled(reply))
   if s.tier < 3 { return decide_two(s, adapter, batch, replies) }
-  var incomplete = false
+  var unverified: [Confirmed] = []
   var confirmed: [Confirmed] = []
   for finding in batch {
     let returned = list.filter_map::<Votes?, Vote>(replies, |reply| vote_for(reply, finding.id))
     let yes = list.filter(returned, |vote| vote.real)
     if list.len(yes) >= 2 {
       confirmed = confirmed + [accepted(finding, yes, text.join(list.map(yes, |vote| vote.reason), " | "))]
-    } else if list.len(returned) - list.len(yes) < 2 { incomplete = true }
+    } else if list.len(returned) - list.len(yes) < 2 { unverified = unverified + [preserve_unverified(finding)] }
   }
-  {confirmed, incomplete}
+  {confirmed, unverified}
 }
 
 fn result(s: Settings, dims: [Str], security_boundary: Bool?, findings: [Confirmed], raw: Int, coverage: Coverage) -> Output {
   let verdict = if not list.is_empty(coverage.failedDimensions) or coverage.unverifiedBatches > 0 { "incomplete" } else if list.is_empty(findings) { "no-findings" } else { "findings" }
-  {range: s.range, dimensions: dims, securityBoundary: security_boundary, verdict, findings, rejected: raw - list.len(findings), coverage}
+  {range: s.range, dimensions: dims, securityBoundary: security_boundary, verdict, findings, rejected: raw - list.len(findings), coverage, analyzerEvidence: s.analyzerEvidence}
 }
 
 fn compact(s: Settings, adapter: Host) -> Output {
@@ -156,23 +197,23 @@ fn compact(s: Settings, adapter: Host) -> Output {
   let brief = "Critic gate on {s.range} in {s.checkout}{intent}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. {rules()} {analyzer_rule()} Prefix ids with D1-."
   let coverage: Coverage = {files: none, failedDimensions: [], unverifiedBatches: 0}
   if let reply = adapter.find(opts("Find", "find:all", "critic", standard), brief) {
-    if let blocked = analyzer_error(s.range, reply.analyzerEvidence) {
-      return analyzer_incomplete(s, reply.analyzerEvidence, blocked)
-    }
+    let reviewed = bind_review(s.range, reply.reviewedRange, reply.analyzerEvidence)
+    if let blocked = reviewed.error { return analyzer_incomplete(reviewed, blocked) }
+    let target: Settings = {..s, range: reviewed.range, analyzerEvidence: reviewed.analyzerEvidence}
     let candidates = list.map(reply.findings, |finding| { {..finding, dimension: "all"} })
     if list.is_empty(candidates) {
-      return {..result(s, ["all"], none, [], 0, coverage), analyzerEvidence: reply.analyzerEvidence}
+      return result(target, ["all"], none, [], 0, coverage)
     }
-    let brief = "Independent verifier for the critic gate on {s.range} in {s.checkout} (read-only). For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(reply.findings))}"
+    let brief = "Independent verifier for the critic gate on {target.range} in {target.checkout} (read-only). {review_context(target)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(reply.findings))}"
     let verdicts = adapter.vote(opts("Verify", "verify", "critic", standard), brief)
     let findings = list.filter_map::<Candidate, Confirmed>(candidates, |finding| {
       if let verdict = vote_for(verdicts, finding.id) {
         if verdict.real { return accepted(finding, [verdict], verdict.reason) }
-      } else if maybe.is_none(verdicts) { return accepted(finding, [], "unverified (verifier failed)") }
+      } else { return preserve_unverified(finding) }
       none
     })
     let unverified = list.any(candidates, |finding| maybe.is_none(vote_for(verdicts, finding.id)))
-    return {..result(s, ["all"], none, findings, list.len(candidates), {..coverage, unverifiedBatches: if unverified { 1 } else { 0 }}), analyzerEvidence: reply.analyzerEvidence}
+    return result(target, ["all"], none, findings, list.len(candidates), {..coverage, unverifiedBatches: if unverified { 1 } else { 0 }})
   }
   result(s, ["all"], none, [], 0, {..coverage, failedDimensions: ["all"]})
 }
@@ -191,15 +232,16 @@ fn expanded(s: Settings, adapter: Host, scope: Scope) -> Output {
   }))
   let unique = list.unique_by(all, |finding| "{finding.location}|{text.lower(finding.title)}")
   workflow.phase("review-changes", "Verify")
-  let settled = workflow.parallel(list.map(list.chunk(unique, s.batch), |batch| || decide(s, adapter, batch, scope.securityBoundary)))
-  let batches = list.map(settled, |reply| match reply {
+  let candidates = list.chunk(unique, s.batch)
+  let settled = workflow.parallel(list.map(candidates, |batch| || decide(s, adapter, batch, scope.securityBoundary)))
+  let batches = list.map_indexed(settled, |i, reply| match reply {
     Ok {value} => value,
-    Err {error} => {if cancelled() {raise error}; {confirmed: [], incomplete: true}},
+    Err {error} => {if cancelled() {raise error}; {confirmed: [], unverified: list.map(candidates[i], preserve_unverified)}},
   })
   workflow.phase("review-changes", "Report")
-  let findings = list.sort_by(list.flat_map(batches, |batch| batch.confirmed), |finding| grade(finding.severity))
-  let coverage = {files: scope.files, failedDimensions: failed, unverifiedBatches: list.count(batches, |batch| batch.incomplete)}
-  {..result(s, list.map(dims, |dimension| dimension.name), scope.securityBoundary, findings, list.len(unique), coverage), analyzerEvidence: scope.analyzerEvidence}
+  let findings = list.sort_by(list.flat_map(batches, |batch| batch.confirmed + batch.unverified), |finding| grade(finding.severity))
+  let coverage = {files: scope.files, failedDimensions: failed, unverifiedBatches: list.count(batches, |batch| not list.is_empty(batch.unverified))}
+  result(s, list.map(dims, |dimension| dimension.name), scope.securityBoundary, findings, list.len(unique), coverage)
 }
 
 fn execute(a: Args, adapter: Host) -> Output {
@@ -228,10 +270,9 @@ fn execute(a: Args, adapter: Host) -> Output {
   let intent = if let brief = a.brief { " against this intent: {brief}" } else { "" }
   let brief = "Map the change {s.range} in {s.checkout} (read-only). Count changed files, summarise what the change does{intent}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. {rules()} {analyzer_rule()}"
   if let scope = adapter.scope(opts("Scope", "scope", "explorer", basic), brief) {
-    if let blocked = analyzer_error(s.range, scope.analyzerEvidence) {
-      return analyzer_incomplete(s, scope.analyzerEvidence, blocked)
-    }
-    return expanded(s, adapter, scope)
+    let reviewed = bind_review(s.range, scope.reviewedRange, scope.analyzerEvidence)
+    if let blocked = reviewed.error { return analyzer_incomplete(reviewed, blocked) }
+    return expanded({..s, range: reviewed.range, analyzerEvidence: reviewed.analyzerEvidence}, adapter, scope)
   }
   {range: s.range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
     coverage: {files: none, failedDimensions: [], unverifiedBatches: 0}, error: "scope agent failed; the gate did not run"}
@@ -246,14 +287,30 @@ pub fn run(a: Args) -> Output {
   }))
 }
 
-test "a failed verifier cannot produce a clean critic gate" {
+fn frozen_fixture() -> Str { "1111111111111111111111111111111111111111...2222222222222222222222222222222222222222" }
+
+fn test_analysis(status: AnalyzerStatus, evidence: Str, head: Str) -> AnalyzerEvidence {
+  {checks: [{analyzer: "project analyzer", scope: "changed source", status, evidence, head}], noApplicable: ""}
+}
+
+test "a missing verification vote preserves the missing-proof finding" {
   let answer = execute({range: "main...topic", tier: 1}, {
     scope: |options, brief| raise fail("Unexpected", options.label),
-    find: |options, brief| { {analyzerEvidence: {head: "1111111111111111111111111111111111111111", evidence: ["Same-head analyzer evidence"], outstanding: []}, findings: [{id: "A1", severity: high, title: "Regression", location: "a:1", evidence: "result omitted", fix: "return result"}]} },
-    vote: |options, brief| none,
+    find: |options, brief| {
+      {reviewedRange: frozen_fixture(), analyzerEvidence: {checks: [], noApplicable: "No analyzer applies"},
+        findings: [{id: "A1", severity: medium, title: "Second check lacks proof", location: "tests/two.mjs:30", evidence: "The first check shows failure but there is no demonstration for the second.", fix: "Record the second check's failure."}]}
+    },
+    vote: |options, brief| {
+      assert(text.contains(brief, frozen_fixture()))
+      assert(not text.contains(brief, "main...topic"))
+      {verdicts: []}
+    },
   })
   assert_eq(answer.verdict, "incomplete")
   assert_eq(answer.coverage.unverifiedBatches, 1)
+  assert_eq(answer.findings[0].verify, "unverified (missing verification vote)")
+  assert_eq(answer.findings[0].location, "tests/two.mjs:30")
+  assert_eq(answer.rejected, 0)
 }
 
 test "PR range handoff rejects a symbolic head" {
@@ -266,28 +323,62 @@ test "PR range handoff rejects a symbolic head" {
   assert(maybe.is_none(answer.handoff))
 }
 
-test "an outstanding compiling analyzer blocks a clean compact review" {
-  let answer = execute({range: "main...topic", tier: 1}, {
-    scope: |options, brief| raise fail("Unexpected", options.label),
-    find: |options, brief| {
-      {findings: [], analyzerEvidence: {head: "1111111111111111111111111111111111111111",
-        evidence: ["Existing lint job completed"], outstanding: ["Compiler analyzer requires an authorized hosted job"]}}
+test "an eligible pending analyzer blocks the gate but an unavailable analyzer qualifies coverage" {
+  let head = "2222222222222222222222222222222222222222"
+  for status in [AnalyzerStatus.pending, AnalyzerStatus.unavailable, AnalyzerStatus.complete] {
+    let evidence = if status == AnalyzerStatus.pending { "Approved hosted analyzer is still pending" }
+      else if status == AnalyzerStatus.unavailable { "Compiler analyzer has no approved executor" }
+      else { "Authorized same-head analyzer run exited zero" }
+    let answer = execute({range: "main...topic", tier: 1}, {
+      scope: |options, brief| raise fail("Unexpected", options.label),
+      find: |options, brief| {
+        {findings: [], reviewedRange: frozen_fixture(), analyzerEvidence: test_analysis(status, evidence, head)}
+      },
+      vote: |options, brief| raise fail("Unexpected", options.label),
+    })
+    assert_eq(answer.range, frozen_fixture())
+    assert_eq(answer.verdict, if status == AnalyzerStatus.pending { "incomplete" } else { "no-findings" })
+    if let report = answer.analyzerEvidence {
+      assert_eq(report.checks[0].status, status)
+    } else { raise fail("Missing", "Analyzer provenance must be returned") }
+  }
+}
+
+test "a symbolic review rejects stale analyzer provenance before dispatching critics" {
+  let answer = execute({range: "origin/main...HEAD"}, {
+    scope: |options, brief| {
+      {files: 1, summary: "Source change", securityBoundary: false, dimensions: [{name: "tests", focus: "failure evidence"}],
+        reviewedRange: frozen_fixture(), analyzerEvidence: test_analysis(complete, "Stale job", "1111111111111111111111111111111111111111")}
     },
+    find: |options, brief| raise fail("Unexpected", options.label),
     vote: |options, brief| raise fail("Unexpected", options.label),
   })
   assert_eq(answer.verdict, "incomplete")
-  assert_eq(answer.error ?? "", "Analyzer checks remain unverified.")
+  assert_eq(answer.error ?? "", "Missing or mismatched analyzer provenance for the reviewed head.")
 }
 
-test "completed analysis permits a clean compact review" {
-  let answer = execute({range: "main...topic", tier: 1}, {
-    scope: |options, brief| raise fail("Unexpected", options.label),
-    find: |options, brief| {
-      {findings: [], analyzerEvidence: {head: "1111111111111111111111111111111111111111",
-        evidence: ["Authorized language analyzer exited 0 on the reviewed revision"], outstanding: []}}
+test "moving refs cannot change the expanded critic or verification target" {
+  let analysis = test_analysis(complete, "Authorized evidence from the frozen head", "2222222222222222222222222222222222222222")
+  let answer = execute({range: "origin/main...HEAD"}, {
+    scope: |options, brief| {
+      assert(text.contains(brief, "origin/main...HEAD"))
+      {files: 1, summary: "Source change", securityBoundary: false, dimensions: [{name: "tests", focus: "failure evidence"}],
+        reviewedRange: frozen_fixture(), analyzerEvidence: analysis}
     },
-    vote: |options, brief| raise fail("Unexpected", options.label),
+    find: |options, brief| {
+      assert(text.contains(brief, frozen_fixture()))
+      assert(not text.contains(brief, "origin/main...HEAD"))
+      assert(text.contains(brief, "Authorized evidence from the frozen head"))
+      {findings: [{id: "A1", severity: low, title: "Candidate", location: "a:1", evidence: "Evidence", fix: "Check it"}]}
+    },
+    vote: |options, brief| {
+      assert(text.contains(brief, frozen_fixture()))
+      assert(not text.contains(brief, "origin/main...HEAD"))
+      assert(text.contains(brief, "Authorized evidence from the frozen head"))
+      {verdicts: [{id: "A1", real: false, severity: low, reason: "Refuted"}]}
+    },
   })
+  assert_eq(answer.range, frozen_fixture())
   assert_eq(answer.verdict, "no-findings")
 }
 

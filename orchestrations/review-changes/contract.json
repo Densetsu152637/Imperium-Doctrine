@@ -17,7 +17,7 @@
       "pr": { "type": "string" },
       "head": { "type": "string" },
       "repo": { "type": "string", "description": "absolute checkout path" },
-      "range": { "type": "string", "description": "git range, default origin/main...HEAD" },
+      "range": { "type": "string", "description": "two-endpoint Git revision range, default origin/main...HEAD" },
       "brief": { "type": "string", "description": "what the change is meant to do" },
       "dimensions": { "type": "array", "items": { "type": "string" }, "description": "overrides the scout's dimensions" },
       "batch": { "type": "integer", "description": "findings per verifier batch, default 12" },
@@ -40,11 +40,23 @@
       "analyzerEvidence": {
         "type": "object",
         "properties": {
-          "head": { "type": "string" },
-          "evidence": { "type": "array", "items": { "type": "string" } },
-          "outstanding": { "type": "array", "items": { "type": "string" } }
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "analyzer": { "type": "string" },
+                "scope": { "type": "string" },
+                "head": { "type": "string" },
+                "status": { "type": "string", "enum": ["complete", "pending", "unavailable"] },
+                "evidence": { "type": "string" }
+              },
+              "required": ["analyzer", "scope", "head", "status", "evidence"]
+            }
+          },
+          "noApplicable": { "type": "string" }
         },
-        "required": ["head", "evidence", "outstanding"]
+        "required": ["checks", "noApplicable"]
       },
       "range": { "type": "string" },
       "dimensions": { "type": "array", "items": { "type": "string" } },
