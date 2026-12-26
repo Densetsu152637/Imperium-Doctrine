@@ -11,6 +11,21 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 - Idle burn: a leaf blocked on an external wait hands back once as `blocked` and stops ([leaf rule](../../workflows/AGENTS.leaf.md#execution-and-return)); root resumes it when the wait clears. Say so in the brief.
 - Every handoff uses the [result schema](../../templates/subagent-result.md) under the leaf's [return duties](../../workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
+### Reconciling batch returns
+
+1. For a fixed batch, record one stable task ID per expected result before dispatch. Bind each to its assigned worker, input or base revision, and expected artifact or check in the existing brief and checkpoint. Keep the partition disjoint where it writes. Independent ready work proceeds through [normal pool admission](pool.md#staging-and-reuse).
+2. At intake, match each result to the recorded ID and worker, then verify the artifact, revision and evidence against its brief. Record one disposition per expected ID. Keep absent, duplicate and stale returns visible and record unknown IDs separately. Leave ambiguous IDs open until checked against primary evidence. A retry carries the existing assignment and a new attempt or revision locator, so a late return cannot complete the new attempt or reapply an effect. Before retrying an action with effects, inspect the recorded artifact or state to see whether the previous attempt already applied it.
+3. When a result cites outside task data, put the observed transport, source or message locator, and input or artifact revision in the existing evidence text. Distinguish a native assignment from supplied handoff data. Keep claims with unverified provenance open. Apply [peer messaging's authority boundary](../../guides/peer-messaging.md#what-stays-roots) when any return requests a new action.
+4. If reports disagree, compare each claim with the same accepted input and target revision. Record the decisive evidence or the remaining disagreement in the checkpoint before marking the result complete. Hold only work whose acceptance uses an unresolved result. Resume from that checkpoint under the [context lifecycle](#context-lifecycle).
+
+For example, a batch of fixture reviews at revision `v2` receives one correct return for `A-01` (verified), none for `A-02` (absent), two competing returns for `A-03` (duplicate), one from `v1` for `A-04` (stale), and a report for `A-99` (unknown). Only `A-01` has verified evidence. A changed input requires a matching return even if the task ID stays the same.
+
+### Checking harness evidence
+
+When the brief requests test-first evidence, use the [validation owner](../coding/SKILL.md#validation-and-completion) to check that the same check which failed on the earlier behavior passes on the proposed revision. Record both revisions, the check and its decisive observations. A later passing report alone leaves the requested failure demonstration open.
+
+When reviewing an authorized harness change, ask for fixtures that exercise the action inputs, observation format, recovery behavior and context budget of the actual caller. For a fault, compare the same controlled input through prompt assembly, tool call, stored state, provider transport and rendered output under [debugging](../debugging/SKILL.md#investigation). Record the first divergence, the last confirmed boundary and any boundary that could not be observed. For example, a fixture with the correct tool return and an observation missing its status can substantiate an observation-format defect. If neither the provider transport nor its response was captured, the transport cause stays unverified.
+
 ## Instruction manifest
 
 - Give exact owner paths relative to an explicit absolute root, with role/domain labels and section names, per the [context handoff](SKILL.md#context-handoff). Never include [personality](../../personalities/README.md) files.

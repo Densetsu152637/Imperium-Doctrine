@@ -61,6 +61,8 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 
 Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skill-role <skill> <role>` from the pack root before proceeding. Exit 2 indicates denial.
 
+- If the user explicitly requests a roster, follow [requested rosters](#requested-rosters).
+
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
 - With a [live plan](../../guides/plan-tool.md#live-plan), take the node's claim for the writer's worktree at dispatch and name node ID and path in the brief, never the token; collect, publish and mark done as root.
@@ -73,6 +75,14 @@ Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skil
 5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](../coding/SKILL.md#documentation-alignment) and [validation](../../guides/validation.md#shared-validation-rules).
 6. Verify leaf commit evidence before acceptance: every file the leaf claims to have changed is in the reported commit (`git show --stat <sha>`, or `git show <sha>:<path>` for one file); a claimed change missing from the commit is not delivered. Add critique for material risk. Record acceptance in the [result contract](coordination.md#assignment-and-result-contracts); external approvals follow Git publication (`doctrine:git-publication`).
 7. Route failure candidates to [catalog maintenance](../../learning/README.md#maintaining-lessons); clean up under Git cleanup (`doctrine:worktrees`).
+
+### Requested rosters
+
+When the user asks to see or choose a roster, compare the current host's exposed roles with the installed [profile catalog](../../profiles/README.md). Match by canonical profile ID. List each confirmed usable profile once with its role and intended scope. Flag duplicate IDs as ambiguous until the host resolves them. Mark known profiles the host cannot load as unavailable. If the host cannot show availability, mark it unverified and offer the roles you can confirm.
+
+Record the user's chosen subset and the task each choice covers in the existing assignment record before dispatching those choices through the normal admission steps. A roster request by itself authorizes listing. For PR work, preserve the recorded implementer and independent critic under [the feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Routine assignments continue through normal dispatch.
+
+For example, a host lists `researcher` and `critic` as selectable, returns a duplicate `implementer` ID that remains unverified, and cannot load `model-scout`, which is unavailable. The user selects only `researcher` for a read-only evidence task. Record that single assignment and, if its result never arrives, mark its return absent in the synthesis under [batch return intake](coordination.md#reconciling-batch-returns).
 
 ## Context economy
 
