@@ -159,7 +159,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "for missing inputs, authority or progress,",
+    "key": "if inputs, authority or progress are",
     "routes": [
       "skills/recovery/stalls.md"
     ]
@@ -177,7 +177,8 @@
     "kind": "prose",
     "key": "before ending work you must commit",
     "routes": [
-      "doctrine:git-usage"
+      "doctrine:git-usage",
+      "skills/git-usage/SKILL.md#pr-and-commit-text"
     ]
   },
   {
@@ -240,7 +241,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, lifecycle or observability",
+    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, change readiness, lifecycle or observability",
     "routes": [
       "doctrine:operations"
     ]
@@ -280,15 +281,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "web component or rendering implementation or review",
-    "routes": [
-      "skills/coding/ui-design.md"
-    ]
-  },
-  {
-    "file": "workflows/AGENTS.leaf.md",
-    "kind": "row",
-    "key": "non-code personal work; non-code business decisions, proposals or partner communications; own medical, legal or financial question",
+    "key": "non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
     "routes": [
       "doctrine:everyday-tasks"
     ]
@@ -329,7 +322,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "first work in a new repo, unclear lockfile choice, installed-copy identification or inherited convention audit",
+    "key": "first work in a new repo",
     "routes": [
       "skills/coding/onboarding.md"
     ]
@@ -354,7 +347,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "database query plan, index, schema or storage review",
+    "key": "database query plan, index or schema review, or storage design",
     "routes": [
       "skills/coding/languages/sql.md"
     ]

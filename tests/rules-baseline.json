@@ -76,7 +76,7 @@
     },
     {
       "file": "IMPERIUM.md",
-      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority 6ee9e6af -->"
+      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority 2960db5c -->"
     },
     {
       "file": "agents/analyst.md",
@@ -4712,6 +4712,10 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
+      "text": "You must report scope or capability gaps to root."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
       "text": "Do not guess interfaces, paths or decisions."
     },
     {
@@ -4744,11 +4748,15 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "For read-only work name artifact and revision."
+      "text": "For read-only work you must name the artifact and revision and keep unverified results separate from passes."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
       "text": "Before ending work you must commit owned changes (doctrine:git-usage) and check claimed paths with git show --stat <sha>."
+    },
+    {
+      "file": "workflows/AGENTS.leaf.md",
+      "text": "You must report the SHA, a scoped patch if commit is blocked, or a hash or version for non-Git results."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
