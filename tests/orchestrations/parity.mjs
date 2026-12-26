@@ -44,3 +44,17 @@ test('scenario and tier markers identify tapes even with no matching call', () =
   assert.deepEqual(checks[2], [])
   assert.match(difference([], checks[1]), /^step 1: the script sends nothing/)
 })
+
+test('nested concurrent calls commute only inside their barrier', () => {
+  const line = (key, id) => JSON.stringify({ e: 'test@0/' + key, v: ['s', id] })
+  const mark = line('e0#0', 'PARITY-TIER:1')
+  const a = line('c1#0.b0/c2#0.b0/e1#0', 'PARITY:a')
+  const b = line('c1#0.b0/c2#0.b1/e2#0', 'PARITY:b')
+  const c = line('c1#0.b0/e3#0', 'PARITY:c')
+  const peer = line('c1#0.b1/e4#0', 'PARITY:peer')
+  const calls = (...rows) => dispatches([mark, ...rows].join('\n'))[1]
+  const expected = calls(a, b, c, peer)
+  assert.equal(difference(expected, calls(peer, b, a, c)), null)
+  assert.match(difference(expected, calls(a, line('c1#0.b0/e2#0', 'PARITY:b'), c, peer)), /^step 1:/)
+  assert.match(difference(expected, calls(c, b, a, peer)), /^step 1:/)
+})

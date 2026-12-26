@@ -59,8 +59,9 @@ export function bodyOf(source) {
  * Run one trusted script with optional tier bindings, call observer and dispatch callbacks (default fixture replay). Returns `result` (the script's return value, or null), `trace` (events in
  * order), `logs`, `missing` (each agent label or child workflow the script asked for that the fixture does not hold),
  * `children` (each child workflow call: its name, its input and whether it returned a value), `childEvents` (a
- * WeakSet of the trace events that are child-workflow calls) and `error` (null, or the problem that stopped the
- * script). The labels seen before a stop are kept, so a failure still names them.
+ * WeakSet of the trace events that are child-workflow calls), `branchPaths` (each event's enclosing barriers and
+ * branches, outermost first), and `error` (null, or the problem that stopped the script). The labels seen before a
+ * stop are kept, so a failure still names them.
  */
 export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dispatch, childWorkflow, observe, budget }) {
   const trace = []
@@ -76,8 +77,9 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   const workflows = fixture.workflows ?? {}
   const sink = () => scope.getStore() ?? trace
 
-  // Which barrier and branch each call ran in (the outermost one wins); a call outside a barrier has no entry.
+  // The outer barrier still orders the flattened golden trace. Preserve all of the nested paths for tape parity.
   const concurrent = new WeakMap()
+  const branchPaths = new WeakMap()
   let barriers = 0
 
   // Each branch of a barrier records into its own sequence, so its calls keep their order (a verifier before its
@@ -90,7 +92,10 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     const branches = thunks.map(() => [])
     const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], async () => thunk())))
     const id = ++barriers
-    branches.forEach((events, i) => events.forEach((event) => concurrent.set(event, [id, i])))
+    branches.forEach((events, i) => events.forEach((event) => {
+      concurrent.set(event, [id, i])
+      branchPaths.set(event, [[id, i], ...(branchPaths.get(event) ?? [])])
+    }))
     const ordered = branches.map((events) => ({ key: JSON.stringify(events), events })).sort((a, b) => byText(a.key, b.key))
     sink().push(...ordered.flatMap((branch) => branch.events))
     const failure = settled.find((outcome) => outcome.status === 'rejected')
@@ -177,5 +182,5 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), budget ?? clone(fixture.budget ?? null), tiers))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
-  return { result: outcome.value, trace, logs, missing, children, childEvents, concurrent, error: null }
+  return { result: outcome.value, trace, logs, missing, children, childEvents, concurrent, branchPaths, error: null }
 }

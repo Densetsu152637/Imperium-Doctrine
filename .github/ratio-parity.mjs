@@ -19,7 +19,7 @@ import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
-export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research'];
+export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research', 'swarm-review'];
 
 const BEGIN = '// doctrine:prompts:begin';
 const END = '// doctrine:prompts:end';
@@ -85,7 +85,8 @@ const scenarioFiles = async (name, source, scenario) => {
     }
     const calls = run.trace.map((event) => {
       const [barrier, branch] = run.concurrent.get(event) ?? [null, null];
-      return { id: identity(event, models.get(event)), label: event.label, barrier, branch };
+      const path = run.branchPaths.get(event) ?? [];
+      return { id: identity(event, models.get(event)), label: event.label, barrier, branch, ...(path.length > 1 ? { path } : {}) };
     });
     tiers[tier] = { calls, result: run.result };
     script.push({ when: { path: `tier:${tier}` }, ok: true, text: `PARITY-TIER:${tier}` });
@@ -145,30 +146,42 @@ export const dispatches = (tape, scenario = 'parity') => {
     const sent = text.startsWith('PARITY:');
     const refused = line.includes('no scripted result for `read_file`');
     if (tier === null || (!sent && !refused)) continue;
-    const [, barrier = null, branch = null] = entry.e.match(/(c\d+#\d+)\.b(\d+)\//) ?? [];
-    tiers[tier].push({ id: sent ? text.slice('PARITY:'.length) : 'unexpected', barrier, branch });
+    const path = [...entry.e.matchAll(/(c\d+#\d+)\.b(\d+)(?=\/)/g)].map(([, barrier, branch]) => [barrier, branch]);
+    const [barrier, branch] = path[0] ?? [null, null];
+    tiers[tier].push({ id: sent ? text.slice('PARITY:'.length) : 'unexpected', barrier, branch, ...(path.length > 1 ? { path } : {}) });
   }
   return tiers;
 };
 
-/** Calls as comparable steps: a lone call, or a barrier's branches sorted by content (as the trace harness does). */
-export const steps = (calls) => {
-  const out = [];
-  let open = null;
-  for (const { id, barrier, branch } of calls) {
-    if (barrier === null) {
-      out.push(id);
-      open = null;
-      continue;
-    }
-    if (open?.barrier !== barrier) {
-      open = { barrier, branches: new Map() };
-      out.push(open);
-    }
-    if (!open.branches.has(branch)) open.branches.set(branch, []);
-    open.branches.get(branch).push(id);
+const appendCall = (sequence, id, path) => {
+  if (!path.length) {
+    sequence.push(id);
+    return;
   }
-  return out.map((step) => (typeof step === 'string' ? step : [...step.branches.values()].map((ids) => ids.join(' then ')).sort()));
+  const [[barrier, branch], ...nested] = path;
+  const previous = sequence.at(-1);
+  const step = previous?.barrier === barrier ? previous : { barrier, branches: new Map() };
+  if (step !== previous) sequence.push(step);
+  if (!step.branches.has(branch)) step.branches.set(branch, []);
+  appendCall(step.branches.get(branch), id, nested);
+};
+
+const canonicalSteps = (sequence) => sequence.map((step) => (
+  typeof step === 'string' ? step : [...step.branches.values()].map(canonicalSteps)
+    .toSorted((left, right) => {
+      const first = JSON.stringify(left);
+      const second = JSON.stringify(right);
+      return first < second ? -1 : first > second ? 1 : 0;
+    })
+));
+
+/** Calls in serial order within each branch, with unordered branches at every concurrency barrier. */
+export const steps = (calls) => {
+  const sequence = [];
+  for (const { id, barrier, branch, path } of calls) {
+    appendCall(sequence, id, path ?? (barrier === null ? [] : [[barrier, branch]]));
+  }
+  return canonicalSteps(sequence);
 };
 
 /** The first difference between the script's calls and the recorded ones, or null. */
