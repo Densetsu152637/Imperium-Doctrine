@@ -315,6 +315,29 @@ test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent 
   const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
   assert.equal(clear.result.size.cap, 2);
   assert.equal(clear.result.size.dispatched, 2);
+
+  const posix = await dryRun('swarm-roadmap', { nodes: [
+    { ...first, root: '/work/App' }, { ...other, root: '/work/app' },
+  ] });
+  assert.equal(posix.result.size.dispatched, 0);
+  assert.deepEqual(posix.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+});
+
+test('swarm-roadmap rejects ambiguous explicit checkout bindings before delegating', async () => {
+  const [template] = NODES;
+  const nodes = [{ ...template, repo: 'app', paths: ['src/first'] }];
+  for (const repos of [{ app: 'F:/work/one', APP: 'F:/work/two' }, { app: '/work/App', APP: '/work/app' }]) {
+    const children = [];
+    const { result } = await dryRun('swarm-roadmap', { nodes, repos }, { agents: 0, children });
+    assert.equal(children.length, 0);
+    assert.deepEqual(result.blocked, [{ id: 'N1', reason: 'repo "app" names more than one checkout; use owner/name' }]);
+  }
+  const children = [];
+  await dryRun('swarm-roadmap', {
+    nodes, repos: { app: 'F:/work/one', APP: 'f:\\work\\one\\' },
+  }, { agents: 0, children });
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/one');
 });
 
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
@@ -705,6 +728,14 @@ test('review-fix resolves absolute reservations across equivalent repository roo
   assert.equal(unresolved.result.nodes.length, 0);
   assert.equal(unresolved.result.verified, false);
   assert.ok(unresolved.result.skipped.every(({ reason }) => /unresolved write reservation/.test(reason)));
+
+  const unbound = await dryRun('review-fix', {
+    ...args, repos: { ...args.repos, A: 'F:/work/sub/../a' }, ownedElsewhere: ['F:/work/a/src'],
+  });
+  assert.equal(unbound.result.nodes.length, 0);
+  assert.equal(unbound.result.verified, false);
+  assert.equal(unbound.result.skipped.length, 2);
+  assert.ok(unbound.result.skipped.every(({ reason }) => /unresolved checkout root for A/.test(reason)));
 
   const ancestor = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work'] });
   assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);

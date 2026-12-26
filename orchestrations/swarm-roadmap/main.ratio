@@ -22,7 +22,7 @@ type Output = { size: Size, delivered: [Child], failed: [Str], readyAfterMerge: 
 type Host = { discover: fn(Untrusted<Str>) -> Nodes?, child: fn(ChildArgs) -> Child? }
 type Graph = { statuses: Map<Str, Str>, branches: Map<Str, Str> }
 type Admission = { branchConflicts: [Str], ambiguousRepos: [Str] }
-type Repository = { name: Str, key: Str, root: Str }
+type Repository = { name: Str, key: Str, roots: [Str] }
 type RepoGroups = Map<Str, [Str]>
 
 fn critic_converged(verdicts: Child) -> Bool {
@@ -72,20 +72,27 @@ fn scopes(node: Node) -> [Str] {
   list.map(paths, |path| text.lower(path))
 }
 
-fn binding(entries: Map<Str, Str>?, name: Str) -> Str? {
+fn bindings(entries: Map<Str, Str>?, name: Str) -> [Str] {
   let values = entries ?? map.from::<Str, Str>([])
-  let matches = list.filter_map::<Str, Str>(map.keys(values), |key| {
+  list.filter_map::<Str, Str>(map.keys(values), |key| {
     if text.lower(key) == text.lower(name) { map.get(values, key) } else { none }
   })
-  let unique = list.unique(matches)
+}
+
+fn binding(entries: Map<Str, Str>?, name: Str) -> Str? {
+  let unique = list.unique(bindings(entries, name))
   if list.len(unique) == 1 { unique[0] } else { none }
 }
 
 fn checkout(path: Str) -> Str {
-  text.lower(re.replace_all("/+$", text.replace(path, "\\", "/"), ""))
+  if path == "" { return "" }
+  let slashed = text.replace(path, "\\", "/")
+  let windows = re.is_match("^[a-zA-Z]:/", slashed) or text.starts_with(slashed, "//")
+  let normalized = re.replace_all("/+$", if windows { text.lower(slashed) } else { path }, "")
+  if normalized == "" { "/" } else { normalized }
 }
 
-fn ambiguous_repos(nodes: [Node]) -> [Str] {
+fn ambiguous_repos(a: Args, nodes: [Node]) -> [Str] {
   let by_repo = list.group_by(nodes, |node| text.lower(node.repo))
   list.filter(map.keys(by_repo), |name| {
     let roots = list.filter_map::<Node, Str>(map.get(by_repo, name) ?? [], |node| {
@@ -93,21 +100,29 @@ fn ambiguous_repos(nodes: [Node]) -> [Str] {
         if root == "" { none } else { checkout(root) }
       } else { none }
     })
-    list.len(list.unique(roots)) > 1
+    let mapped = list.unique(list.map(bindings(a.repos, name), checkout))
+    list.len(list.unique(roots)) > 1 or list.len(mapped) > 1 or list.contains(mapped, "")
   })
 }
 
+fn checkout_paths(a: Args, name: Str, root: Str?) -> [Str] {
+  let mapped = bindings(a.repos, name)
+  if not list.is_empty(mapped) { return mapped }
+  if let known = root { [known] } else { [] }
+}
+
 fn repository_root(a: Args, node: Node) -> Str? {
-  binding(a.repos, node.repo) ?? node.root
+  let paths = checkout_paths(a, node.repo, node.root)
+  if list.len(list.unique(list.map(paths, checkout))) == 1 { paths[0] } else { none }
 }
 
 fn repository(a: Args, name: Str, root: Str?) -> Repository {
   { name: text.lower(name), key: text.lower(binding(a.repoKeys, name) ?? name),
-    root: checkout(binding(a.repos, name) ?? root ?? "") }
+    roots: list.filter(list.map(checkout_paths(a, name, root), checkout), |path| path != "") }
 }
 
 fn shares_identity(left: Repository, right: Repository) -> Bool {
-  left.name == right.name or left.key == right.key or (left.root != "" and left.root == right.root)
+  left.name == right.name or left.key == right.key or list.any(left.roots, |root| list.contains(right.roots, root))
 }
 
 fn repository_groups(a: Args, nodes: [Node]) -> RepoGroups {
@@ -190,7 +205,7 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
     let equivalents = list.filter(nodes, |other| same_repo(groups, node, other) and branch_for(node) == branch_for(other))
     list.len(equivalents) > 1
   }), |node| node.id)
-  let admission = {branchConflicts: branch_conflicts, ambiguousRepos: ambiguous_repos(nodes)}
+  let admission = {branchConflicts: branch_conflicts, ambiguousRepos: ambiguous_repos(a, nodes)}
   let initial = candidates(a, nodes, graph, admission)
   var reserved = list.filter(nodes, |node| node.status == "in-progress")
   let initial_cap = list.len(pick_wave(a, groups, initial, reserved, width))
@@ -374,6 +389,30 @@ test "one repository alias requires an unambiguous checkout" {
   })
   assert_eq(clear.size.cap, 2)
   assert_eq(clear.size.dispatched, 2)
+}
+
+test "explicit checkout bindings cannot fall back on disagreement" {
+  let node: Node = {id: "FIRST", title: "First", repo: "app", status: "pending",
+    deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
+  let no_writes: Host = {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| raise fail("UnexpectedChild", child.id),
+  }
+  let ambiguous = execute({nodes: [node], repos: map.from([("app", "F:/work/one"), ("APP", "F:/work/two")])}, no_writes)
+  assert_eq(ambiguous.size.dispatched, 0)
+  assert_eq(ambiguous.blocked, [{id: "FIRST", reason: "repo \"app\" names more than one checkout; use owner/name"}])
+  let distinct = execute({nodes: [node], repos: map.from([("app", "/work/App"), ("APP", "/work/app")])}, no_writes)
+  assert_eq(distinct.size.dispatched, 0)
+
+  let equivalent = execute({nodes: [node], repos: map.from([("app", "F:/work/one"), ("APP", "f:\\work\\one\\")])}, {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| {
+      assert_eq(checkout(child.repo ?? ""), "f:/work/one")
+      {id: child.id, status: "converged", branch: child.branch, commit: "example",
+        fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]}
+    },
+  })
+  assert_eq(equivalent.size.dispatched, 1)
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

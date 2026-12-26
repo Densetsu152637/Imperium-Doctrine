@@ -95,13 +95,26 @@ if (!nodes) {
 const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
 const state = Object.fromEntries(nodes.map((n) => [n.id, n.status]))
 const branches = {}
-const checkoutFor = (node) => one(a.repos, node.repo) ?? node.root
+const normalizeCheckout = (path) => {
+  if (typeof path !== 'string' || !path) return ''
+  const slashed = path.replace(/\\/g, '/')
+  const windows = /^[a-z]:\//i.test(slashed) || slashed.startsWith('//')
+  return (windows ? slashed.toLowerCase() : path).replace(/\/+$/, '') || '/'
+}
+const mappedCheckouts = (repo) => named(a.repos, repo)
+const checkoutPaths = (node) => {
+  const choices = mappedCheckouts(node.repo)
+  return choices.length ? choices : [node.root]
+}
+const checkoutFor = (node) => {
+  const paths = checkoutPaths(node)
+  return new Set(paths.map(normalizeCheckout)).size === 1 ? paths[0] : undefined
+}
 const branchFor = (node) => 'node/' + low(node.id).replace(/[^a-z0-9]+/g, '-')
 const repoIdentity = (node) => low(one(a.repoKeys, node.repo) ?? node.repo)
-const normalizeCheckout = (path) => low(path ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
-const checkoutIdentity = (node) => normalizeCheckout(checkoutFor(node))
+const checkoutIdentities = (node) => checkoutPaths(node).map(normalizeCheckout).filter(Boolean)
 const sharesIdentity = (left, right) => low(left.repo) === low(right.repo) || repoIdentity(left) === repoIdentity(right) ||
-  (checkoutIdentity(left) !== '' && checkoutIdentity(left) === checkoutIdentity(right))
+  checkoutIdentities(left).some((root) => checkoutIdentities(right).includes(root))
 const aliasRows = [...new Set(Object.keys(a.repos ?? {}).concat(Object.keys(a.repoKeys ?? {})))].map((repo) => ({ repo }))
 let repositoryGroups = []
 for (const row of [...nodes, ...aliasRows]) {
@@ -132,7 +145,8 @@ const blockReason = (n) => {
   const missing = n.deps.filter((d) => !byId[d])
   if (missing.length) return `unknown deps ${missing.join(', ')}`
   const roots = new Set(nodes.filter((m) => low(m.repo) === low(n.repo) && m.root).map((m) => normalizeCheckout(m.root)))
-  if (roots.size > 1) return `repo "${n.repo}" names more than one checkout; use owner/name`
+  const mapped = new Set(mappedCheckouts(n.repo).map(normalizeCheckout))
+  if (roots.size > 1 || mapped.size > 1 || mapped.has('')) return `repo "${n.repo}" names more than one checkout; use owner/name`
   return null
 }
 // Ready: pending, not gated, acceptance written, every input done (or, with stack, at most one converged-in-run input).
@@ -175,7 +189,7 @@ const runNode = async (n, from) => {
     ...(assignment?.completion ? { completion: assignment.completion } : {}),
     branch: branchFor(n),
     ...(one(a.repoKeys, n.repo) ? { repoKey: one(a.repoKeys, n.repo) } : {}),
-    ...(one(a.repos, n.repo) ? { repo: one(a.repos, n.repo) } : n.root ? { repo: n.root } : {}),
+    ...(checkoutFor(n) ? { repo: checkoutFor(n) } : {}),
     noBuilds: !!a.noBuilds, tier: TIER,
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
