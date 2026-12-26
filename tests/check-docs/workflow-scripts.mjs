@@ -295,12 +295,27 @@ test('swarm-roadmap enforces an alias limit in both dispatch orders', async () =
   const first = { ...template, id: 'FIRST', repo: 'first', paths: ['src/first'] };
   const second = { ...template, id: 'SECOND', repo: 'second', paths: ['src/second'] };
   for (const nodes of [[first, second], [second, first]]) {
-    const result = await dryRun('swarm-roadmap', {
-      nodes, handoffOnly: true, repos: { first: 'F:/first', second: 'F:/second' },
-      repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers: { first: 1 },
-    });
-    assert.equal(result.result.size.cap, 1);
-    assert.equal(result.result.size.dispatched, 2);
+    for (const [writers, width] of [[{ first: 1 }, 1], [undefined, 2]]) {
+      const children = [];
+      let firstWave;
+      const counter = {
+        agents: 0, children,
+        agent: async () => {
+          if (firstWave === undefined) {
+            await new Promise((resolve) => setImmediate(resolve));
+            firstWave ??= children.map(({ id }) => id);
+          }
+          return null;
+        },
+      };
+      const { result } = await dryRun('swarm-roadmap', {
+        nodes, repos: { first: 'F:/first', second: 'F:/second' },
+        repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers,
+      }, counter);
+      assert.deepEqual(firstWave, nodes.slice(0, width).map(({ id }) => id));
+      assert.equal(result.size.cap, width);
+      assert.equal(result.size.dispatched, nodes.length);
+    }
   }
 });
 
