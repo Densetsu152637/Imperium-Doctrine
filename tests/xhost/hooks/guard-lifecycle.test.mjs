@@ -44,16 +44,8 @@ const observer = [
 ].join('\n');
 
 const invokerSource = [
-  "const { spawn } = require('node:child_process');",
-  "const { closeSync, openSync } = require('node:fs');",
-  "const stdout = openSync(process.env.DOCTRINE_TEST_WRAPPER_OUTPUT, 'w');",
-  "const stderr = openSync(process.env.DOCTRINE_TEST_WRAPPER_ERRORS, 'w');",
-  "const wrapper = spawn(process.execPath, process.argv.slice(1), { stdio: ['pipe', stdout, stderr] });",
-  'closeSync(stdout); closeSync(stderr);',
-  "process.stderr.write('fixture:wrapper-pid=' + wrapper.pid + '\\n');",
-  "wrapper.stdin.end(process.env.DOCTRINE_TEST_EVENT, () => process.stderr.write('fixture:input-written\\n'));",
+  'process.stdout.write(process.env.DOCTRINE_TEST_EVENT);',
   "process.stdin.once('data', () => process.exit(23));",
-  "wrapper.once('exit', code => { process.stdin.pause(); process.exitCode = code ?? 1; });",
 ].join('\n');
 
 function event(host, command = 'git status') {
@@ -100,7 +92,7 @@ function runSync(pack, input, executable = process.execPath) {
   });
 }
 
-function runLive(pack, { input = event(pack.host), holdOpen = false, preload = [], startMarker = STARTED } = {}) {
+function runLive(pack, { input = event(pack.host), holdOpen = false, preload = [] } = {}) {
   const start = performance.now();
   const child = spawn(process.execPath, [...preload, ...pack.args], { cwd: pack.dir, env: pack.env });
   let stdout = '';
@@ -111,12 +103,11 @@ function runLive(pack, { input = event(pack.host), holdOpen = false, preload = [
   child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
   const started = new Promise(resolve => child.stderr.setEncoding('utf8').on('data', chunk => {
     stderr += chunk;
-    if (stderr.includes(startMarker)) resolve(stderr);
+    if (stderr.includes(STARTED)) resolve(stderr);
   }));
   child.on('error', err => { error = err; });
   child.stdin.on('error', err => { stdinError = err; });
   const deadline = setTimeout(() => { sentSignal = child.kill('SIGKILL'); }, HARD_LIMIT_MS);
-  const exited = new Promise(resolve => child.once('exit', (status, signal) => resolve({ status, signal })));
   const closed = new Promise(resolve => child.once('close', (status, signal) => {
     clearTimeout(deadline);
     pack.stops.delete(stop);
@@ -127,9 +118,11 @@ function runLive(pack, { input = event(pack.host), holdOpen = false, preload = [
     return closed;
   };
   pack.stops.add(stop);
-  if (holdOpen) child.stdin.write(input);
-  else child.stdin.end(input);
-  return { child, exited, closed, started: Promise.race([started, closed.then(() => '')]) };
+  if (input !== null) {
+    if (holdOpen) child.stdin.write(input);
+    else child.stdin.end(input);
+  }
+  return { child, closed, stop, started: Promise.race([started, closed.then(() => '')]) };
 }
 
 function deny(host, out, reason) {
@@ -286,63 +279,53 @@ test('a forced exit after worker start ends the process that owns the worker', a
   assert.equal(complete.stdout, '');
 });
 
-const observed = file => existsSync(file) ? readFileSync(file, 'utf8') : '';
-
-async function waitForFixture(check, timeoutMs, description) {
-  const deadline = performance.now() + timeoutMs;
-  do {
-    if (check()) return;
-    await delay(40);
-  } while (performance.now() < deadline);
-  assert.fail('Fixture did not observe ' + description);
-}
-
-function isProcessAlive(pid) {
+async function withInvoker({ fixture, preload }, source, check) {
+  // Both subprocesses are direct children of the test harness. Only the driver owns the request.
+  const wrapper = runLive(fixture, { preload, input: null });
+  let invoker;
   try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-    return false;
-  }
-}
-
-test('separate invoking process exit and wrapper retirement have distinct observations', async t => {
-  const { fixture, preload, order } = observe(pack(t, 'codex'));
-  const stdout = join(fixture.out, 'wrapper-output');
-  const stderr = join(fixture.out, 'wrapper-errors');
-  const invoker = { ...fixture, args: ['-e', invokerSource, '--', ...preload, ...fixture.args],
-    env: { ...fixture.env, DOCTRINE_TEST_EVENT: event('codex'), DOCTRINE_TEST_WRAPPER_OUTPUT: stdout,
-      DOCTRINE_TEST_WRAPPER_ERRORS: stderr } };
-  const { child, closed, exited, started } = runLive(invoker, { input: '', holdOpen: true, startMarker: 'fixture:input-written' });
-  const initial = await started;
-  assert.match(initial, /fixture:input-written/);
-  const wrapperPid = Number(/fixture:wrapper-pid=(\d+)/.exec(initial)?.[1]);
-  assert.ok(Number.isSafeInteger(wrapperPid) && wrapperPid > 0 && wrapperPid !== child.pid);
-
-  const start = performance.now();
-  try {
-    await waitForFixture(() => observed(stderr).includes(STARTED), 5000, 'worker startup');
-    child.stdin.end('finish fixture invoker');
-    assert.deepEqual(await exited, { status: 23, signal: null });
-    assert.equal((await closed).status, 23);
-    assert.equal(existsSync(order), false);
-    // Some execution environments retire the process tree. Otherwise, the wrapper can finish its own deadline.
-    await waitForFixture(() => observed(order).includes('wrapper exited') || !isProcessAlive(wrapperPid),
-      HARD_LIMIT_MS - (performance.now() - start), 'wrapper exit');
-    const reply = observed(stdout);
-    if (reply) {
-      denyDecision('codex', reply, /guard-timeout/);
-      assertRetired(order);
-    } else {
-      assert.equal(isProcessAlive(wrapperPid), false);
-    }
+    const driver = { ...fixture, args: ['-e', source], env: { ...fixture.env, DOCTRINE_TEST_EVENT: event('codex') } };
+    invoker = runLive(driver, { input: '', holdOpen: true });
+    invoker.child.stdout.pipe(wrapper.child.stdin, { end: false });
+    await check(invoker, wrapper);
   } finally {
-    if (!observed(order).includes('wrapper exited') && isProcessAlive(wrapperPid)) {
-      try { process.kill(wrapperPid, 'SIGKILL'); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
-    }
+    invoker?.child.stdout.unpipe(wrapper.child.stdin);
+    await Promise.all([invoker?.stop(), wrapper.stop()]);
   }
+}
+
+test('the synthetic invoker and generated wrapper are separately observed and reaped', async t => {
+  const observed = observe(pack(t, 'codex'));
+  await withInvoker(observed, invokerSource, async (invoker, wrapper) => {
+    assert.match(await wrapper.started, new RegExp(STARTED));
+    invoker.child.stdin.end('finish fixture invoker');
+    assert.equal((await invoker.closed).status, 23);
+    assert.equal(wrapper.child.exitCode, null);
+    assert.equal(wrapper.child.signalCode, null);
+
+    const result = await wrapper.closed;
+    assert.equal(result.sentSignal, false);
+    assert.ok(result.elapsedMs < HARD_LIMIT_MS, result.elapsedMs);
+    deny('codex', result, /guard-timeout/);
+    assertRetired(observed.order);
+  });
+});
+
+test('the invoker fixture reaps its direct wrapper when the driver fails before sending input', async t => {
+  const observed = observe(pack(t, 'codex'));
+  let owned;
+  const replay = withInvoker(observed, 'process.exit(24);', async (invoker, wrapper) => {
+    owned = { invoker, wrapper };
+    assert.equal((await invoker.closed).status, 24);
+    assert.equal(wrapper.child.exitCode, null);
+    assert.equal(wrapper.child.signalCode, null);
+    throw Error('Expected fixture driver startup failure');
+  });
+  await assert.rejects(replay, /Expected fixture driver startup failure/);
+  assert.equal((await owned.wrapper.closed).signal, 'SIGKILL');
+  assert.equal(owned.wrapper.child.signalCode, 'SIGKILL');
+  assert.equal((await owned.invoker.closed).status, 24);
+  assert.equal(existsSync(observed.order), false);
 });
 
 test('a bounded synchronous query has its own observable exit before the wrapper reply', async t => {

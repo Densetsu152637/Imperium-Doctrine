@@ -52,23 +52,47 @@ test('hook reader total deadline can win even with a complete object waiting for
   stream.destroy();
 });
 
-test('progress cannot extend the total read deadline', async () => {
-  const stream = new PassThrough();
-  const result = readHookInput(stream, { timeoutMs: 200, idleMs: 60 });
-  stream.write('{');
-  let chunks = 0;
-  const progress = setInterval(() => {
-    stream.write(' ');
-    chunks++;
-  }, 20);
+async function readWhileProducing(stream, read, produce, fixtureLimitMs) {
+  let timeout;
+  const producer = setInterval(produce, 20);
   try {
-    assert.deepEqual(await result, { status: 'timeout' });
-    assert.ok(chunks > 1);
-    retired(stream);
+    const limit = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error('Reader fixture deadline expired')), fixtureLimitMs);
+    });
+    return await Promise.race([read(stream), limit]);
   } finally {
-    clearInterval(progress);
+    clearInterval(producer);
+    clearTimeout(timeout);
     stream.destroy();
   }
+}
+
+test('progress cannot extend the total read deadline', async () => {
+  const stream = new PassThrough();
+  let chunks = 0;
+  const produce = () => {
+    stream.write(' ');
+    chunks++;
+  };
+  stream.write('{');
+  const result = await readWhileProducing(stream, source => readHookInput(source, { timeoutMs: 200, idleMs: 60 }),
+    produce, 1000);
+  assert.deepEqual(result, { status: 'timeout' });
+  assert.ok(chunks > 1);
+  assert.equal(stream.destroyed, true);
+  retired(stream);
+});
+
+test('the progress fixture clears its producer when the reader never settles', async () => {
+  const stream = new PassThrough();
+  let produced = 0;
+  const result = readWhileProducing(stream, () => new Promise(() => {}), () => { produced++; }, 100);
+  await assert.rejects(result, /Reader fixture deadline expired/);
+  assert.equal(stream.destroyed, true);
+  const afterFailure = produced;
+  assert.ok(afterFailure > 0);
+  await delay(60);
+  assert.equal(produced, afterFailure);
 });
 
 test('hook reader discards even complete JSON on transport interruption', async () => {

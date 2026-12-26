@@ -29,7 +29,7 @@ Portable overflow, interruption and total timeout discard the event and return a
 
 ## Portable wrapper lifecycle
 
-Codex registers 20 seconds. Antigravity's opt-in template uses [the host default](https://antigravity.google/docs/hooks/#timeouts-and-failure-behavior). After input, the portable wrapper uses a 5-second analysis deadline and waits for worker exit before replying. The deadline returns one `guard-timeout` denial with status zero. Failed analysis and invalid worker replies return `guard-error`.
+Codex registers 20 seconds. Antigravity's opt-in template uses [the host default](https://antigravity.google/docs/hooks/#timeouts-and-failure-behavior). After input, the wrapper accepts analysis results only before its 5-second deadline and waits for worker exit before replying. The deadline returns one `guard-timeout` denial with status zero. Failed analysis and invalid worker replies return `guard-error`.
 
 The worker path is relative to the pack. An absent worker for a valid shell request logs `DOCTRINE-HOOK:missing-worker` and defers. Restore the verified pack. A missing adapter or broken worker denies. The runnable Codex launcher also denies on entry load failure. No Doctrine decision is possible without registration, Node, a loadable Antigravity entry, or time to respond before host termination.
 

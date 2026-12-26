@@ -31,17 +31,21 @@ function workerDecision(message) {
 // The parser runs synchronously. A timer in its own thread could never interrupt a stalled parse.
 async function runGuard(event, guard, timeoutMs) {
   const controller = guard ? new AbortController() : null;
+  const cutoff = performance.now() + timeoutMs;
+  const timedOut = { status: 'timeout' };
   let worker;
   let timer;
   try {
-    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve({ status: 'timeout' }), timeoutMs); });
+    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(timedOut), timeoutMs); });
     if (!guard) worker = new Worker(WORKER_URL, { workerData: event });
     const result = worker ? new Promise(resolve => {
       worker.once('message', message => resolve(workerDecision(message)));
       worker.once('error', () => resolve({ status: 'failed' }));
       worker.once('exit', () => resolve({ status: 'failed' }));
-    }) : Promise.resolve(guard(event, controller.signal)).then(workerDecision);
-    return await Promise.race([result, deadline]);
+    }) : Promise.resolve().then(() => guard(event, controller.signal)).then(workerDecision, () => ({ status: 'failed' }));
+    const settled = await Promise.race([result, deadline]);
+    // A worker message or promise continuation may run before an already-due timer.
+    return performance.now() >= cutoff ? timedOut : settled;
   } finally {
     clearTimeout(timer);
     controller?.abort();

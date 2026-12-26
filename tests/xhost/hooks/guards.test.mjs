@@ -40,6 +40,18 @@ for (const host of ['claude', 'codex', 'antigravity']) {
   });
 }
 
+test('portable analysis rejects a late allow even before its timer callback runs', async () => {
+  const budgetMs = 5;
+  const wait = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+  const lateAllow = () => {
+    // Hold the timer queue to make the allow continuation run before the due timer.
+    assert.equal(Atomics.wait(wait, 0, 0, 35), 'timed-out');
+    return { decision: 'allow' };
+  };
+  const result = await portableHook('codex', input('codex', 'git status'), lateAllow, budgetMs);
+  assert.match(deny('codex', result), /guard-timeout/);
+});
+
 test('seeded Git decisions retain the Claude wire format and host-specific denial reasons', async () => {
   const { ctxs, cases } = JSON.parse(readFileSync('tests/hooks/fixtures/git-rules-regression.json'));
   for (const [command, shell, index, expected] of cases) {
