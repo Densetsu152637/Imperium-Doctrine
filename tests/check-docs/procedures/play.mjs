@@ -59,6 +59,20 @@ test('PLAY: existing verification, engine review and broken authoring routes do 
   assert.equal(creationRoute(wrongAnchor), false);
 });
 
+test('PLAY: staged freeform goals need only applicable endings and the relay retains both replays', () => {
+  const authoring = walk.split('\n## Create and playtest an original game\n')[1]?.split('\n## ')[0];
+  assert.ok(authoring);
+  const staged = authoring.split('\n').find((line) => line.startsWith('5. Export'));
+  assert.match(staged, /actual player inputs to demonstrate the documented player goal/);
+  assert.match(staged, /For games with endings, play each applicable ending/);
+  assert.match(staged, /Exercise supported restart or reset paths/);
+
+  const [freeform, relay] = authoring.split('\n### ').slice(1);
+  assert.match(freeform, /clears the original tile and leaves play active/);
+  assert.match(freeform, /can satisfy the journey without a victory or loss screen/);
+  assert.match(relay, /staged rendered playtest, replay both relay endings and restart after each/);
+});
+
 // The staged fixture exercises game state and asset resolution only. This command-line entry has no rendered UI.
 const relayEntry = `import { readFileSync } from 'node:fs';
 
