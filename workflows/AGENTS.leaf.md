@@ -20,7 +20,6 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, a
 - Load profile and manifest owners first, new ones before acting. Report missing instructions and stop affected work.
 - Give one checkpoint (basis, exceptions, reads, gaps). Acknowledge only when blocked.
 - On reuse read only new or changed sections. After compaction/resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, checks or owned writes are incomplete.
-- For long, wide work, log task ID, goal, acceptance checks, owned writes, manifest and progress in the assigned record or task-ID scratch; update at milestones, delete at return.
 
 ## Execution and return
 
