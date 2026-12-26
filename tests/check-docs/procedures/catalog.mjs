@@ -9,7 +9,7 @@ const body = guide.split('\n## Installed and available components\n')[1]?.split(
 /** Rows of the listing table that claim more than their own cells show. */
 function unsupported(rows) {
   return rows.filter(([, , , , enablement, evaluation]) =>
-    (/^(enabled|disabled)\b/.test(enablement) && !/\((listing|hook panel) \S+\)$/.test(enablement)) ||
+    (/^(enabled|disabled)\b/.test(enablement) && !/\((listing|plugin listing|hook panel) \S+\)$/.test(enablement)) ||
     (/^(recorded|stale)\b/.test(evaluation) && !/revision \d+/.test(evaluation)));
 }
 
@@ -35,8 +35,19 @@ test('the procedure stays read-only and hands neighbouring requests to their own
   assert.match(body, /never as empty/);
 });
 
+test('component locations come from the host registry and evaluation gaps are not misses', () => {
+  for (const field of ['hosts/<id>/host.json', 'skills.roots', 'agents.dir', 'agents.format', 'hooks.mode',
+    'are the Claude Code layout', '`.codex/agents/doctrine-<name>.toml`', '`.agents/agents/doctrine-<name>.md`',
+    '`unsupported`', 'claude plugin list --json']) {
+    assert.ok(body.includes(field), field);
+  }
+  assert.ok(body.includes('Built host packages omit `evals/`, so look for cases and results in the source checkout '
+    + 'at the installed revision. If that is unavailable, write `unknown` and report the unread source as a gap, '
+    + 'not `not found`.'));
+});
+
 test('the delivery check accepts the worked listing and fails overstated rows', () => {
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.deepEqual(unsupported(rows), []);
   assert.equal(new Set(rows.map(([kind, id, origin]) => `${kind} ${id} ${origin}`)).size, rows.length);
   const [first] = rows;

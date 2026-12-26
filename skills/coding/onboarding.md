@@ -34,13 +34,13 @@ For an authorized host setup preview, verify the active host and actual target p
 
 ## Installed and available components
 
-For a request to list or audit the skills, workflows, agents and hooks a host has or could have. The listing is read-only and gives no authority to install, enable, trust, load or run anything. A repository fit recommendation is [repository host inventory](#repository-host-inventory). Review before enabling is [agent tooling](../security-assessment/SKILL.md#agent-tooling). One hook's matcher and launcher are [hook declarations](../environment-configuration/SKILL.md#inspect-hook-declarations).
+Listing is read-only and gives no authority to install, enable, trust, load or run anything. For repository fit use [repository host inventory](#repository-host-inventory), for pre-enable review [agent tooling](../security-assessment/SKILL.md#agent-tooling), for one hook [hook declarations](../environment-configuration/SKILL.md#inspect-hook-declarations).
 
-1. Fix the host, profile or working directory, and pack revision. Name each source read: the [active host copy](#active-host-copy) for installed files, the [host's](../../hosts/README.md) own listing for what it discovers, and the marketplace or source tree for what is available.
-2. Make one row per component and origin. A Doctrine pack holds `skills/<name>/SKILL.md`, `workflows/<name>.js`, `agents/<name>.md` and the entries of the host's hook manifest. Record kind, ID, provenance (origin, revision or version, locator), presence (`available` or `installed`), enablement and evaluation.
-3. Enablement is `enabled` or `disabled` only when host state for this scope names the entry. A file on disk proves presence, so otherwise write `unknown`.
-4. Evaluation is `recorded` when a result names the component, revision, date, run condition and outcome. It is `stale` when that revision differs, `case only` when a case such as `evals/<name>-skill/` has no result, and `not found` with the places searched. `evals/results/` is not committed, so a clone without results does not show that a case never ran.
-5. Before delivering, redo the listing if any of these fails: rows per source and kind equal that source's own entry count; each `enabled` or `disabled` cites host state; each `recorded` or `stale` cites a revision; equal IDs from different origins stay separate rows; no secret values or launcher arguments appear. Report an unreadable source as a gap, never as empty.
+1. Fix host, profile, directory and pack revision. Name sources: [active host copy](#active-host-copy) (installed), the [host's](../../hosts/README.md) listing (discovered), marketplace or source tree (available).
+2. Make one row per component and origin. Take locations from `hosts/<id>/host.json` (`skills.roots`, `agents.dir`, `agents.format`, `hooks.mode`) and its adapter. `skills/`, `agents/*.md`, `workflows/*.js` and `hooks/hooks.json` are the Claude Code layout. Elsewhere such files can ship unregistered: Codex registers `.codex/agents/doctrine-<name>.toml`, Antigravity `.agents/agents/doctrine-<name>.md`. A generated stub or agent entry plus its target is one row, under the registered ID. A template such as `hooks.example.json` is `available`, not `installed`. A kind the host lacks (`agents.format` `none`) is `unsupported`. Fill the columns below; provenance is origin, revision or version, and locator.
+3. Enablement is `enabled` or `disabled` only when host state for this scope names the entry, or its plugin or package (inherited: `disabled (plugin listing L1)`). A file proves only presence; otherwise write `unknown`, as for unread Codex hook trust. Read-only sources: `claude plugin list --json` (`--available` adds marketplace entries); Codex `skills/list`, in its adapter.
+4. Evaluation is `recorded` if a result names the component, revision, date, run condition and outcome. It is `stale` if the revision differs, `case only` if a case such as `evals/<name>-skill/` has no result, else `not found` with places searched. Built host packages omit `evals/`, so look for cases and results in the source checkout at the installed revision. If that is unavailable, write `unknown` and report the unread source as a gap, not `not found`. `evals/results/` is uncommitted, so its absence proves nothing.
+5. Before delivering, redo the listing unless: rows citing each source, per kind, equal its paired components (a row may cite several); each `enabled` or `disabled` cites host state; each `recorded` or `stale` cites a revision; equal IDs from different origins stay separate rows; no secrets or launcher arguments appear. Report an unreadable source as a gap, never as empty.
 
 A synthetic listing:
 
@@ -50,6 +50,7 @@ A synthetic listing:
 | skill | draft-review | team-tools@7 | available | unknown | not found (results folder, CI runs) |
 | agent | reviewer | editor-tools@41 | installed | unknown | case only |
 | hook | shell guard | editor-tools@41 | installed | disabled (hook panel P2) | stale (run R1, revision 40) |
+| workflow | review-pass | editor-tools@41 | installed | disabled (plugin listing L2) | unknown |
 
 ## Repository host inventory
 
