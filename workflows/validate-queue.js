@@ -22,6 +22,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                                                         commands = shell strings run in order inside a worktree of ref,
  *                                                         os = the OS the commands need (a host that differs skips the branch),
  *                                                         label = unique name for the branch in the result
+ *   runId         string     optional fresh caller-supplied execution ID, required for Rust results
  *   leaseWaitMin  number     optional minutes to wait for the lease (default 10, 1-120)
  *   cores         number     optional cores the commands need (default 2, 1-64); the lease asks for this, never the host's core count
  *   onTimeout     string     optional 'unverified' (default) or 'retry-once' (one notified retry within leaseWaitMin)
