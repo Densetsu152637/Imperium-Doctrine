@@ -13,7 +13,7 @@ import { rmTmp } from '../../hooks/helpers.mjs';
 
 const read = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
-test('a missing hosted check reaches GitHub Actions diagnosis through both role entrances', () => {
+test('both role entrances load the GitHub Actions workflow guide for a missing check', () => {
   const instruction = read('AGENTS.md');
   assert.match(instruction, /\[root workflow\]\(workflows\/AGENTS\.root\.md\)/);
   assert.match(instruction, /\[leaf entrance\]\(workflows\/AGENTS\.leaf\.md\)/);
@@ -21,7 +21,7 @@ test('a missing hosted check reaches GitHub Actions diagnosis through both role 
   assert.match(read('workflows/AGENTS.leaf.md'), /^\| GitHub Actions [^|]+\| .doctrine:github-actions. \|$/m);
 
   const entry = /^- doctrine:github-actions: (.+)$/m.exec(buildSkillsPart({})?.full ?? '')?.[1];
-  assert.match(entry ?? '', /diagnos\w+.*GitHub Actions workflows/);
+  assert.match(entry ?? '', /GitHub Actions workflows/);
 
   const path = 'skills/github-actions/SKILL.md';
   const guide = read(path);
@@ -31,6 +31,7 @@ test('a missing hosted check reaches GitHub Actions diagnosis through both role 
   assert.ok(stub);
   assert.equal(frontmatter(stub).description, entry);
   assert.match(stub, /\[skills\/github-actions\/SKILL\.md\]\(\.\.\/\.\.\/\.\.\/skills\/github-actions\/SKILL\.md\)/);
+  assert.match(guide, /^Role: shared\..+Load when: .+diagnosing GitHub Actions workflows/m);
   assert.match(guide, /^## Diagnose hosted checks$/m);
 });
 

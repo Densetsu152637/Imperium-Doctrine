@@ -1,6 +1,6 @@
 ---
 name: github-actions
-description: Use when writing, diagnosing or rehearsing GitHub Actions workflows.
+description: Writing or changing GitHub Actions workflows, plus local rehearsal with act.
 ---
 
 # GitHub Actions
