@@ -34,6 +34,7 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts, o
 - Prefer a failing reproduction before implementation when practical. For a new or changed check, record the observed failure and passing repair through the authorized verification path.
 - Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation ([CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks)). Cite the PR run as validation. Run locally only for the exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, local PR checks that a project or the owner has switched on, or a merge evidence receipt.
 - Measure before claiming performance gains.
+- For an independent locale catalog audit, follow [user-facing text conventions](conventions.md#user-facing-text).
 
 ### Select the check
 

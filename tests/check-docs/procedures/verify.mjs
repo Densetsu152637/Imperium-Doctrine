@@ -78,6 +78,17 @@ test('requiring a source edit removes tooling-only routes while preserving the l
   assert.deepEqual(readCase(goCase, narrow), [guidePath]);
 });
 
+test('a standalone locale catalog audit reaches the existing user-facing-text rules', () => {
+  const routes = [...validation.matchAll(/^- For an independent ([^,]+), follow \[[^\]]+\]\(([^)]+)\)/gm)];
+  const routeFor = (task) => routes.find((route) => route[1] === task)?.[2];
+
+  assert.equal(routeFor('locale catalog audit'), 'conventions.md#user-facing-text');
+  assert.equal(routeFor('report of a completed check'), undefined);
+
+  const conventions = section(readRepo('skills/coding/conventions.md'), '### User-facing text');
+  assert.match(conventions, /message or resource files under keys/);
+});
+
 test('routine verification and authorized local verification follow the CI owner', () => {
   const execution = section(validation, '### Witness the failure and the fix');
   assert.match(execution, /^Use \[CI-first checks\]\(\.\.\/ci-and-hardware\/SKILL\.md#ci-first-checks\) for both runs and the stack examples below\. Routine checks run in PR CI\./m);
