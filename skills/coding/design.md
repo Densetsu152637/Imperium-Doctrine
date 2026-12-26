@@ -83,13 +83,13 @@ Bind typed options with `ValidateOnStart` when invalid configuration must stop s
 
 Use the app factory and enter `TestClient` as a context manager. Use a session dependency override only for contract isolation and restore it at teardown. Submit `{"label":"sample"}` to the registered route and check the response excludes diagnostic fields. With default validation, malformed JSON returns 422 and the handler count stays zero. Check the OpenAPI route schema if contracted.
 
-For cleanup evidence, keep the production session dependency registered and inject an observable factory beneath it. Trigger the mapped error through the route, verify one close by the production dependency, and for a changed write use a fresh read to check no partial write. Exercise the actual lifespan with an observable first resource and failure at the next acquisition. Verify registration of each cleanup before the next acquisition. When the second acquisition fails, startup surfaces the failure and the first resource is closed exactly once. Inspect async dependencies for blocking I/O.
+For cleanup evidence, keep the production session dependency registered and inject an observable factory beneath it. Trigger the mapped error through the route and verify one close by the production dependency. When asserting rollback of a changed write, observe the same written key in the fixture database within the transaction before the error, then use a fresh read outside it to check no partial write. Exercise the actual lifespan with an observable first resource and failure at the next acquisition. Verify registration of each cleanup before the next acquisition. When the second acquisition fails, startup surfaces the failure and the first resource is closed exactly once. Inspect async dependencies for blocking I/O.
 
 ### Django and Celery
 
 Drive the registered Django or DRF view through the native client with multiple rows. Use `select_related` for single relations and `prefetch_related` for collections. Count queries during serialization at two collection sizes. Equivalent payloads with per-row query growth reveal an N+1 regression. An unauthenticated request returns the contracted refusal and writes no row.
 
-Where Celery is configured, observe commit and rollback with `transaction.on_commit` and a transaction-aware fixture. Commit queues one message, rollback queues zero and redelivery leaves one effect for the same operation key. Check persisted effects, retry limits and terminal failure. Require idempotence before late acknowledgement. Check scheduler ownership and changed chains. Eager tests leave worker acknowledgement unverified.
+Where Celery is configured, observe commit and rollback with `transaction.on_commit` and a transaction-aware fixture. Commit queues one message, rollback queues zero and redelivery leaves one effect for the same operation key. In the rollback case, observe callback registration for that key before rolling back, then check that no message for it is queued. Check persisted effects, retry limits and terminal failure. Require idempotence before late acknowledgement. Check scheduler ownership and changed chains. Eager tests leave worker acknowledgement unverified.
 
 Select the affected hosted Django check by surface. Review migration drift for models, deployment checks with test settings, the asset build for static files and contract tests for API changes.
 
@@ -109,7 +109,11 @@ Use `TestingModule` with production bootstrap and replace only the affected prov
 
 ### Spring Boot and Quarkus
 
-In the wired Spring `MockMvc` fixture, invalid DTO data yields a public validation error with zero service calls. For a changed multi-write operation, the Spring service owns the transaction. Fail after the first write, such as inserting an item before creating its history row. Use a fresh read outside the operation and any test transaction to check that neither write remains. For Panache use the project's `@QuarkusTest` with CDI wiring. Fail the business transaction after an attempted write. A fresh read outside it finds the row absent and the consumer receives the typed error for the conflict. For a changed Camel route, verify failures stay out of the success destination. Use hosted Java build evidence.
+In the wired Spring `MockMvc` fixture, invalid DTO data yields a public validation error with zero service calls. For a changed multi-write operation, the Spring service owns the transaction. Fail after the first write, such as inserting an item before creating its history row. Observe the exact item key in the fixture database within the transaction before injecting failure. Use a fresh read outside the operation and any test transaction to check that neither write remains.
+
+For Panache use the project's `@QuarkusTest` with CDI wiring and a unique key absent before the request. In the business transaction, flush the first insert and confirm with a database read in the same transaction that the exact inserted row by key exists. Use the enlisted connection or a scalar query that bypasses the ORM cache. Then inject failure. Check the typed conflict response, followed by a fresh read in a separate transaction where the same key is absent. A staged-only insert or a write for a different key fails the pre-failure observation.
+
+For a changed Camel route, verify failures stay out of the success destination. Use hosted Java build evidence.
 
 ### Rails
 

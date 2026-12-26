@@ -79,6 +79,35 @@ test('Spring service rollback and Rails invalid update checks observe persisted 
   assert.match(rails, /changing an attribute.+count stays fixed.+must fail/);
 });
 
+
+function quarkusRollbackCheck(quarkus) {
+  assert.match(quarkus, /unique key absent before the request/);
+  assert.match(quarkus, /flush the first insert.+database read.+same transaction.+exact inserted row by key.+inject failure/);
+  assert.match(quarkus, /typed conflict response.+fresh read.+same key is absent/);
+}
+
+test('Panache rollback checks an executed write and correlates both database observations', () => {
+  const jvm = section(read(designGuide), '### Spring Boot and Quarkus');
+  const quarkus = jvm.split('\n\n').find((paragraph) => paragraph.includes('@QuarkusTest'));
+  assert.ok(quarkus);
+  quarkusRollbackCheck(quarkus);
+
+  const stagedOnly = quarkus.replace('flush the first insert and confirm with a database read in the same transaction that the exact inserted row by key exists', 'stage the first insert');
+  assert.notEqual(stagedOnly, quarkus);
+  assert.throws(() => quarkusRollbackCheck(stagedOnly), assert.AssertionError);
+
+  const differentRow = quarkus.replace('the same key is absent', 'a different key is absent');
+  assert.notEqual(differentRow, quarkus);
+  assert.throws(() => quarkusRollbackCheck(differentRow), assert.AssertionError);
+});
+
+test('other transaction rollback examples preserve a keyed pre-failure observation', () => {
+  const guide = read(designGuide);
+  assert.match(section(guide, '### Spring Boot and Quarkus'), /exact item key.+before injecting failure.+fresh read/);
+  assert.match(section(guide, '### FastAPI'), /same written key.+before the error.+fresh read/);
+  assert.match(section(guide, '### Django and Celery'), /observe callback registration.+before rolling back/);
+});
+
 const cases = [
   ['HTTP contracts and connectors', /old consumer.+saved payload/, /expired cursor.+stable error/, /remove registration.+fixture fails at discovery/],
   ['ASP.NET Core', /ValidateOnStart/, /invalid required option.+host fails/, /scoped dependency.+singleton/],
@@ -87,7 +116,7 @@ const cases = [
   ['Ktor', /testApplication/, /invalid JSON.+400.+service spy stays empty/i, /sibling route.+scope/],
   ['Laravel', /FormRequest.+validated\(\)/, /422.+database row is unchanged/, /independent checks can run in parallel/],
   ['NestJS', /TestingModule.+production bootstrap/, /guard.+401.+invalid DTO.+pipe emits 400/, /known conflict.+409.+unexpected exception.+500/],
-  ['Spring Boot and Quarkus', /MockMvc.+\@QuarkusTest/, /transaction.+fresh read.+absent/i, /consumer.+typed error.+conflict/],
+  ['Spring Boot and Quarkus', /MockMvc[\s\S]+@QuarkusTest/, /transaction.+fresh read.+absent/i, /typed conflict response.+fresh read.+same key is absent/],
   ['Rails', /turbo-stream.+frame/, /invalid create.+422.+record count is unchanged/, /YJIT.+cold boot.+peak memory.+throughput/],
   ['tinystruct', /direct dispatcher.+HTTP adapter/, /same action.+same injected dependency/, /missing registration.+no service call/],
   ['Protocol digest interoperability', /project-pinned protocol vector/, /matching encoded bytes/, /substitution with SHA3-256.+mismatch/i],
