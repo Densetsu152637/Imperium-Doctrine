@@ -56,6 +56,21 @@ test('the mail route reaches drafts and blocks the nearby send and delivery case
   assert.match(mail, /Missing delivery evidence leaves delivery unverified/);
 });
 
+test('an unused connector key reaches tooling approval and a collision stops preview', () => {
+  const registration = section(read(guide), 'Registration preview and audit').lines.join('\n');
+  const authority = 'skills/security-assessment/SKILL.md';
+  const target = [...registration.matchAll(LINK_RE)]
+    .find((match) => match[1].endsWith('#agent-tooling'));
+  assert.ok(target, 'preview links to the tooling approval owner');
+  assert.equal(linkRel(root, guide, target[1]), authority);
+  assert.ok(collectAnchors(read(authority)).has('agent-tooling'));
+  assert.ok(links(guide, registration).includes('hosts/README.md'));
+  assert.doesNotMatch(registration, /#installing-packages/);
+  assert.match(registration, /unused project-scope.*report the host, project scope and new key/);
+  assert.match(registration, /existing user-scope.*stop before handoff or mutation/);
+  assert.match(registration, /no matching connector registration procedure, record the gap and stop/);
+});
+
 test('registration and provider procedures give explicit outcomes at evidence boundaries', () => {
   const body = read(guide);
   const registration = section(body, 'Registration preview and audit').lines.join('\n');
@@ -76,10 +91,12 @@ test('registration and provider procedures give explicit outcomes at evidence bo
 
 test('registered host parsers classify a connector envelope and leave a nearby name unknown', () => {
   const toolName = 'mcp__fixture__list';
+  const cwd = join(root, 'test-fixtures', 'connector-workspace');
+  assert.notEqual(cwd, process.cwd());
   const parsers = [
-    (name, role) => parseClaude({ hook_event_name: 'PostToolUse', tool_name: name, agent_id: role }),
-    (name, role) => parseCodex({ hook_event_name: 'PostToolUse', tool_name: name, agent_id: role }),
-    (name, role) => parseAntigravity({ hookEventName: 'PostToolUse', toolCall: { name }, agentId: role }),
+    (name, role) => parseClaude({ hook_event_name: 'PostToolUse', tool_name: name, agent_id: role, cwd }),
+    (name, role) => parseCodex({ hook_event_name: 'PostToolUse', tool_name: name, agent_id: role, cwd }),
+    (name, role) => parseAntigravity({ hookEventName: 'PostToolUse', toolCall: { name }, agentId: role, cwd }),
   ];
   for (const parse of parsers) {
     for (const role of [undefined, 'assigned-leaf']) {
@@ -87,6 +104,7 @@ test('registered host parsers classify a connector envelope and leave a nearby n
       assert.equal(observed.event, 'post_tool');
       assert.equal(observed.tool, 'mcp');
       assert.equal(observed.isLeaf, Boolean(role));
+      assert.equal(observed.cwd, cwd);
       assert.equal(observed.command, undefined);
       assert.equal(parse('fixture__mcp__list', role).tool, undefined);
     }
