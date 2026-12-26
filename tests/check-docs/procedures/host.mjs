@@ -114,9 +114,10 @@ test('ordinary lint checks destination substitutions and stub metadata in an exi
     writeFileSync(stubFile, baselineStub);
   });
 
-  await t.test('distinct unsupported keys and malformed values in generated metadata', () => {
+  await t.test('distinct unsupported keys, duplicate keys, and malformed values in generated metadata', () => {
     const changes = [
       [baselineStub.replace('\n---\n', '\nargument-hint: review target\n---\n'), 4, 'unsupported key argument-hint'],
+      [baselineStub.replace('\n---\n', '\nname: duplicate-name\n---\n'), 4, 'duplicate key name'],
       [baselineStub.replace(/^description: .*$/m, 'description: [review target]'), 3, 'malformed value for description'],
     ];
     for (const [text, line, problem] of changes) {
