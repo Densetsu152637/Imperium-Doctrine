@@ -5,7 +5,7 @@ description: "Use when writing or changing code: change-size rule, docs alignmen
 
 # Coding standards
 
-Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts.
+Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts, or when focused test selection, a rerun, a test oracle or a coverage decision needs coding validation.
 
 ## Apply these rules
 
@@ -36,11 +36,13 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts.
 
 ### Select the check
 
-When selecting or interpreting stack-specific tools, open the [language index](languages/README.md) even if source code is unchanged. Load only the relevant language section. Identify the changed contract, its owner and the closest public boundary that can observe a regression. Read the package manifest, checked-in runner configuration and CI invocation to find the actual runner, package, test filter and required platform. Check test discovery in the result. A successful command that found zero tests, matched the wrong package or skipped the target leaves the contract unverified.
+For stack-specific test selection, reruns, test oracles or coverage decisions, open the [language index](languages/README.md) even if source code is unchanged. Follow its guide and companion rules for the code under test. Identify the changed contract, its owner and the closest public boundary that can observe a regression. Read the package manifest, checked-in runner configuration and CI invocation to find the actual runner, package, test filter and required platform. Check test discovery in the result. A successful command that found zero tests, matched the wrong package or skipped the target leaves the contract unverified.
 
 Use a compiler or type assertion for a static contract, a behavior test for state or output, an integration fixture for a service boundary, and a device or browser journey for behavior that depends on that environment. When the change crosses those boundaries, pair the checks. A type check, lint pass or covered line has no assertion about what the user sees.
 
 ### Witness the failure and the fix
+
+Use [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks) for both runs and the stack examples below. Routine checks run in PR CI. For a local run allowed by that policy, including an explicit user request, record the reason and follow the applicable scope, lease and evidence conditions.
 
 1. Name the externally observable result and its nearby passing case. For new behavior, run the new test before the implementation. For an existing check or a docs drill, break the relevant behavior in an isolated fixture. Keep production data and normal configuration outside the experiment.
 2. Run the focused case and read the named assertion and actual result. Treat a missing dependency, unrelated exception, fixture startup failure or timeout as a setup problem. Repair the fixture and repeat until the expected assertion fails. If the case unexpectedly passes, confirm it ran and strengthen the input or assertion before accepting any fix.
@@ -65,7 +67,7 @@ Use these examples with the repository's existing toolchain. Commands and fixtur
 
 #### C++
 
-For a configured GoogleTest target, put shared setup in a `TEST_F` fixture with a fresh temporary directory per case. Build the project's test target, then run a named case with `ctest --test-dir build -R MissingIndex --output-on-failure` if discovery exposes the case, or filter the test executable with `--gtest_filter=IndexTest.MissingIndex`. A missing index should return the documented error. If the process crashes before the assertion, inspect the failure output and run the configured ASan or UBSan job on the same case. For instrumented builds collect gcov data and report the lcov result for the tested targets where configured. A retry that passes is evidence for investigating isolation or order dependence.
+For a configured GoogleTest target, put shared setup in a `TEST_F` fixture with a fresh temporary directory per case. Build the project's test target, then run a named case with `ctest --test-dir build -R MissingIndex --output-on-failure` if discovery exposes the case, or filter the test executable with `--gtest_filter=IndexTest.MissingIndex`. A missing index should return the documented error. If the process crashes before the assertion, inspect the failure output and run the configured ASan or UBSan job on the same case. For instrumented builds collect gcov data and report the lcov result for the tested targets where configured. If the failure appears only in the full suite, inspect fixture isolation and order dependence.
 
 #### Flutter
 
@@ -73,7 +75,7 @@ Use `flutter test` with the focused file for pure Dart units and widget tests. F
 
 #### Go
 
-Use cases named with `t.Run` and vary the input and expected result in a table, including a boundary case that fails on the old implementation. Use `httptest.NewRecorder` for handler status and body or a disposable `httptest.NewServer` for client behavior, and close the server. Store intentional golden outputs in `testdata` with changes reviewed as fixture diffs. Keep a fuzz failure in the retained corpus or as a fixed regression input. Rerun the seed with a named `go test -run` filter. Run `go test -race ./internal/orders -run TestOrders` for a relevant concurrent path and `go test -coverprofile=coverage.out ./internal/orders` if measuring it. Interpret the result per package and scope. For the existing benchmark, use consistent inputs and machine settings, keep one-time setup outside the timed loop and compare repeated runs. A single run leaves the change in performance unverified.
+Use cases named with `t.Run` and vary the input and expected result in a table, including a boundary case that fails on the old implementation. Use `httptest.NewRecorder` for handler status and body or a disposable `httptest.NewServer` for client behavior, and close the server. Store intentional golden outputs in `testdata` with changes reviewed as fixture diffs. Keep a fuzz failure in the retained corpus or as a fixed regression input. Rerun the seed with a named `go test -run` filter. Use the [Go tooling guide](languages/go.md#tooling) for race and benchmark commands. If the project collects coverage, interpret the owning package’s report and note whether the failure case was included.
 
 #### Kotlin
 
@@ -97,19 +99,19 @@ Run a named case from the pinned environment, for example `python -m pytest test
 
 #### Quarkus
 
-Inspect the Maven or Gradle wrapper plus the project's `quarkus-junit5` and Camel test dependencies. In an existing `@QuarkusTest` suite, use a scoped `@QuarkusTestResource` to start and stop a disposable service or fixture server and supply its endpoint to the application. Assert status and decoded payload through the project's HTTP client tests. For a Camel route, use its test profile and a `MockEndpoint` at the downstream boundary, then assert the message and failure routing. If the resource fails to start or the mock sees zero messages, diagnose the endpoint and route selection first. Use the existing `@QuarkusIntegrationTest` phase for the packaged application when that boundary is in scope.
+Inspect the Maven or Gradle wrapper plus the project's `quarkus-junit5` and Camel test dependencies. In an existing `@QuarkusTest` suite, use `@QuarkusTestResource` with `restrictToAnnotatedClass = true` where supported, or use the repository’s configured class scope. Start and stop a disposable service or fixture server within that scope and supply its endpoint to the application. Assert status and decoded payload through the project's HTTP client tests. For a Camel route, use its test profile and a `MockEndpoint` at the downstream boundary, then assert the message and failure routing. If the resource fails to start or the mock sees zero messages, diagnose the endpoint and route selection first. Use the existing `@QuarkusIntegrationTest` phase for the packaged application when that boundary is in scope.
 
 #### React
 
-Inspect the package test script and runner config for Vitest or Jest and use its named-file or test-name selector. Render with Testing Library and the smallest provider fixture that supplies the contract, such as `MemoryRouter` with one starting route. Query roles and accessible names, trigger the action, and assert the visible state after the update. If the project uses MSW, supply one handler for the endpoint and override it with the expected error status in that case. Use the configured server lifecycle and `resetHandlers` after each test. An unexpected request or leaked handler is a fixture failure. Run the configured axe check on the rendered state where available, retain keyboard assertions for component behavior and use a browser journey for real navigation.
+Follow the [React testing rules](languages/react.md#testing) and [configured tooling](languages/react.md#tooling). Read the package test script and runner config to determine whether the affected suite uses Vitest or Jest and which selector applies. Give each component case a fresh provider fixture, such as `MemoryRouter` with one starting route. For an existing MSW fixture, let the failed-request case override its handler and call `resetHandlers` in teardown. Investigate an unexpected request or leaked override before counting the assertion. If axe is configured for components, scan the states the test renders after the action, including an error state when it is in scope.
 
 #### Rust
 
-Read the workspace manifests to select the owning package and targets. Run a focused regression with `cargo test -p orders --test checkout missing_order` using the actual target and case names. Match the expected error variant and relevant fields. For async cases, use a fresh fixture per test and the configured runtime, such as `#[tokio::test(start_paused = true)]` with Tokio's test time support for timer logic. With configured proptest generators, retain the minimized failure. Diagnose a timeout or shared resource collision before counting it as a regression. If cargo llvm-cov is configured, run the same package scope and keep its coverage output and build cache within the workspace or its assigned build directory. Unit coverage leaves external I/O and unrun features unverified.
+Read the workspace manifests to select the owning package and targets. Run a focused regression with `cargo test -p orders --test checkout missing_order` using the actual target and case names. Match the expected error variant and relevant fields. For async cases, use a fresh fixture per test and the configured runtime, such as `#[tokio::test(start_paused = true)]` with Tokio's test time support for timer logic. With configured proptest generators, retain the minimized failure. Diagnose a timeout or shared resource collision before counting it as a regression. If the project already uses cargo llvm-cov, select the same package and targets in its hosted coverage job. For an authorized local Rust run, follow [build output](../ci-and-hardware/SKILL.md#build-output) and the owner’s requirements for sccache without pinning cores. Unit coverage leaves external I/O and unrun features unverified.
 
 #### TypeScript public types
 
-Run the existing type-test runner or local `tsc --noEmit` with the repository's test configuration. Import the public entry and assert the inferred type for a valid call. Put `@ts-expect-error` immediately above one otherwise valid call with the forbidden argument. Temporarily widen the public signature to accept it and require the compiler to report the unused directive. Restore the type and rerun. If the directive hides a separate error, fix the fixture first. Pair with runtime tests for observable behavior and boundary validation.
+Use the repository's configured type-test runner or `tsc --noEmit` target with its test configuration. Import the public entry and assert the inferred type for a valid call. Put `@ts-expect-error` immediately above one otherwise valid call with the forbidden argument. Temporarily widen the public signature to accept it and require the compiler to report the unused directive. Restore the type and rerun. If the directive hides a separate error, fix the fixture first. Pair with runtime tests for observable behavior and boundary validation.
 
 For a minimal fixture, import the production signature in the real type-test project. This standalone model shows the intended assertions.
 
@@ -128,10 +130,10 @@ quantity('2')
 
 ### Verify browser journeys
 
-Use the [browser verification guide](../browser-verification/SKILL.md) for the existing journey and evidence. When Playwright is configured, use isolated fixtures for per-test state and the suite's own project and browser selection. Configure test artifacts according to the CI policy, for example trace `retain-on-failure`, screenshot `only-on-failure` and video `retain-on-failure`. Keep the first failing attempt if a retry passes. Exercise a relevant failure response and inspect the assertion together with its trace. Publish a CI summary with the test and project names, attempt outcomes, and access-appropriate links to the trace and retained artifacts. Classify a failure that passes on retry as flaky and keep the original evidence. If the suite allows quarantine, record the reason, owner, tracking record and review date, and preserve a separately reported run if supported. Clear the quarantine after the fix is evidenced under the normal runner.
+Use the [browser verification guide](../browser-verification/SKILL.md#journey-verification) for the journey and the [flake register](../ci-and-hardware/SKILL.md#flake-register) for retry and entry decisions. In a configured Playwright project, isolate per-test state and keep the first failing attempt’s artifacts under the CI policy, for example trace `retain-on-failure`, screenshot `only-on-failure` and video `retain-on-failure`. Publish a CI summary with the revision, test and project names, failed step, attempt outcomes, and access-appropriate links to the trace and retained artifacts. For suites already supporting quarantine, include the separately reported run if available.
 
 ### Report coverage and limits
 
 Record runner, target, filters, fixture and check output beside the tested revision. Use the repository's required threshold and denominator, with per-package results when available. Inspect whether changed branches and failure paths have assertions before relying on a percentage. Treat skipped environments, test discovery gaps and APIs backed by mocks as limitations of the run.
 
-For a scoped structural refactor, if the project already has a structural analyzer, record hotspot locators and its baseline measurements before editing. Use the same scope, analyzer version and rules after the change, and check whether work moved to another hotspot. Pair the comparison with behavior tests. An unavailable analyzer or mismatched configuration leaves the structural result unverified.
+Use [measuring maintainability](maintainability.md#measuring) for structural review. When a configured structural analyzer is relevant to a scoped refactor, compare the affected locations before and after using the same scope, analyzer version and rules. Pair the comparison with behavior tests and report mismatched or unavailable measurements as unverified.

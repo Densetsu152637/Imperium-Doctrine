@@ -17,21 +17,83 @@ function section(markdown, heading) {
 
 const validation = section(readRepo(skillPath), '## Validation and completion');
 
+const leafPath = 'workflows/AGENTS.leaf.md';
+const rootPath = 'workflows/AGENTS.root.md';
+const languageIndex = 'skills/coding/languages/README.md';
+
+function readCase({ role, intent, stack }, read = readRepo) {
+  if (role === 'root') {
+    const owners = section(read(rootPath), '## Owner index');
+    if (!/^Shared owners:.*\[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/m.test(owners)) return [];
+  }
+  const leafIndex = section(read(leafPath), '## Leaf index');
+  if (!/^\| Running checks or reporting results \|[^\n]+\(\.\.\/guides\/validation\.md#shared-validation-rules\)/m.test(leafIndex)) return [];
+  const shared = section(read(guidePath), '## Shared validation rules');
+  if (!/\(\.\.\/skills\/coding\/SKILL\.md#validation-and-completion\) to decide code-test coverage/.test(shared)) return [guidePath];
+
+  const coding = read(skillPath);
+  const entrance = coding.split('## Apply these rules')[0];
+  const selection = section(section(coding, '## Validation and completion'), '### Select the check');
+  const condition = selection.match(/^For stack-specific (.+?), open the \[language index\]\(languages\/README\.md\) even if source code is unchanged\./m);
+  if (!entrance.includes('focused test selection') || !condition?.[1].includes(intent)) return [guidePath];
+
+  const index = read(languageIndex);
+  const language = section(index, '## Index').split('\n').find((row) => row.startsWith(`| ${stack} `));
+  const guides = language?.match(/[a-z]+(?:-[a-z]+)*\.md/g) ?? [];
+  return [guidePath, skillPath, languageIndex, ...new Set(guides)];
+}
+
+const reactCase = { role: 'root', intent: 'test selection', stack: 'React (JSX, TSX)' };
+const goCase = { role: 'leaf', intent: 'coverage decisions', stack: 'Go' };
+
+test('root routes a React test-only runner choice to both applicable guides', () => {
+  assert.deepEqual(readCase(reactCase), [guidePath, skillPath, languageIndex, 'react.md', 'typescript-javascript.md']);
+});
+
+test('leaf routes per-package coverage interpretation without a source edit', () => {
+  assert.deepEqual(readCase(goCase), [guidePath, skillPath, languageIndex, 'go.md']);
+});
+
 for (const role of ['root', 'leaf']) {
-  test(`${role} can reach code verification from shared validation`, () => {
-    assert.match(readRepo(`workflows/AGENTS.${role}.md`), /\]\(\.\.\/guides\/validation\.md#shared-validation-rules\)/);
-    const sharedRules = section(readRepo(guidePath), '## Shared validation rules');
-    assert.match(sharedRules, /\]\(\.\.\/skills\/coding\/SKILL\.md#validation-and-completion\)/);
-    assert.match(validation, /^### Select the check$/m);
+  test(`${role} reporting observed outcomes does not load language guides from a stack mention`, () => {
+    assert.deepEqual(readCase({ role, intent: 'summarize completed checks', stack: 'Go' }), [guidePath]);
   });
 }
 
-test('tooling-only work loads the language index on demand, not at the skill entrance', () => {
-  const selection = section(validation, '### Select the check');
-  assert.match(selection, /When selecting or interpreting stack-specific tools[^\n]+\(languages\/README\.md\)[^\n]+even if source code is unchanged/);
-  assert.match(selection, /Load only the relevant language section/);
-  assert.doesNotMatch(readRepo(skillPath).split('## Apply these rules')[0], /languages\/README\.md/);
-  assert.match(selection, /test discovery[^\n]+zero tests/);
+test('retargeting the actual validation table edge breaks both routes despite surviving handoff links', () => {
+  const retarget = (file) => file === leafPath
+    ? readRepo(file).replace(/^(\| Running checks or reporting results \|[^\n]+)#shared-validation-rules/m, '$1#ci-first-checks')
+    : readRepo(file);
+  assert.match(retarget(leafPath), /\]\(\.\.\/guides\/validation\.md#shared-validation-rules\)/);
+  assert.deepEqual(readCase(reactCase, retarget), []);
+  assert.deepEqual(readCase(goCase, retarget), []);
+});
+
+test('requiring a source edit removes tooling-only routes while preserving the link', () => {
+  const narrow = (file) => file === skillPath
+    ? readRepo(file).replace('even if source code is unchanged', 'only when source code changes')
+    : readRepo(file);
+  assert.match(narrow(skillPath), /\(languages\/README\.md\)/);
+  assert.deepEqual(readCase(reactCase, narrow), [guidePath]);
+  assert.deepEqual(readCase(goCase, narrow), [guidePath]);
+});
+
+test('routine verification and authorized local verification follow the CI owner', () => {
+  const execution = section(validation, '### Witness the failure and the fix');
+  assert.match(execution, /^Use \[CI-first checks\]\(\.\.\/ci-and-hardware\/SKILL\.md#ci-first-checks\) for both runs and the stack examples below\. Routine checks run in PR CI\./m);
+  assert.match(execution, /For a local run allowed by that policy, including an explicit user request, record the reason and follow the applicable scope, lease and evidence conditions/);
+
+  const ci = section(readRepo('skills/ci-and-hardware/SKILL.md'), '## CI-first checks');
+  assert.match(ci, /A user's explicit request for a local run also counts/);
+  assert.match(ci, /Local runs are allowed only.*reason is recorded/);
+
+  const rust = section(validation, '#### Rust');
+  const types = section(validation, '#### TypeScript public types');
+  for (const example of [rust, types]) {
+    assert.doesNotMatch(example, /\blocal\s+`(?:tsc|cargo)/);
+  }
+  assert.match(rust, /hosted coverage job/);
+  assert.match(rust, /authorized local Rust run.*\[build output\].*sccache without pinning cores/);
 });
 
 test('the documented regression fails at its assertion before the compatible fix passes', () => {
@@ -58,7 +120,7 @@ test('the documented regression fails at its assertion before the compatible fix
 const runnerExamples = [
   ['C++', /ctest --test-dir/, /TEST_F.*gcov.*lcov/s],
   ['Flutter', /flutter test/, /matchesGoldenFile.*flutter test integration_test/s],
-  ['Go', /go test -race/, /httptest.*testdata.*fuzz.*bench/s],
+  ['Go', /go test -run/, /httptest.*testdata.*fuzz.*languages\/go\.md#tooling/s],
   ['Kotlin', /gradlew.*test/, /runTest.*advanceUntilIdle.*MockK.*checkAll.*koverXmlReport/s],
   ['C#', /dotnet test/, /Theory.*WebApplicationFactory/s],
   ['F#', /dotnet test/, /FsCheck.*shrinker.*WebApplicationFactory/s],
@@ -77,21 +139,27 @@ for (const [stack, command, fixture] of runnerExamples) {
   });
 }
 
-test('a widened TypeScript contract must fail the static check even if runtime cases pass', () => {
+test('TypeScript documentation retains the executable positive and negative fixture inputs', () => {
   const types = section(validation, '#### TypeScript public types');
   assert.match(types, /tsc --noEmit/);
   assert.match(types, /@ts-expect-error/);
   assert.match(types, /unused directive/);
   assert.match(types, /runtime tests/);
+  const fixture = types.match(/```ts\n([\s\S]+?)\n```/)?.[1];
+  assert.ok(fixture, 'missing TypeScript specimen');
+  assert.match(fixture, /quantity<T extends number>\(value: T\): T/);
+  assert.match(fixture, /Assert<Equal<typeof exact, 2>>/);
+  assert.match(fixture, /^\/\/ @ts-expect-error[^\n]+\nquantity\('2'\)$/m);
 });
 
-test('a green browser retry preserves the original failure with an owner and review date', () => {
+test('Playwright keeps first-attempt artifacts under the existing flake register', () => {
   const journeys = section(validation, '### Verify browser journeys');
   assert.match(journeys, /retain-on-failure.*only-on-failure.*retain-on-failure/);
   assert.match(journeys, /first failing attempt/);
   assert.match(journeys, /CI summary[^\n]+trace/);
-  assert.match(journeys, /owner[^\n]+review date/);
-  assert.match(journeys, /retry[^\n]+flaky/);
+  assert.match(journeys, /\[flake register\]\(\.\.\/ci-and-hardware\/SKILL\.md#flake-register\)/);
+  assert.match(journeys, /separately reported run/);
+  assert.doesNotMatch(journeys, /classify.*flaky|review date|clear the quarantine/i);
 });
 
 test('coverage and hotspot evidence keeps comparisons within the measured scope', () => {
@@ -99,6 +167,7 @@ test('coverage and hotspot evidence keeps comparisons within the measured scope'
   assert.match(coverage, /repository.*threshold/);
   assert.match(coverage, /same revision|same scope/);
   assert.match(coverage, /per-package/);
+  assert.match(coverage, /\[measuring maintainability\]\(maintainability\.md#measuring\)/);
   assert.match(coverage, /structural analyzer/);
   assert.match(coverage, /behavior tests/);
   assert.match(coverage, /unverified/);
