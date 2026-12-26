@@ -27,6 +27,13 @@ function designTrigger(coding) {
   assert.match(rule, /when creating files or modules, adding substantial code, or reviewing code/);
 }
 
+function assertCriticRoute(critic, leaf, coding) {
+  assert.match(critic, /\bLoad\b[^.\r\n]*\bdomain owners\b[^.\r\n]*\[leaf index\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/workflows\/AGENTS\.leaf\.md#leaf-index\)/);
+  assert.match(section(leaf, '## Leaf index'), /^\| Changing or reviewing code, new functions or modules \| `doctrine:coding` \(Apply these rules\)/m);
+  designTrigger(coding);
+}
+
+
 function productionSessionCheck(fastApi) {
   assert.match(fastApi, /override.+for contract isolation/);
   assert.match(fastApi, /keep the production session dependency.+inject an observable factory beneath it/);
@@ -45,15 +52,27 @@ test('the root and assigned implementer reach the coding guide for a small trans
 });
 
 test('the critic reaches the changed request boundary and leaves a reviewed service-free helper outside the procedure', () => {
-  assert.match(read('agents/critic.md'), /Load the review's domain owners from the \[leaf index\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/workflows\/AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(read(leafWorkflow), /\| Changing or reviewing code, new functions or modules \| `doctrine:coding` \(Apply these rules\)/);
-  designTrigger(read(codingSkill));
+  assertCriticRoute(read('agents/critic.md'), read(leafWorkflow), read(codingSkill));
   const trace = section(read(designGuide), '## Server application boundaries').split('\n### ')[0];
   assert.match(trace, /reviewing.+request, startup, persistence or worker boundary/);
   assert.match(trace, /service-free helper edit.+pure display-label change.+language guide/);
   assert.match(trace, /same revision/);
   assert.match(trace, /missing.+unverified/);
 });
+
+test('the critic route rejects a retargeted leaf-index link or a missing coding owner', () => {
+  const critic = read('agents/critic.md');
+  const leaf = read(leafWorkflow);
+  const coding = read(codingSkill);
+  const retargeted = critic.replace('/workflows/AGENTS.leaf.md#leaf-index', '/workflows/AGENTS.leaf.md#execution-authority');
+  assert.notEqual(retargeted, critic);
+  assert.throws(() => assertCriticRoute(retargeted, leaf, coding), assert.AssertionError);
+
+  const withoutCoding = leaf.replace(/^\| Changing or reviewing code, new functions or modules \|[^\r\n]+/m, '');
+  assert.notEqual(withoutCoding, leaf);
+  assert.throws(() => assertCriticRoute(critic, withoutCoding, coding), assert.AssertionError);
+});
+
 
 test('a route trace rejects removal of the implementer entry condition', () => {
   const weakened = read(codingSkill).replace('creating files or modules, adding substantial code, or reviewing code', 'reviewing code');
