@@ -28,7 +28,10 @@ test('root can reach private lesson operations from both existing learning route
   assertRoute(review, part(review, 'Learning'), guide, 'maintaining-lessons');
 
   const use = part(guide, 'Using lessons');
-  assertRoute(guide, use, guide, 'capturing-candidates');
+  assertRoute(guide, use, guide, 'review-supplied-corrections');
+  assertRoute(guide, use, guide, 'review-status-and-pending-age');
+  assertRoute(guide, use, guide, 'preview-a-lesson-bundle');
+  assertRoute(guide, use, guide, 'review-stale-guidance');
   assertRoute(guide, use, guide, 'export-approved-lessons');
   assert.equal(roleOf(docs(guide)), 'root');
 });
@@ -36,6 +39,7 @@ test('root can reach private lesson operations from both existing learning route
 test('correction review requires supplied scope and corroboration before sending a private proposal', () => {
   const procedure = part(guide, 'Review supplied corrections');
   assert.match(procedure, /within the supplied ranges and purpose/);
+  assert.match(procedure, /Put the permitted source ranges, relevant repository and revision, the steps below, and whether capture is authorized in the private brief/);
   assert.match(procedure, /duplicated excerpts[^.]*do not corroborate/);
   assert.match(procedure, /repository scope and revision[^.]*redacted source labels and turn ranges/);
   assert.match(procedure, /cannot verify the scope or evidence[^.]*hold the proposal/);
@@ -97,8 +101,31 @@ test('bundle preview checks scope before admitting additions and separates dupli
   assert.match(preview, /Hold entries with unverifiable provenance, private material or scope mismatch/);
   assert.match(preview, /repeated ID within the file blocks the preview/);
   assert.match(preview, /Preview alone makes no writes/);
-  assert.match(preview, /authorized additions only[^.]*inactive candidate until reviewed/);
-  assert.match(preview, /Recheck the comparison if the source bundle or destination records changed/);
+  assertRoute(guide, preview, guide, 'record-an-authorized-addition');
+  assert.match(preview, /including pending and closed imports/);
+});
+
+test('approved additions preserve the complete entry and distinguish local authorization from sender provenance', () => {
+  const record = part(guide, 'Record an authorized addition');
+  assert.match(record, /`lesson-imports\.v1\.json` beside the host's private candidate file/);
+  const envelope = record.match(/`(\{"version":.*?\})`/)?.[1];
+  assert.ok(envelope, 'missing the documented private import envelope');
+  assert.deepEqual(JSON.parse(envelope), { version: 1, candidates: [] });
+  assert.match(record, /complete validated bundle entry[^.]*sender provenance/);
+  assert.match(record, /`authorization` is the sanitized locator of the local decision covering the ID and destination/);
+  assert.match(record, /`status` is `pending` or `closed`. Both are inactive/);
+  assert.match(record, /changed destination[^.]*blocks the addition/);
+  assert.match(record, /Reopen the saved file and confirm the complete entry and local approval/);
+  assert.match(record, /closed entries so the next preview cannot mistake their IDs for new additions/);
+});
+
+test('stale guidance is withdrawn before a successor can qualify', () => {
+  const review = part(guide, 'Review stale guidance');
+  assert.match(review, /stop using it and withhold it from export/);
+  assert.match(review, /mark the entry `candidate` in both the index and detail/);
+  assert.match(review, /After verifying a replacement at the identified revision/);
+  assert.match(review, /old entry `superseded` in the index and detail/);
+  assert.match(review, /replacement lacks passing evidence[^.]*withhold the replacement too/);
 });
 
 test('export carries versioned provenance and holds records with an unsafe provenance or destination', () => {
