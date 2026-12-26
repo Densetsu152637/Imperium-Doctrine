@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts.
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts. For document production or review, use the applicable sections on [presentation handoff](#presentation-and-pdf-handoff), [page and field verification](#page-and-field-verification), and [held signature drafts](#held-signature-drafts).
 
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 
@@ -65,6 +65,8 @@ For example, a retention correction from 30 to 60 days should leave the export t
 
 Start with the audience, purpose, length, supplied source facts and style samples. Agree on observable voice features such as imperative section openings or direct address without importing facts from the samples. Outline the article against the reader's task and build a claim-to-source list with a locator for each material factual assertion. Draft the complete article, then review its length, voice, claims and coherence. Run the exact example the article will publish when it promises working behavior, or compare it verbatim with the verified sample. Record the inputs and output alongside the locators of the source facts each claim uses. Remove, qualify or source an unsupported claim before handoff.
 
+When asked for a reusable voice profile, group the approved representative samples by audience and format. For each trait record a sample locator, the observed wording or structural pattern, and where it applies. Mark a trait provisional when the sample gives weak support. Test it on a short draft for the intended audience and check that facts came from the article sources. A casual phrase in a customer note supplies no evidence for using it in a policy notice.
+
 For example, an 800-word settings export article can use two samples to select direct address and action-led headings. Three verified source facts can support a defaulting example, preserved profile data and indented JSON. Claims about run time require separate evidence.
 
 ## Portable runbook drafts
@@ -83,4 +85,43 @@ For a request to rewrite “fix exported settings,” a draft can read: “Fix t
 
 Identify the authorized editable source or approved content, audience, required delivery formats, expected assets and any notes or order requirements. Confirm an available authoring tool and a clean consumer path that can reopen the editable presentation and exported PDF. Record an authorized review-copy location, the input revision and whether the output must support editing after handoff.
 
-The document producer reopens the delivered pair, makes a representative edit in the review copy and checks speaker notes, reading order, assets and overflow in the applicable consumer. Bind the editable file and PDF to the same revision. Fail the check for lost notes or a stale or unreadable PDF, and report the exact artifact to repair. Keep a format unverified when the supported consumer is unavailable.
+1. Save the editable presentation in the requested native or portable format, such as PowerPoint PPTX, with slide order, editable objects, speaker notes and approved assets. Export the PDF from that saved revision. Record the source revision or digest and the identity of each output. If the source changes, export again and refresh both acceptance records.
+2. Close the authoring session. From the intended recipient's clean consumer path, open the exact saved presentation and PDF. Use a supported local editor and PDF viewer for local files. Reopen an editable review copy, change a text object, save and reopen the copy, and confirm that the change survived along with its notes and assets. Keep the paired originals intact.
+3. Check slide and page counts, order, text, assets, and overflow in the opened files. In the editable presentation, inspect speaker notes and the object reading order using the editor's order pane or accessible navigation. Check the requested order in the PDF with its tags or accessible reading path when applicable. For a portable HTML deck, open from the delivered directory with its approved bundled assets, test navigation keys in both directions, and check clipping and focus at each requested viewport. Inspect the actual renders under [visual inputs](../media-analysis/vision.md#visual-inputs).
+4. Record the revision, consumer, slide or page, viewport or zoom, criterion, and evidence for each applicable check. Record why a criterion does not apply. Structural results can confirm counts, properties or links. Give the visual verdict from visible evidence. Lost notes block the editable handoff, even if the PDF opens correctly. A stale PDF blocks the paired handoff even if it looks correct. An unreadable current export must be regenerated and reopened. Leave unsupported or unavailable checks unverified.
+
+For a rehearsal, use a two-slide deck with the unique note “Open with the sample” on slide 1, and a local approved diagram on slide 2. Change the slide 2 title in the review copy, reopen it, and verify the original title remains in the delivered source. These are illustrative records for the review. Actual acceptance requires opening and inspecting the saved files.
+
+| Readback | Editable revision | Slide 1 note | PDF source revision | PDF open | Decision |
+| --- | --- | --- | --- | --- | --- |
+| Matching pair | r2 | Open with the sample | r2 | opened | Continue to slide and page checks |
+| Lost note | r2 | absent | r2 | opened | Hold the editable handoff |
+| Stale export | r2 | Open with the sample | r1 | opened | Export again from the saved editable revision |
+| Corrupt export | r2 | Open with the sample | r2 | unreadable | Regenerate and reopen the PDF |
+
+## Page and field verification
+
+1. Open the supplied source through an authorized native consumer. For a shared document, resolve its canonical document ID, current revision, target section and related asset versions through the configured document connection. After a scoped edit, read back the changed region and its immediate context from that same canonical document. Hold an ambiguous target or a changed revision for reconciliation before editing.
+2. Before converting or filling a document, map each required field to its source locator and literal value, its comparison value, and the target page and anchor. Normalize only for comparison, for example removing layout line breaks while retaining the original spelling, currency, date and units in the source record. For an additional schedule in a supplied template, inventory existing entries first. Reopen the new draft and compare those entries and the approved addition with the source before checking the signature blocks on the rendered pages.
+3. Use the available supported viewer for the extracted text and the rendered page. Record page dimensions and orientation with each rectangle. Compare label, value and position against the map. A missing field or overflow fails the affected page. Repair the source or mapping, export again, and repeat the checks for the affected page and dependent pages. Keep an extract-only result distinct from visual inspection.
+4. Compare OCR with the source image before relying on it. Preserve issuer names, dates, units and values in field-structured translation, and visibly label uncertain characters or values for review. In a requested bilingual review PDF, pair each approved source page with its translation in source order and reopen the resulting PDF to verify the pairs and uncertainty labels. Keep the output a review draft and follow [safety and referral](../everyday-tasks/safety-and-referral.md) for official use.
+5. If authorized to redact, apply the supported removal operation before export. Reopen the final file and inspect both the rendered pages and every available content layer relevant to the requested removal. Search or extract the PDF text, including OCR text, and inspect applicable annotations, attachments or metadata in the native viewer. A hidden match fails even when the rendered area is blank. If a relevant layer cannot be inspected, leave removal unverified and hold the file.
+
+For example, a synthetic four-page bilingual review should be S1, T1, S2, T2. The source page S2 has an unclear final digit in a quantity. The corresponding T2 field shows the legible characters and a visible review marker. An export that orders S1, S2, T1, T2 breaks pairing. An OCR-backed redacted page can look blank while its text extraction still includes the removed value. Record the layer and page where a failure appears and recheck the exported file after repair.
+
+## Held signature drafts
+
+1. Use an already supported draft editor. Before each placement, verify the selected workspace or destination, draft envelope ID, document revision or digest, and recipient ID. Prepare a field map with the field type, recipient, page, visible anchor and expected box. Measure on the rendered page in document coordinates with the origin, units, page size and rotation recorded. Convert screen measurements using the observed viewport and zoom.
+2. Save as a held draft and reopen it by ID. Compare the saved field inventory and fresh rendered position to the map. Verify page, anchor, box, field type and assigned recipient independently. Inspect for missing, wrong-page, clipped or overlapping fields. A changed viewport invalidates the prior screen measurement. Repeat the measurement on the reopened view before accepting it. Repair only the identified draft and repeat readback before turning it over for review.
+3. Report the envelope and document identities, recipient and field readback, render locators, and any unresolved discrepancies. Leave the envelope held. Any send is governed separately by [message approval](../everyday-tasks/messages.md) and the [connector controls](../../guides/host-connectors.md#mail-and-chat).
+
+For a synthetic two-page approval form, use envelope E17 at revision r3 with A in the first signer block and B in the second. In this example, both pages are unrotated and measure 612 × 792 pt. Boxes use x, y, width and height in points from the top left of the page.
+
+| Field | Page | Anchor | Recipient | Expected box |
+| --- | --- | --- | --- | --- |
+| A signature | 1 | Prepared by | A | 72, 648, 200, 32 |
+| A date | 1 | Prepared date | A | 304, 648, 100, 32 |
+| B signature | 2 | Reviewed by | B | 72, 648, 200, 32 |
+| B date | 2 | Review date | B | 304, 648, 100, 32 |
+
+An exact readback in E17 at r3 with all four visible boxes passes this draft check. A B date field assigned to A fails even if the box matches. A missing A date fails inventory. A B signature read back at 72, 770, 200, 32 extends below page 2 and fails rendering. An image from a changed viewport with no fresh measurement leaves placement unverified. Correct the field or refresh the evidence, then reopen the held draft again.
