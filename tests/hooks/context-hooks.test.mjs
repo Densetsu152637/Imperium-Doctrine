@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { handleContext } from '../../scripts/hooks/context-output.mjs';
 import { handle as handleShellTrim } from '../../scripts/hooks/output-trim.mjs';
+import { handle as handlePursueCi } from '../../scripts/hooks/pursue-ci.mjs';
+import { ok } from '../../scripts/pursue/result.mjs';
 import { rmTmp } from './helpers.mjs';
 import { makeContextTmp } from './context-fixture.mjs';
 
@@ -214,6 +216,54 @@ test('a timed-out Windows permission check warns once and leaves tool results vi
   assert.deepEqual(handleShellTrim(claudeShell, env), { systemMessage: PERMISSION_TIMEOUT });
   assert.equal(check.callCount(), 3);
   assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'codex')), []);
+  assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'claude')), []);
+});
+
+function assertUnindexedExcerpt(feedback, original) {
+  assert.deepEqual(Object.keys(feedback).sort(), ['hookSpecificOutput', 'systemMessage']);
+  assert.equal(feedback.systemMessage, PERMISSION_TIMEOUT);
+  assert.equal(feedback.hookSpecificOutput.hookEventName, 'PostToolUse');
+  const { exitCode, stdout } = feedback.hookSpecificOutput.updatedToolOutput;
+  assert.equal(exitCode, 17);
+  assert.ok(stdout.length < original.length);
+  assert.doesNotMatch(stdout, /Indexed tool output/);
+  const marker = /\[trimmed \d+ chars; full output: (.+); read it with tail\/grep\]$/.exec(stdout);
+  assert.ok(marker, 'legacy full-output reference is missing');
+  assert.equal(readFileSync(marker[1], 'utf8'), original);
+}
+
+test('a Windows permissions timeout warns alongside the legacy Claude shell excerpt', WINDOWS_ONLY, (context) => {
+  const dir = createTempRoot(context);
+  const check = mockPermissionProcess(context, timeoutResult);
+  const input = fixture(dir, 'PowerShell', { stdout: TEXT, exitCode: 17 });
+
+  assertUnindexedExcerpt(handleShellTrim(input, environment(dir)), TEXT);
+  assert.equal(check.callCount(), 1);
+  assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'claude')), []);
+});
+
+test('a Windows permissions timeout warns alongside the raw CI fallback excerpt', WINDOWS_ONLY, (context) => {
+  const dir = createTempRoot(context);
+  const check = mockPermissionProcess(context, timeoutResult);
+  const signature = {
+    id: 'SIG-example',
+    match: { logPattern: 'Synthetic build failure.' },
+    owner: { pr: 1, label: 'example repair' },
+    state: 'live',
+    checked: new Date().toISOString(),
+  };
+  const stdout = signature.match.logPattern + '\n\n' + TEXT;
+  const input = {
+    ...fixture(dir, 'PowerShell', { stdout, exitCode: 17 }),
+    tool_input: { command: 'gh run view 1 --log-failed' },
+  };
+  mkdirSync(path.join(dir, 'pursue'));
+  writeFileSync(path.join(dir, 'pursue', 'ci-output'), 'block the CI output folder');
+
+  const feedback = handlePursueCi(input, environment(dir), { readRegister: () => ok([signature]) });
+  assertUnindexedExcerpt(feedback, stdout);
+  assert.match(feedback.hookSpecificOutput.updatedToolOutput.stdout, /^Synthetic build failure\./);
+  assert.equal(check.callCount(), 1);
   assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'claude')), []);
 });
 

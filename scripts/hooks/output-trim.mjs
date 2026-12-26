@@ -55,6 +55,11 @@ export function handle(input, env = process.env) {
   if (input.hook_event_name && input.hook_event_name !== 'PostToolUse') return null;
   if (!TOOLS.has(str(input.tool_name))) return null;
   if (pursueClaims(input, env)) return null;
+  return trimHookOutput(input, env);
+}
+
+/** Build Claude hook feedback for the original response and any index permissions warning. */
+export function trimHookOutput(input, env = process.env) {
   let systemMessage;
   const updated = trimResponse(input, input.tool_response, env, (warning) => { systemMessage = warning; });
   if (!updated) return systemMessage ? { systemMessage } : null;
@@ -121,7 +126,7 @@ export function trimResponse(input, resp, env = process.env, reportPermissionFai
   fs.writeFileSync(file, body, 'utf8');
   pruneOld(root, now);
 
-  const reference = contextReference(input, resp, body, env);
+  const reference = contextReference(input, resp, body, env, reportPermissionFailure);
   const marker = `[trimmed ${cut} chars; full output: ${file}; read it with tail/grep]`;
   return {
     ...resp,
