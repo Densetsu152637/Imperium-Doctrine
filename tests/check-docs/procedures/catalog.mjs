@@ -37,13 +37,27 @@ test('the procedure stays read-only and hands neighbouring requests to their own
 
 test('component locations come from the host registry and evaluation gaps are not misses', () => {
   for (const field of ['hosts/<id>/host.json', 'skills.roots', 'agents.dir', 'agents.format', 'hooks.mode',
-    'are the Claude Code layout', '`.codex/agents/doctrine-<name>.toml`', '`.agents/agents/doctrine-<name>.md`',
+    '`.codex/agents/doctrine-<name>.toml`', '`.agents/agents/doctrine-<name>.md`',
     '`unsupported`', 'claude plugin list --json']) {
     assert.ok(body.includes(field), field);
   }
   assert.ok(body.includes('Built host packages omit `evals/`, so look for cases and results in the source checkout '
     + 'at the installed revision. If that is unavailable, write `unknown` and report the unread source as a gap, '
     + 'not `not found`.'));
+});
+
+test('only agent and workflow files are called Claude Code layout and missing host records have a fallback', () => {
+  const layout = body.split(/(?<=[.;]) /).filter((sentence) => /Claude Code (layout|only)/.test(sentence));
+  assert.equal(layout.length, 1);
+  assert.match(layout[0], /`agents\/\*\.md` and `workflows\/\*\.js` are the Claude Code layout/);
+  assert.doesNotMatch(layout[0], /skills\/|hooks\/hooks\.json/);
+  assert.ok(body.includes('Codex plugins register `skills/` and their `hooks/hooks.json`; standalone Codex uses '
+    + '`.agents/skills` stubs; Generic reads `skills/`.'));
+  assert.ok(body.includes('Without a packaged `host.json`, use the '
+    + '[adapter table](../../hosts/README.md#adapter-documents) (Agents column), the adapter or that revision\'s '
+    + 'source `host.json`; Generic has no hooks.'));
+  assert.match(read('hosts/README.md'), /^\| Generic AGENTS\.md host \|.*\| none \| inherit \|/m);
+  assert.equal(JSON.parse(read('hosts/generic/host.json')).hooks.mode, 'none');
 });
 
 test('the delivery check accepts the worked listing and fails overstated rows', () => {
