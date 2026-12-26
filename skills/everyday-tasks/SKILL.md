@@ -29,7 +29,7 @@ This skill is the index and shared floor for work the user may not use Doctrine 
 
 | File | Load when |
 | ---- | --------- |
-| [Safety and referral](safety-and-referral.md) | Medical, legal, financial or mental-health topics; signs of crisis or risk to someone; a request for professional advice |
+| [Safety and referral](safety-and-referral.md) | Medical, legal, financial or mental-health topics; signs of crisis or risk to someone; a request for professional advice, translation certification or translation attestation |
 | [Messages](messages.md) | Drafting an email, chat message, letter, invitation or customer-support reply |
 
 ## Related owners
