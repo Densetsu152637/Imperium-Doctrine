@@ -5,7 +5,8 @@ import { test } from 'node:test';
 const guides = new URL('../../../guides/', import.meta.url);
 const readGuide = (file) => readFileSync(new URL(file, guides), 'utf8');
 const procedure = readGuide('durable-records.md');
-const rows = procedure.split(/\r?\n/u)
+const workedExample = procedure.split('## Worked example')[1].split(/\r?\n/u);
+const rows = workedExample
   .filter((line) => /^\| (atrium|annex) \|/u.test(line))
   .map((line) => {
     const [project, id, revision, state, topic, locator, previous, next, integrity] =
@@ -14,36 +15,60 @@ const rows = procedure.split(/\r?\n/u)
   });
 
 const scope = { project: 'atrium', snapshot: 'handbook-3' };
-const gaps = ['page 2 truncated at page-1 bound', 'legacy.md unreadable'];
+const inventory = workedExample.flatMap((line) => {
+  const entry = /^\| ([^|]+?) \| (read|truncated|unreadable) \|$/u.exec(line);
+  return entry ? [{ source: entry[1], status: entry[2] }] : [];
+});
+const fullInventory = inventory.map((entry) => ({ ...entry, status: 'read' }));
+const coverageGaps = (inventory) => inventory
+  .filter(({ status }) => status !== 'read')
+  .map(({ source, status }) => `${source} ${status}`);
 
 function scopedRows(scope, rows) {
   return rows.filter((row, index) => row.project === scope.project
     && !rows.slice(0, index).some((earlier) => JSON.stringify(earlier) === JSON.stringify(row)));
 }
 
-function walkPredecessors(record, matches, seen = []) {
-  if (record.previous === '-') return { lineage: [record.locator], issue: null };
-  const candidates = matches.filter((row) => row.revision === record.previous);
-  if (candidates.length !== 1) return { lineage: [record.locator], issue: 'predecessor unavailable or ambiguous' };
-  const [predecessor] = candidates;
-  if (seen.includes(predecessor.revision) || predecessor.revision === record.revision) {
-    return { lineage: [record.locator], issue: 'cycle' };
+function walkLineage(record, matches, direction, seen = []) {
+  const link = record[direction];
+  if (link === '-') return { records: [record], issue: null };
+  const candidates = matches.filter((row) => row.revision === link);
+  if (candidates.length !== 1) return { records: [record], issue: `${direction} revision unavailable or ambiguous` };
+
+  const [neighbor] = candidates;
+  if (seen.includes(neighbor.revision) || neighbor.revision === record.revision) {
+    return { records: [record], issue: 'cycle' };
   }
-  if (predecessor.next !== record.revision) return { lineage: [record.locator], issue: 'backlink mismatch' };
-  const remaining = walkPredecessors(predecessor, matches, [...seen, record.revision]);
-  return { lineage: [record.locator, ...remaining.lineage], issue: remaining.issue };
+  const reverse = direction === 'previous' ? 'next' : 'previous';
+  if (neighbor[reverse] !== record.revision) return { records: [record], issue: 'backlink mismatch' };
+
+  const remaining = walkLineage(neighbor, matches, direction, [...seen, record.revision]);
+  return { records: [record, ...remaining.records], issue: remaining.issue };
+}
+
+function search(topic, scope, rows, inventory) {
+  const hits = scopedRows(scope, rows)
+    .filter((row) => row.state === 'active' && row.topic === topic)
+    .map(({ id, revision, locator }) => `${id}@${revision} ${locator}`);
+  const gaps = coverageGaps(inventory);
+  return { scope, hits, completeness: gaps.length ? 'partial' : 'complete', gaps };
 }
 
 // The procedure walk models only the documented synthetic packet.
-function lookup(id, scope, rows, gaps) {
+function lookup(id, scope, rows, inventory) {
   const matches = scopedRows(scope, rows).filter((row) => row.id === id);
   const active = matches.filter((row) => row.state === 'active');
   if (active.length !== 1) {
     return { candidate: null, unique: false, issue: active.length > 1 ? 'conflicting current records' : 'no visible candidate' };
   }
   const [candidate] = active;
-  const { lineage, issue } = walkPredecessors(candidate, matches);
-  const integrity = matches.filter((row) => lineage.includes(row.locator)).map((row) => row.integrity);
+  const previous = walkLineage(candidate, matches, 'previous');
+  const next = walkLineage(candidate, matches, 'next');
+  const visited = [...previous.records, ...next.records.slice(1)];
+  const lineage = visited.map(({ locator }) => locator);
+  const integrity = visited.map((row) => row.integrity);
+  const gaps = coverageGaps(inventory);
+  const issue = previous.issue ?? next.issue ?? (candidate.next === '-' ? null : 'current revision has a successor');
   const complete = gaps.length === 0 && issue === null && integrity.every((result) => result === 'match');
   return { scope, candidate: candidate.locator, lineage, integrity, complete, unique: complete, gaps, issue };
 }
@@ -53,43 +78,51 @@ test('durable record lookup links from the shared evidence guide', () => {
 });
 
 test('durable record search keeps two distinct active matches and reports partial coverage', () => {
-  const hits = scopedRows(scope, rows)
-    .filter(({ state, topic }) => state === 'active' && topic === 'lamp')
-    .map(({ id, revision, locator }) => `${id}@${revision} ${locator}`);
-  const receipt = { scope, hits, completeness: gaps.length ? 'partial' : 'complete', gaps };
-  assert.deepEqual(receipt, {
+  assert.deepEqual(search('lamp', scope, rows, inventory), {
     scope: { project: 'atrium', snapshot: 'handbook-3' },
     hits: ['L17@3 p1:1', 'L24@1 p1:3'],
     completeness: 'partial',
-    gaps: ['page 2 truncated at page-1 bound', 'legacy.md unreadable'],
+    gaps: ['page 2 truncated', 'legacy.md unreadable'],
   });
 });
 
-test('durable record exact-ID lookup withholds uniqueness for either coverage gap', () => {
-  for (const gap of gaps) {
-    assert.deepEqual(lookup('L17', scope, rows, [gap]), {
+test('durable record search and exact-ID lookup withhold completeness for either coverage gap', () => {
+  for (const source of ['page 2', 'legacy.md']) {
+    const partialInventory = inventory.map((entry) => entry.source === source ? entry : { ...entry, status: 'read' });
+    const gap = source === 'page 2' ? 'page 2 truncated' : 'legacy.md unreadable';
+    assert.equal(search('lamp', scope, rows, partialInventory).completeness, 'partial');
+    assert.deepEqual(lookup('L17', scope, rows, partialInventory), {
       scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2'], integrity: ['match', 'match'],
       complete: false, unique: false, gaps: [gap], issue: null,
     });
   }
-  assert.equal(lookup('L17', scope, rows, []).unique, true);
+  assert.equal(search('lamp', scope, rows, fullInventory).completeness, 'complete');
+  assert.equal(lookup('L17', scope, rows, fullInventory).unique, true);
 });
 
-test('durable record exact-ID lookup flags broken lineage even with full coverage', () => {
-  assert.deepEqual(lookup('V11', scope, rows, []), {
+test('durable record exact-ID lookup flags a missing predecessor even with full coverage', () => {
+  assert.deepEqual(lookup('V11', scope, rows, fullInventory), {
     scope, candidate: 'p1:6', lineage: ['p1:6'], integrity: ['match'],
-    complete: false, unique: false, gaps: [], issue: 'predecessor unavailable or ambiguous',
+    complete: false, unique: false, gaps: [], issue: 'previous revision unavailable or ambiguous',
+  });
+});
+
+test('durable record exact-ID lookup flags a missing successor even with a valid predecessor', () => {
+  const dangling = rows.map((row) => row.locator === 'p1:1' ? { ...row, next: '4' } : row);
+  assert.deepEqual(lookup('L17', scope, dangling, fullInventory), {
+    scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2'], integrity: ['match', 'match'],
+    complete: false, unique: false, gaps: [], issue: 'next revision unavailable or ambiguous',
   });
 });
 
 test('durable record exact-ID lookup refuses conflicting or unverified records', () => {
   const conflict = { ...rows[0], locator: 'p1:7' };
-  assert.deepEqual(lookup('L17', scope, [...rows, conflict], []), {
+  assert.deepEqual(lookup('L17', scope, [...rows, conflict], fullInventory), {
     candidate: null, unique: false, issue: 'conflicting current records',
   });
 
   const mismatched = rows.map((row) => row.locator === 'p1:2' ? { ...row, integrity: 'mismatch' } : row);
-  assert.deepEqual(lookup('L17', scope, mismatched, []), {
+  assert.deepEqual(lookup('L17', scope, mismatched, fullInventory), {
     scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2'], integrity: ['match', 'mismatch'],
     complete: false, unique: false, gaps: [], issue: null,
   });

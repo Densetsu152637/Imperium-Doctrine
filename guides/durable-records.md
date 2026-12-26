@@ -11,7 +11,7 @@ Use a read-only source. Record the approved project, source or directory, snapsh
 
 ## Look up a stable ID
 
-1. Match the exact ID inside the approved scope, including inactive revisions. Check the current marker and trace the named predecessor and successor links in both directions. Check each hop against the same identity, revision and source, and use supplied integrity evidence to verify the payload. Mark integrity unknown when corroborating evidence is missing. Report a mismatch, missing target, inconsistent backlink, cycle or conflicting current record explicitly. Recency alone cannot resolve a conflict.
+1. Match the exact ID inside the approved scope, including inactive revisions. Check the current marker and trace the named predecessor and successor links in both directions. A current revision should be terminal. If it lists a successor, check that link and report the contradiction. Check each hop against the same identity, revision and source, and use supplied integrity evidence to verify the payload. Mark integrity unknown when corroborating evidence is missing. Report a mismatch, missing target, inconsistent backlink, cycle or conflicting current record explicitly. Recency alone cannot resolve a conflict.
 2. Report the current candidate, its observed lineage, integrity and scope completeness separately. Certify uniqueness and complete lineage only when all required sources were read, the links agree, and the identity and integrity checks succeeded. A missing or unreadable entry leaves unseen duplicates and backlinks unknown. A complete, conflict-free read that finds no candidate can report absence within that scope.
 3. If a source was truncated, continue from its recorded cursor within the same authorized scope and budget. For an unreadable record or broken link, ask for the specific missing material or a corrected snapshot. Repeat the affected lookup and carry forward any gaps that remain.
 
@@ -29,6 +29,16 @@ The supplied snapshot `handbook-3` has the following visible rows. A matching in
 | annex | L17 | 3 | active | lamp | p1:5 | - | - | match |
 | atrium | V11 | 4 | active | vent | p1:6 | 3 | - | match |
 
-The approved scope is `atrium` in `handbook-3`, bounded to page 1. The inventory lists page 2, which was truncated, and a separate unreadable file `legacy.md`. Search for “lamp” returns `L17@3 p1:1` and `L24@1 p1:3`. The search is partial, with page 2 and `legacy.md` omitted. Looking up ID `L17` gives current candidate `L17@3 p1:1` and the observed link to `L17@2 p1:2`. Both visible rows match the manifest. Uniqueness and complete lineage remain unknown.
+The approved scope is `atrium` in `handbook-3`. The source inventory records which parts fit the read limits.
+
+| Source | Read status |
+| --- | --- |
+| page 1 | read |
+| page 2 | truncated |
+| legacy.md | unreadable |
+
+Search for “lamp” returns `L17@3 p1:1` and `L24@1 p1:3`. The search is partial, with page 2 and `legacy.md` omitted. Looking up ID `L17` gives current candidate `L17@3 p1:1` and the observed link to `L17@2 p1:2`. Both visible rows match the manifest. Uniqueness and complete lineage remain unknown.
 
 For a negative control, use the same visible rows in a fully readable packet whose inventory confirms these are all the records. Looking up `V11` still leaves lineage incomplete because revision 3 is missing. Report the broken link and request `V11@3` or a corrected snapshot. The manifest match for revision 4 can establish that row's integrity only.
+
+For a second control, keep that full inventory and change the `Next` field of both repeated `L17@3` rows to revision 4 without supplying revision 4. The current marker and valid predecessor do not establish complete lineage. Report the missing successor and request a corrected snapshot.
