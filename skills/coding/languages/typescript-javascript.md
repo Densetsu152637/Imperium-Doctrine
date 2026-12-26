@@ -10,8 +10,8 @@ FP is the default paradigm, per the [language defaults](../conventions.md#langua
 - Immutability by default: `const`, `readonly` properties and `ReadonlyArray`; never mutate inputs in place. Update with spread or `structuredClone`, and use `toSorted`, `toReversed`, `toSpliced` and `with` over `sort`, `reverse`, `splice` and index assignment. `let` only for a local accumulator where the pure form is clearly worse.
 - Expressions over statements: `map`, `filter`, `reduce` and `flatMap` over loops for transformations; a loop is fine on a measured hot path or for early exit. Choose values with ternaries or a `switch` in a helper that returns per case and ends with a `never` check.
 - No module-level mutable state or singletons. Pass dependencies (I/O, clock, randomness, config) as parameters or a deps object, keeping I/O at the edges so the core is testable without mocking globals.
-- Use typed results for ordinary synchronous failures and compose them with the project's result helpers. TypeScript async services and synchronous assertion helpers follow the [failure contracts](#failure-contracts). JavaScript-only helpers keep typed result values for fallible APIs, converting dependency exceptions and rejections at their boundaries.
-- Use classes only for typed errors, framework contracts, or encapsulated resource lifecycles such as connections or pools. Keep grouped functions in modules.
+- Use typed results for ordinary synchronous failures. Compose result values with `map`, `flatMap`, `andThen` and `match`, and do not chain catches to compose result values. TypeScript async services and synchronous assertion helpers follow the [failure contracts](#failure-contracts). JavaScript-only fallible APIs must convert dependency exceptions and rejections to result values at the boundary.
+- Use classes only where a framework or API requires one, for typed boundary errors, or for an encapsulated resource lifecycle (a connection, a pool), and keep grouped functions in modules.
 - In a host whose loader refuses `$` unless it is passed a named function declaration, as hooks modules of some hosts do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](../design.md#hosted-loader-exception)).
 
 ## Conventions
@@ -26,7 +26,7 @@ FP is the default paradigm, per the [language defaults](../conventions.md#langua
 
 ### Failure contracts
 
-A TypeScript async service must catch and narrow an unknown dependency failure and throw the documented exception type. Preserve the original cause and any cancellation contract. A `Promise<T>` type describes the successful value. Document the rejected type and test how callers distinguish it. Synchronous parsers and ordinary validation APIs can return the project's typed result. A dedicated synchronous `asserts` helper may throw on invalid input and must use the documented error type.
+A TypeScript async service must catch and narrow an unknown dependency failure and throw the documented exception type. Preserve the original cause and any cancellation contract. A `Promise<T>` type describes the successful value. Document the rejected type and test how callers distinguish it. Synchronous parsers and ordinary validation APIs keep the project's typed result. Ordinary synchronous result APIs must wrap third-party throws at the boundary, for example with `tryCatch(() => ...)`. A dedicated synchronous `asserts` helper may throw on invalid input and must use the documented error type.
 
 ```typescript
 export class ReportLoadError extends Error {}
@@ -91,7 +91,7 @@ Verify successful loading, an already typed failure, an unknown dependency rejec
 ## Tooling
 
 - `prettier --check .` (or `biome check`)
-- `eslint .` with type-aware rules, `prefer-const` and `no-throw-literal`. Scope any `no-throw-statements` rule so it permits documented TypeScript async service exceptions and assertion helpers. Tune the project's immutability checks for framework-required ref writes and lifecycle classes.
+- `eslint .` with type-aware rules, `prefer-const` and `no-throw-literal`, plus `eslint-plugin-functional` (`no-throw-statements`, `no-let`, `immutable-data`, `no-this-expressions`, `prefer-readonly-type` or its successor `prefer-immutable-types`), tuned per project. Configure `no-throw-statements` to permit documented TypeScript async service exceptions using the tool version's async allowance (`allowToRejectPromises` or `allowInAsyncFunctions` where available), and scope a rule override to dedicated synchronous assertion helpers. Exempt framework-required mutation such as ref writes through the rule's ignore patterns (for example `.current`), and framework-required or lifecycle classes from `no-this-expressions` per file or with an inline justification
 - `tsc --noEmit` for type checking
 - Test runner: Vitest, Jest or `node --test`
 - `npm audit` (or the package manager's audit) for dependencies

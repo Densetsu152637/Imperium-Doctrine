@@ -16,7 +16,7 @@ DOD = data-oriented design
 | C++                     | OOP/DOD with value semantics, RAII, composition, and generic algorithms and templates                     |
 | C                       | DOD; Procedural/structured; explicit data ownership, lifetimes, and cleanup                               |
 | C# / Java               | OOP; cohesive types, interfaces at boundaries, composition                                                |
-| TypeScript / JavaScript | FP by default: pure functions, immutable data, injected dependencies, and [language-specific failure contracts](languages/typescript-javascript.md#failure-contracts). Use modules and components for structure. |
+| TypeScript / JavaScript | FP by default: pure functions, immutable data, injected dependencies, [language-specific failure contracts](languages/typescript-javascript.md#failure-contracts), and modules/components for structure, with classes only for framework or API requirements, typed boundary errors, or resource lifecycles |
 | Python                  | Procedural/functional core; classes for domain state and behavior; idiomatic iteration                    |
 | Rust                    | FP where possible on a DOD, ownership-first base; `Result`/`Option` combinators and `?`, iterator chains, immutable bindings, side effects at the edges; structs/enums/traits for data |
 | Go                      | Procedural composition; small interfaces, explicit errors and concurrency ownership                       |
@@ -37,7 +37,7 @@ Function reuse, function and class structure, and paradigm patterns with per-lan
 - Await or explicitly handle every asynchronous operation; a `void` prefix does not itself handle a rejected promise. Own cancellation, loading state, and cleanup.
 - Prevent stale or cancelled requests from overwriting current state, including error and loading state; use cancellation plus a current-request/lifecycle guard where cancellation alone cannot guarantee this.
 - Validate HTTP status, decoding, and application-level success per the endpoint contract. Reuse shared request helpers; do not introduce a second `Result` or `Either` library beside the project's own.
-- <a id="result-first"></a>Use result values where the language or project chooses them. Where the language guide specifies an exception boundary, follow that contract, including [TypeScript async services and assertion helpers](languages/typescript-javascript.md#failure-contracts). Rust remains [Result-native](languages/rust.md).
+- <a id="result-first"></a>Callers must handle result values or documented exceptions according to the owning language and project contract, including [TypeScript async services and assertion helpers](languages/typescript-javascript.md#failure-contracts). Rust remains [Result-native](languages/rust.md).
 - <a id="fail-closed"></a>Guards fail closed: a security guard (permission, authorization, sandbox or command check) denies when it throws, cannot parse its input, or passes a size, depth or time limit, and gives a visible reason (the denial message or a log the user can read). A guard that cannot fail closed on some path documents that path as fail-open.
 
 ### User-facing text

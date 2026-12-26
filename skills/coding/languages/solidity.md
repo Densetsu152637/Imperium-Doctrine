@@ -23,6 +23,33 @@ Role: shared. Lane: core. Load when: writing or reviewing Solidity smart contrac
 - Upgradeable contracts: preserve storage layout across versions; initialise implementation contracts.
 - Oracle and price manipulation, front-running and signature replay (use nonces and chain IDs) are design-level risks; review them explicitly.
 
+### Token balance display
+
+Use the validated precision for the matching chain and token. This offline TypeScript example takes a decoded unsigned balance and a precision lookup result. Callers can keep the raw amount from their inputs while display waits for verified metadata.
+
+```typescript
+export type PrecisionLookup =
+  | { ok: true; decimals: number }
+  | { ok: false; failure: Error };
+
+export type TokenDisplay =
+  | { status: 'available'; display: string }
+  | { status: 'withheld'; failure: Error };
+
+export function formatTokenBalance(raw: bigint, precision: PrecisionLookup): TokenDisplay {
+  if (!precision.ok) return { status: 'withheld', failure: precision.failure };
+
+  const scale = precision.decimals;
+  if (!Number.isInteger(scale) || scale < 0 || scale > 255) {
+    return { status: 'withheld', failure: new RangeError('Invalid token precision') };
+  }
+
+  const digits = raw.toString().padStart(scale + 1, '0');
+  const display = scale === 0 ? digits : digits.slice(0, -scale) + '.' + digits.slice(-scale);
+  return { status: 'available', display };
+}
+```
+
 ## Performance
 
 Gas is the performance metric.

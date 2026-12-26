@@ -156,66 +156,89 @@ function assetFixtures() {
   });
 }
 
-// Evaluate the documented example using the stated metadata. The injected
-// controls seed cache identity, numeric coercion and fallback mistakes.
-function displayFixture(fixtures, cacheKey, rawDigits, precisionOf = (fixture) => fixture.precision) {
-  const cache = new Map();
-  return fixtures.map((fixture) => {
-    const key = cacheKey(fixture.chain, 'same-offline-contract');
-    if (!cache.has(key)) {
-      const metadata = precisionOf(fixture);
-      const precision = Number(metadata);
-      if (!/^\d+$/.test(metadata) || !Number.isInteger(precision) || precision < 0 || precision > 255) {
-        return { display: 'withheld', failure: metadata };
-      }
-      cache.set(key, precision);
-    }
-    const places = cache.get(key);
-    const digits = rawDigits(fixture.raw).padStart(places + 1, '0');
-    const display = places === 0 ? digits : digits.slice(0, -places) + '.' + digits.slice(-places);
-    return { display };
-  });
+function exampleSource(path, heading) {
+  const text = subsection(path, heading, read);
+  const source = text.match(/\x60\x60\x60typescript\s+([\s\S]*?)\x60\x60\x60/)?.[1];
+  assert.ok(source, 'missing TypeScript example in ' + path);
+  return source;
 }
 
+function loadTypeScriptExample(source) {
+  const js = stripTypeScriptTypes(source);
+  return import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+}
+
+const tokenGuide = 'skills/coding/languages/solidity.md';
+const tokenSource = exampleSource(tokenGuide, 'Token balance display');
+const { formatTokenBalance } = await loadTypeScriptExample(tokenSource);
 const byChainAndContract = (chain, contract) => chain + '/' + contract;
 const byContract = (_chain, contract) => contract;
 
-test('token display controls distinguish chain mix-ups from precision loss', () => {
+function displaysFor(fixtures, format, cacheKey, rawValue, lookupFailure) {
+  const cache = new Map();
+  return fixtures.map((fixture) => {
+    const key = cacheKey(fixture.chain, 'same-offline-contract');
+    const found = fixture.precision === 'lookup failed'
+      ? { ok: false, failure: lookupFailure }
+      : { ok: true, decimals: Number(fixture.precision) };
+    const precision = cache.get(key) ?? found;
+    const result = format(rawValue(fixture.raw), precision);
+    if (result.status === 'available') cache.set(key, precision);
+    return result;
+  });
+}
+
+test('the linked token display example distinguishes chain mix-ups from precision loss', () => {
+  const target = links(subsection(guide, 'Check failure behavior', read))
+    .find((href) => href === 'solidity.md#token-balance-display');
+  assert.ok(target, 'the language fixture must route to the token display example');
+  assert.equal(follow(guide, target, read), tokenGuide);
+
   const cases = assetFixtures().filter(({ chain }) => chain === 'A' || chain === 'B');
   assert.equal(cases.length, 2);
   for (const ordered of [cases, cases.toReversed()]) {
-    const expected = ordered.map(({ display }) => ({ display }));
-    assert.deepEqual(displayFixture(ordered, byChainAndContract, String), expected);
-    const [first, second] = displayFixture(ordered, byContract, String);
+    const expected = ordered.map(({ display }) => ({ status: 'available', display }));
+    assert.deepEqual(displaysFor(ordered, formatTokenBalance, byChainAndContract, BigInt), expected);
+    const [first, second] = displaysFor(ordered, formatTokenBalance, byContract, BigInt);
     assert.deepEqual(first, expected[0]);
     assert.notDeepEqual(second, expected[1]);
-    const [rounded] = displayFixture(ordered, byChainAndContract, (raw) => String(Number(raw)));
+    const [rounded] = displaysFor(ordered, formatTokenBalance, byChainAndContract, (raw) => BigInt(Number(raw)));
     assert.notDeepEqual(rounded, expected[0]);
   }
 });
 
-test('token display withholds scaled values for missing or invalid metadata after warming the cache', () => {
+function assertWithheldDisplay(format) {
   const cases = assetFixtures().filter(({ chain }) => chain !== 'B');
   assert.deepEqual(cases.map(({ chain }) => chain), ['A', 'C', 'D']);
-  const [first, ...failed] = cases;
-  const outcomes = displayFixture(cases, byChainAndContract, String);
-  assert.deepEqual(outcomes, [
-    { display: first.display },
-    ...failed.map(({ display, precision }) => ({ display, failure: precision })),
-  ]);
-  const [, ...guessed] = displayFixture(cases, byChainAndContract, String, (fixture) => (
-    fixture.chain === 'A' ? fixture.precision : '18'
-  ));
-  for (const outcome of guessed) assert.notEqual(outcome.display, 'withheld');
+  const lookupFailure = new Error('offline metadata clock expired');
+  const [valid, missing, invalid] = displaysFor(cases, format, byChainAndContract, BigInt, lookupFailure);
+  assert.equal(valid.display, cases[0].display);
+  assert.equal(missing.status, cases[1].display, 'missing metadata must withhold display');
+  assert.equal(missing.failure, lookupFailure, 'the original lookup failure must be carried by identity');
+  assert.ok(!Object.hasOwn(missing, 'display'), 'missing metadata must not emit a scaled amount');
+  assert.equal(invalid.status, cases[2].display, 'invalid scale must withhold display');
+  assert.ok(invalid.failure instanceof RangeError, 'invalid scale must carry a validation failure');
+  assert.ok(!Object.hasOwn(invalid, 'display'), 'invalid scale must not emit a scaled amount');
+}
+
+test('the documented token example withholds scaled output after lookup or validation failure', () => {
+  assertWithheldDisplay(formatTokenBalance);
+});
+
+test('changing the documented token example to guess or discard the cause fails its trace', async () => {
+  const branch = "if (!precision.ok) return { status: 'withheld', failure: precision.failure };";
+  assert.ok(tokenSource.includes(branch), 'expected metadata failure branch');
+  const guessing = tokenSource.replace(branch, "if (!precision.ok) return { status: 'available', display: (raw / 10n ** 18n).toString() };");
+  const discarding = tokenSource.replace(branch, "if (!precision.ok) return { status: 'withheld', failure: new Error('precision unavailable') };");
+  const guessed = await loadTypeScriptExample(guessing);
+  const discarded = await loadTypeScriptExample(discarding);
+  assert.throws(() => assertWithheldDisplay(guessed.formatTokenBalance), /missing metadata must withhold display/);
+  assert.throws(() => assertWithheldDisplay(discarded.formatTokenBalance), /original lookup failure must be carried by identity/);
 });
 
 const scriptGuide = 'skills/coding/languages/typescript-javascript.md';
-const failureExample = subsection(scriptGuide, 'Failure contracts', read);
-const exampleSource = failureExample.match(/\x60\x60\x60typescript\s+([\s\S]*?)\x60\x60\x60/)?.[1];
-assert.ok(exampleSource, 'missing TypeScript failure example');
-const exampleJs = stripTypeScriptTypes(exampleSource);
-const { ReportLoadError, InvalidReportId, assertReportId, loadReport } = await import(
-  'data:text/javascript;base64,' + Buffer.from(exampleJs).toString('base64')
+const { ReportLoadError, InvalidReportId, assertReportId, loadReport } = await loadTypeScriptExample(
+  exampleSource(scriptGuide, 'Failure contracts')
 );
 
 test('the documented TypeScript service fulfills on success and rejects with a typed cause', async () => {

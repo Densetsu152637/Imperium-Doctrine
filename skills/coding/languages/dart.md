@@ -12,7 +12,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Dart or Flutter code.
 - Follow Effective Dart: `lowerCamelCase` members, `UpperCamelCase` types, `lowercase_with_underscores` files and packages.
 - Format with `dart format`; lint with `dart analyze` using `package:lints/recommended.yaml` (or `package:flutter_lints/flutter.yaml` in Flutter apps); enable strict analysis modes (`strict-casts`, `strict-inference`, `strict-raw-types`) where the project allows.
 - Sound null safety: avoid `!` without a proven invariant; prefer `late` only with guaranteed initialisation.
-- Errors: expected recoverable failures must return an explicit result or sealed outcome, including in `Future` APIs. Convert a known recoverable dependency exception into that outcome at the boundary and preserve its cause. Keep `Error` for programming defects and let unexpected failures propagate. Await every `Future` (the `unawaited_futures` lint).
+- Errors: Dart boundaries must return an explicit result or sealed outcome for expected recoverable failures, keep `Error` for programming defects, avoid broad `Error` catches, and await every `Future` (the `unawaited_futures` lint). Convert a known recoverable dependency exception into that outcome and preserve its cause. Let unexpected failures propagate.
 - Packages: `lib/src/` for private implementation with exports from `lib/`.
 
 For Dart 3, a sealed result can make the affected caller handle both outcomes. Use the established result type on older supported targets. For an authorized contract change, update affected consumers and their tests with the boundary.
