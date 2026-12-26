@@ -17,6 +17,8 @@ Load [research](../research/SKILL.md) when external source assessment or qualify
 - Preserve source data; write transformations and outputs only to assigned paths/resources. Handle sensitive data under [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 - Record material data-quality issues (missingness, duplicates, coverage, selection bias, inconsistent units) before drawing conclusions.
 
+For a recurring import interrupted during publication, use [recurring import recovery](../operations/migrations.md#recurring-import-recovery) to reconcile the checkpoint and published export before continuing analysis.
+
 ## Analysis
 
 1. Build a reproducible transformation path from inputs to results. Record filters, exclusions, imputations, join cardinality, aggregation level, and manual changes. Never silently treat missing values as zero or discard inconvenient observations.
