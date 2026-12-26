@@ -100,7 +100,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
 
   const agent = async (prompt, options = {}) => {
     const label = options.label ?? null
-    sink().push({
+    const event = {
       phase: options.phase ?? state.phase ?? null,
       label,
       profile: options.agentType ?? null,
@@ -108,8 +108,9 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
       isolation: options.isolation ?? null,
       schema: options.schema === undefined ? null : hash(JSON.stringify(options.schema), 12),
       promptHash: hash(prompt),
-    })
-    observe?.(options)
+    }
+    sink().push(event)
+    observe?.(options, event)
     if (dispatch) return dispatch(prompt, options)
     if (!Object.hasOwn(agents, label)) {
       missing.push(`agent ${label}`)

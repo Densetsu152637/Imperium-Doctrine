@@ -94,7 +94,7 @@ It does not prove that the workflow works against a live model or a real reposit
 
 ## Parity with other hosts
 
-Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. CI compares two of the eight ([Trace parity](#trace-parity)); for the other six this harness is the only trace check.
+Each contract is the target for a second host. The Ratio adapters (`orchestrations/<name>/main.ratio`, WF-DCT/RATIO) must produce the same golden trace for every tier, with prompt hashes equal. The Ratio CI job compares the packages listed under [Trace parity](#trace-parity).
 
 ## Portable runner
 
@@ -135,15 +135,15 @@ The Ratio adapters return structured results for the core tier flows. They accep
 
 ### Trace parity
 
-Two packages are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
+Innovate, CI triage, and migration are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
 
 | Compared | By |
 | --- | --- |
 | order, concurrent grouping and count of calls; phase, label, agent, isolation, model role, prompt hash | the tape |
 | returned result | `ratio test` |
 
-`innovate` is compared on its contract fixture, `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
+`innovate` and `migrate` are compared on their contract fixtures, and `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
 
-Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen. The other six packages are not compared.
+Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen.
 
-`innovate` prompts live in `prompts.json`; `--write` puts them into script and package and regenerates fixtures; a node test catches stale files.
+`innovate` and `migrate` prompts live in their package's `prompts.json`; `--write` puts them into script and package and regenerates fixtures; a node test catches stale files.

@@ -37,3 +37,51 @@ pub fn pretty(value: Json) -> Untrusted<Str> {
     text.slice(row, depth)
   }), "\n")
 }
+
+// Shared types and value operations for Ratio tests driven by JavaScript workflow fixtures.
+
+pub type TraceReply = { denied?: DeniedBy, when?: Json, ok: Bool, text: Str }
+pub type TraceFixture = { args: Json, agents: Json, script: [TraceReply], tiers: Json }
+
+/// Derive the trace identity from the request the native workflow issued.
+pub fn trace_agent(options: workflow.AgentOpts, brief: Untrusted<Str>) -> Str {
+  let spawn = workflow.agent_options(options)
+  let profile = spawn.agent ?? ""
+  let isolation = if spawn.access == read { "-" } else { "worktree" }
+  let role = text.replace(json.stringify(json.encode(spawn.tier)), "\"", "")
+  let sent = text.slice(hash.sha256(brief), 0, 16)
+  trust("{options.phase}|{options.label}|{profile}|{isolation}|{role}|{sent}", because: "A test's trace identity")
+}
+
+fn pointer_key(key: Str) -> Str {
+  text.replace(text.replace(key, "~", "~0"), "/", "~1")
+}
+
+/// Read a reply by its exact label, including names that contain JSON pointer separators.
+pub fn trace_reply(agents: Json, label: Str) -> Json {
+  json.get(agents, "/{pointer_key(label)}") ?? json.parse("null")
+}
+/// Encode object fields in the JavaScript prompt's insertion order.
+pub fn json_object(fields: [(Str, Json)]) -> Json {
+  list.fold(fields, json.parse(r"{}"), |object, field| {
+    let (key, value) = field
+    json.set(object, "/{pointer_key(key)}", value)
+  })
+}
+
+
+/// Return the checked-in scenario arguments for one intensity tier.
+pub fn trace_arguments(fixture: TraceFixture, tier: Int) -> Json {
+  json.set(fixture.args, "/tier", json.encode(tier))
+}
+
+/// Compare results as JSON, with a diagnostic showing any changed values.
+pub fn assert_trace_result(fixture: TraceFixture, tier: Int, actual: Json) {
+  if let expected = json.get(fixture.tiers, "/{tier}/result") {
+    let delta = json.diff(expected, actual)
+    let shown = trust("tier {tier}: the result differs from the script's: {json.stringify(delta)}", because: "Test diagnostics")
+    assert(json.equal(delta, json.parse("[]")), shown)
+  } else {
+    assert(false, "no expected result for tier {tier}")
+  }
+}

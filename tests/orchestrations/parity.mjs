@@ -28,3 +28,19 @@ test('the tape reader keeps order and branches, and reports the first difference
   assert.equal(difference(wanted, made.slice(0, 2)), null)
   assert.match(difference(wanted, [{ id: 'a', barrier: null }, { id: 'b', barrier: null }]), /^step 1: /)
 })
+
+test('scenario and tier markers identify tapes even with no matching call', () => {
+  const line = (index, text) => JSON.stringify({ e: 'test@0/e' + index + '#0', v: ['s', text] })
+  const tape = [
+    line(0, 'PARITY-TIER:1'),
+    line(1, 'PARITY-TIER:checks:1'),
+    line(2, 'PARITY:changed "prompt"'),
+    line(3, 'PARITY-TIER:checks:2'),
+  ].join('\n')
+  assert.deepEqual(dispatches(tape)[1], [])
+  assert.equal(dispatches(tape)[2], undefined)
+  const checks = dispatches(tape, 'checks')
+  assert.equal(checks[1][0].id, 'changed "prompt"')
+  assert.deepEqual(checks[2], [])
+  assert.match(difference([], checks[1]), /^step 1: the script sends nothing/)
+})

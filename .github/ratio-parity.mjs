@@ -19,7 +19,7 @@ import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
-export const PARITY = ['innovate', 'triage-ci'];
+export const PARITY = ['innovate', 'triage-ci', 'migrate'];
 
 const BEGIN = '// doctrine:prompts:begin';
 const END = '// doctrine:prompts:end';
@@ -71,18 +71,21 @@ const scenarioFiles = async (name, source, scenario) => {
   const tiers = {};
   const script = [];
   for (const tier of contract.tiers) {
-    const models = new Map();
+    const models = new WeakMap();
     const run = await runWorkflow({
-      source, args: { ...fixture.args, tier }, tier, fixture, observe: (options) => models.set(options.label, options.model),
+      source, args: { ...fixture.args, tier }, tier, fixture,
+      observe: (options, event) => models.set(event, options.model),
     });
     if (run.error) throw new Error(`${name} tier ${tier}: ${run.error}`);
     traces[tier] = run.trace;
     // The extra golden is written from this run; the contract's golden is read, never written.
-    const events = scenario ? run.trace : json(goldenPath)[tier];
-    const calls = events.map((event) => {
-      const made = run.trace.find((other) => other.label === event.label);
-      const [barrier, branch] = run.concurrent.get(made) ?? [null, null];
-      return { id: identity(event, models.get(event.label)), label: event.label, barrier, branch };
+    const observed = formatGolden({ [tier]: run.trace });
+    if (!scenario && observed !== formatGolden({ [tier]: json(goldenPath)[tier] })) {
+      throw new Error(`${name} tier ${tier}: script trace disagrees with ${goldenPath}`);
+    }
+    const calls = run.trace.map((event) => {
+      const [barrier, branch] = run.concurrent.get(event) ?? [null, null];
+      return { id: identity(event, models.get(event)), label: event.label, barrier, branch };
     });
     tiers[tier] = { calls, result: run.result };
     script.push({ when: { path: `tier:${tier}` }, ok: true, text: `PARITY-TIER:${tier}` });
@@ -123,23 +126,27 @@ export const stale = async () => (await generated()).filter(({ path, text }) => 
 // fake adapter's tool calls are a record of the dispatches that the package under test does not keep itself.
 
 /** The calls in a tape, per tier, in the order made. A call the script did not make has the id `unexpected`. */
-export const dispatches = (tape) => {
+export const dispatches = (tape, scenario = 'parity') => {
   const tiers = {};
   let tier = null;
   for (const line of tape.split('\n').filter(Boolean)) {
     const entry = JSON.parse(line);
     if (typeof entry.e !== 'string') continue;
-    const marker = line.match(/PARITY-TIER:(\d)/);
+    const text = entry.v?.[0] === 's' ? entry.v[1] : '';
+    const marker = text.match(/^PARITY-TIER:(?:(?<scenario>[\w-]+):)?(?<tier>\d+)$/);
     if (marker) {
-      tier = marker[1];
-      tiers[tier] = [];
+      tier = (marker.groups.scenario ?? 'parity') === scenario ? marker.groups.tier : null;
+      if (tier !== null) {
+        if (tiers[tier]) tiers[tier].push({ id: 'duplicate tier marker', barrier: null, branch: null });
+        else tiers[tier] = [];
+      }
       continue;
     }
-    const sent = line.match(/PARITY:([^"\\]*)/);
+    const sent = text.startsWith('PARITY:');
     const refused = line.includes('no scripted result for `read_file`');
     if (tier === null || (!sent && !refused)) continue;
     const [, barrier = null, branch = null] = entry.e.match(/(c\d+#\d+)\.b(\d+)\//) ?? [];
-    tiers[tier].push({ id: sent ? sent[1] : 'unexpected', barrier, branch });
+    tiers[tier].push({ id: sent ? text.slice('PARITY:'.length) : 'unexpected', barrier, branch });
   }
   return tiers;
 };
@@ -185,10 +192,11 @@ export const verifyPackage = (ratio, dir, name, withs) => {
   for (const scenario of ['parity', ...(SCENARIOS[name] ?? [])]) {
     const data = JSON.parse(readFileSync(join(dir, 'fixtures', `${scenario}.json`), 'utf8'));
     for (const [tier, { calls }] of Object.entries(data.tiers)) {
-      if (!calls.length) continue;
-      const wanted = new Set(calls.map((call) => call.id));
-      const recorded = texts.map((tape) => dispatches(tape)[tier]).find((made) => made?.some((call) => wanted.has(call.id)));
-      const found = difference(calls, recorded ?? []);
+      // The existing triage-ci no-agent test rejects every dispatch and currently writes no marker.
+      if (name === 'triage-ci' && scenario === 'parity' && !calls.length) continue;
+      const matches = texts.map((tape) => dispatches(tape, name === "triage-ci" ? "parity" : scenario)[tier]).filter((made) => made !== undefined);
+      const found = matches.length === 1 ? difference(calls, matches[0])
+        : `expected one marked tape, found ${matches.length}`;
       if (found) problems.push(`${name} ${scenario} tier ${tier}: ${found}`);
     }
   }
