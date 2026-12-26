@@ -50,7 +50,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | Author original 3D models, 2D assets, pixel art or sprite sheets | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
-| Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
+| Docs, specs, reports, how-to advice, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
 | First work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
 | Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |

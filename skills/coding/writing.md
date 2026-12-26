@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts.
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits requested prompt drafts, and advice on how to do something.
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
@@ -76,6 +76,21 @@ For example, an 800-word settings export article can use two samples to select d
 Keep a supplied private runbook and the staged candidate private. Inventory its inputs, outputs, local files, accounts, connected services and implicit dependencies. List the inputs the portable version is allowed to use, dependencies removed or replaced, ordered steps, expected output, and stop conditions. Replace a local lookup with an explicit approved input when the reader can supply it. If a required private dependency cannot be removed safely, mark the affected step local-only and leave portability unverified.
 
 Exercise the staged steps with synthetic values and record the observed output. For a private local profile that produces a handoff, substitute a supplied sample profile name and verify the complete handoff. Check that a missing required input stops the draft and that no step falls back to the private profile. Publication remains a separate decision under existing authority.
+
+## Advisory handoffs
+
+For advice, a plan or a playbook on how to do something, with no request to do it. Read what you need and return the handoff; run none of its steps, and change or send nothing.
+
+Write ordered steps a reader can start without this conversation. Each names:
+
+- **Inputs:** where each comes from, marked seen (with its locator) or missing.
+- **Owner:** who performs it, else `unassigned`; never an invented name.
+- **Dependencies:** the steps that must finish first.
+- **Done:** an observable result.
+
+List each open decision with its decider, your recommendation and what would change it. Put a stop point, a condition the reader can observe, before every irreversible or outward step and every step that needs a missing input or open decision.
+
+Before returning, reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Copy the exports, then delete the old bucket" fails; "Delete only after object counts match and the data owner approves" passes.
 
 ## Prompt drafts
 
