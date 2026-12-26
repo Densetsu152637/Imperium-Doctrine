@@ -73,8 +73,9 @@ async function instructions(home, old, pack) {
     throw new Error('Merge your existing AGENTS.md manually before setup');
   }
   const after = before.replace(/\]\(([^)\r\n]+)\)/g, (link, path) => {
-    if (!path.startsWith(old + '/')) return link;
-    const relative = path.slice(old.length + 1);
+    const base = [old, root].find((dir) => path.startsWith(dir + '/'));
+    if (!base) return link;
+    const relative = path.slice(base.length + 1);
     if (relative.startsWith('personalities/')) {
       return '](' + root + '/personalities/' + currentPersonality(relative.slice('personalities/'.length)) + ')';
     }

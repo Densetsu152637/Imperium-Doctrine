@@ -108,6 +108,16 @@ test('a loader link to the renamed butler profile moves to Sebas Tian', async ()
   assert.ok(read(join(home, loader)).includes('(' + portable(plugin) + '/personalities/sebas_tian.md)'));
 });
 
+test('a hand-added link to the renamed butler under the new pack root moves to Sebas Tian', async () => {
+  const home = mkdtempSync(join(work, 'renamed-new-'));
+  const originals = legacy(home);
+  const added = 'Butler [note](' + portable(plugin) + '/personalities/sebastian_michaelis.md)\r\n';
+  put(join(home, loader), originals[loader] + added);
+  installed(home);
+  await success([...setup(home), '--apply']);
+  assert.ok(read(join(home, loader)).includes('Butler [note](' + portable(plugin) + '/personalities/sebas_tian.md)'));
+});
+
 test('customized files and symlinked parents block setup before writes', async () => {
   const home = mkdtempSync(join(work, 'custom-'));
   const originals = legacy(home);
