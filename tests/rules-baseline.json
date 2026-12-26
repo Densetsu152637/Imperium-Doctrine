@@ -2276,7 +2276,7 @@
     },
     {
       "file": "skills/coding/patterns/object-oriented.md",
-      "text": "Use classes only for meaningful state or lifecycle; otherwise use modules, functions, and plain typed objects."
+      "text": "Use classes only for meaningful state, lifecycle, or typed boundary errors covered by the TypeScript failure contracts, with modules, functions, and plain typed objects for other structure."
     },
     {
       "file": "skills/coding/patterns/object-oriented.md",
