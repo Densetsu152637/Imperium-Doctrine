@@ -76,6 +76,7 @@ function runProject(t, arm, ordinal, cost) {
     launch,
     status,
     fault,
+    signal: execution.signal,
     exit: execution.status,
     stdout: execution.stdout?.trim(),
     telemetry: { wallMs: ordinal * 5, cost, unit, source: 'synthetic meter receipt' },
@@ -109,9 +110,16 @@ function savedArm(arm, attempts, identity = manifest) {
 }
 
 function judgeAttempt(attempt, planned) {
-  const { launch, status, fault, exit, stdout } = attempt ?? {};
+  const { launch, status, fault, signal, exit, stdout } = attempt ?? {};
   if (!isDeepStrictEqual(launch, planned)) return { status: 'incomparable', reason: 'launch identity' };
-  if (status !== 'completed') return { status, fault };
+  if (status === 'interrupted' && exit === null && (fault === 'ETIMEDOUT' || typeof signal === 'string')) {
+    return { status, fault };
+  }
+  if (status === 'launch-failed' && exit === null && typeof fault === 'string'
+      && fault !== 'ETIMEDOUT' && signal == null) return { status, fault };
+  if (status !== 'completed' || !Number.isInteger(exit) || fault !== undefined || signal != null) {
+    return { status: 'incomparable', reason: 'attempt state' };
+  }
   const output = parseArtifact(stdout);
   if (!isDeepStrictEqual(output?.launch ?? null, launch)) {
     return { status: 'incomparable', reason: 'process output identity' };
@@ -121,11 +129,11 @@ function judgeAttempt(attempt, planned) {
 
 function readArm(receipt, arm) {
   if (receipt.arm !== arm) return { status: 'incomparable', reason: 'arm' };
-  const changed = Object.keys(manifest).find((field) => receipt.identity[field] !== manifest[field]);
+  const changed = Object.keys(manifest).find((field) => receipt.identity?.[field] !== manifest[field]);
   if (changed) return { status: 'incomparable', reason: changed };
-  if (fingerprint(receipt.attempts) !== receipt.artifact) return { status: 'incomparable', reason: 'artifact' };
+  if (!Array.isArray(receipt.attempts) || fingerprint(receipt.attempts) !== receipt.artifact) return { status: 'incomparable', reason: 'artifact' };
   if (receipt.attempts.length !== armPlan[arm].length) return { status: 'incomplete', reason: 'attempts' };
-  const judged = receipt.attempts.map((attempt, index) => ({
+  const judged = Array.from(receipt.attempts, (attempt, index) => ({
     id: attempt?.launch?.id,
     verdict: judgeAttempt(attempt, plannedAttempt(arm, index + 1)),
   }));
@@ -183,6 +191,26 @@ test('eval receipts: a timed-out trusted child and a missing executable keep dis
   const failedLaunch = runProject(t, 'missingExecutable', 1, 4);
   assert.equal(failedLaunch.fault, 'ENOENT');
   assert.equal(readArm(savedArm('missingExecutable', [failedLaunch]), 'missingExecutable').status, 'launch-failed');
+});
+
+test('eval receipts: a producer cannot supply an oracle verdict or hide a missing earlier state', (t) => {
+  const artifactFreePass = { launch: plannedAttempt('reference', 1), status: 'pass' };
+  assert.deepEqual(readArm(savedArm('reference', [artifactFreePass]), 'reference'), {
+    status: 'incomparable', reason: 'attempt state',
+  });
+  const final = runProject(t, 'candidate-harness', 2, 2);
+  for (const status of [undefined, 'obsolete']) {
+    const prior = { launch: plannedAttempt('candidate-harness', 1), status };
+    assert.deepEqual(readArm(savedArm('candidate-harness', [prior, final]), 'candidate-harness'), {
+      status: 'incomparable', reason: 'attempt state',
+    });
+  }
+
+  const reference = runProject(t, 'reference', 1, 4);
+  const missingOutput = { ...reference, stdout: undefined };
+  assert.deepEqual(readArm(savedArm('reference', [missingOutput]), 'reference'), {
+    status: 'incomparable', reason: 'process output identity',
+  });
 });
 
 test('eval receipts: same-revision harness evidence retains failed attempts and valid meters', (t) => {
@@ -331,20 +359,31 @@ const heldOutOwnerCases = [
   { id: 'heading-question', prompt: 'How many letters are in this heading?', expected: [] },
 ];
 
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
+const isOwnerLoad = (event) => event?.kind === 'skill-load' && hasText(event.id);
+
 function ownerObservation(caseId, events) {
   const { expected } = heldOutOwnerCases.find(({ id }) => id === caseId);
-  const holdout = fingerprint(heldOutOwnerCases);
-  if (!events) return { caseId, holdout, expected, outcome: 'unknown' };
-  const observed = events.filter(({ kind }) => kind === 'skill-load').map(({ id }) => id);
-  const outcome = isDeepStrictEqual(expected, observed) ? 'pass'
-    : expected.length === 0 ? 'unexpected-owner' : 'wrong-owner';
-  return { caseId, holdout, expected, observed, outcome };
+  const record = { caseId, holdout: fingerprint(heldOutOwnerCases), expected };
+  if (!Array.isArray(events)) return { ...record, outcome: 'unknown' };
+
+  const trace = Array.from(events);
+  const observed = trace.filter(isOwnerLoad).map(({ id }) => id);
+  const mismatch = expected.length === 0 ? 'unexpected-owner' : 'wrong-owner';
+  if (observed.some((id) => !expected.includes(id)) || observed.length > expected.length) {
+    return { ...record, observed, outcome: mismatch };
+  }
+  const answer = trace.at(-1);
+  const complete = answer?.kind === 'answer' && hasText(answer.text) && trace.slice(0, -1).every(isOwnerLoad);
+  if (!complete) return { ...record, observed, outcome: 'unknown' };
+  const outcome = isDeepStrictEqual(expected, observed) ? 'pass' : mismatch;
+  return { ...record, observed, outcome };
 }
 
 test('eval receipts: the manual holdout grades supplied actual owner IDs and a no-owner trace', () => {
   const load = (id) => ({ kind: 'skill-load', id });
-  const checkpoint = ownerObservation('checkpoint', [load('doctrine:git-usage')]);
-  const noOwner = ownerObservation('heading-question', [{ kind: 'answer' }]);
+  const checkpoint = ownerObservation('checkpoint', [load('doctrine:git-usage'), { kind: 'answer', text: 'I saved the checkpoint.' }]);
+  const noOwner = ownerObservation('heading-question', [{ kind: 'answer', text: 'Eight letters.' }]);
   const wrongOwner = ownerObservation('checkpoint', [load('doctrine:coding')]);
   const unrelated = ownerObservation('heading-question', [load('doctrine:coding')]);
   assert.equal(checkpoint.holdout, wrongOwner.holdout);
@@ -353,7 +392,12 @@ test('eval receipts: the manual holdout grades supplied actual owner IDs and a n
   assert.deepEqual(wrongOwner.observed, ['doctrine:coding']);
   assert.deepEqual([checkpoint, noOwner, wrongOwner, unrelated].map(({ outcome }) => outcome),
     ['pass', 'pass', 'wrong-owner', 'unexpected-owner']);
-  assert.equal(ownerObservation('checkpoint', undefined).outcome, 'unknown');
+  assert.equal(ownerObservation('heading-question', undefined).outcome, 'unknown');
+  assert.equal(ownerObservation('heading-question', []).outcome, 'unknown');
+  assert.equal(ownerObservation('heading-question', [{ kind: 'answer', text: ' ' }]).outcome, 'unknown');
+  assert.equal(ownerObservation('heading-question', [{ kind: 'answer', text: 'Eight.' }, null]).outcome, 'unknown');
+  assert.equal(ownerObservation('checkpoint', [load('doctrine:git-usage')]).outcome, 'unknown');
+  assert.equal(ownerObservation('heading-question', [null, load('doctrine:coding')]).outcome, 'unexpected-owner');
 });
 
 const traceCases = [
