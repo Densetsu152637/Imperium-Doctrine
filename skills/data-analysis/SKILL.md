@@ -197,6 +197,38 @@ Append t2 while keeping the t1 rejection. The 8-entry trial is eligible for repl
 
 Keep t3 in the record. Appending t4 withdraws the selection because 13 of 20 fails the gate. Appending t5 instead reopens the comparison because f2 differs from f1, despite the qualifying 17 of 20. Check the original evidence for t4 or compare the candidates on f2 for t5 before recording a new selection. This example replays a decision from supplied observations. It does not measure a running cache.
 
+### Evaluate supplied records and retrieval
+
+1. Freeze the supplied record snapshot, schema, expected IDs, query judgments and ranker revision/settings. Keep the judgments independent of tuning. Record missing inputs, schema changes and changes in ID coverage separately from quality scores. Run the evaluation offline using supplied, authorized records. A new source, scheduled acquisition or external enrichment requires its own [research scope](../research/SKILL.md#scope-and-documentation).
+2. Normalize each record to a stable ID, source locator, searchable text and validated fields. Treat identical rows with the same ID as one record and count the repeats. Quarantine an ID with conflicting values or provenance until the source owner resolves it. Route malformed or ambiguous fields to human review. Preserve the original row and reason. Reconcile input, duplicates, rejected rows and searchable IDs before indexing.
+3. Compare deterministic extractors on the same independently labeled fields. Report exact matches over all labeled fields, accepted fields over all labeled fields, and the exception IDs. Keep unknown fields unresolved. Record wall time, records processed and manual reviews per extractor on the same input and machine. Report missing timing as unknown and withhold the cost comparison.
+4. Record the candidate contract at each step. Index the validated IDs and text with source spans. Keep the original ID and provenance through any deterministic local enrichment. Filter ineligible IDs before scoring. Preserve the ranked ID and score pairs, declared tie rule and selected top `k`. Replay on the same inputs with a different input order and compare ranked IDs. Where a reranker is in scope, compare before and after with the same judgments. Keep this evaluation read-only with respect to downstream systems.
+5. Compute recall at `k` from relevant IDs returned over known relevant IDs for each query with positive labels. Check each proposed citation against the pinned source, chunk span and evidence that supports the claim. Record supported citations over proposed citations separately from recall. Abstain when the retrieved passages lack sufficient support, even when the ranker returns a hit. Record abstention separately on judged insufficient-evidence queries. A missing judgment or source leaves the affected result unverified. Inspect ambiguous source or chunk boundaries using [the evidence inspection procedure](../../guides/context-output.md#find-and-inspect-evidence).
+
+Synthetic SQLite lexical replay with `k = 2`. Treat each record's full text as one chunk. IDs are numeric and break ties in ascending order. Citation spans use half-open UTF-16 offsets into the supplied text.
+
+```json
+{
+  "records": [
+    {"id": 10, "source": "handbook-a", "text": "wal checkpoint mode", "field": "topic=wal"},
+    {"id": 20, "source": "handbook-b", "text": "wal checkpoint mode", "field": "topic=wal"},
+    {"id": 10, "source": "handbook-a", "text": "wal checkpoint mode", "field": "topic=wal"},
+    {"id": 30, "source": "handbook-c", "text": "retention duration unspecified", "field": "topic=vacuum"},
+    {"id": 40, "source": "handbook-d", "text": "vacuum frequency unspecified", "field": "topic=vacuum extra"}
+  ],
+  "fieldLabels": {"10": "wal", "20": "wal", "30": "vacuum", "40": null},
+  "queries": [
+    {"text": "checkpoint", "relevantIds": [10, 20], "support": {"id": 10, "source": "handbook-a", "start": 0, "end": 19}},
+    {"text": "retention", "relevantIds": [], "support": null},
+    {"text": "restore", "relevantIds": [], "support": null}
+  ]
+}
+```
+
+Compare a whole-field `topic=` parser that accepts only lowercase ASCII letters after the equals sign with a substring parser that takes the first matching `topic=` and lowercase letters. The whole-field parser recognizes 3 of 4 fields and matches all 4 judgments, including the unresolved field at 40. The substring parser recognizes all 4 but matches only 3. Send 40 for review and leave it out of the index while its required field is unresolved. Timing was not supplied.
+
+The indexed IDs are 10, 20 and 30. The extra row at 10 is a duplicate. If its source changes, quarantine 10 before indexing and record the coverage change. “Checkpoint” returns 10 then 20 for recall of 2/2. For the proposed citation, the judged source and full span give 1/1 supported. Replacing the source with `handbook-b` at the same ID gives 0/1 with the same rank order. A span ending before “mode” also fails the citation check. “Retention” returns 30 but gives no duration. “Restore” returns no hit. Both cases require abstention.
+
 ## Deliver and validate
 
 - Check decisive computations independently where practical (join/count invariants, reconciliation to source totals, small known cases or an alternative calculation).
