@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COPIED, LOCK, checkCopy, hashOf, main, updateCopy, verifyCopy } from '../../scripts/tools-sync.mjs';
+import { LOCK, checkCopy, hashOf, main, updateCopy, verifyCopy } from '../../scripts/tools-sync.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lock = JSON.parse(readFileSync(join(root, LOCK), 'utf8'));
@@ -26,25 +26,34 @@ const editLock = (dir, change) => {
   put(dir, LOCK, JSON.stringify(value));
 };
 
-/** A checkout holding the real copy, and a repository that released those files as this version. */
-const fixture = (t) => {
+const sandbox = (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'tools-pin-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const checkout = join(directory, 'checkout');
   const source = join(directory, 'source');
   mkdirSync(source);
   git(source, 'init', '--quiet', '--initial-branch=main');
+  return { checkout, source, options: { remote: source } };
+};
+
+const commitRelease = (source, versions) => {
+  git(source, 'add', '.');
+  git(source, 'commit', '--quiet', '-m', 'release');
+  versions.forEach((version) => git(source, 'tag', `v${version}`));
+};
+
+/** A checkout holding the real copy, and a repository that released those files as this version. */
+const fixture = (t) => {
+  const { checkout, source, options } = sandbox(t);
   put(checkout, LOCK, read(root, LOCK));
   for (const [path, entry] of Object.entries(lock.files)) {
     mkdirSync(dirname(join(checkout, path)), { recursive: true });
     cpSync(join(root, path), join(checkout, path));
     put(source, entry.source, read(root, path).replaceAll('\r\n', '\n'));
   }
-  git(source, 'add', '.');
-  git(source, 'commit', '--quiet', '-m', 'release');
-  git(source, 'tag', `v${lock.version}`);
+  commitRelease(source, [lock.version]);
   editLock(checkout, (value) => { value.commit = git(source, 'rev-parse', 'HEAD'); });
-  return { checkout, source, options: { remote: source } };
+  return { checkout, source, options };
 };
 
 const errorsOf = (result) => {
@@ -54,7 +63,6 @@ const errorsOf = (result) => {
 
 test('tools-pin: the committed copy matches its lock', () => {
   assert.deepEqual(checkCopy(root).error, undefined);
-  assert.deepEqual(Object.keys(COPIED), ['files', 'directories']);
 });
 
 test('tools-pin: both checks pass for an unchanged copy, also with Windows line endings', (t) => {
@@ -129,6 +137,114 @@ const snapshot = (dir) => readdirSync(dir, { recursive: true, withFileTypes: tru
   .map((entry) => join(entry.parentPath, entry.name))
   .sort()
   .map((path) => path + ' ' + createHash('sha256').update(readFileSync(path)).digest('hex'));
+
+const RELEASE_ROOT = 'plugins/imperium-tools/tools';
+const HISTORICAL_FILES = [
+  'plan.mjs', 'usage-report.mjs', 'changelog-assemble.mjs', 'plan/graph.mjs', 'changelog-assemble/cli.mjs',
+];
+const ADDED_FILES = [
+  'context.mjs', 'context/capture.mjs', 'retire.mjs', 'retire/retire.mjs', 'fresh-base.mjs', 'fresh-base/cli.mjs',
+  'merge-train.mjs', 'merge-train/cli.mjs', 'publish-check.mjs', 'publish-check/cli.mjs',
+  'find-program.mjs', 'lib/helpers.mjs', 'lib/other.mjs',
+];
+const taggedFixture = (t, versions, paths) => {
+  const fixture = sandbox(t);
+  paths.forEach((path) => put(fixture.source, `${RELEASE_ROOT}/${path}`, `// ${path}\n`));
+  commitRelease(fixture.source, versions);
+  return fixture;
+};
+
+test('tools-pin: a historical release neither copies nor accepts locked entries from the expanded scope', (t) => {
+  const { checkout, options } = taggedFixture(t, ['0.2.0'], [...HISTORICAL_FILES, ...ADDED_FILES]);
+  const oldPath = 'scripts/retire/custom.mjs';
+  put(checkout, oldPath, 'local script\n');
+  const updated = updateCopy(checkout, '0.2.0', options);
+  assert.equal(updated.ok, true, updated.error?.join('\n'));
+  assert.deepEqual(Object.keys(updated.value.files).sort(), HISTORICAL_FILES.map((path) => `scripts/${path}`).sort());
+  assert.equal(read(checkout, oldPath), 'local script\n');
+  assert.equal(verifyCopy(checkout, options).ok, true);
+
+  editLock(checkout, (value) => {
+    value.files[oldPath] = {
+      source: `${RELEASE_ROOT}/retire/custom.mjs`,
+      sha256: hashOf(Buffer.from('local script\n')),
+    };
+  });
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/retire\/custom\.mjs is not a copied path/);
+});
+
+test('tools-pin: expanded releases copy all required roots and reject extra files within those directories', (t) => {
+  const paths = [...HISTORICAL_FILES, ...ADDED_FILES];
+  const { checkout, options } = taggedFixture(t, ['0.3.0', '0.10.0', '1.0.0'], [...paths, 'unrelated/other.mjs']);
+  const stale = 'scripts/lib/stale.mjs';
+  put(checkout, stale, '// stale\n');
+  const updated = updateCopy(checkout, '0.3.0', options);
+  assert.equal(updated.ok, true, updated.error?.join('\n'));
+  assert.deepEqual(Object.keys(updated.value.files).sort(), paths.map((path) => `scripts/${path}`).sort());
+  assert.equal(verifyCopy(checkout, options).ok, true);
+  assert.throws(() => read(checkout, stale), { code: 'ENOENT' });
+  for (const version of ['0.10.0', '1.0.0']) {
+    editLock(checkout, (value) => { value.version = version; });
+    assert.equal(verifyCopy(checkout, options).ok, true);
+  }
+
+  put(checkout, stale, '// extra\n');
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/lib\/stale\.mjs: not in the lock/);
+});
+
+test('tools-pin: an expanded lock cannot drop roots, widen the scope, or mix release layouts', (t) => {
+  const { checkout, options, source } = taggedFixture(t, ['0.2.0'], HISTORICAL_FILES);
+  ADDED_FILES.forEach((path) => put(source, `${RELEASE_ROOT}/${path}`, `// ${path}\n`));
+  commitRelease(source, ['0.3.0']);
+  const updated = updateCopy(checkout, '0.3.0', options);
+  assert.equal(updated.ok, true, updated.error?.join('\n'));
+  const original = read(checkout, LOCK);
+
+  editLock(checkout, (value) => {
+    delete value.files['scripts/find-program.mjs'];
+    delete value.files['scripts/retire/retire.mjs'];
+    value.files['scripts/retire-extra/item.mjs'] = updated.value.files['scripts/retire.mjs'];
+    value.files['scripts/lib/helpers.mjs'].source = `${RELEASE_ROOT}/lib/other.mjs`;
+  });
+  const errors = errorsOf(checkCopy(checkout));
+  assert.match(errors, /nothing is listed for scripts\/find-program\.mjs/);
+  assert.match(errors, /nothing is listed for scripts\/retire$/m);
+  assert.match(errors, /scripts\/retire-extra\/item\.mjs is not a copied path/);
+  assert.match(errors, /scripts\/lib\/helpers\.mjs must have the source/);
+  put(checkout, LOCK, original);
+
+  editLock(checkout, (value) => { value.version = '0.2.0'; });
+  assert.match(errorsOf(checkCopy(checkout)), /scripts\/find-program\.mjs is not a copied path/);
+  editLock(checkout, (value) => { ADDED_FILES.forEach((path) => delete value.files[`scripts/${path}`]); });
+  assert.equal(checkCopy(checkout).ok, true);
+  assert.match(errorsOf(verifyCopy(checkout, options)), /v0\.2\.0 is .* but the lock names/);
+});
+
+test('tools-pin: the tag check catches an omitted file even when its directory still has a locked file', (t) => {
+  const { checkout, options } = taggedFixture(t, ['0.3.0'], [...HISTORICAL_FILES, ...ADDED_FILES]);
+  const updated = updateCopy(checkout, '0.3.0', options);
+  assert.equal(updated.ok, true, updated.error?.join('\n'));
+  const dropped = 'scripts/lib/other.mjs';
+  rmSync(join(checkout, dropped));
+  editLock(checkout, (value) => { delete value.files[dropped]; });
+  assert.equal(checkCopy(checkout).ok, true);
+  assert.match(errorsOf(verifyCopy(checkout, options)), /scripts\/lib\/other\.mjs: differs from v0\.3\.0/);
+});
+
+test('tools-pin: an incomplete expanded tag leaves the checkout and lock untouched', (t) => {
+  const missing = ['find-program.mjs', 'context/capture.mjs'];
+  const paths = [...HISTORICAL_FILES, ...ADDED_FILES].filter((path) => !missing.includes(path));
+  const { checkout, options } = taggedFixture(t, ['0.3.0'], paths);
+  put(checkout, LOCK, read(root, LOCK));
+  put(checkout, 'scripts/context/stale.mjs', '// local file\n');
+  put(checkout, PLAN, '// local entry point\n');
+  const before = snapshot(checkout);
+
+  const errors = errorsOf(updateCopy(checkout, '0.3.0', options));
+  assert.match(errors, /the release has no .*\/find-program\.mjs/);
+  assert.match(errors, /the release has no .*\/context$/m);
+  assert.deepEqual(snapshot(checkout), before);
+});
 
 test('tools-pin: GIT_DIR and its companions, as inside a hook, do not reach another repository', (t) => {
   const { checkout, options } = fixture(t);
