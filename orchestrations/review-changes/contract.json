@@ -16,6 +16,38 @@
       "currentHead": { "type": "string" },
       "pr": { "type": "string" },
       "head": { "type": "string" },
+      "validationPush": {
+        "type": "object",
+        "properties": {
+          "ready": { "type": "boolean" },
+          "worktreeHead": { "type": "string" },
+          "solePrerequisite": { "type": "boolean" },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "head": { "type": "string" },
+                "status": { "type": "string", "enum": ["missing", "pending", "failed", "passed"] },
+                "evidence": { "type": "string" }
+              },
+              "required": ["name", "head", "status", "evidence"]
+            }
+          },
+          "preliminary": {
+            "type": "object",
+            "properties": {
+              "head": { "type": "string" },
+              "critic": { "type": "string" },
+              "clear": { "type": "boolean" },
+              "evidence": { "type": "string" }
+            },
+            "required": ["head", "critic", "clear", "evidence"]
+          }
+        },
+        "required": ["ready", "worktreeHead", "solePrerequisite", "checks"]
+      },
       "repo": { "type": "string", "description": "absolute checkout path" },
       "range": { "type": "string", "description": "two-endpoint Git revision range, default origin/main...HEAD" },
       "brief": { "type": "string", "description": "what the change is meant to do" },

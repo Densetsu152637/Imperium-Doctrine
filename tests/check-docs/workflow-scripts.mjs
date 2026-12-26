@@ -488,6 +488,9 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
   assert.match(result.handoff.evidence.implementerBrief, /if it is refused, do not run them, set leaseRefused to true/);
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
+  assert.equal(result.handoff.evidence.hostedValidation.workflow, 'review-changes');
+  assert.equal(result.handoff.evidence.hostedValidation.failedHead, CI_HEAD);
+  assert.match(result.handoff.evidence.hostedValidation.next, /held solely by post-push hosted analysis.*final review pending green evidence/);
 });
 
 test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
@@ -1085,6 +1088,49 @@ const reviewProof = (analyzerEvidence, reviewedRange = frozen) => ({ reviewedRan
 const reviewScope = (analyzerEvidence, reviewedRange) => ({
   files: 2, summary: 'Updates source and tests', securityBoundary: false,
   dimensions: [{ name: 'tests', focus: 'test proof' }], ...reviewProof(analyzerEvidence, reviewedRange),
+});
+
+test('ready PR fix routes only an exact-head validation push while hosted evidence is missing', async () => {
+  const analyzer = { name: 'hosted compiler analyzer', head: PR_HEAD, status: 'missing', evidence: 'Only a push can trigger this required check.' };
+  const preliminary = { head: PR_HEAD, critic: 'recorded critic', clear: true, evidence: 'Exact fix inspected without another blocker.' };
+  const validationPush = { ready: true, worktreeHead: PR_HEAD, solePrerequisite: true, checks: [analyzer] };
+  const args = { pr: '#27', repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_BASE, validationPush };
+  const run = async (patch = {}, overrides = {}) => dryRun('review-changes', {
+    ...args, ...overrides, validationPush: { ...validationPush, ...patch },
+  });
+  const first = await run();
+  assert.equal(first.agents, 0);
+  assert.equal(first.result.verdict, 'incomplete');
+  assert.equal(first.result.handoff.action, 'preliminary-pr-review');
+  const cleared = await run({ preliminary });
+  assert.equal(cleared.agents, 0);
+  assert.equal(cleared.result.verdict, 'incomplete');
+  assert.equal(cleared.result.handoff.action, 'validation-push');
+  assert.equal(cleared.result.handoff.head, PR_HEAD);
+  assert.equal(cleared.result.handoff.publishedHead, PR_BASE);
+  assert.match(cleared.result.handoff.next, /already-authorized publisher.*only this exact head.*Hold final acceptance, readiness changes and merge/);
+  const held = [
+    [{ preliminary, checks: [{ ...analyzer, status: 'failed' }] }, {}, /failed on the proposed head/],
+    [{ preliminary, checks: [{ ...analyzer, head: PR_BASE, status: 'passed' }] }, { currentHead: PR_HEAD }, /evidence or preliminary review is stale/],
+    [{ preliminary: { ...preliminary, head: PR_BASE } }, {}, /evidence or preliminary review is stale/],
+    [{ preliminary, worktreeHead: PR_BASE }, {}, /proposed commit changed/],
+    [{ preliminary }, { currentHead: 'f'.repeat(40) }, /proposed commit changed/],
+    [{ preliminary }, { currentHead: PR_HEAD }, /results are still missing or pending/],
+    [{ preliminary, solePrerequisite: false }, {}, /sole remaining prerequisite/],
+    [{ preliminary: { ...preliminary, clear: false } }, {}, /has not cleared/],
+  ];
+  for (const [patch, overrides, error] of held) {
+    const blocked = await run(patch, overrides);
+    assert.equal(blocked.agents, 0);
+    assert.equal(blocked.result.verdict, 'incomplete');
+    assert.equal(blocked.result.handoff, undefined);
+    assert.match(blocked.result.error, error);
+  }
+  const green = await run({ preliminary, checks: [{ ...analyzer, status: 'passed', evidence: 'Same-head hosted result' }] }, { currentHead: PR_HEAD });
+  assert.equal(green.agents, 0);
+  assert.equal(green.result.verdict, 'incomplete');
+  assert.equal(green.result.handoff.action, 'resume-pr-review');
+  assert.match(green.result.handoff.next, /final review.*exact published head/);
 });
 
 test('review-changes keeps the immutable review and analyzer evidence when symbolic refs move', async () => {

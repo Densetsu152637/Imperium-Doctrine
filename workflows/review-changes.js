@@ -24,7 +24,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   pr          string     optional PR number or URL; routes to root’s recorded critic without dispatching
  *   base        string     optional exact PR base SHA, required for a PR handoff
  *   head        string     optional exact PR head SHA, required for a PR handoff
- *   currentHead string     optional fresh remote head SHA, checked against head
+ *   currentHead string     optional fresh remote head SHA; mandatory for a validationPush handoff
+ *   validationPush {}      ready-PR CI fix only: ready, worktreeHead, solePrerequisite, checks [{name, head, status, evidence}], optional preliminary {head, critic, clear, evidence}
  *   brief       string     optional: what the change is meant to do (the acceptance the critics judge against)
  *   dimensions  [string]   optional: override the scout's dimensions
  *   batch       number     optional: findings per verifier batch (default 12)
@@ -66,20 +67,63 @@ const where = input.repo ? `the checkout at ${input.repo}` : 'the current checko
 const range = input.range || (input.pr !== undefined ? `${input.base || ''}...${input.head || ''}` : 'origin/main...HEAD')
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
 const ANALYZER_RULE = 'Before evaluation, use read-only Git to resolve both requested range endpoints independently of analyzer results. Report reviewedRange as both full commit IDs with the original separator, and use that immutable range throughout. Identify applicable analyzers for the changed scope. Reuse same-head results or run available analyzers only within existing read-only and CI-first authority. Builds, full suites, installs and unauthorized local compilation remain outside this review. For each applicable analyzer report its name, scope, reviewed head, evidence locator or blocker, and status: complete for observed results, pending for an eligible run that must still finish, unavailable when no approved execution path exists. If none applies, give a reason in noApplicable and leave checks empty. Stop evaluation for pending checks. Unavailable checks remain explicit coverage gaps while independent review continues.'
+const textPresent = (value) => typeof value === 'string' && Boolean(value.trim())
+const validationHandoff = (pr) => {
+  const request = pr.validationPush
+  if (request?.ready !== true || request.worktreeHead !== pr.head
+    || ![pr.base, pr.head].includes(pr.currentHead) || pr.base === pr.head) {
+    return { error: 'The ready PR or proposed commit changed; restart preliminary review on the exact fix revision.' }
+  }
+  const checks = request.checks
+  if (!Array.isArray(checks) || !checks.length || !checks.every((check) =>
+    textPresent(check?.name) && textPresent(check.evidence) && ['missing', 'pending', 'failed', 'passed'].includes(check.status))) {
+    return { error: 'Record the required hosted analyzer checks and their evidence.' }
+  }
+  const preliminary = request.preliminary
+  if (checks.some((check) => check.head !== pr.head) || (preliminary && preliminary.head !== pr.head)) {
+    return { error: 'Hosted analyzer evidence or preliminary review is stale for this proposed head.' }
+  }
+  if (checks.some((check) => check.status === 'failed')) return { error: 'A required hosted analyzer failed on the proposed head.' }
+  if (checks.every((check) => check.status === 'passed') && pr.currentHead === pr.head) {
+    return { action: 'resume-pr-review', checks, next: 'Resume the recorded critic for final review using the green hosted analyzer evidence on this exact published head.' }
+  }
+  if (pr.currentHead === pr.head || checks.some((check) => check.status === 'pending')) {
+    return { error: 'Required hosted analyzer results are still missing or pending on the proposed head.' }
+  }
+  if (request.solePrerequisite !== true || !checks.some((check) => check.status === 'missing')) {
+    return { error: 'A validation push is eligible only when publishing the proposed head is the sole remaining prerequisite for the hosted analysis.' }
+  }
+  if (!preliminary) {
+    return { action: 'preliminary-pr-review', checks, next: 'Have the recorded critic inspect the exact fix diff for a validation-only push. Record the head and whether the fix clears every other blocker.' }
+  }
+  if (preliminary.clear !== true || !textPresent(preliminary.critic) || !textPresent(preliminary.evidence)) {
+    return { error: 'The recorded critic has not cleared this exact revision for a validation-only push.' }
+  }
+  return {
+    action: 'validation-push', checks, preliminary,
+    next: 'After ordinary publication preflight, the already-authorized publisher may push only this exact head to the existing ready PR branch to start the named hosted checks. Hold final acceptance, readiness changes and merge until the exact head has green required evidence and the recorded critic completes final review.',
+  }
+}
+
+if (input.validationPush !== undefined && input.pr === undefined) {
+  return { range, verdict: 'incomplete', findings: [], error: 'Validation push handoff requires an existing ready PR.' }
+}
 if (input.pr !== undefined) {
   const invalid = !input.pr || !sha(input.base) || !sha(input.head) || input.base.length !== input.head.length
     || range !== `${input.base}...${input.head}`
-    || (input.currentHead !== undefined && input.currentHead !== input.head)
+    || (input.validationPush === undefined && input.currentHead !== undefined && input.currentHead !== input.head)
   if (invalid) {
     return { range, verdict: 'incomplete', findings: [],
       error: 'PR review requires a matching range between exact base and head SHAs and a current head that has not moved.' }
   }
+  const validation = input.validationPush === undefined ? null : validationHandoff(input)
+  if (validation?.error) return { range, verdict: 'incomplete', findings: [], error: validation.error }
   return {
     range,
     verdict: 'incomplete',
     findings: [],
     handoff: {
-      action: 'resume-pr-review',
+      action: validation?.action ?? 'resume-pr-review',
       pr: input.pr,
       repo: input.repo || null,
       base: input.base,
@@ -90,7 +134,8 @@ if (input.pr !== undefined) {
       improve: input.improve ?? false,
       combined: Boolean(input.combined),
       diffKind: input.diffKind || 'implementation',
-      next: `Confirm both PR revisions are current. ${ANALYZER_RULE} Then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.`,
+      ...(validation ? { publishedHead: input.currentHead, checks: validation.checks, ...(validation.preliminary ? { preliminary: validation.preliminary } : {}) } : {}),
+      next: validation?.next ?? `Confirm both PR revisions are current. ${ANALYZER_RULE} Then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.`,
     },
   }
 }
@@ -121,7 +166,6 @@ const withAnalyzerEvidence = (schema) => ({
 })
 const boundary = (candidate) => typeof candidate === 'string' ? /^(.+?)(\.{2,3})(.+)$/.exec(candidate) : null
 const sameRef = (requested, resolved) => !sha(requested) || requested.toLowerCase() === resolved.toLowerCase()
-const textPresent = (value) => typeof value === 'string' && Boolean(value.trim())
 const reviewEvidence = (reply) => {
   const requested = boundary(range)
   const resolved = boundary(reply?.reviewedRange)

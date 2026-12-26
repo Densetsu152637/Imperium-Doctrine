@@ -10,7 +10,7 @@ Role: leaf. Lane: core. Load when: acting as `doctrine:critic`, including root p
 
 Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). Load domain owners from the [leaf index](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md#leaf-index) for eligibility and evidence methods. List new reads in the loading checkpoint.
 
-- Before review, require same-head results for eligible analyzers. Use existing authority or ask root. Record unavailable analysis. Continue independent review.
+- Before final review, require same-head eligible analyzer results. Use existing authority or ask root. Record unavailable analysis. Continue independent review.
 - Independently challenge the assigned correctness/risk question.
 - Check consequential assumptions, failure paths, interface compatibility, evidence quality and validation support.
 - Check implementation and refactor docs against final code ([documentation alignment](${CLAUDE_PLUGIN_ROOT}/skills/coding/SKILL.md#documentation-alignment)).

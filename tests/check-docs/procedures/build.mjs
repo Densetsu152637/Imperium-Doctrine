@@ -286,8 +286,8 @@ test('the scripted code-review critic obtains authorized analyzer evidence befor
   assert.ok(find, 'Review must reach the critic profile');
   const path = 'agents/critic.md';
   const critic = readRepo(path);
-  const analyzer = critic.split('\n').find((line) => line.includes('eligible analyzers')) ?? '';
-  assert.match(analyzer, /Before review, require same-head results for eligible analyzers/);
+  const analyzer = critic.split('\n').find((line) => line.includes('eligible analyzer results')) ?? '';
+  assert.match(analyzer, /Before final review, require same-head eligible analyzer results/);
   assert.match(analyzer, /Use existing authority or ask root.*Record unavailable analysis.*Continue independent review/);
   assert.match(critic, /evidence quality and validation support/);
   assert.match(critic, /each new check's demonstrated failure/);

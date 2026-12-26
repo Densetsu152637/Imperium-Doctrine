@@ -292,6 +292,13 @@ if (!standalone) {
     preflight: a.noBuilds ? [] : PREFLIGHT,
     slotAssignment: a.slotAssignment || null,
     maxRounds: MAX,
+    ...(KIND === 'ci' && a.pr ? {
+      hostedValidation: {
+        workflow: 'review-changes',
+        failedHead: a.head || null,
+        next: 'For a ready PR held solely by post-push hosted analysis, submit the exact proposed fix and the live PR head using validationPush. Continue with the recorded critic. A preliminary clearance allows only the ordinary authorized validation push, with final review pending green evidence.',
+      },
+    } : {}),
     next: 'Resume the recorded PR implementer, then the same independent critic on the exact fix head. Verify the failed SHA still identifies the relevant change before writing. Root pushes only the reviewed head after checking preflight and slot evidence.',
   })
 }
