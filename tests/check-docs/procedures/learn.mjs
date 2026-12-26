@@ -78,16 +78,23 @@ test('fresh root startup keeps lesson and standalone checkpoint cues with their 
   }
 });
 
-test('distillation counts independent uses and reports canonical matches or conflicts without writing', () => {
+test('distillation counts supplied occurrences and uses a separately authorized owner section for canonical conclusions', () => {
   const rules = part(guide, 'Distill supplied rules');
-  assert.match(rules, /compare only the supplied documents and revisions/);
-  assert.match(rules, /path, revision and heading of each occurrence/);
+  assert.match(rules, /Count occurrences only in the supplied corpus at its supplied revisions/);
+  assert.match(rules, /Cite each path, revision and heading/);
   assert.match(rules, /mirror, quotation or generated copy points back to one occurrence/);
   assert.match(rules, /narrow example supports only its own setting/);
-  assert.match(rules, /canonical match or missing source, and the proposed owner/);
-  assert.match(rules, /equivalent as a duplicate, a materially different requirement as a conflict/);
+  assert.match(rules, /use only a supplied owner section separately authorized for comparison/);
+  assert.match(rules, /The reference adds no occurrence/);
+  assert.match(rules, /With evidence, mark equivalence as duplicate, divergence as conflict, or a corroborated gap as candidate/);
+  assert.match(rules, /name the proposed owner|Name the proposed owner/);
   assert.match(rules, /leave the documents untouched/);
-  assert.match(rules, /owner separately authorizes recording a rule/);
+});
+
+test('distillation holds canonical classifications when the supplied reference is unavailable or outside scope', () => {
+  const rules = part(guide, 'Distill supplied rules');
+  assert.match(rules, /If the owner section is unavailable or outside scope, mark the comparison unknown and hold classification/);
+  assert.match(rules, /rule capture[^\n]*only with separate authorization/);
 });
 
 

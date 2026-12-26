@@ -35,9 +35,9 @@ For example, turns 7–9 and 14–16 of a supplied excerpt may show two correcti
 
 ### Distill supplied rules
 
-On request, compare only the supplied documents and revisions. Group rules by behavior, scope and conditions. Cite the path, revision and heading of each occurrence. Count independent uses. A mirror, quotation or generated copy points back to one occurrence. A narrow example supports only its own setting.
+Count occurrences only in the supplied corpus at its supplied revisions. Group by behavior, scope and conditions. Cite each path, revision and heading. A mirror, quotation or generated copy points back to one occurrence. A narrow example supports only its own setting.
 
-Report the occurrences, canonical match or missing source, and the proposed owner. Mark an equivalent as a duplicate, a materially different requirement as a conflict, or a corroborated gap as a candidate. Hold unclear scope. Report privately and leave the documents untouched. If the owner separately authorizes recording a rule, use [rule capture](../workflows/capture-rule.js).
+To compare, use only a supplied owner section separately authorized for comparison. Cite its locator. The reference adds no occurrence. If the owner section is unavailable or outside scope, mark the comparison unknown and hold classification. With evidence, mark equivalence as duplicate, divergence as conflict, or a corroborated gap as candidate. Name the proposed owner, report privately and leave the documents untouched. Use [rule capture](../workflows/capture-rule.js) only with separate authorization.
 
 ### Review status and pending age
 
