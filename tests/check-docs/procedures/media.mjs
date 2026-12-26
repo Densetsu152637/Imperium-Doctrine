@@ -8,6 +8,15 @@ const guide = read('skills/media-analysis/video.md');
 const section = (heading) => guide.split('### ' + heading + '\n')[1]?.split(/\n#{2,3} /)[0] ?? '';
 const example = section('Example timeline review');
 
+const sequenceTimebase = () => {
+  const header = /sequence at (\d+) fps, \d+ × \d+, (\d+) frames \((\d+(?:\.\d+)?) s\)/.exec(example);
+  assert.ok(header, 'The example must declare its sequence rate, frame count and duration');
+  const [fps, frames, seconds] = header.slice(1).map(Number);
+  assert.ok(fps > 0 && frames > 0);
+  assert.equal(frames / fps, seconds, 'The declared frame count and rate must agree with the sequence duration');
+  return { fps, frames };
+};
+
 const cells = (table, label) => {
   const row = table.split('\n').find((line) => line.startsWith('| ' + label + ' |'));
   assert.ok(row, 'Missing example row ' + label);
@@ -24,14 +33,28 @@ test('actual media reaches the video guide from both roles and manifest review k
   assert.match(read('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
   assert.match(read('workflows/AGENTS.leaf.md'), /\| Actual images, audio or video .* \|.*media-analysis|\| Actual images, audio or video \|.*media-analysis/);
   assert.match(skill, /\[Video\]\(video\.md\): moving-image content/);
-  assert.match(skill, /For bounded review of a supplied video edit or caption manifest, load \[Video\]\(video\.md#prepare-the-editable-timeline\)/);
+  assert.match(skill, /For bounded review of a supplied video edit or caption manifest or a supplied video timebase record, load \[Video\]\(video\.md#prepare-the-editable-timeline\)/);
   assert.match(skill, /Keep the general capability ceiling\. Apply the inspection workflow only when inspecting actual media/);
   assert.match(skill, /a transcript-only summary uses the general ceiling and supplies no direct media coverage/);
   assert.ok(section('Prepare the editable timeline'));
   assert.match(guide, /Leave decoding, rendition, capture and playback criteria unverified until directly observed/);
 });
 
+test('standalone timebase review checks the supplied units and origin without footage or a manifest', () => {
+  assert.match(skill, /or a supplied video timebase record, load \[Video\]\(video\.md#prepare-the-editable-timeline\)/);
+  const timeline = section('Prepare the editable timeline');
+  const record = /timebase of (\d+)\/(\d+) s per tick, an origin of (\d+) ticks and timestamp range (\[\d+, \d+\)) ticks/.exec(timeline);
+  assert.ok(record, 'A standalone example must supply a rate, origin and timestamp range');
+  const [, numerator, denominator, origin, range] = record;
+  const relative = interval(range).map((tick) => (tick - Number(origin)) * Number(numerator) * 1000 / Number(denominator));
+  assert.deepEqual(relative, [0, 200]);
+  assert.match(timeline, /\[0, 200\) ms/);
+  assert.match(timeline, /Without the origin, the span is still 200 ms and its placement stays unverified/);
+  assert.match(timeline, /The record contains only clock metadata/);
+});
+
 test('source bounds and durations cover a continuous cut, while the revised asset lacks approval', () => {
+  const { fps, frames } = sequenceTimebase();
   const [gateId, gateRate, gateSource, gateSpeed, gateOutput] = cells(example, 'Gate');
   const [pathId, pathRate, pathSource, pathSpeed, pathOutput] = cells(example, 'Path');
   const [gateIn, gateOut] = interval(gateSource);
@@ -43,10 +66,10 @@ test('source bounds and durations cover a continuous cut, while the revised asse
   assert.ok(available && approval, 'The example needs source bounds and approval records');
   assert.deepEqual(approval.slice(1), [gateId, pathId]);
   assert.ok(gateOut <= Number(available[1]) && pathOut <= Number(available[2]));
-  assert.equal(gateOut - gateIn, (cut - gateStart) * parseInt(gateRate, 10) * parseInt(gateSpeed, 10) / 25);
-  assert.equal(pathOut - pathIn, (pathEnd - pathStart) * parseInt(pathRate, 10) * parseInt(pathSpeed, 10) / 25);
+  assert.equal(gateOut - gateIn, (cut - gateStart) * parseInt(gateRate, 10) * parseInt(gateSpeed, 10) / fps);
+  assert.equal(pathOut - pathIn, (pathEnd - pathStart) * parseInt(pathRate, 10) * parseInt(pathSpeed, 10) / fps);
   assert.equal(cut, pathStart);
-  assert.equal(pathEnd - gateStart, 75);
+  assert.equal(pathEnd - gateStart, frames);
   assert.match(example, /ending at frame 151 exceeds its source bounds by one frame/);
   assert.match(example, /Starting Path at 51 leaves frame 50 empty and starting at 49 overlaps Gate at frame 49/);
   const substitute = /Substitute Path revision (\w+) while keeping its ranges the same/.exec(example);
@@ -63,12 +86,13 @@ test('a retimed cue maps to frame starts strictly before its end', () => {
   const times = /source cue (\[\d+, \d+\)) ms maps to (\[\d+, \d+\)) ms/.exec(example);
   assert.ok(times, 'Source and mapped cue times are both needed');
   const sourceZero = sourceIn * 1000 / parseInt(sourceRate, 10);
-  const sequenceZero = timelineIn * 1000 / 25;
+  const frameMilliseconds = 1000 / sequenceTimebase().fps;
+  const sequenceZero = timelineIn * frameMilliseconds;
   const mapped = interval(times[1]).map((time) => sequenceZero + (time - sourceZero) / parseInt(speed, 10));
   assert.deepEqual(mapped, interval(times[2]));
   assert.deepEqual(mapped, [2100, 2500]);
   assert.match(example, /With a cue active on frames whose start time is within that range, it occupies frames (\[\d+, \d+\))/);
-  const active = [52, 53, 62, 63].map((frame) => 40 * frame >= mapped[0] && 40 * frame < mapped[1]);
+  const active = [52, 53, 62, 63].map((frame) => frameMilliseconds * frame >= mapped[0] && frameMilliseconds * frame < mapped[1]);
   assert.deepEqual(active, [false, true, true, false]);
   assert.match(example, /frames \[53, 63\).*52 clear, 53 visible, 62 visible and 63 clear/);
   assert.match(example, /cue still visible at 63 fails.*Render and playback remain unverified/);
@@ -76,8 +100,8 @@ test('a retimed cue maps to frame starts strictly before its end', () => {
   assert.ok(second, 'The second cue must distinguish nearest from frame-start inclusion');
   const secondMapped = interval(second[1]).map((time) => sequenceZero + (time - sourceZero) / parseInt(speed, 10));
   assert.deepEqual(secondMapped, interval(second[2]));
-  assert.deepEqual(secondMapped.map((time) => Math.ceil(time / 40)), [53, 63]);
-  assert.deepEqual(secondMapped.map((time) => Math.round(time / 40)), [52, 62]);
+  assert.deepEqual(secondMapped.map((time) => Math.ceil(time / frameMilliseconds)), [53, 63]);
+  assert.deepEqual(secondMapped.map((time) => Math.round(time / frameMilliseconds)), [52, 62]);
 });
 
 test('style measurement and partial edit recovery remain grounded in the original footage and revision', () => {

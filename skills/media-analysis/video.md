@@ -1,10 +1,10 @@
 # Agent Instructions: Video Digestion Workflow
 
-Role: shared. Lane: core. Load when: the task inspects moving-image content or reviews a supplied video edit or caption manifest.
+Role: shared. Lane: core. Load when: the task inspects moving-image content or reviews a supplied video edit or caption manifest or a supplied video timebase record.
 
 ## Scope and modality dispatch
 
-Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings. For supplied footage in an existing editor, use the timeline and rendition checks below when planning an authorized edit or checking an export. For a manifest-only review, use the supplied records to check permissions, edit intent and timeline arithmetic. Leave decoding, rendition, capture and playback criteria unverified until directly observed.
+Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings. For supplied footage in an existing editor, use the timeline and rendition checks below when planning an authorized edit or checking an export. For review from supplied records, check timeline arithmetic and any documented permissions or edit intent. Leave decoding, rendition, capture and playback criteria unverified until directly observed.
 
 Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.md).
 
@@ -19,6 +19,10 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 - Split by time range or evaluation dimension, overlapping intervals where events or speech span boundaries; retain inspected ranges, gaps, and resolution/time limitations per modality.
 
 ### Prepare the editable timeline
+
+For a standalone timebase record, identify the clock and its scale, timestamp origin and interval convention. Convert the supplied interval to elapsed time with those inputs. If the origin or mapping is missing, keep any placement on another clock unverified.
+
+A record gives an output clock with a timebase of 1/90000 s per tick, an origin of 9000 ticks and timestamp range [9000, 27000) ticks. This maps to [0, 200) ms relative to that origin. Without the origin, the span is still 200 ms and its placement stays unverified. The record contains only clock metadata.
 
 1. Record the source asset ID and revision, declared duration, available tracks and the approval reference for the intended use and audience in the existing edit manifest. For a collection, index approved clips by ID and available source range, then match each retrieved range to the indexed asset before placement. Hold an asset whose permission is missing or does not cover the requested use, and resolve it with the owner before including it.
 2. Record the sequence frame rate or timebase and the source units. For instance, use presentation timestamps for variable-rate sources and a rational frame rate for a constant-rate Remotion composition. List the source in/out, timeline in/out, speed or retime mapping, track, crop or reframing and overlays for each edit. State the origin and end-point convention. Compare each source range against its available bounds and its retimed duration against the timeline slot. Mark gaps or overlaps as intentional only when the edit calls for them.
