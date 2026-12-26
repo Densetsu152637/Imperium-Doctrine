@@ -58,6 +58,10 @@ For a missing cache file, search for ENOENT and refine by cache name if the firs
 
 For a compaction notice, use its exact lookup scope and host with `list` or `stats`. Report availability, retained counts and raw bytes as needed. Omit source bodies. A missing pointer, failed lookup, or empty list cannot by itself show that a hook is disabled. Consult the selected [host adapter](../hosts/README.md) for registration and trust evidence. If the settings or event are inaccessible, report enablement as unknown.
 
+## Durable record lookup
+
+See [the procedure](durable-records.md).
+
 ## Compare context discovery metadata
 
 For related-skill requests, use only supplied or authorized metadata. Without that scope, leave discovery pending. The [shared discovery rules](../AGENTS.md#context-and-discovery) govern any later instruction load.
