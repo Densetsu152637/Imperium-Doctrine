@@ -16,7 +16,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mergeEvidence } from './hooks/lib/merge-evidence.mjs';
 
-import { runRustJob, rustRouteDigest, validRustEvidence } from './local-rust-cache.mjs';
+import { runRustJob, rustRouteDigest, validRustProof } from './local-rust-cache.mjs';
 import { programName, rustRoute, startCommand } from './local-rust-cache-config.mjs';
 
 const LEGACY = 'local-proof/1';
@@ -118,13 +118,27 @@ function readApproved(file, cwd) {
   return { run: raw.run, head: raw.head, worktree: raw.worktree, commands };
 }
 
+function canonicalDestination(out, cwd) {
+  const absolute = path.resolve(cwd, out);
+  try {
+    if (!fs.lstatSync(absolute).isFile()) throw new Refusal('--out must name a regular file');
+    return fs.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code === 'ENOENT') return absolute;
+    throw error;
+  }
+}
+
 function removeRequestedReceipt(argv, cwd) {
-  const destinations = [];
+  const destinations = new Set();
   for (let index = 0; index < argv.length && argv[index] !== '--'; index += 2) {
     if (argv[index] === '--non-rust') index--;
-    else if (argv[index] === '--out' && argv[index + 1] && !argv[index + 1].startsWith('--')) destinations.push(argv[index + 1]);
+    else if (argv[index] === '--out' && argv[index + 1] && !argv[index + 1].startsWith('--')) destinations.add(canonicalDestination(argv[index + 1], cwd));
   }
-  if (destinations.length === 1) removeOldReceipt(path.resolve(cwd, destinations[0]), cwd);
+  if (destinations.size === 1) {
+    const [only] = destinations;
+    removeOldReceipt(only, cwd);
+  }
 }
 
 function classifications(commands, cwd, approved, opts, nested) {
@@ -177,7 +191,9 @@ export function run(argv, cwd = process.cwd()) {
     const started = Date.now();
     if (kind === 'rust') {
       const result = runRustJob(command, cwd, plan, routeDigest);
-      if (result.exitCode === 0 && !validRustEvidence(result)) throw new Refusal('Rust cache coverage is unverified');
+      if (result.exitCode === 0 && !validRustProof(result, command)) {
+        throw new Refusal('Rust observations do not establish whole-job cache coverage');
+      }
       const cache = { ...result, binding: cacheBinding(receipt, receipt.commands.length, command) };
       receipt.commands.push({ command, exitCode: result.exitCode, durationMs: Date.now() - started, kind: 'rust', cache });
     } else {
@@ -190,7 +206,7 @@ export function run(argv, cwd = process.cwd()) {
     throw new Refusal('the tree changed during the run; no receipt written');
   }
   receipt.digest = digest(receipt);
-  fs.writeFileSync(out, JSON.stringify(receipt, null, 2) + '\n');
+  fs.writeFileSync(out, JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' });
   return receipt.commands.every((c) => c.exitCode === 0) ? 0 : 1;
 }
 
@@ -215,9 +231,9 @@ export function reject(receipt, head, cwd = process.cwd(), expected, approved) {
   } else {
     if (!text(receipt.run)) return 'the receipt is incomplete';
     if (receipt.commands.some((entry, index) => entry.kind === 'rust'
-      ? !validRustEvidence(entry.cache) || entry.cache.binding !== cacheBinding(receipt, index, entry.command)
+      ? !validRustProof(entry.cache, entry.command) || entry.cache.binding !== cacheBinding(receipt, index, entry.command)
       : entry.kind !== 'non-rust' || rustBuild(entry.command) || entry.cache !== undefined)) {
-      return 'the receipt lacks verified cache evidence for a Rust command';
+      return 'the receipt lacks whole-job cache evidence for a Rust command';
     }
     const rust = receipt.commands.some((entry) => entry.kind === 'rust');
     if (expected && (expected === 'rust') !== rust) return 'the receipt does not match the expected Rust classification';

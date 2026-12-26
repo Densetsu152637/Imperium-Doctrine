@@ -13,6 +13,23 @@ const cargoActions = new Set(['build', 'check', 'test', 'rustc', 'b', 'c', 't'])
 const resultFile = (dir, index) => path.join(dir, String(index) + '.json');
 const failed = (exitCode = 2) => ({ exitCode, compiled: 0, fresh: 0, verified: false });
 
+function rustcCompiles(args) {
+  const diagnostic = args.some((arg) => /^(?:--(?:version|print|help|explain)(?:=|$)|-(?:V|vV|h)$)/.test(arg));
+  return !diagnostic && args.some((arg) => arg.endsWith('.rs'));
+}
+
+function commandSupportsProof([program, ...args]) {
+  if (programName(program) === 'rustc') {
+    return rustcCompiles(args) && !args.some((arg) => /^(?:--(?:extern|sysroot)(?:=|$)|-Z|(?:-C)?linker=)/.test(arg));
+  }
+  if (programName(program) !== 'cargo') return false;
+  const action = args[0]?.startsWith('+') ? 1 : 0;
+  if (['build', 'b', 'check', 'c'].includes(args[action])) return true;
+  if (!['test', 't'].includes(args[action])) return false;
+  const end = args.indexOf('--');
+  return args.slice(action + 1, end < 0 ? undefined : end).includes('--no-run');
+}
+
 function cargoArgs(args) {
   const start = args[0]?.startsWith('+') ? 1 : 0;
   if (!cargoActions.has(args[start])) throw Error('Cargo action is outside the observed Rust build commands');
@@ -27,10 +44,12 @@ function logCargo(result) {
   let fresh = 0;
   let built = 0;
   let buildScript = false;
+  let procMacro = false;
   for (const line of (result.stdout || '').split(/\r?\n/)) {
     let event;
     try { event = JSON.parse(line); } catch { /* ordinary test or command output */ }
     if (event?.reason === 'compiler-artifact' && typeof event.fresh === 'boolean') {
+      if (Array.isArray(event.target?.kind) && event.target.kind.includes('proc-macro')) procMacro = true;
       if (event.fresh) fresh++;
       else built++;
     } else if (event?.reason === 'build-script-executed') {
@@ -39,7 +58,7 @@ function logCargo(result) {
       console.log(line);
     }
   }
-  return { fresh, built, buildScript };
+  return { fresh, built, buildScript, procMacro };
 }
 
 function rustcCommands(stderr, cache) {
@@ -47,9 +66,10 @@ function rustcCommands(stderr, cache) {
   const wrapper = normalized(cache);
   let compiled = 0;
   let uncovered = false;
+  let doctests = false;
   for (const line of stderr.split(/\r?\n/)) {
     if (!/^\s*Running\s/.test(line)) continue;
-    if (/\brustdoc(?:\.exe)?["'\x60\s]/i.test(line) && /\s--test(?:\s|\x60|$)/.test(line)) uncovered = true;
+    if (/\brustdoc(?:\.exe)?["'\x60\s]/i.test(line) && /\s--test(?:\s|\x60|$)/.test(line)) doctests = true;
     if (!/\brustc(?:\.exe)?["'\x60\s]/i.test(line) || !/\s--crate-name\s/.test(line)) continue;
     const invocation = normalized(line);
     const wrapperAt = invocation.indexOf(wrapper);
@@ -57,7 +77,7 @@ function rustcCommands(stderr, cache) {
     if (wrapperAt < 0 || wrapperAt >= compilerAt || /\bincremental=/.test(invocation)) uncovered = true;
     else compiled++;
   }
-  return { compiled, uncovered };
+  return { compiled, uncovered, doctests };
 }
 
 function runRoute(command, cwd, env, cache) {
@@ -67,20 +87,21 @@ function runRoute(command, cwd, env, cache) {
   const compiler = executable(program, cwd, projectEnv);
   if (!compiler) throw Error('the planned Rust command is unavailable');
   if (programName(program) === 'rustc') {
-    const diagnostic = args.some((arg) => /^(?:--(?:version|print|help|explain)(?:=|$)|-(?:V|vV|h)$)/.test(arg));
-    if (diagnostic || !args.some((value) => value.endsWith('.rs'))) {
+    if (!rustcCompiles(args)) {
       throw Error('direct rustc compilation evidence requires a source build without diagnostic-only options');
     }
     const result = startCommand([cache, compiler, ...args], cwd, projectEnv);
-    return result.status === 0 ? { exitCode: 0, compiled: 1, fresh: 0, verified: true } : failed(result.status ?? 1);
+    const scope = commandSupportsProof(command) ? 'whole-job' : 'compiler-observations';
+    return result.status === 0 ? { exitCode: 0, compiled: 1, fresh: 0, verified: true, scope } : failed(result.status ?? 1);
   }
   const result = startCommand([compiler, ...cargoArgs(args)], cwd, projectEnv, ['inherit', 'pipe', 'pipe']);
-  const { fresh, built, buildScript } = logCargo(result);
+  const { fresh, built, buildScript, procMacro } = logCargo(result);
   if (result.status !== 0) return failed(result.status ?? 1);
-  const { compiled, uncovered } = rustcCommands(result.stderr || '', cache);
-  if (buildScript) console.error('Rust gate: Cargo reported build scripts whose descendants are outside compiler observation');
-  const verified = !uncovered && !buildScript && (fresh > 0 || built > 0) && compiled >= built;
-  return { exitCode: 0, compiled, fresh, verified };
+  const { compiled, uncovered, doctests } = rustcCommands(result.stderr || '', cache);
+  const verified = !uncovered && (fresh > 0 || built > 0) && compiled >= built;
+  const scope = commandSupportsProof(command) && !buildScript && !procMacro && !doctests
+    ? 'whole-job' : 'compiler-observations';
+  return { exitCode: 0, compiled, fresh, verified, scope };
 }
 
 function planRoutes(file, cwd) {
@@ -178,15 +199,21 @@ export function runRustJob(command, directory, plan, expectedDigest) {
     console.error('sccache shared-daemon snapshots (aggregate): ' + JSON.stringify({ before, after }));
     if (result && (!before || !after)) result.verified = false;
   }
-  return { ...result, routes: routes?.length ?? 1, routeDigest, scope: routes ? 'declared-routes' : 'direct-command' };
+  const scope = routes ? 'declared-routes' : result.scope ?? 'compiler-observations';
+  if (scope !== 'whole-job') {
+    console.error('Rust gate diagnostic scope: ' + JSON.stringify({
+      scope, routes: routes?.length ?? 1, compiled: result.compiled, fresh: result.fresh, verified: result.verified,
+    }));
+  }
+  return { ...result, routes: routes?.length ?? 1, routeDigest, scope };
 }
 
-export function validRustEvidence(result) {
+export function validRustProof(result, command) {
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
   return result?.exitCode === 0 && result.verified === true && count(result.compiled) && count(result.fresh)
     && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes
     && /^[0-9a-f]{64}$/.test(result.routeDigest)
-    && ['declared-routes', 'direct-command'].includes(result.scope);
+    && result.scope === 'whole-job' && result.routes === 1 && commandSupportsProof(command);
 }
 
 function checkoutIdentity(cwd, opts) {
@@ -234,7 +261,7 @@ function main(argv) {
   if (queued) {
     checkoutIdentity(cwd, opts);
     fs.writeFileSync(opts['--artifact'], JSON.stringify({
-      schema: 'doctrine-rust-job/2', job: opts['--job'], run: opts['--run'],
+      schema: 'doctrine-rust-job/3', job: opts['--job'], run: opts['--run'],
       head: opts['--head'], worktree: opts['--worktree'], artifact: opts['--artifact'],
       command: opts['--command'], argv: command, ...result,
     }) + '\n', { flag: 'wx' });

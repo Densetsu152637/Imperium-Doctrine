@@ -80,7 +80,7 @@
               }
             },
             "status": { "type": "string", "enum": ["pass", "fail", "unverified"] },
-            "evidence": { "type": "string", "enum": ["holder-attested-pass"] },
+            "evidence": { "type": "string", "enum": ["holder-attested-pass", "holder-attested-cache-observations"] },
             "holder": { "type": "string" },
             "skipped": { "type": "string" },
             "digest": { "type": "string" }

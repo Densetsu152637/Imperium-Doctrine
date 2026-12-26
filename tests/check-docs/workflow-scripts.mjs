@@ -712,7 +712,7 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
   const branch = { ...VQ[0], head, worktree: '/work/a', nonRustCommands: [], commands: [command],
     rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
   const matching = {
-        schema: 'doctrine-rust-job/2', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
+        schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
     routeDigest, artifact, scope: 'declared-routes',
     exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
   };
@@ -729,7 +729,10 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
   });
   const passed = await run(matching);
   assert.equal(passed.result.results[0].status, 'unverified');
-  assert.equal(passed.result.results[0].evidence, 'holder-attested-pass');
+  assert.equal(passed.result.results[0].evidence, 'holder-attested-cache-observations');
+  const whole = await run({ ...matching, scope: 'whole-job' });
+  assert.equal(whole.result.results[0].status, 'unverified');
+  assert.equal(whole.result.results[0].evidence, 'holder-attested-pass');
   assert.equal(passed.result.verified, false);
   assert.equal(passed.result.relyOnCi, true);
   for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,7 +26,10 @@ function fixture(t) {
     '  *) printf "%s\\n" "$CARGO_INCREMENTAL" >> "$CACHE_FIXTURE_LOG"; "$@";;',
     'esac',
   ].join('\n'));
-  script('rustc', 'exit 0');
+  script('rustc', [
+    'if [ "$1" = --unseen-fixture ]; then echo unseen >> "$CACHE_FIXTURE_LOG"; fi',
+    'exit 0',
+  ].join('\n'));
   script('cargo', [
     'if [ "$1" = metadata ]; then exit 0; fi',
     'if [ "$CACHE_FIXTURE_MODE" = fresh ]; then',
@@ -42,6 +46,7 @@ function fixture(t) {
     '  "$RUSTC_WRAPPER" rustc --crate-name wrapped',
     'fi',
     'echo \'{"reason":"compiler-artifact","fresh":false}\'',
+    'if [ "$1" = test ] && [ "$CACHE_FIXTURE_MODE" = test-child ]; then rustc --unseen-fixture; fi',
   ].join('\n'));
   const log = path.join(root, 'calls.log');
   const env = { ...process.env, CARGO_HOME: root, PATH: tools + path.delimiter + process.env.PATH, CACHE_FIXTURE_LOG: log };
@@ -51,6 +56,25 @@ function fixture(t) {
   const run = (tool, args, extraEnv) => spawnSync(process.execPath, [tool, ...args], { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 10000 });
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
   return { root, cwd, tools, log, run, git };
+}
+
+function approvedReceipt(f, command, nested) {
+  const digest = f.run(gate, ['plan', ...(nested ? ['--plan', nested] : []), '--', ...command]);
+  assert.equal(digest.status, 0, digest.stderr);
+  const file = path.join(f.root, 'plan-approved.json');
+  const out = path.join(f.root, 'scope-proof.json');
+  const head = f.git('rev-parse', 'HEAD');
+  fs.writeFileSync(file, JSON.stringify({
+    run: 'scope-proof-1', head, worktree: fs.realpathSync(f.cwd),
+    commands: [{ command, kind: 'rust', routeDigest: digest.stdout.trim() }],
+  }));
+  return {
+    out, run: (env) => f.run(proof, [
+      'run', '--out', out, '--base', 'HEAD', '--affected', 'crate: changed', '--approved-plan', file,
+      ...(nested ? ['--rust-plan', nested] : []), '--', ...command,
+    ], env),
+    verify: () => f.run(proof, ['verify', out, '--head', head, '--expect', 'rust', '--approved-plan', file]),
+  };
 }
 
 test('a nested package command must go through both planned Rust routes', platform, (t) => {
@@ -82,6 +106,18 @@ test('a nested package command must go through both planned Rust routes', platfo
   const extra = f.run(gate, command, { CACHE_FIXTURE_EXTRA: '1' });
   assert.equal(extra.status, 0, extra.stderr);
   assert.deepEqual(fs.readFileSync(f.log, 'utf8').trim().split('\n'), ['0', '0', '0']);
+  assert.match(extra.stderr, /"scope":"declared-routes"/);
+
+  f.git('init', '-q');
+  f.git('add', 'package.json', 'launch.cjs');
+  f.git('commit', '-qm', 'fixture');
+  const receipt = approvedReceipt(f, ['npm', 'run', 'check'], plan);
+  fs.unlinkSync(f.log);
+  const rejected = receipt.run({ CACHE_FIXTURE_EXTRA: '1' });
+  assert.deepEqual(fs.readFileSync(f.log, 'utf8').trim().split('\n'), ['0', '0', '0']);
+  assert.equal(rejected.status, 2, rejected.stderr);
+  assert.match(rejected.stderr, /do not establish whole-job cache coverage/);
+  assert.equal(fs.existsSync(receipt.out), false);
 });
 
 test('direct Cargo cache checks distinguish fresh, bypass, failed command, and preflight refusal', platform, (t) => {
@@ -92,8 +128,8 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(fs.existsSync(f.log), false);
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
   const script = f.run(gate, command, { CACHE_FIXTURE_MODE: 'build-script' });
-  assert.equal(script.status, 2, script.stderr);
-  assert.match(script.stderr, /outside compiler observation/);
+  assert.equal(script.status, 0, script.stderr);
+  assert.match(script.stderr, /"scope":"compiler-observations"/);
   assert.equal(f.run(gate, ['run', '--', 'rustc', '--version', 'src.rs']).status, 2);
   const failed = f.run(gate, command, { CACHE_FIXTURE_MODE: 'failed' });
   assert.equal(failed.status, 17, failed.stderr);
@@ -106,6 +142,43 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /missing or unusable/);
   assert.equal(f.run(proof, ['run', '--out', 'unused', '--base', 'HEAD', '--affected', 'metadata', '--', 'cargo', 'metadata']).status, 2);
+});
+
+test('only observable direct Rust work issues whole-job proof', platform, (t) => {
+  const f = fixture(t);
+  f.git('init', '-q');
+  f.git('commit', '--allow-empty', '-qm', 'fixture');
+  const compile = approvedReceipt(f, ['cargo', 'check']);
+  for (const mode of [undefined, 'fresh']) {
+    const passed = compile.run({ CACHE_FIXTURE_MODE: mode });
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.equal(compile.verify().status, 0);
+    const value = JSON.parse(fs.readFileSync(compile.out, 'utf8'));
+    const cache = value.commands[0].cache;
+    assert.equal(cache.scope, 'whole-job');
+    assert.equal(cache.compiled, Number(mode !== 'fresh'));
+    assert.equal(cache.fresh, Number(mode === 'fresh'));
+  }
+  const incomplete = JSON.parse(fs.readFileSync(compile.out, 'utf8'));
+  incomplete.commands[0].cache.scope = 'compiler-observations';
+  delete incomplete.digest;
+  incomplete.digest = createHash('sha256').update(JSON.stringify(incomplete)).digest('hex');
+  fs.writeFileSync(compile.out, JSON.stringify(incomplete));
+  assert.equal(compile.verify().status, 1);
+  assert.equal(compile.run({ CACHE_FIXTURE_MODE: 'build-script' }).status, 2);
+  assert.equal(fs.existsSync(compile.out), false);
+
+  const testRun = approvedReceipt(f, ['cargo', 'test']);
+  const rejected = testRun.run({ CACHE_FIXTURE_MODE: 'test-child' });
+  assert.match(fs.readFileSync(f.log, 'utf8'), /unseen/);
+  assert.match(rejected.stderr, /"scope":"compiler-observations"/);
+  assert.equal(rejected.status, 2, rejected.stderr);
+  assert.equal(fs.existsSync(testRun.out), false);
+
+  const compileTests = approvedReceipt(f, ['cargo', 'test', '--no-run']);
+  const built = compileTests.run();
+  assert.equal(built.status, 0, built.stderr);
+  assert.equal(compileTests.verify().status, 0);
 });
 
 test('Rust receipts require the exact approved plan and a fresh run identity', platform, (t) => {

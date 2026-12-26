@@ -155,6 +155,36 @@ test('a run without the affected list, or with a local path in it, is refused', 
   assert.ok(!fs.existsSync(r.out));
 });
 
+test('a malformed retry with aliases of one destination clears only the stale untracked receipt', (t) => {
+  const r = repo(t);
+  const aliasFor = (file) => path.dirname(file) + path.sep + '.' + path.sep + path.basename(file);
+  const duplicate = (first, second) => r.tool('run', '--out', first, '--out', second,
+    '--base', 'HEAD', '--affected', 'a.txt: edited', '--non-rust', ...pass);
+
+  assert.equal(r.run(...pass).status, 0);
+  assert.equal(duplicate(r.out, aliasFor(r.out)).status, 2);
+  assert.equal(r.verify().status, 1);
+  assert.equal(fs.existsSync(r.out), false);
+
+  assert.equal(r.run(...pass).status, 0);
+  const other = path.join(path.dirname(r.out), 'other.json');
+  const old = fs.readFileSync(r.out, 'utf8');
+  fs.writeFileSync(other, 'unrelated');
+  assert.equal(duplicate(r.out, other).status, 2);
+  assert.equal(fs.readFileSync(r.out, 'utf8'), old);
+  assert.equal(duplicate(other, aliasFor(other)).status, 2);
+  assert.equal(fs.readFileSync(other, 'utf8'), 'unrelated');
+
+  const tracked = path.join(r.dir, 'tracked.json');
+  fs.writeFileSync(tracked, old);
+  r.git('add', 'tracked.json');
+  r.git('commit', '-qm', 'track a receipt-shaped file');
+  const refused = duplicate(tracked, aliasFor(tracked));
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /tracked file/);
+  assert.equal(fs.readFileSync(tracked, 'utf8'), old);
+});
+
 test('--out never replaces a file that is not a receipt', (t) => {
   const r = repo(t);
   fs.writeFileSync(r.out, 'keep me');
