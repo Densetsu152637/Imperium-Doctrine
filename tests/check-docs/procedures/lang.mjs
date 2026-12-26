@@ -1,69 +1,124 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const fromRoot = (path) => read('../../../' + path);
-const languages = fromRoot('skills/coding/languages/README.md');
+import { collectAnchors, LINK_RE, linkRel, section } from '../../../scripts/check-docs/markdown.mjs';
 
-test('root and leaf can reach the language review procedure through the coding owner', () => {
-  const root = fromRoot('workflows/AGENTS.root.md');
-  const leaf = fromRoot('workflows/AGENTS.leaf.md');
-  const coding = fromRoot('skills/coding/SKILL.md');
-  assert.match(root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(leaf, /Changing or reviewing code[^|\r\n]*\| `doctrine:coding` \(Apply these rules\)/);
-  assert.match(coding, /Load the \[language guide\]\(languages\/README\.md\).*reviewing such code/);
-  assert.match(languages, /## Using a guide\s[\s\S]*?### Choose the review check/);
-  assert.match(coding, /small edits inside an existing function need none/);
-  assert.doesNotMatch(leaf, /Docs, specs, reports[^|\r\n]*\|[^\r\n]*languages\/README\.md/);
-});
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const guide = 'skills/coding/languages/README.md';
+const codingOwner = 'skills/coding/SKILL.md';
+const read = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
+const links = (text) => Array.from(text.matchAll(LINK_RE), (match) => match[1]);
 
-test('the critic can review a language boundary without taking ownership of changes', () => {
-  const critic = fromRoot('agents/critic.md');
-  assert.match(critic, /Check code against its \[language guide\]\(.*?\/languages\/README\.md\)/);
-  assert.match(critic, /Treat reviewed product\/source paths as read-only/);
-  assert.match(languages, /Role: shared\..*Load when: writing or reviewing code/);
-  assert.match(languages, /Tooling section even when no source changes/);
-});
+function follow(source, href, load) {
+  const path = linkRel(root, source, href);
+  assert.ok(path, 'unresolved local link: ' + href);
+  const anchor = href.split('#')[1];
+  if (anchor) assert.ok(collectAnchors(load(path)).has(anchor), 'unresolved anchor: ' + href);
+  return path;
+}
 
-test('select only the matching guide and keep React and plain TypeScript routes distinct', () => {
-  assert.match(languages, /both react\.md and typescript-javascript\.md/);
-  assert.match(languages, /plain `\.js` or `\.ts` loads only typescript-javascript\.md/);
-  assert.match(languages, /\[Index\]\(#index\).*select the matching case/);
-  assert.match(languages, /working case to pass and the near-miss to produce the named diagnostic/);
-  assert.match(languages, /If the near-miss passes, first check that the target and flags are active/);
-});
+function subsection(path, heading, load) {
+  const selected = section(load(path), heading);
+  assert.ok(selected, 'missing section: ' + heading + ' in ' + path);
+  return selected.lines.join('\n');
+}
 
-const cases = [
-  ['typescript-javascript', 'conventions', ['compiler should reject', 'undocumented variant', 'revise the contract with its callers']],
-  ['dart', 'conventions', ['A second run must leave the generated diff unchanged', 'stale generated binding should fail', 'Regenerate from the tracked input']],
-  ['fsharp', 'conventions', ['missing invoice', 'saving is skipped', 'hidden dependency', 'Pass it at the boundary']],
-  ['perl', 'conventions', ['declared minimum Perl', 'extra-argument rejection', '@EXPORT_OK', 'trying to change an attribute fails', 'keep the existing calling convention']],
-  ['php', 'tooling', ['checked-in Composer scripts', 'formatting drift fixture', 'separate type mismatch', 'rerun both']],
-  ['cpp', 'safety', ['one release', 'bad instantiation', 'racy teardown', 'Repair the ownership boundary']],
-  ['rust', 'conventions', ['Borrowed', 'Owned', 'illegal transition', 'downstream implementation of the sealed trait', 'narrow the public API']],
-  ['kotlin', 'conventions', ['Store by delegate', 'nullable mapping', 'receiver returned in place of the mapped result', 'make dispatch explicit']],
-  ['swift', 'conventions', ['actor-owned mutable cache', 'non-Sendable', '@concurrent', 'rejects a late result', 'fix the crossing type']],
-  ['go', 'conventions', ['useful zero value', 'errors.Is', 'invalid option', 'fail the cause assertion', 'wrap the original cause']],
-  ['python', 'conventions', ['FileNotFoundError', 'file closes if decoding fails', 'broad catch', 'narrow the handler']],
-  ['solidity', 'safety', ['same address on two fixture chains', 'above the client', 'floating-point conversion', 'keep the raw integer amount']],
-];
+function routeTask(role, trigger, load = read) {
+  const direct = role === 'root' ? 'workflows/AGENTS.root.md' : 'workflows/AGENTS.leaf.md';
+  const start = follow('AGENTS.md', links(load('AGENTS.md')).find((href) => href === direct), load);
+  const index = role === 'root'
+    ? follow(start, links(subsection(start, 'Owner index', load)).find((href) => href.endsWith('#leaf-index')), load)
+    : start;
+  const rule = subsection(index, 'Leaf index', load).split(/\r?\n/).find((line) => line.startsWith('| ' + trigger));
+  assert.ok(rule, 'missing trigger: ' + trigger);
+  const routeCell = rule.split('|')[2];
+  const directLinks = links(routeCell).map((href) => follow(index, href, load));
+  const coding = routeCell.match(/`doctrine:coding` \(([^)]+)\)/);
+  if (!coding) return directLinks;
+  const sections = coding[1].split(/;\s*/);
+  const standards = sections.filter((heading) => heading === 'Apply these rules').map((heading) => subsection(codingOwner, heading, load));
+  return [...directLinks, ...standards.flatMap((text) => links(text).map((href) => follow(codingOwner, href, load)))];
+}
 
-for (const [guide, section, signals] of cases) {
-  test(guide + ' review links to its guide and specifies distinguishing evidence', () => {
-    const target = '(' + guide + '.md#' + section + ')';
-    const example = languages.split(/\r?\n/).find((line) => line.startsWith('- **[') && line.includes(target));
-    assert.ok(example, 'language case is missing for ' + target);
-    for (const signal of signals) assert.ok(example.includes(signal), 'missing evidence: ' + signal);
-    const index = languages.split('## Index')[1];
-    assert.ok(index.includes('](' + guide + '.md)'), 'language guide is missing from index');
-    const guideText = fromRoot('skills/coding/languages/' + guide + '.md');
-    assert.ok(guideText.toLowerCase().includes('## ' + section), 'missing target heading');
+function chooseLanguage(name, load = read) {
+  const steps = subsection(guide, 'Choose the review check', load).split(/\r?\n/);
+  const selection = links(steps.find((line) => /^2\. /.test(line)));
+  assert.deepEqual(selection, ['#index'], 'language selection must route through the index alone');
+  const index = follow(guide, selection[0], load);
+  const row = subsection(index, 'Index', load).split(/\r?\n/).find((line) => line.startsWith('| ' + name + ' |'));
+  assert.ok(row, 'missing language: ' + name);
+  return follow(guide, links(row)[0], load);
+}
+
+const sourceReview = 'Changing or reviewing code';
+const docsReview = 'Docs, specs, reports';
+const leafIndex = 'workflows/AGENTS.leaf.md';
+
+for (const role of ['root', 'leaf']) {
+  test(role + ' routes a Go contract review to Go conventions and excludes a prose edit', () => {
+    assert.ok(routeTask(role, sourceReview).includes(guide));
+    assert.equal(chooseLanguage('Go'), 'skills/coding/languages/go.md');
+    assert.ok(collectAnchors(read(chooseLanguage('Go'))).has('conventions'));
+    assert.ok(!routeTask(role, docsReview).includes(guide));
+  });
+
+  test(role + ' route test catches a docs-only task incorrectly loading language rules', () => {
+    const changed = (path) => path === leafIndex
+      ? read(path).replace('(writing; onboarding)', '(writing; onboarding; Apply these rules)')
+      : read(path);
+    assert.ok(routeTask(role, docsReview, changed).includes(guide));
   });
 }
 
-test('standalone retry, refactor and removal cases point to the responsible guides', () => {
-  assert.match(languages, /Service retries.*design\.md#decoupling-and-interfaces.*debugging\/SKILL\.md.*transient recovery.*permanent failure.*exhausted budget.*open breaker without a probe slot/);
-  assert.match(languages, /behavior-preserving refactor.*SKILL\.md#validation-and-completion.*establish green.*malformed input.*changed error or result stops/);
-  assert.match(languages, /dead code.*maintainability\.md#change-hygiene.*published exports.*dynamic imports.*dependency manifests.*still miss a plugin.*restore that unit/);
+test('an unconditional extra guide in the selector changes the review decision', () => {
+  const changed = (path) => path === guide
+    ? read(path).replace('Use the [Index](#index)', 'Use the [Index](#index) and [C++](cpp.md)')
+    : read(path);
+  assert.throws(() => chooseLanguage('Go', changed), /language selection must route through the index alone/);
+});
+
+test('the review role reaches the C++ guide through the critic profile', () => {
+  const profile = 'agents/critic.md';
+  const href = links(read(profile)).find((target) => target.endsWith('/languages/README.md'));
+  assert.equal(follow(profile, href, read), guide);
+  assert.equal(chooseLanguage('C++'), 'skills/coding/languages/cpp.md');
+});
+
+function assetFixtures() {
+  const rows = subsection(guide, 'Check failure behavior', read).split(/\r?\n/);
+  return rows.filter((line) => /^ {2}\| [AB] \|/.test(line)).map((line) => {
+    const [, chain, precision, raw, display] = line.split('|').map((cell) => cell.trim());
+    return { chain, precision: Number(precision), raw, display };
+  });
+}
+
+// Evaluate the documented sample by scaling digit strings using fixture metadata.
+// The deliberately faulty modes model the two mistakes the procedure asks reviewers to seed.
+function displayFixture(fixtures, cacheKey, rawDigits) {
+  const cache = new Map();
+  return fixtures.map(({ chain, precision, raw }) => {
+    const key = cacheKey(chain, 'same-offline-contract');
+    if (!cache.has(key)) cache.set(key, precision);
+    const places = cache.get(key);
+    const digits = rawDigits(raw).padStart(places + 1, '0');
+    return digits.slice(0, -places) + '.' + digits.slice(-places);
+  });
+}
+
+test('token display controls distinguish chain mix-ups from precision loss', () => {
+  const cases = assetFixtures();
+  assert.equal(cases.length, 2);
+  const byChainAndContract = (chain, contract) => chain + '/' + contract;
+  const byContract = (_chain, contract) => contract;
+  for (const ordered of [cases, cases.toReversed()]) {
+    const expected = ordered.map(({ display }) => display);
+    assert.deepEqual(displayFixture(ordered, byChainAndContract, String), expected);
+    const [first, second] = displayFixture(ordered, byContract, String);
+    assert.equal(first, expected[0]);
+    assert.notEqual(second, expected[1]);
+    const [rounded] = displayFixture(ordered, byChainAndContract, (raw) => String(Number(raw)));
+    assert.notEqual(rounded, expected[0]);
+  }
 });
