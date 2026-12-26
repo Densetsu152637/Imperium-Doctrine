@@ -29,6 +29,40 @@ Slow jobs (native builds per operating system, bundles, browsers) multiply CI co
 - Security fallback: when one OS's runners cannot run the tests for a recorded cause outside the revision (outage, queue timeout, quota), the PR may merge with the other OS green plus a local run of the unavailable OS's tests on the exact revision. Record the revision, the unavailable OS, the cause and each local result in the PR, and report that the leg is unverified on hosted CI. The full-matrix gate before a release still needs that OS green.
 - Release gates (CI green on the exact SHA that is tagged) are in [release](../operations/release.md).
 
+## Target package qualification
+
+Use this procedure for a release candidate that ships a package, installer or mobile app. Select the applicable checks below from the project's supported targets and distribution method. Keep the project's required coverage and CI checks.
+
+1. Make one row per artifact, target OS and version or runtime. Record the release commit, artifact name and digest, and hosted run URL and attempt. Include the actual hosted runner or device, OS or SDK version, architecture where relevant, and the result of each required check.
+2. Run consumer checks on the candidate from the authorized hosted release workflow. Compare its digest with the producer's recorded digest before using the results. Where a physical device is required, record which candidate ran on it and attach the observed result to the same release commit.
+3. Mark each row passed only when its required checks pass for that candidate. A failed required check fails qualification. A missing check or a result from another candidate is unverified. Report the failing or missing input and the checks to rerun. Either result leaves the release on hold. Root uses the matrix as evidence under the [release gates](../operations/release.md#release).
+
+### HarmonyOS app
+
+Record the configured HarmonyOS SDK and API level, ArkTS and ArkUI toolchain, target module and build variant. Use that toolchain to assemble the HAP in hosted CI and identify the output in the build record. On the approved target, exercise a state change that should update the ArkUI view, navigate away and back, and check the route parameters and the intended retained or reset state. For example, change a filter, open an item, and go back to the same filtered list. An assembly for the wrong SDK is unverified for the requested target. Unexpected navigation or lost state fails the check. Compare the build profile and target settings, then inspect the state owner and page lifecycle before rerunning.
+
+### Mobile release and React Native updates
+
+Apply the project's coverage requirements. Before any mobile release, require passing tests of the critical flows on physical iOS and physical Android devices. Record each device model, OS version, candidate digest and result. A missing result for either platform is unverified, including when all simulators pass.
+
+For React Native, test the critical flows against the signed hosted release builds. For a JavaScript-only update, record the payload digest, intended channel, and runtime version for each installed native build. Check that the update declares those runtime versions and resolves only for compatible builds. In an approved staging channel, verify that a compatible build starts the candidate and can restore and start the previous compatible update or the embedded bundle using the project's recovery procedure. An incompatible build must stay on its current update. A runtime mismatch for an intended build or a failed restore fails qualification. Compare the build and update metadata and repeat the staged check after correction.
+
+### Windows Python installer
+
+Read installer scope, architecture, entry point and dependencies from the project. Ask about consequential ambiguity that remains, such as per-user versus machine-wide installation. In the authorized hosted job, measure installer size and installed size and list bundled dependencies with the largest contributors. Compare the footprint with the project's budget or prior equivalent release when available. For a self-contained installer, use a clean hosted Windows runner without Python or development tools on its PATH. Install the exact candidate and launch the installed entry point from outside the checkout with a representative input. A missing DLL or a launch that depends on the developer PATH fails the check. Compare the staged dependency list with the installer contents before rebuilding and repeating the clean check.
+
+### Portable Python wheel
+
+Identify the wheel tags and select clean hosted consumer legs matching the advertised Python, ABI and platform support. Build the candidate wheel in hosted CI, record its digest and install that file into a fresh virtual environment. Run the checks outside the source checkout with no editable install or source path override. Confirm the resolved module path is inside the environment's site-packages. For a CLI that ships defaults as JSON, read the JSON resource through the public API and run the installed CLI with an input that exercises those defaults. Check its exit status and output. A control wheel with the JSON omitted must fail this smoke check. If it passes, inspect module resolution and the test input. If the candidate fails, compare its wheel contents and entry points with the package configuration.
+
+### iOS app icon
+
+Select an asset from an approved source and record its origin, permitted use, license and attribution requirements. For an app with light and dark icon variants, inspect each required variant at its display sizes. Use the artwork's bounding box and mask preview to check clipping and contrast against the expected backgrounds. Verify that the project's AppIcon asset catalog points to the intended files and variants and that the built target resolves that catalog. Missing rights leave qualification unverified. Clipped artwork, insufficient contrast against project criteria or the wrong icon in the built target fails inspection. Resolve the rights or correct the source and catalog mapping before rechecking the rendered and built result.
+
+### Vite library
+
+Build in library mode and create the distribution tarball with the project's package tool in authorized hosted CI. Inspect the tarball's file list and package manifest. Confirm that each supported public entry in exports points to the intended ESM path and declaration path, and that the paths exist in the tarball. Compare the configured externals and published imports with the dependency or peer dependency declarations. Install the tarball in a clean consumer outside the workspace under the approved dependency and runner configuration. Import each supported public entry by its public package name, call a representative export and run the consumer's project-native typecheck. For a library with a peer, exercise an exported operation that uses the declared peer in the consumer. A missing declaration or an unresolved external fails even if the development app runs. Inspect the pack file list, export conditions and dependency declarations before rebuilding and testing a fresh candidate.
+
 ## Post-merge catch
 
 <a id="post-merge-catch"></a>Mandatory by default, because merging on the standardised tests alone relies on the post-merge jobs being watched. Root watches every build and post-merge run on the integration branch, and every release-branch run, until each run for a merged change has finished; the watch does not end at the merge. A scheduled or push-triggered run counts as watched only when root reads its result.
