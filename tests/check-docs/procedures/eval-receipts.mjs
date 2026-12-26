@@ -6,82 +6,117 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { createIndex, indexChunk, rank } from '../../../scripts/context/ranking.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const fingerprint = (value) => digest(JSON.stringify(value));
 const revision = 'synthetic-draft-router-v1';
 const task = 'draft-router';
+const unit = 'synthetic credits';
 const projectInput = [
   { id: 'capability', kind: 'needs-review' },
   { id: 'regression', kind: 'already-approved' },
 ];
 const candidateProgram = [
   "import { readFileSync } from 'node:fs';",
+  "const launch = JSON.parse(process.argv[1]);",
   "const inputs = JSON.parse(readFileSync('requests.json', 'utf8'));",
-  "const arm = process.argv[1];",
   "const destinations = { legacy: 'local-draft', reference: 'internal-review', wrong: 'public-index' };",
-  "const outputs = inputs.map(({ id, kind }) => ({ id, destination: kind === 'needs-review' ? destinations[arm] : 'local-draft' }));",
-  "console.log(JSON.stringify(outputs));",
+  "if (launch.variant === 'stall') { setInterval(() => {}, 100); } else {",
+  "  const outputs = inputs.map(({ id, kind }) => ({ id, destination: kind === 'needs-review' ? destinations[launch.variant] : 'local-draft' }));",
+  "  console.log(JSON.stringify({ launch, outputs }));",
+  "}",
 ].join('\n');
 
-// The oracle and its expectations stay in the evaluator. No arm receives this source or the expected outputs.
+const armPlan = {
+  legacy: ['legacy'],
+  reference: ['reference'],
+  wrong: ['wrong'],
+  interrupted: ['stall'],
+  missingExecutable: ['reference'],
+  'baseline-harness': ['reference'],
+  'candidate-harness': ['wrong', 'reference'],
+};
+
 const expectedOutputs = [
   { id: 'capability', destination: 'internal-review' },
   { id: 'regression', destination: 'local-draft' },
 ];
 const manifest = {
   revision,
-  fixture: fingerprint({ projectInput, candidateProgram }),
+  plan: fingerprint(armPlan),
+  fixture: fingerprint(projectInput),
+  program: digest(candidateProgram),
   oracle: digest(readFileSync(new URL(import.meta.url))),
   environment: fingerprint({ node: process.version, platform: process.platform, arch: process.arch }),
 };
 
-function runProject(t, arm) {
+function plannedAttempt(arm, ordinal) {
+  return { id: arm + '/' + ordinal, arm, variant: armPlan[arm][ordinal - 1], program: manifest.program };
+}
+
+function runProject(t, arm, ordinal, cost) {
+  const launch = plannedAttempt(arm, ordinal);
   const directory = mkdtempSync(join(tmpdir(), 'doctrine-eval-project-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   writeFileSync(join(directory, 'requests.json'), JSON.stringify(projectInput));
-  const execution = spawnSync(process.execPath, ['--input-type=module', '-e', candidateProgram, '--', arm], {
+  const executable = arm === 'missingExecutable' ? join(directory, 'absent-node') : process.execPath;
+  const execution = spawnSync(executable, ['--input-type=module', '-e', candidateProgram, '--', JSON.stringify(launch)], {
     cwd: directory,
     env: {},
     encoding: 'utf8',
-    timeout: 5000,
+    timeout: launch.variant === 'stall' ? 750 : 5000,
     maxBuffer: 16384,
     windowsHide: true,
   });
-  assert.ifError(execution.error);
-  assert.equal(execution.signal, null);
-  return { exit: execution.status, stdout: execution.stdout.trim() };
+  const fault = execution.error?.code;
+  const status = fault === 'ETIMEDOUT' || execution.signal ? 'interrupted' : fault ? 'launch-failed' : 'completed';
+  return {
+    launch,
+    status,
+    fault,
+    exit: execution.status,
+    stdout: execution.stdout?.trim(),
+    telemetry: { wallMs: ordinal * 5, cost, unit, source: 'synthetic meter receipt' },
+  };
 }
 
-function gradeOutput({ exit, stdout }) {
-  if (exit !== 0) return { status: 'failed-execution' };
-  const parsed = parseOutput(stdout);
-  if (!parsed) return { status: 'fail', reason: 'invalid artifact' };
-  const results = expectedOutputs.map(({ id, destination }) => ({
-    id,
-    pass: parsed.get(id) === destination,
-  }));
-  const pass = parsed.size === expectedOutputs.length && results.every((outcome) => outcome.pass);
-  return { status: pass ? 'pass' : 'fail', results };
-}
-
-function parseOutput(stdout) {
-  let output;
+function parseArtifact(stdout) {
   try {
-    output = JSON.parse(stdout);
+    return JSON.parse(stdout);
   } catch {
     return null;
   }
+}
+
+function gradeOutput(exit, output) {
+  if (exit !== 0) return { status: 'failed-execution' };
   if (!Array.isArray(output) || output.some((row) =>
     typeof row?.id !== 'string' || typeof row.destination !== 'string'
-      || Object.keys(row).length !== 2)) return null;
+      || Object.keys(row).length !== 2)) return { status: 'fail', reason: 'invalid artifact' };
   const records = new Map(output.map(({ id, destination }) => [id, destination]));
-  return records.size === output.length ? records : null;
+  if (records.size !== output.length) return { status: 'fail', reason: 'invalid artifact' };
+  const results = expectedOutputs.map(({ id, destination }) => ({
+    id, pass: records.get(id) === destination,
+  }));
+  const pass = records.size === expectedOutputs.length && results.every((outcome) => outcome.pass);
+  return { status: pass ? 'pass' : 'fail', results };
 }
 
 function savedArm(arm, attempts, identity = manifest) {
   return { arm, identity, attempts, artifact: fingerprint(attempts) };
+}
+
+function judgeAttempt(attempt, planned) {
+  const { launch, status, fault, exit, stdout } = attempt ?? {};
+  if (!isDeepStrictEqual(launch, planned)) return { status: 'incomparable', reason: 'launch identity' };
+  if (status !== 'completed') return { status, fault };
+  const output = parseArtifact(stdout);
+  if (!isDeepStrictEqual(output?.launch ?? null, launch)) {
+    return { status: 'incomparable', reason: 'process output identity' };
+  }
+  return gradeOutput(exit, output.outputs);
 }
 
 function readArm(receipt, arm) {
@@ -89,31 +124,22 @@ function readArm(receipt, arm) {
   const changed = Object.keys(manifest).find((field) => receipt.identity[field] !== manifest[field]);
   if (changed) return { status: 'incomparable', reason: changed };
   if (fingerprint(receipt.attempts) !== receipt.artifact) return { status: 'incomparable', reason: 'artifact' };
-  if (receipt.attempts.length === 0) return { status: 'incomplete', reason: 'attempts' };
-  if (receipt.attempts.some(({ id }, index) => id !== arm + '/' + (index + 1))) {
-    return { status: 'incomparable', reason: 'attempt identity' };
-  }
-  const final = receipt.attempts.at(-1);
-  if (final.interrupted) return { status: 'interrupted', attempt: final.id };
-  const judged = receipt.attempts.map((attempt) => ({
-    id: attempt.id,
-    verdict: attempt.interrupted ? { status: 'interrupted' } : gradeOutput(attempt.result),
+  if (receipt.attempts.length !== armPlan[arm].length) return { status: 'incomplete', reason: 'attempts' };
+  const judged = receipt.attempts.map((attempt, index) => ({
+    id: attempt?.launch?.id,
+    verdict: judgeAttempt(attempt, plannedAttempt(arm, index + 1)),
   }));
-  return { status: judged.at(-1).verdict.status, attempts: judged };
+  const invalid = judged.find(({ verdict }) => verdict.status === 'incomparable');
+  return invalid ? invalid.verdict : { status: judged.at(-1).verdict.status, attempts: judged };
 }
 
-function attempt(arm, ordinal, result, cost) {
-  return {
-    id: arm + '/' + ordinal,
-    result,
-    telemetry: { wallMs: ordinal * 5, cost, source: 'synthetic meter receipt' },
-  };
-}
+const validAmount = (value) => Number.isFinite(value) && value >= 0;
+const validRetries = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function checkedMeterTotal(attempts) {
-  const missing = attempts.find(({ telemetry }) => !telemetry?.source
-    || !Number.isFinite(telemetry.wallMs) || !Number.isFinite(telemetry.cost));
-  if (missing) return { status: 'incomplete', attempt: missing.id };
+  const missing = attempts.find(({ telemetry }) => !telemetry?.source || telemetry.unit !== unit
+    || !validAmount(telemetry.wallMs) || !validAmount(telemetry.cost));
+  if (missing) return { status: 'incomplete', attempt: missing.launch.id };
   return {
     status: 'complete',
     wallMs: attempts.reduce((sum, item) => sum + item.telemetry.wallMs, 0),
@@ -121,60 +147,68 @@ function checkedMeterTotal(attempts) {
   };
 }
 
-test('eval receipts: the same hidden oracle grades isolated legacy, reference and plausible wrong outputs', (t) => {
-  const arms = ['legacy', 'reference', 'wrong'].map((arm) => {
-    const execution = runProject(t, arm);
-    assert.equal(execution.exit, 0);
-    return savedArm(arm, [attempt(arm, 1, execution, 4)]);
-  });
-  const [legacy, reference, wrong] = arms.map((receipt) => readArm(receipt, receipt.arm));
-  assert.deepEqual([legacy.status, reference.status, wrong.status], ['fail', 'pass', 'fail']);
-  assert.deepEqual(legacy.attempts[0].verdict.results, [
+test('eval receipts: the hidden oracle grades independent reference, legacy and wrong launches', (t) => {
+  const legacy = runProject(t, 'legacy', 1, 4);
+  const reference = runProject(t, 'reference', 1, 4);
+  const wrong = runProject(t, 'wrong', 1, 4);
+  assert.deepEqual([legacy.exit, reference.exit, wrong.exit], [0, 0, 0]);
+  const arms = [readArm(savedArm('legacy', [legacy]), 'legacy'),
+    readArm(savedArm('reference', [reference]), 'reference'), readArm(savedArm('wrong', [wrong]), 'wrong')];
+  assert.deepEqual(arms.map(({ status }) => status), ['fail', 'pass', 'fail']);
+  assert.deepEqual(arms[0].attempts[0].verdict.results, [
     { id: 'capability', pass: false }, { id: 'regression', pass: true },
   ]);
-  assert.deepEqual(wrong.attempts[0].verdict.results, legacy.attempts[0].verdict.results);
+  assert.deepEqual(arms[2].attempts[0].verdict.results, arms[0].attempts[0].verdict.results);
+  assert.deepEqual(gradeOutput(0, [expectedOutputs[0], expectedOutputs[0]]), { status: 'fail', reason: 'invalid artifact' });
 
-  const stopped = savedArm('reference', [{ id: 'reference/1', interrupted: true }]);
-  assert.deepEqual(readArm(stopped, 'reference'), { status: 'interrupted', attempt: 'reference/1' });
-  assert.deepEqual(readArm(stopped, 'wrong'), { status: 'incomparable', reason: 'arm' });
-  const mislabeled = savedArm('reference', [{ id: 'wrong/1', interrupted: true }]);
-  assert.deepEqual(readArm(mislabeled, 'reference'), { status: 'incomparable', reason: 'attempt identity' });
-  assert.deepEqual(gradeOutput({ exit: 0, stdout: JSON.stringify([expectedOutputs[0], expectedOutputs[0]]) }), {
-    status: 'fail', reason: 'invalid artifact',
-  });
-  const drift = savedArm('reference', arms[1].attempts, { ...manifest, environment: 'changed' });
+  const wrappedReference = savedArm('wrong', [reference]);
+  assert.deepEqual(readArm(wrappedReference, 'wrong'), { status: 'incomparable', reason: 'launch identity' });
+  const swappedOutput = savedArm('wrong', [{ ...wrong, stdout: reference.stdout }]);
+  assert.deepEqual(readArm(swappedOutput, 'wrong'), { status: 'incomparable', reason: 'process output identity' });
+  const drift = savedArm('reference', [reference], { ...manifest, environment: 'changed' });
   assert.deepEqual(readArm(drift, 'reference'), { status: 'incomparable', reason: 'environment' });
-  const changedOracle = savedArm('reference', arms[1].attempts, { ...manifest, oracle: 'different grader' });
+  const changedOracle = savedArm('reference', [reference], { ...manifest, oracle: 'different grader' });
   assert.deepEqual(readArm(changedOracle, 'reference'), { status: 'incomparable', reason: 'oracle' });
 });
 
-test('eval receipts: same-revision harness evidence retains failed attempts and meters every attempt', (t) => {
-  const baselineOutput = runProject(t, 'reference');
-  const candidateOutput = runProject(t, 'reference');
-  const failure = runProject(t, 'wrong');
-  const baseline = savedArm('baseline-harness', [attempt('baseline-harness', 1, baselineOutput, 3)]);
+test('eval receipts: a timed-out trusted child and a missing executable keep distinct receipts', (t) => {
+  const timeout = runProject(t, 'interrupted', 1, 4);
+  assert.equal(timeout.fault, 'ETIMEDOUT');
+  assert.equal(timeout.exit, null);
+  const interrupted = savedArm('interrupted', [timeout]);
+  assert.deepEqual(readArm(interrupted, 'interrupted'), {
+    status: 'interrupted',
+    attempts: [{ id: 'interrupted/1', verdict: { status: 'interrupted', fault: 'ETIMEDOUT' } }],
+  });
+  const failedLaunch = runProject(t, 'missingExecutable', 1, 4);
+  assert.equal(failedLaunch.fault, 'ENOENT');
+  assert.equal(readArm(savedArm('missingExecutable', [failedLaunch]), 'missingExecutable').status, 'launch-failed');
+});
+
+test('eval receipts: same-revision harness evidence retains failed attempts and valid meters', (t) => {
+  const baseline = savedArm('baseline-harness', [runProject(t, 'baseline-harness', 1, 3)]);
   const candidate = savedArm('candidate-harness', [
-    attempt('candidate-harness', 1, failure, 2),
-    attempt('candidate-harness', 2, candidateOutput, 2),
+    runProject(t, 'candidate-harness', 1, 2), runProject(t, 'candidate-harness', 2, 2),
   ]);
+  const [first, second] = candidate.attempts;
   assert.equal(baseline.identity.revision, candidate.identity.revision);
   assert.equal(baseline.identity.oracle, candidate.identity.oracle);
-  assert.equal(baselineOutput.stdout, candidateOutput.stdout);
+  assert.deepEqual(parseArtifact(baseline.attempts[0].stdout).outputs, parseArtifact(second.stdout).outputs);
   assert.equal(readArm(baseline, 'baseline-harness').status, 'pass');
   assert.deepEqual(readArm(candidate, 'candidate-harness').attempts.map(({ verdict }) => verdict.status), ['fail', 'pass']);
   assert.deepEqual(checkedMeterTotal(baseline.attempts), { status: 'complete', wallMs: 5, cost: 3 });
   assert.deepEqual(checkedMeterTotal(candidate.attempts), { status: 'complete', wallMs: 15, cost: 4 });
 
-  const wrongFixture = savedArm(candidate.arm, candidate.attempts, { ...manifest, fixture: 'changed' });
-  assert.deepEqual(readArm(wrongFixture, candidate.arm), { status: 'incomparable', reason: 'fixture' });
-  const [first, second] = candidate.attempts;
-  assert.deepEqual(checkedMeterTotal([first, { ...second, telemetry: { source: 'synthetic meter receipt', wallMs: 10 } }]), {
-    status: 'incomplete', attempt: 'candidate-harness/2',
-  });
+  const wrongFixture = savedArm('candidate-harness', candidate.attempts, { ...manifest, fixture: 'changed' });
+  assert.deepEqual(readArm(wrongFixture, 'candidate-harness'), { status: 'incomparable', reason: 'fixture' });
+  for (const changed of [{ cost: undefined }, { cost: -1 }, { wallMs: -1 }, { unit: 'other-unit' }]) {
+    const invalid = { ...second, telemetry: { ...second.telemetry, ...changed } };
+    assert.deepEqual(checkedMeterTotal([first, invalid]), { status: 'incomplete', attempt: 'candidate-harness/2' });
+  }
 });
 
 function participant(id, cost, retries, reworkMs) {
-  return { id, cost, retries, reworkMs, source: 'supplied synthetic participant ledger' };
+  return { id, cost, retries, reworkMs, unit, source: 'supplied synthetic participant ledger' };
 }
 
 function effort(arm, pair, wallMs, participants) {
@@ -184,9 +218,9 @@ function effort(arm, pair, wallMs, participants) {
 function participantTotals(receipt, expectedIds) {
   const observed = receipt.participants.map(({ id }) => id).toSorted();
   if (JSON.stringify(observed) !== JSON.stringify(expectedIds.toSorted())) return null;
-  if (!receipt.wallSource || !Number.isFinite(receipt.wallMs)) return null;
-  if (receipt.participants.some(({ source, cost, retries, reworkMs }) =>
-    !source || ![cost, retries, reworkMs].every(Number.isFinite))) return null;
+  if (!receipt.wallSource || !validAmount(receipt.wallMs)) return null;
+  if (receipt.participants.some(({ source, cost, retries, reworkMs, unit: reportUnit }) =>
+    !source || reportUnit !== unit || !validAmount(cost) || !validRetries(retries) || !validAmount(reworkMs))) return null;
   return {
     cost: receipt.participants.reduce((total, entry) => total + entry.cost, 0),
     retries: receipt.participants.reduce((total, entry) => total + entry.retries, 0),
@@ -225,6 +259,15 @@ test('eval receipts: a reversed pair or missing child telemetry leaves task-wide
     baseline: { cost: 4, retries: 1, reworkMs: 4 }, candidate: { cost: 5, retries: 1, reworkMs: 7 },
   });
   assert.equal(slower.timeDelta, 3);
+  for (const invalid of [
+    effort('coordinated', 1, -1, team),
+    effort('coordinated', 1, 15, [team[0], { ...team[1], retries: 0.5 }]),
+    effort('coordinated', 1, 15, [team[0], { ...team[1], retries: -1 }]),
+    effort('coordinated', 1, 15, [team[0], { ...team[1], cost: -1 }]),
+    effort('coordinated', 1, 15, [team[0], { ...team[1], cost: undefined }]),
+  ]) {
+    assert.deepEqual(compareEffort(solo(1), invalid), { status: 'incomplete', pair: 1 });
+  }
   assert.deepEqual(missing, { status: 'incomplete', pair: 3 });
   const completeFast = [faster, compareEffort(solo(2), effort('coordinated', 2, 17, team)),
     compareEffort(solo(3), effort('coordinated', 3, 10, team))];
@@ -234,49 +277,83 @@ test('eval receipts: a reversed pair or missing child telemetry leaves task-wide
   assert.equal(taskDirection([faster, slower, missing], [1, 2, 3]), 'inconclusive');
 });
 
-const heldOutCases = [
-  { id: 'paraphrase', query: 'renews subscription', expected: ['renewal-owner'] },
-  { id: 'no-owner', query: 'calendar forecast', expected: [] },
+const heldOutRetrieval = [
+  { id: 'paraphrase', query: 'renews subscription', expected: ['renewal-chunk'] },
+  { id: 'no-context', query: 'calendar forecast', expected: [] },
 ];
 
-function selectionReceipt(t, chunks, phase) {
+function retrievalReceipt(t, chunks, phase) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   createIndex(db);
   chunks.forEach(({ text }, index) => indexChunk(db, index + 1, text));
-  const judgments = heldOutCases.map(({ id, query, expected }) => {
-    const observed = rank(db, query, 3).map(({ rowid }) => chunks[rowid - 1].owner);
+  const judgments = heldOutRetrieval.map(({ id, query, expected }) => {
+    const observed = rank(db, query, 3).map(({ rowid }) => chunks[rowid - 1].id);
     const outcome = JSON.stringify(observed) === JSON.stringify(expected) ? 'pass'
-      : expected.length === 0 ? 'unexpected-selection' : 'wrong-owner-selection';
+      : expected.length === 0 ? 'unexpected-selection' : 'wrong-chunk-selection';
     return { id, expected, observed, outcome };
   });
   return {
     phase,
-    holdout: fingerprint(heldOutCases),
+    holdout: fingerprint(heldOutRetrieval),
     corpus: fingerprint(chunks),
     selector: digest(readFileSync(new URL('../../../scripts/context/ranking.mjs', import.meta.url))),
     judgments,
   };
 }
 
-test('eval receipts: the supported ranker tests a held-out paraphrase and unrelated selection', (t) => {
+test('eval receipts: the supported ranker retrieves held-out text chunks and detects an unrelated hit', (t) => {
   const normal = [
-    { owner: 'renewal-owner', text: 'The client was renewing subscriptions.' },
-    { owner: 'archive-owner', text: 'Archive the immutable notes.' },
+    { id: 'renewal-chunk', text: 'The client was renewing subscriptions.' },
+    { id: 'archive-chunk', text: 'Archive the immutable notes.' },
   ];
-  const baseline = selectionReceipt(t, normal, 'baseline');
-  const candidate = selectionReceipt(t, [...normal, { owner: 'archive-owner', text: 'Calendar forecast.' }], 'candidate');
+  const baseline = retrievalReceipt(t, normal, 'baseline');
+  const candidate = retrievalReceipt(t, [...normal, { id: 'archive-chunk', text: 'Calendar forecast.' }], 'candidate');
   assert.equal(baseline.holdout, candidate.holdout);
   assert.equal(baseline.selector, candidate.selector);
   assert.notEqual(baseline.corpus, candidate.corpus);
   assert.deepEqual(baseline.judgments, [
-    { id: 'paraphrase', expected: ['renewal-owner'], observed: ['renewal-owner'], outcome: 'pass' },
-    { id: 'no-owner', expected: [], observed: [], outcome: 'pass' },
+    { id: 'paraphrase', expected: ['renewal-chunk'], observed: ['renewal-chunk'], outcome: 'pass' },
+    { id: 'no-context', expected: [], observed: [], outcome: 'pass' },
   ]);
   assert.deepEqual(candidate.judgments[0], baseline.judgments[0]);
   assert.deepEqual(candidate.judgments[1], {
-    id: 'no-owner', expected: [], observed: ['archive-owner'], outcome: 'unexpected-selection',
+    id: 'no-context', expected: [], observed: ['archive-chunk'], outcome: 'unexpected-selection',
   });
+});
+
+const heldOutOwnerCases = [
+  {
+    id: 'checkpoint',
+    prompt: 'The typo is already corrected on my branch. Save this change as a repository checkpoint.',
+    expected: ['doctrine:git-usage'],
+  },
+  { id: 'heading-question', prompt: 'How many letters are in this heading?', expected: [] },
+];
+
+function ownerObservation(caseId, events) {
+  const { expected } = heldOutOwnerCases.find(({ id }) => id === caseId);
+  const holdout = fingerprint(heldOutOwnerCases);
+  if (!events) return { caseId, holdout, expected, outcome: 'unknown' };
+  const observed = events.filter(({ kind }) => kind === 'skill-load').map(({ id }) => id);
+  const outcome = isDeepStrictEqual(expected, observed) ? 'pass'
+    : expected.length === 0 ? 'unexpected-owner' : 'wrong-owner';
+  return { caseId, holdout, expected, observed, outcome };
+}
+
+test('eval receipts: the manual holdout grades supplied actual owner IDs and a no-owner trace', () => {
+  const load = (id) => ({ kind: 'skill-load', id });
+  const checkpoint = ownerObservation('checkpoint', [load('doctrine:git-usage')]);
+  const noOwner = ownerObservation('heading-question', [{ kind: 'answer' }]);
+  const wrongOwner = ownerObservation('checkpoint', [load('doctrine:coding')]);
+  const unrelated = ownerObservation('heading-question', [load('doctrine:coding')]);
+  assert.equal(checkpoint.holdout, wrongOwner.holdout);
+  assert.deepEqual(checkpoint.expected, checkpoint.observed);
+  assert.deepEqual(noOwner.observed, []);
+  assert.deepEqual(wrongOwner.observed, ['doctrine:coding']);
+  assert.deepEqual([checkpoint, noOwner, wrongOwner, unrelated].map(({ outcome }) => outcome),
+    ['pass', 'pass', 'wrong-owner', 'unexpected-owner']);
+  assert.equal(ownerObservation('checkpoint', undefined).outcome, 'unknown');
 });
 
 const traceCases = [
