@@ -749,6 +749,30 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
   assert.deepEqual(blocked.worktreesLeft, [branch.worktree]);
 });
 
+test('validate-queue needs direct rustc artifact evidence even when the holder reports exit zero', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'rustc-artifact';
+  const command = 'rustc src.rs';
+  const argv = ['rustc', 'src.rs'];
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/direct.json';
+  const worktree = '/work/a';
+  const branch = { label: 'a', repo: 'r', ref: head, head, worktree, commands: [command], rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
+  const rust = {
+    schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree, command, argv,
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'whole-job', exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
+  };
+  const run = (artifactEmitted) => dryRun('validate-queue', { branches: [branch], runId }, { agents: 0, agent: holderReply({
+    branches: [{ label: 'a', head, worktree, removed: true, commands: [{ cmd: command, exit: 0, rust: { ...rust, artifactEmitted } }] }],
+  }) });
+  const missing = (await run(undefined)).result;
+  assert.equal(missing.results[0].status, 'unverified');
+  assert.equal(missing.results[0].evidence, undefined);
+  const attested = (await run(true)).result;
+  assert.equal(attested.results[0].evidence, 'holder-attested-pass');
+  assert.equal(attested.relyOnCi, true);
+});
+
 test('validate-queue does not promote a holder classification of an unapproved opaque launcher', async () => {
   const branch = { ...VQ[0], commands: ['npm run unknown'], nonRustCommands: [] };
   const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent: holderReply({ branches: [{

@@ -13,14 +13,23 @@ const cargoActions = new Set(['build', 'check', 'test', 'rustc', 'b', 'c', 't'])
 const resultFile = (dir, index) => path.join(dir, String(index) + '.json');
 const failed = (exitCode = 2) => ({ exitCode, compiled: 0, fresh: 0, verified: false });
 
-function rustcCompiles(args) {
-  const diagnostic = args.some((arg) => /^(?:--(?:version|print|help|explain)(?:=|$)|-(?:V|vV|h)$)/.test(arg));
-  return !diagnostic && args.some((arg) => arg.endsWith('.rs'));
+const proofArtifactKinds = new Set(['link', 'metadata', 'asm', 'llvm-ir', 'llvm-bc', 'obj', 'mir']);
+
+function rustcReportArgs(args) {
+  const separator = args.indexOf('--');
+  const end = separator < 0 ? args.length : separator;
+  if (args.slice(0, end).some((arg) => /^--(?:color|error-format|json)(?:=|$)/.test(arg))) return null;
+  return args.toSpliced(end, 0, '--error-format=json', '--json=artifacts');
+}
+
+function localExit(result) {
+  return result.exitCode || (result.verified || result.localOnly ? 0 : 2);
 }
 
 function commandSupportsProof([program, ...args]) {
   if (programName(program) === 'rustc') {
-    return rustcCompiles(args) && !rustFlagProblem(args) && !hasCodegenOption(args, 'linker')
+    return args.some((arg) => arg.endsWith('.rs')) && rustcReportArgs(args) !== null
+      && !rustFlagProblem(args) && !hasCodegenOption(args, 'linker')
       && !args.some((arg) => /^(?:--(?:extern|sysroot)(?:=|$)|-Z)/.test(arg));
   }
   if (programName(program) !== 'cargo') return false;
@@ -89,20 +98,49 @@ export function rustcCommands(stderr, cache) {
   return { compiled, uncovered, doctests, flagProblem };
 }
 
+function rustcArtifactExists(event, cwd) {
+  if (!proofArtifactKinds.has(event.emit) || typeof event.artifact !== 'string' || !event.artifact) return false;
+  try {
+    return fs.statSync(path.resolve(cwd, event.artifact)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function reportRustc(result, cwd) {
+  if (result.stdout) process.stdout.write(result.stdout);
+  let artifactEmitted = false;
+  for (const line of (result.stderr || '').split(/\r?\n/)) {
+    if (!line) continue;
+    let event;
+    try { event = JSON.parse(line); } catch { /* retain plain diagnostics */ }
+    if (event?.$message_type === 'artifact') {
+      if (rustcArtifactExists(event, cwd)) artifactEmitted = true;
+    } else {
+      const output = typeof event?.rendered === 'string' ? event.rendered : line;
+      process.stderr.write(output.endsWith('\n') ? output : output + '\n');
+    }
+  }
+  return artifactEmitted;
+}
+
+function runDirectRustc(command, compiler, cache, cwd, env) {
+  const args = command.slice(1);
+  const reportArgs = rustcReportArgs(args);
+  const result = startCommand([cache, compiler, ...(reportArgs ?? args)], cwd, env, reportArgs ? ['inherit', 'pipe', 'pipe'] : 'inherit');
+  const artifactEmitted = reportArgs ? reportRustc(result, cwd) : false;
+  if (result.status !== 0) return failed(result.status ?? 1);
+  const scope = artifactEmitted && commandSupportsProof(command) ? 'whole-job' : 'compiler-observations';
+  return { exitCode: 0, compiled: artifactEmitted ? 1 : 0, fresh: 0, verified: artifactEmitted, localOnly: !artifactEmitted, artifactEmitted, scope };
+}
+
 function runRoute(command, cwd, env, cache) {
   preflight(cwd, command, env, cache);
   const projectEnv = { ...env, RUSTC_WRAPPER: cache, CARGO_INCREMENTAL: '0' };
   const [program, ...args] = command;
   const compiler = executable(program, cwd, projectEnv);
   if (!compiler) throw Error('the planned Rust command is unavailable');
-  if (programName(program) === 'rustc') {
-    if (!rustcCompiles(args)) {
-      throw Error('direct rustc compilation evidence requires a source build without diagnostic-only options');
-    }
-    const result = startCommand([cache, compiler, ...args], cwd, projectEnv);
-    const scope = commandSupportsProof(command) ? 'whole-job' : 'compiler-observations';
-    return result.status === 0 ? { exitCode: 0, compiled: 1, fresh: 0, verified: true, scope } : failed(result.status ?? 1);
-  }
+  if (programName(program) === 'rustc') return runDirectRustc(command, compiler, cache, cwd, projectEnv);
   const result = startCommand([compiler, ...cargoArgs(args)], cwd, projectEnv, ['inherit', 'pipe', 'pipe']);
   const { fresh, built, buildScript, procMacro } = logCargo(result);
   if (result.status !== 0) return failed(result.status ?? 1);
@@ -159,9 +197,11 @@ function runNested(command, cwd, env, routes) {
       try { return JSON.parse(fs.readFileSync(resultFile(session, index), 'utf8')); } catch { return failed(); }
     });
     const childFailure = evidence.find((route) => route.exitCode !== 0 && route.ran);
+    const planned = !fs.existsSync(path.join(session, 'unplanned'));
     return {
       exitCode: job.status || childFailure?.exitCode || (job.status === null ? 1 : 0),
-      verified: !fs.existsSync(path.join(session, 'unplanned')) && evidence.every((route) => route.verified),
+      verified: planned && evidence.every((route) => route.verified),
+      localOnly: planned && evidence.every((route) => route.verified || route.localOnly) && evidence.some((route) => route.localOnly),
       compiled: evidence.reduce((sum, route) => sum + route.compiled, 0),
       fresh: evidence.reduce((sum, route) => sum + route.fresh, 0),
     };
@@ -188,7 +228,7 @@ function runChild(command, cwd, env) {
   }
   const result = runRoute(command, cwd, env, expected);
   fs.writeFileSync(resultPath, JSON.stringify({ ...result, ran: true }));
-  return result.verified ? 0 : result.exitCode || 2;
+  return localExit(result);
 }
 
 export function runRustJob(command, directory, plan, expectedDigest) {
@@ -223,7 +263,8 @@ export function validRustProof(result, command) {
   return result?.exitCode === 0 && result.verified === true && count(result.compiled) && count(result.fresh)
     && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes
     && /^[0-9a-f]{64}$/.test(result.routeDigest)
-    && result.effectiveFlagsChecked === true && result.scope === 'whole-job' && result.routes === 1 && commandSupportsProof(command);
+    && result.effectiveFlagsChecked === true && result.scope === 'whole-job' && result.routes === 1 && commandSupportsProof(command)
+    && (programName(command[0]) !== 'rustc' || result.artifactEmitted === true && result.compiled === 1);
 }
 
 function checkoutIdentity(cwd, opts) {
@@ -276,7 +317,7 @@ function main(argv) {
       command: opts['--command'], argv: command, ...result,
     }) + '\n', { flag: 'wx' });
   }
-  return result.exitCode || (result.verified ? 0 : 2);
+  return localExit(result);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {

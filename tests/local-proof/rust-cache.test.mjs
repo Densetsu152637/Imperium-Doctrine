@@ -58,8 +58,14 @@ test('Cargo verbose compiler observations validate quoted flags and response-onl
 
 test('Rust receipt verification requires the effective flag audit and refuses explicit response files', () => {
   const command = ['rustc', 'src.rs', '-Cdebuginfo=0'];
-  const result = { scope: 'whole-job', exitCode: 0, compiled: 1, fresh: 0, routes: 1, routeDigest: 'a'.repeat(64), verified: true, effectiveFlagsChecked: true };
+  const result = { scope: 'whole-job', exitCode: 0, compiled: 1, fresh: 0, routes: 1, routeDigest: 'a'.repeat(64), verified: true, effectiveFlagsChecked: true, artifactEmitted: true };
   assert.equal(validRustProof(result, command), true);
+  assert.equal(validRustProof({ ...result, artifactEmitted: undefined }, command), false);
+  assert.equal(validRustProof(result, [...command, '-Cmetadata=help']), true);
+  assert.equal(validRustProof(result, [...command, '--error-format=human']), false);
+  for (const diagnostics of [['-C', 'help'], ['-Chelp'], ['-W', 'help'], ['-Whelp'], ['-C', 'passes=list'], ['-Cpasses=list']]) {
+    assert.equal(validRustProof({ ...result, artifactEmitted: false, compiled: 0 }, [...command, ...diagnostics]), false);
+  }
   assert.equal(validRustProof({ ...result, effectiveFlagsChecked: undefined }, command), false);
   assert.equal(validRustProof(result, [...command, '@additional options.rsp']), false);
   assert.equal(validRustProof(result, [...command, '-Cincremental=target/inc']), false);
@@ -83,6 +89,13 @@ function fixture(t) {
   ].join('\n'));
   script('rustc', [
     'if [ "$1" = --unseen-fixture ]; then echo unseen >> "$CACHE_FIXTURE_LOG"; fi',
+    'case " $* " in',
+    '  *" -C help "*|*" -Chelp "*|*" -W help "*|*" -Whelp "*|*" -C passes=list "*|*" -Cpasses=list "*|*" --version "*)',
+    '    echo "fixture compiler help";;',
+    '  *" src.rs "*" --json=artifacts "*)',
+    '    printf artifact > "$CACHE_FIXTURE_ARTIFACT"',
+    '    printf \'{"$message_type":"artifact","emit":"metadata","artifact":"%s"}\\n\' "$CACHE_FIXTURE_ARTIFACT" >&2;;',
+    'esac',
     'exit 0',
   ].join('\n'));
   script('cargo', [
@@ -104,7 +117,10 @@ function fixture(t) {
     'if [ "$1" = test ] && [ "$CACHE_FIXTURE_MODE" = test-child ]; then rustc --unseen-fixture; fi',
   ].join('\n'));
   const log = path.join(root, 'calls.log');
-  const env = { ...process.env, CARGO_HOME: root, PATH: tools + path.delimiter + process.env.PATH, CACHE_FIXTURE_LOG: log };
+  const env = {
+    ...process.env, CARGO_HOME: root, PATH: tools + path.delimiter + process.env.PATH,
+    CACHE_FIXTURE_LOG: log, CACHE_FIXTURE_ARTIFACT: path.join(root, 'compiled.rmeta'),
+  };
   for (const key of Object.keys(env)) {
     if (/^(?:(?:CARGO_BUILD_)?RUSTC_(?:WORKSPACE_)?WRAPPER|RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS)$/i.test(key)) delete env[key];
   }
@@ -195,7 +211,7 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   const script = f.run(gate, command, { CACHE_FIXTURE_MODE: 'build-script' });
   assert.equal(script.status, 0, script.stderr);
   assert.match(script.stderr, /"scope":"compiler-observations"/);
-  assert.equal(f.run(gate, ['run', '--', 'rustc', '--version', 'src.rs']).status, 2);
+  assert.equal(f.run(gate, ['run', '--', 'rustc', '--version', 'src.rs']).status, 0);
   const failed = f.run(gate, command, { CACHE_FIXTURE_MODE: 'failed' });
   assert.equal(failed.status, 17, failed.stderr);
   assert.match(failed.stderr, /"after":/);
@@ -207,6 +223,31 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(missing.status, 2);
   assert.match(missing.stderr, /missing or unusable/);
   assert.equal(f.run(proof, ['run', '--out', 'unused', '--base', 'HEAD', '--affected', 'metadata', '--', 'cargo', 'metadata']).status, 2);
+});
+
+test('direct rustc category help and listing stay diagnostic even when older output exists', platform, (t) => {
+  const f = fixture(t);
+  f.git('init', '-q');
+  f.git('commit', '--allow-empty', '-qm', 'fixture');
+  const command = ['rustc', 'src.rs', '-Cdebuginfo=0'];
+  const compile = approvedReceipt(f, command);
+  const done = compile.run();
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(compile.verify().status, 0);
+  assert.equal(fs.existsSync(path.join(f.root, 'compiled.rmeta')), true);
+  assert.equal(JSON.parse(fs.readFileSync(compile.out, 'utf8')).commands[0].cache.artifactEmitted, true);
+
+  for (const flags of [['-C', 'help'], ['-Chelp'], ['-W', 'help'], ['-Whelp'], ['-C', 'passes=list'], ['-Cpasses=list']]) {
+    const args = [...command, ...flags];
+    const run = f.run(gate, ['run', '--', ...args]);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /fixture compiler help/);
+    assert.match(run.stderr, /"compiled":0/);
+    const evidence = approvedReceipt(f, args);
+    const refused = evidence.run();
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.equal(fs.existsSync(evidence.out), false);
+  }
 });
 
 test('only observable direct Rust work issues whole-job proof', platform, (t) => {
