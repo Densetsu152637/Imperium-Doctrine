@@ -61,7 +61,7 @@ enum Severity { critical, high, medium, low }
 type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, class: Str }
 type Findings = { findings: [Finding], withdrawn?: [Str] }
 type Round = { round: Int, raw: Int, confirmed: [Finding] }
-type Convergence = { reviewed: Bool, findings: [Finding], acceptance: [Acceptance] }
+type Convergence = { reviewed: Bool, findings: [Finding], requiredAcceptance: [Str], acceptance: [Acceptance] }
 type Settings = { args: Args, id: Str, base: Str, criteria: Str, rounds: Int, allowance: Int }
 pub type Handoff = { action: Str, request: Args, implementerTask: Str, criticTask: Str, head: Str?, findings: [Finding], initialFindingCount?: Int, reviewedBase?: Str, reviewedHead?: Str }
 pub type Output = {
@@ -74,7 +74,7 @@ type Host = {
 }
 
 fn critic_converged(verdicts: Convergence) -> Bool {
-  verdicts.reviewed and list.is_empty(verdicts.findings) and list.all(verdicts.acceptance, |criterion| criterion.pass)
+  verdicts.reviewed and list.is_empty(verdicts.findings) and acceptance_met(verdicts.requiredAcceptance, verdicts.acceptance)
 }
 
 fn settings(a: Args) -> Settings {
@@ -672,16 +672,18 @@ fn execute(a: Args, adapter: Host) -> Output {
     }
     let current: Handoff = {..ownership, head: head.commit,
       request: {..a, branch: head.branch, worktree: head.worktree}}
+    let pr = if (a.commitOnly ?? false) or not nonblank(head.pr ?? "") { none } else { head.pr }
+    let written: Output = {..failed, status: "unconverged", branch: head.branch, worktree: head.worktree,
+      commit: head.commit, pr, pushed: maybe.is_some(pr), acceptance: head.acceptance}
     if let verdict = review(options, adapter, head, 1, "critic", "") {
-      let converged = critic_converged({reviewed: true, findings: verdict.findings, acceptance: head.acceptance})
+      let converged = critic_converged({reviewed: true, findings: verdict.findings,
+        requiredAcceptance: a.acceptance ?? [], acceptance: head.acceptance})
       let action = if converged { "bind-reviewed-pair" } else if list.is_empty(verdict.findings) { "verify-acceptance" } else { "triage-pr-findings" }
-      return {..failed, status: if converged { "handoff" } else { "unconverged" },
-        branch: head.branch, worktree: head.worktree, commit: head.commit, acceptance: head.acceptance,
+      return {..written, status: if converged { "handoff" } else { "unconverged" },
         rounds: [{round: 1, raw: list.len(verdict.findings), confirmed: []}], open: verdict.findings,
         handoff: {..current, action, findings: verdict.findings, initialFindingCount: list.len(verdict.findings)}}
     }
-    return {..failed, status: "unconverged", branch: head.branch, worktree: head.worktree,
-      commit: head.commit, acceptance: head.acceptance, handoff: {..current, action: "resume-pr-review"}}
+    return {..written, handoff: {..current, action: "resume-pr-review"}}
   }
   {..failed, handoff: {..ownership, action: "recover-implementer"}}
 }
@@ -705,6 +707,51 @@ test "open findings stop after the first implementer and critic" {
   assert_eq(answer.commit, "initial")
   assert_eq(list.len(answer.open), 1)
   assert_eq(list.len(answer.rounds), 1)
+}
+
+test "single node resumes review with the written coordinates after critic failure" {
+  let answer = execute({brief: "Fix a caller", branch: "node/example", acceptance: ["ok"]}, {
+    write_head: |options, brief| {
+      {worktree: "/worktrees/example", branch: "node/example", commit: "initial", pr: "https://example.invalid/pull/1",
+        summary: "", acceptance: [{check: "ok", pass: true}]}
+    },
+    review: |options, brief| none,
+  })
+  assert_eq(answer.status, "unconverged")
+  assert_eq(answer.branch, "node/example")
+  assert_eq(answer.worktree, "/worktrees/example")
+  assert_eq(answer.commit, "initial")
+  assert_eq(answer.pr, "https://example.invalid/pull/1")
+  assert(answer.pushed)
+  assert_eq(answer.acceptance, [{check: "ok", pass: true}])
+  assert(list.is_empty(answer.rounds))
+  assert_eq(if let handoff = answer.handoff { handoff.action } else { "" }, "resume-pr-review")
+}
+
+test "single node requires passing answers for every requested check" {
+  let incomplete: [[Acceptance]] = [[], [{check: "other", pass: true}], [{check: "ok", pass: false}]]
+  for acceptance in incomplete {
+    let answer = execute({brief: "Fix a caller", branch: "node/example", acceptance: ["ok"]}, {
+      write_head: |options, brief| {
+        {worktree: "/worktrees/example", branch: "node/example", commit: "initial", summary: "", acceptance}
+      },
+      review: |options, brief| { {findings: []} },
+    })
+    assert_eq(answer.status, "unconverged")
+    assert_eq(if let handoff = answer.handoff { handoff.action } else { "" }, "verify-acceptance")
+  }
+}
+
+test "single node with an explicit clean review and passing acceptance can bind the pair" {
+  let answer = execute({brief: "Fix a caller", branch: "node/example", acceptance: ["ok"]}, {
+    write_head: |options, brief| {
+      {worktree: "/worktrees/example", branch: "node/example", commit: "initial", summary: "",
+        acceptance: [{check: "ok", pass: true}]}
+    },
+    review: |options, brief| { {findings: []} },
+  })
+  assert_eq(answer.status, "handoff")
+  assert_eq(if let handoff = answer.handoff { handoff.action } else { "" }, "bind-reviewed-pair")
 }
 
 fn wave_node(id: Str) -> ChainNode {

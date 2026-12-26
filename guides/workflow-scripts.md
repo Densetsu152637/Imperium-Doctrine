@@ -41,6 +41,12 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 | `salvage-leaf` | `worktree`, `task`, `preserveDir`, optional `resultFile`, `goals`, `acceptance`, `expectedHead`, `leafStopped`, `ceiling`, `models`, `tier` | `preserved` (first; the diff is written outside the worktree), cause and who classified it, `writerStopped`, `replacementBrief` (null unless preserved), `safeToTransfer`; `pushed: false` |
 | `security-assess` | `mode` (`review` or `vet-tooling`), `repo` or `components` (name, path, kind, boundary), optional `scope`, `authorizedTargets`, `securityBoundary`, `ceiling`, `models`, `tier` | threat model, findings with two-lens status, a verdict and evidence locators per component, coverage, `notRun`; `pushed: false` |
 
+### Single-node handoff
+
+After the implementer returns a head, a failed critic call or a response without a findings list returns `resume-pr-review` with the branch, worktree, commit and any draft PR. Root can resume the review on that head with the same critic.
+
+An explicit empty findings list permits `bind-reviewed-pair` once the implementer has reported passing answers for every requested acceptance check. If the caller gave no checks, the implementer must report its own passing checks. A clean review with missing or failing answers returns `verify-acceptance`. Open findings go to `triage-pr-findings`.
+
 ### Chains of nodes
 
 Independent chains run in parallel.
