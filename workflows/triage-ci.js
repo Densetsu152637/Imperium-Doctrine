@@ -11,6 +11,7 @@ export const meta = {
 
 // doctrine:tiers:begin
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
 
 // doctrine:reply-schemas:begin
 const STRICT_REPLIES = {
@@ -22,7 +23,6 @@ const STRICT_REPLIES = {
 // doctrine:reply-schemas:end
 const strictReplies = args?.replyFormat === 'ratio-strict-v1'
 const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
-// doctrine:tiers:end
 
 /*
  * Imperium Doctrine built-in workflow: triage-ci. Class: procedure. Nesting: none (no child workflows).

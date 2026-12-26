@@ -10,6 +10,7 @@ export const meta = {
 
 // doctrine:tiers:begin
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
 
 // doctrine:reply-schemas:begin
 const kindOf = (value) => {
@@ -63,7 +64,6 @@ const STRICT_REPLIES = {
 // doctrine:reply-schemas:end
 const strictReplies = args?.replyFormat === 'ratio-strict-v1'
 const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
-// doctrine:tiers:end
 
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. Swarm size = the ready set: nodes that are pending, have every
@@ -228,6 +228,11 @@ log(`tier ${TIER}: ${initial.length} ready node(s) across ${repos.length} repo(s
 // Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against implement-node's
 // agent budget.
 const planAgents = a.nodes ? 0 : 1
+const provesConvergence = (receipt, node) =>
+  !receipt.fixedUnreviewed && !!receipt.commit?.trim() && receipt.branch === branchFor(node) &&
+  (receipt.open?.length ?? 0) === 0 && receipt.acceptance.every(({ pass }) => pass === true) &&
+  node.acceptance.every((check) => receipt.acceptance.some((item) => item.check === check && item.pass === true))
+
 // The child workflow's registered name is unverified on a live host: `doctrine:implement-node` is tried first, then
 // the bare name only on a name-resolution error (logged). `implementNode` (a name or { scriptPath }) overrides both.
 const deliverNode = !strictReplies ? workflow : async (name, input) => {
@@ -288,18 +293,26 @@ for (;;) {
   const { id, r: response, e } = await Promise.race([...running.values()].map((x) => x.p))
   running.delete(id)
   // The receipt can signal an open writer even when its reported node ID cannot be trusted.
-  if (response?.pr || response?.handoff || (strictReplies && !response)) reserved.push(byId[id])
+  const handoff = strictReplies ? response?.handoff != null : Boolean(response?.handoff)
+  const open = strictReplies ? !response || response.pushed === true || Boolean(response.pr?.trim()) : Boolean(response?.pr)
+  if (open || handoff) reserved.push(byId[id])
   const r = response?.id === id ? response : null
+  const converged = r?.status === 'converged' && (!strictReplies || provesConvergence(r, byId[id]))
   if (response && !r) log(`${id}: rejected a child report for a different or missing node id`)
-  if (r?.handoff && r.status !== 'converged') {
-    state[id] = r.status
+  if (r && handoff && r.status !== 'converged') {
+    state[id] = strictReplies ? 'handoff' : r.status
     delivered.push(r)
     log(`${id}: PR work remains with root; its dependents stay blocked`)
-  } else if (r && r.status === 'converged') { state[id] = 'converged'; branches[id] = r.branch; delivered.push(r) } else {
+  } else if (converged) {
+    state[id] = 'converged'
+    branches[id] = r.branch
+    delivered.push(r)
+  } else {
     state[id] = 'failed'
     failed.push(id)
     if (r) delivered.push(r)
-    log(`${id}: ${r ? r.status : `error ${e?.message || 'unknown'}`}; its dependents stay blocked`)
+    const why = r?.status === 'converged' ? 'convergence proof is incomplete' : r?.status || `error ${e?.message || 'unknown'}`
+    log(`${id}: ${why}; its dependents stay blocked`)
   }
 }
 for (const n of nodes.filter((node) => readyBase(node))) {

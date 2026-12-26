@@ -11,6 +11,7 @@ export const meta = {
 
 // doctrine:tiers:begin
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
 
 // doctrine:reply-schemas:begin
 const STRICT_REPLIES = {
@@ -20,7 +21,6 @@ const STRICT_REPLIES = {
 // doctrine:reply-schemas:end
 const strictReplies = args?.replyFormat === 'ratio-strict-v1'
 const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
-// doctrine:tiers:end
 
 /*
  * Imperium Doctrine built-in workflow: implement-node.
@@ -253,6 +253,7 @@ const refusal = () => {
   if (!Array.isArray(a.chains) || !a.chains.length || !a.chains.every((chain) => Array.isArray(chain) && chain.length && chain.every(object))) {
     return 'chains must be a non-empty array of chains, each a non-empty array of node objects'
   }
+  if (strictReplies) return 'ratio-strict-v1 does not cover implement-node chains'
   const dropped = unused(a, CHAIN_ARGS)
   if (dropped.length) return `chain mode does not use these arguments: ${dropped.join(', ')} (per-node fields go on the node)`
   if (a.id !== undefined && !nonblank(a.id)) return 'id must be a nonblank string'
@@ -508,7 +509,7 @@ const deliverNode = async (node, take, resuming) => {
   try {
     const binding = `\nBefore writing, confirm branch ${node.branch} in ${node.worktree}, repository ${node.repoKey}, from ${node.base} at ${node.baseSha}. If any coordinate disagrees, stop and report it. Report owed validation commands and any receipt for this head.`
     head = await agent(`${briefFor(node, node.base)}${binding}`,
-      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: node.model })
+      { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: node.model })
   } catch (error) {
     return chainResult(node, cp, 'recover-implementer', `implementer error: ${error?.message || error}`)
   }
@@ -520,7 +521,7 @@ const deliverNode = async (node, take, resuming) => {
   try {
     const audits = node.criticType === 'auditor'
     const verdict = await agent(chainReview(node, head, written),
-      { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: replySchema(FINDINGS, 'Findings'),
+      { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: FINDINGS,
         agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: node.criticModel })
     if (findings(verdict?.findings)) return chainResult(node, reviewedState(written, verdict.findings, []))
     if (findingShapes(verdict?.findings)) return chainResult(node, written, 'resume-pr-review', 'critic returned duplicate finding IDs')

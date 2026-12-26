@@ -40,6 +40,16 @@ fn critic_converged(verdicts: Child) -> Bool {
     list.all(verdicts.acceptance, |criterion| criterion.pass)
 }
 
+fn strict_critic_converged(verdicts: Child, node: Node) -> Bool {
+  critic_converged(verdicts) and text.trim(verdicts.commit ?? "") != "" and verdicts.branch == branch_for(node) and
+    list.is_empty(verdicts.open ?? []) and
+    list.all(node.acceptance, |check| list.any(verdicts.acceptance, |item| item.check == check and item.pass))
+}
+
+fn has_handoff(report: ChildReport, strict: Bool) -> Bool {
+  if let handoff = report.handoff { not strict or not json.equal(handoff, json.parse("null")) } else { false }
+}
+
 fn blocked(node: Node, graph: Graph, admission: Admission) -> Str? {
   if node.gated { return "gated: {node.gate ?? "decision pending"}" }
   if list.is_empty(node.acceptance) { return "no acceptance checks written" }
@@ -232,6 +242,7 @@ fn present_field(key: Str, value: Json?) -> [(Str, Json)] {
 fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   phase("Deliver")
   let tier = a.tier ?? 2
+  let strict = a.replyFormat == "ratio-strict-v1"
   let configured_width = math.max(0, a.maxWriters ?? list.len(nodes))
   let width = if tier <= 1 { math.min(1, configured_width) } else { configured_width }
   var graph: Graph = { statuses: map.from(list.map(nodes, |node| (node.id, node.status))), branches: map.from::<Str, Str>([]) }
@@ -269,21 +280,26 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
       let answer = answers[index]
       if let response = unwrap(answer) {
         // An open receipt retains the launched scope even when its reported node ID is absent or wrong.
-        if not maybe.is_none(response.pr) or not maybe.is_none(response.handoff) { reserved = reserved + [node] }
+        let handoff = has_handoff(response, strict)
+        let open = if strict { (response.pushed ?? false) or text.trim(response.pr ?? "") != "" }
+          else { maybe.is_some(response.pr) }
+        if open or handoff { reserved = reserved + [node] }
         if response.id == node.id {
           let bound: Child = {..response, id: node.id}
           delivered = delivered + [bound]
-          if response.status != "converged" and not maybe.is_none(response.handoff) {
-            graph.statuses = map.set(graph.statuses, node.id, response.status)
+          if response.status != "converged" and handoff {
+            let status = if strict { "handoff" } else { response.status }
+            graph.statuses = map.set(graph.statuses, node.id, status)
             continue
           }
-          if critic_converged(bound) {
+          let converged = if strict { strict_critic_converged(bound, node) } else { critic_converged(bound) }
+          if converged {
             graph.statuses = map.set(graph.statuses, node.id, "converged")
             graph.branches = map.set(graph.branches, node.id, response.branch ?? "")
             continue
           }
         }
-      } else if a.replyFormat == "ratio-strict-v1" {
+      } else if strict {
         // A rejected receipt does not establish that the child left no open writer.
         reserved = reserved + [node]
       }
@@ -552,6 +568,56 @@ test "unbound child receipts keep the launched Ratio writer scope reserved" {
 pub harness task(input: TaskInput) -> Report {
   let args = trust(json.decode::<Args>(json.parse(input.brief)), because: "Decode this task's caller-supplied workflow arguments without changing host scope")
   {text: json.stringify(run(args)), ok: true}
+}
+
+fn strict_stack(first: Node, other: Node, receipt: ChildReport, allow_other: Bool) -> Output {
+  execute({nodes: [first, other], tier: 2, stack: true, replyFormat: "ratio-strict-v1"}, {
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {
+      if request.input.id == first.id { return receipt }
+      assert(allow_other, "The follow-up began without a complete convergence proof")
+      assert_eq(request.input.id, other.id)
+      assert_eq(request.input.base, receipt.branch)
+      {..receipt, id: other.id, branch: request.input.branch, acceptance: [{check: other.acceptance[0], pass: true}]}
+    },
+  })
+}
+
+test "strict stacking requires the requested acceptance and reviewed revision" {
+  let first: Node = {id: "FIRST", title: "First", repo: "app", status: "pending", deps: [], paths: ["src/first"],
+    gated: false, acceptance: ["unit", "docs"], brief: "Change the first scope"}
+  let dependent = {..first, id: "NEXT", deps: ["FIRST"], paths: ["src/next"], acceptance: ["integration"]}
+  let good: ChildReport = {id: first.id, status: "converged", branch: "node/first", commit: "example",
+    fixedUnreviewed: false, acceptance: [{check: "unit", pass: true}, {check: "docs", pass: true}]}
+  let invalid: [ChildReport] = [
+    {..good, acceptance: [{check: "unit", pass: true}, {check: "docs", pass: false}]},
+    {..good, acceptance: [{check: "unit", pass: true}, {check: "other", pass: true}]},
+    {..good, acceptance: []},
+    {..good, fixedUnreviewed: true},
+    {..good, branch: none},
+    {..good, branch: "node/someone-else"},
+    {..good, commit: none},
+    {..good, commit: " "},
+    {..good, open: [json.encode("unresolved review")]},
+  ]
+  for receipt in invalid {
+    let result = strict_stack(first, dependent, receipt, false)
+    assert_eq(result.size.dispatched, 1)
+    assert_eq(result.failed, ["FIRST"])
+    assert_eq(result.readyAfterMerge, [])
+  }
+  let hold = strict_stack(first, dependent, {..good, status: "done", handoff: json.encode("root owns this")}, false)
+  assert_eq(hold.size.dispatched, 1)
+  assert_eq(hold.readyAfterMerge, [])
+  let overlaps = {..dependent, deps: [], paths: ["src/first/overlap"]}
+  let open = strict_stack(first, overlaps, {..good, fixedUnreviewed: true, pushed: true}, false)
+  assert_eq(open.size.dispatched, 1)
+  assert_eq(open.blocked, [{id: "NEXT", reason: "overlapping write reservation"}])
+
+  let complete = strict_stack(first, dependent, good, true)
+  assert_eq(complete.size.dispatched, 2)
+  assert_eq(complete.failed, [])
+  assert_eq(list.map(complete.delivered, |item| item.id), [first.id, dependent.id])
 }
 
 test "strict swarm-roadmap tiers match the script dispatch schemas" {

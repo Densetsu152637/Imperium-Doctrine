@@ -86,3 +86,59 @@ test('the roadmap validates the actual strict implement-node receipt and keeps i
   assert.deepEqual(bad.result.delivered, []);
   assert.match(bad.logs.join(' '), /Invalid strict child receipt/);
 });
+
+
+test('strict tier-two stacking requires matching acceptance and a reviewed revision', async () => {
+  const { source } = loaded('swarm-roadmap');
+  const schema = artifact('swarm-roadmap', 'golden/strict-reply-schemas.txt').ChildReport;
+  const first = { id: 'FIRST', title: 'First', repo: 'app', status: 'pending', deps: [],
+    paths: ['src/first'], gated: false, acceptance: ['unit', 'docs'], brief: 'Change the first scope' };
+  const next = { ...first, id: 'NEXT', deps: ['FIRST'], paths: ['src/next'], acceptance: ['integration'] };
+  const receipt = { id: first.id, status: 'converged', branch: 'node/first', commit: 'example',
+    fixedUnreviewed: false, acceptance: [{ check: 'unit', pass: true }, { check: 'docs', pass: true }] };
+  const { branch, ...withoutBranch } = receipt;
+  const { commit, ...withoutCommit } = receipt;
+  const invalid = [
+    { ...receipt, acceptance: [{ check: 'unit', pass: true }, { check: 'docs', pass: false }] },
+    { ...receipt, acceptance: [{ check: 'unit', pass: true }, { check: 'other', pass: true }] },
+    { ...receipt, acceptance: [] },
+    { ...receipt, fixedUnreviewed: true },
+    withoutBranch,
+    { ...receipt, branch: 'node/someone-else' },
+    withoutCommit,
+    { ...receipt, commit: ' ' },
+    { ...receipt, open: ['unresolved review'] },
+  ];
+  const run = async (reply, other = next) => {
+    assert.deepEqual(replyProblems(schema, reply), []);
+    const calls = [];
+    const outcome = await runWorkflow({
+      source, args: { tier: 2, replyFormat: version, stack: true, implementNode: 'implement-node', nodes: [first, other] }, tier: 2,
+      childWorkflow: (name, input) => {
+        calls.push(input.id);
+        if (input.id === first.id) return reply;
+        assert.equal(input.base, branch);
+        return { ...receipt, id: other.id, branch: input.branch, acceptance: [{ check: 'integration', pass: true }] };
+      },
+    });
+    assert.equal(outcome.error, null);
+    return { calls, result: outcome.result };
+  };
+  for (const reply of invalid) {
+    const { calls, result } = await run(reply);
+    assert.deepEqual(calls, [first.id]);
+    assert.deepEqual(result.failed, [first.id]);
+    assert.deepEqual(result.readyAfterMerge, []);
+  }
+  const hold = await run({ ...receipt, status: 'done', handoff: 'root owns this' });
+  assert.deepEqual(hold.calls, [first.id]);
+  assert.deepEqual(hold.result.readyAfterMerge, []);
+  const overlap = await run({ ...receipt, fixedUnreviewed: true, pushed: true }, { ...next, deps: [], paths: ['src/first/overlap'] });
+  assert.deepEqual(overlap.calls, [first.id]);
+  assert.deepEqual(overlap.result.blocked, [{ id: next.id, reason: 'overlapping write reservation' }]);
+
+  const complete = await run(receipt);
+  assert.deepEqual(complete.calls, [first.id, next.id]);
+  assert.deepEqual(complete.result.failed, []);
+  assert.deepEqual(complete.result.delivered.map(({ id }) => id), complete.calls);
+});

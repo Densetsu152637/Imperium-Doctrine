@@ -159,7 +159,9 @@ Pass `replyFormat: "ratio-strict-v1"` alongside the workflow's usual arguments. 
 node scripts/workflows/run.mjs migrate --backend fake --args '{"transform":"Rename a caller","tier":1,"replyFormat":"ratio-strict-v1"}'
 ```
 
-The portable runner sends the exact JSON schema with the Antigravity backend. Codex and Gemini CLI cannot forward this schema as written and reject the opt-in before dispatch. Review improvements and small-diff review use the default format. A strict roadmap passes the version and requests a single-node receipt from implement-node. The receipt keeps the reviewed revision, PR or worktree location, acceptance and root handoff. An invalid receipt keeps the launched write scope reserved.
+The portable runner sends the exact JSON schema with the Antigravity backend. Codex and Gemini CLI cannot forward this schema as written and reject the opt-in before dispatch. The opt-in covers single-node implement-node calls, standard review and exact-head validation-only routing, and the mirrored migrate, innovate, research, triage-ci, swarm-review and swarm-roadmap workflows. Use the default format for implement-node chains, improvement review and small-diff review. Both hosts reject v1 chains before any worker dispatch.
+
+A strict roadmap passes the version and requests a single-node receipt from implement-node. The receipt keeps the reviewed revision, PR or worktree location, acceptance and root handoff. Stacking requires a matching receipt for the assigned branch with a reviewed commit, no unresolved findings, and a pass for every requested check. A malformed receipt or an open PR, handoff or pushed branch keeps the launched write scope reserved.
 
 The native compiler exports the schema of each typed report, including the roadmap child receipt. The strict JavaScript adapter uses these schemas on its actual calls and checks closed records. Innovate accepts `experiment` on the wire and carries it into its existing `test` field for the judge. Implement-node can omit `pr` when no draft exists. The existing formats continue to accept and return extension fields where they did before.
 

@@ -10,6 +10,7 @@ export const meta = {
 
 // doctrine:tiers:begin
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
+// doctrine:tiers:end
 
 // doctrine:reply-schemas:begin
 const STRICT_REPLIES = {
@@ -19,7 +20,6 @@ const STRICT_REPLIES = {
 // doctrine:reply-schemas:end
 const strictReplies = args?.replyFormat === 'ratio-strict-v1'
 const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
-// doctrine:tiers:end
 
 // Prompt text comes from orchestrations/innovate/prompts.json (.github/ratio-parity.mjs --write).
 // doctrine:prompts:begin
