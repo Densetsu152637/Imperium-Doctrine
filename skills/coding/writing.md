@@ -24,16 +24,17 @@ For example, a maintainer tracing a docs check can start at the README's [setup 
 
 1. For existing behavior, select one representative scenario and a boundary or failure case. Record the setup and action, observed outcome, and source or test locator for each. Draft the requirement from this evidence. Route differences between code, tests and written intent to the decision owner as open questions.
 2. In a maintained specification, declare the repository-relative implementation and test inputs, the verified commit, and the date checked. Compare those inputs with the checkout before relying on the specification. For example, a scenario about a broken local link can cite the actual checker diagnostic and its test, with a valid link as a comparison.
-3. In a Git checkout, substitute the recorded commit and each declared path into the following read-only checks. Resolve the commit, list the inputs present at that commit, verify they are tracked now, and compare the current checkout with the recorded commit.
+3. In a Git checkout, run the following read-only checks from the repository root. Substitute the recorded commit and quote each declared repository-relative file path. Resolve the commit, list the inputs present at that commit, and verify they are tracked now. Use `hash-object` without `-w` to check that Git can read each working-tree file.
 
 ```text
 git rev-parse --verify <verified-revision>^{commit}
-git ls-tree -r --name-only <verified-revision> -- <inputs>
-git ls-files --error-unmatch -- <inputs>
-git diff --name-status <verified-revision> -- <inputs>
+git --literal-pathspecs ls-tree -r --name-only <verified-revision> -- <inputs>
+git --literal-pathspecs ls-files --error-unmatch -- <inputs>
+git hash-object --no-filters -- <inputs>
+git --literal-pathspecs diff --name-status <verified-revision> -- <inputs>
 ```
 
-Report any changed, added, deleted, missing or untracked input with its path and evidence. A missing revision leaves freshness unverified. An empty file diff establishes only that these inputs match the recorded revision. Recheck the affected scenarios before updating the verification record.
+Report any changed, added, deleted, missing or untracked input with its path and evidence. A missing revision leaves freshness unverified. If the read fails, check each file individually to locate every unavailable input. Report those paths and leave freshness unverified. A sparse checkout can leave the path tracked with an empty diff even when its working-tree file is absent. Interpret the diff only for readable inputs that Git is tracking for changes. If Git is skipping changes for an input, compare its contents directly with the recorded revision or leave it unverified. Recheck the affected scenarios before updating the verification record.
 
 ## Generated references and translations
 
@@ -41,7 +42,7 @@ Report any changed, added, deleted, missing or untracked input with its path and
 2. For a translation review, pin the canonical inventory revision. Compare identifiers and availability by locale, then check current counts against the matched identifiers. List missing, duplicate or unexpected entries even when the totals agree. Check a labeled historical count against its own snapshot and record an unverifiable snapshot separately.
 3. When a standalone audit finds stale output, report the precise difference and the owning section. Regenerate only when the task authorizes updates. If the project provides no generator or validator, compare the relevant inputs directly and record the limits of that check.
 
-For example, compare the docs checker's options against its parser and the help printed by `node scripts/check-docs.mjs --help`. A locale listing with a duplicated command and an omitted command needs both identifiers corrected even if its displayed total matches.
+For example, compare the docs checker's options against its parser and the help printed by `node scripts/check-docs.mjs --help`. If an audited reference lists `--path` where the checker accepts `--paths`, report the stale option and its section and preserve the candidate during the audit. A locale listing with a duplicated command and an omitted command needs both identifiers corrected even if its displayed total matches.
 
 ## Reuse provenance
 
@@ -51,5 +52,5 @@ Before importing proposed external material, record the source locator and revis
 
 1. Set the repository, revision and requested roles before inspecting paths. Consult the documented ownership and placement conventions before adding a page. If a proposed how-to duplicates an owned topic in the handbook, point to the handbook section. Use [documentation alignment](SKILL.md#documentation-alignment) for required changes within authorized implementation scope.
 2. Use the project's existing map of documentation roles where one exists. For a requested role map, locate the instruction entry point, navigation, status, decision index and supporting evidence with repository-relative paths or anchors. For each role, record whether the project requires it, treats it as optional, or intentionally omits it with a rationale. Record retired paths and reasons in their existing owner. Verify that a directory role points to the intended directory and a file or anchor role resolves.
-3. Run the project's read-only docs checker where available and follow the actual navigation and evidence links. For example, this repository can check the links in this guide with `node scripts/check-docs.mjs --paths skills/coding/writing.md`. Use the project's full checker for repository-wide rules. Report a required missing path or dead anchor as a mechanical finding with its locator. Record optional gaps, ambiguous ownership, and whether a decision index or evidence link supports its claim as review findings, with reasons and an owner where known. Honor intentional omissions.
+3. Run the project's read-only docs checker where available and follow the actual navigation and evidence links. For example, this repository can check the links in this guide with `node scripts/check-docs.mjs --paths skills/coding/writing.md`. Use the project's full checker for repository-wide rules. Report a required missing path or dead anchor as a mechanical finding with its locator. Record optional gaps, ambiguous ownership, and whether a decision index or evidence link supports its claim as review findings, with reasons and an owner where known. Honor intentional omissions. For example, report a missing required `decisions.md` link and leave the intended target absent during the audit. An explicitly omitted release history does not require a placeholder.
 4. Return the checked revision, scope, command or manual check, findings and unverified items. When asked for an audit, leave edits and new artifacts to a separately authorized implementation scope.
