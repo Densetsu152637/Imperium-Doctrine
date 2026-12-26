@@ -43,7 +43,9 @@ Use the ArkUI runner on a supported emulator or device. Open details, change a s
 
 ### C++ and CTest
 
-In the configured test build, use CTest discovery (`ctest --test-dir <build-dir> -N`), then select the exact discovered case (`ctest --test-dir <build-dir> -R '^BufferRejectsOversize$' --output-on-failure`). Confirm one matching test ran and assert the oversized input is rejected with state intact. Zero matches leave the behavior unverified. Check the build directory, registered test name and configuration for multi-config builds before rerunning. Use the coverage preset when the project configures one. For a buffer bounds or lifetime change, select an existing hosted AddressSanitizer job if available. For a shared-state race, select the existing ThreadSanitizer job if available. Record which job covers the risk or which evidence remains unavailable.
+In the configured test build, use CTest discovery (`ctest --test-dir <build-dir> -N`), then select the exact discovered case (`ctest --test-dir <build-dir> -R '^BufferRejectsOversize$' --output-on-failure`). Credit a pass only if exactly one test ran and its reported name matches the selected case. That case asserts the oversized input is rejected with state intact. Zero tests, multiple tests or a different reported name leave the target unverified. Check the build directory, registered name and configuration before rerunning.
+
+Use the coverage preset when configured. For buffer bounds or lifetime changes, select the existing hosted AddressSanitizer job if available. For shared-state races, select the existing ThreadSanitizer job if available. Record the job that covers the risk or the missing evidence.
 
 ### ASP.NET Core
 
@@ -111,7 +113,9 @@ Use factories for case-specific records and users. Select a model test for a con
 
 ### Godot
 
-Use the project's configured headless Godot harness on its hosted runner. Instantiate the affected scene, attach it to the test tree, await readiness and drive the input that should emit the signal. Assert the payload and receiver state. When changing teardown, remove the scene and verify that a later event no longer reaches its receiver. A direct handler call can miss a disconnected signal or incomplete teardown. If the observer received nothing, check readiness and connect the listener before the event.
+Use the project's configured headless Godot harness on its hosted runner. For a change to an energy spending rule, test the rule without instantiating a scene. For example, start with two energy, spend three and assert rejection with two energy remaining. If the rule permits the spend, inspect the boundary comparison with the same input.
+
+For scene wiring, lifecycle or signals, instantiate the affected scene, attach it to the test tree, await readiness and drive the input that should emit the signal. Assert the payload and receiver state. When changing teardown, remove the scene and verify that a later event no longer reaches its receiver. A direct handler call can miss a disconnected signal or incomplete teardown. If the observer received nothing, check readiness and connect the listener before the event.
 
 ### Laravel
 

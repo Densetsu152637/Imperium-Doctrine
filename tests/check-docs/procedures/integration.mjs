@@ -64,7 +64,8 @@ test('focused selectors require an observed case rather than a successful empty 
   const ctest = section('C++ and CTest');
   assert.match(ctest, /ctest --test-dir <build-dir> -N/);
   assert.match(ctest, /-R '\^BufferRejectsOversize\$' --output-on-failure/);
-  assert.match(ctest, /Zero matches leave the behavior unverified/);
+  assert.match(ctest, /Credit a pass only if exactly one test ran and its reported name matches the selected case/);
+  assert.match(ctest, /Zero tests, multiple tests or a different reported name leave the target unverified/);
   const go = section('Go');
   assert.match(go, /go test \.\/internal\/quota -run '\^TestQuota\$\/\^at_limit\$' -v/);
   assert.match(go, /Confirm that the named case ran and matched the expected outcome/);
@@ -85,6 +86,15 @@ test('an HTTP contract keeps middleware and serialization observable', () => {
   assert.match(aspNet, /unauthorized request, a permitted request with invalid input, and a permitted valid request/);
   assert.match(aspNet, /Keep authorization policy, middleware and serialization active/);
   assert.match(aspNet, /controller-only call can pass while the route accepts invalid JSON/);
+});
+
+test('Godot selects the headless rule fixture and escalates to the scene for signal behavior', () => {
+  const godot = section('Godot');
+  assert.match(godot, /test the rule without instantiating a scene/);
+  assert.match(godot, /start with two energy, spend three and assert rejection with two energy remaining/);
+  assert.match(godot, /For scene wiring, lifecycle or signals, instantiate the affected scene/);
+  assert.match(godot, /Assert the payload and receiver state/);
+  assert.match(godot, /A direct handler call can miss a disconnected signal/);
 });
 
 test('a release smoke selects the artifact that will ship', () => {
