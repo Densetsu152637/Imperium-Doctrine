@@ -26,6 +26,13 @@ test('root and leaf keep local reuse and ordinary literature search outside manu
   assert.match(research, /Ordinary responses need citations near supported claims/);
 });
 
+function researchProcedure(heading) {
+  const scope = research.split('\n## Gather and assess evidence\n')[1]?.split('\n## ')[0];
+  const procedure = scope?.split('\n### ' + heading + '\n')[1]?.split('\n### ')[0];
+  assert.ok(procedure, heading + ' is reachable inside the shared evidence section');
+  return procedure;
+}
+
 const cases = [
   {
     heading: 'Versioned documentation lookup',
@@ -42,20 +49,38 @@ const cases = [
   {
     heading: 'Competitive and market diligence',
     request: 'shortlist export tools with evidence of setup time',
-    sufficient: /scheduled export and a timed 45-minute setup earn 80%/,
-    insufficient: /setup has only a marketing claim, the range is 60% to 100%.*Defer a decision at a 75% threshold/,
+    sufficient: /With both scores normalized, the total is 80%/,
+    insufficient: /marketing claim leaves setup unverified and widens the total to 60%–100%, crossing the 75% adoption threshold/,
   },
   {
     heading: 'Competitive and market diligence',
-    request: 'compare a direct provider with a partial substitute',
-    sufficient: /Direct competitors serve the same buyer and job/,
-    insufficient: /adjacent manual tool remains in the comparison without entering the direct shortlist/,
+    request: 'classify a direct provider, a partial substitute, and a benchmark-only utility',
+    sufficient: /Direct competitors serve the same buyer and job.*manual export tool is a partial substitute/s,
+    insufficient: /CSV utility's throughput informs a benchmark when measured under comparable conditions and stays outside the shortlist as benchmark-only/,
+  },
+  {
+    heading: 'Competitive and market diligence',
+    request: 'size export volume without evaluating competitors',
+    sufficient: /For a sizing-only request, estimate annual export volume from the eligible sites and exports per site and reconcile it with the aggregate volume/,
+    insufficient: /The sizing deliverable has no competitor tiers, scores or adoption gates/,
+  },
+  {
+    heading: 'Competitive and market diligence',
+    request: 'compare setup observations on the same measurement basis',
+    sufficient: /compare only commensurate populations, units, denominators and test conditions/i,
+    insufficient: /times one deployment across five sites.*times each site separately.*Keep the candidate's setup score unverified until a like-for-like benchmark is available/,
   },
   {
     heading: 'Public artifact verification',
-    request: 'verify which closure a public notice announced',
-    sufficient: /dated municipal notice with phase and street identifiers can establish what closure was announced/,
-    insufficient: /reposted crop omitting its date fits either.*Keep the renewal unverified until a dated notice names it/,
+    request: 'assess whether a closure was renewed from independent evidence',
+    sufficient: /Independently authored contemporaneous council minutes naming the same street and phase and recording an extension past the original end date support the renewal decision/,
+    insufficient: /Two dated reposts of that same notice can establish its wording but count as one source and leave a renewal unverified/,
+  },
+  {
+    heading: 'Public artifact verification',
+    request: 'limit the verdict to the action supported by the record',
+    sufficient: /Scope each verdict to the claim the evidence supports, such as wording, approval or execution/,
+    insufficient: /The minutes do not establish that the closure took place/,
   },
   {
     heading: 'Read-only market signals',
@@ -66,8 +91,14 @@ const cases = [
   {
     heading: 'Literature search and appraisal',
     request: 'screen a preprint and a journal version against frozen criteria',
-    sufficient: /Merge a preprint and journal record when their identifiers or version relationship establish one study/,
+    sufficient: /Merge a preprint and its publisher-linked journal version as one study and record the version used in synthesis/,
     insufficient: /Exclude a full text whose population fails the frozen criteria and record why/,
+  },
+  {
+    heading: 'Literature search and appraisal',
+    request: 'preserve distinct studies with matching titles and years',
+    sufficient: /Verify shared study identity or a version relationship from identifiers and record details before merging/,
+    insufficient: /Two records with the same normalized title and year but distinct registrations and unrelated cohorts remain distinct/,
   },
   {
     heading: 'Literature search and appraisal',
@@ -98,10 +129,24 @@ const cases = [
 for (const { heading, request, sufficient, insufficient } of cases) {
   test('root and leaf research contract can ' + request, () => {
     assert.ok(anchors.has(slugify(heading)), heading);
-    const scope = research.split('\n## Gather and assess evidence\n')[1]?.split('\n## ')[0];
-    const procedure = scope?.split('\n### ' + heading + '\n')[1]?.split('\n### ')[0];
-    assert.ok(procedure, heading + ' is reachable inside the shared evidence section');
+    const procedure = researchProcedure(heading);
     assert.match(procedure, sufficient);
     assert.match(procedure, insufficient);
   });
 }
+
+test('documented examples normalize mixed-scale scores and expose a threshold-crossing range', () => {
+  const procedure = researchProcedure('Competitive and market diligence');
+  assert.match(procedure, /When a scored comparison is requested or needed for the decision/);
+  assert.match(procedure, /\(score − scale minimum\) \/ \(scale maximum − scale minimum\)/);
+  assert.match(procedure, /\[data analysis\]\(\.\.\/data-analysis\/SKILL.md#analysis\) for sensitivity/);
+  const exportScores = /earns (2) on a (0)–(2) export scale at (60)% weight/.exec(procedure);
+  const setupScores = /earns (2\.5) on that (0)–(5) scale at (40)% weight/.exec(procedure);
+  assert.ok(exportScores && setupScores, 'both scale endpoints, scores and weights are documented');
+  const contribution = ([score, minimum, maximum, weight]) => weight * (score - minimum) / (maximum - minimum);
+  const exportContribution = contribution(exportScores.slice(1).map(Number));
+  const setupContribution = contribution(setupScores.slice(1).map(Number));
+  assert.equal(exportContribution + setupContribution, 80);
+  assert.notEqual((60 * 2 + 40 * 2.5) / 5, 80, 'a shared denominator misstates the mixed-scale example');
+  assert.ok(exportContribution < 75 && exportContribution + 40 > 75);
+});
