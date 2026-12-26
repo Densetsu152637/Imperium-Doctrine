@@ -22,13 +22,13 @@ function checkScopedRoute(workflow, trigger) {
   assert.match(rows[0], /\| `doctrine:security-assessment`, from Scope and threat model\. The ceiling section is root only \|$/);
 }
 
-for (const [role, entry, route, trigger] of [
-  ['root', root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/, 'threats'],
-  ['assigned reviewer', leaf, /^## Leaf index$/m, 'authorization boundaries'],
+for (const [role, entry, route, triggers] of [
+  ['root', root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/, ['threats', 'vulnerabilities']],
+  ['assigned reviewer', leaf, /^## Leaf index$/m, ['authorization boundaries']],
 ]) {
   test(`${role} uses the scoped procedure before selecting an available runner`, () => {
     assert.match(entry, route);
-    checkScopedRoute(leaf, trigger);
+    for (const trigger of triggers) checkScopedRoute(leaf, trigger);
     const scope = guide.split('\n## Scope and threat model\n')[1]?.split('\n## ')[0] ?? '';
     assert.match(scope, /For scoped evidence review[\s\S]+\[tool authority and evidence\]\(#tool-authority-and-evidence\)[\s\S]+before choosing a runner[\s\S]+even when a runner is available[\s\S]+For other focused threat reviews or agent-tooling vetting, run `workflow security-assess`/);
     assert.match(toolingSection('Tool authority and evidence'), readDecision);
@@ -48,6 +48,16 @@ test('a threat-only trigger cannot stand in for an authorization-boundary reques
   assert.throws(() => checkScopedRoute(mutant, 'authorization boundaries'), (error) =>
     error instanceof assert.AssertionError && error.actual === 0 && error.expected === 1 &&
     error.message.startsWith('Expected one route for authorization boundaries'));
+});
+
+test('removing only the vulnerability cue loses that route', () => {
+  const mutant = leaf.replace('Threats, vulnerabilities,', 'Threats,');
+  assert.notEqual(mutant, leaf);
+  checkScopedRoute(mutant, 'threats');
+  checkScopedRoute(mutant, 'authorization boundaries');
+  assert.throws(() => checkScopedRoute(mutant, 'vulnerabilities'), (error) =>
+    error instanceof assert.AssertionError && error.actual === 0 && error.expected === 1 &&
+    error.message.startsWith('Expected one route for vulnerabilities'));
 });
 
 test('a configured inline read requires an observed decision before disclosure', () => {
