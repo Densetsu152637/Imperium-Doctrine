@@ -234,10 +234,22 @@ test('selection record preserves each disposition and withdraws stale or failed 
   const original = dispositions([...initial, replay]);
   assert.deepEqual(original, [['t1', 'rejected'], ['t2', 'awaiting replay'], ['t3', 'selected']]);
 
-  assert.deepEqual(dispositions([...initial, replay, replayFailed]),
-    [...original, ['t4', 'reopened: replay failed']]);
+  const currentSelection = (entries) => entries.reduce((selected, [id, disposition]) => {
+    if (disposition.startsWith('reopened:')) return null;
+    return disposition === 'selected' ? id : selected;
+  }, null);
+  assert.equal(currentSelection(dispositions(initial)), null);
+  assert.equal(currentSelection(original), 't3');
+
+  const failed = dispositions([...initial, replay, replayFailed]);
+  assert.deepEqual(failed, [...original, ['t4', 'reopened: replay failed']]);
+  assert.equal(currentSelection(failed), null, 'failed replay must withdraw t3');
+
   assert.ok(qualifies(fixtureChanged), 'a passing metric cannot carry a claim across fixture revisions');
-  assert.deepEqual(dispositions([...initial, replay, fixtureChanged]),
-    [...original, ['t5', 'reopened: fixture changed']]);
+  const changed = dispositions([...initial, replay, fixtureChanged]);
+  assert.deepEqual(changed, [...original, ['t5', 'reopened: fixture changed']]);
+  assert.equal(currentSelection(changed), null, 'changed revision must withdraw t3');
+
+  assert.match(text, /Leave the current selection unset until/);
   assert.match(text, /selection records an analytical conclusion and confers no authority to change a system/);
 });
