@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { renderPackage } from '../../../scripts/hosts/lib/pack.mjs';
+import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 import { assemble, readFragments, renderBlock } from '../../../scripts/changelog-assemble.mjs';
 import { runWorkflow } from '../../../scripts/orchestrations/runtime.mjs';
 
@@ -27,10 +30,7 @@ test('release preparation and independent review reach evidence from existing ow
   assert.match(read('skills/git-publication/SKILL.md'), /## Release trains[\s\S]*\.\.\/operations\/SKILL\.md/);
   assert.match(read('skills/operations/SKILL.md'), /\[Release\]\(release\.md\)/);
   assert.match(read(release), /A leaf prepares the release and reports\. Root runs a tag push or publish/);
-  assert.match(read(release), /\.\.\/\.\.\/\.github\/release-validation\.md#release-run-identity/);
   assert.match(read(evidence), /\.\.\/skills\/operations\/release\.md#release-evidence-review/);
-  assert.match(read(release), /\.\.\/\.\.\/\.github\/release-validation\.md#worked-contribution-trace/);
-  assert.match(read(release), /\.\.\/\.\.\/\.github\/release-validation\.md#worked-release-review/);
 });
 
 test('release evidence review holds wrong contribution, artifact, channel and run records', () => {
@@ -112,22 +112,23 @@ test('existing workflow rejects green earlier SHA, wrong tag target and extra ar
   assert.equal(result.verified, false);
 });
 
-test('worked contribution manifest reconciles installed assembler inputs and version section', (t) => {
-  const walkthrough = section(evidence, 'Worked contribution trace');
-  assert.match(walkthrough, /R → B → M → C/);
-  assert.match(walkthrough, /PR #41.*Landed at M.*connection-retry\.md.*Accept/);
-  assert.match(walkthrough, /PR #42.*Head U, still open.*theme-switch\.md.*Hold: unmerged/);
-  assert.match(walkthrough, /PR #37.*reachable from B.*welcome-tour\.md.*Hold: already released/);
-  const expected = /\`\`\`markdown\n([\s\S]+?)\n\`\`\`/.exec(walkthrough)?.[1];
+test('worked contribution manifest and assembler agree across subsequent passes', (t) => {
+  const trace = section(release, 'Worked contribution trace');
+  assert.match(trace, /R → B → M → C/);
+  assert.match(trace, /PR #41.*Landed at M.*connection-retry\.md.*Accept as Fixed/);
+  assert.match(trace, /PR #42.*Open head U.*theme-switch\.md.*Hold as unmerged/);
+  assert.match(trace, /PR #37.*reachable from B.*welcome-tour\.md.*Hold as already released/);
+  const expected = /\`\`\`markdown\n([\s\S]+?)\n\`\`\`/.exec(trace)?.[1];
   assert.ok(expected, 'documented version section');
 
   const staging = mkdtempSync(join(tmpdir(), 'doctrine-release-notes-'));
   const fragments = join(staging, 'changelog.d');
   const accepted = join(fragments, 'connection-retry.md');
+  const pending = join(fragments, 'session-restore.md');
   const held = join(fragments, 'welcome-tour.md');
   const changelog = join(staging, 'CHANGELOG-1.4.md');
   t.after(() => {
-    [changelog, accepted, held].forEach((file) => rmSync(file, { force: true }));
+    [changelog, accepted, pending, held].forEach((file) => rmSync(file, { force: true }));
     rmdirSync(fragments);
     rmdirSync(staging);
   });
@@ -135,34 +136,75 @@ test('worked contribution manifest reconciles installed assembler inputs and ver
   mkdirSync(fragments);
   writeFileSync(accepted, '---\nsection: Fixed\n---\n- Add a connection retry.\n');
   writeFileSync(held, '---\nsection: Added\n---\n- Add a welcome tour.\n');
-  const extra = assemble(staging, '1.4.0', { dryRun: true });
-  assert.equal(extra.ok, true);
-  assert.equal(extra.value.written, false);
-  assert.deepEqual(extra.value.fragments, ['welcome-tour.md', 'connection-retry.md']);
+  assertInputs(staging, ['welcome-tour.md', 'connection-retry.md']);
   const loaded = readFragments(fragments);
   assert.equal(loaded.ok, true);
   assert.match(renderBlock(loaded.value), /#### Added\n\n- Add a welcome tour\./);
 
   rmSync(held);
-  const exact = assemble(staging, '1.4.0', { dryRun: true });
-  assert.equal(exact.ok, true);
-  assert.deepEqual(exact.value.fragments, ['connection-retry.md']);
-  const assembled = assemble(staging, '1.4.0');
-  assert.equal(assembled.ok, true);
-  assert.equal(assembled.value.written, true);
-  const output = readFileSync(changelog, 'utf8').split('\n\n').slice(1).join('\n\n').trimEnd();
-  assert.equal(output, expected);
+  assertInputs(staging, ['connection-retry.md']);
+  assert.equal(assemble(staging, '1.4.0').value?.written, true);
+  const first = readFileSync(changelog, 'utf8');
+  assert.equal(versionSection(first), expected);
+
+  writeFileSync(pending, '---\nsection: Added\n---\n- Restore the session.\n');
+  assertInputs(staging, ['session-restore.md']);
+  assert.equal(readFileSync(changelog, 'utf8'), first, 'dry run leaves evidence intact');
+  assert.equal(assemble(staging, '1.4.0').value?.written, true);
+  const complete = readFileSync(changelog, 'utf8');
+  assert.equal(versionSection(complete), expected + '\n\n#### Added\n\n- Restore the session.');
+  assertInputs(staging, []);
+  assert.equal(readFileSync(changelog, 'utf8'), complete, 'zero pending inputs preserve both accepted entries');
+});
+
+function assertInputs(staging, inputs) {
+  const result = assemble(staging, '1.4.0', { dryRun: true });
+  assert.equal(result.ok, true);
+  assert.equal(result.value.written, false);
+  assert.deepEqual(result.value.fragments, inputs);
+}
+
+function versionSection(text) {
+  return text.split('\n\n').slice(1).join('\n\n').trimEnd();
+}
+
+test('train and no-train routes reconcile before consuming fragments', () => {
+  assert.match(section(release, 'Release-train prep'), /manifest.*before consuming input/);
+  assert.match(section(release, 'Changelog fragments'), /release prep without a train.*manifest.*before running/);
+  const manifest = section(release, 'Release notes and contribution manifest');
+  assert.match(manifest, /Before any consuming assembly, save the manifest.*pending accepted/);
+  assert.match(manifest, /union of prior and pending accepted entries.*Empty pending input is valid/);
+  assert.match(manifest, /Retain the manifest, checks and version section for later passes/);
 });
 
 test('worked reviewer trace records a hold even with green base checks', async () => {
   const base = await checkGates(facts);
   assert.equal(base.verified, true);
-  const trace = section(evidence, 'Worked release review');
-  assert.match(trace, /\[release evidence review\]\(\.\.\/skills\/operations\/release\.md#release-evidence-review\)/);
+  const trace = section(release, 'Worked release review');
   assert.match(trace, /independent reviewer.*root/);
-  assert.match(trace, /Artifact and provenance.*subject digest is P and source revision is C\. Pass\..*previous package.*Fail and hold.*Package build owner/);
-  assert.match(trace, /Tag and hosted run.*701, attempt 2\. Pass\..*attempt 1.*unverified.*Hold.*Hosted CI owner/);
-  assert.match(trace, /Marketplace and channel.*pinned to C.*1\.4\.0.*Pass\..*resolves to B.*1\.3\.0.*Fail and hold.*Marketplace owner/);
-  assert.match(trace, /Deployed readiness.*at W.*500 ms.*Pass\..*unavailable.*unverified.*promotion is held.*Deployment owner/);
-  assert.match(trace, /Mobile devices.*both pass.*on C, using I and A.*Pass\..*absent, or names B and a different digest.*unverified.*mobile release is held.*Native validation owner/);
+  assert.match(trace, /Provenance.*subject digest P and source revision C.*previous package.*Fail.*Package build owner/);
+  assert.match(trace, /Hosted run.*701, attempt 2.*attempt 1.*Unverified.*Hosted CI owner/);
+  assert.match(trace, /Channel.*resolves to C.*1\.4\.0.*resolves to B.*1\.3\.0.*Fail.*Marketplace owner/);
+  assert.match(trace, /Deployment.*at W.*500 ms.*unavailable.*Unverified.*Deployment owner/);
+  assert.match(trace, /Devices.*on C with I and A.*absent or names B and a different digest.*Unverified.*Native validation owner/);
+});
+
+test('all host projections retain both owner routes and the worked release guidance', () => {
+  const installed = fileURLToPath(root);
+  const registry = loadRegistry(installed);
+  assert.deepEqual(registry.errors, []);
+  assert.ok(registry.hosts.length > 0);
+  for (const host of registry.hosts) {
+    const { contents } = renderPackage(host, { root: installed });
+    const packaged = (path) => contents.get(path)?.toString('utf8') ?? '';
+    assert.match(packaged('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS.leaf.md#leaf-index\)/, host.id);
+    assert.match(packaged('workflows/AGENTS.leaf.md'), /\| Upgrades [^\n]*releases[^\n]*doctrine:operations/, host.id);
+    assert.match(packaged('skills/operations/SKILL.md'), /\[Release\]\(release\.md\)/, host.id);
+    const guide = packaged(release);
+    assert.match(guide, /\(#worked-contribution-trace\)[\s\S]*^## Worked contribution trace\r?$/m, host.id);
+    assert.match(guide, /\(#worked-release-review\)[\s\S]*^## Worked release review\r?$/m, host.id);
+    assert.match(guide, /Devices[^\n]*absent or names B and a different digest/, host.id);
+    assert.doesNotMatch(guide, /\.github\/release-validation\.md/, host.id);
+    assert.ok(contents.has('scripts/changelog-assemble.mjs'), host.id);
+  }
 });

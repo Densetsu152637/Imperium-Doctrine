@@ -22,42 +22,76 @@ For several packages, publish in dependency order (dependencies before their dep
 
 ## Release evidence review
 
-The implementer prepares an evidence packet for the intended release. An independent reviewer follows its locators back to the source and records a result for each gate and destination. Record a mismatch as failed and inaccessible or missing evidence as unverified. Hold the affected publication when a required result is failed or unverified, and give root the missing check and its owner.
+The implementer records repository, release branch, version and candidate commit. The independent reviewer marks mismatches failed and missing evidence unverified. Hold publication and give root the next evidence owner.
 
-1. **Candidate and contributions.** Identify the repository, release branch, version and candidate commit. Reconcile the proposed notes through the [contribution manifest](#release-notes-and-contribution-manifest).
-2. **Artifact and run.** For an existing tag, record its name, the tag object's ID where applicable and the commit it resolves to. Compare the commit with the candidate and exact-SHA hosted run. Verify the signature and approved signer when the repository requires signed tags. Record each staged artifact's name, digest and build run. For an available attestation, verify it with the project's trusted verifier, then match its subject digest and source revision to the staged bytes and candidate. Compare any published read-back with the same artifact and verified provenance. A missing required attestation is unverified. When reviewing an already published version with missing provenance, preserve the immutable release identity and route any proposed successor through the existing release and authorization gates.
-3. **Destinations.** Use one row per package registry, marketplace or other release destination. Record the repository, package or listing identifier, version, registry or host, channel, exact source ref and commit, artifact digest, package preview or read-back, host smoke evidence, approval or deferral, and the condition that holds the row. For a native marketplace source pin, resolve the declared ref and compare its commit and package metadata with the selected release. A staging approval does not cover production. If an authorized tag would also trigger registry publication, record authority for both effects before proceeding.
-4. **Channel change.** For a planned channel promotion, compare the staged package with a clean canary result on the intended host. Record the previous target and its known-good evidence, the fallback reference, the signal that requires rollback, and who can restore the channel. Hold promotion when the canary or fallback is unverified. After an authorized move, compare the channel read-back with the selected version and digest. A mismatch goes to the owner with the recorded fallback.
-5. **Decision.** Reconcile the packet with [release-train prep](#release-train-prep) and the seven gates above. Link the [Doctrine release run](../../.github/release-validation.md#release-run-identity) when reviewing this repository. See the [worked release review](../../.github/release-validation.md#worked-release-review). Root records the exact effect each approval covers and routes any related message through [message authorization](../everyday-tasks/messages.md). A discussion or delivery receipt provides evidence about an event. Approval still covers the exact final text, destination and each outbound action.
+1. Reconcile the proposed notes with the [contribution manifest](#release-notes-and-contribution-manifest).
+2. Record the tag name, any existing tag object ID and its peeled commit. Match the commit to the candidate and hosted evidence. Verify the signature and approved signer when the repository requires signed tags. If the workflow requires coherent shards, match their successful results to the same commit, run ID and attempt. For each artifact, record name, digest and build run. Verify available attestations with the project's verifier and match their subject digest and source revision. Match published read-back to the same bytes and provenance. A missing required attestation is unverified. Preserve an existing published identity and use the normal gates for any successor.
+3. Record one row per destination with registry or host, package identity, version, channel, source ref and commit, digest, preview or read-back, host smoke, approval or deferral and hold condition. Resolve a native marketplace pin and compare its commit and package metadata with the candidate. A staging approval does not cover production. A tag that triggers registry publication requires authority for both effects.
+4. For channel promotion, compare the staged package with a clean canary on the intended host. Record the previous target, its known-good evidence, fallback criteria and who can restore it. Hold if canary or fallback evidence is missing. After an authorized move, check the channel version and digest. A mismatch goes to the owner with the fallback.
+5. Use the [worked review](#worked-release-review) and the gates above. Root records each authorized effect. A discussion or delivery receipt is evidence about an event. Follow [message authorization](../everyday-tasks/messages.md) for exact text, destination and any outbound action.
 
 ## Release notes and contribution manifest
 
-1. Use publication read-back to identify the last published version, tag and peeled commit per destination. Compare the history reachable from that baseline with the history reachable from the candidate. For a verified first release, use an empty baseline and review the candidate's full history. Unavailable publication history leaves the baseline unverified.
-2. Keep one manifest row per proposed contribution. Record the PR or change ID, actual landed commit and reachability evidence, any prior publication, the fragment path, section and entry, and the review result. Use the forge merge commit for a squashed change. Accept an included change only when its landed commit is reachable from the candidate and publication evidence shows the change has yet to ship for this destination. Check prior release notes or contribution records for a change that was already shipped under a different commit. Hold unmerged, outside-candidate, already released or unverified claims, and keep their reason in the manifest.
-3. Reconcile the accepted rows with the input filenames from the [assembler dry run](#changelog-fragments). Include only accepted fragments. If the set differs, correct the staged inputs or hold and send the discrepancy to the release implementer. In a disposable copy, run the existing assembler and compare the complete proposed version section with the accepted manifest entries by section and text. Include entries already assembled for this version from the earlier reviewed manifest. Hold any missing, extra, duplicate or misgrouped entry. Record the version section and manifest together. If an existing publisher requires a separate notes artifact, derive it from this section and compare the version and entries before handing it over.
+1. Use publication read-back to find the last published version, tag and peeled commit per destination. Compare its reachable history with the candidate's. For a verified first release, use an empty baseline and review the full candidate history. Missing publication history leaves the baseline unverified.
+2. For each contribution, record its PR or change ID, landed commit, reachability, prior publication, fragment path, section and text. Use the forge merge commit for squashes. Accept only candidate-reachable, unpublished changes for this destination. Check prior notes for copies under different commits. Retain reasons for unmerged, outside-candidate, already released and unverified rows.
+3. Before any consuming assembly, save the manifest and compare **pending accepted** fragment paths with the [dry-run input list](#changelog-fragments). Correct or hold any difference. In a disposable copy, assemble and compare the complete candidate version section, by section and text, with the union of prior and pending accepted entries. Hold missing, extra, duplicate or misgrouped entries. Empty pending input is valid when the full section matches prior accepted entries.
+4. When assembly is verified, mark consumed rows assembled. Retain the manifest, checks and version section for later passes, including held rows. Recover and review missing prior evidence before consuming inputs. Derive separately required notes from the verified section and check version and entries. See the [worked contribution trace](#worked-contribution-trace).
 
-See the [worked contribution trace](../../.github/release-validation.md#worked-contribution-trace).
+## Worked contribution trace
+
+For `1.4.0`, published `v1.3.0` points to B in the history R → B → M → C. The candidate is C.
+
+| Claim | Evidence | Fragment | Result |
+| --- | --- | --- | --- |
+| PR #41 | Landed at M after B | connection-retry.md | Accept as Fixed |
+| PR #42 | Open head U is absent from C | theme-switch.md | Hold as unmerged |
+| PR #37 | R is reachable from B and shipped in v1.3.0 | welcome-tour.md | Hold as already released |
+
+Only `connection-retry.md` enters the first assembly. If `welcome-tour.md` appears in the dry run, hold before it enters the `Added` group. The expected version section is:
+
+```markdown
+### 1.4.0 (unreleased)
+
+#### Fixed
+
+- Add a connection retry.
+```
+
+Retain the assembled PR #41 row. When PR #44 lands and only `session-restore.md` is pending, add `Added / Restore the session.` to the version section and retain the PR #41 entry. With no pending fragments on the next pass, both entries still match the saved manifest.
 
 ## Mobile release evidence
 
-Apply the project's coverage requirements. Before mobile release, require test results from physical iOS and Android devices. For each platform record the candidate revision, artifact digest, device model, OS version, scenarios, results and evidence locator. Link the platform-specific artifact checks from the [native CI guide](../ci-and-hardware/native-os-ci.md). A passing iPhone test and an Android emulator result leave the Android physical-device gate unverified. A result tied to a different build also leaves the candidate unverified. Report the missing or failing platform to root and hold release until both physical-device results pass.
+Apply the project's coverage requirements. Before mobile release, require passing tests on physical iOS and Android devices. Record each candidate revision, artifact digest, device model, OS, scenarios, result and locator. Use the [native CI guide](../ci-and-hardware/native-os-ci.md). An Android emulator result, a result for another build or no result leaves that platform unverified. Report it to root and hold until both physical results pass.
 
 ## Public repository export
 
-1. Confirm the approved scope of the staged public tree and any retained history. Inventory the intended tracked files and placeholder files, and compare the export manifest and package preview with that scope. Review the project license, install and setup instructions, and contribution guidance. Test the documented quick start from a clean checkout of the staged tree using only the public configuration placeholders.
-2. Have an independent reviewer inspect the staged tree and retained history for secrets and private identifiers, gaps in placeholders, and formats that need manual review. Keep findings and sensitive locators private under [secret handling](../environment-configuration/SKILL.md#secret-handling). A token absent from the staged tree but present in retained history blocks the export. Revise the candidate within the approved scope and review its exact tree and history again. Root handles any separately authorized publication.
+1. Compare the manifest and archive preview with the approved staged tree, placeholder files and retained history. Review the license, setup instructions and contribution guidance. Test the quick start from a clean staged checkout with public configuration placeholders.
+2. Have an independent reviewer check the staged tree and retained history for secrets, private identifiers, missing placeholders and formats that need manual review. Keep locators private under [secret handling](../environment-configuration/SKILL.md#secret-handling). A token present in retained history blocks the export. Revise within scope and review again. Root handles any separately authorized publication.
 
 ## Deployed readiness evidence
 
-Use authorized existing observations for the selected environment and artifact digest. Record the observation window and cadence, the known-good baseline, the allowed threshold for each critical signal, and the evidence locator. Review HTTP readiness, expected assets and application behavior, including stream readiness when the product serves streams. For example, compare an existing canary's main route, asset retrieval and time to the first stream event with the agreed baseline. File each integrity, operability or user recovery finding against its release blocker, owner and rollback criterion. A stale or unavailable observation leaves that criterion unverified, and an exceeded threshold blocks promotion even when the health endpoint succeeds.
+Use authorized observations for the intended environment and artifact digest. Record the observation window, cadence, baseline, thresholds and locators for HTTP readiness, expected assets and any applicable stream readiness. Assign integrity, operability and user recovery findings to release blockers, owners and rollback criteria. An unavailable or stale observation is unverified. Exceeding a threshold blocks promotion even if health checks pass.
 
+## Worked release review
+
+The base gates pass on C. P and W are the package and web digests. I and A are the mobile digests. Replace one record for each near miss. The independent reviewer reports its result and evidence owner to root.
+
+| Check | Matching evidence passes | Adjacent hold | Owner |
+| --- | --- | --- | --- |
+| Provenance | Verifier accepts subject digest P and source revision C | Digest names the previous package. Fail. | Package build owner |
+| Hosted run | Original tag object peels to C. All required shards succeeded at C in run 701, attempt 2 | Linux is from attempt 1. Unverified. | Hosted CI owner |
+| Channel | Intended marketplace pin resolves to C with version 1.4.0. Canary uses P and the known-good prior target is recorded for fallback | Pin resolves to B and metadata 1.3.0. Fail. | Marketplace owner |
+| Deployment | On staging at W, one-minute samples over ten minutes record HTTP 200, expected assets and a first stream event within 500 ms against a 300 ms baseline | Stream result unavailable. Unverified. | Deployment owner |
+| Devices | Project coverage passes. iPhone 15 on iOS 18 and Pixel 8 on Android 15 pass sign-in and reconnect on C with I and A | Android evidence absent or names B and a different digest. Unverified. | Native validation owner |
+
+Root records publication authorization separately.
 
 ## Changelog fragments
 
 <a id="changelog-fragments"></a>On a release train, node PRs never edit the shared `CHANGELOG-<x.y>.md`, because every node PR appending to it conflicts with every other one after each merge. Instead:
 
 1. Each node PR adds exactly one file, `changelog.d/<node-id-slug>.md`, and nothing else to the changelog. The file starts with front matter holding one line, `section: <name>`, where the name is one of `Added`, `Changed`, `Fixed`, `Removed`, `Security` or `Docs`, followed by the entry as one markdown bullet. Use lower-case letters, digits and hyphens in the file name, and the node ID as the slug (`DCT-CHANGELOG/fragments` becomes `dct-changelog-fragments.md`).
-2. The train PR, or release prep when there is no train, runs `node scripts/changelog-assemble.mjs --version <x.y.z>`. It merges the fragments into the version's section of `CHANGELOG-<x.y>.md` (appending `### <x.y.z> (unreleased)` when the heading is missing), groups entries by section in the order above and then by file name, and deletes the fragments it consumed. Commit the result with those deletions.
+2. On the train PR or during release prep without a train, reconcile the [contribution manifest](#release-notes-and-contribution-manifest) before running `node scripts/changelog-assemble.mjs --version <x.y.z>`. The assembler merges the fragments into the version's section of `CHANGELOG-<x.y>.md` (appending `### <x.y.z> (unreleased)` when the heading is missing), groups entries by section in the order above and then by file name, and deletes the fragments it consumed. Commit the result with those deletions.
 3. A bad fragment (no front matter, an unknown section, an empty entry, a heading line, or a file name that is not a slug) stops the assembler with exit code 1, lists every bad fragment and writes nothing. Fix the fragment in its PR and rerun. `--dry-run` lists the proposed input filenames without writing the version section.
 4. Running the assembler with no fragments changes nothing, so it is safe to run again. Existing changelog entries are never rewritten. The cases that need a hand fix are a run that stopped after the changelog was written: a failed fragment deletion (exit 2, the message names the fragments still present), or an interruption (kill, crash, power loss) between the changelog rename and the last deletion, which prints nothing. To check, run `git diff CHANGELOG-<x.y>.md`: if the version section already holds the entries of fragments still in `changelog.d`, delete those fragments by hand before any rerun, because a rerun would assemble them twice.
 5. A second run for the same version (fragments merged after the first assembly) appends another `#### <Section>` block under the same version heading instead of merging into the existing subsection. The result is valid markdown; merge the duplicate subsections by hand if the release notes need one heading per section.
@@ -71,7 +105,7 @@ Run this checklist when a release train leaves. A train is the long-lived `relea
 
 1. **Version.** The train leaves when its nodes justify a 0.x.y bump, or when it holds 32 node PRs, whichever comes first. Pick the version from the combined change. Record the version and the reason.
 2. **Pins.** Change every file that names the version in one commit on the train branch: the manifest, plugin metadata and version-pin tests. Search for the old version to find leftovers. Each file must match the chosen version.
-3. **Changelog.** Run `node scripts/changelog-assemble.mjs --version <x.y.z>` over `changelog.d` to merge the node fragments into the version's section (see [Changelog fragments](#changelog-fragments)). Then merge by hand any duplicate or overlapping fragment entries, one entry per node, each with its node ID. Keep the "(unreleased)" marker until the release commit. Before publication, reconcile the version section with the [contribution manifest](#release-notes-and-contribution-manifest).
+3. **Changelog.** Reconcile the [contribution manifest](#release-notes-and-contribution-manifest) before consuming input under [Changelog fragments](#changelog-fragments). Record any reviewed consolidation of overlapping entries in the manifest and verify the complete section. Keep the "(unreleased)" marker until the release commit.
 4. **Bundling conflicts.** A critic reviews every conflict resolution made while bundling the nodes, before the train PR opens.
 5. **Checks.** Run the cheap checks (docs, lint, typecheck) on the train branch head. The expensive suites run on the train PR under the [CI merge gates](../ci-and-hardware/native-os-ci.md). Confirm that every security-boundary node keeps its operating-system coverage on the train PR.
 6. **Train PR.** Open one PR from `release/<version>` into the target branch. Its description states:
