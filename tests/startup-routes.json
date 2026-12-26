@@ -289,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
+    "key": "non-code personal work; shift handover; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
     "routes": [
       "doctrine:everyday-tasks"
     ]

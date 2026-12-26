@@ -45,7 +45,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | Threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
-| Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
+| Non-code personal work; shift handover; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video, or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Author original 3D models, 2D assets, pixel art, sprite sheets, animation, video, sound | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
