@@ -1,6 +1,6 @@
 # Large tool output and evidence lookup
 
-Role: shared. Lane: core. Load when: a user needs to keep large tool output out of context and retrieve specific evidence later.
+Role: shared. Lane: core. Load when: a task needs bounded lookup of retained tool output, or the user requests a read-only context discovery or package comparison.
 
 This guide is for Doctrine users who need a fact from a long tool result without keeping the entire result in the model context. Doctrine can retain eligible large text output in a private, session-scoped local index and return a short preview with commands for finding the relevant lines later.
 
@@ -47,6 +47,34 @@ source_status=${PIPESTATUS[0]}
 Replace `$SESSION_ID` with the active session ID. Use `--host claude` for a Claude Code session. Supply `--agent` when the evidence belongs to an agent and `--cwd` when the captured scope used a different working directory. The reducer cannot infer the exit status of the command that produced the piped text. Capture that status separately. In Bash, read `${PIPESTATUS[0]}` immediately after the pipeline as shown. Replace `cat` with the command whose text you need to reduce and record that command's status.
 
 On Claude Code, the PreCompact hook can add lookup pointers for up to two recent retained sources within its bounded compaction note. On Codex, a SessionStart event after compaction can add the same kind of pointer before the next request. These are metadata-only pointers and commands. They do not include indexed source text, extend retention, or restore evicted evidence.
+
+### Refine a narrow lookup
+
+Start with the missing fact. Use native pagination for a fresh read. For retained evidence, search by exact error or identifier with a small hit limit. Check the full part and its line bounds before citing a claim. Refine with a discriminating term or inspect an adjacent part when a question remains.
+
+For example, when diagnosing a missing cache file, search for `ENOENT` and read the part that also names the cache path. If a hit only mentions an unrelated file, refine by the cache name. Stop when the inspected lines establish the cause or when the remaining uncertainty needs a fresh bounded read. Report the inspected source ID and lines, omissions due to the hit or read limit, and any unavailable parts. An empty match does not establish that the original result lacked the term.
+
+### Check whether retained evidence is available
+
+For a compaction notice, use its exact lookup scope and host with `list` or `stats`. Report availability, retained counts and raw bytes as needed. Omit source bodies. A missing pointer, failed lookup, or empty list cannot by itself show that a hook is disabled. Consult the selected [host adapter](../hosts/README.md) for registration and trust evidence. If the settings or event are inaccessible, report enablement as unknown.
+
+## Compare context discovery metadata
+
+Use this procedure when asked for available skills related to a task and the user supplies or authorizes a bounded metadata inventory. The [shared discovery rules](../AGENTS.md#context-and-discovery) still govern which instructions may load.
+
+1. Use only the specified inventory or the host's discovery view. Record catalog origin, observed version or revision, and each candidate's canonical identity, description, and declared prerequisites. Keep instruction bodies out of the inspection. If the metadata view cannot establish an entry's trigger or eligibility, leave it out of suggestions and say which field is missing.
+2. Match the requested action against declared triggers. Deduplicate the same identity at the same revision and cite what overlaps. Exclude entries marked manual-only, entries that would require separate authority, entries whose declared prerequisites are unavailable, and entries whose known instruction size exceeds the stated load budget. If a stated budget cannot be checked, report that limitation and withhold the suggestion. Different revisions or origins behind the same name need clarification.
+3. For a clear match, show identity, revision, and the trigger that matched. A weak or tied match needs a narrower task or an explicit choice. Keep **no eligible match**, **ambiguous**, **declined**, and **awaiting selection** distinct. Honor a decline. If the catalog revision changes, invalidate the previous comparison and recheck only the named candidates. Any eventual instruction load follows the existing role and owner trigger after selection.
+
+For a request to compare two drafts, suggest document review if its trigger matches. Exclude manual-only publishing. If two review entries have the same trigger, show both matches and leave the selection unresolved.
+
+## Preview a proposed package selection
+
+For a read-only comparison of two supplied package projections, pin the host, release revision, and package lock for each projection. Use the [package inclusion and exclusion rules](../hosts/README.md#building-packages) for provenance. Compare the exact relative paths and hashes. Record additions, removals, changed files and why each candidate is included or excluded. Follow declared local dependencies of included entries within the supplied inventory and report missing or excluded requirements. A documentation link by itself does not establish a package dependency.
+
+When the request includes an authorized target, verify the candidate lock and, if provided, the current install manifest using the documented verify mode. Use the [installer dry-run](../hosts/README.md#installing-packages) for target collision evidence. Keep a private receipt with the verified package and prior manifest digests, the dry-run outcome, and a previous snapshot locator only if supplied and verified. A dry-run does not create a backup. If the target or either digest changes, mark the receipt stale and repeat the verification before relying on it.
+
+For two projected generic host packages, a core guide may appear in both even when a host-specific entry is excluded from one. If a required file is absent, the lock fails verification, or the installer refuses a collision, report the affected dependency or path and stop the comparison at that evidence. Carry any install or rollback request to the existing host owner with its own authorization.
 
 ## Settings and privacy
 
