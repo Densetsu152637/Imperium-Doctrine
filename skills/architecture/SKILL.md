@@ -24,6 +24,8 @@ Assigned designers use the [architect profile](../../profiles/AGENTS.architect.m
 3. Resolve consequential uncertainty with the smallest useful prototype, measurement, contract check, or focused critique. Mark projected performance and cost as estimates until measured; do not build multiple full implementations merely to compare ideas.
 4. Select the simplest viable design that meets the criteria. Record reasons, rejected alternatives, tradeoffs, unresolved risks, and revisit conditions. Escalate requirement changes to root rather than silently broadening scope.
 
+For a Next.js 16 or later development bundler decision, prefer Turbopack. Use webpack only when a required option, plugin, loader, or behavior is incompatible with Turbopack. Apply the [React and Next.js compatibility checks](../debugging/SKILL.md#react-and-nextjs) before changing the selected bundler.
+
 ## Contracts and persistence
 
 Apply when a design changes a public interface, a wire or file format, or persisted data.

@@ -110,14 +110,22 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 // DCT-LOCAL-PROOF: the receipt tool and the merge evidence setting reader ship in every package.
-const LOCAL_PROOF_PATHS = ['scripts/hooks/lib/merge-evidence.mjs', 'scripts/local-proof.mjs'];
-// The connector guide was already in the Claude Code reference package.
+const LOCAL_PROOF_PATHS = [
+  'scripts/hooks/lib/merge-evidence.mjs',
+  'scripts/local-proof.mjs',
+  'scripts/local-rust-cache.mjs',
+  'scripts/local-rust-cache-config.mjs',
+  'skills/ci-and-hardware/local-rust-cache.md',
+];
+// DCT-ECC/CLIENT: the UI design guide links to this companion in every host package.
+const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
+// Claude Code already carries the connector guide in the reviewed baseline.
 const PORTABLE_CONNECTOR_GUIDE = 'guides/host-connectors.md';
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, PORTABLE_CONNECTOR_GUIDE] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, PORTABLE_CONNECTOR_GUIDE] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, PORTABLE_CONNECTOR_GUIDE] },
 };
 
 function difference(left, right) {

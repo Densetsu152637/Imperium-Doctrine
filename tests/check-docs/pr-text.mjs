@@ -37,9 +37,10 @@ test('every script that starts an implementer is covered by the rule', () => {
   assert.deepEqual(starting.filter((name) => !WRITERS.includes(name)), []);
 });
 
-test('the leaf rules require the channel and the read-back', () => {
+test('the leaf rules require the channel, read-back and scoped owner', () => {
   const leaf = read('workflows/AGENTS.leaf.md');
   for (const phrase of ['by stdin or a task-named file', 'read PR bodies back, report mismatches']) {
     assert.ok(leaf.includes(phrase), `AGENTS.leaf.md lacks "${phrase}"`);
   }
+  assert.match(leaf, /\[read PR bodies back, report mismatches\]\(\.\.\/skills\/git-usage\/SKILL\.md#pr-and-commit-text\)/);
 });
