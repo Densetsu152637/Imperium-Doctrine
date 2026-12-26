@@ -488,6 +488,9 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
   assert.match(result.handoff.evidence.implementerBrief, /if it is refused, do not run them, set leaseRefused to true/);
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
+  assert.equal(result.handoff.evidence.hostedValidation.workflow, 'review-changes');
+  assert.equal(result.handoff.evidence.hostedValidation.failedHead, CI_HEAD);
+  assert.match(result.handoff.evidence.hostedValidation.next, /held solely by post-push hosted analysis.*pre-push final review/);
 });
 
 test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
@@ -634,6 +637,7 @@ test('review-changes only hands off an exact PR range and rejects a moving or mi
   assert.equal(agents, 0);
   assert.equal(result.verdict, 'incomplete');
   assert.equal(result.handoff.action, 'resume-pr-review');
+  assert.match(result.handoff.next, /Before evaluation.*independently of analyzer results.*run available analyzers only within existing read-only and CI-first authority/);
   assert.equal(result.handoff.range, `${PR_BASE}...${PR_HEAD}`);
   for (const invalid of [{ base: undefined }, { head: 'HEAD' }, { currentHead: PR_BASE }, { range: `${PR_BASE}...HEAD` }, { range: `${PR_BASE}..${PR_HEAD}` }]) {
     const run = await dryRun('review-changes', { ...args, ...invalid });
@@ -1146,13 +1150,220 @@ const IMP = (rank, title) => ({ rank, title, benefit: 'b', cost: 'c', risk: 'r',
 /** Review-changes stubs: a line count, find critics that return `find`, and verifiers that confirm every finding. */
 const gate = (ins, del, find = {}) => (p, o) => {
   if (o.label === 'diffstat') return { insertions: ins, deletions: del };
+  if (o.label === 'scope') return {
+    files: 2, summary: 'Synthetic review', securityBoundary: false,
+    dimensions: [{ name: 'correctness', focus: 'behavior' }],
+    ...reviewProof(analyzerReport()),
+  };
   if (o.label?.startsWith('find:')) return { findings: [], improvements: [], outOfScope: [], ...find };
   if (o.label?.startsWith('verify-')) return { verdicts: [{ id: 'D1-1', real: true, severity: 'low', reason: 'ok' }] };
   return undefined;
 };
 const RC = { repo: 'F:/a', range: 'x...y' };
 
-test('DCT-ORIGWF/1b: with no new argument review-changes counts nothing and adds no key', async () => {
+const frozen = PR_BASE + '...' + PR_HEAD;
+const analyzerCheck = (status, evidence, head = PR_HEAD) => ({
+  analyzer: 'project analyzer', scope: 'changed source', head, status, evidence,
+});
+const analyzerReport = (...checks) => ({ checks, noApplicable: checks.length ? '' : 'No analyzer applies to this fixture.' });
+const reviewProof = (analyzerEvidence, reviewedRange = frozen) => ({ reviewedRange, analyzerEvidence });
+const reviewScope = (analyzerEvidence, reviewedRange) => ({
+  files: 2, summary: 'Updates source and tests', securityBoundary: false,
+  dimensions: [{ name: 'tests', focus: 'test proof' }], ...reviewProof(analyzerEvidence, reviewedRange),
+});
+
+test('ready PR validation-only clearance is bound to the verified owner, assignment, refs and required checks', async () => {
+  const third = 'f'.repeat(40);
+  const ownership = {
+    repository: 'owner/project', pr: '#27', branch: 'fix/ready', assignment: 'NODE/ci-fix-r1',
+    critic: 'registered-worker-id', failedHead: PR_BASE, proposedHead: PR_HEAD,
+    requiredChecks: ['hosted compiler analyzer', 'independent lint'], hostedAfterPush: ['hosted compiler analyzer'],
+  };
+  const live = { repository: ownership.repository, pr: ownership.pr, branch: ownership.branch, head: PR_BASE, ready: true, evidence: 'Live ready PR readback' };
+  const analyzer = { name: ownership.hostedAfterPush[0], head: PR_HEAD, status: 'missing', evidence: 'Only a push can trigger this required check.' };
+  const lint = { name: 'independent lint', head: PR_HEAD, status: 'passed', evidence: 'Same-head lint receipt' };
+  const preliminary = { ownership, clear: true, evidence: 'Recorded critic cleared the exact fix for validation only.' };
+  const validationPush = { ownership, ownershipEvidence: 'Verified PR pair and CI-fix record', live, worktreeHead: PR_HEAD, solePrerequisite: true, checks: [analyzer, lint] };
+  const args = { pr: ownership.pr, repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_BASE, validationPush };
+  const run = async (patch = {}, overrides = {}) => dryRun('review-changes', {
+    ...args, ...overrides, validationPush: { ...validationPush, ...patch },
+  });
+  const fix = await fixRun({ checks: [{ name: 'failed-check', log: 'failing CI' }], classification: { ...FIX_REAL, head: CI_HEAD } });
+  const route = fix.result.handoff.evidence.hostedValidation;
+  assert.equal(route.workflow, 'review-changes');
+  assert.match(fix.result.handoff.evidence.next, /Use final review for an ordinary push or the matched preliminary clearance for the validation-only push/);
+  assert.match(route.next, /substitute matching preliminary clearance solely for pre-push final review/);
+  const publication = readFileSync(join(root, 'skills/git-publication/SKILL.md'), 'utf8');
+  assert.match(publication, /Substitute the matching preliminary clearance for pre-push final review and defer only those named checks/);
+  assert.match(publication, /use the verified preliminary clearance SHA as.*only for the revision comparison/);
+  const first = await run();
+  assert.equal(first.agents, 0);
+  assert.equal(first.result.verdict, 'incomplete');
+  assert.equal(first.result.handoff.action, 'preliminary-pr-review');
+  const cleared = await run({ preliminary });
+  assert.equal(cleared.agents, 0);
+  assert.equal(cleared.result.verdict, 'incomplete');
+  assert.equal(cleared.result.handoff.action, 'validation-push');
+  assert.deepEqual(cleared.result.handoff.ownership, ownership);
+  assert.equal(cleared.result.handoff.ownershipEvidence, validationPush.ownershipEvidence);
+  assert.deepEqual(cleared.result.handoff.live, live);
+  assert.equal(cleared.result.handoff.publishedHead, PR_BASE);
+  assert.match(cleared.result.handoff.next, /already-authorized publisher.*recheck live ready PR identity.*in place of pre-push final review.*Push only this exact head and hold final acceptance/);
+  const published = { ...live, head: PR_HEAD };
+  const pass = { ...analyzer, status: 'passed', evidence: 'Same-head hosted result' };
+  const held = [
+    [{ preliminary, checks: [{ ...analyzer, status: 'failed' }, lint] }, {}, /failed on the proposed head/],
+    [{ preliminary, live: published, checks: [{ ...pass, head: PR_BASE }, lint] }, { currentHead: PR_HEAD }, /evidence is stale/],
+    [{ preliminary, worktreeHead: PR_BASE }, {}, /proposed commit changed/],
+    [{ preliminary }, { currentHead: third }, /proposed commit changed/],
+    [{ preliminary, live: published }, { currentHead: PR_HEAD }, /results are still missing or pending/],
+    [{ preliminary, solePrerequisite: false }, {}, /every other required check to pass/],
+    [{ preliminary: { ...preliminary, clear: false } }, {}, /has not cleared/],
+    [{ preliminary: { ...preliminary, ownership: { ...ownership, critic: 'another worker' } } }, {}, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, pr: '#28' }, live: { ...live, pr: '#28' } }, { pr: '#28' }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, failedHead: third }, live: { ...live, head: third } }, { base: third, currentHead: third }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, assignment: 'NODE/ci-fix-r2' } }, {}, /does not match the recorded critic/],
+    [{ preliminary, live: { ...live, branch: 'another-branch' } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: { ...live, ready: false } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: published, checks: [pass] }, { currentHead: PR_HEAD }, /complete required set/],
+    [{ preliminary, checks: [analyzer, { ...lint, status: 'missing' }] }, {}, /Only the recorded post-push hosted checks may be missing/],
+    [{ preliminary, ownership: { ...ownership, requiredChecks: [analyzer.name] }, checks: [analyzer] }, {}, /does not match the recorded critic/],
+  ];
+  for (const [patch, overrides, error] of held) {
+    const blocked = await run(patch, overrides);
+    assert.equal(blocked.agents, 0);
+    assert.equal(blocked.result.verdict, 'incomplete');
+    assert.equal(blocked.result.handoff, undefined);
+    assert.match(blocked.result.error, error);
+  }
+  const green = await run({ preliminary, live: published, checks: [lint, pass] }, { currentHead: PR_HEAD });
+  assert.equal(green.agents, 0);
+  assert.equal(green.result.verdict, 'incomplete');
+  assert.equal(green.result.handoff.action, 'resume-pr-review');
+  assert.match(green.result.handoff.next, /final review.*exact published head/);
+});
+
+test('review-changes keeps the immutable review and analyzer evidence when symbolic refs move', async () => {
+  const calls = [];
+  const args = { ...RC, range: 'origin/main...HEAD', improve: 'force' };
+  const evidence = 'Authorized language analyzer exited 0 after finding no prior result';
+  const analysis = analyzerReport(analyzerCheck('complete', evidence));
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    calls,
+    respond: (prompt, options) => {
+      if (options.label === 'scope') {
+        assert.ok(prompt.includes(args.range));
+        assert.match(prompt, /resolve both requested range endpoints independently of analyzer results/);
+        assert.match(prompt, /Do not run builds or full test suites/);
+        return reviewScope(analysis);
+      }
+      // Subsequent agents must get the preflight's immutable range even though the original refs can move.
+      assert.ok(prompt.includes(frozen));
+      assert.ok(!prompt.includes(args.range));
+      assert.ok(prompt.includes(evidence));
+      return options.label === 'improve' ? { improvements: [], outOfScope: [] } : { findings: [] };
+    },
+  });
+  assert.deepEqual(calls.map(({ opts }) => opts.label), ['scope', 'find:tests', 'improve']);
+  assert.equal(result.verdict, 'no-findings');
+  assert.equal(result.range, frozen);
+  assert.deepEqual(result.analyzerEvidence, analysis);
+});
+
+test('review-changes rejects missing provenance, stale analyzer results and eligible unfinished checks', async () => {
+  const pending = analyzerReport(analyzerCheck('pending', 'An approved hosted analyzer job is pending; local compilation is unauthorized'));
+  for (const tier of [1, 2]) {
+    const args = { ...RC, tier, range: 'origin/main...HEAD' };
+    const cases = [
+      [pending, /Eligible analyzer checks are still pending/],
+      [analyzerReport(analyzerCheck('complete', 'Old hosted result', PR_BASE)), /mismatched analyzer provenance/],
+      [{ checks: [{ scope: 'changed source', head: PR_HEAD, status: 'complete', evidence: 'Result has no analyzer identity' }], noApplicable: '' }, /mismatched analyzer provenance/],
+      [{ checks: [], noApplicable: '' }, /mismatched analyzer provenance/],
+      [undefined, /mismatched analyzer provenance/],
+    ];
+    for (const [report, error] of cases) {
+      const calls = [];
+      const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+        calls,
+        respond: (prompt, options) => options.label === 'scope'
+          ? reviewScope(report)
+          : { findings: [], ...reviewProof(report) },
+      });
+      assert.deepEqual(calls.map(({ opts }) => opts.label), [tier === 1 ? 'find:all' : 'scope']);
+      assert.equal(result.verdict, 'incomplete');
+      assert.match(result.error, error);
+      if (report === pending) assert.deepEqual(result.analyzerEvidence, pending);
+    }
+  }
+  const wrongEndpoint = { ...RC, range: PR_HEAD + '...HEAD' };
+  const { result } = await dryRun('review-changes', wrongEndpoint, { agents: 0 }, {
+    respond: () => reviewScope(analyzerReport()),
+  });
+  assert.equal(result.verdict, 'incomplete');
+  assert.match(result.error, /matching immutable commit IDs/);
+});
+
+test('unavailable analyzers leave a coverage gap without blocking the independent review', async () => {
+  const reason = 'Compiler analyzer has no approved local or hosted execution route';
+  const analysis = analyzerReport(analyzerCheck('unavailable', reason));
+  for (const tier of [1, 2]) {
+    const { result } = await dryRun('review-changes', { ...RC, tier }, { agents: 0 }, {
+      respond: (prompt, options) => {
+        if (options.label === 'scope') return reviewScope(analysis);
+        if (tier === 2) assert.ok(prompt.includes(reason));
+        return { findings: [], ...reviewProof(analysis) };
+      },
+    });
+    assert.equal(result.verdict, 'no-findings');
+    assert.equal(result.range, frozen);
+    assert.deepEqual(result.analyzerEvidence, analysis);
+  }
+});
+
+const missingProof = {
+  id: 'D1-1', severity: 'medium', title: 'Second check lacks proof', location: 'tests/two.mjs:30',
+  evidence: 'The first new check has a demonstrated failure; the second has no failure evidence.',
+  fix: 'Record the failure for the second check.',
+};
+
+test('review-changes verifies missing proof for one of multiple new checks on the frozen range', async () => {
+  const args = { ...RC, tier: 1 };
+  const analysis = analyzerReport(analyzerCheck('complete', 'Same-head analyzer check completed'));
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    respond: (prompt, options) => {
+      if (options.label === 'find:all') {
+        assert.match(prompt, /demonstrated failure for each new check and report missing proof/);
+        return { findings: [missingProof], ...reviewProof(analysis) };
+      }
+      assert.ok(prompt.includes(missingProof.evidence));
+      assert.ok(prompt.includes(frozen));
+      assert.ok(prompt.includes('Same-head analyzer check completed'));
+      return { verdicts: [{ id: missingProof.id, real: true, severity: missingProof.severity, reason: 'Only the first check has proof.' }] };
+    },
+  });
+  assert.equal(result.verdict, 'findings');
+  assert.deepEqual(result.findings.map(({ location }) => location), ['tests/two.mjs:30']);
+});
+
+test('a missing per-finding verification vote keeps the missing-proof finding and prevents a clean review', async () => {
+  for (const tier of [1, 2, 3]) {
+    const { result } = await dryRun('review-changes', { ...RC, tier }, { agents: 0 }, {
+      respond: (_prompt, options) => {
+        if (options.label === 'scope') return reviewScope(analyzerReport());
+        if (options.label.startsWith('find')) return { findings: [missingProof], ...reviewProof(analyzerReport()) };
+        return { verdicts: [] };
+      },
+    });
+    assert.equal(result.verdict, 'incomplete');
+    assert.equal(result.rejected, 0);
+    assert.equal(result.coverage.unverifiedBatches, 1);
+    assert.deepEqual(result.findings.map(({ location, verify }) => [location, verify]), [
+      [missingProof.location, 'unverified (missing verification vote)'],
+    ]);
+  }
+});
+
+test('DCT-ORIGWF/1b: with no improvement options review-changes skips diffstat and adds no improvement keys', async () => {
   const calls = [];
   const { result } = await dryRun('review-changes', RC, { agents: 0 }, { respond: gate(0, 0), calls });
   assert.equal(calls.some((c) => c.opts.label === 'diffstat' || c.opts.label === 'improve'), false);
