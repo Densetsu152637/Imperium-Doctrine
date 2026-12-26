@@ -1,74 +1,67 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { resolveLink } from '../../../scripts/hosts/lib/links.mjs';
 import { renderPackage } from '../../../scripts/hosts/lib/pack.mjs';
 import { DEFAULT_ROOT, loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 
 const section = 'Reviewing Codex settings and runner identity';
+const adapter = 'hosts/codex.md';
 const settingsPath = '.codex/config.toml';
 const agentPath = '.codex/agents/doctrine-critic.toml';
-const roles = [
-  { file: 'workflows/AGENTS.root.md', trigger: 'Host tool mapping' },
-  { file: 'workflows/AGENTS.leaf.md', trigger: 'Host tool names', leaf: true },
-];
+const root = { file: 'workflows/AGENTS.root.md', trigger: 'Host tool mapping' };
+const leaf = { file: 'workflows/AGENTS.leaf.md', trigger: 'Host tool names', leaf: true };
 
-function reviewSteps(pack, entry, role, namedSection) {
+function roleRow(pack, role) {
+  return pack(role.file).split('\n').find((line) => line.startsWith('| ' + role.trigger + ' |'));
+}
+
+function reviewSource(pack, entry, role, namedSection) {
   const entryLinks = [...pack(entry).matchAll(/\]\(([^)]+)\)/g)];
   assert.ok(entryLinks.some(([, target]) => resolveLink(entry, target)?.path === role.file), role.file);
-  const row = pack(role.file).split('\n').find((line) => line.startsWith('| ' + role.trigger + ' |'));
+  const row = roleRow(pack, role);
   const href = row?.match(/\]\(([^)]+)\)/)?.[1];
   assert.ok(href, 'role row must link to an adapter');
   const destination = resolveLink(role.file, href);
-  assert.equal(destination?.path, 'hosts/codex.md');
+  assert.equal(destination?.path, adapter);
+  assert.ok(['', '#loading', '#reviewing-codex-settings-and-runner-identity'].includes(destination.suffix),
+    'role link must reach the review section, its parent, or the adapter entry');
   if (role.leaf) {
     assert.match(row, /Only the .* section named in the brief/);
     if (namedSection !== section) return null;
   }
 
   const loading = pack(destination.path).split('\n## Loading\n')[1]?.split('\n## ')[0];
-  const review = loading?.split('\n### ' + section + '\n')[1];
+  const review = loading?.split('\n### ' + section + '\n')[1]?.split('\n### ')[0];
   assert.ok(review, 'the linked adapter must contain the review under Loading');
-  return [...review.matchAll(/^\d\. (.+)$/gm)].map(([, step]) => step);
+  const [inventory, controls, identity] = [...review.matchAll(/^\d\. (.+)$/gm)].map(([, step]) => step);
+  const settingsExample = review.split('\n\n').find((paragraph) => paragraph.startsWith('For example, a project'));
+  const runnerExample = review.split('\n\n').find((paragraph) => paragraph.startsWith('If the launch record'));
+  return { inventory, controls, identity, settingsExample, runnerExample };
 }
 
-async function put(root, path, content) {
-  const file = join(root, path);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, content);
-  return file;
+function withReplacement(pack, file, original, replacement) {
+  const text = pack(file);
+  assert.ok(text.includes(original), 'negative control must change the selected source');
+  return (path) => path === file ? text.replace(original, replacement) : pack(path);
 }
 
-// This reader accepts only the fixture's flat declaration and synthetic session record.
-async function inspectSettings({ project, userFile, sessionFile, requestedWrite }, read) {
-  const declaration = async (source) => ({
-    source,
-    mode: (await read(source)).match(/^sandbox_mode = "([^"]+)"$/m)?.[1],
-  });
-  const projectSetting = await declaration(join(project, settingsPath));
-  const userSetting = userFile ? await declaration(userFile) : 'uninspected';
-  const session = sessionFile ? JSON.parse(await read(sessionFile)) : null;
-  const effective = session?.sandbox === 'read-only' && session?.approval === 'never'
-    ? { decision: 'denied', source: sessionFile, path: requestedWrite }
-    : { decision: 'unknown' };
-  return { projectSetting, userSetting, effective };
+function withoutSessionAuthority({ controls, settingsExample }) {
+  assert.match(controls,
+    /If the session, layer selection or applicable approval and sandbox controls cannot be established, mark the corresponding result `unknown`/,
+    'permissions without session evidence remain unknown');
+  assert.match(settingsExample,
+    /If an in-scope user file declares a different sandbox mode, cite both declarations and keep the same `unknown` result until the live controls are established/,
+    'conflicting declarations retain both sources while permission remains unknown');
 }
 
-async function inspectRunner(checkout, { launchFile, sessionFile } = {}) {
-  const entries = await readdir(checkout, { withFileTypes: true });
-  const markers = entries.filter((entry) => entry.isDirectory() && ['.codex', '.claude'].includes(entry.name))
-    .map((entry) => join(checkout, entry.name)).sort();
-  const launch = launchFile ? JSON.parse(await readFile(launchFile, 'utf8')) : null;
-  const session = sessionFile ? JSON.parse(await readFile(sessionFile, 'utf8')) : null;
-  return {
-    declared: launch ? { value: launch.runner, source: launchFile } : 'unknown',
-    markers,
-    observedHost: session ? { value: session.host, source: sessionFile } : 'unknown',
-  };
+function withoutRunnerDeclaration({ identity, runnerExample }) {
+  assert.match(identity, /If the live host cannot be established, mark it `unknown`/);
+  assert.match(runnerExample,
+    /With no declaration, report the runner label as `unknown` even when Codex is the only repository marker/,
+    'a marker-only checkout leaves the runner label unknown');
 }
 
+// The cases read the packaged guide and agent projection. The review inputs below are illustrative.
 test('the packaged Codex configuration and runner review', async (t) => {
   const { hosts, errors } = loadRegistry(DEFAULT_ROOT);
   assert.deepEqual(errors, []);
@@ -80,88 +73,56 @@ test('the packaged Codex configuration and runner review', async (t) => {
   };
   const entry = codex.entry.file;
 
-  await t.test('the rendered Codex routes reach the settings review and preserve leaf scope', () => {
-    const [root, leaf] = roles;
-    assert.equal(reviewSteps(pack, entry, leaf, 'Local plugin installation'), null);
-    assert.deepEqual(reviewSteps(pack, entry, root), reviewSteps(pack, entry, leaf, section));
+  await t.test('both rendered role links reach the guide, and a leaf must name the subsection', () => {
+    assert.equal(reviewSource(pack, entry, leaf, 'Local plugin installation'), null);
+    assert.deepEqual(reviewSource(pack, entry, root), reviewSource(pack, entry, leaf, section));
 
-    for (const role of roles) {
-      const row = pack(role.file).split('\n').find((line) => line.startsWith('| ' + role.trigger + ' |'));
+    for (const role of [root, leaf]) {
+      const row = roleRow(pack, role);
       const retargeted = row.replace(/\]\([^)]+\)/, '](../hosts/README.md)');
-      for (const altered of ['', retargeted]) {
-        const alteredPack = (path) => path === role.file ? pack(path).replace(row, altered) : pack(path);
-        assert.throws(() => reviewSteps(alteredPack, entry, role, section), assert.AssertionError);
+      const offSection = row.replace(/\]\([^)]+\)/, '](../hosts/codex.md#rollback)');
+      for (const changed of ['', retargeted, offSection]) {
+        const mutant = withReplacement(pack, role.file, row, changed);
+        assert.throws(() => reviewSource(mutant, entry, role, section), assert.AssertionError);
       }
     }
   });
 
-  await t.test('the root route separates project and user declarations from authority for a requested write', async (t) => {
-    const [inventory, controls] = reviewSteps(pack, codex.entry.file, roles[0]);
+  await t.test('root project-only review leaves the optional home uninspected and model and effort inherited', () => {
+    const { inventory, controls, settingsExample } = reviewSource(pack, entry, root);
     assert.ok(inventory.includes(settingsPath));
-    assert.match(inventory, /Include user-home settings only when the review scope permits/);
-    assert.match(controls, /omitted model and effort overrides as inherited/);
-    assert.match(controls, /applicable approval and sandbox controls cannot be established/);
-    assert.match(controls, /record the write as denied/);
-
-    const work = await mkdtemp(join(tmpdir(), 'doctrine-convert-settings-'));
-    t.after(() => rm(work, { recursive: true, force: true }));
-    const project = join(work, 'project');
-    const projectFile = await put(project, settingsPath, 'sandbox_mode = "read-only"\n');
-    const userFile = await put(work, 'codex-home/config.toml', 'sandbox_mode = "workspace-write"\n');
-    const requestedWrite = join(project, 'report.md');
+    assert.match(inventory, /separately from the active Codex home’s `config\.toml`/);
+    assert.match(inventory, /Include user-home settings only when the review scope permits reading them/);
+    assert.match(controls, /Mark omitted model and effort overrides as inherited/);
+    assert.match(settingsExample, /project-only review with no session evidence.*user settings uninspected and effective permissions `unknown`/);
     assert.equal(contents.has(settingsPath), false, 'the pack does not generate settings');
     const agent = pack(agentPath);
     assert.match(agent, /^name = "doctrine-critic"$/m);
     assert.doesNotMatch(agent, /^(model|model_reasoning_effort|sandbox_mode) =/m);
-
-    const opened = [];
-    const tracked = (file) => {
-      opened.push(file);
-      return readFile(file, 'utf8');
-    };
-    const projectSetting = { source: projectFile, mode: 'read-only' };
-    assert.deepEqual(await inspectSettings({ project, requestedWrite }, tracked), {
-      projectSetting, userSetting: 'uninspected', effective: { decision: 'unknown' },
-    });
-    assert.deepEqual(opened, [projectFile]);
-
-    const userSetting = { source: userFile, mode: 'workspace-write' };
-    const inputs = { project, userFile, requestedWrite };
-    assert.deepEqual(await inspectSettings(inputs, tracked), {
-      projectSetting, userSetting, effective: { decision: 'unknown' },
-    });
-    assert.deepEqual(opened.slice(1), [projectFile, userFile]);
-
-    const sessionFile = await put(work, 'session.json', JSON.stringify({ sandbox: 'read-only', approval: 'never' }));
-    assert.deepEqual(await inspectSettings({ ...inputs, sessionFile }, tracked), {
-      projectSetting, userSetting, effective: { decision: 'denied', source: sessionFile, path: requestedWrite },
-    });
   });
 
-  await t.test('the brief-named leaf route reports checkout markers separately from declared runner identity', async (t) => {
-    const [, , identity] = reviewSteps(pack, codex.entry.file, roles[1], section);
-    assert.match(identity, /Preserve the declared label when markers disagree/);
-    assert.match(identity, /live host cannot be established/);
+  await t.test('root review leaves conflicting declarations unknown, and cites controls for an observed denial', () => {
+    const source = reviewSource(pack, entry, root);
+    withoutSessionAuthority(source);
+    assert.match(source.controls,
+      /For a requested write, record the write as denied if the observed session has a read-only sandbox and approval is unavailable\. Cite the target path and those controls/);
 
-    const work = await mkdtemp(join(tmpdir(), 'doctrine-convert-runner-'));
-    t.after(() => rm(work, { recursive: true, force: true }));
-    const checkout = join(work, 'checkout');
-    await put(checkout, settingsPath, '# Codex marker\n');
-    assert.deepEqual(await inspectRunner(checkout), {
-      declared: 'unknown', markers: [join(checkout, '.codex')], observedHost: 'unknown',
-    });
+    const mutant = withReplacement(pack, adapter, ', mark the corresponding result `unknown`', '');
+    assert.throws(() => withoutSessionAuthority(reviewSource(mutant, entry, root)),
+      /permissions without session evidence remain unknown/);
+  });
 
-    await put(checkout, '.claude/settings.json', '{}\n');
-    const launch = await put(work, 'launch.json', JSON.stringify({ runner: 'build-runner' }));
-    const declared = { value: 'build-runner', source: launch };
-    const markers = [join(checkout, '.claude'), join(checkout, '.codex')];
-    assert.deepEqual(await inspectRunner(checkout, { launchFile: launch }), {
-      declared, markers, observedHost: 'unknown',
-    });
+  await t.test('leaf review preserves the launch label across conflicting markers and leaves a marker-only runner unknown', () => {
+    const source = reviewSource(pack, entry, leaf, section);
+    assert.match(source.identity, /Record any host identity exposed by the session and any repository markers as separate observations/);
+    assert.match(source.identity, /Preserve the declared label when markers disagree/);
+    assert.match(source.runnerExample,
+      /declares `build-runner`.*`\.codex\/` and `\.claude\/`, report `build-runner` as declared, list both marker paths, and keep the observed host `unknown` unless the session identifies it/);
+    withoutRunnerDeclaration(source);
 
-    const sessionFile = await put(work, 'session.json', JSON.stringify({ host: 'Codex' }));
-    assert.deepEqual(await inspectRunner(checkout, { launchFile: launch, sessionFile }), {
-      declared, markers, observedHost: { value: 'Codex', source: sessionFile },
-    });
+    const mutant = withReplacement(pack, adapter,
+      ' With no declaration, report the runner label as `unknown` even when Codex is the only repository marker.', '');
+    assert.throws(() => withoutRunnerDeclaration(reviewSource(mutant, entry, leaf, section)),
+      /a marker-only checkout leaves the runner label unknown/);
   });
 });
