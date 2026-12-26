@@ -106,6 +106,81 @@ test('dry run reports the plan and writes nothing', () => {
   assert.deepEqual(tree(target), []);
 });
 
+test('CLI preview separates prior ownership from candidate writes without changing either tree', () => {
+  const prior = fakePack({ 'missing.txt': 'old', 'edited.txt': 'old', 'nested/kept.txt': 'old' });
+  const candidate = fakePack({ 'edited.txt': 'new', 'nested/kept.txt': 'new', 'new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  rmSync(join(target, 'missing.txt'));
+  writeFileSync(join(target, 'edited.txt'), 'local edit');
+  writeFileSync(join(target, 'notes.txt'), 'mine');
+  writeFileSync(join(target, 'nested', 'notes.txt'), 'mine too');
+  mkdirSync(join(target, 'unrelated'));
+  writeFileSync(join(target, 'unrelated', 'private.txt'), 'outside the inventory');
+  const snapshot = (dir) => tree(dir).sort().map((path) => [path, sha256(readFileSync(join(dir, path)))]);
+  const before = [snapshot(candidate), snapshot(target)];
+  const args = ['--pack', candidate, '--target', target, '--dry-run'];
+  assert.equal(run(args).code, 1, 'the existing overwrite refusal still applies in dry run');
+  const preview = run([...args, '--overwrite']);
+  assert.equal(preview.code, 0, preview.out);
+  const [summary, inventory] = preview.out.trimEnd().split('\n');
+  assert.equal(summary, 'dry run: codex: 3 written, 0 unchanged, 2 backed up');
+  assert.equal(inventory, 'install inventory: {"status":"known","missing":["missing.txt"],"modified":["edited.txt"],"unchanged":["nested/kept.txt"],"unowned":["nested/notes.txt","notes.txt"],"truncated":false}');
+  assert.deepEqual([snapshot(candidate), snapshot(target)], before);
+  assert.equal(existsSync(join(target, BACKUP_DIR)), false);
+});
+
+test('CLI preview reports ownership as unknown without a prior manifest', () => {
+  const pack = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  writeFileSync(join(target, 'notes.txt'), 'mine');
+  assert.deepEqual(run(['--pack', pack, '--target', target, '--dry-run']), {
+    code: 0,
+    out: 'dry run: codex: 1 written, 0 unchanged, 0 backed up\ninstall inventory: {"status":"unknown"}\n',
+  });
+  assert.deepEqual(tree(target), ['notes.txt']);
+});
+
+test('CLI preview refuses malformed and out-of-scope prior manifests without writes', () => {
+  const pack = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  const args = ['--pack', pack, '--target', target, '--dry-run', '--overwrite'];
+  const manifest = join(target, MANIFEST_NAME);
+  const bad = [
+    ['{invalid', /valid JSON manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'generic', files: {} }), /invalid install manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: [] }), /invalid install manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { '../outside': '0'.repeat(64) } }), /unsafe path/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { 'missing.txt': 'bad' } }), /invalid hash/],
+  ];
+  for (const [body, diagnostic] of bad) {
+    writeFileSync(manifest, body);
+    const preview = run(args);
+    assert.equal(preview.code, 1, preview.out);
+    assert.match(preview.out, diagnostic);
+    assert.equal(readFileSync(manifest, 'utf8'), body);
+    assert.deepEqual(tree(target), [MANIFEST_NAME]);
+  }
+});
+
+test('CLI preview refuses a retired managed path through a symlink', (t) => {
+  const candidate = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  const elsewhere = fresh();
+  const protectedFile = join(elsewhere, 'file.txt');
+  writeFileSync(protectedFile, 'leave alone');
+  try { symlinkSync(elsewhere, join(target, 'former'), 'junction'); } catch { t.skip('symlinks are not permitted here'); return; }
+  const body = JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { 'former/file.txt': '0'.repeat(64) } });
+  const manifest = join(target, MANIFEST_NAME);
+  writeFileSync(manifest, body);
+  const preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  assert.equal(preview.code, 1, preview.out);
+  assert.match(preview.out, /installed file passes through a symlink/);
+  assert.equal(readFileSync(protectedFile, 'utf8'), 'leave alone');
+  assert.equal(readFileSync(manifest, 'utf8'), body);
+  assert.equal(existsSync(join(target, 'new.txt')), false);
+});
+
 test('path traversal, absolute and odd paths in a lock are refused', () => {
   for (const bad of ['../escape.txt', 'a/../../escape.txt', '/etc/passwd', 'C:/escape.txt', 'a\\b.txt', 'a//b.txt', './a.txt', `${BACKUP_DIR}/x`, MANIFEST_NAME, 'a\0b']) {
     refused(() => safeSegments(bad), /unsafe path|reserved path/);

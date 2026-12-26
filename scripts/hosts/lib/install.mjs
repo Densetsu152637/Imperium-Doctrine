@@ -3,8 +3,8 @@
 // path, every existing ancestor of a destination is a directory, and an existing differing file is refused unless overwrite is
 // asked for, and then it is backed up first. A target directory that does not exist yet is created, after the same checks on its
 // nearest existing ancestor. All checks run before the first write, so a refusal leaves the target untouched.
-import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { LOCK_NAME, sha256, verifyLock } from './pack.mjs';
 
 export const MANIFEST_NAME = '.doctrine-install.json';
@@ -45,7 +45,7 @@ function inside(base, segs, what) {
  * @param {string} pack built package directory
  * @param {string} target directory to install into; created, with its missing parents, when absent
  * @param {{ overwrite?: boolean, dryRun?: boolean, host?: string, now?: () => Date }} opts
- * @returns {{ host: string, written: string[], unchanged: string[], backedUp: string[], backupDir: string|null, dryRun: boolean }}
+ * @returns {{ host: string, written: string[], unchanged: string[], backedUp: string[], backupDir: string|null, dryRun: boolean, inventory?: object }}
  */
 export function install(pack, target, { overwrite = false, dryRun = false, host, now = () => new Date() } = {}) {
   if (!existsSync(pack) || !statSync(pack).isDirectory()) refuse(`package directory not found: ${pack}`);
@@ -89,7 +89,7 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
   if (conflicts.length) refuse(`refusing to overwrite ${conflicts.length} existing file(s) without --overwrite (they would be backed up first): ${conflicts.join(', ')}`);
 
   const result = { host: lock.host, written: writes.filter((w) => !w.manifest).map((w) => w.rel), unchanged, backedUp: writes.filter((w) => w.existing).map((w) => w.rel), backupDir: null, dryRun };
-  if (dryRun) return result;
+  if (dryRun) return { ...result, inventory: previewInventory(base, lock) };
 
   if (missing) mkdirSync(base, { recursive: true });
   let backupRoot = null;
@@ -122,6 +122,74 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
     }
   }
   return result;
+}
+
+const PREVIEW_ENTRY_LIMIT = 10_000;
+
+// Treat ambiguous spellings conservatively when calling a file unowned.
+const nameKey = (path) => path.normalize('NFC').toLowerCase();
+
+function previewInventory(base, lock) {
+  const file = inside(base, [MANIFEST_NAME], 'installed manifest');
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return { status: 'unknown' };
+  if (!stat.isFile()) refuse(`${MANIFEST_NAME}: not a regular file`);
+
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    refuse(`${MANIFEST_NAME}: could not read a valid JSON manifest`);
+  }
+  if (manifest?.schema !== 'doctrine-install/1' || manifest.host !== lock.host ||
+      !manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
+    refuse(`${MANIFEST_NAME}: invalid install manifest for ${lock.host}`);
+  }
+
+  const managed = Object.entries(manifest.files);
+  const inventory = { status: 'known', missing: [], modified: [], unchanged: [] };
+  for (const [rel, hash] of managed) {
+    const state = managedState(base, rel, hash);
+    inventory[state].push(rel);
+  }
+  const paths = [...Object.keys(lock.files), ...managed.map(([rel]) => rel)];
+  return { ...inventory, ...listUnowned(base, paths, managed.map(([rel]) => rel)) };
+}
+
+function managedState(base, rel, hash) {
+  const segments = safeSegments(rel);
+  if (process.platform === 'win32' && segments.some((seg) => /[<>"|?*]|[. ]$|^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu.test(seg))) {
+    refuse(`unsafe path in ${MANIFEST_NAME}: ${rel}`);
+  }
+  if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) refuse(`${rel}: invalid hash in ${MANIFEST_NAME}`);
+  const dest = inside(base, segments, 'installed file');
+  const stat = lstatSync(dest, { throwIfNoEntry: false });
+  if (!stat) return 'missing';
+  if (!stat.isFile()) refuse(`${rel}: installed path is not a regular file`);
+  return sha256(readFileSync(dest)) === hash ? 'unchanged' : 'modified';
+}
+
+function listUnowned(base, paths, managed) {
+  const dirs = new Set(['.', ...paths.map((rel) => posix.dirname(rel))]);
+  const reserved = new Set([MANIFEST_NAME, LOCK_NAME, BACKUP_DIR].map(nameKey));
+  const owned = new Set(managed.map(nameKey));
+  const unowned = [];
+  let seen = 0;
+  for (const parent of dirs) {
+    const path = parent === '.' ? base : inside(base, safeSegments(parent), 'inventory directory');
+    if (!lstatSync(path, { throwIfNoEntry: false })) continue;
+    const dir = opendirSync(path);
+    try {
+      for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
+        if (++seen > PREVIEW_ENTRY_LIMIT) return { unowned: unowned.sort(), truncated: true };
+        const rel = parent === '.' ? entry.name : `${parent}/${entry.name}`;
+        if (entry.isFile() && !reserved.has(nameKey(rel)) && !owned.has(nameKey(rel))) unowned.push(rel);
+      }
+    } finally {
+      dir.closeSync();
+    }
+  }
+  return { unowned: unowned.sort(), truncated: false };
 }
 
 /**
