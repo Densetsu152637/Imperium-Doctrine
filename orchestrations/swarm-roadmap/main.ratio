@@ -1,20 +1,20 @@
 meta {
   name: "user:swarm-roadmap",
   version: "1.0.0",
-  description: "Dispatch only ready roadmap nodes under repository and writer caps",
+  description: "Dispatch independent ready roadmap nodes within actual task capacity",
 }
 
 import std:workflow
 
 obligation before(agents.merge) requires critic_converged(verdicts)
 
-type Node = { id: Str, title: Str, repo: Str, root?: Str, status: Str, deps: [Str], gated: Bool, gate?: Str, acceptance: [Str], brief: Str }
+type Node = { id: Str, title: Str, repo: Str, root?: Str, status: Str, deps: [Str], paths?: [Str], gated: Bool, gate?: Str, acceptance: [Str], brief: Str }
 type Nodes = { nodes: [Node] }
 type Assignment = { owners?: Json, completion?: Json }
 type Args = { handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
 type ChildArgs = { handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, agentBudget: Int? }
 type Acceptance = { check: Str, pass: Bool }
-type Child = { id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], handoff?: Json }
+type Child = { id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json }
 type Dispatch = { node: Node, from: Str }
 type Blocked = { id: Str, reason: Str }
 type Size = { ready: Int, dispatched: Int, cap: Int }
@@ -55,19 +55,46 @@ fn candidates(a: Args, nodes: [Node], graph: Graph) -> [Dispatch] {
   })
 }
 
-fn pick_wave(a: Args, ready: [Dispatch], width: Int) -> [Dispatch] {
+fn scopes(node: Node) -> [Str] {
+  let paths = node.paths ?? []
+  if list.is_empty(paths) or list.any(paths, |path| {
+    not list.all(text.split(path, "/"), |part| {
+      re.is_match("^[a-zA-Z0-9._-]+$", part) and part != "." and part != ".." and not text.ends_with(part, ".")
+    })
+  }) { return ["."] }
+  list.map(paths, |path| text.lower(path))
+}
+
+fn repository_root(a: Args, node: Node) -> Str? {
+  map.get(a.repos ?? map.from::<Str, Str>([]), node.repo) ?? node.root
+}
+
+fn same_repo(a: Args, left: Node, right: Node) -> Bool {
+  if text.lower(left.repo) == text.lower(right.repo) { return true }
+  let root = repository_root(a, left) ?? ""
+  root != "" and text.lower(root) == text.lower(repository_root(a, right) ?? "")
+}
+
+fn overlaps(a: Args, left: Node, right: Node) -> Bool {
+  same_repo(a, left, right) and list.any(scopes(left), |path| {
+    list.any(scopes(right), |other| {
+      path == "." or other == "." or path == other or
+        text.starts_with(path, other + "/") or text.starts_with(other, path + "/")
+    })
+  })
+}
+
+fn pick_wave(a: Args, ready: [Dispatch], reserved: [Node], width: Int) -> [Dispatch] {
   let writers = a.writers ?? map.from::<Str, Int>([])
-  let default_writers = map.get(writers, "default") ?? 1
-  var slots = map.from::<Str, Int>([])
+  let default_writers = map.get(writers, "default") ?? width
   var selected: [Dispatch] = []
   for candidate in ready {
     if list.len(selected) == width { break }
-    let repository = candidate.node.repo
-    let cap = map.get(writers, repository) ?? default_writers
-    let used = map.get(slots, repository) ?? 0
-    if used < cap {
+    let cap = map.get(writers, candidate.node.repo) ?? default_writers
+    let occupied = list.len(list.filter(selected, |item| same_repo(a, candidate.node, item.node)))
+    if occupied < cap and not list.any(reserved, |node| overlaps(a, node, candidate.node)) and
+        not list.any(selected, |item| overlaps(a, item.node, candidate.node)) {
       selected = selected + [candidate]
-      slots = map.set(slots, repository, used + 1)
     }
   }
   selected
@@ -75,22 +102,28 @@ fn pick_wave(a: Args, ready: [Dispatch], width: Int) -> [Dispatch] {
 
 fn child_args(a: Args, tier: Int, choice: Dispatch, used_plan_agent: Bool) -> ChildArgs {
   let node = choice.node
-  let repo = map.get(a.repos ?? map.from::<Str, Str>([]), node.repo) ?? node.root
+  let repo = repository_root(a, node)
+  let paths = scopes(node)
+  let brief = if paths == ["."] { node.brief } else {
+    node.brief + "\nOwned write paths: {text.join(node.paths ?? [], ", ")}. Return to root before writing outside them."
+  }
   let branch = "node/{re.replace_all("[^a-z0-9]+", text.lower(node.id), "-")}"
   let agent_budget: Int? = if tier <= 1 { if used_plan_agent { 2 } else { 3 } } else { none }
   let assignment = map.get(a.assignments ?? map.from::<Str, Assignment>([]), node.id)
   let owners = if let entry = assignment { entry.owners } else { none }
   let completion = if let entry = assignment { entry.completion } else { none }
-  {handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief: node.brief, acceptance: node.acceptance, repo, repoKey: node.repo, branch, base: choice.from, tier, agentBudget: agent_budget}
+  {handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief, acceptance: node.acceptance, repo, repoKey: node.repo, branch, base: choice.from, tier, agentBudget: agent_budget}
 }
 
 fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   phase("Deliver")
   let tier = a.tier ?? 2
-  let width = if tier <= 1 { 1 } else { math.max(1, a.maxWriters ?? 4) }
+  let configured_width = math.max(0, a.maxWriters ?? list.len(nodes))
+  let width = if tier <= 1 { math.min(1, configured_width) } else { configured_width }
   var graph: Graph = { statuses: map.from(list.map(nodes, |node| (node.id, node.status))), branches: map.from::<Str, Str>([]) }
   let initial = candidates(a, nodes, graph)
-  let initial_cap = list.len(pick_wave(a, initial, width))
+  var reserved = list.filter(nodes, |node| node.status == "in-progress")
+  let initial_cap = list.len(pick_wave(a, initial, reserved, width))
   var dispatched = 0
   var delivered: [Child] = []
   var failed: [Str] = []
@@ -101,8 +134,11 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
       skipped = list.map(ready, |item| item.node.id)
       break
     }
-    let wave = pick_wave(a, ready, width)
-    if list.is_empty(wave) { break }
+    let wave = pick_wave(a, ready, reserved, width)
+    if list.is_empty(wave) {
+      skipped = list.map(list.filter(ready, |item| not list.any(reserved, |node| overlaps(a, node, item.node))), |item| item.node.id)
+      break
+    }
     dispatched += list.len(wave)
     let answers = workflow.parallel(list.map(wave, |item| || adapter.child(child_args(a, tier, item, maybe.is_none(a.nodes)))), limit: width)
     for index in 0..list.len(wave) {
@@ -111,6 +147,7 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
       if let response = unwrap(answer) {
         if response.id == node.id {
           delivered = delivered + [response]
+          if not maybe.is_none(response.pr) or not maybe.is_none(response.handoff) { reserved = reserved + [node] }
           if response.status != "converged" and not maybe.is_none(response.handoff) {
             graph.statuses = map.set(graph.statuses, node.id, response.status)
             continue
@@ -128,10 +165,15 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   }
   let blocked_nodes = list.filter_map::<Node, Blocked>(nodes, |node| {
     if node.status != "pending" { return none }
-    if let reason = blocked(node, graph) { {id: node.id, reason} } else { none }
+    if let reason = blocked(node, graph) { return {id: node.id, reason} }
+    if maybe.is_some(ready_base(a, node, graph)) and list.any(reserved, |other| overlaps(a, other, node)) {
+      return {id: node.id, reason: "overlapping write reservation"}
+    }
+    none
   })
   let waiting = list.filter(nodes, |node| {
-    (map.get(graph.statuses, node.id) ?? "") == "pending" and maybe.is_none(blocked(node, graph)) and
+    (map.get(graph.statuses, node.id) ?? "") == "pending" and
+      not list.any(blocked_nodes, |item| item.id == node.id) and
       list.all(node.deps, |dep| list.contains(["done", "converged"], map.get(graph.statuses, dep) ?? ""))
   })
   { size: {ready: list.len(initial), dispatched, cap: initial_cap}, delivered, failed,
@@ -155,7 +197,7 @@ fn execute(a: Args, adapter: Host) -> Output {
     return deliver(a, adapter, nodes)
   }
   if let plan = a.plan {
-    let brief = "Read the plan document {plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), and a brief: goal, scope and owned paths from the node's row and body."
+    let brief = "Read the plan document {plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), exact repository-relative owned paths (empty if unspecified or broad), and a brief with the goal and scope."
     if let result = adapter.discover(brief) {
       return deliver(a, adapter, result.nodes)
     }

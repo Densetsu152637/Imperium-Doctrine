@@ -1,10 +1,10 @@
 export const meta = {
   name: 'review-fix',
-  description: 'Doctrine review fix: group verified review findings by repo and file ownership, run implement-node per group within the writer caps, and return heads, statuses and skips; never marks ready or merges (its implement-node children push their own feature branches and open draft PRs)',
+  description: 'Doctrine review fix: group verified review findings by repo and file ownership, run implement-node per independently owned group within any explicit concurrency limit, and return heads, statuses and skips; never marks ready or merges (its implement-node children push their own feature branches and open draft PRs)',
   whenToUse: 'After a swarm review: turn the verified findings into reviewed fix commits, one implement-node per file-ownership group, for root to publish.',
   phases: [
     { title: 'Group', detail: 'code groups the verified findings per repo and file ownership and skips paths owned elsewhere; an explorer reads report files only when no findings are given' },
-    { title: 'Implement', detail: 'child implement-node per group, never more than the writer caps at once' },
+    { title: 'Implement', detail: 'child implement-node per independently owned group' },
     { title: 'Collect', detail: 'code collects heads, statuses, skips and what goes to root' },
   ],
 }
@@ -21,7 +21,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * publishes the commits afterwards.
  *
  * Swarm size: one implement-node per group (a group is the findings of one repo under one top-level path, so writers never share a tree), so the width is
- * the group count, capped by the per-repo writer limit, `maxWriters` and the tier. Grouping and collection are code.
+ * the group count within any explicit owner concurrency limits and the selected scope. Grouping and collection are code.
  * The only own agent is an Economy explorer, spawned when `reportPaths` is given without `findings`.
  *
  * args (object):
@@ -30,8 +30,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   reportPaths    [string]   optional absolute paths of review reports to read when no `findings` are given
  *   repoKeys       { name: stable owner/repository identifier }   optional map for writer-cap enforcement
  *   repos          { name: absolute checkout path }   the repos to touch; a finding for any other repo is skipped
- *   writers        { name: n, default: n }   optional writers per repo (Doctrine default 1 each; the owner may set more)
- *   maxWriters     number     optional writers at once across repos (default 4)
+ *   writers        { name: n, default: n }   explicit owner concurrency limits by repo, with an optional default
+ *   maxWriters     number     explicit owner concurrency limit across repos
  *   ownedElsewhere [string | { path, owner }]   optional path prefixes (repo-relative or absolute) another change owns; findings
  *                  on them are skipped with a reason
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
@@ -62,12 +62,19 @@ const EFFORT = { economy: 'low', specialist: 'medium', frontier: 'high' }
 const ceilingIdx = Math.max(0, LEVELS.indexOf(a.ceiling || 'specialist'))
 const at = (level) => LEVELS[Math.min(LEVELS.indexOf(level), ceilingIdx)]
 const writers = a.writers || {}
-const capFor = (repo) => writers[repo] ?? writers.default ?? 1
-const maxWriters = a.maxWriters || 4
+const maxWriters = a.maxWriters ?? Infinity
 const repoMap = a.repos || {}
 const rootOf = (name) => (typeof repoMap[name] === 'string' ? repoMap[name] : repoMap[name]?.root)
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'
 const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '')
+const repoRoot = (repo) => norm(rootOf(repo)).replace(/\/+$/, '').toLowerCase()
+const sameRepo = (left, right) => repoRoot(left) === repoRoot(right) ||
+  (a.repoKeys?.[left] && String(a.repoKeys[left]).toLowerCase() === String(a.repoKeys?.[right]).toLowerCase())
+const capFor = (repo) => {
+  const caps = Object.keys(repoMap).filter((other) => sameRepo(repo, other)).flatMap((other) =>
+    Object.entries(writers).filter(([key]) => key.toLowerCase() === other.toLowerCase()).map(([, limit]) => limit))
+  return caps.length ? Math.min(...caps) : writers.default ?? Infinity
+}
 
 const FOUND = {
   type: 'object',
@@ -104,7 +111,8 @@ const seen = new Set()
 const owned = (a.ownedElsewhere || []).map((o) => (typeof o === 'string' ? { path: o, owner: '' } : o)).map((o) => ({ path: norm(o.path).replace(/\/+$/, ''), owner: o.owner || '' }))
 const ownerOf = (repo, path) => {
   const full = rootOf(repo) ? `${norm(rootOf(repo)).replace(/\/+$/, '')}/${path}` : null
-  return owned.find((o) => [path, full].some((p) => p && (p === o.path || p.startsWith(`${o.path}/`))))
+  return owned.find((o) => [path, full].some((p) => p &&
+    (p.toLowerCase() === o.path.toLowerCase() || p.toLowerCase().startsWith(`${o.path.toLowerCase()}/`))))
 }
 
 // Ownership unit: one repo and the first path segment (a file at the repo root is its own unit). Findings in one unit
@@ -118,19 +126,25 @@ for (const f of input) {
   const path = f.location ? norm(String(f.location).split(':')[0]) : ''
   if (!f.repo || !rootOf(f.repo)) { skipped.push({ id: f.id, reason: `repo "${f.repo || ''}" is not in the repos map` }); continue }
   if (!path) { skipped.push({ id: f.id, reason: 'no file location' }); continue }
+  if (path.split('/').some((part) => !part || part === '..' || part.endsWith('.') || part.endsWith(' '))) {
+    skipped.push({ id: f.id, reason: 'file location must name a canonical repository-relative path' }); continue
+  }
   const o = ownerOf(f.repo, path)
   if (o) { skipped.push({ id: f.id, reason: `owned elsewhere: ${o.path}${o.owner ? ` (${o.owner})` : ''}` }); continue }
-  keep.push({ ...f, path, unit: `${f.repo}
-${path.includes('/') ? path.split('/')[0] : path}` })
+  const topLevel = path.split('/')[0].toLowerCase()
+  const canonicalRepo = Object.keys(repoMap).find((repo) => sameRepo(repo, f.repo)) ?? f.repo
+  keep.push({ ...f, path, unit: `${repoRoot(canonicalRepo)}\n${topLevel}` })
 }
 const byUnit = new Map()
 for (const f of keep) byUnit.set(f.unit, [...(byUnit.get(f.unit) || []), f])
-const perRepo = {}
+const groupCounts = new Map()
 const groups = []
 for (const list of byUnit.values()) {
   const repo = list[0].repo
-  perRepo[repo] = (perRepo[repo] || 0) + 1
-  groups.push({ id: `${slug(repo)}-${perRepo[repo]}`, repo, findings: list, files: [...new Set(list.map((f) => f.path))] })
+  const prefix = slug(repo)
+  const number = (groupCounts.get(prefix) ?? 0) + 1
+  groupCounts.set(prefix, number)
+  groups.push({ id: `${prefix}-${number}`, repo, findings: list, files: [...new Set(list.map((f) => f.path))] })
 }
 log(`tier ${TIER}: ${input.length} finding(s) -> ${groups.length} group(s), ${skipped.length} skipped`)
 
@@ -139,13 +153,13 @@ const remaining = groups.filter((g) => !toRun.includes(g))
 for (const g of remaining) for (const f of g.findings) handedToRoot.push({ id: f.id, reason: `tier ${TIER} runs one group; group ${g.id} not started` })
 
 const briefOf = (g) => [
-  `Fix these verified review findings in repo ${g.repo}. Touch only the files listed unless a fix requires more; keep the change PR-sized.${a.notes ? ` ${a.notes}` : ''}`,
+  `Fix these verified review findings in repo ${g.repo}. Touch only the files listed. If a fix needs another path or shared resource, return it to root for ownership admission.${a.notes ? ` ${a.notes}` : ''}`,
   `Files: ${g.files.join(', ')}`,
   ...g.findings.map((f) => `- ${f.id} [${f.severity || 'unrated'}] ${f.title} at ${f.location}.${f.evidence ? ` Evidence: ${f.evidence}.` : ''}${f.impact ? ` Impact: ${f.impact}.` : ''}${f.fix ? ` Smallest fix: ${f.fix}.` : ''}`),
 ].join('\n')
 const acceptanceOf = (g) => [
   ...g.findings.map((f) => `Finding ${f.id} (${f.title}) at ${f.location} no longer reproduces, shown by a named test or a command output.`),
-  `The change touches only ${g.files.join(', ')} plus files a fix requires, and nothing owned elsewhere.`,
+  `The change touches only ${g.files.join(', ')} and respects every existing write reservation.`,
 ]
 
 // The child workflow's registered name is unverified on a live host: `doctrine:implement-node` is tried first, then
@@ -174,7 +188,7 @@ phase('Implement')
 const running = new Map()
 const results = new Map()
 const queue = toRun.slice()
-const busy = (repo) => [...running.values()].filter((r) => r.repo === repo).length
+const busy = (repo) => [...running.values()].filter((r) => sameRepo(r.repo, repo)).length
 for (;;) {
   for (const g of queue.slice()) {
     if (busy(g.repo) >= capFor(g.repo) || running.size >= maxWriters) continue
@@ -189,10 +203,10 @@ for (;;) {
 }
 
 phase('Collect')
-// Groups never dispatched (a writer cap of 0 leaves them queued) are not failed nodes: they go to root as not started.
+// Groups outside an explicit concurrency limit go back to root as not started.
 for (const g of queue) {
   remaining.push(g)
-  for (const f of g.findings) handedToRoot.push({ id: f.id, reason: `not started: writer cap; group ${g.id} not dispatched` })
+  for (const f of g.findings) handedToRoot.push({ id: f.id, reason: `not started: explicit writer cap; group ${g.id} not dispatched` })
 }
 const nodes = toRun.filter((g) => results.has(g.id)).map((g) => {
   const r = results.get(g.id) || { status: 'failed' }

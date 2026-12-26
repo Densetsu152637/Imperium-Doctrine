@@ -20,7 +20,7 @@ const isRepo = (value) => typeof value === 'string' && REPOSITORY.test(value) &&
 const isPlanRepo = (value) => isRepo(value) || isId(value);
 const isRelPath = (value) => typeof value === 'string' && value.length <= 240 &&
   (value === '.' || value.split('/').every((segment) => /^[a-z\d._-]+$/.test(segment) && isPathId(segment)));
-const isCap = (value) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_ROWS;
+const isCap = (value) => value === null || (Number.isSafeInteger(value) && value >= 0);
 const isBool = (value) => typeof value === 'boolean';
 
 function uniqueRows(rows, valid, key, { min = 0, max = MAX_ROWS } = {}) {
@@ -131,12 +131,11 @@ export const POOL_PROPOSALS = {
 
 /** Validate the bounded, sanitized shape rendered from a saved snapshot. */
 export function validPoolSnapshot(value) {
-  return isRevision(value?.revision) && isId(value.host) && Number.isSafeInteger(value.free) &&
-    value.free >= 0 && value.free <= MAX_ROWS && uniqueRows(value.offers, (row) => {
+  return isRevision(value?.revision) && isId(value.host) && isCap(value.free) && uniqueRows(value.offers, (row) => {
       if (!isNodeId(row?.node)) return false;
       if (row.kind === 'dispatch') return isAssignment(row);
       return row.kind === 'propose' && Object.hasOwn(POOL_PROPOSALS, row.reason);
-    }, (row) => row.node) && value.offers.length <= value.free && uniqueRows(value.followUps, isFollowUp, (row) => row.node);
+    }, (row) => row.node) && (value.free === null || value.offers.length <= value.free) && uniqueRows(value.followUps, isFollowUp, (row) => row.node);
 }
 
 function isFollowUp(row) {

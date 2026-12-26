@@ -149,6 +149,7 @@ export const CASES = [
   replay('pool-one-writer', async (t) => {
     const fixture = setup(t);
     const facts = fixture.facts();
+    fixture.setWriterCap(1);
     for (const stage of ['pending', 'active', 'resuming']) {
       facts.workers = [worker({ stage, poolSlot: false })];
       const report = await fixture.collect(facts);
@@ -159,6 +160,26 @@ export const CASES = [
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
     facts.workers = [worker(), worker()];
     assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+  }),
+
+  replay('pool-independent-writers', async (t) => {
+    const fixture = setup(t);
+    const candidates = Array.from({ length: 12 }, (_, index) => {
+      const id = 'PARALLEL-' + index;
+      const scope = 'src/parallel-' + index;
+      fixture.putNode(node(id, { paths: [scope] }));
+      return candidate(id, scope);
+    });
+    const facts = fixture.facts(candidates);
+    facts.pool.cap = null;
+    facts.pool.writerCap = null;
+    facts.workers = [worker()];
+    const report = await fixture.collect(facts);
+    assert.match(report, /no task cap reported/);
+    assert.equal((report.match(/^  dispatch /gm) ?? []).length, 12);
+
+    facts.pool.cap = 3;
+    assert.equal(((await fixture.collect(facts)).match(/^  dispatch /gm) ?? []).length, 2);
   }),
 
   replay('pool-ci-wait', async (t) => {

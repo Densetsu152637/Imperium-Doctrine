@@ -448,6 +448,10 @@
     },
     {
       "file": "guides/workflow-scripts.md",
+      "text": "Set writers or maxWriters only for an explicit owner limit."
+    },
+    {
+      "file": "guides/workflow-scripts.md",
       "text": "Models: each stage sets model and effort in agent(..., { model, effort }) at the minimum capable tier: Economy for explorers, validators and extraction; Specialist for implementers, debuggers, critics, documenters and navigators; Frontier only for a security-boundary auditor, a hard architect stage, or after a recorded capability gap (model and effort)."
     },
     {
@@ -2908,7 +2912,7 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "It constrains subagents only, not the root model, effort or budget; agent count follows the agent pool."
+      "text": "It constrains subagents only, not the root model, effort or budget; parallel work follows task admission."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -2984,15 +2988,7 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "Floor F = ceil(P / 4), a quarter of the peak (2 at the default P = 8): the taper never drops below it."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use h + 20 (at most 100) in the taper; never in R."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
+      "text": "Report which constraint is binding when work must queue."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -3016,43 +3012,11 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "h < R: finish running nodes only"
-    },
-    {
-      "file": "skills/dispatch/pool.md",
       "text": "Accept only with green tests and a hosted critic or validator reviewing the actual diff."
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "At the cap, wait for a completion notification; do not poll."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Keep the pool full: whenever ready work exists, root always keeps the running count at the cap rather than holding slots back."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Waiting on CI holds no slot: a PR or node whose only pending step is a CI run is not a running leaf, so its slot goes to the next ready assignment."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Keep a ready queue (nodes that are pending, whose dependencies are done and whose files do not overlap an open PR) in the checkpoint."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "The remaining slots go to read-only work (critics, explorers, documenters)."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "A writer cap never raises the pool cap."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Lowering it below the writers already running withholds new writer spawns only; running writers finish."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Read-only leaves (critics, researchers, explorers) do not count."
+      "text": "Queue work only behind a concrete host, owner, dependency, ownership or resource constraint."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -3697,10 +3661,6 @@
     {
       "file": "skills/implementation-planning/SKILL.md",
       "text": "If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and in progress nodes."
-    },
-    {
-      "file": "skills/implementation-planning/SKILL.md",
-      "text": "Mark the nodes root starts in progress (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
@@ -4416,15 +4376,11 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "A swarm must not overload the owner's machine; three swarms at once (about 35 agents with builds) did."
-    },
-    {
-      "file": "skills/swarm/SKILL.md",
       "text": "On refusal it queues and retries when told; it never bypasses the lock or the queue."
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Read-only agents (review, scouting, research) may go wider, but stay within the workflow's concurrency cap and the machine's CPU headroom."
+      "text": "Read-only work follows the same task admission rules and uses shared-hardware capacity when it runs locally."
     },
     {
       "file": "skills/swarm/SKILL.md",

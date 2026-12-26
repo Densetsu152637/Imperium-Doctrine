@@ -274,6 +274,22 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   assert.equal(src.result.size.ready, 2);
 });
 
+test('swarm-roadmap admits same-repository work up to real task capacity', async () => {
+  const [template] = NODES;
+  const nodes = Array.from({ length: 12 }, (_, index) => ({
+    ...template, id: 'TASK-' + index, paths: ['src/task-' + index],
+  }));
+  nodes.push({ ...template, id: 'OVERLAP', paths: ['src/task-0/child'] });
+  const full = await dryRun('swarm-roadmap', { nodes, handoffOnly: true });
+  assert.equal(full.result.size.cap, 12);
+  assert.equal(full.result.size.dispatched, 12);
+  assert.deepEqual(full.result.blocked, [{ id: 'OVERLAP', reason: 'overlapping write reservation' }]);
+
+  const bounded = await dryRun('swarm-roadmap', { nodes, maxWriters: 2, handoffOnly: true });
+  assert.equal(bounded.result.size.cap, 2);
+  assert.equal(bounded.result.size.dispatched, 12);
+});
+
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
   const plain = await dryRun('implement-node', args);
@@ -635,6 +651,24 @@ test('review-fix skips ownedElsewhere findings with a reason and lists every fin
   assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
   assert.equal(result.pushed, false);
   assert.equal(result.nodes.length, 2);
+});
+
+test('review-fix starts every independent group before awaiting completion', async () => {
+  const findings = Array.from({ length: 12 }, (_, index) => ({
+    id: 'F-' + index, repo: 'R1', location: 'part-' + index + '/file.js:1', title: 'Issue',
+  }));
+  for (const [limit, expected] of [[undefined, 12], [3, 3]]) {
+    const children = [];
+    let inFirstWave = 0;
+    const counter = { agents: 0, children, agent: async () => {
+      await Promise.resolve();
+      inFirstWave ||= children.length;
+      return null;
+    } };
+    const { result } = await dryRun('review-fix', { findings, repos: { R1: 'F:/r1' }, maxWriters: limit }, counter);
+    assert.equal(inFirstWave, expected);
+    assert.equal(result.nodes.length, 12);
+  }
 });
 
 test('review-fix tier 1 runs one group and hands the rest to root, still covering every id once', async () => {

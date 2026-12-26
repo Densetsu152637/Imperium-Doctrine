@@ -54,7 +54,7 @@ The words set a tier, and the tier caps the size. The task's shape ([swarm sizin
 
 The size comes from the task's shape, never from a fixed number. Before launching, state the tier and the computed size with its reason in one line, for example "mega cook → tier 2: 5 ready nodes across 3 repos → 5 implementers".
 
-- Dependency work (a roadmap or plan): width = the ready nodes (pending, every input done, not gated, acceptance written), capped by the writers per repository ([agent pool](../dispatch/pool.md)), the tier and the hardware lock. Never spawn for a blocked node. Re-plan as nodes finish (a dynamic wave, not one blast). Workflow: `swarm-roadmap`.
+- Dependency work (a roadmap or plan): width = the ready nodes (pending, every input done, not gated, acceptance written), subject to ownership, [task admission](../dispatch/pool.md), the selected workflow scope and any needed hardware leases. Never spawn for a blocked node. Re-plan as nodes finish (a dynamic wave, not one blast). Workflow: `swarm-roadmap`.
 - Exploration or innovation: a small fixed panel of N directions, each with an explicitly different lens (default 4-6; tier 1: 3), named in the pre-launch line, plus one judge or synthesis step; no duplicate lenses. Workflow: `innovate` (a related iterative pattern: [innovation loop](../review-gates/critic-rounds.md#innovation-loop)), or `research` for external evidence.
 - Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding. Workflow: `swarm-review`, or `review-changes` for one diff. To fix the confirmed findings afterwards: run `workflow review-fix` (if no runner or not permitted, dispatch one implementer per file-ownership group under `doctrine:implement-node` by hand); root still accepts or rejects each finding first and publishes the commits.
 - Bulk transform: one agent per independent file set, each with worktree isolation.
@@ -62,13 +62,13 @@ The size comes from the task's shape, never from a fixed number. Before launchin
 
 ## Machine load
 
-A swarm must not overload the owner's machine; three swarms at once (about 35 agents with builds) did.
+Schedule work according to the resources it uses.
 
-- At most one swarm runs at a time. A second opt-in queues behind the running swarm, or root folds it into that swarm.
-- Agents that build, test or run local models count against the normal [agent pool](../dispatch/pool.md) cap, including its writer cap, and each takes a hardware lock lease (CPU, RAM and disk; GPU and VRAM for local models) for the run. On refusal it queues and retries when told; it never bypasses the lock or the queue. No unbounded parallel builds.
-- Read-only agents (review, scouting, research) may go wider, but stay within the workflow's concurrency cap and the machine's CPU headroom.
+- Admit independent swarm tasks under [task admission](../dispatch/pool.md). Serialize tasks that share an exclusive resource.
+- Each local build, test or model run takes a hardware lock lease (CPU, RAM and disk; GPU and VRAM for local models) for the run. On refusal it queues and retries when told; it never bypasses the lock or the queue. No unbounded parallel builds.
+- Read-only work follows the same task admission rules and uses shared-hardware capacity when it runs locally.
 - Without a trigger, work runs at the normal pace it had before swarms existed: no fan-out. An owner's "stop cooking" ends the running swarm and returns work to that pace.
-- Before launch, check the machine's load (the lock status and current CPU use) and lower the width when headroom is short. The pre-launch line states the planned concurrency, for example "swarm → tier 2: 12 partitions → 12 critics, at most 6 at once, no builds (CPU at 70%)".
+- For work that runs locally, check the machine's load and hardware lock before launch. The pre-launch line states the planned concurrency, for example "swarm → tier 2: 12 partitions → 12 critics, at most 6 at once, no builds (CPU at 70%)".
 
 ## Efficient-swarm policy
 
@@ -104,13 +104,13 @@ Each script states its args and return shape in a header comment, so ports to ot
 | [swarm-review](../../workflows/swarm-review.js) | review or audit | Whole-repo or multi-repo review: scout partitions, critics plus auditors, two-lens verify, completeness, fix nodes |
 | [review-changes](../../workflows/review-changes.js) | review | The critic gate on one diff range: dimensions, find, dedupe, adversarial verify, verdict |
 | [implement-node](../../workflows/implement-node.js) | one node | One implementer and one initial critic. Root resumes the recorded pair with any outstanding work. |
-| [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per ready node within the writer caps, re-planned as nodes finish |
+| [swarm-roadmap](../../workflows/swarm-roadmap.js) | dependency work | The plan's ready set, one implement-node per admitted ready node, re-planned as nodes finish |
 | [research](../../workflows/research.js) | exploration | Multi-modal sweep, deep read, completeness check, cited synthesis |
 | [innovate](../../workflows/innovate.js) | innovation | A fixed panel of named lenses plus one judge |
 | [debug-failure](../../workflows/debug-failure.js) | per hypothesis family | Reproduce a failure, test hypotheses with a ledger, refute the leading cause, prove it on the old and repaired revision and propose the smallest repair |
 | [fix-round](../../workflows/fix-round.js) | one failing check or conflict | Classify, fix in the PR worktree, gate the fix diff with a critic; returns the reviewed commit, never pushes |
 | [capture-rule](../../workflows/capture-rule.js) | one owner rule | Locate the owner file, classify, edit through implement-node without removing any rule not named in replaces, pick the next free version slot, return the memory line for root to write |
-| [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per group within the writer caps; returns commits for root to publish |
+| [review-fix](../../workflows/review-fix.js) | per fix group | Group verified review findings by repo and path, one implement-node per admitted group; returns commits for root to publish |
 | [triage-ci](../../workflows/triage-ci.js) | per failing check | Classify each failing check as flake, infra or real, verify, group by cause and propose fix routing |
 | [pr-backlog-sweep](../../workflows/pr-backlog-sweep.js) | per repository | Read every open PR, triage all failing checks once through `triage-ci`, route each PR to one action; deps mode adds a verdict per bump |
 | [release-gates](../../workflows/release-gates.js) | per package | Release gates 1 to 4 before and 6 and 7 after a release, one evidence row per gate and package decided in code; a critic reads only unverified rows; never publishes or tags |
@@ -131,7 +131,7 @@ No script fits: write one for the task under the same policy, or chain several (
 
 ## Other hosts
 
-Where the host has no workflow runner, run the same policy by hand: root dispatches the scout, partition and verifier leaves in parallel under `doctrine:dispatch` (pool cap, briefs, result contracts), keeps the per-item flow without barriers where the host allows, and applies the same sizing line, verification and coverage rules. The script header comments are the contract for ports.
+Where the host has no workflow runner, run the same policy by hand: root dispatches the scout, partition and verifier leaves in parallel under `doctrine:dispatch` (task admission, briefs, result contracts), keeps the per-item flow without barriers where the host allows, and applies the same sizing line, verification and coverage rules. The script header comments are the contract for ports.
 
 ## Mechanics (Claude lane)
 
