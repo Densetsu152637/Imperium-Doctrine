@@ -69,6 +69,12 @@
       "default": 12000,
       "min": 0
     },
+    "modelCheck": {
+      "type": "boolean",
+      "title": "Model reason check",
+      "description": "Refuse an agent dispatch that names no model, or one above the lowest tier whose brief has no `Model reason:` line. Turn off to check nothing.",
+      "default": true
+    },
     "requestQueue": {
       "type": "boolean",
       "title": "Owner request queue",

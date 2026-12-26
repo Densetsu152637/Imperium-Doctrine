@@ -29,6 +29,7 @@
   "guards": {
     "git-guard": "hook",
     "leaf-guard": "text",
+    "model-reason": "text",
     "result-gate": "command",
     "intake-gate": "command",
     "skill-guard": "command",
