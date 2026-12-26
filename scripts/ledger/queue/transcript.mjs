@@ -3,11 +3,12 @@
 // attachments; others are user records. Shapes observed on Claude Code 2.1.335 to 2.1.354; unknown ones are ignored.
 import fs from 'node:fs';
 
-const FIRST_LOOK_BYTES = 256 * 1024;
+const FIRST_LOOK_BYTES = 1024 * 1024;
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const TIME_LIMIT_MS = 80;
 // Tools that only look something up or arrange the view. Any other tool counts as work done for a request.
 const LOOKUPS = /^(?:Read|Grep|Glob|LSP|WebFetch|WebSearch|ToolSearch|NotebookRead|ListAgents|CronList|ListSkills|mcp__ccd_turn__wrap_up)$/;
+const QUEUE_COMMAND = /^node "?[^"&|;\n]*ledger\.mjs"? queue [^&|;\n]*$/;
 
 const plain = (content) => {
   if (typeof content === 'string') return content;
@@ -39,7 +40,7 @@ export function readRecord(line) {
   if (!r || r.isSidechain === true) return null;
   if (r.type === 'assistant') {
     const uses = Array.isArray(r.message?.content) ? r.message.content.filter((b) => b?.type === 'tool_use') : [];
-    return uses.some((b) => !LOOKUPS.test(b.name)) ? { work: true } : null;
+    return uses.some((b) => !LOOKUPS.test(b.name) && !QUEUE_COMMAND.test(b.input?.command)) ? { work: true } : null;
   }
   const queued = r.type === 'attachment' && r.attachment?.type === 'queued_command';
   if (!queued && r.type !== 'user') return null;
@@ -61,8 +62,10 @@ export function readNew(file, scan) {
   try {
     fd = fs.openSync(file, 'r');
   } catch (e) {
-    if (e.code === 'ENOENT') return { events, caught: false };
-    throw e;
+    if (e.code !== 'ENOENT') throw e;
+    // The first prompt of a session comes before its transcript, which is then read from its start.
+    Object.assign(scan, { file, at: 0 });
+    return { events, caught: false };
   }
   try {
     const { size } = fs.fstatSync(fd);

@@ -169,6 +169,13 @@ describe('the end of a turn', () => {
     assert.equal(answered([]), null);
     assert.equal(answered([log.tool('Read'), log.tool('Grep')]), null);
   });
+  test('the first prompt comes before the transcript exists, and much may follow it there', () => {
+    const w = world();
+    fs.rmSync(w.transcript);
+    assert.match(w.prompt(ask).line, /closes by itself/);
+    w.write(log.owner(ask), log.result('x'.repeat(3 * 1024 * 1024)), log.tool('Bash', { command: 'node "C:/p/scripts/ledger.mjs" queue list' }));
+    assert.equal(w.stop({ last_assistant_message: 'It saves the table as a CSV file.' }), null);
+  });
   test('a record without a sender confirms the hook\'s item and never makes one', () => {
     const w = world();
     w.prompt(ask);

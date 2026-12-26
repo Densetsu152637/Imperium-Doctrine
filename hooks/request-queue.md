@@ -54,7 +54,7 @@ An item that waits or stays untouched longer than `queueWaitHours` (default 2) i
 
 ## Verified on a real host
 
-Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-line answer "No change." was recorded, the stop was refused, the agent recorded `wait q1 owner` with the printed command and told the owner, and the next stop passed. Shapes of mid-turn, agent, scheduled and CI messages were taken from a transcript of versions 2.1.335 to 2.1.354. Codex was tested only with its documented input.
+Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-line answer "No change." was recorded, the stop was refused, the agent recorded `wait q1 owner` with the printed command and told the owner, and the next stop passed. A plain question closed by itself without a command. Shapes of mid-turn, agent, scheduled and CI messages were taken from a transcript of versions 2.1.335 to 2.1.354. Codex was tested only with its documented input.
 
 ## Storage, privacy and failure
 
@@ -72,6 +72,7 @@ Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-l
 
 - The queue knows that an item has a state, not that the state is true. Root can park or close a request wrongly; the evidence text is the only trace.
 - One message with several requests is one item until root splits it.
+- The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
 - An interrupted turn, an API error or a closed host ends without a Stop event. The items stay open and lead the next prompt and session start.
 - The first run of a new scheduled prompt is named as an item until the turn ends.
 - An event that is reported before root writes `wait` does not wake the item; the time limit does.

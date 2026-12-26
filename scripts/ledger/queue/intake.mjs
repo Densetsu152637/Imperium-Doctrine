@@ -138,7 +138,8 @@ function promptLine(state, added, between, now, limit, cmd) {
   const more = open.length > NAMED ? `; +${open.length - NAMED} more` : '';
   if (open.length) parts.push(`Open ${open.length}: ${open.slice(0, NAMED).map((i) => `${i.id} ${status(i, now, limit)}`).join('; ')}${more}.`);
   const line = `Owner queue: ${parts.join(' ')}`;
-  const help = added.length ? ` States: ${cmd} take|wait|done|split|list` : '';
+  const plain = added.some((i) => i.kind === 'question') ? ' A lone question you answer in full closes by itself.' : '';
+  const help = added.length ? `${plain} States: ${cmd} take|wait|done|split|list` : '';
   return line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 3)}...${help}` : line + help;
 }
 
