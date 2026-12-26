@@ -1,7 +1,6 @@
-// Git in test repositories does nothing in the background: after a commit it starts automatic maintenance, whose lock
-// files appear and vanish under a test that lists or removes the repository. Import this in every test that creates one.
-// It is a global config file, not `-c` or GIT_CONFIG_COUNT, so that it also reaches the Git calls of the code under
-// test, of clones and of the receiving side of a local push. The machine's own global config stays included.
+// Git can start automatic maintenance after a commit. Its lock files can disappear while tests list or read a repository.
+// Import this helper in tests that create Git repositories. A temporary config applies to Git processes that inherit the
+// test environment, including clones and local pushes. The user's global config is included read-only.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
