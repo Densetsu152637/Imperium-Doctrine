@@ -87,4 +87,4 @@ See [CHANGELOG-0.17.md](CHANGELOG-0.17.md) for the 0.17.1 train and earlier rele
 
 ## Licence
 
-[MIT + No AI License](LICENSE)
+[AGPL + No AI License](LICENSE)
