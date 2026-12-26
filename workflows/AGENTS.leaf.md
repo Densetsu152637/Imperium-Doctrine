@@ -41,16 +41,16 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | Datasets, statistical claims, numerical analysis | `doctrine:data-analysis` |
 | Architecture, interface migrations, design decisions, product scope or outcome tradeoffs | `doctrine:architecture` |
 | Upgrades (`upgrade-deps`), migrations (`migrate`), releases, infrastructure, performance, loops, service deployment, change readiness, lifecycle or observability | `doctrine:operations` |
-| Diagnose supplied DNS/address/routing/reachability, review supplied network config, or design a network | [Infrastructure](../skills/operations/infrastructure.md) |
+| Network design/review or diagnose/review supplied network config, DNS/address/route/reachability | [Infrastructure](../skills/operations/infrastructure.md) |
 | Threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
-| Actual images/audio/video or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
+| Actual images, audio or video, or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
-| First work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | [Onboarding](../skills/coding/onboarding.md) |
+| First work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
 | Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |
 | Database query plan, index/schema review or storage design | [SQL](../skills/coding/languages/sql.md) |

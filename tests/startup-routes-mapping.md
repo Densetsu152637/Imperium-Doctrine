@@ -140,3 +140,12 @@ The added task cues keep the existing owners and authority. The other reworded k
 | builds writing compiler or bundler output | builds writing compiler/bundler output | doctrine:ci-and-hardware#build output |
 | github actions workflows; local rehearsal when assigned | github actions workflows or assigned local rehearsal | doctrine:github-actions |
 | application containers or compose services | app containers or compose services | doctrine:containers |
+
+## Companion route compatibility
+
+The shared network trigger retains design and assessment alongside supplied evidence review. Video manifest and timebase examples verify ingress through the media skill. The unchanged media skill-to-video link applies when inspecting actual video. The onboarding link retains its original lowercase label.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | network design/review or diagnose/review supplied network config, dns/address/route/reachability | skills/operations/infrastructure.md |
+| actual images/audio/video or supplied video timebase or edit/caption manifest review | actual images, audio or video, or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |

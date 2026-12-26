@@ -143,17 +143,24 @@ const REQUESTS = [
   },
   {
     name: "DNS diagnosis",
-    request: ["Diagnose this DNS failure using the resolver trace I supplied.", "supplied dns", "skills/operations/infrastructure.md"],
+    request: ["Diagnose this DNS failure using the resolver trace I supplied.", "dns/address/route/reachability", "skills/operations/infrastructure.md"],
     companions: [["incorrect behavior", "doctrine:debugging"]],
     mutation: "drop leaf debugging row",
     nearMiss: ["Diagnose why this local test runner cannot find its fixture.", "incorrect behavior", "doctrine:debugging"],
   },
   {
     name: "network design",
-    request: ["Design the proposed office network using this address plan.", "design a network", "skills/operations/infrastructure.md"],
+    request: ["Design the proposed office network using this address plan.", "network design/review", "skills/operations/infrastructure.md"],
     companions: [["design decisions", "doctrine:architecture"]],
     mutation: "drop leaf architecture row",
     nearMiss: ["Review the selection criteria for the installer UI.", "ui implementation", "doctrine:user-journeys"],
+  },
+  {
+    name: "network design assessment",
+    request: ["Assess the proposed office network topology and address plan I supplied.", "network design/review", "skills/operations/infrastructure.md"],
+    companions: [["design decisions", "doctrine:architecture"]],
+    mutation: "drop leaf architecture row",
+    nearMiss: ["Review the installer UI layout.", "ui implementation", "doctrine:user-journeys"],
   },
   {
     name: "supplied network configuration review",
@@ -179,14 +186,18 @@ const REQUESTS = [
   },
   {
     name: "supplied video manifest review",
-    request: ["Check the timebase and caption placements in this supplied edit manifest. There is no playable footage.", "supplied video timebase", "doctrine:media-analysis"],
-    follow: [["[Video]", "skills/media-analysis/video.md"]],
+    request: ["Check caption placements in this supplied edit manifest. There is no playable footage.", "edit/caption manifest review", "doctrine:media-analysis"],
     nearMiss: ["Summarize the transcript as text.", "non-code personal work", "doctrine:everyday-tasks"],
   },
   {
+    name: "supplied video timebase without footage or manifest",
+    request: ["Check the declared frame rate against these supplied video timestamps. I have neither a manifest nor playable footage.", "supplied video timebase", "doctrine:media-analysis"],
+    nearMiss: ["Check this CSV timestamp column for missing values.", "datasets", "doctrine:data-analysis"],
+  },
+  {
     name: "actual video inspection",
-    request: ["Watch the attached video and report when the visual transition occurs.", "actual images/audio/video", "doctrine:media-analysis"],
-    follow: [["[Video]", "skills/media-analysis/video.md"]],
+    request: ["Watch the attached video and report when the visual transition occurs.", "actual images, audio or video", "doctrine:media-analysis"],
+    follow: [["[Video](video.md): moving-image content", "skills/media-analysis/video.md"]],
     nearMiss: ["Summarize the supplied transcript without checking timing or footage.", "non-code personal work", "doctrine:everyday-tasks"],
   },
   {
