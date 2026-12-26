@@ -111,11 +111,13 @@ const PLAN_VIEW_PATHS = [
 ];
 // DCT-LOCAL-PROOF: the receipt tool and the merge evidence setting reader ship in every package.
 const LOCAL_PROOF_PATHS = ['scripts/hooks/lib/merge-evidence.mjs', 'scripts/local-proof.mjs'];
+// The connector guide was already in the Claude Code reference package.
+const PORTABLE_CONNECTOR_GUIDE = 'guides/host-connectors.md';
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
   'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, PORTABLE_CONNECTOR_GUIDE] },
 };
 
 function difference(left, right) {

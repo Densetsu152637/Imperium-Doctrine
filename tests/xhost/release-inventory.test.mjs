@@ -12,6 +12,7 @@ import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 const HOST_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
 const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
+const CONNECTOR_GUIDE = 'guides/host-connectors.md';
 
 function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [] }) {
   const paths = Array.from({ length: count }, (_, index) => index === 0 ? first : `data/file-${index}.txt`).concat(added);
@@ -31,10 +32,11 @@ function inventories(t, { rename = false, additions = {} } = {}) {
   const reviewed = join(temp, 'reviewed');
   const candidate = join(temp, 'candidate');
   for (const [host, count] of Object.entries(HOST_COUNTS)) {
-    packageFixture(reviewed, host, count, { hash: 'a'.repeat(64) });
+    const baselineFirst = host === 'claude-code' ? CONNECTOR_GUIDE : ORIGINAL;
+    packageFixture(reviewed, host, count, { hash: 'a'.repeat(64), first: baselineFirst });
     packageFixture(candidate, host, count, {
       hash: 'b'.repeat(64),
-      first: rename && host === 'codex' ? REPLACEMENT : ORIGINAL,
+      first: rename && host === 'codex' ? REPLACEMENT : baselineFirst,
       added: additions[host],
     });
   }
@@ -131,6 +133,7 @@ function pursuePathsByHost() {
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
+      (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs');
     return [host.id, added];
@@ -141,7 +144,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 81 : runnerPack ? 79 : 76, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 81 : runnerPack ? 80 : 77, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -201,4 +204,13 @@ test('the portable Pursue seed entry and module must both ship', (t) => {
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: codex: missing ' + entry + '\nerror: generic: missing ' + module + '\n');
+});
+
+test('requires the promoted connector guide in every portable package', (t) => {
+  const additions = Object.fromEntries(Object.entries(pursuePathsByHost()).map(([host, paths]) =>
+    [host, paths.filter((path) => path !== CONNECTOR_GUIDE)]));
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, ['antigravity', 'codex', 'generic']
+    .map((host) => 'error: ' + host + ': missing ' + CONNECTOR_GUIDE + '\n').join(''));
 });
