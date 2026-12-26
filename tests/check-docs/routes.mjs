@@ -216,6 +216,11 @@ const REQUESTS = [
     nearMiss: ["Review the API implementation for error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
   },
   {
+    name: "project how-to handoff",
+    request: ["Tell me how to move our build artifacts to the new bucket; do not do it yet.", "how-to handoff", "skills/coding/writing.md"],
+    nearMiss: ["Draft the partner proposal for our project.", "business decisions", "doctrine:everyday-tasks"],
+  },
+  {
     name: "repository onboarding",
     request: ["Find the startup command and explain the layout of this repository I am joining.", "first work in a new repo", "skills/coding/onboarding.md"],
     nearMiss: ["Review the release note prose in this repository.", "docs, specs, reports", "skills/coding/writing.md"],
@@ -234,6 +239,11 @@ const REQUESTS = [
     name: "inherited convention audit",
     request: ["Audit this existing repository diff against inherited naming and test conventions.", "inherited convention audit", "skills/coding/onboarding.md"],
     nearMiss: ["Review the function's error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
+    name: "component list",
+    request: ["Which skills, agents and hooks do I have, which are on, and were they ever evaluated?", "component list", "skills/coding/onboarding.md"],
+    nearMiss: ["Is this third-party plugin safe to enable?", "private vulnerability intake", "doctrine:security-assessment"],
   },
   {
     name: "framework tests",
@@ -297,6 +307,24 @@ const REQUESTS = [
     name: "locale catalog audit",
     request: ["Check the Bengali and Yoruba locale catalogs for missing keys.", "locale catalog audit", "doctrine:coding#validation and completion"],
     nearMiss: ["Draft the French version of this partner proposal.", "partner communications", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "comparison plan before measurement",
+    request: ["Plan how we will measure these two classifiers and decide which one to recommend.", "numerical analysis", "doctrine:data-analysis"],
+    follow: [["[comparison plan]", "skills/data-analysis/SKILL.md#plan-a-comparison-before-measuring"]],
+    nearMiss: ["Compare the two vendors' published support policies.", "comparing external options", "doctrine:research"],
+  },
+  {
+    name: "paste-only host handoff",
+    request: ["Write the handoff that moves this fix to a chat window that only takes pasted text.", "adapterless host", "skills/coding/writing.md"],
+    follow: [["[host handoffs]", "skills/coding/host-handoffs.md"]],
+    nearMiss: ["Hand off the changes in my assigned worktree for integration.", "assigned worktree", "doctrine:worktrees#handoff gate and recovery"],
+  },
+  {
+    name: "unfamiliar host fitness",
+    request: ["Can this unfamiliar host, which has no adapter and cannot read the project files, run this task?", "adapterless host", "skills/coding/writing.md"],
+    follow: [["[host handoffs]", "skills/coding/host-handoffs.md"]],
+    nearMiss: ["Hand off the changes in my assigned worktree for integration.", "assigned worktree", "doctrine:worktrees#handoff gate and recovery"],
   },
 ];
 
@@ -474,7 +502,7 @@ test('startup routes: onboarding loads the baseline only on its conditional entr
   const routes = startupRoutes();
   const onboarding = routes.filter(({ routes }) => routes.some((route) => route.startsWith(target)));
   assert.deepEqual(onboarding.map(({ file, kind, key, routes }) => [file, kind, key, routes]), [
-    [LEAF_ENTRY, 'row', "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit", [target]],
+    [LEAF_ENTRY, 'row', "first work in a new repo, package manager identification request, host installed-copy inquiry, component list or inherited convention audit", [target]],
   ]);
   const guide = ownerGuide(target, readRepo);
   assert.match(guide.text, /^- Run the baseline checks\b/m);

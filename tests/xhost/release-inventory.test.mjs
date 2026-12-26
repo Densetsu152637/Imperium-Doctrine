@@ -21,11 +21,15 @@ const SCENE_GUIDES = [
   'skills/media-analysis/blender-motion.md',
 ];
 const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
+const HOST_HANDOFFS_GUIDE = 'skills/coding/host-handoffs.md';
+const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-tasks/practice.md'];
+const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
   'skills/asset-design/2d-assets.md',
   'skills/asset-design/3d-models.md',
+  'skills/asset-design/motion-and-sound.md',
   'skills/asset-design/pixel-art.md',
 ];
 const ASSET_DESIGN_STUB = '.agents/skills/asset-design/SKILL.md';
@@ -153,6 +157,8 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/verify.mjs',
 ];
 
+const QUEUE_HOOK = 'scripts/hooks/request-queue.mjs';
+
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
@@ -169,12 +175,14 @@ function selectedAdditionsByHost() {
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
       (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
-      file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
+      file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' || file === 'scripts/hooks/model-reason.mjs' || file === 'hooks/model-reason.md' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
-      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE ||
+      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
+      EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
-      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH);
+      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
+      file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md');
     return [host.id, added];
   }));
 }
@@ -183,9 +191,12 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 105 : runnerPack ? 102 : 99, host);
+    assert.equal(additions[host].length, { 'claude-code': 120, codex: 113, antigravity: 112, generic: 109 }[host], host);
+    assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
+    assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
+    assert.equal(additions[host].includes('scripts/hooks/model-reason.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.deepEqual(PURSUE_TIMEOUT_PATHS.filter((file) => additions[host].includes(file)),
@@ -195,6 +206,9 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes(DURABLE_RECORDS_GUIDE), host);
     assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
+    assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
+    assert.deepEqual(EVERYDAY_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
+    assert.equal(additions[host].includes(CONFLICT_RULE), host === 'claude-code', host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
     assert.deepEqual(SCENE_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
@@ -292,6 +306,14 @@ test('release inventory rejects a missing document production guide', (t) => {
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: generic: missing ' + DOCUMENT_PRODUCTION_GUIDE + '\n');
+});
+
+test('release inventory rejects a missing host handoffs guide', (t) => {
+  const additions = selectedAdditionsByHost();
+  additions.generic = additions.generic.filter((file) => file !== HOST_HANDOFFS_GUIDE);
+  const result = run(inventories(t, { additions }));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, 'error: generic: missing ' + HOST_HANDOFFS_GUIDE + '\n');
 });
 
 test('the durable records guide is required across all host packages', (t) => {

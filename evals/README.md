@@ -90,6 +90,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 
 - Every skill in `skills/` has a trigger case `evals/<name>-skill` (a prompt that should load it and a `tool_used` Skill grader), or a row in the exemption table below with its reason. `node scripts/check-docs.mjs` enforces this.
 - A new skill or profile ships its trigger case in the same change; a new or changed hook rule ships `tests/hooks` cases. A skill whose supporting files cover distinct triggers may add one case per trigger (`evals/<name>-<trigger>-skill`).
+- Each trigger case has a nearby request with another route: [discovery pairs](discovery.md), checked per host.
 - Remove a skill's exemption when its case lands; the checker fails on an exemption for a covered or unknown skill.
 - Record each run's cost (the runner's report, or `--max-cost-usd`) with its results.
 

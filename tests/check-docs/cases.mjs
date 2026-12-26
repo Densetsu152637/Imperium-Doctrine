@@ -146,3 +146,18 @@ test('a changelog fragment link resolves from the repository root, where its tex
   assert.equal(bad.code, 1);
   assert.match(bad.out, /changelog\.d\/a\.md:4: link target not found: skills\/missing\.md/);
 });
+
+// Built at run time, so this file holds no line that starts with a marker.
+const [ours, base, split, theirs] = ['<', '|', '=', '>'].map((c) => c.repeat(7));
+
+test('conflict markers fail in any text file, with file:line for each marker', () => {
+  const r = run({ 'data/a.txt': `one\n${ours} HEAD\ntwo\n${base} base\n${split}\nthree\n${theirs} node/x\n` });
+  failsOnly(r, /^data\/a\.txt:(2|4|5|7): merge conflict marker/);
+  assert.equal(r.out.match(/merge conflict marker/g).length, 4, r.out);
+  failsOnly(run({ 'README.md': `# R\r\n\r\n${theirs} node/x\r\n` }), /^README\.md:3: merge conflict marker/);
+});
+
+test('a heading underline, an indented marker and a binary file are not conflicts', () => {
+  const r = run({ 'README.md': `Title\n${split}\n\n    ${ours} HEAD\n`, 'a.bin': `\0\n${ours} HEAD\n` });
+  assert.equal(r.code, 0, r.out);
+});

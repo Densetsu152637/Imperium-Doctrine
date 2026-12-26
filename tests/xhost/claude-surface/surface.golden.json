@@ -63,6 +63,22 @@
         "title": "Tool output trim threshold",
         "default": 12000,
         "min": 0
+      },
+      "modelCheck": {
+        "type": "boolean",
+        "title": "Model reason check",
+        "default": true
+      },
+      "requestQueue": {
+        "type": "boolean",
+        "title": "Owner request queue",
+        "default": true
+      },
+      "queueWaitHours": {
+        "type": "number",
+        "title": "Owner request queue: overdue after (hours)",
+        "default": 2,
+        "min": 0
       }
     }
   },
@@ -83,7 +99,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "matcher": "Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
         {
           "type": "command",
@@ -330,6 +346,20 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "Stop",
+      "matcher": null,
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/request-queue.mjs"
           ],
           "timeout": 10
         }
@@ -603,7 +633,7 @@
     },
     "asset-design": {
       "name": "asset-design",
-      "description": "Use when creating original 3D models, 2D art assets or pixel art and sprites."
+      "description": "Use when creating original 3D models, 2D art, pixel art and sprites, animation, edited video, voiceover or sound assets."
     },
     "browser-verification": {
       "name": "browser-verification",

@@ -2,7 +2,7 @@
 
 Earlier releases appear in [CHANGELOG-0.18.md](CHANGELOG-0.18.md).
 
-### 0.19.0 (unreleased)
+### 0.19.0
 
 This release changes how the main agent (root) keeps track of your requests, adds new voices, and adds a large set of guidance. In short:
 
@@ -11,7 +11,7 @@ This release changes how the main agent (root) keeps track of your requests, add
 - **No tests after a merge.** Tests run on pull requests, above all on the release pull request. After a merge only release jobs run.
 - **The Git guard is repaired on Codex and other hosts that use the portable hooks.** It now decides within the host's time limit, and refuses with recovery steps when its worker is missing or broken.
 - **More work at once, with better proof.** Independent work starts together with no fixed limit on workers, chains of tasks run in parallel, and an ordinary pull request into a release branch can merge on recorded local evidence.
-- **New licence: AGPL + No AI.** Anyone who distributes a modified version, or runs one as a network service, must share its source. Versions up to 0.18 keep MIT + No AI.
+- **New licence: AGPL + No AI.** Anyone who distributes a modified version, or runs one as a network service, must share its source. Earlier versions keep the licence they were released under.
 - **Much more guidance**, grouped below: coding, builds and tests; games, media and user journeys; data, research and documents; releases, operations and recovery; security and private records; planning and coordination; hosts and hooks.
 
 #### Added

@@ -35,7 +35,7 @@ function checkWritingScope(guide) {
   const trigger = guide.match(/^# Writing\n\nRole: shared\. Lane: core\. Load when: ([^\n]+)\n/);
   assert.ok(trigger, 'Expected the Writing title and shared core trigger');
   const legacy = /^the deliverable is documentation, a specification or a report rather than code\.$/;
-  const expanded = /^writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports(?:, including standalone read-only documentation audits and requested prompt drafts)?\.$/;
+  const expanded = /^writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports(?:, including standalone read-only documentation audits, requested prompt drafts and how-to handoffs)?\.$/;
   assert.ok(legacy.test(trigger[1]) || expanded.test(trigger[1]),
     'Affirmative writing scope must include documentation, specifications and reports');
 }

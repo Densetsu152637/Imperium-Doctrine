@@ -115,13 +115,45 @@ test('Codex restores context only when a compact session starts', () => {
   const [[, manifest]] = hookFiles(codex);
   const { hooks } = JSON.parse(manifest);
   assert.equal(codex.guards['context-restore'], 'hook');
-  assert.equal(hooks.SessionStart.length, 1);
+  assert.equal(hooks.SessionStart.filter((group) => group.hooks[0].command.includes('context-restore')).length, 1);
   const [{ matcher, hooks: handlers }] = hooks.SessionStart;
   assert.equal(matcher, '^compact$');
   assert.equal(handlers.length, 1);
   assert.match(handlers[0].command, /scripts\/hooks\/context-restore\.mjs/);
   assert.match(handlers[0].command, /runContextRestore\('codex'\)/);
   assert.equal(hooks.PostCompact, undefined);
+});
+
+test('Codex runs the owner request queue on prompts, stops and session starts', () => {
+  const { hosts } = loadRegistry();
+  const codex = hosts.find(host => host.id === 'codex');
+  const { hooks } = JSON.parse(hookFiles(codex)[0][1]);
+  assert.equal(codex.guards['request-queue'], 'hook');
+  for (const event of ['UserPromptSubmit', 'Stop', 'SessionStart']) {
+    const { matcher, hooks: [{ command }] } = hooks[event].at(-1);
+    assert.match(command, /request-queue\.mjs'\)\)\.href\)\.then\(m=>m\.runRequestQueue\('codex'\)\)/, event);
+    if (event === 'SessionStart') for (const source of ['startup', 'resume', 'clear', 'compact', 'fork']) assert.match(source, new RegExp(matcher));
+  }
+  for (const id of ['antigravity', 'generic']) assert.equal(hosts.find(host => host.id === id).guards['request-queue'], 'text');
+});
+
+test('the packaged Codex launcher records a prompt and holds the stop', t => {
+  const data = mkdtempSync(join(tmpdir(), 'doctrine-codex-queue-'));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  const { hooks } = JSON.parse(hookFiles(loadRegistry().hosts.find(host => host.id === 'codex'))[0][1]);
+  const env = { ...process.env, PLUGIN_ROOT: process.cwd(), DOCTRINE_DATA_DIR: data };
+  const send = (event, fields) => {
+    const input = JSON.stringify({ hook_event_name: event, session_id: 'cx1', turn_id: 't1', transcript_path: null, ...fields });
+    const run = spawnSync(hooks[event].at(-1).hooks[0].command, { shell: true, input, encoding: 'utf8', env });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout || 'null');
+  };
+  assert.match(send('UserPromptSubmit', { prompt: 'Fix the export' }).hookSpecificOutput.additionalContext, /recorded q1\..*--host codex --session cx1/);
+  const refused = send('Stop', { stop_hook_active: false, last_assistant_message: 'Done.' });
+  assert.equal(refused.decision, 'block');
+  // Codex submits the reason as the next prompt; that text is not the owner's.
+  assert.equal(send('UserPromptSubmit', { prompt: refused.reason })?.hookSpecificOutput.additionalContext.includes('recorded'), false);
+  assert.match(send('SessionStart', { source: 'resume' }).hookSpecificOutput.additionalContext, /q1 new: Fix the export/);
 });
 
 test('portable pack checks, plugin launcher and seeded intake fallback', t => {

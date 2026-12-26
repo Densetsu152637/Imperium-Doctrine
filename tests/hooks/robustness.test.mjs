@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 25);
+    assert.equal(cmds.length, 26);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -70,7 +70,7 @@ describe('plugin wiring', () => {
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [
-      ['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
+      ['Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
       ['Bash|PowerShell|Monitor', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
       ['SubagentHandback', 'result-gate.mjs'],
@@ -88,6 +88,7 @@ describe('plugin wiring', () => {
       ['^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$', 'context-output.mjs'],
     ]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
+    assert.deepEqual(pick('Stop'), [[null, 'request-queue.mjs']]);
     assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs']]);
     assert.equal(path.basename(hooks.SubagentStart[0].hooks[1].args[0]), 'writer-cap.mjs');
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
@@ -100,7 +101,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.19.0');
+    assert.equal(plugin.version, '0.20.0');
     assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');
