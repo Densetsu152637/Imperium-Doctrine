@@ -41,7 +41,7 @@ pub fn pretty(value: Json) -> Untrusted<Str> {
 // Shared types and value operations for Ratio tests driven by JavaScript workflow fixtures.
 
 pub type TraceReply = { denied?: DeniedBy, when?: Json, ok: Bool, text: Str }
-pub type TraceFixture = { args: Json, agents: Json, workflowReplies?: Json, script: [TraceReply], tiers: Json }
+pub type TraceFixture = { args: Json, tierArgs?: Json, agents: Json, workflowReplies?: Json, script: [TraceReply], tiers: Json }
 
 /// Derive the trace identity from the request the native workflow issued.
 pub fn trace_agent(options: workflow.AgentOpts, brief: Untrusted<Str>) -> Str {
@@ -72,7 +72,8 @@ pub fn json_object(fields: [(Str, Json)]) -> Json {
 
 /// Return the checked-in scenario arguments for one intensity tier.
 pub fn trace_arguments(fixture: TraceFixture, tier: Int) -> Json {
-  json.set(fixture.args, "/tier", json.encode(tier))
+  let supplied = json.get(fixture.tierArgs ?? json.parse(r"{}"), "/{tier}") ?? fixture.args
+  json.set(supplied, "/tier", json.encode(tier))
 }
 
 /// Compare results as JSON, with a diagnostic showing any changed values.

@@ -586,6 +586,27 @@ test "all change review tiers match the script's calls and result" {
   }
 }
 
+test "validation-only review matches the script's exact-head decisions and hosted evidence" {
+  for scenario in ["validation", "validation-hold"] {
+    let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture(scenario)), because: "Canned exact-revision validation scenarios and script outcomes")
+    eval.script_tool("read_file", fixture.script)
+    for tier in [1, 2, 3] {
+      let _ = tools.read_file("tier:{tier}")
+      let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The script fixture's validation request")
+      let result = execute(args, {
+        scope: |opts, brief| raise fail("UnexpectedDispatch", opts.label),
+        find: |opts, brief| raise fail("UnexpectedDispatch", opts.label),
+        vote: |opts, brief| raise fail("UnexpectedDispatch", opts.label),
+      })
+      host.assert_trace_fields(fixture, tier, json.encode(result), [
+        "/range", "/verdict", "/findings", "/error", "/handoff/action", "/handoff/pr", "/handoff/repo", "/handoff/base",
+        "/handoff/head", "/handoff/range", "/handoff/brief", "/handoff/dimensions", "/handoff/next", "/handoff/publishedHead",
+        "/handoff/ownership", "/handoff/ownershipEvidence", "/handoff/live", "/handoff/checks", "/handoff/preliminary",
+      ])
+    }
+  }
+}
+
 /// Accept the workflow arguments as JSON in the host task brief.
 @task
 pub harness task(input: TaskInput) -> Report {

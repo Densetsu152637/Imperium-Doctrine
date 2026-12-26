@@ -2,8 +2,8 @@
 // Keep a Ratio package and the workflow script it mirrors on the same inputs:
 //   - orchestrations/<name>/prompts.json holds the prompt texts once. They are written into the script and the
 //     package between `doctrine:prompts` markers, because a workflow script cannot read a file.
-//   - orchestrations/<name>/fixtures/parity.json holds what the package's `ratio test` compares with: the script's
-//     fixture, its golden trace (without schema hashes) and the result the script returns at each tier.
+//   - orchestrations/<name>/fixtures/parity.json holds the script fixture, golden dispatches and expected outcomes.
+//     Native tapes expose prompt and child-input hashes. Reply schemas are checked when decoding canned reports.
 //   node .github/ratio-parity.mjs           check that the generated text is current (exit 1 if not)
 //   node .github/ratio-parity.mjs --write   regenerate it
 //   node .github/ratio-parity.mjs --verify <ratio program>   compare the calls each package makes under `ratio test`
@@ -60,8 +60,36 @@ const ROLE = { haiku: 'basic', sonnet: 'standard', opus: 'frontier' };
 const identity = (event, model) => [event.phase, event.label, event.profile, event.isolation ?? '-', ROLE[model], event.promptHash].join('|');
 const childIdentity = (event) => ['child', event.phase, event.label, event.promptHash].join('|');
 
-/** Extra fixtures for paths the contract's fixture does not reach; each has its own golden made from the script. */
-const SCENARIOS = { 'triage-ci': ['checks'] };
+/** Extra fixtures for paths not reached by a contract's main fixture. */
+const SCENARIOS = {
+  'triage-ci': ['checks'],
+  'review-changes': ['validation', 'validation-hold'],
+};
+
+const validationArgs = (args, scenario) => {
+  const request = args.validationPush;
+  const uncleared = { ...request, preliminary: undefined };
+  const [hosted, lint] = request.checks;
+  const argsWith = (validationPush) => ({ ...args, validationPush });
+  if (scenario === 'validation') {
+    return {
+      1: argsWith(uncleared),
+      2: args,
+      3: {
+        ...args, currentHead: args.head,
+        validationPush: {
+          ...request, live: { ...request.live, head: args.head },
+          checks: [{ ...hosted, status: 'passed', evidence: 'Same-head hosted result' }, lint],
+        },
+      },
+    };
+  }
+  return {
+    1: argsWith({ ...request, checks: [{ ...hosted, head: args.base }, lint] }),
+    2: argsWith({ ...request, checks: [hosted] }),
+    3: argsWith({ ...request, checks: [{ ...hosted, evidence: '' }, lint] }),
+  };
+};
 
 // Promise.race starts children outside an explicit script barrier. The launch groups here come from the observed
 // overlap with earlier unsettled children. A staggered partial overlap cannot be represented as settled branches.
@@ -89,8 +117,10 @@ const childPaths = async (run) => {
 };
 
 const scenarioFiles = async (name, source, scenario) => {
-  const prefix = scenario ? `${scenario}.` : '';
+  const validationScenario = name === 'review-changes' && scenario !== null;
+  const prefix = validationScenario ? 'validation.' : scenario ? `${scenario}.` : '';
   const fixture = json(`orchestrations/${name}/${prefix}fixture.json`);
+  const tierArgs = validationScenario ? validationArgs(fixture.args, scenario) : {};
   const goldenPath = `orchestrations/${name}/${scenario ? `${scenario}.golden.json` : 'trace.golden.json'}`;
   const contract = json(`orchestrations/${name}/contract.json`);
   const traces = {};
@@ -99,11 +129,12 @@ const scenarioFiles = async (name, source, scenario) => {
   for (const tier of contract.tiers) {
     const models = new WeakMap();
     const run = await runWorkflow({
-      source, args: { ...fixture.args, tier }, tier, fixture,
+      source, args: { ...(tierArgs[tier] ?? fixture.args), tier }, tier, fixture,
       observe: (options, event) => models.set(event, options.model),
     });
     if (run.error) throw new Error(`${name} tier ${tier}: ${run.error}`);
     if (run.missing.length) throw new Error(`${name} tier ${tier}: missing ${run.missing.join(', ')}`);
+    if (validationScenario && run.trace.length) throw new Error(`${name} ${scenario} tier ${tier} must only route the existing owner`);
     traces[tier] = run.trace;
     // The extra golden is written from this run; the contract's golden is read, never written.
     const observed = formatGolden({ [tier]: run.trace });
@@ -128,10 +159,11 @@ const scenarioFiles = async (name, source, scenario) => {
   const data = {
     args: fixture.args, agents: fixture.agents ?? {},
     ...(fixture.workflowReplies ? { workflowReplies: fixture.workflowReplies } : {}),
+    ...(validationScenario ? { tierArgs } : {}),
     script, tiers,
   };
   const files = [{ path: `orchestrations/${name}/fixtures/${scenario ?? 'parity'}.json`, text: `${JSON.stringify(data, null, 1)}\n` }];
-  if (scenario) files.unshift({ path: goldenPath, text: formatGolden(traces) });
+  if (scenario && !validationScenario) files.unshift({ path: goldenPath, text: formatGolden(traces) });
   return files;
 };
 

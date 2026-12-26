@@ -3,7 +3,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runWorkflow } from '../../scripts/orchestrations/runtime.mjs'
 import { test } from 'node:test'
-import { difference, dispatches, ratioBlock, scriptBlock, stale, withBlock } from '../../.github/ratio-parity.mjs'
+import { packagesOf, SUPPORT } from '../../.github/ratio-packages.mjs'
+import { PARITY, difference, dispatches, ratioBlock, scriptBlock, stale, withBlock } from '../../.github/ratio-parity.mjs'
+
+test('every declared workflow package has executable trace parity coverage', () => {
+  const manifest = readFileSync(new URL('../../imperium-workflow.toml', import.meta.url), 'utf8')
+  const packages = packagesOf(manifest)
+  assert.equal(packages.ok, true)
+  assert.deepEqual(PARITY.toSorted(), packages.value.map(({ name }) => name).filter((name) => name !== SUPPORT).toSorted())
+})
 
 test('the shared prompt text and the parity fixtures are current', async () => {
   assert.deepEqual((await stale()).map(({ path }) => path), [])

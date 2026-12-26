@@ -141,12 +141,14 @@ The adapters use the caller's permissions and leave publication with the caller.
 | --- | --- |
 | order, nested concurrent grouping and count of calls; phase, label, agent, isolation, model role, prompt hash | the tape |
 | child operation name, argument hash, and concurrent starts | the tape |
-| returned result and the Ratio roadmap dispatch target | `ratio test` |
+| returned result or shared handoff fields, and the Ratio roadmap dispatch target | `ratio test` |
 
-The verifier runs `innovate`, `migrate`, `research`, `swarm-review`, `swarm-roadmap`, and `triage-ci` in every fixture tier. Triage also uses `checks.fixture.json` to reach agents. The roadmap fixture uses JavaScript's `implement-node` and checks Ratio's `user:implement-node` target. Separate JavaScript tests cover both fallback outcomes.
+The verifier runs all eight packages at every contract fixture tier. Triage also uses `checks.fixture.json` to reach agents. The roadmap fixture checks JavaScript's `implement-node` selector and Ratio's `user:implement-node` target. JavaScript tests cover both fallback outcomes.
+
+Change review compares exact-head validation routing with no new dispatches. Implement-node compares the shared commit-only, no-builds path. Separate tests check each host's default writer authority and root handoff envelope.
 
 The verifier rejects changes to call count, prompt, model role, nested concurrency, and child input or dispatch target.
 
-The tape does not compare derived reply schemas, effort, or the general failure fixtures. The Innovate smoke test sees five live-adapter start attempts before the testing host refuses them.
+The tape does not compare derived reply schemas, effort, or the general failure fixtures. The Innovate smoke test records five native-adapter start attempts that the testing host refuses.
 
-`innovate` and `migrate` prompts live in their package's `prompts.json`; `--write` puts them into script and package and regenerates fixtures; a node test catches stale files.
+Shared prompts for innovate, migrate, and commit-only implement-node live in `prompts.json`. Use `--write` to regenerate prompts and fixtures. A Node test checks that they are current.

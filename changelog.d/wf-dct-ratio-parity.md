@@ -2,4 +2,4 @@
 section: Added
 ---
 
-- Extend Ratio trace parity with native workflow fixtures, nested dispatch barriers, and exact roadmap child requests.
+- Add scripted parity for all eight Ratio workflow packages, including nested dispatch barriers, exact roadmap child requests, and validation-only review routing.
