@@ -20,29 +20,62 @@ const codex = registry.hosts.find((host) => host.id === 'codex');
 const claude = registry.hosts.find((host) => host.id === 'claude-code');
 const projected = renderPackage(codex, { root: DEFAULT_ROOT }).contents;
 const fenceStart = /^ {0,3}(~{3,}|`{3,})\s*(\S*)/;
-const shellLabels = new Set(['sh', 'bash']);
-// Only stand-alone printf examples with a literal format and one argument.
-// More shell syntax and dialects need a manual projection check.
-const printfExpansion = /^\s*printf[ \t]+(?:'[^']*'|"[^"$]*")[ \t]+(?:"\$(?:ARGUMENTS|\{ARGUMENTS\})"|\$(?:ARGUMENTS|\{ARGUMENTS\}))(?:[ \t]+#.*)?[ \t]*$/;
+const shellLabels = new Set(['sh', 'bash', 'shell', 'zsh', 'fish', 'ksh', 'dash', 'powershell', 'pwsh', 'cmd', 'bat']);
+const argumentMention = /\$(?:ARGUMENTS\b|\{ARGUMENTS\})/;
+const printfStatement = /^\s*printf[ \t]+(?:'%s\\n'|"%s\\n")[ \t]+(\S+)(?:[ \t]+#.*)?[ \t]*$/;
+const printfArguments = new Map(['$ARGUMENTS', '${ARGUMENTS}'].flatMap((argument) => [
+  [argument, 'expansion'],
+  ['"' + argument + '"', 'expansion'],
+  ["'" + argument + "'", 'literal'],
+  ['\\' + argument, 'literal'],
+  ['"\\' + argument + '"', 'literal'],
+]));
+
+function statementKind(text) {
+  if (!text.trim() || /^\s*#/.test(text)) return 'literal';
+  const statement = printfStatement.exec(text);
+  return printfArguments.get(statement?.[1]) ?? 'unsupported';
+}
+
+function assessShellFence(lines, { dialect, openAt, skillPath }, closed) {
+  if (!shellLabels.has(dialect)) return [];
+  const firstMention = lines.findIndex((line) => argumentMention.test(line));
+  if (firstMention < 0) return [];
+
+  // Accept a whole fence in this small grammar, or leave it for manual review.
+  const kinds = lines.map(statementKind);
+  const location = { projected: skillPath, origin: skillPath };
+  if (!closed || !['sh', 'bash'].includes(dialect) || kinds.includes('unsupported')) {
+    return [{
+      ...location,
+      line: openAt + firstMention + 2,
+      status: 'unverified',
+      problem: 'review argument placeholder in unsupported shell context',
+    }];
+  }
+  return kinds.flatMap((kind, index) => kind === 'expansion' ? [{
+    ...location,
+    line: openAt + index + 2,
+    problem: 'unbound $ARGUMENTS in shell example',
+  }] : []);
+}
 
 function shellFindings(text, skillPath) {
   const findings = [];
-  let fence = '';
-  let executable = false;
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  const lines = text.split(/\r?\n/);
+  let fence = null;
+  for (const [index, line] of lines.entries()) {
     const marker = fenceStart.exec(line);
-    if (fence) {
-      if (marker && !marker[2] && marker[1][0] === fence[0] && marker[1].length >= fence.length
-        && !line.slice(marker[0].length).trim()) {
-        fence = '';
-      } else if (executable && printfExpansion.test(line)) {
-        findings.push({ projected: skillPath, origin: skillPath, line: index + 1, problem: 'unbound $ARGUMENTS in shell example' });
-      }
-    } else if (marker) {
-      fence = marker[1];
-      executable = shellLabels.has(marker[2].toLowerCase());
+    if (!marker) continue;
+    if (!fence) {
+      fence = { marker: marker[1], dialect: marker[2].toLowerCase(), openAt: index, skillPath };
+    } else if (!marker[2] && marker[1][0] === fence.marker[0] && marker[1].length >= fence.marker.length
+      && !line.slice(marker[0].length).trim()) {
+      findings.push(...assessShellFence(lines.slice(fence.openAt + 1, index), fence, true));
+      fence = null;
     }
   }
+  if (fence) findings.push(...assessShellFence(lines.slice(fence.openAt + 1), fence, false));
   return findings;
 }
 
@@ -107,13 +140,17 @@ test('Antigravity renders a Git guard template and the generic host supplies onl
   assert.equal(genericPack.has('hooks/hooks.json'), false);
 });
 
-test('all generated Codex skill stubs and their packaged instructions pass the destination check', () => {
+test('generated Codex skills have no definite metadata or supported shell errors', (t) => {
   const skillPaths = [...projected.keys()].filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file));
   assert.ok(skillPaths.includes(source));
   for (const skillPath of skillPaths) {
     const stubPath = '.agents/' + skillPath;
     assert.ok(projected.has(stubPath), stubPath);
-    assert.deepEqual(checkCodexSkill(projected, skillPath, stubPath), []);
+    const findings = checkCodexSkill(projected, skillPath, stubPath);
+    for (const finding of findings.filter(({ status }) => status === 'unverified')) {
+      t.diagnostic(finding.projected + ':' + finding.line + ' (origin ' + finding.origin + '): ' + finding.problem);
+    }
+    assert.deepEqual(findings.filter(({ status }) => status !== 'unverified'), []);
   }
 });
 
@@ -135,6 +172,25 @@ test('Codex link lint passes both controls while the shell check rejects the for
       origin: source,
       line: candidateText.split(/\r?\n/).length - 2,
       problem: 'unbound $ARGUMENTS in shell example',
+    }], dialect);
+  }
+});
+
+test('Codex shell examples with a here-document or another dialect remain unverified', () => {
+  const text = projected.get(source).toString().trimEnd();
+  const scenarios = [
+    ['bash', ["cat <<'EXAMPLE'", 'printf "%s\\n" "$ARGUMENTS"', 'EXAMPLE'], 1],
+    ['pwsh', ['Write-Output "$ARGUMENTS"'], 0],
+  ];
+  for (const [dialect, lines, mention] of scenarios) {
+    const candidate = withText(projected, source, [text, '~~~' + dialect, ...lines, '~~~', ''].join('\n'));
+    assert.deepEqual(lintInstructions(codex, candidate), []);
+    assert.deepEqual(checkCodexSkill(candidate), [{
+      projected: source,
+      origin: source,
+      line: text.split(/\r?\n/).length + mention + 2,
+      status: 'unverified',
+      problem: 'review argument placeholder in unsupported shell context',
     }], dialect);
   }
 });
