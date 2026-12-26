@@ -48,16 +48,63 @@ test('the supervised web process and worker have separate readiness and restart 
   assert.match(supervision, /unrelated process.*identity/);
 });
 
-test('a two-host rollout retains the old route through readiness and stops when recovery evidence is absent', () => {
+function evidenceRows(doc) {
+  return doc.split('\n').filter((line) => line.startsWith('| ')).slice(2)
+    .map((line) => line.slice(2, -2).split(' | ').map((cell) => cell.replaceAll('\x60', '')));
+}
+
+test('supervision checks attribution before changing service state', () => {
+  const supervision = section(read('skills/operations/SKILL.md'), 'Service supervision');
+  const attribution = supervision.indexOf('Before any lifecycle action');
+  const stop = supervision.indexOf('Stop only the verified entry');
+  assert.ok(attribution >= 0 && attribution < stop);
+  for (const fact of ['supervisor instance', 'working directory', 'executable', 'task authority', 'process-cleanup']) {
+    assert.ok(supervision.slice(attribution, stop).includes(fact), `missing attribution fact: ${fact}`);
+  }
+
+  const rows = evidenceRows(supervision);
+  const [, matched, collision, finished] = rows;
+  const [, expectedEntry, expectedWorker, expectedBystander] = rows[0];
+  assert.equal(matched[1], expectedEntry);
+  assert.equal(matched[2], expectedWorker);
+  assert.equal(matched[3], expectedBystander);
+  assert.match(matched[4], /^Stop verified entry 7 and restart after drain/);
+  assert.equal(collision[1], expectedEntry);
+  assert.notEqual(collision[2], expectedWorker);
+  assert.equal(collision[3], expectedBystander);
+  assert.match(collision[4], /^Hold before stop or restart/);
+  assert.equal(finished[3], expectedBystander);
+  assert.match(finished[4], /queue probe consumed the test job/);
+});
+
+test('staged snapshots keep ingress on the old service until placement, readiness and rollback are verified', () => {
   const rollout = section(read('skills/operations/SKILL.md'), 'Staged service rollout');
-  assert.match(rollout, /host-a.*orders-a.*host-b.*orders-b/);
-  assert.match(rollout, /wrong volume host.*failed readiness.*missing rollback evidence/i);
+  const expectedDigest = rollout.match(/candidate image `(sha256:[a-f0-9]{64})`/)?.[1];
+  assert.ok(expectedDigest, 'Missing candidate image digest');
   const steps = rollout.match(/^\d\. .*$/gm);
   assert.ok(steps, 'missing ordered rollout steps');
-  const before = steps.findIndex((step) => step.includes('Keep the old route'));
-  const probes = steps.findIndex((step) => step.includes('Run the candidate readiness'));
-  const handover = steps.findIndex((step) => step.includes('Switch ingress'));
-  assert.ok(before >= 0 && before < probes && probes < handover);
+  const verify = steps.findIndex((step) => step.includes('Before switching ingress'));
+  const switchRoute = steps.findIndex((step) => step.includes('Switch ingress only after'));
+  assert.ok(verify >= 0 && verify < switchRoute);
+  for (const gate of ['running image digest', 'volume', 'recovery point', 'readiness', 'rollback target']) {
+    assert.ok(steps[verify].includes(gate), `missing ingress gate: ${gate}`);
+  }
+
+  const [staging, wrongVolume, noRollback, complete] = evidenceRows(rollout);
+  assert.match(complete[1], /^host-b \/ orders-b \/ /);
+  assert.ok(complete[1].includes(expectedDigest), 'Observed image must match the staged candidate');
+  assert.match(complete[2], /^HTTP 200, sequence 84$/);
+  assert.match(complete[3], /orders-v1.*reachable/);
+  assert.equal(complete[4], 'orders-v1 to orders-v2');
+
+  const gateCases = [[staging, 2], [wrongVolume, 1], [noRollback, 3]];
+  for (const [snapshot, failingColumn] of gateCases) {
+    assert.notEqual(snapshot[failingColumn], complete[failingColumn]);
+    for (const passedColumn of [1, 2, 3].filter((column) => column !== failingColumn)) {
+      assert.equal(snapshot[passedColumn], complete[passedColumn]);
+    }
+    assert.equal(snapshot[4], 'orders-v1 stays live');
+  }
 });
 
 async function prepareRestore(directory) {
