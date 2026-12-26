@@ -90,7 +90,7 @@ Use the project's configured update and render tests. Supply a command factory t
 | TimerElapsed 1 | Waiting | 2 | none |
 | TimerElapsed 2 | Ready | none | none |
 
-The fourth and fifth rows distinguish a stale timer from the current timer after a new visit. If removing the identity check lets the previous timer set the new page to Ready, the stale case must fail. If moving timer work into the view schedules work again on render, the render spy must fail. Record the configured test and indicate when browser scheduling or the target build was not exercised.
+After the second `OpenDetails`, `TimerElapsed 1` leaves the view Waiting with timer 2 still pending. `TimerElapsed 2` changes the view to Ready and clears the pending timer. If removing the identity check lets the previous timer set the new page to Ready, the stale case must fail. If moving timer work into the view schedules work again on render, the render spy must fail. Record the configured test and indicate when browser scheduling or the target build was not exercised.
 
 ## Tooling
 
