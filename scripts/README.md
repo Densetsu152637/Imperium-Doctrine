@@ -57,7 +57,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## tools-sync
 
-`plan.mjs` ([plan](plan/README.md)), `usage-report.mjs` and `changelog-assemble.mjs` ([fragments](changelog-assemble/README.md)) are a pinned copy of [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools): fix them there. `tools-sync.mjs [--verify | --version <x.y.z>]` checks and updates it. The copies of `retire`, `merge-train`, `publish-check`, `fresh-base` and `context` are maintained in Imperium-Tools and are pinned from there next.
+[Check or update the Imperium-Tools pin](tools-sync/README.md).
 
 ## publish-check
 
