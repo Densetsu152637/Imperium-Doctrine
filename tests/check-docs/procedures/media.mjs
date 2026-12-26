@@ -31,7 +31,7 @@ const interval = (field) => {
 
 test('actual media reaches the video guide from both roles and manifest review keeps the general ceiling', () => {
   assert.match(read('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(read('workflows/AGENTS.leaf.md'), /\| Actual images, audio or video .* \|.*media-analysis|\| Actual images, audio or video \|.*media-analysis/);
+  assert.match(read('workflows/AGENTS.leaf.md'), /^\| Actual images, audio or video[^|\n]*\|[^\n]*\bdoctrine:media-analysis\b/m);
   assert.match(skill, /\[Video\]\(video\.md\): moving-image content/);
   assert.match(skill, /For bounded review of a supplied video edit or caption manifest or a supplied video timebase record, load \[Video\]\(video\.md#prepare-the-editable-timeline\)/);
   assert.match(skill, /Keep the general capability ceiling\. Apply the inspection workflow only when inspecting actual media/);
