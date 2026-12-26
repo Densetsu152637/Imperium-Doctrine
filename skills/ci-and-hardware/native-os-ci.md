@@ -4,7 +4,7 @@ Role: shared. Lane: core. Load when: deciding which CI checks must be green to m
 
 Slow jobs multiply CI cost, and one slow or unavailable runner (often macOS) can hold every PR. So only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR.
 
-<a id="no-tests-after-merge"></a>**No tests after a merge.** Normal tests never run on a push to `main`, an integration branch or a prerelease branch. They run on pull requests and on pushes to temporary `train/**` branches. After a merge only release jobs run. A project's stricter branch protection or an explicit user instruction wins, and a project may override these defaults in its own instructions.
+<a id="no-tests-after-merge"></a>**No tests after a merge.** Normal tests never run on a push to `main`, an integration branch or a prerelease branch. They run on pull requests and on pushes to temporary `train/**` branches. After a merge only release jobs run. A project's stricter branch protection or an explicit user instruction wins, and a project may set other merge gates in its own instructions, but not tests after a merge.
 
 ## Terms
 
