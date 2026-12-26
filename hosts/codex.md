@@ -42,6 +42,24 @@ codex plugin marketplace remove imperium-local
 
 Skip the profile rollback if no profile files changed. Remove only registrations added during this install. Stop on any error and keep the marketplace until all references have been removed. To upgrade, roll back this installation and repeat setup with a fresh directory.
 
+For a change to an existing managed profile, record three skill listings from the same Codex version, profile and working directory. Keep the record private with the backup ID.
+
+For each listing, start a fresh `codex app-server --listen stdio://` with the managed profile and send one JSON message per line. Send `initialize` and wait for its successful response before sending the other two messages. Replace the sample path with the same absolute working directory each time.
+
+```jsonl
+{"id":1,"method":"initialize","params":{"clientInfo":{"name":"doctrine-profile-check","version":"1"}}}
+{"method":"initialized"}
+{"id":2,"method":"skills/list","params":{"cwds":["C:/projects/example"]}}
+```
+
+In the response to request 2, select the entry in `result.data` for that `cwd`. Record the `name` and `path` of each enabled entry in `skills`, preserving duplicate pairs so they can be detected. Close the server after recording the result. If the method is unavailable, the response has errors, the working directory does not match, or the listing lacks a skill name or source path, stop and record native discovery as unverified. Stop before mutation if this happens at the baseline.
+
+1. Before changing the profile or its registrations, record the baseline listing and which entries should be added, removed or moved.
+2. After applying the change, compare the new listing with the expected changes. Stop on duplicate entries, unexpected paths or missing referenced files.
+3. After restoring the profile files and undoing the registration changes made for this change, compare the restored listing with the baseline. Stop if any name or path differs, even if the profile rollback command succeeded.
+
+Keep offline file checks and any observed skill invocation in separate records. Native discovery evidence comes from Codex's listing.
+
 ## Loading
 
 - `AGENTS.md` is the instruction entry. Codex reads it from the repository root (or the user-level Codex home); the standalone project installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). It routes to the workflow files by relative link; resolve links from the file that holds them and read a linked section only when its trigger applies.

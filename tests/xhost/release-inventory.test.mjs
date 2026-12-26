@@ -12,6 +12,7 @@ import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 const HOST_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
 const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
+const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
 
 function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [] }) {
   const paths = Array.from({ length: count }, (_, index) => index === 0 ? first : `data/file-${index}.txt`).concat(added);
@@ -132,7 +133,9 @@ function pursuePathsByHost() {
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
-      file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs');
+      file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
+      file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
+      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE);
     return [host.id, added];
   }));
 }
@@ -141,13 +144,17 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 81 : runnerPack ? 79 : 76, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 85 : runnerPack ? 83 : 80, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
+    assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
+    assert.ok(additions[host].includes('scripts/local-rust-cache.mjs'), host);
+    assert.ok(additions[host].includes('scripts/local-rust-cache-config.mjs'), host);
+    assert.ok(additions[host].includes('skills/ci-and-hardware/local-rust-cache.md'), host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
     assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);
@@ -201,4 +208,13 @@ test('the portable Pursue seed entry and module must both ship', (t) => {
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: codex: missing ' + entry + '\nerror: generic: missing ' + module + '\n');
+});
+
+test('the web implementation guide is required across all host packages', (t) => {
+  const additions = Object.fromEntries(Object.entries(pursuePathsByHost()).map(([host, paths]) =>
+    [host, paths.filter((path) => path !== WEB_IMPLEMENTATION_GUIDE)]));
+  const result = run(inventories(t, { additions }));
+  const expected = Object.keys(HOST_COUNTS).map((host) => `error: ${host}: missing ${WEB_IMPLEMENTATION_GUIDE}\n`);
+  assert.equal(result.code, 1);
+  assert.equal(result.out, expected.join(''));
 });

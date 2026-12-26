@@ -10,7 +10,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Rust code.
 ## Conventions
 
 - Naming per the Rust API Guidelines: `snake_case` functions, modules and variables; `PascalCase` types and traits; `SCREAMING_SNAKE_CASE` constants; conversion names `as_`, `to_`, `into_`.
-- Format with rustfmt; lint with Clippy, denying warnings in CI; enable `clippy::pedantic` selectively for libraries.
+- Format with rustfmt. You must run `cargo fmt` before every commit in a Rust change, including intermediate and checkpoint commits. Use the owning Cargo manifest and the project's workspace settings. Review the formatting diff and stage the formatted owned changes. Lint with Clippy, denying warnings in CI. Enable `clippy::pedantic` selectively for libraries.
 - Errors: `Result<T, E>` with a typed error enum (thiserror) in libraries and a context-carrying error (anyhow or eyre) in binaries; no `unwrap` or `expect` outside tests or documented invariants; no panics for expected failure.
 - Modules: small modules with `pub(crate)` by default; public API documented with `///` and examples that run as doctests.
 - Typing: newtypes for domain values, `#[must_use]` on results that must not be ignored, `#[non_exhaustive]` on public enums that may grow.

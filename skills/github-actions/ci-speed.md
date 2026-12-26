@@ -17,7 +17,7 @@ Order jobs with `needs:` so cheap checks gate expensive ones: formatting and lin
 
 ## Warm caches
 
-- **sccache** for Rust and C/C++ compiles: set `RUSTC_WRAPPER=sccache` and `SCCACHE_GHA_ENABLED=true` (or a local disk or bucket backend on self-hosted runners), and print `sccache --show-stats` at the end of the job to confirm hits. Incremental compilation (`CARGO_INCREMENTAL=0`) defeats shared caching, so turn it off in CI.
+- **sccache** for Rust builds. Set `RUSTC_WRAPPER=sccache` and `CARGO_INCREMENTAL=0` because incremental Rust compilation prevents sccache from caching those compiler invocations. On hosted GitHub Actions jobs using the GitHub cache backend, set `SCCACHE_GHA_ENABLED=true`. Print `sccache --show-stats` at the end of the job to see hits, misses and non-cacheable calls. For owner-authorized local runs follow the [local Rust CI cache rule](../ci-and-hardware/SKILL.md#local-rust-ci-cache).
 - **cargo-nextest** for Rust tests: it runs each test in its own process, in parallel across binaries, and reports slow and flaky tests. It does not run doctests, so keep a separate `cargo test --doc` step (one per workspace, in the full run) or doctests silently stop running.
 - Restore package caches and then still run the locked install, as in [control hosted runtime](SKILL.md#control-hosted-runtime). Never cache secrets.
 

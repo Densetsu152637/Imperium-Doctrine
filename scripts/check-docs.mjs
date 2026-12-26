@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Docs checker for Imperium Doctrine. No dependencies. See --help.
 //
-// Per-file rules (scoped by --paths): links and anchors, Role lines, byte budgets, SKILL.md frontmatter.
+// Per-file rules (scoped by --paths): links and anchors, Role lines, byte budgets, SKILL.md frontmatter, and home
+// paths in README.md and the public startup entries. Use placeholder account names in example paths.
 // Repository rules (whole tree, skipped when --paths is given). In a plugin checkout (.claude-plugin/plugin.json)
 // the doc-map, the rules baseline and the SessionStart script must exist; elsewhere a rule without its input is
 // vacuous.
@@ -15,7 +16,7 @@
 //                 leaf-facing file (Role shared or leaf, or a file of a skill that is not Role root) links no
 //                 `Role: root` file outside a "Never" row
 //   agents        agents/*.md: name equals the file stem, kebab-case; one-line description of at most 200
-//                 characters starting "Doctrine leaf:"; keys name, description, skills; body `Role: leaf.`
+//                 characters starting "Doctrine leaf:"; unique allowed top-level keys; body `Role: leaf.`
 //   budgets       root and leaf startup Doctrine text, skill and agent description totals
 //   rules         each normative sentence in tests/rules-baseline.json occurs, as a whole normalised sentence, as
 //                 many times as the baseline lists it in the rule files reachable from CLAUDE.md and AGENTS.md
@@ -34,6 +35,8 @@
 //                 file stem, with a one-line description and whenToUse; meta.phases equals the phase() titles; every
 //                 agentType is doctrine:<agent> with an agents/ file; the body compiles and uses no import, require or
 //                 clock/random call; plugin.json `workflows` lists exactly these scripts
+//   commands      explicit /doctrine:<name> invocations in command bodies resolve to a command, skill or workflow;
+//                 fenced examples are skipped and Markdown link targets follow the link rules
 //
 // The rules live in scripts/check-docs/: config, files, markdown (helpers), file-rules (per-file rules), docmap,
 // skills, agents, budgets, rules, evals, privacy, workflow-scripts; repository.mjs runs the repository rules in report order.
@@ -47,7 +50,7 @@ import {
   collectAnchors, descriptionHash, normalizeRule, normativeSentences, parseFrontmatter, roleOf, ruleUnits, slugify,
   stripCode,
 } from './check-docs/markdown.mjs';
-import { privacyFinding } from './check-docs/privacy.mjs';
+import { privacyFinding, publicDiagnosticMessage } from './check-docs/privacy.mjs';
 import { checkRepository } from './check-docs/repository.mjs';
 import { buildRulesBaseline } from './check-docs/rules.mjs';
 import { isMain } from './hooks/lib/hook-io.mjs';
@@ -84,7 +87,7 @@ function makeContext(root, files, add) {
  */
 export async function check({ root, paths = [], release = false }) {
   const problems = [];
-  const add = (level, file, line, msg) => problems.push({ level, file, line, msg });
+  const add = (level, file, line, msg) => problems.push({ level, file, line, msg: publicDiagnosticMessage(file, msg) });
   const inScope = makeScope(paths, root);
   const files = listFiles(root).map(toPosix);
   const ctx = makeContext(root, files, add);

@@ -5,7 +5,7 @@ description: "Root only. Checkpoints and recovery after compaction, persistent m
 
 # Root context recovery
 
-Role: root. Lane: core. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, on recovery before substantive execution, dispatch or publication, and when a recalled persistent memory is about to drive a decision or the memory index needs pruning.
+Role: root. Lane: core. Load when: writing the first checkpoint, before a handoff, long pause or expected context loss, on recovery before substantive execution, dispatch or publication, for a standalone checkpoint comparison, for an approved estimate of installed context overhead, and when a recalled persistent memory is about to drive a decision or the memory index needs pruning. For that comparison, load [Checkpoint evidence](#checkpoint-evidence). For an installed estimate, load [Installed context overhead](#installed-context-overhead).
 
 ## Context recovery
 
@@ -15,6 +15,39 @@ Role: root. Lane: core. Load when: writing the first checkpoint, before a handof
 - Before substantive work, make sure the [root workflow](../../workflows/AGENTS.root.md) is in context in full. Reread it after compaction when the host has not supplied it. Then read only the owners the next action needs whose full text is no longer in context, under [shared discovery](../../AGENTS.md#context-and-discovery), not every owner loaded before; summaries are pointers, not rules. Compaction never resets or raises the preset or restrictions.
 - Work ledger: task state that must outlive a session lives in the work ledger (`node scripts/ledger.mjs` in the plugin root), shared by every session on the machine. Root owns it. At intake and after compaction, read `ledger board` before dispatching (the session-start hook injects a short summary). Update it at every milestone: dispatch, hand-back, gate round, push, PR, merge and stop (`add`, `set`, `note`, `close`). Record locators (branch, worktree, PR URL, agent ids, report paths), the next action with its owner, and blockers (hardware lock, owner decision, dependency). Never store secrets. A leaf may only `note` its own task ID. The checkpoint and the context ledger stay the per-session focus and point to the work ledger for task state.
 - Send one short restored checkpoint: task, constraints, pending work, gaps.
+
+### Checkpoint evidence
+
+- Use the checkpoint identified for the active task. If the reference is missing, inspect only bounded metadata from records already authorized for this task and selected project. Keep that inspection internal. Verify the candidate task, project, host scope and current authority, then check its revision and expiry against trusted records. Hold a mismatched, expired or stale checkpoint without displaying its metadata or opening its body. Only after those checks may you display the authorized task ID, locator, revision and last step or open its checkpoint. For example, after compaction with no reference, task T-17 can use its matching Codex checkpoint. A newer Claude record for the same project and one stale revision do not resolve the reference, so both stay unopened and undisclosed.
+- For a requested handoff summary, record the worktree, assigned base and current revision. Use `git diff --name-status <assigned-base> HEAD` for committed changes and `git status --short --untracked-files=all` for staged, unstaged and untracked paths in that worktree. Group paths by change type and distinguish committed from working-tree changes. Stop the comparison if the assigned base cannot be established.
+
+#### Standalone checkpoint comparison
+
+Use the supplied summaries in place and leave the active task and checkout as they are. First verify that both supplied summaries belong to the authorized task, project and host scope. Hold the comparison if either checkpoint is mismatched or its scope cannot be verified. Report that the comparison could not proceed and leave the mismatched checkpoint unopened. Different recorded revisions can be compared.
+
+For each eligible summary, pair each check with its revision, command, checked scope, verdict and evidence locator under [validation](../../guides/validation.md#shared-validation-rules). Mark missing or stale results unverified. Compare coverage or test-count deltas only when their scopes match. An outcome tied to an earlier checkpoint belongs with that checkpoint and cannot fill a missing later check.
+
+### Interrupted processes
+
+Use the existing supervisor or run record to match the process ID, start time and task owner to the recorded invocation. Record the observed state and its evidence locator.
+
+- **Live** means the recorded instance still matches. Record the match and leave it and its ownership intact.
+- **Dead** requires a verified exit of that instance. Confirm the final effect independently before marking the action complete or considering a retry.
+- **Unknown** includes a PID alone, a reused PID without an exit record, or unavailable supervisor evidence. In each case, keep the effect pending and defer retries or ownership transfer until reconciled. Continue independent authorized work.
+
+If recording the outcome fails, report the failure with the evidence locator and leave the corresponding action pending. During a [leaf handoff](../../workflows/AGENTS.leaf.md#execution-and-return), a leaf reports evidence about its own task to root for reconciliation. For task T-17, if PID 420 appears with a different start time, the leaf reports the mismatch and its supervisor record. Root records the state as unknown and holds retry and transfer while the original outcome is unresolved.
+
+### Checkpoint import and migration
+
+1. Record the user's explicit consent, the source checkpoint and scope, the destination scope, and the allowed fields. Follow [context privacy](../../guides/context-output.md#settings-and-privacy). If consent, scope or a supported operation is missing, stop before reading content or writing to the destination.
+2. Confirm that the supported operation can write only the named destination and cannot modify the source or repository revision. Verify that source and destination resolve to distinct locations. Record the source checksum and current revision for verification. If the available tool is an in-place upgrader, stop before running it.
+3. Preview the accepted records and destination changes. Keep invalid legacy records out of the destination and report their locators. Prepare a usable destination rollback point before applying either operation. Record the rollback location and how to restore it, for example a scoped backup of the destination with its restore command. If the destination is new, record how to undo only its new state. Stop before applying if rollback is unavailable.
+4. After applying, verify the destination against the preview, rebuild any generated views and compare the source checksum and repository revision with the preflight record. If verification fails, restore the destination from the rollback point and report the result. For example, if a destination view fails to rebuild, restore the destination from its backup and keep the source untouched.
+
+## Installed context overhead
+
+- For an approved static comparison, confirm the two installed versions, host and startup configuration. Read only the selected installed artifacts needed to trace the host entry. Classify the text reached at startup as eager and text loaded on request as lazy. Count startup metadata and lazily loaded bodies separately in UTF-8 bytes. Report the component totals, loading assumptions and any component whose loading time cannot be established. Give token estimates only with the estimation method and label them as estimates.
+- A live headroom request uses only available host telemetry. If the host supplies no measurement, report that it is unavailable. Leave installed files unread for that request. Keep static byte counts and estimates out of live capacity or usage claims under [usage model](../dispatch/usage.md).
 
 ## Persistent memory
 
