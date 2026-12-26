@@ -16,7 +16,7 @@ Release gates, each checked and recorded before publishing:
 6. After publishing, install the released version from the registry in a clean environment and run a smoke check.
 7. Record a rollback note: how to yank, deprecate or supersede the version, and what cannot be undone.
 
-To collect the evidence for gates 1 to 4 before the publish, and gates 6 and 7 after it, run `workflow release-gates` (script: [release-gates](../../workflows/release-gates.js)); if no runner or not permitted, follow the gates above by hand. It returns one row per gate and package (`pass`, `fail` or `unverified`), is read-only, takes only dry-run commands and returns `published: false`. Gate 5 (the owner's authorization) and the tag push stay with root: the workflow never publishes, tags or pushes, and a row it returns is evidence, not authorization.
+To collect the evidence for gates 1 to 4 before the publish, and gates 6 and 7 after it, run `workflow release-gates` (script: [release-gates](../../workflows/release-gates.js)); if no runner or not permitted, follow the gates above by hand. The read-only workflow takes only dry runs and returns `published: false` and a row per gate and package (`pass`, `fail`, `unverified`). It never publishes, tags or pushes. Rows record evidence. Root owns gate 5 and the tag push.
 
 For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.
 
@@ -65,7 +65,7 @@ Apply the project's coverage requirements. Before mobile release, require passin
 
 ## Staged release rehearsal
 
-Check a staged archive's SHA-256 and paths. Install offline in a disposable host target, verify its inventory and smoke-test outside the checkout. Hold bad bytes, missing files, fallback or unverified isolation.
+Check SHA-256 and [reconcile archive paths](../coding/onboarding.md#release-file-and-origin-inventory). Install offline in a disposable host, verify inventory, and smoke-test outside the checkout. Hold bad bytes, missing files, fallback or unverified isolation.
 
 Compare approval, fresh read-back and final copy with [release-gates](../../workflows/release-gates.js) in `evidence` mode. A match grants no authority.
 

@@ -54,3 +54,30 @@ Use the adapter to compare the manifest or registration with the actual target a
 For an architecture orientation or a first change whose implementation is unfamiliar, map the relevant entry points and follow one representative input from a real command, route or handler into the code that owns the behavior. Start from a manifest, CI invocation or runtime registration, check each call or registration, and name the existing test or observable result. If a link in the trace cannot be verified, identify the missing edge and bound the map to the verified portion.
 
 For a link-validation change here, `.github/workflows/docs.yml` invokes `scripts/check-docs.mjs`, whose check calls `checkMarkdownFile` in `scripts/check-docs/file-rules.mjs` and reaches `checkLinks`. The broken-link case in `tests/check-docs/cases.mjs` exercises that CLI with a missing target and checks for exit 1 and the file-and-line diagnostic. A similarly named fixture without a production caller cannot establish the entry path.
+
+
+## Release file and origin inventory
+
+Use the candidate commit, its proposed package file list and a read-only listing of the exact staged artifact. Record the package or channel, revision, artifact digest and listing source. If the bytes or a trustworthy listing are unavailable, mark actual inclusion unverified.
+
+1. Start with paths tracked at the candidate commit in the supplied repository and workspace. Record which inputs the current build or consumer references and which it explicitly retires. Keep unreferenced or ambiguous legacy files unresolved until an owner or contemporaneous record explains them. Leave external archives outside the inventory and do not enumerate their contents.
+2. Classify origin independently for each relevant path or component. Use first-party source history, a generator declaration or reproducible mapping, or local vendor evidence such as a library header and bundled license. A directory name, spelling match or generated-looking suffix is only a clue. For a vendored component, record its location, upstream identity, license locator, local owner and version evidence. Infer a version only when two independent local markers agree, such as an upstream version macro and bundled upstream release notes. Copies of one marker count once. Missing or conflicting markers leave the version unknown. A license identifies terms for the material it covers. It does not establish a version or clear unrelated files.
+3. Compare the proposed list and exact artifact listing in both directions. Report expected entries missing from the bytes, actual entries absent from the proposal, and tracked inputs absent from both with their dispositions. For renamed or generated entries, record the input-to-output mapping. Keep identity differences and any bytes checks separate from path membership. Use a redacted locator in shared reports for unexpected private material.
+4. Record a row per relevant path or group with source evidence, class, owner, disposition, proposed and observed inclusion, and the discrepancy or next action. Have the packaging owner trace extra or missing paths to the package selection rules and prepare a fresh preview if authorized. Have the source owner resolve missing origin, version or license evidence. Recheck revised evidence against the new artifact identity. Hand holds to the [release reviewer](../operations/release.md#staged-release-rehearsal) under the existing release gates.
+
+### Worked file inventory
+
+Synthetic example for a rule pack. The proposed preview lists the active rule, the library header and license, and the generated index. Its staged export omits the index and includes an unexpected private file. The source archive supplied separately is outside the candidate repository and is excluded from this reconciliation.
+
+| Path or locator | Origin and disposition | Proposed | In export | Finding |
+| --- | --- | --- | --- | --- |
+| rules/active.txt | First-party, active | yes | yes | rule loader references it |
+| compat/retired.txt | First-party, tracked retired | no | no | removal record keeps it for migration history |
+| translations/old.txt | Unknown, provenance unverified | no | no | source owner to establish origin |
+| vendor/petal/petal.h | Vendored Petal | yes | yes | version 2.4.1 inferred from header and release notes |
+| vendor/petal/LICENSE | Vendored license evidence | yes | yes | bundled terms for Petal |
+| docs/petal.txt | First-party name match | no | no | own task notes, no link to the vendored component |
+| generated/index.json | Generated from the active rule | yes | no | packaging owner to restore the intended output |
+| Private entry (redacted) | Unknown, unexpected | no | yes | hold and correct package selection |
+
+If the Petal release notes are missing, report the version as unknown even with the header and license present. A second export with the index restored still holds if the private entry remains. Report synthetic evidence as such. Actual packaging, native behavior and release acceptance each require their own evidence.
