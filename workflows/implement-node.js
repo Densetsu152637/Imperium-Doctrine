@@ -264,7 +264,7 @@ const completeRecord = (done) => object(done)
   && nullableText(done.pr) && accepts(done.acceptance) && findings(done.open)
   && (done.needsProof === undefined || strings(done.needsProof))
 const headRecord = (head) => object(head) && nonblank(head.branch) && nonblank(head.worktree) && sha(head.commit)
-  && nullableText(head.pr) && nullableText(head.receipt) && accepts(head.acceptance)
+  && nullableText(head.pr) && nullableText(head.receipt) && typeof head.summary === 'string' && accepts(head.acceptance)
   && (head.needsProof === undefined || strings(head.needsProof))
 
 const stages = ['implement', 'review', 'triage', 'fix', 'acceptance', 'proof', 'bind', 'converged', 'decision', 'publication']
@@ -276,18 +276,49 @@ const validPolicy = (options) => object(options) && Number.isSafeInteger(options
   && typeof options.noBuilds === 'boolean' && typeof options.commitOnly === 'boolean' && strings(options.checks)
   && nonblank(options.model) && nonblank(options.criticModel) && ['critic', 'auditor'].includes(options.criticType)
 const roundRecord = (round, index) => object(round) && round.round === index + 1 && sha(round.head) && findings(round.findings)
-  && strings(round.withdrawn) && strings(round.accepted)
+  && strings(round.withdrawn) && strings(round.accepted) && typeof round.triaged === 'boolean'
+  && round.accepted.every((id) => round.findings.some((finding) => finding.id === id))
+  && (round.triaged || round.findings.length > 0 && round.accepted.length === 0)
+const checkpointOwners = (cp) => chainOwners({ id: cp.id, owners: cp.owners })
+const currentReview = (cp) => sha(cp.head) && cp.reviewedHead === cp.head && cp.rounds.at(-1)?.head === cp.head
+const closedReview = (cp) => currentReview(cp) && cp.rounds.at(-1).triaged && !cp.rounds.at(-1).accepted.length && !cp.open.length
+const readyToConverge = (cp) => closedReview(cp) && !cp.needsProof.length
+  && acceptanceMet(cp.requiredAcceptance, cp.acceptance) && checkpointOwners(cp) !== null
+
+const openMatchesReview = (cp, last) => {
+  const expected = !last ? [] : last.triaged ? last.accepted : last.findings.map((finding) => finding.id)
+  return expected.length === cp.open.length && new Set(cp.open.map((finding) => finding.id)).size === expected.length
+    && expected.every((id) => cp.open.some((finding) => finding.id === id))
+}
+const stageMatchesEvidence = (cp) => {
+  const last = cp.rounds.at(-1)
+  if (cp.reviewedHead !== (last?.head ?? null) || !cp.rounds.slice(0, -1).every((round) => round.triaged)
+    || !openMatchesReview(cp, last)) return false
+  const current = currentReview(cp)
+  switch (cp.stage) {
+    case 'implement': return cp.head === null && !last
+    case 'publication': return sha(cp.head) && !current && cp.options.commitOnly && nonblank(cp.pr)
+    case 'review': return sha(cp.head) && !current && (!last || last.triaged)
+    case 'triage': return current && !last.triaged && cp.open.length > 0
+    case 'fix':
+    case 'decision': return current && last.triaged && cp.open.length > 0 && checkpointOwners(cp) !== null
+    case 'acceptance': return closedReview(cp) && !acceptanceMet(cp.requiredAcceptance, cp.acceptance)
+    case 'proof': return closedReview(cp) && acceptanceMet(cp.requiredAcceptance, cp.acceptance) && cp.needsProof.length > 0
+    case 'bind': return closedReview(cp) && !cp.needsProof.length && acceptanceMet(cp.requiredAcceptance, cp.acceptance)
+    case 'converged': return readyToConverge(cp)
+    default: return false
+  }
+}
 const checkpointRecord = (cp) => object(cp) && nonblank(cp.id) && repoIdentity(cp.repoKey) && nonblank(cp.branch)
   && folder(cp.worktree) && nonblank(cp.baseRef) && sha(cp.base) && stages.includes(cp.stage)
   && (cp.head === null || sha(cp.head)) && (cp.reviewedHead === null || sha(cp.reviewedHead))
-  && nullableText(cp.pr) && nullableText(cp.receipt) && nullableText(cp.stopReason) && (cp.owners === null || chainOwners({ id: cp.id, owners: cp.owners }) !== null)
+  && nullableText(cp.pr) && nullableText(cp.receipt) && nullableText(cp.stopReason)
+  && (cp.owners === null || checkpointOwners(cp) !== null)
+  && (cp.writerClaim == null || (object(cp.writerClaim) && cp.writerClaim.head === cp.head
+    && sha(cp.head) && typeof cp.writerClaim.summary === 'string' && cp.writerClaim.verified === false))
   && validPolicy(cp.options) && accepts(cp.acceptance) && strings(cp.requiredAcceptance)
   && strings(cp.needsProof) && strings(cp.proofCommands) && cp.needsProof.every((command) => cp.proofCommands.includes(command))
-  && findings(cp.open) && Array.isArray(cp.rounds) && cp.rounds.every(roundRecord)
-  && (!cp.rounds.length || cp.rounds.at(-1).head === cp.reviewedHead)
-  && (cp.stage === 'implement' ? cp.head === null : sha(cp.head))
-  && (cp.stage !== 'converged' || (cp.reviewedHead === cp.head && !cp.open.length && !cp.needsProof.length
-    && ownerRecord(cp.owners) && acceptanceMet(cp.requiredAcceptance, cp.acceptance)))
+  && findings(cp.open) && Array.isArray(cp.rounds) && cp.rounds.every(roundRecord) && stageMatchesEvidence(cp)
 const transitionRecord = (change) => {
   if (!object(change) || (change.kind === 'implement' ? change.head !== null : !sha(change.head))) return false
   switch (change.kind) {
@@ -304,11 +335,12 @@ const transitionRecord = (change) => {
 const checkpoint = (node) => ({ id: node.id, repoKey: node.repoKey, branch: node.branch, worktree: node.worktree,
   baseRef: node.base, base: node.baseSha, options: policy(node), owners: chainOwners(node), stage: 'implement',
   head: null, reviewedHead: null, pr: null, acceptance: [], requiredAcceptance: node.acceptance ?? [],
-  rounds: [], open: [], needsProof: [], proofCommands: [], receipt: null })
+  rounds: [], open: [], needsProof: [], proofCommands: [], receipt: null, writerClaim: null })
 const checked = (cp) => {
+  if (!closedReview(cp)) return cp
   if (!acceptanceMet(cp.requiredAcceptance, cp.acceptance)) return { ...cp, stage: 'acceptance' }
   if (cp.needsProof.length) return { ...cp, stage: 'proof' }
-  return { ...cp, stage: cp.owners ? 'converged' : 'bind' }
+  return { ...cp, stage: readyToConverge(cp) ? 'converged' : 'bind' }
 }
 const writerState = (cp, head) => {
   const requiredAcceptance = uniq([...cp.requiredAcceptance, ...head.acceptance
@@ -316,35 +348,41 @@ const writerState = (cp, head) => {
   const proofCommands = uniq([...cp.proofCommands, ...(head.needsProof ?? [])])
   return { ...cp, stage: cp.options.commitOnly && nonblank(head.pr) ? 'publication' : 'review',
     head: head.commit, pr: nonblank(head.pr) ? head.pr : cp.pr,
+    writerClaim: { head: head.commit, summary: head.summary, verified: false },
     acceptance: head.acceptance, requiredAcceptance, needsProof: proofCommands, proofCommands, receipt: head.receipt ?? null }
 }
 const classKey = (finding) => finding.class.split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase()
-const reviewedState = (cp, reported, withdrawn) => {
-  const open = reported
+const reviewedState = (cp, open, withdrawn) => {
   const dropped = uniq(withdrawn.filter((id) => cp.open.some((finding) => finding.id === id) && !open.some((finding) => finding.id === id)))
-  const rounds = [...cp.rounds, { round: cp.rounds.length + 1, head: cp.head, findings: open, withdrawn: dropped, accepted: [] }]
-  const retired = new Set(rounds.flatMap((round) => round.withdrawn))
-  const repeats = uniq(open.map(classKey)).filter((name) => rounds.filter((round) =>
-    round.findings.some((finding) => classKey(finding) === name && !retired.has(finding.id))).length >= 3)
-  const reviewed = { ...cp, reviewedHead: cp.head, rounds, open }
-  if (!open.length) return checked(reviewed)
-  if (repeats.length) return { ...reviewed, stage: 'decision', stopReason: 'Three review rounds in: ' + repeats.join(', ') }
-  if (rounds.length >= cp.options.maxRounds) return { ...reviewed, stage: 'decision', stopReason: 'Review round limit reached' }
-  return { ...reviewed, stage: 'triage' }
+  const rounds = [...cp.rounds, { round: cp.rounds.length + 1, head: cp.head, findings: open,
+    withdrawn: dropped, accepted: [], triaged: !open.length }]
+  const reviewed = { ...cp, reviewedHead: cp.head, rounds, open, stage: 'triage' }
+  return open.length ? reviewed : checked(reviewed)
 }
 
+const repeatedClasses = (cp) => {
+  const retired = new Set(cp.rounds.flatMap((round) => round.withdrawn))
+  return uniq(cp.open.map(classKey)).filter((name) => cp.rounds.filter((round) =>
+    round.findings.some((finding) => round.accepted.includes(finding.id) && !retired.has(finding.id)
+      && classKey(finding) === name)).length >= 3)
+}
 const triagedState = (cp, change) => {
   if (!change.accepted.every((id) => cp.open.some((finding) => finding.id === id))) return null
   const open = cp.open.filter((finding) => change.accepted.includes(finding.id))
   const last = cp.rounds.at(-1)
   if (!last) return null
-  const next = { ...cp, open, rounds: [...cp.rounds.slice(0, -1), { ...last, accepted: uniq(change.accepted) }] }
-  return open.length ? { ...next, stage: 'fix' } : checked(next)
+  const rounds = [...cp.rounds.slice(0, -1), { ...last, accepted: uniq(change.accepted), triaged: true }]
+  const next = { ...cp, open, rounds }
+  if (!open.length) return checked(next)
+  const repeats = repeatedClasses(next)
+  if (repeats.length) return { ...next, stage: 'decision', stopReason: 'Three accepted review rounds in: ' + repeats.join(', ') }
+  if (rounds.length >= cp.options.maxRounds) return { ...next, stage: 'decision', stopReason: 'Review round limit reached after triage' }
+  return { ...next, stage: 'fix' }
 }
 
 const advanceCheckpoint = (node, cp, change) => {
-  if (!change) return cp.stage === 'bind' && cp.owners ? checked(cp) : cp
-  if (!cp.owners || change.head !== cp.head || cp.stage !== change.kind) return null
+  if (!change) return cp.stage === 'bind' && checkpointOwners(cp) ? checked(cp) : cp
+  if (!checkpointOwners(cp) || change.head !== cp.head || cp.stage !== change.kind) return null
   switch (change.kind) {
     case 'triage': return triagedState(cp, change)
     case 'implement':
@@ -375,13 +413,14 @@ const chainResult = (node, cp, action = actions[cp.stage], why = cp.stopReason) 
     workerTasks: { implementer: node.id, critic: `${node.id}/gate-impl-r1` },
     workerLabels: { implementer: `implement:${node.id}`, critic: `critic:${node.id}:r1` },
     acceptance: cp.requiredAcceptance, reportedAcceptance: cp.acceptance, findings: cp.open,
-    needsProof: cp.needsProof, receipt: cp.receipt, maxRounds: cp.options.maxRounds, options: cp.options,
+    needsProof: cp.needsProof, receipt: cp.receipt, writerClaim: cp.writerClaim ?? null,
+    maxRounds: cp.options.maxRounds, options: cp.options,
   },
 })
 
 const completedNode = (node, cp) => {
   const done = node.completion
-  if (!cp.owners || !chainTargetMatches(node, done) || done.baseRef !== cp.baseRef || done.base !== cp.base
+  if (!checkpointOwners(cp) || !chainTargetMatches(node, done) || done.baseRef !== cp.baseRef || done.base !== cp.base
     || done.reviewedBase !== done.base || !sha(done.head) || done.reviewedHead !== done.head
     || done.open.length || !acceptanceMet(cp.requiredAcceptance, done.acceptance)
     || !Array.isArray(done.needsProof) || done.needsProof.length || (cp.options.commitOnly && nonblank(done.pr))) {
@@ -390,7 +429,8 @@ const completedNode = (node, cp) => {
   if (node.checkpoint && (cp.stage !== 'converged' || done.head !== cp.head || nonblank(cp.pr) && done.pr !== cp.pr)) {
     return chainResult(node, cp, 'verify-completion')
   }
-  return chainResult(node, { ...cp, stage: 'converged', head: done.head, reviewedHead: done.head, pr: done.pr ?? null, acceptance: done.acceptance })
+  const rounds = node.checkpoint ? cp.rounds : [{ round: 1, head: done.head, findings: [], withdrawn: [], accepted: [], triaged: true }]
+  return chainResult(node, checked({ ...cp, head: done.head, reviewedHead: done.head, pr: done.pr ?? null, acceptance: done.acceptance, rounds }))
 }
 const continuedNode = (node) => {
   const saved = node.checkpoint

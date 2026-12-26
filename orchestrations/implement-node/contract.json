@@ -73,7 +73,7 @@
       "id": { "type": "string" },
       "status": { "type": "string", "enum": ["converged", "unconverged", "failed", "handoff", "decision needed"] },
       "why": { "type": "string" },
-      "chains": {"type":"array","items":{"type":"object","properties":{"status":{"type":"string","enum":["converged","failed","handoff","decision needed"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"enum":["converged","failed","handoff","decision needed","not-started"]},"pushed":{"type":"boolean"},"needsProof":{"type":"array","items":{"type":"string"}},"checkpoint":{"type":"object"},"handoff":{"type":"object","description":"Action, bound target and revisions, recorded owners when supplied, worker task/label locators, findings and owed validation."}},"required":["id","status"]}}},"required":["status","nodes"]}},
+      "chains": {"type":"array","items":{"type":"object","properties":{"status":{"type":"string","enum":["converged","failed","handoff","decision needed"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"enum":["converged","failed","handoff","decision needed","not-started"]},"pushed":{"type":"boolean"},"needsProof":{"type":"array","items":{"type":"string"}},"checkpoint":{"type":"object"},"handoff":{"type":"object","description":"Action, bound target and revisions, recorded owners when supplied, worker task/label locators, findings, owed validation and an unverified writer claim bound to its head."}},"required":["id","status"]}}},"required":["status","nodes"]}},
       "branch": { "type": ["string", "null"] },
       "worktree": { "type": ["string", "null"] },
       "commit": { "type": ["string", "null"] },

@@ -234,19 +234,26 @@ test('root resumes the same pair through two fixes and stops only the third-revi
     assert.equal(wrongWriter.commit, previous)
     const commit = sha(round === 1 ? 'c' : 'd')
     const fixed = await resume(chosen.checkpoint, {
-      kind: 'fix', worker: pair.implementer, head: previous, written: written('A1', { commit }),
+      kind: 'fix', worker: pair.implementer, head: previous, written: written('A1', { commit, summary: 'Dispute R' + round + ': caller already verifies output' }),
     })
     assert.equal(fixed.handoff.reviewedHead, previous)
     assert.deepEqual(fixed.handoff.owners, pair)
+    const claim = { head: commit, summary: 'Dispute R' + round + ': caller already verifies output', verified: false }
+    assert.deepEqual(fixed.checkpoint.writerClaim, claim)
+    assert.deepEqual(fixed.handoff.writerClaim, claim)
     const transition = { kind: 'review', worker: pair.critic, base: baseSha, head: commit,
       findings: [finding('lost result', { id: `R${round + 1}` })], withdrawn: [] }
     if (round === 2) {
-      const wave = await chains({ chains: [[node('A1', { checkpoint: fixed.checkpoint, transition }), node('A2', { start: true })],
+      const third = await resume(fixed.checkpoint, transition)
+      assert.equal(third.handoff.action, 'triage-pr-findings')
+      assert.deepEqual(third.handoff.writerClaim, claim)
+      const triage = { kind: 'triage', head: commit, accepted: ['R3'] }
+      const wave = await chains({ chains: [[node('A1', { checkpoint: third.checkpoint, transition: triage }), node('A2', { start: true })],
         [node('B1', { start: true })]] })
       assert.equal(wave.result.status, 'decision needed')
       assert.deepEqual(wave.result.chains[0].nodes.map((node) => node.status), ['decision needed', 'not-started'])
       assert.equal(wave.result.chains[0].nodes[0].rounds.length, 3)
-      assert.match(wave.result.chains[0].nodes[0].why, /Three review rounds in: lost result/)
+      assert.match(wave.result.chains[0].nodes[0].why, /Three accepted review rounds in: lost result/)
       assert.deepEqual(labels(wave.calls, ['A1', 'A2', 'B1']), ['implement:B1', 'critic:B1:r1'])
     } else {
       checkpoint = (await resume(fixed.checkpoint, transition)).checkpoint
@@ -335,5 +342,62 @@ test('malformed root records cannot converge or initiate any worker', async () =
     assert.equal(result.calls.length, 0)
     assert.equal(result.result.status, 'failed')
     assert.match(result.result.why, why)
+  }
+})
+
+test('rejected reports never count, and root can clear findings on the final review', async () => {
+  const contested = (round) => finding('contested', { id: 'X' + round })
+  const accepted = (round) => finding('different-' + round, { id: 'Y' + round })
+  const first = await chains({ maxRounds: 3, chains: [[node('A1')]] }, (label) =>
+    label.startsWith('critic:') ? { findings: [contested(1), accepted(1)] } : undefined)
+  let item = first.result.chains[0].nodes[0]
+  for (let round = 1; round <= 2; round++) {
+    item = await resume(item.checkpoint, { kind: 'triage', head: item.commit, accepted: ['Y' + round] })
+    const head = (round === 1 ? 'c' : 'd').repeat(40)
+    item = await resume(item.checkpoint, { kind: 'fix', head: item.commit, worker: pair.implementer,
+      written: written('A1', { commit: head }) })
+    item = await resume(item.checkpoint, { kind: 'review', head, base: baseSha, worker: pair.critic,
+      findings: round === 1 ? [contested(2), accepted(2)] : [contested(3)], withdrawn: [] })
+    assert.equal(item.handoff.action, 'triage-pr-findings')
+  }
+  assert.equal(item.rounds.length, 3)
+  const rootAccepts = await resume(item.checkpoint, { kind: 'triage', head: item.commit, accepted: ['X3'] })
+  assert.equal(rootAccepts.status, 'decision needed')
+  assert.equal(rootAccepts.why, 'Review round limit reached after triage')
+  const rootRejects = await resume(item.checkpoint, { kind: 'triage', head: item.commit, accepted: [] })
+  assert.equal(rootRejects.status, 'converged')
+  assert.deepEqual(rootRejects.rounds.map((round) => round.accepted), [['Y1'], ['Y2'], []])
+})
+
+test('a writer-only checkpoint cannot impersonate reviewed stages or start a successor', async () => {
+  const first = await chains({ chains: [[node('A1'), node('A2')]] }, (label) => {
+    if (label.startsWith('critic:')) throw new Error('critic transport failed')
+  })
+  const [written] = first.result.chains[0].nodes
+  assert.equal(written.checkpoint.stage, 'review')
+  for (const stage of ['triage', 'fix', 'decision', 'acceptance', 'proof', 'bind', 'converged']) {
+    const { calls, result } = await chains({ chains: [[node('A1', {
+      owners: pair, checkpoint: { ...written.checkpoint, stage },
+    }), node('A2', { start: true })]] })
+    assert.equal(calls.length, 0)
+    assert.equal(result.status, 'failed')
+    assert.match(result.why, /checkpoint/)
+  }
+})
+
+test('replayed convergence needs a current reviewed round and independent host handles', async () => {
+  const initial = (await chains({ chains: [[node('A1')]] })).result.chains[0].nodes[0]
+  const valid = await resume(initial.checkpoint)
+  assert.equal(valid.status, 'converged')
+  const self = { implementer: 'worker.one', critic: 'worker.one' }
+  const synthetic = { implementer: 'implement:A1', critic: 'critic:A1:r1' }
+  for (const checkpoint of [
+    { ...valid.checkpoint, owners: self },
+    { ...valid.checkpoint, owners: synthetic },
+    { ...valid.checkpoint, rounds: [] },
+  ]) {
+    const { calls, result } = await chains({ chains: [[node('A1', { checkpoint }), node('A2', { start: true })]] })
+    assert.equal(calls.length, 0)
+    assert.equal(result.status, 'failed')
   }
 })

@@ -40,16 +40,17 @@ type Head = { worktree: Str, branch: Str, commit: Str, summary: Str, acceptance:
 type ChainNode = { id?: Str, brief?: Str, acceptance?: [Str], branch?: Str, repo?: Str, repoKey?: Str, base?: Str,
   baseSha?: Str, branchCase?: Str, worktree?: Str, checks?: [Str], criticType?: Str, owners?: Owners, completion?: Completion,
   checkpoint?: Checkpoint, transition?: Transition, start?: Bool }
-type ChainRound = { round: Int, head: Str, findings: [Finding], withdrawn: [Str], accepted: [Str] }
+type ChainRound = { round: Int, head: Str, findings: [Finding], withdrawn: [Str], accepted: [Str], triaged: Bool }
+type WriterClaim = {head: Str, summary: Str, verified: Bool}
 type ChainOptions = {maxRounds: Int, noBuilds: Bool, commitOnly: Bool, checks: [Str], criticType: Str}
 type Checkpoint = {id: Str, repoKey: Str, branch: Str, worktree: Str, baseRef: Str, base: Str, owners: Owners?, stage: Str,
   options: ChainOptions, head: Str?, reviewedHead: Str?, pr: Str?, acceptance: [Acceptance], requiredAcceptance: [Str],
-  rounds: [ChainRound], open: [Finding], needsProof: [Str], proofCommands: [Str], receipt: Str?, stopReason?: Str}
+  rounds: [ChainRound], open: [Finding], needsProof: [Str], proofCommands: [Str], receipt: Str?, stopReason?: Str, writerClaim?: WriterClaim}
 type Transition = {kind: Str, head?: Str, worker?: Str, base?: Str, accepted?: [Str], written?: Head, findings?: [Finding],
   withdrawn?: [Str], receipt?: Str, commands?: [Str], acceptance?: [Acceptance]}
 type ChainHandoff = {action: Str, brief: Str, criticType: Str, repo: Str?, repoKey: Str, branch: Str, worktree: Str, baseRef: Str, base: Str,
   head: Str?, pr: Str?, reviewedBase: Str?, reviewedHead: Str?, owners: Owners?, workerTasks: Owners, workerLabels: Owners,
-  acceptance: [Str], reportedAcceptance: [Acceptance], findings: [Finding], needsProof: [Str], receipt: Str?, maxRounds: Int, options: ChainOptions}
+  acceptance: [Str], reportedAcceptance: [Acceptance], findings: [Finding], needsProof: [Str], receipt: Str?, writerClaim?: WriterClaim, maxRounds: Int, options: ChainOptions}
 type NodeResult = { id: Str, status: Str, branch: Str?, worktree: Str?, commit: Str?, pr: Str?, pushed: Bool,
   acceptance: [Acceptance], rounds: [ChainRound], open: [Finding], why: Str?, needsProof: [Str], receipt: Str?, handoff?: ChainHandoff,
   checkpoint?: Checkpoint }
@@ -187,13 +188,13 @@ fn node_problem(node: Args) -> Str? {
   none
 }
 
-fn chain_owners(a: Args, options: Settings) -> Owners? {
-  if not bound(a, options) { return none }
-  if let pair = a.owners {
-    let aliases = [options.id, "implement:{options.id}", "critic:{options.id}:r1", "{options.id}/gate-impl-r1"]
+fn valid_chain_owners(id: Str, owners: Owners?) -> Owners? {
+  if let pair = owners {
+    let aliases = [id, "implement:{id}", "critic:{id}:r1", "{id}/gate-impl-r1"]
     let writer = text.trim(pair.implementer)
     let critic = text.trim(pair.critic)
-    if writer != critic and not list.contains(aliases, writer) and not list.contains(aliases, critic) { return pair }
+    if nonblank(writer) and nonblank(critic) and writer == pair.implementer and critic == pair.critic
+      and writer != critic and not list.contains(aliases, writer) and not list.contains(aliases, critic) { return pair }
   }
   none
 }
@@ -215,29 +216,86 @@ fn node_result(node: ChainNode, status: Str, why: Str?) -> NodeResult {
 fn checkpoint(options: Settings) -> Checkpoint {
   let a = options.args
   {id: options.id, repoKey: a.repoKey ?? "", branch: a.branch ?? "", worktree: a.worktree ?? "",
-    baseRef: options.base, base: a.baseSha ?? "", owners: chain_owners(a, options), stage: "implement",
+    baseRef: options.base, base: a.baseSha ?? "", owners: valid_chain_owners(options.id, a.owners), stage: "implement",
     options: {maxRounds: a.maxRounds ?? 6, noBuilds: a.noBuilds ?? false, commitOnly: a.commitOnly ?? false,
       checks: a.checks ?? [], criticType: a.criticType ?? "critic"},
     head: none, reviewedHead: none, pr: none, acceptance: [], requiredAcceptance: a.acceptance ?? [],
     rounds: [], open: [], needsProof: [], proofCommands: [], receipt: none}
 }
 
+fn last_round(cp: Checkpoint) -> ChainRound? {
+  if list.is_empty(cp.rounds) { none } else { cp.rounds[list.len(cp.rounds) - 1] }
+}
+
+fn current_review(cp: Checkpoint) -> Bool {
+  if let last = last_round(cp) { return exact_sha(cp.head ?? "") and cp.head == cp.reviewedHead and cp.head == last.head }
+  false
+}
+
+fn closed_review(cp: Checkpoint) -> Bool {
+  if let last = last_round(cp) {
+    return current_review(cp) and last.triaged and list.is_empty(last.accepted) and list.is_empty(cp.open)
+  }
+  false
+}
+
+fn ready_to_converge(cp: Checkpoint) -> Bool {
+  closed_review(cp) and list.is_empty(cp.needsProof) and acceptance_met(cp.requiredAcceptance, cp.acceptance)
+    and maybe.is_some(valid_chain_owners(cp.id, cp.owners))
+}
+
+fn valid_round(round: ChainRound, index: Int) -> Bool {
+  round.round == index + 1 and exact_sha(round.head)
+    and list.all(round.accepted, |id| list.any(round.findings, |finding| finding.id == id))
+    and (round.triaged or (not list.is_empty(round.findings) and list.is_empty(round.accepted)))
+}
+
+fn open_matches_review(cp: Checkpoint, last: ChainRound?) -> Bool {
+  let expected: [Str] = if let round = last {
+    if round.triaged { round.accepted } else { list.map(round.findings, |finding| finding.id) }
+  } else { [] }
+  let actual = list.unique(list.map(cp.open, |finding| finding.id))
+  list.len(expected) == list.len(cp.open) and list.len(expected) == list.len(actual)
+    and list.all(expected, |id| list.contains(actual, id))
+}
+
+fn stage_matches_evidence(cp: Checkpoint) -> Bool {
+  let last = last_round(cp)
+  let reviewed_head: Str? = if let round = last { round.head } else { none }
+  let triaged = if let round = last { round.triaged } else { false }
+  if cp.reviewedHead != reviewed_head or not open_matches_review(cp, last) { return false }
+  let prior = if list.is_empty(cp.rounds) { [] } else { list.take(cp.rounds, list.len(cp.rounds) - 1) }
+  if not list.all(prior, |round| round.triaged) { return false }
+  let current = current_review(cp)
+  let has_head = exact_sha(cp.head ?? "")
+  let acceptance = acceptance_met(cp.requiredAcceptance, cp.acceptance)
+  if cp.stage == "implement" { maybe.is_none(cp.head) and maybe.is_none(last) }
+  else if cp.stage == "publication" { has_head and not current and cp.options.commitOnly and nonblank(cp.pr ?? "") }
+  else if cp.stage == "review" { has_head and not current and (maybe.is_none(last) or triaged) }
+  else if cp.stage == "triage" { current and not triaged and not list.is_empty(cp.open) }
+  else if cp.stage == "fix" or cp.stage == "decision" {
+    current and triaged and not list.is_empty(cp.open) and maybe.is_some(valid_chain_owners(cp.id, cp.owners))
+  }
+  else if cp.stage == "acceptance" { closed_review(cp) and not acceptance }
+  else if cp.stage == "proof" { closed_review(cp) and acceptance and not list.is_empty(cp.needsProof) }
+  else if cp.stage == "bind" { closed_review(cp) and acceptance and list.is_empty(cp.needsProof) }
+  else if cp.stage == "converged" { ready_to_converge(cp) }
+  else { false }
+}
+
 fn checkpoint_valid(cp: Checkpoint) -> Bool {
-  let stages = ["implement", "review", "triage", "fix", "acceptance", "proof", "bind", "converged", "decision", "publication"]
-  let heads = (if cp.stage == "implement" { maybe.is_none(cp.head) } else { exact_sha(cp.head ?? "") })
-    and (maybe.is_none(cp.reviewedHead) or exact_sha(cp.reviewedHead ?? ""))
-  let rounds = list.all(list.map_indexed(cp.rounds, |index, round| round.round == index + 1 and exact_sha(round.head)), |valid| valid)
-  let reviewed = list.is_empty(cp.rounds) or (cp.reviewedHead == cp.rounds[list.len(cp.rounds) - 1].head)
-  list.contains(stages, cp.stage) and heads and rounds and reviewed and cp.options.maxRounds > 0
-    and list.all(cp.needsProof, |command| list.contains(cp.proofCommands, command))
-    and (cp.stage != "converged" or (cp.head == cp.reviewedHead and list.is_empty(cp.open) and list.is_empty(cp.needsProof)
-      and maybe.is_some(cp.owners) and acceptance_met(cp.requiredAcceptance, cp.acceptance)))
+  let rounds = list.all(list.map_indexed(cp.rounds, |index, round| valid_round(round, index)), |valid| valid)
+  let owners = maybe.is_none(cp.owners) or maybe.is_some(valid_chain_owners(cp.id, cp.owners))
+  let writer = if let claim = cp.writerClaim { exact_sha(claim.head) and cp.head == claim.head and not claim.verified } else { true }
+  rounds and owners and writer and cp.options.maxRounds > 0 and exact_sha(cp.base)
+    and list.all(cp.needsProof, |command| list.contains(cp.proofCommands, command)) and stage_matches_evidence(cp)
 }
 
 fn checked(cp: Checkpoint) -> Checkpoint {
+  if not closed_review(cp) { return cp }
   let stage = if not acceptance_met(cp.requiredAcceptance, cp.acceptance) { "acceptance" }
     else if not list.is_empty(cp.needsProof) { "proof" }
-    else if maybe.is_some(cp.owners) { "converged" } else { "bind" }
+    else if ready_to_converge(cp) { "converged" } else { "bind" }
   {..cp, stage}
 }
 
@@ -247,6 +305,7 @@ fn writer_state(cp: Checkpoint, head: Head) -> Checkpoint {
   let proof = list.unique(cp.proofCommands + (head.needsProof ?? []))
   let stage = if cp.options.commitOnly and nonblank(head.pr ?? "") { "publication" } else { "review" }
   {..cp, stage, head: head.commit, pr: if nonblank(head.pr ?? "") { head.pr } else { cp.pr },
+    writerClaim: {head: head.commit, summary: head.summary, verified: false},
     acceptance: head.acceptance, requiredAcceptance: required, needsProof: proof, proofCommands: proof, receipt: head.receipt}
 }
 
@@ -257,25 +316,31 @@ fn class_key(finding: Finding) -> Str {
 fn reviewed_state(cp: Checkpoint, open: [Finding], withdrawn: [Str]) -> Checkpoint {
   let dropped = list.unique(list.filter(withdrawn, |id| list.any(cp.open, |finding| finding.id == id)
     and not list.any(open, |finding| finding.id == id)))
-  let rounds = cp.rounds + [{round: list.len(cp.rounds) + 1, head: cp.head ?? "", findings: open, withdrawn: dropped, accepted: []}]
-  let retired = list.flatten(list.map(rounds, |round| round.withdrawn))
-  let classes = list.unique(list.map(open, |finding| class_key(finding)))
-  let repeated = list.filter(classes, |name| list.len(list.filter(rounds, |round| list.any(round.findings,
-    |finding| class_key(finding) == name and not list.contains(retired, finding.id)))) >= 3)
-  let reviewed = {..cp, reviewedHead: cp.head, rounds, open}
-  if list.is_empty(open) { return checked(reviewed) }
-  if not list.is_empty(repeated) { return {..reviewed, stage: "decision", stopReason: "Three review rounds in: {text.join(repeated, ", ")}"} }
-  if list.len(rounds) >= cp.options.maxRounds { return {..reviewed, stage: "decision", stopReason: "Review round limit reached"} }
-  {..reviewed, stage: "triage"}
+  let rounds = cp.rounds + [{round: list.len(cp.rounds) + 1, head: cp.head ?? "", findings: open, withdrawn: dropped,
+    accepted: [], triaged: list.is_empty(open)}]
+  let reviewed = {..cp, reviewedHead: cp.head, rounds, open, stage: "triage"}
+  if list.is_empty(open) { checked(reviewed) } else { reviewed }
+}
+
+fn repeated_classes(cp: Checkpoint) -> [Str] {
+  let retired = list.flatten(list.map(cp.rounds, |round| round.withdrawn))
+  let classes = list.unique(list.map(cp.open, |finding| class_key(finding)))
+  list.filter(classes, |name| list.len(list.filter(cp.rounds, |round| list.any(round.findings,
+    |finding| list.contains(round.accepted, finding.id) and not list.contains(retired, finding.id)
+      and class_key(finding) == name))) >= 3)
 }
 
 fn triaged_state(cp: Checkpoint, accepted: [Str]) -> Checkpoint? {
   if not list.all(accepted, |id| list.any(cp.open, |finding| finding.id == id)) or list.is_empty(cp.rounds) { return none }
   let open = list.filter(cp.open, |finding| list.contains(accepted, finding.id))
   let last = list.len(cp.rounds) - 1
-  let round = {..cp.rounds[last], accepted: list.unique(accepted)}
+  let round = {..cp.rounds[last], accepted: list.unique(accepted), triaged: true}
   let next = {..cp, open, rounds: list.take(cp.rounds, last) + [round]}
-  if list.is_empty(open) { checked(next) } else { {..next, stage: "fix"} }
+  if list.is_empty(open) { return checked(next) }
+  let repeated = repeated_classes(next)
+  if not list.is_empty(repeated) { return {..next, stage: "decision", stopReason: "Three accepted review rounds in: {text.join(repeated, ", ")}"} }
+  if list.len(next.rounds) >= cp.options.maxRounds { return {..next, stage: "decision", stopReason: "Review round limit reached after triage"} }
+  {..next, stage: "fix"}
 }
 
 fn transition_valid(change: Transition) -> Bool {
@@ -292,7 +357,7 @@ fn transition_valid(change: Transition) -> Bool {
 fn advance_checkpoint(request: Args, cp: Checkpoint, next: Transition?) -> Checkpoint? {
   if let change = next {
     if cp.head != change.head or cp.stage != change.kind { return none }
-    if let owners = cp.owners {
+    if let owners = valid_chain_owners(cp.id, cp.owners) {
       if change.kind == "triage" { return triaged_state(cp, change.accepted ?? []) }
       if change.kind == "fix" or change.kind == "implement" {
         if let written = change.written {
@@ -315,7 +380,7 @@ fn advance_checkpoint(request: Args, cp: Checkpoint, next: Transition?) -> Check
     }
     return none
   }
-  if cp.stage == "bind" and maybe.is_some(cp.owners) { checked(cp) } else { cp }
+  if cp.stage == "bind" and maybe.is_some(valid_chain_owners(cp.id, cp.owners)) { checked(cp) } else { cp }
 }
 
 fn next_action(stage: Str) -> Str {
@@ -340,7 +405,7 @@ fn chain_result(options: Settings, cp: Checkpoint, action: Str?, why: Str?) -> N
     reviewedHead: cp.reviewedHead, owners: cp.owners, workerTasks: {implementer: cp.id, critic: "{cp.id}/gate-impl-r1"},
     workerLabels: {implementer: "implement:{cp.id}", critic: "critic:{cp.id}:r1"},
     acceptance: cp.requiredAcceptance, reportedAcceptance: cp.acceptance, findings: cp.open,
-    needsProof: cp.needsProof, receipt: cp.receipt, maxRounds: cp.options.maxRounds, options: cp.options}
+    needsProof: cp.needsProof, receipt: cp.receipt, writerClaim: cp.writerClaim, maxRounds: cp.options.maxRounds, options: cp.options}
   {id: cp.id, status, branch: cp.branch, worktree: cp.worktree, commit: cp.head, pr: cp.pr, pushed: nonblank(cp.pr ?? ""),
     acceptance: cp.acceptance, rounds: cp.rounds, open: cp.open, needsProof: cp.needsProof, receipt: cp.receipt,
     checkpoint: cp, why: why ?? cp.stopReason, handoff}
@@ -348,7 +413,7 @@ fn chain_result(options: Settings, cp: Checkpoint, action: Str?, why: Str?) -> N
 
 fn completed_node(options: Settings, cp: Checkpoint, done: Completion, resuming: Bool) -> NodeResult {
   let a = options.args
-  if maybe.is_none(cp.owners) or not chain_target(a, done.branch, done.worktree)
+  if maybe.is_none(valid_chain_owners(cp.id, cp.owners)) or not chain_target(a, done.branch, done.worktree)
     or done.baseRef != cp.baseRef or done.base != cp.base or done.reviewedBase != done.base
     or not exact_sha(done.head) or done.head != done.reviewedHead or not list.is_empty(done.open)
     or not acceptance_met(cp.requiredAcceptance, done.acceptance) or maybe.is_none(done.needsProof) or not list.is_empty(done.needsProof ?? [])
@@ -358,7 +423,9 @@ fn completed_node(options: Settings, cp: Checkpoint, done: Completion, resuming:
   if resuming and (cp.stage != "converged" or cp.head != done.head or (nonblank(cp.pr ?? "") and cp.pr != done.pr)) {
     return chain_result(options, cp, "verify-completion", none)
   }
-  chain_result(options, {..cp, stage: "converged", head: done.head, reviewedHead: done.head, pr: done.pr, acceptance: done.acceptance}, none, none)
+  let rounds = if resuming { cp.rounds } else { [{round: 1, head: done.head, findings: [], withdrawn: [], accepted: [], triaged: true}] }
+  let current = checked({..cp, head: done.head, reviewedHead: done.head, pr: done.pr, acceptance: done.acceptance, rounds})
+  chain_result(options, current, none, none)
 }
 
 fn matching_pair(saved: Owners?, reported: Owners?) -> Bool {
@@ -737,7 +804,7 @@ test "two recorded fixes and the third review stop only their chain" {
     cp = chosen.checkpoint ?? fallback
     assert_eq(cp.stage, "fix")
     let next = if round == 1 { "cccccccccccccccccccccccccccccccccccccccc" } else { "dddddddddddddddddddddddddddddddddddddddd" }
-    let write: Head = {branch: "node/a", worktree: "/w/a", commit: next, summary: "", acceptance: [{check: "ok", pass: true}],
+    let write: Head = {branch: "node/a", worktree: "/w/a", commit: next, summary: "Dispute R{round}: caller already verifies output", acceptance: [{check: "ok", pass: true}],
       receipt: "/proof/stale"}
     let wrong: Transition = {kind: "fix", head: cp.head, worker: "new-writer", written: write}
     let refused = (execute({chains: [[{..a, checkpoint: cp, transition: wrong}]]}, adapter).chains ?? [])[0].nodes[0]
@@ -746,14 +813,26 @@ test "two recorded fixes and the third review stop only their chain" {
     let fixed = (execute({chains: [[{..a, checkpoint: cp, transition: repair}]]}, adapter).chains ?? [])[0].nodes[0]
     cp = fixed.checkpoint ?? fallback
     assert_eq(cp.stage, "review")
+    if let claim = cp.writerClaim {
+      assert_eq(claim.head, next)
+      assert_eq(claim.summary, "Dispute R{round}: caller already verifies output")
+      assert(not claim.verified)
+    } else { assert(false) }
     assert_eq(fixed.needsProof, ["run a check"])
     let verdict: Transition = {kind: "review", head: next, base, worker: owners.critic,
       findings: [{..finding, id: "R{round + 1}"}], withdrawn: []}
-    let wave = execute({chains: [[{..a, checkpoint: cp, transition: verdict}, {..wave_node("c"), start: true}], [b]]}, adapter)
-    let chains = wave.chains ?? []
-    cp = chains[0].nodes[0].checkpoint ?? fallback
+    let reviewed = (execute({chains: [[{..a, checkpoint: cp, transition: verdict}]]}, adapter).chains ?? [])[0].nodes[0]
+    cp = reviewed.checkpoint ?? fallback
+    assert_eq(cp.stage, "triage")
     assert_eq(list.len(cp.rounds), round + 1)
+    assert(if let handoff = reviewed.handoff {
+      if let claim = handoff.writerClaim { claim.head == next and not claim.verified } else { false }
+    } else { false })
     if round == 2 {
+      let triage: Transition = {kind: "triage", head: cp.head, accepted: ["R3"]}
+      let wave = execute({chains: [[{..a, checkpoint: cp, transition: triage}, {..wave_node("c"), start: true}], [b]]}, adapter)
+      let chains = wave.chains ?? []
+      cp = chains[0].nodes[0].checkpoint ?? fallback
       assert_eq(wave.status, "decision needed")
       assert_eq(chains[0].nodes[1].status, "not-started")
       assert_eq(chains[1].nodes[0].status, "handoff")
@@ -771,7 +850,7 @@ test "withdrawal removes a defect class occurrence without releasing proof debt"
   let options = settings(chain_args({}, a))
   let original = {..checkpoint(options), stage: "review", head,
     open: [first], acceptance: [{check: "ok", pass: true}], needsProof: ["one"], proofCommands: ["one"],
-    rounds: [{round: 1, head, findings: [first], withdrawn: [], accepted: ["R1"]}]}
+    rounds: [{round: 1, head, findings: [first], withdrawn: [], accepted: ["R1"], triaged: true}]}
   let second = reviewed_state(original, [{..first, id: "R2"}], ["R1"])
   let third = reviewed_state(second, [{..first, id: "R3"}], [])
   assert_eq(third.stage, "triage")
@@ -818,6 +897,56 @@ test "different branch case can coexist only on a root-declared sensitive reposi
   assert_eq(execute({chains: [[a], [b]], branchCase: "sensitive"}, adapter).why, none)
   assert(text.contains(execute({chains: [[a], [b]], branchCase: "insensitive"}, adapter).why ?? "", "branch node/fix"))
   assert(text.contains(execute({chains: [[a], [b]]}, adapter).why ?? "", "branch node/fix"))
+}
+
+test "raw reports do not stop a chain before accepted triage at its review limit" {
+  let a = wave_node("a")
+  let first = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let second = "cccccccccccccccccccccccccccccccccccccccc"
+  let last = "dddddddddddddddddddddddddddddddddddddddd"
+  let rejected: Finding = {id: "X1", severity: high, title: "Contested", location: "x:1", evidence: "Reason",
+    fix: "Fix it", class: "Contested | searched | none found"}
+  let kept = {..rejected, id: "Y1", class: "Other | searched | none found"}
+  let owners: Owners = {implementer: "writer-actual", critic: "critic-actual"}
+  let setup = checkpoint(settings(chain_args({maxRounds: 3}, {..a, owners})))
+  let cp = {..setup, stage: "review", head: last, reviewedHead: second, open: [{..kept, id: "Y2"}],
+    acceptance: [{check: "ok", pass: true}], rounds: [
+      {round: 1, head: first, findings: [rejected, kept], withdrawn: [], accepted: ["Y1"], triaged: true},
+      {round: 2, head: second, findings: [{..rejected, id: "X2"}, {..kept, id: "Y2"}], withdrawn: [], accepted: ["Y2"], triaged: true},
+    ]}
+  let reviewed = reviewed_state(cp, [{..rejected, id: "X3"}], [])
+  assert_eq(reviewed.stage, "triage")
+  let stop = triaged_state(reviewed, ["X3"]) ?? reviewed
+  assert_eq(stop.stopReason, "Review round limit reached after triage")
+  let clean = triaged_state(reviewed, []) ?? reviewed
+  assert_eq(clean.stage, "converged")
+}
+
+test "writer success without review and equal saved handles cannot advance a chain" {
+  let a = wave_node("a")
+  let b = {..wave_node("b"), start: true}
+  let head = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  let initial = execute({chains: [[a]]}, {
+    write_head: |options, brief| {
+      {worktree: "/w/a", branch: "node/a", commit: head, summary: "Writer report", acceptance: [{check: "ok", pass: true}]}
+    },
+    review: |options, brief| { none },
+  })
+  let empty = checkpoint(settings(chain_args({}, a)))
+  let cp = (initial.chains ?? [])[0].nodes[0].checkpoint ?? empty
+  let adapter: Host = {
+    write_head: |options, brief| { assert(false); none },
+    review: |options, brief| { assert(false); none },
+  }
+  let owners: Owners = {implementer: "writer-actual", critic: "critic-actual"}
+  for stage in ["triage", "fix", "decision", "acceptance", "proof", "bind", "converged"] {
+    let invalid = execute({chains: [[{..a, owners, checkpoint: {..cp, stage}}, b]]}, adapter)
+    assert_eq(invalid.why, "checkpoint is malformed")
+  }
+  let reviewed = reviewed_state(cp, [], [])
+  let equal: Owners = {implementer: "same-worker", critic: "same-worker"}
+  let invalid = execute({chains: [[{..a, checkpoint: {..reviewed, owners: equal}}, b]]}, adapter)
+  assert_eq(invalid.why, "checkpoint is malformed")
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.
