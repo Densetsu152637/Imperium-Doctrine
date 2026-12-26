@@ -1,7 +1,7 @@
 export const meta = {
   name: 'release-gates',
   description: 'Doctrine release gates: before a release, check gates 1 to 4 per package in dependency order (clean branch, CI green on the exact SHA, version and changelog and tag and pins agree, dry-run publish lists the intended files); after a release, check a clean-directory install, a smoke check and a rollback note; never publishes, pushes a tag or authorizes anything',
-  whenToUse: 'A release is being prepared (mode pre) or has just been published by root (mode post): get one evidence row per gate and package, with code deciding pass, fail or unverified, before root asks the owner for gate 5.',
+  whenToUse: 'Check preparation or post-release gates per package, or use mode evidence to compare supplied candidate, approval and read-back records for one destination without granting authority.',
   phases: [
     { title: 'Gates', detail: 'mode pre: one Economy validator per gate and package reports facts, code compares them and decides each row' },
     { title: 'Install', detail: 'mode post: one Economy validator per package installs the released version in a clean directory, runs the smoke check and reports the rollback facts' },
@@ -31,7 +31,11 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *                  ecosystem's equivalent; a command that is not a dry run is refused), intended = [paths the dry run must
  *                  list, no more and no fewer], install = the clean-directory install command of mode post,
  *                  smoke = the smoke command of mode post
- *   mode         string    optional 'pre' (gates 1 to 4, default) or 'post' (gates 6 and 7)
+ *   mode         string    optional 'pre' (default), 'post', or 'evidence' (supplied destination facts only)
+ *   packet       object    evidence mode input: candidate with minObservedAt, approvals [row with decision],
+ *                          readbacks [row with observedAt]. Each row has destination, version, revision, artifactDigest,
+ *                          url and copy. Timestamps are canonical UTC ISO strings. Result: hold/match, reasons,
+ *                          authorized: false, published: false and pushed: false.
  *   cores        number    optional cores a dry run or an install needs (default 2, 1-64); the lease asks for this, never the host's core count
  *   leaseWaitMin number    optional minutes a validator waits for the lease (default 10, 1-120); a lease refused past it leaves the gate unverified
  *   ceiling      string    optional highest model any stage may use (use a host model name for economy, specialist or frontier; default none)
@@ -54,6 +58,52 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  */
 
 const a = args || {}
+if (a.mode === 'evidence') {
+  // A single destination per call. Compare supplied facts without contacting a host or making an approval decision.
+  const fields = ['destination', 'version', 'revision', 'artifactDigest', 'url', 'copy']
+  const validIdentity = (row) => fields.every((key) =>
+    typeof row?.[key] === 'string' && row[key].trim() && row[key].length <= (key === 'copy' ? 32768 : 2048))
+    && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(row.revision)
+    && /^[a-f0-9]{64}$/.test(row.artifactDigest)
+  const instant = (value) => {
+    if (typeof value !== 'string') return NaN
+    const time = Date.parse(value)
+    return Number.isFinite(time) && new Date(time).toISOString() === value ? time : NaN
+  }
+  const result = (reasons) => ({
+    mode: 'evidence', status: reasons.length ? 'hold' : 'match', reasons,
+    authorized: false, published: false, pushed: false,
+  })
+  const candidate = a.packet?.candidate
+  const minTime = instant(candidate?.minObservedAt)
+  if (!validIdentity(candidate) || !Number.isFinite(minTime)) return result([{ code: 'invalid-candidate' }])
+
+  const findRow = (rows, source) => {
+    if (!Array.isArray(rows) || rows.length === 0) return { problem: { code: 'missing-evidence', source } }
+    if (rows.length !== 1) return { problem: { code: 'ambiguous-evidence', source } }
+    const [value] = rows
+    if (!validIdentity(value)) return { problem: { code: 'invalid-evidence', source } }
+    return { value }
+  }
+  const compare = (row, source) => fields.filter((field) => row[field] !== candidate[field])
+    .map((field) => ({ code: 'mismatch', source, field }))
+  const approval = findRow(a.packet.approvals, 'approval')
+  const readback = findRow(a.packet.readbacks, 'readback')
+  const reasons = [approval.problem, readback.problem].filter(Boolean)
+
+  if (approval.value) {
+    reasons.push(...compare(approval.value, 'approval'))
+    if (approval.value.decision !== 'approved') {
+      reasons.push({ code: approval.value.decision === 'deferred' ? 'approval-deferred' : 'approval-missing-or-denied' })
+    }
+  }
+  if (readback.value) {
+    const observed = instant(readback.value.observedAt)
+    if (!Number.isFinite(observed) || observed < minTime) reasons.push({ code: 'stale-readback' })
+    reasons.push(...compare(readback.value, 'readback'))
+  }
+  return result(reasons)
+}
 const TIER = a.tier || 2
 const MODE = a.mode === 'post' ? 'post' : 'pre'
 const clamp = (n, lo, hi, d) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.floor(n))) : d)

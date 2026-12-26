@@ -25,14 +25,14 @@ For several packages, publish in dependency order (dependencies before their dep
 The implementer records repository, release branch, version and candidate commit. The independent reviewer marks mismatches failed and missing evidence unverified. Hold publication and give root the next evidence owner.
 
 1. Reconcile the proposed notes with the [contribution manifest](#release-notes-and-contribution-manifest).
-2. Record the tag name, any existing tag object ID and its peeled commit. Match the commit to the candidate and hosted evidence. Verify the signature and approved signer when the repository requires signed tags. If the workflow requires coherent shards, match their successful results to the same commit, run ID and attempt. For each artifact, record name, digest and build run. Verify available attestations with the project's verifier and match their subject digest and source revision. Match published read-back to the same bytes and provenance. A missing required attestation is unverified. Preserve an existing published identity and use the normal gates for any successor.
-3. Record one row per destination with registry or host, package identity, version, channel, source ref and commit, digest, preview or read-back, host smoke, approval or deferral and hold condition. Resolve a native marketplace pin and compare its commit and package metadata with the candidate. A staging approval does not cover production. A tag that triggers registry publication requires authority for both effects.
-4. For channel promotion, compare the staged package with a clean canary on the intended host. Record the previous target, its known-good evidence, fallback criteria and who can restore it. Hold if canary or fallback evidence is missing. After an authorized move, check the channel version and digest. A mismatch goes to the owner with the fallback.
+2. Match the tag name, existing tag object and peeled commit with the candidate and hosted run. Verify the signature and approved signer when the repository requires signed tags. Match required shards by commit, run ID and attempt. Record each artifact name, digest and build run. Verify attestation subject digest and source revision with the project verifier. Match published read-back to those bytes and provenance. A missing required attestation is unverified. Preserve published identity and apply existing gates to a successor.
+3. Record each destination, package, version, channel, source ref and commit, digest, preview or read-back, host smoke, approval or deferral and hold condition. Match the marketplace pin and metadata to the candidate. Staging approval leaves production pending. A publishing tag requires authority for both effects.
+4. Match the staged package to a clean canary. Record the previous target, known-good evidence, fallback criteria and who can restore it. Missing canary or fallback evidence holds promotion. After an authorized move, check version and digest and report mismatches to the rollback owner.
 5. Use the [worked review](#worked-release-review) and the gates above. Root records each authorized effect. A discussion or delivery receipt is evidence about an event. Follow [message authorization](../everyday-tasks/messages.md) for exact text, destination and any outbound action.
 
 ## Release notes and contribution manifest
 
-1. Use publication read-back to find the last published version, tag and peeled commit per destination. Compare its reachable history with the candidate's. For a verified first release, use an empty baseline and review the full candidate history. Missing publication history leaves the baseline unverified.
+1. From publication read-back, record the last version, tag and peeled commit per destination. Compare its reachable history with the candidate's. A verified first release uses an empty baseline and the full history. Missing history leaves the baseline unverified.
 2. For each contribution, record its PR or change ID, landed commit, reachability, prior publication, fragment path, section and text. Use the forge merge commit for squashes. Accept only candidate-reachable, unpublished changes for this destination. Check prior notes for copies under different commits. Retain reasons for unmerged, outside-candidate, already released and unverified rows.
 3. Before any consuming assembly, save the manifest and compare **pending accepted** fragment paths with the [dry-run input list](#changelog-fragments). Correct or hold any difference. In a disposable copy, assemble and compare the complete candidate version section, by section and text, with the union of prior and pending accepted entries. Hold missing, extra, duplicate or misgrouped entries. Empty pending input is valid when the full section matches prior accepted entries.
 4. When assembly is verified, mark consumed rows assembled. Retain the manifest, checks and version section for later passes, including held rows. Recover and review missing prior evidence before consuming inputs. Derive separately required notes from the verified section and check version and entries. See the [worked contribution trace](#worked-contribution-trace).
@@ -63,18 +63,24 @@ Retain the assembled PR #41 row. When PR #44 lands and only `session-restore.md`
 
 Apply the project's coverage requirements. Before mobile release, require passing tests on physical iOS and Android devices. Record each candidate revision, artifact digest, device model, OS, scenarios, result and locator. Use the [native CI guide](../ci-and-hardware/native-os-ci.md). An Android emulator result, a result for another build or no result leaves that platform unverified. Report it to root and hold until both physical results pass.
 
+## Staged release rehearsal
+
+Check a staged archive's SHA-256 and paths. Install offline in a disposable host target, verify its inventory and smoke-test outside the checkout. Hold wrong bytes, missing files or checkout fallback.
+
+Compare approval, fresh read-back and final copy with [release-gates](../../workflows/release-gates.js) in `evidence` mode. A match grants no authority.
+
 ## Public repository export
 
-1. Compare the manifest and archive preview with the approved staged tree, placeholder files and retained history. Review the license, setup instructions and contribution guidance. Test the quick start from a clean staged checkout with public configuration placeholders.
+1. Compare the manifest and archive preview with the approved staged tree, placeholder files and retained history. Review the license, setup instructions and contribution guidance. Run the public quick start with placeholders in a fresh profile without credentials. Separately run the gated variant without authorization and require denial. Name its support owner.
 2. Have an independent reviewer check the staged tree and retained history for secrets, private identifiers, missing placeholders and formats that need manual review. Keep locators private under [secret handling](../environment-configuration/SKILL.md#secret-handling). A token present in retained history blocks the export. Revise within scope and review again. Root handles any separately authorized publication.
 
 ## Deployed readiness evidence
 
-Use authorized observations for the intended environment and artifact digest. Record the observation window, cadence, baseline, thresholds and locators for HTTP readiness, expected assets and any applicable stream readiness. Assign integrity, operability and user recovery findings to release blockers, owners and rollback criteria. An unavailable or stale observation is unverified. Exceeding a threshold blocks promotion even if health checks pass.
+For each environment and artifact digest, record observation window, cadence, baseline, thresholds and locators for authorized HTTP, asset and stream checks. Assign integrity, operability and recovery findings to blockers, owners and rollback criteria. An unavailable or stale observation is unverified. Exceeding a threshold holds promotion.
 
 ## Worked release review
 
-The base gates pass on C. P and W are the package and web digests. I and A are the mobile digests. Replace one record for each near miss. The independent reviewer reports its result and evidence owner to root.
+Base gates pass on C. P and W are package and web digests. I and A are mobile digests. Replace one record per near miss. The independent reviewer reports its result and owner to root.
 
 | Check | Matching evidence passes | Adjacent hold | Owner |
 | --- | --- | --- | --- |
