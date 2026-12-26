@@ -193,6 +193,11 @@ const REQUESTS = [
     nearMiss: ["Review the release note prose in this repository.", "docs, specs, reports", "skills/coding/writing.md"],
   },
   {
+    name: "explicit package manager identification",
+    request: ["Which package manager does this repository use? Its lockfiles disagree.", "package manager identification request", "skills/coding/onboarding.md"],
+    nearMiss: ["Update this repository’s CI job to test on Windows.", "github actions workflows", "doctrine:github-actions"],
+  },
+  {
     name: "framework tests",
     request: ["Choose a replacement fixture for the framework integration test.", "fixture substitution", "skills/coding/patterns/README.md"],
     nearMiss: ["Fix a typo in the test's failure message.", "changing or reviewing code", "doctrine:coding#apply these rules"],
@@ -416,10 +421,19 @@ for (const clause of [
   });
 }
 
-test('startup routes: existing component and onboarding owners keep their scope', () => {
+test('startup routes: onboarding loads the baseline only on its conditional entry', () => {
+  const target = 'skills/coding/onboarding.md';
+  const routes = startupRoutes();
+  const onboarding = routes.filter(({ routes }) => routes.some((route) => route.startsWith(target)));
+  assert.deepEqual(onboarding.map(({ file, kind, key, routes }) => [file, kind, key, routes]), [
+    [LEAF_ENTRY, 'row', 'first work in a new repo or a package manager identification request', [target]],
+  ]);
+  const guide = ownerGuide(target, readRepo);
+  assert.match(guide.text, /^- Run the baseline checks\b/m);
+});
+
+test('startup routes: no duplicate component owner', () => {
   const rows = leafRows(startupRoutes());
-  const onboarding = rows.filter(({ routes }) => routes.includes('skills/coding/onboarding.md'));
-  assert.deepEqual(onboarding.map(({ key }) => key), ['first work in a new repo']);
   const duplicate = rows.find(({ key, routes }) => key.includes('web component') &&
     routes.includes('skills/coding/ui-design.md'));
   assert.equal(duplicate, undefined);

@@ -115,6 +115,6 @@ Root inherits these decisions through the shared index. The trigger changes belo
 | non-code personal work; own medical, legal or financial question | non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | doctrine:everyday-tasks |
 | implementation or refactor deliverables; tests; finishing code work | implementation or refactor deliverables; tests or locale catalog audit; finishing code work | doctrine:coding#documentation alignment, doctrine:coding#validation and completion |
 | docs, specs, reports; first work in a new repo | docs, specs, reports, or review of documentation, generated references or reuse provenance | skills/coding/writing.md (formerly doctrine:coding#writing) |
-| docs, specs, reports; first work in a new repo | first work in a new repo | skills/coding/onboarding.md (formerly doctrine:coding#onboarding) |
+| docs, specs, reports; first work in a new repo | first work in a new repo or a package manager identification request | skills/coding/onboarding.md (whole guide including baseline checks, formerly doctrine:coding#onboarding) |
 | — | framework integration test selection, fixture substitution or focused ctest reruns | skills/coding/patterns/README.md |
 | — | database query plan, index or schema review, or storage design | skills/coding/languages/sql.md |

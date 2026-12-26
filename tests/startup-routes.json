@@ -322,7 +322,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "first work in a new repo",
+    "key": "first work in a new repo or a package manager identification request",
     "routes": [
       "skills/coding/onboarding.md"
     ]

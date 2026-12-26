@@ -15,12 +15,12 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief, its owners and y
 
 ## Loading
 
-Your host entry routes host controls.
+Find controls in your host entry.
 
-- Before executing, read your profile and manifest owners. Load newly triggered owners before acting. Report missing instructions and stop affected work.
-- In the result give one loading checkpoint (basis, exceptions, extra reads, gaps). Acknowledge only when blocked.
-- On reuse read only new or changed sections. After compaction or resume reread this entrance, your profile and manifest owners. Stop affected work and ask root if the goal, acceptance checks or owned writes are incomplete.
-- For long, wide work, record task ID, goal, acceptance checks, owned writes, manifest and progress in the assigned record. If none exists, use a task-ID-named scratch file. Update at milestones and delete the note at return.
+- Read profile and manifest owners before work. Load newly triggered owners before acting. Report missing instructions and stop affected work.
+- In the result, note one loading checkpoint (basis, exceptions, extra reads, gaps). Acknowledge only when blocked.
+- On reuse read only new or changed sections. After compaction or resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, acceptance checks or owned writes are incomplete.
+- For long, wide work, log task ID, goal, acceptance checks, owned writes, manifest and progress in the assigned record. If absent, use a task-ID-named scratch file. Update at milestones and delete the note at return.
 
 ## Execution and return
 
@@ -52,7 +52,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, or review of documentation, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
-| First work in a new repo | [onboarding](../skills/coding/onboarding.md) |
+| First work in a new repo or a package manager identification request | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
 | Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |
 | Database query plan, index or schema review, or storage design | [SQL guide](../skills/coding/languages/sql.md) |
