@@ -19,7 +19,8 @@ test('cost procedure: root can answer a scoped usage export, leaf returns reques
   assert.match(guide, /Load when: [^\n]*usage exports/);
   assert.match(section(guide, 'Root timing and token report'), /\]\(#private-usage-export\)/);
   const leaf = read('workflows/AGENTS.leaf.md');
-  assert.match(leaf, /Never open a file whose role-gate line[^\n]*usage-accounting/);
+  assert.match(leaf, /\bNever open (?:a file whose role-gate line[^\r\n]*? says `root`|files marked `Role: root` after H1),/);
+  assert.match(leaf, /\bRoot(?:-role)? files include [^\r\n]*\busage-accounting guides\b/);
   assert.doesNotMatch(leaf, /\]\([^\n)]*dispatch\/usage\.md/);
   assert.match(guide, /^Role: root\./m);
   assert.match(guide, /Only the root reports overall totals; children give local metrics only when requested/);
