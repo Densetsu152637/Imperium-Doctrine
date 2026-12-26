@@ -78,6 +78,10 @@ const entryErrors = ([path, entry], scope) => {
   return HASH.test(entry.sha256) ? [] : [`${LOCK}: ${path} has no SHA-256`];
 };
 
+/**
+ * Read the lock under `root` and validate it against the copied layout for its version.
+ * Return the parsed lock on success or a failure Result with read or validation errors.
+ */
 export const readLock = (root) => {
   const read = attempt(LOCK, () => JSON.parse(readFileSync(join(root, LOCK), 'utf8')));
   if (!read.ok) return read;
@@ -103,7 +107,10 @@ const filesUnder = (root, directory) => {
     : [`${directory}/`];
 };
 
-/** The offline check: every locked file is present and unchanged, and the copied directories hold nothing else. */
+/**
+ * Check the copy under `root` against its lock without reading the release tag.
+ * Return the lock on success or a failure Result for an invalid lock, mismatched file or extra file in a copied directory.
+ */
 export const checkCopy = (root) => {
   const lock = readLock(root);
   if (!lock.ok) return lock;
@@ -167,7 +174,10 @@ const withRelease = (version, scope, remote, use) => {
 const lockEntries = (files) =>
   Object.fromEntries(files.map(({ path, source, bytes }) => [path, { source, sha256: hashOf(bytes) }]));
 
-/** The online check: the copy matches its lock, and the lock matches what the tag holds. Fails closed. */
+/**
+ * Check the copy under `root` and compare its lock with the tagged release on `remote`'s main branch.
+ * Return the lock on success or a failure Result if either check fails.
+ */
 export const verifyCopy = (root, { remote = REMOTE } = {}) => {
   const local = checkCopy(root);
   if (!local.ok) return local;
@@ -184,7 +194,10 @@ export const verifyCopy = (root, { remote = REMOTE } = {}) => {
   return compared.value.length ? fail(...compared.value) : ok(lock);
 };
 
-/** Copy a release over the current copy and rewrite the lock. Nothing is written unless the release reads whole. */
+/**
+ * Copy `version` from `remote` into `root` and rewrite the lock after reading every required release root.
+ * Return the new lock on success or a failure Result if the version, release or write fails.
+ */
 export const updateCopy = (root, version, { remote = REMOTE } = {}) => {
   const scope = scopeForVersion(version);
   if (!scope) return fail(`not a release version: ${version}`);
