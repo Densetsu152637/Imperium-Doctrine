@@ -10,9 +10,9 @@ const scope = guide.split('\n## Scope and threat model\n')[1]?.split('\n## ')[0]
 const defense = guide.split('\n## Defensive application review\n')[1]?.split('\n## ')[0] ?? '';
 const route = /\[defensive application review\]\(#defensive-application-review\)/;
 
-test('root and assigned reviewers reach the defensive evidence checks before choosing a runner', () => {
+test('the selected security-assessment owner directs root and assigned reviewers to the defensive checks', () => {
   assert.match(root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model/);
+  assert.match(leaf, /^\|[^|]+\| `doctrine:security-assessment`, from Scope and threat model/m);
   assert.match(scope, /authorized targets\/environment, revision, and expected controls/);
   assert.match(scope, /\[auditor profile\]\(\.\.\/\.\.\/profiles\/AGENTS\.auditor\.md\)/);
   assert.match(scope, route);
@@ -57,13 +57,22 @@ const checks = [
     /diagnostic[\s\S]+names the setting[\s\S]+omits its value/,
     /process liveness alone[^\n]+unverified/i,
   ]],
-  ['Distributed web and mobile artifacts', 'Vue readback covers the exact shipped output and lazy chunks', [
-    /Vue[\s\S]+Vite[\s\S]+revision[\s\S]+artifact digest/,
-    /manifest[\s\S]+lazy chunks[\s\S]+public source maps/,
-    /read the distributed files[^\n]+public marker[^\n]+server-only sentinel is absent/i,
-    /server-only sentinel in a lazy chunk[\s\S]+fails/,
+  ['Distributed web and mobile artifacts', 'Vue readback requires evidence from the same server and complete public output', [
+    /Vue[^\n]+Vite[^\n]+revision[^\n]+artifact digest/,
+    /effective server configuration[^\n]+received the harmless server-only sentinel/,
+    /complete public distribution inventory[^\n]+entry assets[^\n]+lazy chunks[^\n]+copied public files[^\n]+public source maps/,
+    /reconcile the build manifest[^\n]+read every inventoried public file/i,
+    /manifest alone[^\n]+unverified/i,
+    /mounted files[^\n]+managed stores/,
+  ]],
+  ['Distributed web and mobile artifacts', 'a complete Vue evidence pair can pass and a public sentinel fails', [
+    /server confirms the sentinel[^\n]+public marker is present[^\n]+help\.txt[^\n]+read every public file[^\n]+passes/,
+    /server-only sentinel in a lazy chunk[^\n]+fails/,
+  ]],
+  ['Distributed web and mobile artifacts', 'Vue leaves missing server evidence and incomplete output unverified', [
+    /public files are identical[^\n]+server observation is missing[^\n]+unverified/,
+    /manifest omits the copied file[^\n]+distribution inventory includes it[^\n]+unverified until the file is read/,
     /missing or stale output[^\n]+unverified/i,
-    /mounted files[\s\S]+managed stores/,
   ]],
   ['Distributed web and mobile artifacts', 'Expo and Kotlin evidence is tied to the release candidate', [
     /Expo[\s\S]+packaged bundle[\s\S]+platform secure storage[\s\S]+permission disclosures/,
