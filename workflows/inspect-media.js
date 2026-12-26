@@ -323,9 +323,21 @@ vbatches.forEach((b, k) => {
     }
     return
   }
-  const vm = new Map(r.verdicts.map((v) => [v.id, v]))
+  // Keep duplicate IDs visible before matching a scoped verdict to its locator.
+  const repliesById = new Map()
+  const repeatedIds = new Set()
+  for (const reply of r.verdicts) {
+    if (repliesById.has(reply.id)) repeatedIds.add(reply.id)
+    repliesById.set(reply.id, reply)
+  }
   for (const it of b) {
-    const v = vm.get(it.id)
+    if (it.visual && repeatedIds.has(it.id)) {
+      it.verdict = 'unable'
+      it.correction = 'the second inspector returned multiple verdicts for the scoped item'
+      unverified.push(`${it.id}: ${it.correction}`)
+      continue
+    }
+    const v = repliesById.get(it.id)
     if (!v) { it.verdict = 'unable'; it.correction = 'the second inspector gave no verdict'; unverified.push(`${it.id}: no second verdict`); continue }
     if (it.visual && v.locator !== it.locator) {
       it.verdict = 'unable'

@@ -285,3 +285,67 @@ test('inspect-media: explicit video ranges still require audio without the scope
   assert.deepEqual(result.coverage, { inspected: [], notInspected: ['u1', 'u2'], complete: false });
   assert.equal(result.transcriptOnly, true);
 });
+
+const ordinaryUnit = { path: 'still.png', kind: 'image', range: 'whole' };
+const ordinaryLocator = ordinaryUnit.path + ' ' + ordinaryUnit.range;
+const ordinaryConfirmation = { id: 'i1', verdict: 'pass', locator: ordinaryLocator, evidence: 'Text is sharp.' };
+const scopedConfirmation = { id: 'i2', verdict: 'pass', locator, evidence: 'Motion is smooth.' };
+const conflictingConfirmation = { ...scopedConfirmation, verdict: 'unable', locator: ordinaryLocator };
+
+function verifyMixed(verdicts) {
+  return replay({
+    tier: 3,
+    args: { artifacts: [ordinaryUnit, trackless] },
+    replies: {
+      select: selection([ordinaryUnit, unit]),
+      'inspect:1': inspected(ordinaryLocator, { evidence: 'Text is sharp.' }),
+      'inspect:2': inspected(),
+      'verify:1': { verdicts },
+    },
+  });
+}
+
+test('inspect-media: conflicting Verify duplicates cannot certify scoped video in any order', async () => {
+  const orderings = [
+    [ordinaryConfirmation, conflictingConfirmation, scopedConfirmation],
+    [ordinaryConfirmation, scopedConfirmation, conflictingConfirmation],
+    [conflictingConfirmation, ordinaryConfirmation, scopedConfirmation],
+    [scopedConfirmation, ordinaryConfirmation, conflictingConfirmation],
+    [conflictingConfirmation, scopedConfirmation, ordinaryConfirmation],
+    [scopedConfirmation, conflictingConfirmation, ordinaryConfirmation],
+  ];
+  for (const verdicts of orderings) {
+    const { result, prompts } = await verifyMixed(verdicts);
+    assert.deepEqual([...prompts.keys()], ['select', 'inspect:1', 'inspect:2', 'verify:1']);
+    assert.deepEqual(result.items.map(({ locator, verdict }) => [locator, verdict]), [
+      [ordinaryLocator, 'pass'], [locator, 'unable'],
+    ]);
+    assert.match(result.items[1].correction, /multiple verdicts for the scoped item/);
+    assert.match(result.unverified.join(' '), /i2:.*multiple verdicts/);
+    assert.deepEqual(result.coverage, { inspected: ['u1', 'u2'], notInspected: [], complete: true });
+    assert.equal(result.verified, false);
+  }
+});
+
+test('inspect-media: identical scoped Verify duplicates are still ambiguous', async () => {
+  const { result } = await verifyMixed([ordinaryConfirmation, scopedConfirmation, scopedConfirmation, scopedConfirmation]);
+  assert.deepEqual(result.items.map(({ verdict }) => verdict), ['pass', 'unable']);
+  assert.match(result.items[1].correction, /multiple verdicts for the scoped item/);
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: an unsolicited Verify item does not replace a missing scoped ID', async () => {
+  const { result } = await verifyMixed([ordinaryConfirmation, { ...scopedConfirmation, id: 'i9' }]);
+  assert.deepEqual(result.items.map(({ verdict }) => verdict), ['pass', 'unable']);
+  assert.match(result.unverified.join(' '), /i2: no second verdict/);
+  assert.deepEqual(result.coverage, { inspected: ['u1', 'u2'], notInspected: [], complete: true });
+  assert.equal(result.verified, false);
+});
+
+test('inspect-media: unique Verify records confirm both items in a reordered mixed batch', async () => {
+  const { result } = await verifyMixed([scopedConfirmation, ordinaryConfirmation]);
+  assert.deepEqual(result.items.map(({ verdict }) => verdict), ['pass', 'pass']);
+  assert.deepEqual(result.unverified, []);
+  assert.deepEqual(result.coverage, { inspected: ['u1', 'u2'], notInspected: [], complete: true });
+  assert.equal(result.verified, true);
+});
