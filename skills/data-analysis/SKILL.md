@@ -27,9 +27,9 @@ Load [research](../research/SKILL.md) when external source assessment or qualify
 
 ### Metric reconciliation
 
-1. Freeze the subject, observation unit, time zone, window, inclusion rules, denominator and definition owner. Verify that eligible keys and unresolved outcome keys agree before comparing counts. If cohorts differ, recompute both from the same eligible population or keep the comparison open.
+1. Freeze the subject, observation unit, time zone, window, inclusion rules, denominator and definition owner. Require unique eligible keys and unique unresolved outcome keys. Check that completed and unresolved keys belong to the eligible set and do not overlap. Verify both directions of membership for eligible and unresolved keys. If cohorts differ, recompute both from the same eligible population or keep the comparison open.
 2. Bridge each raw total to the common definition. Give every adjustment a direction, count and evidence locator. Verify the bridge against a count independent of the original aggregation.
-3. Set a residual tolerance in the metric's units before inspecting the gap. Report raw counts, explained adjustments, unexplained balance and uncertainty. Send residuals beyond tolerance to the definition owner with the next source check.
+3. Set a residual tolerance in the metric's units before inspecting the gap. Report raw counts, explained adjustments and each side's unmatched keys. Compute the signed balance as A's normalized count minus B's, and compare its magnitude with the tolerance. Send residuals beyond tolerance and any unmatched keys to the definition owner for source verification.
 
 Synthetic June 1 UTC order reports. Ranges are inclusive order IDs. An event lists its joined order ID once per completion row. An independent order ledger lists one entry per completed order. For A it contains IDs 1..96, which verifies removing the extra event rows for 4, 17, 32 and 64.
 
@@ -37,10 +37,14 @@ Synthetic June 1 UTC order reports. Ranges are inclusive order IDs. An event lis
 | --- | --- | --- | --- |
 | A | 1..120 | 1..96,4,17,32,64 | 119..120 |
 | B | 1..120 | 1..95 | 119..120 |
+| B with offsetting differences | 1..120 | 1..95,97 | 119..120 |
+| B with higher total | 1..120 | 1..95,97,98 | 119..120 |
 | B with shifted cohort | 2..121 | 2..96 | 119..120 |
+| B with repeated eligible ID | 1..119,119 | 1..95 | 119..120 |
+| B with out-of-cohort completion | 1..120 | 1..95,121 | 119..120 |
 | Export only | 1..100 | 1..95 | none |
 
-The declared residual tolerance is 0.5 completions. A moves from 100 event rows to 96 confirmed completions (80%). With both missing outcomes completed, its rate reaches 98/120 (81.7%). B gives 95. The 1-completion residual exceeds tolerance. Ask the order-metric owner to check order 96. Both alternative comparisons stay open. The shifted cohort replaces order 1 with order 121 despite its matching size, and the export omits 20 eligible orders.
+The declared residual tolerance is 0.5 completions. A moves from 100 event rows to 96 confirmed completions (80%). With both missing outcomes completed, its rate reaches 98/120 (81.7%). B gives 95 and a signed residual of +1. In the offsetting case, A alone has 96 and B alone has 97. The total residual is zero, while both keys still need investigation. With B's additional order 98, the signed residual is −1 and exceeds tolerance in magnitude. Reject the repeated key and out-of-cohort completion as invalid input. The shifted cohort and shorter export leave the comparison open.
 
 ### Benchmark variants
 
@@ -128,7 +132,12 @@ Synthetic offline ticket review. The declared service input contract is float32,
 | Wrong split | c3 | d2 | tuning-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 8 |
 | Wrong feature count | c3 | d2 | holdout-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 7 |
 
-For the parity check, each record below is part of the same one-example CPU fixture using the matched revisions. Require the same example ID and absolute score difference at most 0.01. One paired example can satisfy this fixture gate. Claims about wider serving parity or repeatability across devices need their own evidence.
+For the parity check, each record below is part of the same one-example CPU fixture using the matched revisions. Require an offline evaluation record and a serving record for the same example ID. Both scores must be present and finite, with an absolute score difference at most 0.01. One paired example can satisfy this fixture gate. Claims about wider serving parity or repeatability across devices need their own evidence.
+
+| Feature evidence | Prediction (UTC) | Feature available (UTC) |
+| --- | --- | --- |
+| Before prediction | 2026-06-01T10:00Z | 2026-06-01T09:59Z |
+| Late label input | 2026-06-01T10:00Z | 2026-06-01T10:01Z |
 
 | Output record | Path | Example ID | Score |
 | --- | --- | --- | ---: |
@@ -136,21 +145,34 @@ For the parity check, each record below is part of the same one-example CPU fixt
 | Matched serving | serving | T008 | 0.815 |
 | Wrong example | serving | T009 | 0.815 |
 | Drifted serving | serving | T008 | 0.840 |
+| Evaluation from serving | serving | T008 | 0.810 |
+| Serving from evaluation | offline | T008 | 0.815 |
+| Nonnumeric serving | serving | T008 | unavailable |
+| Blank serving | serving | T008 | |
+| Nonnumeric evaluation | offline | T008 | unavailable |
+| Infinite evaluation | offline | T008 | Infinity |
 
-| Model case | Missed priorities | False escalations | First-day misses | Mature slice labels | Manifest | Serving output |
-| --- | ---: | ---: | ---: | ---: | --- | --- |
-| Heuristic | 6 | 4 | 2 | 10 | n/a | n/a |
-| Slice failure | 4 | 6 | 3 | 10 | Matching evaluation | Matched serving |
-| Eligible for review | 4 | 6 | 2 | 10 | Matching evaluation | Matched serving |
-| Pending labels | unavailable | unavailable | 1 | 9 | Matching evaluation | Matched serving |
-| Evaluation absent | 4 | 6 | 2 | 10 | absent | Matched serving |
-| Split failure | 4 | 6 | 2 | 10 | Wrong split | Matched serving |
-| Input failure | 4 | 6 | 2 | 10 | Wrong feature count | Matched serving |
-| Serving absent | 4 | 6 | 2 | 10 | Matching evaluation | absent |
-| Serving mismatch | 4 | 6 | 2 | 10 | Matching evaluation | Wrong example |
-| Serving drift | 4 | 6 | 2 | 10 | Matching evaluation | Drifted serving |
+| Model case | Missed priorities | False escalations | First-day misses | Mature slice labels | Manifest | Feature evidence | Offline output | Serving output |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| Heuristic | 6 | 4 | 2 | 10 | n/a | n/a | n/a | n/a |
+| Slice failure | 4 | 6 | 3 | 10 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Eligible for review | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Pending labels | unavailable | unavailable | 1 | 9 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Evaluation absent | 4 | 6 | 2 | 10 | absent | Before prediction | Evaluation | Matched serving |
+| Split failure | 4 | 6 | 2 | 10 | Wrong split | Before prediction | Evaluation | Matched serving |
+| Input failure | 4 | 6 | 2 | 10 | Wrong feature count | Before prediction | Evaluation | Matched serving |
+| Late input | 4 | 6 | 2 | 10 | Matching evaluation | Late label input | Evaluation | Matched serving |
+| Serving absent | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | absent |
+| Serving mismatch | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Wrong example |
+| Serving drift | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Drifted serving |
+| Evaluation path failure | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation from serving | Matched serving |
+| Serving path failure | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Serving from evaluation |
+| Nonnumeric serving score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Nonnumeric serving |
+| Missing serving score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Blank serving |
+| Nonnumeric evaluation score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Nonnumeric evaluation | Matched serving |
+| Infinite evaluation score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Infinite evaluation | Matched serving |
 
-The candidate costs 26 work units versus 34 for the heuristic in the fully labeled examples. The 30% slice miss rate withholds the first candidate. The 20% case is eligible for review with these synthetic inputs. Hold cases with pending labels or incompatible evidence. Review actual readiness with the service owner before any rollout, and monitor for rollback when the mature slice exceeds 20%. For prediction at 10:00 UTC, an input recorded at 09:59 UTC can pass the timing check. A label recorded at 10:01 UTC cannot be an input to that prediction.
+The candidate costs 26 work units versus 34 for the heuristic in the fully labeled examples. The 30% slice miss rate withholds the first candidate. The 20% case with timely inputs and matched finite scores is eligible for review with these synthetic inputs. Hold cases with pending labels, post-prediction inputs, wrong paths, missing or nonfinite scores, and other incompatible evidence. Review actual readiness with the service owner before any rollout, and monitor for rollback when the mature slice exceeds 20%.
 
 ## Deliver and validate
 

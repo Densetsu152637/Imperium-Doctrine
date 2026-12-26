@@ -27,7 +27,7 @@ const orderIds = (ranges) => ranges === 'none' ? [] : ranges.split(',').flatMap(
   const [first, last = first] = range.split('..').map(Number);
   return Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
 });
-const sameIds = (left, right) => left.length === right.length && left.every((id) => right.includes(id));
+const sameIds = (left, right) => left.every((id) => right.includes(id)) && right.every((id) => left.includes(id));
 
 test('root and leaf route supplied quantitative analyses through the existing owner', () => {
   const entrances = read('AGENTS.md');
@@ -44,26 +44,45 @@ test('root and leaf route supplied quantitative analyses through the existing ow
   assert.match(section('Benchmark variants'), /\(\.\.\/operations\/performance\.md#performance-work\)/);
 });
 
-test('join order identities before applying a deduplication bridge and residual tolerance', () => {
+test('validate cohort keys and reconcile both unmatched completion sets and signed totals', () => {
   const text = section('Metric reconciliation');
   const [reportRows] = tables(text);
   const [source, ...candidates] = reportRows.map((row) => row.slice(1).map(orderIds));
   const [eligible, events, unresolved] = source;
   const [ledger] = fixtureMatch(text, /For A it contains IDs ([\d.]+),/);
   const distinct = [...new Set(events)];
+  const validKeys = ([orders, completed, missing]) => new Set(orders).size === orders.length
+    && new Set(missing).size === missing.length
+    && completed.every((id) => orders.includes(id) && !missing.includes(id))
+    && missing.every((id) => orders.includes(id));
+
+  assert.ok(validKeys(source));
   assert.ok(sameIds(distinct, orderIds(ledger)));
   assert.deepEqual(events.filter((id, index) => events.indexOf(id) < index), [4, 17, 32, 64]);
   assert.deepEqual([distinct.length / eligible.length, (distinct.length + unresolved.length) / eligible.length], [0.8, 98 / 120]);
-
   const [tolerance] = fixtureMatch(text, /tolerance is ([\d.]+) completions/).map(Number);
-  const comparable = ([orders, , missing]) => sameIds(orders, eligible) && sameIds(missing, unresolved);
-  assert.deepEqual(candidates.map(comparable), [true, false, false]);
-  assert.deepEqual(candidates.map(([orders]) => orders.length), [120, 120, 100]);
-  const [, comparisonEvents] = candidates[0];
-  const residual = distinct.filter((id) => !comparisonEvents.includes(id));
-  assert.deepEqual(residual, [96]);
-  assert.ok(residual.length > tolerance);
-  assert.ok(distinct.length - orderIds(ledger).length <= tolerance);
+
+  const reconcile = ([orders, completed, missing]) => {
+    if (!validKeys([orders, completed, missing])) return 'invalid keys';
+    if (!sameIds(orders, eligible) || !sameIds(missing, unresolved)) return 'incompatible cohort';
+    const completedKeys = [...new Set(completed)];
+    const onlyA = distinct.filter((id) => !completedKeys.includes(id));
+    const onlyB = completedKeys.filter((id) => !distinct.includes(id));
+    const residual = distinct.length - completedKeys.length;
+    assert.equal(residual, onlyA.length - onlyB.length);
+    return { onlyA, onlyB, residual, exceedsTolerance: Math.abs(residual) > tolerance };
+  };
+
+  assert.deepEqual(candidates.map(reconcile), [
+    { onlyA: [96], onlyB: [], residual: 1, exceedsTolerance: true },
+    { onlyA: [96], onlyB: [97], residual: 0, exceedsTolerance: false },
+    { onlyA: [96], onlyB: [97, 98], residual: -1, exceedsTolerance: true },
+    'incompatible cohort',
+    'invalid keys',
+    'invalid keys',
+    'incompatible cohort',
+  ]);
+  assert.deepEqual(candidates.map(([orders]) => orders.length), [120, 120, 120, 120, 120, 120, 100]);
 });
 
 test('confirm the winning benchmark only after checking the repeat and output', () => {
@@ -138,39 +157,53 @@ test('event demand uses in-stock evidence and withholds an estimate on missing a
   assert.equal(constrained[2] === 'stockout' ? Number(constrained[3]) : null, 6);
 });
 
-test('offline model review independently gates cost, mature slice, manifest, input and parity', () => {
+const outputDecision = (evaluation, serving, scoreLimit) => {
+  if (!evaluation) return 'offline output absent';
+  if (!serving) return 'serving absent';
+  const [offlinePath, offlineId, offlineScore] = evaluation;
+  const [servingPath, servingId, servingScore] = serving;
+  if (offlinePath !== 'offline' || servingPath !== 'serving') return 'wrong output path';
+  if (offlineId !== servingId) return 'unpaired output';
+  const finiteScore = (value) => value !== '' && Number.isFinite(Number(value));
+  if (!finiteScore(offlineScore) || !finiteScore(servingScore)) return 'invalid score';
+  return Math.abs(Number(servingScore) - Number(offlineScore)) <= scoreLimit ? 'paired' : 'score difference';
+};
+
+test('offline model review independently gates cost, mature slice, manifest, inputs and parity', () => {
   const text = section('Review supplied model evidence');
   const [dtype, batch, features] = fixtureMatch(text, /contract is (\w+), batch (\d+), features (\d+)/);
   const [missCost, falseCost] = fixtureMatch(text, /costs (\d+) work units and a false escalation costs (\d+) work unit/).map(Number);
   const [matureLabels, sliceCap] = fixtureMatch(text, /requires (\d+) mature labels and a miss rate at or below (\d+)%/).map(Number);
   const [scoreLimit] = fixtureMatch(text, /score difference at most ([\d.]+)\./).map(Number);
-  const [[expected, ...manifestRows], [evaluation, ...servingRows], [heuristic, ...candidateRows]] = tables(text);
-  const manifests = new Map(manifestRows.map(([name, ...values]) => [name, values]));
-  const outputs = new Map(servingRows.map(([name, ...values]) => [name, values]));
+  const [[expected, ...manifestRows], timingRows, outputRows, [heuristic, ...candidateRows]] = tables(text);
+  const indexByName = (rows) => new Map(rows.map(([name, ...values]) => [name, values]));
+  const manifests = indexByName(manifestRows);
+  const times = indexByName(timingRows);
+  const outputs = indexByName(outputRows);
   const reference = expected.slice(1);
-  const [, , evaluatedId, evaluatedScore] = evaluation;
 
   const cost = ([, missed, falseEscalations]) => Number(missed) * missCost + Number(falseEscalations) * falseCost;
   const decision = (candidate) => {
-    const [, , , misses, mature, manifestName, outputName] = candidate;
+    const [, , , misses, mature, manifestName, timingName, offlineName, servingName] = candidate;
     if (Number(mature) < matureLabels) return 'labels pending';
     const manifest = manifests.get(manifestName);
     if (!manifest) return 'evaluation absent';
-    const [, , split, , , , , , inputType, inputBatch, inputFeatures] = manifest;
+    const [, , , , , , , , inputType, inputBatch, inputFeatures] = manifest;
     if (inputType !== dtype || inputBatch !== batch || inputFeatures !== features) return 'input mismatch';
-    if (split !== reference[2] || !manifest.every((value, index) => value === reference[index])) return 'manifest mismatch';
-    const output = outputs.get(outputName);
-    if (!output) return 'serving absent';
-    const [path, id, score] = output;
-    if (path !== 'serving' || id !== evaluatedId) return 'unpaired output';
-    if (Math.abs(Number(score) - Number(evaluatedScore)) > scoreLimit) return 'score difference';
+    if (!manifest.every((value, index) => value === reference[index])) return 'manifest mismatch';
+    const [prediction, featureTime] = (times.get(timingName) ?? []).map(Date.parse);
+    if (!(featureTime <= prediction)) return 'feature unavailable at prediction';
+    const parity = outputDecision(outputs.get(offlineName), outputs.get(servingName), scoreLimit);
+    if (parity !== 'paired') return parity;
     if (100 * Number(misses) / Number(mature) > sliceCap) return 'slice failure';
     return cost(candidate) < cost(heuristic) ? 'eligible for review' : 'cost failure';
   };
   assert.deepEqual([cost(candidateRows[0]), cost(heuristic)], [26, 34]);
   assert.deepEqual(candidateRows.map(decision), [
     'slice failure', 'eligible for review', 'labels pending', 'evaluation absent', 'manifest mismatch',
-    'input mismatch', 'serving absent', 'unpaired output', 'score difference',
+    'input mismatch', 'feature unavailable at prediction', 'serving absent', 'unpaired output',
+    'score difference', 'wrong output path', 'wrong output path', 'invalid score', 'invalid score',
+    'invalid score', 'invalid score',
   ]);
   assert.match(text, /heuristic fallback on timeout or invalid input/);
 });
