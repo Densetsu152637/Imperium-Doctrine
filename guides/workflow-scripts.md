@@ -15,7 +15,7 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 | Script | Main args | Returns |
 | ------ | --------- | ------- |
 | `swarm-review` | `repos`, optional `partitions`, `budget`, `known`, `report`, `tier` | coverage, per-partition counts, confirmed findings, PR-sized fix nodes |
-| `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Outstanding analyzer checks return `incomplete` with evidence before evaluation. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
+| `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
 | `implement-node` | Node, brief, acceptance, branch, worktree, CI and review options, optional `handoffOnly` and root-supplied `diffLines` | Initial implementation and critic evidence, or an initial handoff for root to bind the pair. Open findings go back to root without another dispatch. |
 | `review-fix` | `findings` or `reportPaths`, `repos`, optional `writers`, `maxWriters`, `ownedElsewhere`, `branchPrefix`, `notes`, `noBuilds`, `ceiling`, `tier` | nodes (finding ids, commit, status), skipped with reasons, handed to root; `pushed: false` |
 | `swarm-roadmap` | `plan` or `nodes`, optional `repos`, `writers`, `maxWriters`, `stack`, `implementNode`, `tier` | size, delivered node results, failed, ready after merge, blocked |
@@ -43,7 +43,7 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 
 When a repository writer cap applies, pass its stable `owner/repository` identifier as `repoKey` to `implement-node` or `fix-round`. The workflow adds it to its writer briefs.
 
-See each script header for its full contract. For PR review, give `review-changes` the PR, exact base and head SHAs and their three-dot range. Pass `currentHead` if available. Root verifies both revisions and arranges missing, eligible analyzer checks before critic evaluation.
+See each script header for its full contract. For PR review, give `review-changes` the PR, exact base and head SHAs and their three-dot range. Pass `currentHead` if available. Root verifies both revisions before dispatch.
 
 One-shot reviews stay pending until root supplies recorded `owners` and verified `completion` for the branch, worktree and revisions. Use `handoffOnly` or `owners` for direct root dispatch. Composite workflows forward these options. A run ID resumes the script. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle) for worker locators.
 
