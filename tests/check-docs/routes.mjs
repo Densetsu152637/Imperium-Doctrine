@@ -241,6 +241,11 @@ const REQUESTS = [
     nearMiss: ["Review the function's error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
   },
   {
+    name: "component list",
+    request: ["Which skills, agents and hooks do I have, which are on, and were they ever evaluated?", "component list", "skills/coding/onboarding.md"],
+    nearMiss: ["Is this third-party plugin safe to enable?", "private vulnerability intake", "doctrine:security-assessment"],
+  },
+  {
     name: "framework tests",
     request: ["Choose a replacement fixture for the framework integration test.", "fixture substitution", "skills/coding/patterns/README.md"],
     nearMiss: ["Fix a typo in the test's failure message.", "changing or reviewing code", "doctrine:coding#apply these rules"],
@@ -497,7 +502,7 @@ test('startup routes: onboarding loads the baseline only on its conditional entr
   const routes = startupRoutes();
   const onboarding = routes.filter(({ routes }) => routes.some((route) => route.startsWith(target)));
   assert.deepEqual(onboarding.map(({ file, kind, key, routes }) => [file, kind, key, routes]), [
-    [LEAF_ENTRY, 'row', "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit", [target]],
+    [LEAF_ENTRY, 'row', "first work in a new repo, package manager identification request, host installed-copy inquiry, component list or inherited convention audit", [target]],
   ]);
   const guide = ownerGuide(target, readRepo);
   assert.match(guide.text, /^- Run the baseline checks\b/m);

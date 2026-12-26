@@ -51,7 +51,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance; adapterless host | [writing](../skills/coding/writing.md) |
-| First work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
+| First work in a new repo, package manager identification request, host installed-copy inquiry, component list or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
 | Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |
 | Database query plan, index/schema review or storage design | [SQL](../skills/coding/languages/sql.md) |

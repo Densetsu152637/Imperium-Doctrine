@@ -212,3 +212,7 @@ The writing row of the leaf index also names an adapterless host, for both a han
 | Before | After | Routes |
 | --- | --- | --- |
 | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance; adapterless host | skills/coding/writing.md |
+
+## DCT-20/CATALOG leaf route
+
+The leaf onboarding row gains "component list" (listing installed and available skills, workflows, agents and hooks). Its route stays `skills/coding/onboarding.md`.

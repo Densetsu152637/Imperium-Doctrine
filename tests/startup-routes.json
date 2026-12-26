@@ -338,7 +338,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit",
+    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry, component list or inherited convention audit",
     "routes": [
       "skills/coding/onboarding.md"
     ]
