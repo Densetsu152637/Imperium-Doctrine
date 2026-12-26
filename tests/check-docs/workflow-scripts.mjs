@@ -274,6 +274,87 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   assert.equal(src.result.size.ready, 2);
 });
 
+test('swarm-roadmap admits same-repository work up to real task capacity', async () => {
+  const [template] = NODES;
+  const nodes = Array.from({ length: 12 }, (_, index) => ({
+    ...template, id: 'TASK-' + index, paths: ['src/task-' + index],
+  }));
+  nodes.push({ ...template, id: 'OVERLAP', paths: ['src/task-0/child'] });
+  const full = await dryRun('swarm-roadmap', { nodes, handoffOnly: true });
+  assert.equal(full.result.size.cap, 12);
+  assert.equal(full.result.size.dispatched, 12);
+  assert.deepEqual(full.result.blocked, [{ id: 'OVERLAP', reason: 'overlapping write reservation' }]);
+
+  const bounded = await dryRun('swarm-roadmap', { nodes, maxWriters: 2, handoffOnly: true });
+  assert.equal(bounded.result.size.cap, 2);
+  assert.equal(bounded.result.size.dispatched, 12);
+});
+
+test('swarm-roadmap enforces an alias limit in both dispatch orders', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'first', paths: ['src/first'] };
+  const second = { ...template, id: 'SECOND', repo: 'second', paths: ['src/second'] };
+  for (const nodes of [[first, second], [second, first]]) {
+    for (const [writers, width] of [[{ first: 1 }, 1], [undefined, 2]]) {
+      const children = [];
+      let firstWave;
+      const counter = {
+        agents: 0, children,
+        agent: async () => {
+          if (firstWave === undefined) {
+            await new Promise((resolve) => setImmediate(resolve));
+            firstWave ??= children.map(({ id }) => id);
+          }
+          return null;
+        },
+      };
+      const { result } = await dryRun('swarm-roadmap', {
+        nodes, repos: { first: 'F:/first', second: 'F:/second' },
+        repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers,
+      }, counter);
+      assert.deepEqual(firstWave, nodes.slice(0, width).map(({ id }) => id));
+      assert.equal(result.size.cap, width);
+      assert.equal(result.size.dispatched, nodes.length);
+    }
+  }
+});
+
+test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent spellings', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'app', root: 'F:/work/one', paths: ['src/first'] };
+  const other = { ...template, id: 'OTHER', repo: 'APP', root: 'F:/work/two', paths: ['src/other'] };
+  const blocked = await dryRun('swarm-roadmap', { nodes: [first, other] });
+  assert.equal(blocked.result.size.dispatched, 0);
+  assert.deepEqual(blocked.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+
+  const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
+  assert.equal(clear.result.size.cap, 2);
+  assert.equal(clear.result.size.dispatched, 2);
+
+  const posix = await dryRun('swarm-roadmap', { nodes: [
+    { ...first, root: '/work/App' }, { ...other, root: '/work/app' },
+  ] });
+  assert.equal(posix.result.size.dispatched, 0);
+  assert.deepEqual(posix.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+});
+
+test('swarm-roadmap rejects ambiguous explicit checkout bindings before delegating', async () => {
+  const [template] = NODES;
+  const nodes = [{ ...template, repo: 'app', paths: ['src/first'] }];
+  for (const repos of [{ app: 'F:/work/one', APP: 'F:/work/two' }, { app: '/work/App', APP: '/work/app' }]) {
+    const children = [];
+    const { result } = await dryRun('swarm-roadmap', { nodes, repos }, { agents: 0, children });
+    assert.equal(children.length, 0);
+    assert.deepEqual(result.blocked, [{ id: 'N1', reason: 'repo "app" names more than one checkout; use owner/name' }]);
+  }
+  const children = [];
+  await dryRun('swarm-roadmap', {
+    nodes, repos: { app: 'F:/work/one', APP: 'f:\\work\\one\\' },
+  }, { agents: 0, children });
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/one');
+});
+
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
   const plain = await dryRun('implement-node', args);
@@ -635,6 +716,92 @@ test('review-fix skips ownedElsewhere findings with a reason and lists every fin
   assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
   assert.equal(result.pushed, false);
   assert.equal(result.nodes.length, 2);
+});
+
+test('review-fix resolves absolute reservations across equivalent repository roots', async () => {
+  const children = [];
+  const args = {
+    findings: [
+      { id: 'BLOCKED', repo: 'B', location: 'src/file.js:1', title: 'Issue' },
+      { id: 'AVAILABLE', repo: 'C', location: 'src/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: 'F:/work/a', B: 'F:/work/b', C: 'F:/work/c' },
+    repoKeys: { A: 'owner/repo', B: 'OWNER/REPO', C: 'owner/other' },
+    ownedElsewhere: [{ path: 'F:/WORK/A/src', owner: 'existing PR' }],
+  };
+  const { result } = await dryRun('review-fix', args, { agents: 0, children });
+  assert.deepEqual(result.skipped, [{ id: 'BLOCKED', reason: 'owned elsewhere: F:/WORK/A/src (existing PR)' }]);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/c');
+  assert.deepEqual(result.nodes[0].findings, ['AVAILABLE']);
+
+  const equivalent = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/./src'] });
+  assert.deepEqual(equivalent.result.skipped.map(({ id }) => id), ['BLOCKED']);
+  assert.deepEqual(equivalent.result.nodes.flatMap(({ findings }) => findings), ['AVAILABLE']);
+
+  const unresolved = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/link/../src'] });
+  assert.equal(unresolved.result.nodes.length, 0);
+  assert.equal(unresolved.result.verified, false);
+  assert.ok(unresolved.result.skipped.every(({ reason }) => /unresolved write reservation/.test(reason)));
+
+  const unbound = await dryRun('review-fix', {
+    ...args, repos: { ...args.repos, A: 'F:/work/sub/../a' }, ownedElsewhere: ['F:/work/a/src'],
+  });
+  assert.equal(unbound.result.nodes.length, 0);
+  assert.equal(unbound.result.verified, false);
+  assert.equal(unbound.result.skipped.length, 2);
+  assert.ok(unbound.result.skipped.every(({ reason }) => /unresolved checkout root for A/.test(reason)));
+
+  const ancestor = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work'] });
+  assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);
+});
+
+test('review-fix normalizes relative reservation prefixes without blocking siblings', async () => {
+  const findings = [
+    { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+    { id: 'OWNED-WINDOWS', repo: 'A', location: 'src\\owned\\other.js:1', title: 'Issue' },
+    { id: 'SIBLING', repo: 'A', location: 'src/owned-sibling/file.js:1', title: 'Issue' },
+  ];
+  for (const prefix of ['src\\owned', '.\\src\\.\\owned\\', 'src/owned/']) {
+    const children = [];
+    const { result } = await dryRun('review-fix', {
+      findings, repos: { A: 'F:/work/a' }, ownedElsewhere: [prefix],
+    }, { agents: 0, children });
+    assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED', 'OWNED-WINDOWS'], prefix);
+    assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['SIBLING'], prefix);
+    assert.equal(children.length, 1, prefix);
+  }
+});
+
+test('review-fix scopes an absolute POSIX reservation to its case-sensitive checkout', async () => {
+  const { result } = await dryRun('review-fix', {
+    findings: [
+      { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+      { id: 'OTHER', repo: 'B', location: 'src/owned/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: '/work/App', B: '/work/app' },
+    ownedElsewhere: ['/work/App/src/owned'],
+  });
+  assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED']);
+  assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['OTHER']);
+});
+
+test('review-fix starts every independent group before awaiting completion', async () => {
+  const findings = Array.from({ length: 12 }, (_, index) => ({
+    id: 'F-' + index, repo: 'R1', location: 'part-' + index + '/file.js:1', title: 'Issue',
+  }));
+  for (const [limit, expected] of [[undefined, 12], [3, 3]]) {
+    const children = [];
+    let inFirstWave = 0;
+    const counter = { agents: 0, children, agent: async () => {
+      await Promise.resolve();
+      inFirstWave ||= children.length;
+      return null;
+    } };
+    const { result } = await dryRun('review-fix', { findings, repos: { R1: 'F:/r1' }, maxWriters: limit }, counter);
+    assert.equal(inFirstWave, expected);
+    assert.equal(result.nodes.length, 12);
+  }
 });
 
 test('review-fix tier 1 runs one group and hands the rest to root, still covering every id once', async () => {

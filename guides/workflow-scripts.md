@@ -7,9 +7,9 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 ## Running
 
 - Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
-- The host accepts `ultracode` or `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine’s opt-in rules. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
-- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
-- One swarm at a time. Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
+- Claude Code recognizes `ultracode` and `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine's opt-in rules.
+- Use `doctrine:<profile>` for workflow agents. Scripts state the push and draft PR rules in worker briefs as well as relying on host guards. Root handles readiness and merges.
+- Follow [task admission](../skills/dispatch/pool.md) and the swarm skill's [machine load rules](../skills/swarm/SKILL.md#machine-load).
 - A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
 
 | Script | Main args | Returns |

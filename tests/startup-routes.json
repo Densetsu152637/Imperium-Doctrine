@@ -514,7 +514,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "setting or re-checking the pool cap",
+    "key": "scheduling parallel work",
     "routes": [
       "doctrine:dispatch",
       "guides/host-adapters.md#telemetry-and-usage",
@@ -534,7 +534,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "a usage reading (pool cap or checkpoint) at 95% or more of the all-models or root's own model's weekly window",
+    "key": "a usage reading at 95% or more of the all-models or root's own model's weekly window",
     "routes": [
       "skills/dispatch/usage.md#end-of-week-cleanup"
     ]
