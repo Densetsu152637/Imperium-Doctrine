@@ -83,6 +83,15 @@ test('each host package lists and ships both routes of every pair', () => {
   }
 });
 
+test('the Imperium manifest entry and every paired skill body are in the checkout', () => {
+  const manifest = read('imperium-workflow.toml');
+  assert.match(manifest, /^skills_prefix = "doctrine"$/m);
+  const entry = /^imperium = "([^"]+)"$/m.exec(manifest)?.[1];
+  assert.ok(entry && existsSync(join(root, entry)), 'imperium entry');
+  const routes = pairs.flatMap(({ skill, route }) => route === 'none' ? [skill] : [skill, route]);
+  assert.deepEqual(routes.filter((skill) => !hasSkill(skill)), []);
+});
+
 test('eval work reaches the discovery pairs and an installed missing skill goes to host diagnosis', () => {
   const policy = section(read('evals/README.md'), 'Coverage policy').lines.join('\n');
   assert.ok(links('evals/README.md', policy).includes(guide));
