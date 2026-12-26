@@ -85,6 +85,17 @@ describe('session-start suite', () => {
       });
     }
 
+    test('a saved sebastian_michaelis.md selection loads Sebas Tian from the option or personality.txt', () => {
+      const env = { CLAUDE_PLUGIN_ROOT: REPO_ROOT, CLAUDE_PLUGIN_DATA: data };
+      const run = (extra) => ctx(runHookScript('session-start', { hook_event_name: 'SessionStart', source: 'startup' }, { ...env, ...extra }, { args: ['--part', 'persona'] }));
+      const byOption = run({ CLAUDE_PLUGIN_OPTION_PERSONALITY: 'sebastian_michaelis.md' });
+      assert.match(byOption, /selected: sebas_tian\.md/);
+      assert.match(byOption, /Personality Profile: Sebas Tian/);
+      fs.mkdirSync(data, { recursive: true });
+      fs.writeFileSync(path.join(data, 'personality.txt'), 'Personality: sebastian_michaelis.md\n');
+      assert.match(run({ CLAUDE_PLUGIN_OPTION_PERSONALITY: '' }), /Personality Profile: Sebas Tian/);
+    });
+
     test('invalid personality.txt is treated as no valid selection', () => {
       fs.mkdirSync(data, { recursive: true });
       fs.writeFileSync(path.join(data, 'personality.txt'), '../../etc/passwd\n');

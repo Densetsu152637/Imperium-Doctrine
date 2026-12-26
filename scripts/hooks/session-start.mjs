@@ -24,6 +24,7 @@ import { clearIntake } from './lib/intake-state.mjs';
 import { inboxDir, slashed } from './lib/report-inbox.mjs';
 import { buildLedgerPart } from './lib/ledger-part.mjs';
 import { mergeEvidenceLine } from './lib/merge-evidence.mjs';
+import { currentPersonality } from './lib/personality-aliases.mjs';
 import { buildSkillsPart } from './lib/skills-index.mjs';
 import { buildInstructionsPart, buildWorkflowPart, SOURCES } from './lib/workflow-loader.mjs';
 
@@ -55,6 +56,7 @@ export function selectPersonality(env = process.env) {
     }
   }
   if (!raw) return null;
+  raw = currentPersonality(raw);
   if (!/^[a-z0-9_]+\.md$/.test(raw) || NOT_PERSONALITY.has(raw)) return { invalid: raw };
   const file = path.join(pluginRoot(env), 'personalities', raw);
   try {
