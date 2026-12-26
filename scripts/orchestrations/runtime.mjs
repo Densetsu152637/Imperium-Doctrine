@@ -12,8 +12,7 @@
 // request's own copy, so it executes under the same read-only token as every other test code in the job; it is not
 // trusted merged code. The meta literal is never run by this file's callers: contracts.mjs parses it first and refuses
 // a non-literal before any script runs.
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { createHash } from 'node:crypto'
+import { clone, createChildReplay, createTraceRecorder, hash } from './replay.mjs'
 import { valueProblems } from './schema.mjs'
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
@@ -22,14 +21,8 @@ const HOST = ['agent', 'parallel', 'pipeline', 'phase', 'log', 'workflow', 'args
 /** The event fields, in the order every golden file writes them. */
 export const EVENT_FIELDS = ['phase', 'label', 'profile', 'tier', 'isolation', 'schema', 'promptHash']
 
-export const hash = (text, length = 16) => createHash('sha256').update(String(text)).digest('hex').slice(0, length)
-const clone = (value) => (value === undefined ? undefined : structuredClone(value))
+export { hash } from './replay.mjs'
 const errorText = (error) => (error instanceof Error ? error.message : String(error))
-const byText = (a, b) => {
-  const x = JSON.stringify(a)
-  const y = JSON.stringify(b)
-  return x < y ? -1 : x > y ? 1 : 0
-}
 
 /** Run a synchronous call that may throw at the edge, and return its value or its problem as a Result. */
 export function tryResult(fn) {
@@ -65,47 +58,14 @@ export function bodyOf(source) {
  * stop are kept, so a failure still names them.
  */
 export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dispatch, childWorkflow, observe, budget }) {
-  const trace = []
   const logs = []
   const missing = []
-  const children = []
-  // The events that are child-workflow calls, by identity. Classification is structural, never by label: an agent
-  // call whose label merely starts with `workflow:` is still an agent.
-  const childEvents = new WeakSet()
-  const childSpans = new WeakMap()
-  let childClock = 0
-  const scope = new AsyncLocalStorage()
   const state = { phase: null }
   const agents = fixture.agents ?? {}
-  const workflows = fixture.workflows ?? {}
-  const workflowReplies = fixture.workflowReplies ?? {}
-  const sink = () => scope.getStore() ?? trace
-
-  // The outer barrier still orders the flattened golden trace. Preserve all of the nested paths for tape parity.
-  const concurrent = new WeakMap()
-  const branchPaths = new WeakMap()
-  let barriers = 0
-
-  // Each branch of a barrier records into its own sequence, so its calls keep their order (a verifier before its
-  // arbiter). The branches run concurrently, so the barrier appends the sequences sorted by content. A branch that
-  // rejects does not hide its siblings: every branch settles first, the events of all of them are recorded, and only
-  // then is the first rejection rethrown (so the labels and the agent count include the branches that completed).
-  // A branch that throws synchronously is wrapped in an async call, so the throw becomes a rejection of that branch
-  // alone: a plain `scope.run(branch, thunk)` would throw out of the map and stop the later siblings from starting.
-  const barrier = async (thunks) => {
-    const branches = thunks.map(() => [])
-    const settled = await Promise.allSettled(thunks.map((thunk, i) => scope.run(branches[i], async () => thunk())))
-    const id = ++barriers
-    branches.forEach((events, i) => events.forEach((event) => {
-      concurrent.set(event, [id, i])
-      branchPaths.set(event, [[id, i], ...(branchPaths.get(event) ?? [])])
-    }))
-    const ordered = branches.map((events) => ({ key: JSON.stringify(events), events })).sort((a, b) => byText(a.key, b.key))
-    sink().push(...ordered.flatMap((branch) => branch.events))
-    const failure = settled.find((outcome) => outcome.status === 'rejected')
-    if (failure) throw failure.reason
-    return settled.map((outcome) => outcome.value)
-  }
+  const { trace, concurrent, branchPaths, record, barrier } = createTraceRecorder()
+  const { workflow, children, childEvents, childSpans } = createChildReplay({
+    fixture, tier, currentPhase: () => state.phase, record, missing, childWorkflow,
+  })
 
   const agent = async (prompt, options = {}) => {
     const label = options.label ?? null
@@ -118,7 +78,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
       schema: options.schema === undefined ? null : hash(JSON.stringify(options.schema), 12),
       promptHash: hash(prompt),
     }
-    sink().push(event)
+    record(event)
     observe?.(options, event)
     if (dispatch) return dispatch(prompt, options)
     if (!Object.hasOwn(agents, label)) {
@@ -132,47 +92,6 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
       if (problems.length) throw new Error(`fixture for ${label} breaks its schema: ${problems.join('; ')}`)
     }
     return value
-  }
-
-  const workflow = async (name, input) => {
-    const key = typeof name === 'string' ? name : JSON.stringify(name)
-    const event = {
-      phase: state.phase,
-      label: `workflow:${key}`,
-      profile: null,
-      tier,
-      isolation: null,
-      schema: null,
-      promptHash: hash(JSON.stringify(input ?? null)),
-    }
-    childEvents.add(event)
-    sink().push(event)
-    const child = { name: key, input: clone(input ?? null), resolved: false }
-    children.push(child)
-    const span = { start: ++childClock, end: null }
-    childSpans.set(event, span)
-    try {
-      const value = await childResponse(key, child.input)
-      child.resolved = true
-      return value
-    } finally {
-      span.end = ++childClock
-    }
-  }
-
-  // Even an in-memory reply settles asynchronously, so the recorded lifetimes include overlapping starts.
-  const childResponse = async (key, input) => {
-    if (childWorkflow) return childWorkflow(key, input)
-    if (Object.hasOwn(workflowReplies, key)) {
-      const replies = workflowReplies[key]
-      if (replies && typeof input?.id === 'string' && Object.hasOwn(replies, input.id)) return clone(replies[input.id])
-      missing.push(`workflow ${key} reply for ${input?.id ?? '(missing id)'}`)
-      throw new Error(`fixture has no reply for ${key} with this input id`)
-    }
-    if (!Object.hasOwn(workflows, key)) missing.push(`workflow ${key}`)
-    // A null entry is a name the host does not register: the call throws, as a live host would.
-    if (!Object.hasOwn(workflows, key) || workflows[key] === null) throw new Error(`workflow ${key} is not registered`)
-    return clone(workflows[key])
   }
 
   const parallel = (items) => barrier(items.map((item) => (typeof item === 'function' ? item : async () => item)))
