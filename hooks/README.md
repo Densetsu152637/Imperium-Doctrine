@@ -2,7 +2,7 @@
 
 Hooks in `hooks.json` run as dependency-free Node scripts. See [declaration inspection](../skills/environment-configuration/SKILL.md#inspect-hook-declarations).
 
-**These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear, prefixed reason when a rule is hit. It is not a security boundary. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) (it denies what it cannot check) fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug never blocks work.
+**These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear reason when a rule is hit. It is not a security boundary. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) (it denies what it cannot check) fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug blocks no work.
 
 A subagent is recognised by a non-empty `agent_id` in the hook input. The main session (root) has none, so leaf-only rules never apply to it.
 
@@ -20,6 +20,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `delete-ref`: `push --delete`, `-d`, `:branch` refspec (ask-level) | leaves denied by `leaf-push` |
 | | | `publish`: `npm`/`pnpm`/`yarn publish`, `cargo publish`, `twine upload`, `gh release create`, `gh release edit --draft=false`, `git push` of tags (`--tags`, `--follow-tags`, `tag <name>`, a `refs/tags/`, version-like or local-tag source) (ask-level) | leaves denied |
 | | | `infra-apply`: `terraform`/`tofu` `apply`/`destroy`, `pulumi` `up`/`update`/`destroy`, `kubectl` `apply`/`delete`/`replace`/`create`/`patch`, `helm` `install`/`upgrade`/`uninstall`/`rollback`, any target (ask-level). For both rules a `--dry-run` passes, not `=none`/`false`/`0` | leaves denied |
+| | | `leaf-queue`: `ledger.mjs queue` except `list` | leaves |
 | | | `leaf-push`: `git push` except one feature-branch push, see [limits](git-guard-limits.md#leaf-pushes-and-pull-requests); always denied for a subagent: `git subtree push`, `git send-pack` and `git http-push` (`--force` or a `+refspec` on the last two is also `force-push`, `--mirror` is `mirror-push`), a git subcommand that is not builtin (an alias, `lfs`, `subtree`), `--exec-path=`, `git config` or `git -c` setting an alias, remote, url, include, credential or command key, and a git subcommand, global option, config write or subtree word the guard cannot read (an expansion, glob, brace list or splat) | subagents only |
 | | | `leaf-pr`: `gh pr merge`, `gh pr ready`, non-draft `gh pr create` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
@@ -31,19 +32,20 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `skill-guard.mjs` | PreToolUse `Skill` | `root-only-skill`: a doctrine skill whose `SKILL.md` role-gate line says `Role: root` (today `implementation-planning`, `review-gates`, `recovery`, `git-publication`, `dispatch`, `pursue`, `swarm`), see [Skill guard](#skill-guard) | subagents only, critic included |
 | `subagent-start.mjs` | SubagentStart `^doctrine:` | none: injects the leaf entrance, see [Leaf start](#leaf-start) | Doctrine plugin agents |
 | `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` (read through a pointer's file) to the candidates file | subagents |
-| `prompt-reminder.mjs` | UserPromptSubmit | none: restates the intake rule per prompt, see [Intake gate](intake-gate.md) | main session |
+| `prompt-reminder.mjs` | UserPromptSubmit | none: fills the [request queue](request-queue.md), restates the [intake](intake-gate.md) rule | main session |
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the [work ledger](../scripts/README.md#ledger) summary, the root workflow, an instructions note and a skills index, see [Session start loader](#session-start-loader) | main session |
 | `pre-compact.mjs` | PreCompact `manual\|auto` | none: prints compaction instructions, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims oversized command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|SendMessage` and Imperium start and send | optional [Pursue rules](../skills/pursue/policy.md), followed by the [writer cap](owner-overrides.md) | covered worker calls |
 | `context-hint.mjs` | PreToolUse reads | none: large-read hint; may deny a blind `Read` ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
+| `request-queue.mjs` | Stop | [request queue](request-queue.md): no owner request without a state | main session |
 | `writer-cap.mjs` | SubagentStart, PermissionDenied, PostToolUse | [writer cap](owner-overrides.md) slots | worker dispatches |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
 Allowed on purpose: see [limits](git-guard-limits.md#allowed-on-purpose).
 
-Command text handling (quoting, separators, PowerShell script blocks and assignments, heredocs and shells fed a script on stdin, unwrapped wrappers): see [git guard command text handling](git-guard-limits.md#command-text-handling).
+Quoting, separators, script blocks, heredocs and wrappers: see [git guard command text handling](git-guard-limits.md#command-text-handling).
 
 ## Result gate and lessons
 
@@ -90,4 +92,4 @@ Eligible large text results can also be indexed in the local session scope. The 
 ## Debugging and tests
 
 - `DOCTRINE_HOOK_TRACE=1` appends one line per hook decision to `${CLAUDE_PLUGIN_DATA}/hook-trace.jsonl`; the skill guard logs its fail-open cases to `hook-errors.jsonl` there regardless.
-- `node --test tests/hooks` runs the fixtures; `node tests/pursue/index.js` runs the [pursue](pursue.md) replays. `tests/hooks/fixtures/subagent-result.schema.json` is a test copy of the result schema.
+- `node --test tests/hooks` runs the fixtures; `node tests/pursue/index.js` runs the [pursue](pursue.md) replays.

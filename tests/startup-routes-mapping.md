@@ -193,7 +193,7 @@ The root workflow gains the Request queue section and stays inside its injection
 | metrics and numeric budgets | metrics and numeric budgets; close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md, skills/dispatch/usage.md#root-timing-and-token-report |
 | close-out of substantial tasks or an explicit accounting request | metrics and numeric budgets; close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md#root-timing-and-token-report |
 | for any non-trivial task, write the root checkpoint | write the root checkpoint (doctrine:recovery) once goals are set | doctrine:recovery (its section, Context recovery, stays routed by the first-checkpoint row) |
-| (new) | be the single worker on one durable queue | skills/recovery/SKILL.md#context-recovery |
+| (new; reworded when the hooks took over the recording) | intake. read each message or batch | skills/recovery/SKILL.md#context-recovery |
 
 Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.
 

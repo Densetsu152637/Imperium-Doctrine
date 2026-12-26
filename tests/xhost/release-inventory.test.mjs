@@ -155,6 +155,8 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/verify.mjs',
 ];
 
+const QUEUE_HOOK = 'scripts/hooks/request-queue.mjs';
+
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
@@ -176,7 +178,8 @@ function selectedAdditionsByHost() {
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
-      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH);
+      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
+      file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md');
     return [host.id, added];
   }));
 }
@@ -185,7 +188,9 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 107 : runnerPack ? 104 : 101, host);
+    assert.equal(additions[host].length, { 'claude-code': 115, codex: 111, antigravity: 110, generic: 107 }[host], host);
+    assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
+    assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),

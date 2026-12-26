@@ -726,7 +726,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "be the single worker on one",
+    "key": "intake. read each message or batch",
     "routes": [
       "skills/recovery/SKILL.md#context-recovery"
     ]

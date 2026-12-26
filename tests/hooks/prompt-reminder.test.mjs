@@ -1,11 +1,16 @@
 import path from 'node:path';
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REPO_ROOT, runHookScript } from './helpers.mjs';
+import { makeTmp, REPO_ROOT, rmTmp, runHookScript as run } from './helpers.mjs';
+
+// Recording writes to the data folder, so the tests never use the real one.
+const data = makeTmp();
+after(() => rmTmp(data));
+const runHookScript = (name, stdin, env = {}) => run(name, stdin, { CLAUDE_PLUGIN_DATA: data, ...env });
 
 const fwd = (p) => p.split('\\').join('/');
 const input = (over = {}) => ({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'do the thing', ...over });
-const ctx = (r) => r.json?.hookSpecificOutput?.additionalContext ?? '';
+const ctx = (r) => (r.json?.hookSpecificOutput?.additionalContext ?? '').split('\nOwner queue: ')[0];
 
 describe('prompt-reminder', () => {
   test('root gets the intake reminder with the absolute delegation path', () => {
@@ -16,7 +21,7 @@ describe('prompt-reminder', () => {
     assert.ok(c.includes(`${fwd(REPO_ROOT)}/workflows/root-delegation.md`), c);
     assert.match(c, /Delegation default/);
     assert.match(c, /every directory, added too/);
-    assert.match(c, /Queue requests first, bar a lone one answered now/);
+    assert.match(c, /Work the owner queue/);
     assert.match(c, /alongside, not instead/);
     assert.match(c, /Keep persona voice; styles set length, not voice/);
     assert.ok(c.length <= 400, `length ${c.length}`);

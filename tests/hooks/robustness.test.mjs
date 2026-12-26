@@ -53,7 +53,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 25);
+    assert.equal(cmds.length, 26);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -88,6 +88,7 @@ describe('plugin wiring', () => {
       ['^mcp__filesystem__(read_file|read_text_file|list_directory|search_files)$', 'context-output.mjs'],
     ]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
+    assert.deepEqual(pick('Stop'), [[null, 'request-queue.mjs']]);
     assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs']]);
     assert.equal(path.basename(hooks.SubagentStart[0].hooks[1].args[0]), 'writer-cap.mjs');
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
