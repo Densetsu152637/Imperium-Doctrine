@@ -26,10 +26,12 @@ type Batch = { confirmed: [Confirmed], unverified: [Confirmed] }
 type Coverage = { files: Int?, failedDimensions: [Str], unverifiedBatches: Int }
 enum HostedStatus { missing, pending, failed, passed }
 type HostedCheck = { name: Str, head: Str, status: HostedStatus, evidence: Str }
-type PreliminaryReview = { head: Str, critic: Str, clear: Bool, evidence: Str }
-type ValidationPush = { ready: Bool, worktreeHead: Str, solePrerequisite: Bool, checks: [HostedCheck], preliminary?: PreliminaryReview }
+type FixOwnership = { repository: Str, pr: Str, branch: Str, assignment: Str, critic: Str, failedHead: Str, proposedHead: Str, requiredChecks: [Str], hostedAfterPush: [Str] }
+type LiveReadyPR = { repository: Str, pr: Str, branch: Str, head: Str, ready: Bool, evidence: Str }
+type PreliminaryReview = { ownership: FixOwnership, clear: Bool, evidence: Str }
+type ValidationPush = { ownership: FixOwnership, ownershipEvidence: Str, live: LiveReadyPR, worktreeHead: Str, solePrerequisite: Bool, checks: [HostedCheck], preliminary?: PreliminaryReview }
 type ValidationDecision = { action?: Str, next?: Str, error?: Str }
-type Handoff = { action: Str, pr: Str, repo: Str?, base: Str, head: Str, range: Str, brief: Str?, dimensions: [Str]?, next: Str, publishedHead?: Str, checks?: [HostedCheck], preliminary?: PreliminaryReview }
+type Handoff = { action: Str, pr: Str, repo: Str?, base: Str, head: Str, range: Str, brief: Str?, dimensions: [Str]?, next: Str, publishedHead?: Str, ownership?: FixOwnership, ownershipEvidence?: Str, live?: LiveReadyPR, checks?: [HostedCheck], preliminary?: PreliminaryReview }
 type Output = { range: Str, dimensions: [Str], securityBoundary: Bool?, verdict: Str, findings: [Confirmed], rejected: Int, coverage: Coverage, error?: Str, handoff?: Handoff, analyzerEvidence?: AnalyzerEvidence }
 type Host = {
   scope: fn(workflow.AgentOpts, Untrusted<Str>) -> Scope?,
@@ -249,37 +251,72 @@ fn expanded(s: Settings, adapter: Host, scope: Scope) -> Output {
   result(s, list.map(dims, |dimension| dimension.name), scope.securityBoundary, findings, list.len(unique), coverage)
 }
 
+fn valid_check_set(checks: [Str]) -> Bool {
+  not list.is_empty(checks) and list.all(checks, |name| text.trim(name) != "")
+    and list.len(list.unique(checks)) == list.len(checks)
+}
+
+fn same_check_set(left: [Str], right: [Str]) -> Bool {
+  valid_check_set(left) and valid_check_set(right) and list.len(left) == list.len(right)
+    and list.all(left, |name| list.any(right, |other| other == name))
+}
+
+fn same_assignment(left: FixOwnership, right: FixOwnership) -> Bool {
+  left.repository == right.repository and left.pr == right.pr and left.branch == right.branch
+    and left.assignment == right.assignment and left.critic == right.critic
+    and left.failedHead == right.failedHead and left.proposedHead == right.proposedHead
+    and same_check_set(left.requiredChecks, right.requiredChecks)
+    and same_check_set(left.hostedAfterPush, right.hostedAfterPush)
+}
+
 fn validation_handoff(a: Args, request: ValidationPush, base: Str, head: Str) -> ValidationDecision {
   let current = a.currentHead ?? ""
-  if not request.ready or request.worktreeHead != head or (current != base and current != head) or base == head {
-    return {error: "The ready PR or proposed commit changed; restart preliminary review on the exact fix revision."}
+  let ownership = request.ownership
+  let live = request.live
+  if list.any([ownership.repository, ownership.branch, ownership.assignment, ownership.critic, request.ownershipEvidence],
+      |value| text.trim(value) == "") or ownership.pr != (a.pr ?? "") or ownership.failedHead != base or ownership.proposedHead != head {
+    return {error: "The proposed fix does not match the verified PR ownership and fix assignment."}
   }
-  if list.is_empty(request.checks) or list.any(request.checks, |check| text.trim(check.name) == "" or text.trim(check.evidence) == "") {
-    return {error: "Record the required hosted analyzer checks and their evidence."}
+  if not live.ready or text.trim(live.evidence) == "" or live.repository != ownership.repository
+    or live.pr != ownership.pr or live.branch != ownership.branch or live.head != current
+    or request.worktreeHead != head or (current != base and current != head) or base == head {
+    return {error: "The live ready PR, branch or proposed commit changed; restart preliminary review on the exact fix revision."}
   }
-  let stale_review = if let review = request.preliminary { review.head != head } else { false }
-  if stale_review or list.any(request.checks, |check| check.head != head) {
-    return {error: "Hosted analyzer evidence or preliminary review is stale for this proposed head."}
+  if not same_check_set(list.map(request.checks, |check| check.name), ownership.requiredChecks)
+    or list.any(request.checks, |check| text.trim(check.evidence) == "") or not valid_check_set(ownership.hostedAfterPush)
+    or not list.all(ownership.hostedAfterPush, |name| list.any(ownership.requiredChecks, |required| required == name)) {
+    return {error: "The check reports do not match the complete required set in the verified fix assignment."}
+  }
+  if list.any(request.checks, |check| check.head != head) {
+    return {error: "Hosted check evidence is stale for this proposed head."}
+  }
+  if let review = request.preliminary {
+    if not same_assignment(review.ownership, ownership) {
+      return {error: "Preliminary clearance does not match the recorded critic, PR, branch, fix assignment, revisions or required checks."}
+    }
+    if not review.clear or text.trim(review.evidence) == "" {
+      return {error: "The recorded critic has not cleared this exact revision for a validation-only push."}
+    }
   }
   if list.any(request.checks, |check| check.status == HostedStatus.failed) {
     return {error: "A required hosted analyzer failed on the proposed head."}
   }
   if current == head and list.all(request.checks, |check| check.status == HostedStatus.passed) {
+    if maybe.is_none(request.preliminary) { return {error: "The validation push clearance for this published fix is missing."} }
     return {action: "resume-pr-review", next: "Resume the recorded critic for final review using the green hosted analyzer evidence on this exact published head."}
   }
   if current == head or list.any(request.checks, |check| check.status == HostedStatus.pending) {
     return {error: "Required hosted analyzer results are still missing or pending on the proposed head."}
   }
-  if not request.solePrerequisite or not list.any(request.checks, |check| check.status == HostedStatus.missing) {
-    return {error: "A validation push is eligible only when publishing the proposed head is the sole remaining prerequisite for the hosted analysis."}
+  let missing = list.filter(request.checks, |check| check.status == HostedStatus.missing)
+  if not request.solePrerequisite or list.is_empty(missing)
+    or list.any(missing, |check| not list.any(ownership.hostedAfterPush, |name| name == check.name)) {
+    return {error: "A validation push requires every other required check to pass. Only the recorded post-push hosted checks may be missing."}
   }
-  if let review = request.preliminary {
-    if not review.clear or text.trim(review.critic) == "" or text.trim(review.evidence) == "" {
-      return {error: "The recorded critic has not cleared this exact revision for a validation-only push."}
-    }
-    return {action: "validation-push", next: "After ordinary publication preflight, the already-authorized publisher may push only this exact head to the existing ready PR branch to start the named hosted checks. Hold final acceptance, readiness changes and merge until the exact head has green required evidence and the recorded critic completes final review."}
+  if maybe.is_none(request.preliminary) {
+    return {action: "preliminary-pr-review", next: "Have the recorded critic inspect the exact fix diff, then record clearance against the verified PR, branch, both commits, assignment and complete required check set."}
   }
-  {action: "preliminary-pr-review", next: "Have the recorded critic inspect the exact fix diff for a validation-only push. Record the head and whether the fix clears every other blocker."}
+  {action: "validation-push", next: "The already-authorized publisher must recheck live ready PR identity, branch and failed published head against the ownership record and same-head preliminary clearance immediately before pushing. For this one validation-only push, use that clearance in place of pre-push final review and leave only the named hosted checks pending. Keep all other publication preflight, host and branch protections. Push only this exact head and hold final acceptance, readiness changes and merge for green required evidence and final critic review."}
 }
 
 fn execute(a: Args, adapter: Host) -> Output {
@@ -310,7 +347,7 @@ fn execute(a: Args, adapter: Host) -> Output {
       }
       return {range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
         coverage: empty_coverage, handoff: {action: decision.action ?? "resume-pr-review", pr, repo: a.repo, base, head, range,
-          brief: a.brief, dimensions: a.dimensions, next: decision.next ?? "", publishedHead: a.currentHead, checks: request.checks, preliminary: request.preliminary}}
+          brief: a.brief, dimensions: a.dimensions, next: decision.next ?? "", publishedHead: a.currentHead, ownership: request.ownership, ownershipEvidence: request.ownershipEvidence, live: request.live, checks: request.checks, preliminary: request.preliminary}}
     }
     return {range, dimensions: [], securityBoundary: none, verdict: "incomplete", findings: [], rejected: 0,
       coverage: empty_coverage, handoff: {action: "resume-pr-review", pr, repo: a.repo, base, head, range,
@@ -434,14 +471,28 @@ test "moving refs cannot change the expanded critic or verification target" {
   assert_eq(answer.verdict, "no-findings")
 }
 
-test "ready PR validation push is preliminary, exact-head, and waits for hosted success" {
+fn assert_blocked_fix(a: Args, adapter: Host, reason: Str) -> () {
+  let blocked = execute(a, adapter)
+  assert_eq(blocked.verdict, "incomplete")
+  assert(text.contains(blocked.error ?? "", reason))
+  assert(maybe.is_none(blocked.handoff))
+}
+
+test "ready PR validation push binds the critic, assignment, refs and complete check set" {
   let old = "1111111111111111111111111111111111111111"
   let head = "2222222222222222222222222222222222222222"
+  let third = "3333333333333333333333333333333333333333"
+  let owner: FixOwnership = {repository: "owner/project", pr: "27", branch: "fix/ready", assignment: "NODE/ci-fix-r1",
+    critic: "registered-worker-id", failedHead: old, proposedHead: head,
+    requiredChecks: ["hosted compiler analyzer", "lint"], hostedAfterPush: ["hosted compiler analyzer"]}
+  let live: LiveReadyPR = {repository: owner.repository, pr: owner.pr, branch: owner.branch, head: old, ready: true, evidence: "Live ready PR readback"}
   let check: HostedCheck = {name: "hosted compiler analyzer", head, status: missing, evidence: "Only a push can trigger this required check"}
-  let reviewed: PreliminaryReview = {head, critic: "recorded critic", clear: true, evidence: "No other blocker on exact fix"}
-  let missing: ValidationPush = {ready: true, worktreeHead: head, solePrerequisite: true, checks: [check]}
+  let lint: HostedCheck = {name: "lint", head, status: passed, evidence: "Same-head lint receipt"}
+  let reviewed: PreliminaryReview = {ownership: owner, clear: true, evidence: "No other blocker on exact fix"}
+  let missing: ValidationPush = {ownership: owner, ownershipEvidence: "Verified recorded critic and fix assignment", live,
+    worktreeHead: head, solePrerequisite: true, checks: [check, lint]}
   let cleared: ValidationPush = {..missing, preliminary: reviewed}
-  let args: Args = {pr: "27", base: old, head, currentHead: old, validationPush: missing}
+  let args: Args = {pr: owner.pr, base: old, head, currentHead: old, validationPush: missing}
   let adapter: Host = {
     scope: |options, brief| raise fail("Unexpected", options.label),
     find: |options, brief| raise fail("Unexpected", options.label),
@@ -456,21 +507,22 @@ test "ready PR validation push is preliminary, exact-head, and waits for hosted 
     assert_eq(handoff.action, "validation-push")
     assert_eq(handoff.head, head)
     assert_eq(handoff.publishedHead ?? "", old)
-    assert(text.contains(handoff.next, "already-authorized publisher"))
+    assert(text.contains(handoff.next, "in place of pre-push final review"))
   } else { raise fail("Missing", "validation handoff") }
-  let failed = execute({..args, validationPush: {..cleared, checks: [{..check, status: HostedStatus.failed}]}}, adapter)
-  assert(text.contains(failed.error ?? "", "failed on the proposed head"))
-  assert(maybe.is_none(failed.handoff))
-  let stale = execute({..args, currentHead: head, validationPush: {..cleared, checks: [{..check, head: old, status: HostedStatus.passed}]}}, adapter)
-  assert(text.contains(stale.error ?? "", "stale"))
-  assert(maybe.is_none(stale.handoff))
-  let changed = execute({..args, validationPush: {..cleared, worktreeHead: old}}, adapter)
-  assert(text.contains(changed.error ?? "", "proposed commit changed"))
-  assert(maybe.is_none(changed.handoff))
-  let still_missing = execute({..args, currentHead: head, validationPush: cleared}, adapter)
-  assert(text.contains(still_missing.error ?? "", "missing or pending"))
-  assert(maybe.is_none(still_missing.handoff))
-  let green = execute({..args, currentHead: head, validationPush: {..cleared, checks: [{..check, status: HostedStatus.passed}]}}, adapter)
+  let published: LiveReadyPR = {..live, head}
+  let pass: HostedCheck = {..check, status: passed, evidence: "Same-head hosted result"}
+  assert_blocked_fix({..args, validationPush: {..cleared, checks: [{..check, status: HostedStatus.failed}, lint]}}, adapter, "failed on the proposed head")
+  assert_blocked_fix({..args, currentHead: head, validationPush: {..cleared, live: published, checks: [{..pass, head: old}, lint]}}, adapter, "evidence is stale")
+  assert_blocked_fix({..args, validationPush: {..cleared, worktreeHead: old}}, adapter, "proposed commit changed")
+  assert_blocked_fix({..args, currentHead: head, validationPush: {..cleared, live: published}}, adapter, "missing or pending")
+  assert_blocked_fix({..args, validationPush: {..cleared, preliminary: {..reviewed, ownership: {..owner, critic: "wrong-critic"}}}}, adapter, "does not match the recorded critic")
+  assert_blocked_fix({..args, pr: "28", validationPush: {..cleared, ownership: {..owner, pr: "28"}, live: {..live, pr: "28"}}}, adapter, "does not match the recorded critic")
+  assert_blocked_fix({..args, base: third, currentHead: third, validationPush: {..cleared, ownership: {..owner, failedHead: third}, live: {..live, head: third}}}, adapter, "does not match the recorded critic")
+  assert_blocked_fix({..args, validationPush: {..cleared, ownership: {..owner, assignment: "NODE/ci-fix-r2"}}}, adapter, "does not match the recorded critic")
+  assert_blocked_fix({..args, validationPush: {..cleared, live: {..live, branch: "different-branch"}}}, adapter, "live ready PR, branch or proposed commit changed")
+  assert_blocked_fix({..args, currentHead: head, validationPush: {..cleared, live: published, checks: [pass]}}, adapter, "complete required set")
+  assert_blocked_fix({..args, validationPush: {..cleared, checks: [check, {..lint, status: HostedStatus.missing}]}}, adapter, "Only the recorded post-push hosted checks may be missing")
+  let green = execute({..args, currentHead: head, validationPush: {..cleared, live: published, checks: [lint, pass]}}, adapter)
   assert_eq(green.verdict, "incomplete")
   if let handoff = green.handoff { assert_eq(handoff.action, "resume-pr-review") } else { raise fail("Missing", "final review handoff") }
 }

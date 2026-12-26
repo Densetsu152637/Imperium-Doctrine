@@ -296,10 +296,10 @@ if (!standalone) {
       hostedValidation: {
         workflow: 'review-changes',
         failedHead: a.head || null,
-        next: 'For a ready PR held solely by post-push hosted analysis, submit the exact proposed fix and the live PR head using validationPush. Continue with the recorded critic. A preliminary clearance allows only the ordinary authorized validation push, with final review pending green evidence.',
+        next: 'For a ready PR held solely by post-push hosted analysis, submit verified live PR and ownership records, the complete required check set, and the exact proposed fix using validationPush. The recorded critic may substitute matching preliminary clearance solely for pre-push final review and the named hosted checks stay pending. Keep other preflight and authority in force.',
       },
     } : {}),
-    next: 'Resume the recorded PR implementer, then the same independent critic on the exact fix head. Verify the failed SHA still identifies the relevant change before writing. Root pushes only the reviewed head after checking preflight and slot evidence.',
+    next: 'Resume the recorded PR implementer, then the same independent critic on the exact fix head. Verify the failed SHA still identifies the relevant change before writing. Root checks preflight and slot evidence. Use final review for an ordinary push or the matched preliminary clearance for the validation-only push. Await the exact-head required results and final review before acceptance.',
   })
 }
 

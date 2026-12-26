@@ -19,7 +19,34 @@
       "validationPush": {
         "type": "object",
         "properties": {
-          "ready": { "type": "boolean" },
+          "ownership": {
+            "type": "object",
+            "properties": {
+              "repository": { "type": "string" },
+              "pr": { "type": "string" },
+              "branch": { "type": "string" },
+              "assignment": { "type": "string" },
+              "critic": { "type": "string" },
+              "failedHead": { "type": "string" },
+              "proposedHead": { "type": "string" },
+              "requiredChecks": { "type": "array", "items": { "type": "string" } },
+              "hostedAfterPush": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["repository", "pr", "branch", "assignment", "critic", "failedHead", "proposedHead", "requiredChecks", "hostedAfterPush"]
+          },
+          "ownershipEvidence": { "type": "string" },
+          "live": {
+            "type": "object",
+            "properties": {
+              "repository": { "type": "string" },
+              "pr": { "type": "string" },
+              "branch": { "type": "string" },
+              "head": { "type": "string" },
+              "ready": { "type": "boolean" },
+              "evidence": { "type": "string" }
+            },
+            "required": ["repository", "pr", "branch", "head", "ready", "evidence"]
+          },
           "worktreeHead": { "type": "string" },
           "solePrerequisite": { "type": "boolean" },
           "checks": {
@@ -38,15 +65,14 @@
           "preliminary": {
             "type": "object",
             "properties": {
-              "head": { "type": "string" },
-              "critic": { "type": "string" },
+              "ownership": { "type": "object", "description": "The recorded ownership and required-check snapshot bound to the clearance." },
               "clear": { "type": "boolean" },
               "evidence": { "type": "string" }
             },
-            "required": ["head", "critic", "clear", "evidence"]
+            "required": ["ownership", "clear", "evidence"]
           }
         },
-        "required": ["ready", "worktreeHead", "solePrerequisite", "checks"]
+        "required": ["ownership", "ownershipEvidence", "live", "worktreeHead", "solePrerequisite", "checks"]
       },
       "repo": { "type": "string", "description": "absolute checkout path" },
       "range": { "type": "string", "description": "two-endpoint Git revision range, default origin/main...HEAD" },

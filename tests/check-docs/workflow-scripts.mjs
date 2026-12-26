@@ -490,7 +490,7 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
   assert.equal(result.handoff.evidence.hostedValidation.workflow, 'review-changes');
   assert.equal(result.handoff.evidence.hostedValidation.failedHead, CI_HEAD);
-  assert.match(result.handoff.evidence.hostedValidation.next, /held solely by post-push hosted analysis.*final review pending green evidence/);
+  assert.match(result.handoff.evidence.hostedValidation.next, /held solely by post-push hosted analysis.*pre-push final review/);
 });
 
 test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
@@ -1090,14 +1090,30 @@ const reviewScope = (analyzerEvidence, reviewedRange) => ({
   dimensions: [{ name: 'tests', focus: 'test proof' }], ...reviewProof(analyzerEvidence, reviewedRange),
 });
 
-test('ready PR fix routes only an exact-head validation push while hosted evidence is missing', async () => {
-  const analyzer = { name: 'hosted compiler analyzer', head: PR_HEAD, status: 'missing', evidence: 'Only a push can trigger this required check.' };
-  const preliminary = { head: PR_HEAD, critic: 'recorded critic', clear: true, evidence: 'Exact fix inspected without another blocker.' };
-  const validationPush = { ready: true, worktreeHead: PR_HEAD, solePrerequisite: true, checks: [analyzer] };
-  const args = { pr: '#27', repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_BASE, validationPush };
+test('ready PR validation-only clearance is bound to the verified owner, assignment, refs and required checks', async () => {
+  const third = 'f'.repeat(40);
+  const ownership = {
+    repository: 'owner/project', pr: '#27', branch: 'fix/ready', assignment: 'NODE/ci-fix-r1',
+    critic: 'registered-worker-id', failedHead: PR_BASE, proposedHead: PR_HEAD,
+    requiredChecks: ['hosted compiler analyzer', 'independent lint'], hostedAfterPush: ['hosted compiler analyzer'],
+  };
+  const live = { repository: ownership.repository, pr: ownership.pr, branch: ownership.branch, head: PR_BASE, ready: true, evidence: 'Live ready PR readback' };
+  const analyzer = { name: ownership.hostedAfterPush[0], head: PR_HEAD, status: 'missing', evidence: 'Only a push can trigger this required check.' };
+  const lint = { name: 'independent lint', head: PR_HEAD, status: 'passed', evidence: 'Same-head lint receipt' };
+  const preliminary = { ownership, clear: true, evidence: 'Recorded critic cleared the exact fix for validation only.' };
+  const validationPush = { ownership, ownershipEvidence: 'Verified PR pair and CI-fix record', live, worktreeHead: PR_HEAD, solePrerequisite: true, checks: [analyzer, lint] };
+  const args = { pr: ownership.pr, repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_BASE, validationPush };
   const run = async (patch = {}, overrides = {}) => dryRun('review-changes', {
     ...args, ...overrides, validationPush: { ...validationPush, ...patch },
   });
+  const fix = await fixRun({ checks: [{ name: 'failed-check', log: 'failing CI' }], classification: { ...FIX_REAL, head: CI_HEAD } });
+  const route = fix.result.handoff.evidence.hostedValidation;
+  assert.equal(route.workflow, 'review-changes');
+  assert.match(fix.result.handoff.evidence.next, /Use final review for an ordinary push or the matched preliminary clearance for the validation-only push/);
+  assert.match(route.next, /substitute matching preliminary clearance solely for pre-push final review/);
+  const publication = readFileSync(join(root, 'skills/git-publication/SKILL.md'), 'utf8');
+  assert.match(publication, /Substitute the matching preliminary clearance for pre-push final review and defer only those named checks/);
+  assert.match(publication, /use the verified preliminary clearance SHA as.*only for the revision comparison/);
   const first = await run();
   assert.equal(first.agents, 0);
   assert.equal(first.result.verdict, 'incomplete');
@@ -1106,18 +1122,30 @@ test('ready PR fix routes only an exact-head validation push while hosted eviden
   assert.equal(cleared.agents, 0);
   assert.equal(cleared.result.verdict, 'incomplete');
   assert.equal(cleared.result.handoff.action, 'validation-push');
-  assert.equal(cleared.result.handoff.head, PR_HEAD);
+  assert.deepEqual(cleared.result.handoff.ownership, ownership);
+  assert.equal(cleared.result.handoff.ownershipEvidence, validationPush.ownershipEvidence);
+  assert.deepEqual(cleared.result.handoff.live, live);
   assert.equal(cleared.result.handoff.publishedHead, PR_BASE);
-  assert.match(cleared.result.handoff.next, /already-authorized publisher.*only this exact head.*Hold final acceptance, readiness changes and merge/);
+  assert.match(cleared.result.handoff.next, /already-authorized publisher.*recheck live ready PR identity.*in place of pre-push final review.*Push only this exact head and hold final acceptance/);
+  const published = { ...live, head: PR_HEAD };
+  const pass = { ...analyzer, status: 'passed', evidence: 'Same-head hosted result' };
   const held = [
-    [{ preliminary, checks: [{ ...analyzer, status: 'failed' }] }, {}, /failed on the proposed head/],
-    [{ preliminary, checks: [{ ...analyzer, head: PR_BASE, status: 'passed' }] }, { currentHead: PR_HEAD }, /evidence or preliminary review is stale/],
-    [{ preliminary: { ...preliminary, head: PR_BASE } }, {}, /evidence or preliminary review is stale/],
+    [{ preliminary, checks: [{ ...analyzer, status: 'failed' }, lint] }, {}, /failed on the proposed head/],
+    [{ preliminary, live: published, checks: [{ ...pass, head: PR_BASE }, lint] }, { currentHead: PR_HEAD }, /evidence is stale/],
     [{ preliminary, worktreeHead: PR_BASE }, {}, /proposed commit changed/],
-    [{ preliminary }, { currentHead: 'f'.repeat(40) }, /proposed commit changed/],
-    [{ preliminary }, { currentHead: PR_HEAD }, /results are still missing or pending/],
-    [{ preliminary, solePrerequisite: false }, {}, /sole remaining prerequisite/],
+    [{ preliminary }, { currentHead: third }, /proposed commit changed/],
+    [{ preliminary, live: published }, { currentHead: PR_HEAD }, /results are still missing or pending/],
+    [{ preliminary, solePrerequisite: false }, {}, /every other required check to pass/],
     [{ preliminary: { ...preliminary, clear: false } }, {}, /has not cleared/],
+    [{ preliminary: { ...preliminary, ownership: { ...ownership, critic: 'another worker' } } }, {}, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, pr: '#28' }, live: { ...live, pr: '#28' } }, { pr: '#28' }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, failedHead: third }, live: { ...live, head: third } }, { base: third, currentHead: third }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, assignment: 'NODE/ci-fix-r2' } }, {}, /does not match the recorded critic/],
+    [{ preliminary, live: { ...live, branch: 'another-branch' } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: { ...live, ready: false } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: published, checks: [pass] }, { currentHead: PR_HEAD }, /complete required set/],
+    [{ preliminary, checks: [analyzer, { ...lint, status: 'missing' }] }, {}, /Only the recorded post-push hosted checks may be missing/],
+    [{ preliminary, ownership: { ...ownership, requiredChecks: [analyzer.name] }, checks: [analyzer] }, {}, /does not match the recorded critic/],
   ];
   for (const [patch, overrides, error] of held) {
     const blocked = await run(patch, overrides);
@@ -1126,7 +1154,7 @@ test('ready PR fix routes only an exact-head validation push while hosted eviden
     assert.equal(blocked.result.handoff, undefined);
     assert.match(blocked.result.error, error);
   }
-  const green = await run({ preliminary, checks: [{ ...analyzer, status: 'passed', evidence: 'Same-head hosted result' }] }, { currentHead: PR_HEAD });
+  const green = await run({ preliminary, live: published, checks: [lint, pass] }, { currentHead: PR_HEAD });
   assert.equal(green.agents, 0);
   assert.equal(green.result.verdict, 'incomplete');
   assert.equal(green.result.handoff.action, 'resume-pr-review');

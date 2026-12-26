@@ -25,7 +25,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   base        string     optional exact PR base SHA, required for a PR handoff
  *   head        string     optional exact PR head SHA, required for a PR handoff
  *   currentHead string     optional fresh remote head SHA; mandatory for a validationPush handoff
- *   validationPush {}      ready-PR CI fix only: ready, worktreeHead, solePrerequisite, checks [{name, head, status, evidence}], optional preliminary {head, critic, clear, evidence}
+ *   validationPush {}      ready-PR CI fix only: verified ownership and live PR records, worktreeHead, solePrerequisite, the complete checks, and optional preliminary clearance with its own ownership snapshot
  *   brief       string     optional: what the change is meant to do (the acceptance the critics judge against)
  *   dimensions  [string]   optional: override the scout's dimensions
  *   batch       number     optional: findings per verifier batch (default 12)
@@ -68,40 +68,62 @@ const range = input.range || (input.pr !== undefined ? `${input.base || ''}...${
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
 const ANALYZER_RULE = 'Before evaluation, use read-only Git to resolve both requested range endpoints independently of analyzer results. Report reviewedRange as both full commit IDs with the original separator, and use that immutable range throughout. Identify applicable analyzers for the changed scope. Reuse same-head results or run available analyzers only within existing read-only and CI-first authority. Builds, full suites, installs and unauthorized local compilation remain outside this review. For each applicable analyzer report its name, scope, reviewed head, evidence locator or blocker, and status: complete for observed results, pending for an eligible run that must still finish, unavailable when no approved execution path exists. If none applies, give a reason in noApplicable and leave checks empty. Stop evaluation for pending checks. Unavailable checks remain explicit coverage gaps while independent review continues.'
 const textPresent = (value) => typeof value === 'string' && Boolean(value.trim())
+const fixIdentity = ['repository', 'pr', 'branch', 'assignment', 'critic', 'failedHead', 'proposedHead']
+const validCheckSet = (checks) => Array.isArray(checks) && checks.length > 0
+  && checks.every(textPresent) && new Set(checks).size === checks.length
+const sameCheckSet = (left, right) => validCheckSet(left) && validCheckSet(right)
+  && left.length === right.length && left.every((name) => right.includes(name))
+const sameAssignment = (left, right) => fixIdentity.every((key) => left?.[key] === right[key])
+  && sameCheckSet(left?.requiredChecks, right.requiredChecks) && sameCheckSet(left?.hostedAfterPush, right.hostedAfterPush)
+
 const validationHandoff = (pr) => {
   const request = pr.validationPush
-  if (request?.ready !== true || request.worktreeHead !== pr.head
-    || ![pr.base, pr.head].includes(pr.currentHead) || pr.base === pr.head) {
-    return { error: 'The ready PR or proposed commit changed; restart preliminary review on the exact fix revision.' }
+  const ownership = request?.ownership
+  const live = request?.live
+  if (!fixIdentity.every((key) => textPresent(ownership?.[key])) || !textPresent(request?.ownershipEvidence)
+    || ownership.pr !== pr.pr || ownership.failedHead !== pr.base || ownership.proposedHead !== pr.head) {
+    return { error: 'The proposed fix does not match the verified PR ownership and fix assignment.' }
+  }
+  if (live?.ready !== true || !textPresent(live.evidence) || live.repository !== ownership.repository
+    || live.pr !== ownership.pr || live.branch !== ownership.branch || live.head !== pr.currentHead
+    || request.worktreeHead !== pr.head || ![pr.base, pr.head].includes(pr.currentHead) || pr.base === pr.head) {
+    return { error: 'The live ready PR, branch or proposed commit changed; restart preliminary review on the exact fix revision.' }
   }
   const checks = request.checks
-  if (!Array.isArray(checks) || !checks.length || !checks.every((check) =>
-    textPresent(check?.name) && textPresent(check.evidence) && ['missing', 'pending', 'failed', 'passed'].includes(check.status))) {
-    return { error: 'Record the required hosted analyzer checks and their evidence.' }
+  if (!Array.isArray(checks) || !checks.every((check) =>
+    textPresent(check?.name) && textPresent(check.evidence) && ['missing', 'pending', 'failed', 'passed'].includes(check.status))
+    || !sameCheckSet(checks.map((check) => check.name), ownership.requiredChecks)
+    || !validCheckSet(ownership.hostedAfterPush) || !ownership.hostedAfterPush.every((name) => ownership.requiredChecks.includes(name))) {
+    return { error: 'The check reports do not match the complete required set in the verified fix assignment.' }
   }
   const preliminary = request.preliminary
-  if (checks.some((check) => check.head !== pr.head) || (preliminary && preliminary.head !== pr.head)) {
-    return { error: 'Hosted analyzer evidence or preliminary review is stale for this proposed head.' }
+  if (checks.some((check) => check.head !== pr.head)) {
+    return { error: 'Hosted check evidence is stale for this proposed head.' }
+  }
+  if (preliminary && !sameAssignment(preliminary.ownership, ownership)) {
+    return { error: 'Preliminary clearance does not match the recorded critic, PR, branch, fix assignment, revisions or required checks.' }
+  }
+  if (preliminary && (preliminary.clear !== true || !textPresent(preliminary.evidence))) {
+    return { error: 'The recorded critic has not cleared this exact revision for a validation-only push.' }
   }
   if (checks.some((check) => check.status === 'failed')) return { error: 'A required hosted analyzer failed on the proposed head.' }
   if (checks.every((check) => check.status === 'passed') && pr.currentHead === pr.head) {
-    return { action: 'resume-pr-review', checks, next: 'Resume the recorded critic for final review using the green hosted analyzer evidence on this exact published head.' }
+    if (!preliminary) return { error: 'The validation push clearance for this published fix is missing.' }
+    return { action: 'resume-pr-review', checks, preliminary, next: 'Resume the recorded critic for final review using the green hosted analyzer evidence on this exact published head.' }
   }
   if (pr.currentHead === pr.head || checks.some((check) => check.status === 'pending')) {
     return { error: 'Required hosted analyzer results are still missing or pending on the proposed head.' }
   }
-  if (request.solePrerequisite !== true || !checks.some((check) => check.status === 'missing')) {
-    return { error: 'A validation push is eligible only when publishing the proposed head is the sole remaining prerequisite for the hosted analysis.' }
+  const missing = checks.filter((check) => check.status === 'missing')
+  if (request.solePrerequisite !== true || !missing.length || missing.some((check) => !ownership.hostedAfterPush.includes(check.name))) {
+    return { error: 'A validation push requires every other required check to pass. Only the recorded post-push hosted checks may be missing.' }
   }
   if (!preliminary) {
-    return { action: 'preliminary-pr-review', checks, next: 'Have the recorded critic inspect the exact fix diff for a validation-only push. Record the head and whether the fix clears every other blocker.' }
-  }
-  if (preliminary.clear !== true || !textPresent(preliminary.critic) || !textPresent(preliminary.evidence)) {
-    return { error: 'The recorded critic has not cleared this exact revision for a validation-only push.' }
+    return { action: 'preliminary-pr-review', checks, next: 'Have the recorded critic inspect the exact fix diff, then record clearance against the verified PR, branch, both commits, assignment and complete required check set.' }
   }
   return {
     action: 'validation-push', checks, preliminary,
-    next: 'After ordinary publication preflight, the already-authorized publisher may push only this exact head to the existing ready PR branch to start the named hosted checks. Hold final acceptance, readiness changes and merge until the exact head has green required evidence and the recorded critic completes final review.',
+    next: 'The already-authorized publisher must recheck live ready PR identity, branch and failed published head against the ownership record and same-head preliminary clearance immediately before pushing. For this one validation-only push, use that clearance in place of pre-push final review and leave only the named hosted checks pending. Keep all other publication preflight, host and branch protections. Push only this exact head and hold final acceptance, readiness changes and merge for green required evidence and final critic review.',
   }
 }
 
@@ -134,7 +156,7 @@ if (input.pr !== undefined) {
       improve: input.improve ?? false,
       combined: Boolean(input.combined),
       diffKind: input.diffKind || 'implementation',
-      ...(validation ? { publishedHead: input.currentHead, checks: validation.checks, ...(validation.preliminary ? { preliminary: validation.preliminary } : {}) } : {}),
+      ...(validation ? { publishedHead: input.currentHead, ownership: input.validationPush.ownership, ownershipEvidence: input.validationPush.ownershipEvidence, live: input.validationPush.live, checks: validation.checks, ...(validation.preliminary ? { preliminary: validation.preliminary } : {}) } : {}),
       next: validation?.next ?? `Confirm both PR revisions are current. ${ANALYZER_RULE} Then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.`,
     },
   }
