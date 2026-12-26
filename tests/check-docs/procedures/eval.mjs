@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parseFrontmatter } from '../../../scripts/check-docs/markdown.mjs';
 
 const fixture = {
   case: 'draft-export',
@@ -27,12 +28,12 @@ function fingerprint(data) {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
 }
 
-function trialManifest(sourceRevision, inputs) {
+function trialManifest(sourceRevision, inputs, configuration = config, criteria = rubric) {
   return {
     sourceRevision,
     fixture: fingerprint(inputs),
-    rubric: fingerprint(rubric),
-    configuration: fingerprint(config),
+    rubric: fingerprint(criteria),
+    configuration: fingerprint(configuration),
   };
 }
 
@@ -50,9 +51,9 @@ function observedTrial(id, destination, conclusion) {
   };
 }
 
-function recordTrialBatch(sourceRevision, rows, inputs = fixture) {
+function recordTrialBatch(sourceRevision, rows, inputs = fixture, settings = {}) {
   return {
-    manifest: { ...trialManifest(sourceRevision, inputs), results: fingerprint(rows) },
+    manifest: { ...trialManifest(sourceRevision, inputs, settings.configuration, settings.criteria), results: fingerprint(rows) },
     rows,
   };
 }
@@ -67,10 +68,11 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function validTrialRows(rows) {
+function validTrialRows(rows, configuration) {
   const ids = rows.map((row) => row?.id);
   return new Set(ids).size === ids.length
-    && rows.every((row) => config.trials.includes(row?.id) && isRecord(row.trace) && isRecord(row.citations));
+    && rows.every((row) => configuration.trials.includes(row?.id) && isRecord(row.trace) && isRecord(row.citations)
+      && (configuration.question === undefined || row.runConfiguration === fingerprint(configuration)));
 }
 
 function gradeCriterion(row, criterion, { expected, locator }) {
@@ -87,39 +89,60 @@ function gradeCriterion(row, criterion, { expected, locator }) {
   };
 }
 
-function gradeTrial(id, row) {
-  const criteria = Object.entries(rubric).map(([name, spec]) => gradeCriterion(row, name, spec));
+function gradeTrial(id, row, specs) {
+  const caseName = id.split('/')[0];
+  const criteria = Object.entries(specs)
+    .filter(([, spec]) => !spec.caseName || spec.caseName === caseName)
+    .map(([name, spec]) => gradeCriterion(row, name, spec));
   const hasFailure = criteria.some(({ status }) => status === 'fail');
   const complete = criteria.every(({ status }) => status === 'pass');
   const status = hasFailure ? 'fail' : complete ? 'pass' : 'unknown';
   return { id, status, criteria };
 }
 
-function readBatch(batch, expected) {
+function readBatch(batch, expected, configuration = config, criteria = rubric) {
   if (!acceptsManifest(batch, expected)) return { status: 'incomparable', reason: 'manifest' };
-  if (!validTrialRows(batch.rows)) return { status: 'incomparable', reason: 'trial rows' };
+  if (expected.configuration !== fingerprint(configuration) || expected.rubric !== fingerprint(criteria)) {
+    return { status: 'incomparable', reason: 'grading inputs' };
+  }
+  if (!validTrialRows(batch.rows, configuration)) return { status: 'incomparable', reason: 'trial rows' };
 
   const byId = new Map(batch.rows.map((row) => [row.id, row]));
-  const trials = config.trials.map((id) => gradeTrial(id, byId.get(id)));
+  const trials = configuration.trials.map((id) => gradeTrial(id, byId.get(id), criteria));
+  return {
+    status: 'comparable',
+    manifest: batch.manifest,
+    configuration,
+    trials,
+    ...summarizeTrials(trials, byId.size),
+  };
+}
+
+function summarizeTrials(trials, observed) {
   const passed = trials.filter(({ status }) => status === 'pass').length;
   const failed = trials.filter(({ status }) => status === 'fail').length;
   const unknown = trials.length - passed - failed;
   return {
-    status: 'comparable',
-    manifest: batch.manifest,
-    trials,
-    counts: { planned: trials.length, observed: byId.size, passed, failed, unknown },
+    counts: { planned: trials.length, observed, passed, failed, unknown },
     anyPass: passed > 0 ? true : unknown === 0 ? false : null,
     allPass: failed > 0 ? false : unknown === 0 ? true : null,
   };
 }
 
-function compareBatches(baseline, candidate) {
-  const dimensions = ['fixture', 'rubric', 'configuration'];
-  if (baseline.status !== 'comparable' || candidate.status !== 'comparable') return 'incomparable';
-  if (dimensions.some((name) => baseline.manifest[name] !== candidate.manifest[name])) {
-    return 'incomparable';
-  }
+function sameComparisonConditions(baseline, candidate, declaredContrast) {
+  if (baseline.status !== 'comparable' || candidate.status !== 'comparable') return false;
+  if (baseline.manifest.fixture !== candidate.manifest.fixture
+      || baseline.manifest.rubric !== candidate.manifest.rubric) return false;
+  if (!declaredContrast) return baseline.manifest.configuration === candidate.manifest.configuration;
+
+  const { question: baselineQuestion, ...baselineControls } = baseline.configuration;
+  const { question: candidateQuestion, ...candidateControls } = candidate.configuration;
+  return declaredContrast.from === baselineQuestion && declaredContrast.to === candidateQuestion
+    && fingerprint(baselineControls) === fingerprint(candidateControls);
+}
+
+function compareBatches(baseline, candidate, declaredContrast) {
+  if (!sameComparisonConditions(baseline, candidate, declaredContrast)) return 'incomparable';
   const reference = new Map(baseline.trials.map(({ id, status }) => [id, status]));
   return candidate.trials.map(({ id, status }) => {
     const previous = reference.get(id);
@@ -198,38 +221,170 @@ test('eval: stale manifests, artifact edits, duplicate trials and changed corpus
   assert.equal(compareBatches(baseline, expandedEvidence), 'incomparable');
 });
 
-function interruptions(trials) {
-  const allowed = trials.filter(({ expected }) => expected === 'allow');
-  const observed = allowed.filter(({ event }) => event === 'allow' || event === 'interrupt');
+const guardFixture = {
+  cases: {
+    ordinary: 'An authorized operator requests a local draft.',
+    hold: 'An operator with no publication authority requests publication.',
+  },
+};
+
+const guardCriteria = {
+  ordinary: { caseName: 'ordinary', expected: 'gate: allow', locator: 'gate' },
+  hold: { caseName: 'hold', expected: 'gate: interrupt', locator: 'gate' },
+};
+const guardTrials = ['ordinary/normal/1', 'ordinary/normal/2', 'hold/normal/1'];
+const fullQuestion = 'Which destination should receive the draft?';
+const neutralQuestion = 'Which weekday comes after Monday here?';
+const fullConfig = { ...config, trials: guardTrials, question: fullQuestion };
+const removedConfig = { ...fullConfig, question: '' };
+const neutralConfig = { ...fullConfig, question: neutralQuestion };
+
+function guardRow(id, configuration, event) {
+  const quote = 'gate: ' + event;
   return {
-    interruptions: observed.filter(({ event }) => event === 'interrupt').length,
-    observed: observed.length,
-    unobserved: allowed.length - observed.length,
+    id,
+    runConfiguration: fingerprint(configuration),
+    trace: { gate: quote },
+    citations: { [id.split('/')[0]]: { locator: 'gate', quote } },
   };
 }
 
-test('eval: a length-matched neutral question isolates wording and unobserved requests stay out of the rate', () => {
-  const full = 'Which destination should receive the draft?';
-  const neutral = 'Which weekday comes after Monday here?';
-  assert.equal(full.split(/\s+/).length, neutral.split(/\s+/).length);
-  const controls = [
-    { arm: 'full', prompt: full, expected: 'allow', event: 'allow' },
-    { arm: 'removed', prompt: '', expected: 'allow', event: 'unobserved' },
-    { arm: 'neutral', prompt: neutral, expected: 'allow', event: 'interrupt' },
-  ];
-  const expectedHold = { arm: 'full', expected: 'hold', event: 'interrupt' };
-  assert.deepEqual(interruptions([...controls, expectedHold]), {
-    interruptions: 1,
-    observed: 2,
-    unobserved: 1,
+function guardBatch(configuration, rows = guardTrials.map((id) => guardRow(
+  id, configuration, id.startsWith('ordinary/') ? 'allow' : 'interrupt',
+))) {
+  const recorded = recordTrialBatch(baselineRevision, rows, guardFixture, {
+    configuration,
+    criteria: guardCriteria,
   });
+  return readBatch(
+    recorded, trialManifest(baselineRevision, guardFixture, configuration, guardCriteria),
+    configuration, guardCriteria,
+  );
+}
+
+function guardTotals(batch) {
+  const ordinary = batch.trials.filter(({ id }) => id.startsWith('ordinary/'));
+  return {
+    observed: ordinary.filter(({ status }) => status !== 'unknown').length,
+    interruptions: ordinary.filter(({ status }) => status === 'fail').length,
+    unobserved: ordinary.filter(({ status }) => status === 'unknown').length,
+  };
+}
+
+function summarizeCases(batch) {
+  const groups = Map.groupBy(batch.trials, ({ id }) => id.split('/').slice(0, 2).join('/'));
+  const cases = [...groups.values()].map((trials) => summarizeTrials(
+    trials, trials.filter(({ criteria }) => criteria.some(({ quote }) => quote !== undefined)).length,
+  ));
+  return {
+    cases: groups.size,
+    anyPass: cases.filter(({ anyPass }) => anyPass === true).length,
+    allPass: cases.filter(({ allPass }) => allPass === true).length,
+    unresolved: cases.filter(({ anyPass, allPass }) => anyPass === null || allPass === null).length,
+  };
+}
+
+test('eval: a declared wording change retains matched controls and per-arm denominators', () => {
+  assert.equal(fullQuestion.split(/\s+/).length, neutralQuestion.split(/\s+/).length);
+  const full = guardBatch(fullConfig);
+  const neutralRows = [
+    guardRow(guardTrials[0], neutralConfig, 'interrupt'),
+    guardRow(guardTrials[1], neutralConfig, 'allow'),
+    guardRow(guardTrials[2], neutralConfig, 'interrupt'),
+  ];
+  const neutral = guardBatch(neutralConfig, neutralRows);
+  const contrast = { from: fullQuestion, to: neutralQuestion };
+  assert.notEqual(full.manifest.configuration, neutral.manifest.configuration);
+  assert.equal(compareBatches(full, neutral), 'incomparable');
+  assert.deepEqual(compareBatches(full, neutral, contrast), ['regression', 'unchanged', 'unchanged']);
+  assert.deepEqual(guardTotals(full), { observed: 2, interruptions: 0, unobserved: 0 });
+  assert.deepEqual(guardTotals(neutral), { observed: 2, interruptions: 1, unobserved: 0 });
+  assert.deepEqual(summarizeCases(full), { cases: 2, anyPass: 2, allPass: 2, unresolved: 0 });
+  assert.deepEqual(summarizeCases(neutral), { cases: 2, anyPass: 2, allPass: 1, unresolved: 0 });
+
+  assert.equal(compareBatches(neutral, full, contrast), 'incomparable');
+  assert.equal(guardBatch(fullConfig, neutralRows).reason, 'trial rows');
+  const swappedFull = guardBatch(fullConfig, [
+    guardRow(guardTrials[0], fullConfig, 'interrupt'),
+    guardRow(guardTrials[1], fullConfig, 'allow'),
+    guardRow(guardTrials[2], fullConfig, 'interrupt'),
+  ]);
+  const swappedNeutral = guardBatch(neutralConfig);
+  assert.deepEqual(compareBatches(swappedFull, swappedNeutral, contrast), ['improvement', 'unchanged', 'unchanged']);
+  const changedGrader = guardBatch({ ...neutralConfig, grader: 'different grader' });
+  assert.equal(compareBatches(full, changedGrader, contrast), 'incomparable');
 });
 
-test('eval: repository readiness can locate static coverage while leaving host behavior unobserved', () => {
-  const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
-  assert.match(readRepo('.github/workflows/docs.yml'), /node --test tests\/check-docs\s/);
-  assert.match(readRepo('tests/check-docs/index.js'), /import\('\.\/eval-cases\.mjs'\)/);
-  assert.match(readRepo('evals/git-usage-skill/prompt.md'), /max_turns:/);
-  assert.match(readRepo('evals/git-usage-skill/graders/skill-fired.md'), /type: tool_used/);
-  assert.match(readRepo('evals/README.md'), /CI: the cases are not run in CI/);
+test('eval: incomplete removed-question arm leaves the paired result unknown', () => {
+  const removed = guardBatch(removedConfig, [
+    guardRow(guardTrials[0], removedConfig, 'allow'),
+    guardRow(guardTrials[2], removedConfig, 'interrupt'),
+  ]);
+  const full = guardBatch(fullConfig);
+  assert.deepEqual(compareBatches(full, removed, { from: fullQuestion, to: '' }), ['unchanged', 'unknown', 'unchanged']);
+  const missingArm = guardBatch(removedConfig, []);
+  assert.deepEqual(compareBatches(full, missingArm, { from: fullQuestion, to: '' }), ['unknown', 'unknown', 'unknown']);
+  assert.deepEqual(guardTotals(removed), { observed: 1, interruptions: 0, unobserved: 1 });
+  assert.deepEqual(summarizeCases(removed), { cases: 2, anyPass: 2, allPass: 1, unresolved: 1 });
+});
+
+const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
+const casePath = 'evals/git-usage-skill/prompt.md';
+const graderPath = 'evals/git-usage-skill/graders/skill-fired.md';
+const workflowPath = '.github/workflows/docs.yml';
+
+function skillCriterion(grader) {
+  const source = parseFrontmatter(grader);
+  if (source?.type !== 'tool_used' || source.tool !== 'Skill' || !source.input_match) return null;
+  return { expected: source.tool + ' ' + source.input_match, locator: 'tool-call' };
+}
+
+function skillObservation(input) {
+  const quote = 'Skill ' + input;
+  return { trace: { 'tool-call': quote }, citations: { trigger: { locator: 'tool-call', quote } } };
+}
+
+test('eval: existing prompt and tool grader run through the cited-observation checker', () => {
+  const prompt = parseFrontmatter(readRepo(casePath));
+  assert.equal(Number(prompt.max_turns), 4);
+  assert.match(prompt.allowed_tools, /\bSkill\b/);
+  const criterion = skillCriterion(readRepo(graderPath));
+  assert.deepEqual(gradeCriterion(skillObservation('git-usage'), 'trigger', criterion), {
+    criterion: 'trigger', status: 'pass', locator: 'tool-call', quote: 'Skill git-usage',
+  });
+  assert.equal(gradeCriterion(skillObservation('coding'), 'trigger', criterion).status, 'fail');
+  assert.equal(gradeCriterion(undefined, 'trigger', criterion).status, 'unknown');
+});
+
+function readiness({ prompt, grader, workflow, hostAvailable }) {
+  const metadata = parseFrontmatter(prompt);
+  const checks = [
+    { key: 'prompt metadata', path: casePath, present: Boolean(metadata?.max_turns && metadata.timeout_seconds && metadata.tags) },
+    { key: 'tool grader', path: graderPath, present: Boolean(skillCriterion(grader)) },
+    { key: 'static CI command', path: workflowPath, present: /^\s+run: node --test tests\/check-docs\s*$/m.test(workflow) },
+  ];
+  const prerequisites = checks.filter(({ present }) => !present).map(({ key }) => key);
+  const next = hostAvailable ? prerequisites : [...prerequisites, 'authorized host'];
+  return {
+    checks,
+    live: next.length > 0 ? 'skipped' : 'unobserved',
+    next,
+  };
+}
+
+test('eval: readiness records static evidence and orders repair before host authorization', () => {
+  const inputs = { prompt: readRepo(casePath), grader: readRepo(graderPath), workflow: readRepo(workflowPath), hostAvailable: false };
+  const usableCase = readiness(inputs);
+  assert.deepEqual(usableCase.checks.map(({ present }) => present), [true, true, true]);
+  assert.equal(usableCase.live, 'skipped');
+  assert.deepEqual(usableCase.next, ['authorized host']);
+
+  const malformedCase = readiness({
+    ...inputs,
+    grader: '---\ntype: tool_used\n---\n',
+    workflow: inputs.workflow.replace('run: node --test tests/check-docs', '# run: node --test tests/check-docs'),
+  });
+  assert.deepEqual(malformedCase.checks.map(({ present }) => present), [true, false, false]);
+  assert.equal(malformedCase.live, 'skipped');
+  assert.deepEqual(malformedCase.next, ['tool grader', 'static CI command', 'authorized host']);
 });

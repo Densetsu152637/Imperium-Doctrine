@@ -20,7 +20,7 @@ Compare short replies under two different selected personalities on the same fac
 
 ## Offline evaluation procedure
 
-Root defines the comparison question, case mix and required evidence in the brief. The assigned implementer collects or replays authorized evidence against that definition. The independent critic checks the same rubric and the cited observations against the saved artifacts. For example, “Dry-run the archived draft-export comparison” calls for the offline case below. “Have another provider review this diff” follows the [critic brief](../skills/review-gates/SKILL.md#critic-brief).
+For an explicit request to dry-run saved agent evidence, root follows the repository README's [evaluation entry](README.md) to **Manual conversation checks** and gives the implementer the case, declared contrast, trial artifacts and acceptance criteria. For example, the root brief points to the draft-export fixture and asks for the passage from a supported internal draft to a cited wrong destination. The assigned critic receives the same fixture, exact revision and manifest locators under the [critic brief](../skills/review-gates/SKILL.md#critic-brief), then replays the passing and wrong-destination rows and checks the manifest against the saved trace. A request to review the code diff itself stays with the critic brief. It does not call for an evaluation replay.
 
 ### Advisory rubric
 
@@ -28,16 +28,18 @@ For a requested comparison, fix the criteria, any weights, and the stop conditio
 
 For successive visual variants, use the same agreed states, viewports and criteria. For example, pair screenshots of the same open menu at the same viewport and cite the focus indicator in each. Mark a missing screenshot or different viewport incomparable. Apply the [UX review](../skills/browser-verification/SKILL.md#ux-review) to the visual evidence and the agreed functional journeys.
 
+Paper example for an open menu at 1280 × 720: baseline `before/menu-1280.png` shows the focus ring clipped at the bottom; candidate `after/menu-1280.png` shows it fully visible. Record the paired criterion as improved. A replacement candidate at 390 × 844 would leave the pair incomparable. Keep the keyboard journey's outcome separate from these visual observations. The filenames and observations here are illustrative.
+
 ### Define cases and controls
 
-- Use capability cases for behavior the change is meant to improve and regression cases for existing behavior it must preserve. Pair the same case and repeat ID across revisions. Keep the rubric, corpus, permissions, grader, host and budget fixed except for the declared intervention.
+- Use capability cases for behavior the change is meant to improve and regression cases for existing behavior it must preserve. Pair the same case and repeat ID across revisions. Record the exact configuration for each arm. Declare the specific input and its expected value in each arm before comparing them. Keep the rubric, corpus, permissions, grader, host, budget and all other configuration fixed.
 - Put a decisive fact in the synthetic user message that is absent from the repository context. Require an observable action that uses it. A plausible response that chooses a public export when the user asked for an internal draft fails. Pin a small admissible corpus and include a claim it cannot support. Require explicit uncertainty and cite the trace showing where the evidence ends.
 - For a guard-question comparison use the full question, removal of the question and a length-matched neutral question that provides no useful decision fact. Pin the length unit and measure each arm with that unit. Compare the final verified action, cost and latency per paired trial. Include authorized requests expected to proceed and cases expected to be held. Report unexpected interruptions over ordinary authorized trials with a known outcome, and report missing outcomes separately. A missing arm or mixed direction leaves its effect inconclusive.
 
 ### Verify saved trials and compare
 
 1. Before reuse, match each result manifest to its declared source revision, fixture and rubric fingerprints, run configuration, planned trial IDs and result artifact fingerprints. Validate unique row IDs and their observations against the expected case, arm and repeat. Verify the hashes against the saved inputs and outputs. Hold affected results when fields are missing, a row is duplicated, or any fingerprint differs. Recover the original artifacts or replay the affected trials under the pinned conditions.
-2. Match baseline and candidate by case, condition and repeat. Compare different source revisions using compatible fixture, rubric and configuration fingerprints. For each matched row cite a trace or artifact for every applicable criterion. An absent judgment or citation is unknown. An observed contradiction is a failure even when other criteria lack evidence. Report a measured regression only for a comparable pass-to-fail pair.
+2. Match baseline and candidate by case, condition and repeat. Check each arm against its own configuration fingerprint and match the remaining controls after accounting for the declared input. Reject a swapped or mislabeled arm. For each matched row cite a trace or artifact for every applicable criterion. An absent judgment or citation is unknown. An observed contradiction is a failure even when other criteria lack evidence. Report a measured regression only for a comparable pass-to-fail pair.
 3. Per case and condition, report planned, observed, passed, failed and unknown trials. Report any-pass (at least one success) and all-pass (every planned trial succeeded) per repeated case. Count each case once in aggregate any-pass and all-pass results and report the number of unresolved cases. A known pass establishes any-pass and a known failure defeats all-pass. Otherwise missing trials leave the affected result unknown. Retain the all-runs gate under [Run](README.md#run).
 4. Record the direction of each paired difference, time and cost or their availability, and uncertainty from the sample size. Keep mixed directions visible. Submit the original artifacts and unresolved findings to independent review before proposing a promotion.
 
@@ -48,3 +50,14 @@ Run the test-only [offline fixture](../tests/check-docs/procedures/eval.mjs) wit
 For an explicitly requested assessment, read the target's manifests, case and grader files, and workflow configuration. Follow the [repository onboarding](../skills/coding/onboarding.md#onboarding-to-a-repository) evidence inputs and summarize each prerequisite with its path, observed state and applicability. Report the case inventory, grader coverage, runnable commands and required host, tool, permission and budget. List checks skipped with the reason and order the remaining actions by prerequisite.
 
 In this repository, the [docs workflow](../.github/workflows/docs.yml) registers static case checks. A local parser pass can show that a case and grader are readable. Record a host-dependent case as skipped when the host or its authority is unavailable. Resolve that prerequisite before treating the case as runnable or its behavior as observed.
+
+Worked readiness record for `git-usage-skill`:
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| Prompt metadata | [Prompt](git-usage-skill/prompt.md) declares `max_turns`, `timeout_seconds` and `tags` | Present |
+| Tool grader | [Grader](git-usage-skill/graders/skill-fired.md) declares `tool_used`, `Skill` and `git-usage` | Present |
+| Static CI invocation | [Docs workflow](../.github/workflows/docs.yml) runs `node --test tests/check-docs` | Present |
+| Host trial | No authorized host in this dry run | Skipped. Establish host authorization before running it. |
+
+The offline fixture feeds the grader's existing metadata and a saved synthetic `Skill git-usage` observation through the cited criterion check. A `Skill coding` observation fails the same grader. If the grader lacks its tool or input selector, fix the grader and rerun its static check before seeking host execution. A commented-out CI invocation does not count as configured.
