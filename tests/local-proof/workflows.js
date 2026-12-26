@@ -22,7 +22,7 @@ async function script(name, args, answer) {
 }
 
 const HEAD = 'a'.repeat(40);
-const ASKS = [/local-proof\.mjs run --out <file outside the repository> --base <train> --affected/, /final committed head/, /see each new test fail/, /acceptance checks before the code/];
+const ASKS = [/Local Rust CI cache.+job environment.+local-proof\.mjs run/, /local-proof\.mjs run --out <file outside the repository> --base <train> --affected/, /final committed head/, /see each new test fail/, /acceptance checks before the code/];
 const done = { worktree: 'w', branch: 'b', commit: HEAD, pr: 'p', summary: 's', acceptance: [], receipt: 'RECEIPT-PATH' };
 const implement = (extra = {}) => script('implement-node', { id: 'N', brief: 'do', branch: 'b', ...extra },
   (_, o) => (o.agentType === 'doctrine:implementer' ? done : { findings: [] }));

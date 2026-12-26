@@ -702,6 +702,27 @@ test('validate-queue: a refused lease returns unverified for the batch, runs not
   assert.equal(result.pushed, false);
 });
 
+test('validate-queue: requires the cache for Cargo spawned by a launcher and reports a blocked job', async () => {
+  const branch = { ...VQ[0], commands: ['npm run native-check'] };
+  const agent = (prompt) => {
+    assert.match(prompt, /owner.authorized local Rust CI/i);
+    assert.match(prompt, /nested Cargo/);
+    assert.match(prompt, /RUSTC_WRAPPER.+CARGO_INCREMENTAL=0/);
+    assert.match(prompt, /missing or unusable sccache or a conflicting wrapper.+unverified/);
+    assert.match(prompt, /--show-stats.+hits, misses and non-cacheable/);
+    assert.match(prompt, /npm run native-check/);
+    return { leaseGranted: true, branches: [{
+      label: branch.label, worktree: 'W/a', removed: true, commands: [], skipped: 'sccache unavailable',
+    }] };
+  };
+  const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent });
+  assert.deepEqual(result.results.map(({ status, skipped, commands }) => ({ status, skipped, commands })), [
+    { status: 'unverified', skipped: 'sccache unavailable', commands: [] },
+  ]);
+  assert.equal(result.relyOnCi, true);
+  assert.deepEqual(result.worktreesLeft, []);
+});
+
 test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {
   const { result } = await dryRun('validate-queue', { branches: VQ }, { agents: 0, agent: holderReply() });
   assert.deepEqual(result.results.map((r) => r.status), ['pass', 'pass']);

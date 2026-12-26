@@ -9,7 +9,7 @@ Role: shared. Lane: core. Load when: building, testing or linting, or running ch
 
 ## CI-first checks
 
-Local builds, test suites and compiling linters (for example `cargo build`, `cargo test`, `cargo clippy`) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation. CI judges the work instead. Build caches are not kept warm for local validation.
+Local builds, test suites and compiling linters (for example `cargo build`, `cargo test`, `cargo clippy`) take long and saturate the owner's disk and CPU, so agents do not run them on the owner's machine for routine validation. CI judges the work instead. Routine validation does not prewarm local build caches.
 
 - Do not run builds, test suites or compiling linters locally for routine validation (a `local-proof` receipt is exception (6) below). Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. Commit, push the node branch under [publication](../../guides/git-publication.md) authority, and let CI judge the pushed revision: the cheap checks run on the node PR, and the full suite runs on the [release train](../../guides/git-publication.md#release-trains) PR. Use the hosted result for that revision as the evidence.
 - A leaf's result reports its quick checks and, as validation, CI, naming the PR run (URL or run ID) for the pushed SHA. Briefs say "run the quick checks; full suites run in CI", except where they ask for a `local-proof` receipt, which the result then reports.
@@ -30,6 +30,14 @@ A switch, off by default: a project (in its own instructions) or the owner can t
 - A passing local run counts only for the job it ran. It never stands in for a system this machine cannot run, or for a check that branch protection requires; those stay unverified until hosted CI reports.
 - It never overrides a hosted failure on that head, including one that arrives later.
 - This does not change CI-first checks while the switch is off, and it is separate from the [local act fallback](../../guides/git-publication.md#pull-requests-and-merge-rules), which needs no switch and applies only to a recorded hosted failure.
+
+## Local Rust CI cache
+
+For an authorized local CI job that compiles Rust, first inspect its commands, scripts, aliases and child runners for Cargo or direct `rustc` calls. Apply this rule to the full Rust job, including launchers such as package scripts, and to `local-proof.mjs run` when it runs the job. For a local rehearsal inside a runner or container, do the preflight and set the environment inside that execution context.
+
+- Find the installed sccache executable in the job environment and confirm it runs with `sccache --version`. Check effective Cargo wrapper settings from the environment, Cargo configuration and job commands, including `RUSTC_WORKSPACE_WRAPPER`, which Cargo can nest inside `RUSTC_WRAPPER`. Reuse the same resolved sccache executable if it is already the effective wrapper. If sccache is absent or unusable, or a conflicting wrapper or command override prevents this setup, leave the affected job unverified and record the reason. Preserve existing wrappers and configuration.
+- For every affected command set `RUSTC_WRAPPER` to that executable and `CARGO_INCREMENTAL=0` in the job's child-process environment. Confirm that any script, alias or secondary runner that launches Cargo passes both settings through. Use the project's supported job-local mechanism to prefix direct `rustc` builds with sccache or leave those jobs unverified if that is unavailable. Keep the scope to the job and its children. No install, persistent environment edit, cache backend change or change to a user's local CI setting is authorized by this rule.
+- Capture `sccache --show-stats` before and after the job, including after failure. Verify the effective wrapper in the job environment and check compiler invocations when available. Report observed hits, misses, non-cacheable calls and reasons, along with the command result. Report zero requests or unavailable stats as observed. Mark counts from a shared daemon as aggregate when they cannot be attributed to this job. Keep merge evidence under [CI-first checks](#ci-first-checks) and the applicable [merge gate](../../guides/git-publication.md#merge-evidence).
 
 ## Build output
 
