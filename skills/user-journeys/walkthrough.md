@@ -48,6 +48,29 @@ Each finding has an id, the journey and step, the heuristic violated, evidence, 
 
 Report ratings with evidence, not taste. Separate functional defects, UX friction, journey-text corrections and environment or tool failures. Route repairs through root; recheck the repaired revision and update the journey's "What changed" and index row.
 
+### Validate a local evidence bundle
+
+1. List the required step, viewport and state combinations from the journey before looking at the bundle. For every combination, find a row with the matching step, viewport and state, a recorded observation and a verdict. Keep the journey's revision, driver and environment with the rows.
+2. Check every local observation row, including extra rows for a combination that already has evidence. For each artifact, require an exact relative file path from the bundle directory. Reject parent components before normalizing the path. Follow any links and require the resolved target to stay inside the bundle. Inspect that same resolved file. A pasted URL, absent file, empty file or out-of-scope target leaves the row's evidence incomplete. The target must be a readable, nonempty regular file.
+3. Report missing combinations and unusable rows by step, viewport and state. Recover the capture from the matching run or rewalk the affected state when authorized. Recheck the bundle, then [inspect the rendered evidence](../coding/ui-design.md#review-with-real-screenshots) against the expected result. File checks establish that the evidence is available. Rendered correctness comes from what the inspection observes.
+
+In this synthetic search journey, the desktop evidence opens but the manifest points to an absent mobile capture. Report the mobile empty state as incomplete. Replacing the mobile path with a pasted URL or a zero-byte file leaves it incomplete. When both artifacts are present, the bundle is complete, and the reviewer still needs to inspect whether the control fits at the mobile width.
+
+```json
+{
+  "required": [
+    { "step": "apply-filter", "viewport": "desktop-1440", "state": "empty" },
+    { "step": "apply-filter", "viewport": "mobile-390", "state": "empty" }
+  ],
+  "observations": [
+    { "step": "apply-filter", "viewport": "desktop-1440", "state": "empty",
+      "observed": "Reset filters below the empty message", "verdict": "pass", "artifact": "desktop.txt" },
+    { "step": "apply-filter", "viewport": "mobile-390", "state": "empty",
+      "observed": "Reset filters below the empty message", "verdict": "pass", "artifact": "mobile.txt" }
+  ]
+}
+```
+
 ## UX friction to flag
 
 - Extra steps: more actions than the goal needs, or a step the user must repeat.

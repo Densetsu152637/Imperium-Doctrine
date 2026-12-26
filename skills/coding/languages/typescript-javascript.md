@@ -1,6 +1,6 @@
 # Language guide: TypeScript and JavaScript
 
-Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it.
+Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it. For affected Angular and ArkTS build inputs, see [hosted check selection](#affected-angular-and-arkts-checks).
 
 ## Paradigm
 
@@ -97,3 +97,54 @@ Verify successful loading, an already typed failure, an unknown dependency rejec
 - `npm audit` (or the package manager's audit) for dependencies
 - Profiling: Chrome DevTools Performance panel, `node --cpu-prof`
 - Browser frontends: Lighthouse (or Lighthouse CI) and the `web-vitals` library for Core Web Vitals; a bundle analyser for size budgets
+
+### Affected Angular and ArkTS checks
+
+Use this procedure for Angular workspace edits and ArkTS build inputs. Follow [affected-only PR jobs](../../github-actions/ci-speed.md#affected-only-pr-jobs), including the full train run.
+
+1. Apply the CI owner's broad-impact rule for shared build files, lockfiles, toolchain pins and workflow edits. For ordinary project or module inputs, resolve paths from the owning workspace and follow declared reverse dependencies. Account for the old path on a rename or removal.
+2. For Angular, use the project `root` and `sourceRoot` from `angular.json`. Map component source, inline and external templates, and project dependency declarations to their affected projects. Inspect the hosted job's path conditions, target matrix and command. Include configured template lint when applicable and select an Angular template type-check or build for each consumer. Plain `tsc --noEmit` lacks Angular template checking.
+3. For ArkTS, map `.ets` source, `module.json5` and other build manifests, resources, and module dependency declarations such as `oh-package.json5` to the declared module and affected products. Apply the broad-impact rule to `oh-package-lock.json5`. Confirm each product's configured compilation and manifest validation, path conditions and target matrix on a supported SDK and runner.
+4. Record the changed path, owner and affected consumers. For the same revision, record the hosted job, target and result. Record an affected target as unverified if the job is missing, its filter excludes the path, the target is omitted or skipped, the runner is unsupported, or the only evidence is from an older revision. Report the missing coverage to the workflow owner.
+
+These examples summarize declarations from two sample workspaces and their hosted jobs. Read the actual workspace files and workflow when applying the procedure.
+
+**Angular.** The job compiles the `storefront` templates with AOT and strict template checks enabled. The `cards` template edit affects both consumers. The job filter admits `card.html` and the library's dependency declaration. A binding to an unknown component property should fail the template compiler at that binding. The `staff` target is affected and unverified because it is absent from the matrix.
+
+```json
+{
+  "workspace": "packages/web",
+  "projects": {
+    "cards": { "sourceRoot": "projects/cards/src", "dependencyFile": "projects/cards/package.json" },
+    "storefront": { "dependsOn": ["cards"] },
+    "staff": { "dependsOn": ["cards"] }
+  },
+  "job": {
+    "name": "storefront-template-build",
+    "pathPrefixes": ["packages/web/projects/cards/src/", "packages/web/projects/cards/package.json"],
+    "targets": ["storefront"],
+    "command": "ng build storefront --configuration ci",
+    "aot": true,
+    "strictTemplates": true
+  }
+}
+```
+
+**ArkTS.** The `library` resource edit reaches `reader-release-assemble` for `reader`. The configured job explicitly checks module manifests before it assembles that product. A missing resource reference should fail assembly. If `library`'s `module.json5` is the only edit, `reader` is still affected, but the filter excludes the manifest path and the job supplies no evidence for it. An invalid module declaration should fail the configured validator once the workflow owner fixes the coverage gap. A workspace lockfile edit affects both `reader` and `samples` even though they have no dependency on each other. The fixture has no job for `samples`, so it remains unverified. An unrelated `docs/release-notes.md` edit selects neither workspace.
+
+```json
+{
+  "workspace": "apps/reader",
+  "modules": { "library": { "root": "library", "manifest": "library/src/main/module.json5" } },
+  "products": { "reader": { "dependsOn": ["library"] }, "samples": { "dependsOn": [] } },
+  "lockfile": "oh-package-lock.json5",
+  "job": {
+    "name": "reader-release-assemble",
+    "pathPrefixes": ["apps/reader/library/src/main/resources/", "apps/reader/oh-package-lock.json5"],
+    "targets": ["reader"],
+    "manifestValidation": "npm run check:ark-manifests -- reader",
+    "compilation": "hvigorw -p product=reader assembleHap",
+    "runner": "HarmonyOS SDK runner"
+  }
+}
+```
