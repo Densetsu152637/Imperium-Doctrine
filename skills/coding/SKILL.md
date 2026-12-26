@@ -9,6 +9,7 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts, o
 
 ## Apply these rules
 
+- Keep formatting with the assigned writer. Use [scoped formatting](../ci-and-hardware/SKILL.md#scoped-formatting) for a single-file formatting request, including the check-only mode and the choice between guarded replacement and returning a candidate.
 - Follow project/framework conventions and existing helpers. Make the smallest cohesive change meeting requirements; no speculative abstractions or unrelated rewrites.
 - Refactors must adapt the affected system wherever the new design requires it, including consumers, interfaces, integrations, tests, and documentation. Remove superseded pieces; do not add compatibility shims or parallel paths solely to preserve the old design. Keep this bounded to the affected system and follow explicit user instructions about preservation, compatibility, or scope.
 - Validate untrusted input at boundaries; preserve failures, cancellation, and resource cleanup. Never report failure as success.
