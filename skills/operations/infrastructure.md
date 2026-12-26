@@ -60,58 +60,67 @@ The following synthetic records illustrate how to apply the checks.
 
 ## Application archive recovery
 
-Use the [backup rehearsal contract](SKILL.md#backup-restore-rehearsal) for the authorized destination, recovery objectives, elapsed time, receipt and disposal. For an application export, obtain the archive digest, expected member list and minimum recoverable point from the recovery owner. Compare them before writing. Inspect every member for absolute or escaping paths, ambiguous names, collisions and links. Bound compressed and expanded sizes. Stop on an unsafe or missing member and ask for a fresh complete export if its recovery point is stale.
+Use the [backup rehearsal contract](SKILL.md#backup-restore-rehearsal) for destination authorization, objectives, timing, receipt and disposal. Obtain the expected digest, member inventory and minimum recoverable point from the recovery owner. Reject unapproved paths, collisions, links, incomplete records and stale recovery points before writing. Ask the owner for a complete current export when preflight fails. Use the intended application to establish native readback.
 
-In this synthetic workshop export, `manifest.json` declares sequence 42 and `session.json` contains the essential session record. Use Python 3.10+ with its standard library, passing the ZIP path, approved SHA-256 hex digest, canonical path of a dedicated empty directory and minimum sequence as arguments in that order. Keep the directory isolated with a sole writer. This fixture writes only its known member path and reopens it through a JSON reader. Use the intended application for native evidence.
+This Node.js 24 fixture uses a workshop export. Its gzip payload contains a JSON array of members with `name` and `text` fields. The two approved members are `manifest.json` with sequence 42 and `session.json` with the expected session. Pass the export and approved SHA-256 digest, the minimum sequence, and the authorized canonical path of the isolated empty directory. Keep the target under one writer. The example checks its application record before materializing the fixed path.
 
-```python
-from hashlib import sha256
-from io import BytesIO
-from pathlib import Path
-from stat import S_IFMT, S_IFREG
-import json
-import sys
-from zipfile import ZipFile
+```javascript
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { open, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
+const manifestName = 'manifest.json';
+const sessionName = 'session.json';
+const maxArchiveBytes = 16_384;
+const maxExpandedBytes = 32_768;
 
-def approved_records(source: Path, digest: str) -> tuple[int, bytes]:
-    """Read a bounded fixture ZIP, raising ValueError if validation fails."""
-    with source.open("rb") as archive:
-        data = archive.read(65537)
-    if len(data) > 65536 or sha256(data).hexdigest() != digest:
-        raise ValueError("archive size or identity mismatch")
+async function readArchive(source, digest) {
+  const archive = await open(source, 'r');
+  const buffer = Buffer.alloc(maxArchiveBytes + 1);
+  try {
+    const { bytesRead } = await archive.read(buffer);
+    assert.ok(bytesRead <= maxArchiveBytes, 'archive size limit exceeded');
+    const bytes = buffer.subarray(0, bytesRead);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, 'archive identity mismatch');
+    const content = gunzipSync(bytes, { maxOutputLength: maxExpandedBytes });
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
+  } finally {
+    await archive.close();
+  }
+}
 
-    with ZipFile(BytesIO(data)) as archive:
-        members = archive.infolist()
-        expected = {"manifest.json", "session.json"}
-        names = [member.orig_filename for member in members]
-        if any(name not in expected for name in names) or len(set(names)) != len(names):
-            raise ValueError("unsafe or duplicate member")
-        if set(names) != expected:
-            raise ValueError("missing essential member")
-        for member in members:
-            kind = S_IFMT(member.external_attr >> 16)
-            if kind not in (0, S_IFREG) or member.file_size > 4096:
-                raise ValueError("unsafe member type or size")
-        point = json.loads(archive.read("manifest.json"))["sequence"]
-        if type(point) is not int:
-            raise ValueError("invalid recovery point")
-        return point, archive.read("session.json")
+function selectMembers(members) {
+  assert.ok(Array.isArray(members), 'invalid archive inventory');
+  const names = members.map((member) => {
+    assert.ok(member && typeof member.text === 'string', 'invalid member');
+    assert.ok(Object.keys(member).length === 2, 'unsupported member metadata');
+    assert.ok([manifestName, sessionName].includes(member.name), 'unsafe member name');
+    return member.name;
+  });
+  assert.equal(names.length, new Set(names).size, 'duplicate member');
+  assert.equal(names.length, 2, 'missing essential member');
+  return new Map(members.map(({ name, text }) => [name, text]));
+}
 
+/** Restore the synthetic export and return its readback receipt, or reject on a failed check. */
+export async function restoreArchive({ source, digest, minimumSequence, target, approvedTarget }) {
+  const destination = await realpath(target);
+  assert.equal(destination, approvedTarget, 'unexpected restore target');
+  assert.deepEqual(await readdir(destination), [], 'restore target is occupied');
 
-source, digest, approved, minimum = sys.argv[1:]
-target = Path(approved)
-if not target.is_absolute() or target.resolve(strict=True) != target or any(target.iterdir()):
-    raise ValueError("target must be canonical and empty")
+  const members = selectMembers(await readArchive(source, digest));
+  const { sequence } = JSON.parse(members.get(manifestName));
+  assert.ok(Number.isSafeInteger(sequence) && sequence >= minimumSequence, 'stale or invalid archive');
+  const record = members.get(sessionName);
+  const session = JSON.parse(record);
+  assert.deepEqual(session, { id: 'workshop-42', title: 'Clay basics' }, 'invalid session record');
 
-point, record = approved_records(Path(source), digest)
-if point < int(minimum):
-    raise ValueError("stale archive")
-restored = target / "session.json"
-with restored.open("xb") as destination:
-    destination.write(record)
-session = json.loads(restored.read_bytes())
-if session != {"id": "workshop-42", "title": "Clay basics"}:
-    raise ValueError("unexpected session readback")
-print(json.dumps({"sha256": digest, "target": str(target), "sequence": point, "session": session}))
+  const restored = join(destination, sessionName);
+  await writeFile(restored, record, { flag: 'wx' });
+  const readback = JSON.parse(await readFile(restored, 'utf8'));
+  assert.deepEqual(readback, session, 'unexpected session readback');
+  return { digest, destination, sequence, session: readback };
+}
 ```

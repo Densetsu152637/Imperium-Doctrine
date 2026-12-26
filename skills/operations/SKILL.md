@@ -143,13 +143,15 @@ When a local notification path is already enabled, normalize incoming records to
 
 Replay the actual user-facing symptom and its timestamped measurement in an isolated evaluator. This synthetic checkout rule fires on ≥3 failed attempts in each of two consecutive one-minute windows of 20 attempts. A window must end at its evaluation minute. Missing, stale or incomplete windows reset the count and leave the last alert state in place. Clear only after two consecutive fresh windows below threshold with successful representative checkouts.
 
-| Evaluated UTC | Window ends UTC | Failed of 20 | Checkout passed | Alert |
-| --- | --- | --- | --- | --- |
-| 14:00 | 14:00 | 0 | yes | quiet |
-| 14:01 | 14:01 | 3 | no | pending |
-| 14:02 | 14:02 | 5 | no | firing |
-| 14:03 | 14:00 | 0 | yes | unknown (was firing) |
-| 14:04 | 14:04 | 1 | yes | firing |
-| 14:05 | 14:05 | 0 | yes | cleared |
+| Evaluated UTC | Window ends UTC | Attempts | Failed | Checkout passed | Alert |
+| --- | --- | --- | --- | --- | --- |
+| 14:00 | 14:00 | 20 | 0 | yes | quiet |
+| 14:01 | 14:01 | 20 | 3 | no | pending |
+| 14:02 | 14:02 | 20 | 5 | no | firing |
+| 14:03 | 14:00 | 20 | 0 | yes | unknown (was firing) |
+| 14:04 | 14:04 | 20 | 1 | yes | firing |
+| 14:05 | 14:05 | 12 | 0 | yes | unknown (was firing) |
+| 14:06 | 14:06 | 20 | 1 | yes | firing |
+| 14:07 | 14:07 | 20 | 0 | yes | cleared |
 
-At 14:02 the synthetic high-severity signal identifies checkout, the test environment, the 14:01–14:02 interval and both failure counts. The checkout responder uses runbook `checkout/failed-attempts` to inspect the failing transaction trace for that interval. At 14:05 the two fresh checkout probes support recovery in this rehearsal. Hand the responder the rule revision, source timestamps, action and clear evidence. A visible dashboard leaves delivery unconfirmed without an authorized destination receipt. Record missing delivery evidence and keep paging disabled.
+At 14:02 the synthetic high-severity signal identifies checkout, the test environment, the 14:01–14:02 interval and both failure counts. The checkout responder uses runbook `checkout/failed-attempts` to inspect the failing transaction trace for that interval. At 14:07 the two complete checkout windows and successful probes support recovery in this rehearsal. Hand the responder the rule revision, source timestamps, action and clear evidence. A visible dashboard leaves delivery unconfirmed without an authorized destination receipt. Record missing delivery evidence and keep paging disabled.

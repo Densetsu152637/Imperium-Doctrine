@@ -1,68 +1,81 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempDisposableSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, mkdtempDisposableSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
 
-const readGuide = (path) => readFileSync(new URL('../../../skills/' + path, import.meta.url), 'utf8')
-  .replaceAll('\r\n', '\n');
-const operations = readGuide('operations/SKILL.md');
-const infrastructure = readGuide('operations/infrastructure.md');
+const read = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+const leaf = read('workflows/AGENTS.leaf.md');
+const root = read('workflows/AGENTS.root.md');
+const operations = read('skills/operations/SKILL.md');
+const infrastructure = read('skills/operations/infrastructure.md');
 const archiveSection = infrastructure.split('\n## Application archive recovery\n')[1]?.split('\n## ')[0];
 const fence = '\x60\x60\x60';
-const recoveryCode = archiveSection?.split(fence + 'python\n')[1]?.split('\n' + fence)[0];
+const recoveryCode = archiveSection?.split(fence + 'javascript\n')[1]?.split('\n' + fence)[0];
 
-function python(program, ...args) {
-  const [command, ...prefix] = process.platform === 'win32' ? ['py', '-3'] : ['python3'];
-  const result = spawnSync(command, [...prefix, '-I', '-c', program, ...args], {
-    encoding: 'utf8',
-    timeout: 10_000,
-    maxBuffer: 16_384,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null, result.stderr);
-  return result;
+function ownerRoute(index, cue) {
+  const row = index.split('\n').find((line) => line.startsWith('| ') && line.split('|')[1].includes(cue));
+  return row?.split('|')[2].trim();
 }
 
-const createArchive = [
-  'import json, sys',
-  'from zipfile import ZipFile',
-  'with ZipFile(sys.argv[1], "x") as archive:',
-  '    for name, value in json.loads(sys.argv[2]):',
-  '        archive.writestr(name, json.dumps(value))',
-].join('\n');
-
-const session = { id: 'workshop-42', title: 'Clay basics' };
-const essentialMember = ['session.json', session];
-
-function rehearse(root, target, records, expectedDigest) {
-  assert.ok(recoveryCode, 'missing executable recovery example');
-  const archive = join(root, 'workshop.zip');
-  const created = python(createArchive, archive, JSON.stringify(records));
-  assert.equal(created.status, 0, created.stderr);
-  const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
-  const result = python(recoveryCode, archive, expectedDigest ?? digest, target, '42');
-  return { result, digest };
-}
-
-test('Operations routes application archive recovery and service alert rehearsal to their worked procedures', () => {
-  assert.match(operations, /\[Application archive recovery\]\(infrastructure\.md#application-archive-recovery\)/);
+test('checkout alert rehearsal follows observability for leaf and inherited root, while provider comparison routes to research', () => {
+  const request = { text: 'Rehearse a checkout alert from the supplied timestamped service trace.', cue: 'observability' };
+  const comparison = { text: 'Compare the cost of three deployment providers.', cue: 'comparing external options' };
+  assert.match(root, /^Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/m);
+  assert.equal(ownerRoute(leaf, request.cue), '\x60doctrine:operations\x60', request.text);
+  assert.equal(ownerRoute(leaf, comparison.cue), '\x60doctrine:research\x60', comparison.text);
   assert.match(operations, /\[Service alert rehearsal\]\(#service-alert-rehearsal\)/);
-  assert.match(archiveSection, /\[backup rehearsal contract\]\(SKILL\.md#backup-restore-rehearsal\)/);
-  assert.match(operations, /^## Backup restore rehearsal$/m);
   assert.match(operations, /^## Service alert rehearsal$/m);
 });
 
-test('archive rehearsal opens a synthetic ZIP and reopens its essential workshop record in a fresh target', () => {
-  using source = mkdtempDisposableSync(join(tmpdir(), 'doctrine-zip-source-'));
-  const target = mkdtempDisposableSync(join(tmpdir(), 'doctrine-zip-target-'));
+test('proposed standalone archive rehearsal ingress reaches the Operations backup contract', () => {
+  const request = {
+    text: 'Recover the supplied workshop archive into isolated scratch and return a receipt.',
+    cue: 'standalone backup restore rehearsal',
+  };
+  const operationsRow = /^\| Upgrades .* \| \x60doctrine:operations\x60 \|$/m;
+  assert.match(leaf, operationsRow);
+  // Preview the separately owned shared route without treating it as installed evidence.
+  const preview = leaf.replaceAll(request.cue, '').replace(operationsRow, (row) => row.replace(
+    ' | \x60doctrine:operations\x60', ', ' + request.cue + ' | \x60doctrine:operations\x60',
+  ));
+  assert.equal(ownerRoute(preview, request.cue), '\x60doctrine:operations\x60', request.text);
+  assert.equal(ownerRoute(preview.replace(', ' + request.cue, ''), request.cue), undefined);
+  assert.match(root, /^Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/m);
+  assert.match(operations, /\[Application archive recovery\]\(infrastructure\.md#application-archive-recovery\)/);
+  assert.match(archiveSection, /\[backup rehearsal contract\]\(SKILL\.md#backup-restore-rehearsal\)/);
+  assert.match(operations, /^## Backup restore rehearsal$/m);
+});
+
+const session = { id: 'workshop-42', title: 'Clay basics' };
+const member = (name, value) => ({ name, text: JSON.stringify(value) });
+const manifest = member('manifest.json', { sequence: 42 });
+const essential = member('session.json', session);
+const archiveName = 'workshop.json.gz';
+
+function makeArchive(root, members, target) {
+  const source = join(root, archiveName);
+  const compressed = gzipSync(JSON.stringify(members));
+  writeFileSync(source, compressed, { flag: 'wx' });
+  const digest = createHash('sha256').update(compressed).digest('hex');
+  return { source, digest, minimumSequence: 42, target, approvedTarget: target };
+}
+
+async function recoveryExample() {
+  assert.ok(recoveryCode, 'missing executable recovery example');
+  return import('data:text/javascript,' + encodeURIComponent(recoveryCode));
+}
+
+test('archive rehearsal decodes a compressed export and reopens its essential workshop record in a fresh target', async () => {
+  const { restoreArchive } = await recoveryExample();
+  using source = mkdtempDisposableSync(join(tmpdir(), 'doctrine-archive-source-'));
+  const target = mkdtempDisposableSync(join(tmpdir(), 'doctrine-archive-target-'));
   const destination = realpathSync(target.path);
   try {
-    const { result, digest } = rehearse(source.path, destination, [['manifest.json', { sequence: 42 }], essentialMember]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { sha256: digest, target: destination, sequence: 42, session });
+    const input = makeArchive(source.path, [manifest, essential], destination);
+    assert.deepEqual(await restoreArchive(input), { digest: input.digest, destination, sequence: 42, session });
     assert.deepEqual(readdirSync(destination), ['session.json']);
     assert.deepEqual(JSON.parse(readFileSync(join(destination, 'session.json'), 'utf8')), session);
   } finally {
@@ -71,42 +84,52 @@ test('archive rehearsal opens a synthetic ZIP and reopens its essential workshop
   assert.equal(existsSync(destination), false);
 });
 
-const manifest = ['manifest.json', { sequence: 42 }];
 const rejectedArchives = [
-  { name: 'stale point', records: [['manifest.json', { sequence: 41 }], essentialMember], cause: /stale archive/ },
-  { name: 'missing record', records: [manifest], cause: /missing essential member/ },
+  { name: 'stale point', members: [member('manifest.json', { sequence: 41 }), essential], cause: /stale or invalid archive/ },
+  { name: 'missing member', members: [manifest], cause: /missing essential member/ },
+  {
+    name: 'incomplete essential record',
+    members: [manifest, member('session.json', { id: session.id })],
+    cause: /invalid session record/,
+  },
+  {
+    name: 'malformed essential record',
+    members: [manifest, { name: 'session.json', text: '{' }],
+    cause: SyntaxError,
+  },
   {
     name: 'escaping member',
-    records: [manifest, essentialMember, [['..', 'outside.json'].join('/'), {}]],
-    cause: /unsafe or duplicate member/,
+    members: [manifest, essential, member(['..', 'outside.json'].join('/'), {})],
+    cause: /unsafe member name/,
   },
   {
     name: 'duplicate member',
-    records: [manifest, essentialMember, essentialMember],
-    cause: /unsafe or duplicate member/,
+    members: [manifest, essential, essential],
+    cause: /duplicate member/,
   },
   {
     name: 'wrong identity',
-    records: [manifest, essentialMember],
+    members: [manifest, essential],
     digest: '0'.repeat(64),
-    cause: /archive size or identity mismatch/,
+    cause: /archive identity mismatch/,
   },
 ];
 
-for (const { name, records, digest, cause } of rejectedArchives) {
-  test('archive rehearsal rejects ' + name + ' before writing any file', () => {
-    using sandbox = mkdtempDisposableSync(join(tmpdir(), 'doctrine-zip-negative-'));
+for (const { name, members, digest, cause } of rejectedArchives) {
+  test('archive rehearsal rejects ' + name + ' before writing any file', async () => {
+    const { restoreArchive } = await recoveryExample();
+    using sandbox = mkdtempDisposableSync(join(tmpdir(), 'doctrine-archive-negative-'));
     using target = mkdtempDisposableSync(join(sandbox.path, 'restore-'));
-    const { result } = rehearse(sandbox.path, realpathSync(target.path), records, digest);
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, cause);
-    assert.deepEqual(readdirSync(target.path), []);
-    assert.deepEqual(readdirSync(sandbox.path).toSorted(), ['workshop.zip', basename(target.path)].toSorted());
+    const destination = realpathSync(target.path);
+    const input = makeArchive(sandbox.path, members, destination);
+    await assert.rejects(restoreArchive({ ...input, digest: digest ?? input.digest }), cause);
+    assert.deepEqual(readdirSync(destination), []);
+    assert.deepEqual(readdirSync(sandbox.path).toSorted(), [archiveName, basename(target.path)].toSorted());
   });
 }
 
 function evaluateWindow(previous, row) {
-  if (row.observed !== row.evaluated) {
+  if (row.observed !== row.evaluated || row.attempts !== 20 || row.failed > row.attempts) {
     const label = previous.active ? 'unknown (was firing)' : 'unknown';
     return { active: previous.active, streak: 0, label };
   }
@@ -121,17 +144,25 @@ function evaluateWindow(previous, row) {
   return { active: previous.active, streak, label: previous.active ? 'firing' : (qualifies ? 'pending' : 'quiet') };
 }
 
-test('service alert trace fires on fresh failures and clears only after verified recovery', () => {
+test('service alert fires on complete fresh failures and clears after verified recovery despite a stale and an incomplete window', () => {
   const alert = operations.split('\n## Service alert rehearsal\n')[1];
-  const rows = [...alert.matchAll(/^\| 14:(\d{2}) \| 14:(\d{2}) \| (\d+) \| (yes|no) \| ([^|]+) \|$/gm)];
-  assert.equal(rows.length, 6);
-  const states = rows.reduce((trace, [, at, sample, failures, probe, expected]) => {
-    const row = { evaluated: Number(at), observed: Number(sample), failed: Number(failures), checkoutPassed: probe === 'yes' };
+  const rows = [...alert.matchAll(/^\| 14:(\d{2}) \| 14:(\d{2}) \| (\d+) \| (\d+) \| (yes|no) \| ([^|]+) \|$/gm)];
+  assert.equal(rows.length, 8);
+  const states = rows.reduce((trace, [, at, sample, total, failures, probe, expected]) => {
+    const row = {
+      evaluated: Number(at),
+      observed: Number(sample),
+      attempts: Number(total),
+      failed: Number(failures),
+      checkoutPassed: probe === 'yes',
+    };
     const state = evaluateWindow(trace.at(-1) ?? { active: false, streak: 0 }, row);
     assert.equal(state.label, expected, 'alert at 14:' + at);
     return [...trace, { ...state, evaluated: row.evaluated }];
   }, []);
-  assert.deepEqual(states.map(({ label }) => label), ['quiet', 'pending', 'firing', 'unknown (was firing)', 'firing', 'cleared']);
+  assert.deepEqual(states.map(({ label }) => label), [
+    'quiet', 'pending', 'firing', 'unknown (was firing)', 'firing', 'unknown (was firing)', 'firing', 'cleared',
+  ]);
   assert.match(alert, /visible dashboard leaves delivery unconfirmed without an authorized destination receipt/);
   assert.match(alert, /keep paging disabled/);
 });
