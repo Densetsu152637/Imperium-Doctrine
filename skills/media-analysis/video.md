@@ -11,6 +11,12 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 - Dispatch frame/sequence inspection under vision's ceiling and recording inspection under audio's. A combined inspection needs both capabilities and obeys the stricter cap, or is split.
 - Media extraction, orchestration, and synthesis from text-only findings keep the general ceiling; transcripts, captions, or frame descriptions do not qualify for a modality exception or establish direct media coverage.
 
+### Preflight for visual-only inspection
+
+When the criteria and deliverable concern only frames, inventory all streams in the exact rendition with an independent, authorized parser. Use an immutable revision, record a content hash for external or mutable exports, and retain the successful inventory. A silent or muted audio track counts as present. Require a complete inventory with zero audio streams before waiving audio.
+
+When running `inspect-media`, attach `visualOnly: { revision, audioStreamCount: 0, probe }` to the single matching video in `artifacts`. Use the inspection revision and identify the parser and retained inventory in `probe`. For manual inspection, record the same evidence before inspecting the actual frames within the requested ranges. If the deliverable requests spoken lines from a confirmed trackless rendition, report that no source audio is available to transcribe.
+
 ## Inputs and coverage plan
 
 - Supply source paths/references and revisions, requested deliverable, duration, relevant tracks, known synchronization offsets, acceptance criteria, and temporal questions. Distinguish content summary, event detection, motion review, and playback verification.
@@ -47,7 +53,7 @@ The start has zero offset and the resume has a +3 s offset. On the session clock
 
 ## Inspect and synthesize
 
-1. Inspect visual sequences under the vision workflow and sound under the audio workflow, preserving modality-specific evidence and uncertainty (unreadable text, unheard passages, occlusion, events between samples).
+1. Inspect the actual visual sequences under the vision workflow. Inspect sound under the audio workflow when required, and report unavailable audio capability as unable for dependent checks. Preserve evidence and uncertainty for each required modality (unreadable text, unheard passages, occlusion, events between samples).
 2. Align findings on the source timeline using observed timestamps and known offsets. Verify any consequential claim linking speech, sound, and visible action; temporal proximity alone does not establish causation or speaker identity.
 3. Reconcile cross-segment events and duplicated material. Produce the requested digest with timestamped events, key points, and decisions/actions, preserving conflicting evidence.
 4. For video quality or playback acceptance, inspect motion, transitions, synchronization, seeking, and playback behavior. Use measurements for exact timing/frame-rate claims; extracted frames or an offline recording cannot establish live application behavior. Load [browser verification](../browser-verification/SKILL.md) when an interactive application is involved.
