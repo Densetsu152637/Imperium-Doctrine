@@ -12,51 +12,74 @@ function toolingSection(heading) {
   return tooling?.split(`\n### ${heading}\n`)[1]?.split('\n### ')[0] ?? '';
 }
 
-test('a lead or assigned reviewer can reach the tool authority procedure through the existing security owner', () => {
-  assert.match(root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model\./);
-  assert.match(guide, /\[tool authority and evidence\]\(#tool-authority-and-evidence\)/);
-  assert.match(guide, /## Scope and threat model[\s\S]+if no runner or not permitted, follow the steps below/);
-  assert.notEqual(toolingSection('Tool authority and evidence'), '');
-});
+const readDecision = /Use authorized event evidence[^\n]+Require the native event's permission decision before any file bytes reach completion\./;
+const grantDecision = /Report the projected grants and omitted capabilities\. Reject extra grants, including a broader fallback for an unsupported grant\./;
 
-test('a configured inline read needs current scoped authority and an observed native decision', () => {
+for (const [role, entry, route] of [
+  ['root', root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/],
+  ['assigned reviewer', leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model\./],
+]) {
+  test(`${role} uses the scoped procedure before selecting an available runner`, () => {
+    assert.match(entry, route);
+    assert.match(leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model\./);
+    const scope = guide.split('\n## Scope and threat model\n')[1]?.split('\n## ')[0] ?? '';
+    assert.match(scope, /For scoped evidence review[\s\S]+\[tool authority and evidence\]\(#tool-authority-and-evidence\)[\s\S]+before choosing a runner[\s\S]+even when a runner is available[\s\S]+For other focused threat reviews or agent-tooling vetting, run `workflow security-assess`/);
+    assert.match(toolingSection('Tool authority and evidence'), readDecision);
+    assert.match(toolingSection('Tool authority and evidence'), grantDecision);
+  });
+}
+
+test('a configured inline read requires an observed decision before disclosure', () => {
   const section = toolingSection('Tool authority and evidence');
   assert.match(section, /caller, role, action, target and grant expiry/);
   assert.match(section, /missing or expired grant leaves the read unauthorized/);
-  assert.match(section, /different target is denied, leave the finding open/);
   assert.match(section, /ordinary tool read leaves inline enforcement unverified/);
   assert.match(section, /allow for `notes\/agenda\.txt` and a denial for `notes\/draft\.txt`/);
+  assert.match(section, /the same allow after the first file bytes reach completion fails the review/);
+
+  const lateDecision = section.replace("before any file bytes reach completion", "after any file bytes reach completion");
+  assert.notEqual(lateDecision, section);
+  assert.doesNotMatch(lateDecision, readDecision);
 });
 
-test('the declared role subset reports omissions and rejects extra grants or an advisory declaration', () => {
+test('a role projection omits unsupported grants and cannot grant a broader substitute', () => {
   const section = toolingSection('Tool authority and evidence');
   assert.match(section, /keeps `read-notes` and reports `list-notes` omitted/);
-  assert.match(section, /Adding `write-notes` fails the review/);
+  assert.match(section, /a projection substituting `manage-notes` for `list-notes` also fails/);
   assert.match(section, /An advisory allowlist leaves enforcement unverified/);
   assert.match(section, /Keep generated material separate from the canonical source/);
+
+  const widerFallback = section.replace('Reject extra grants, including a broader fallback', 'Allow extra grants, including a broader fallback');
+  assert.notEqual(widerFallback, section);
+  assert.doesNotMatch(widerFallback, grantDecision);
 });
 
-test('the sandbox receipt distinguishes guest observations from supervisor and cleanup failures', () => {
+test('guest and teardown success require a matching trusted affirmative supervisor result', () => {
   const section = toolingSection('Sandbox receipt');
   assert.match(section, /candidate package digest and verifier digest/);
-  assert.match(section, /guest asserts that the sample file opens/);
-  assert.match(section, /supervisor identifies the matching package and verifier and confirms teardown/);
+  assert.match(section, /matching authorization-scoped supervisor record from the existing trusted evidence source/);
+  assert.match(section, /Require an affirmative supervisor verdict/);
+  assert.match(section, /A failed verdict from that source fails the check/);
+  assert.match(section, /Missing or unsupported supervisor evidence leaves the check unverified/);
+  assert.match(section, /With the same guest result, identities and teardown, a guest copy of the verdict leaves the check unverified, and a trusted failed verdict fails the check/);
   assert.match(section, /different verifier digest makes the receipt stale/);
   assert.match(section, /missing teardown result leaves cleanup unverified/);
   assert.match(section, /failed teardown fails the sandbox check/);
 });
 
-test('a direct upload needs byte verification at attachment and independent authorization at serving', () => {
+test('the same authorized reader can receive only the verified immutable version', () => {
   const section = toolingSection('Direct upload ownership');
   assert.match(section, /target record, authenticated uploader and stored object/);
   assert.match(section, /actual bytes of that exact object version/);
   assert.match(section, /Mismatched ownership or bytes block attachment/);
-  assert.match(section, /Check current access again at serving/);
+  assert.match(section, /Bind the attachment to that immutable verified object identity/);
+  assert.match(section, /Check current access again at serving and constrain delivery, including any issued download URL, to the same verified identity/);
+  assert.match(section, /Deny serving if the identity differs or cannot be proven/);
+  assert.match(section, /authorized reader receives the verified version `photo-v1`\. The same reader is denied if delivery resolves to `photo-v2`/);
   assert.match(section, /different account or a formerly authorized reader is denied/);
 });
 
-test('the adapter emits safe correlated errors and drops diagnostic detail if redaction is uncertain', () => {
+test('the adapter emits safe correlated errors and drops detail if redaction is uncertain', () => {
   const section = toolingSection('Tool error diagnostics');
   assert.match(section, /bounded error code and opaque correlation ID/);
   assert.match(section, /\bref-42\b[\s\S]+\bsame ID\b/);
