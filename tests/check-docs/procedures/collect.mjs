@@ -66,12 +66,26 @@ function replay(t, records, queries) {
   return queries.map(({ text }) => rank(db, text, topK));
 }
 
-function verifyCitation(records, citation, judgment) {
+function citationMatches(citation, support, record) {
+  return citation.id === support.id && citation.source === support.source &&
+    citation.start === support.start && citation.end === support.end &&
+    citation.start >= 0 && citation.start < citation.end && citation.end <= record.text.length &&
+    record.source === citation.source && record.text.slice(citation.start, citation.end) === support.quote;
+}
+
+function decide(hits, records, { proposal, judgment }) {
+  if (judgment === undefined) return 'unverified';
+  const citation = proposal?.citation;
+  if (!citation || !hits.some(({ rowid }) => rowid === citation.id)) return 'abstained';
   const record = records.find(({ id }) => id === citation.id);
-  return judgment !== null && record?.source === citation.source &&
-    citation.id === judgment.id && citation.source === judgment.source &&
-    citation.start === judgment.start && citation.end === judgment.end &&
-    citation.start >= 0 && citation.start < citation.end && citation.end <= record.text.length;
+  if (!record?.source) return 'unverified';
+  if (judgment === null || proposal.answer !== judgment.answer) return 'abstained';
+  return citationMatches(citation, judgment.support, record) ? 'answered' : 'abstained';
+}
+
+function replaceCitation(query, changes) {
+  const citation = { ...query.proposal.citation, ...changes };
+  return { ...query, proposal: { ...query.proposal, citation } };
 }
 
 test('root and leaf reach the shared offline dataset evaluation procedure', () => {
@@ -101,28 +115,44 @@ test('supplied rows distinguish duplicates and ID conflicts from field extractio
   assert.equal(drift.duplicates, 0);
 });
 
-test('SQLite rank replays labeled IDs including an irrelevant hit and a query without hits', (t) => {
+test('SQLite replay excludes ineligible lexical matches before applying the ranking limit', (t) => {
   const { records, queries } = readFixture();
   const normalized = reconcile(records).records;
   const eligible = normalized.filter(({ field }) => wholeField.test(field));
   const results = replay(t, eligible, queries);
   assert.deepEqual(replay(t, eligible.toReversed(), queries), results);
   const rankedIds = results.map((hits) => hits.map(({ rowid }) => rowid));
-  assert.deepEqual(rankedIds, [[10, 20], [30], []]);
+  assert.deepEqual(rankedIds, [[10, 20], [30], [], [10, 20]]);
   const relevant = rankedIds[0].filter((id) => queries[0].relevantIds.includes(id));
   assert.equal(relevant.length / queries[0].relevantIds.length, 1);
+
+  const [unfiltered] = replay(t, normalized, [queries[0]]);
+  assert.deepEqual(unfiltered.map(({ rowid }) => rowid), [40, 10]);
+  const eligibleIds = new Set(eligible.map(({ id }) => id));
+  assert.deepEqual(unfiltered.filter(({ rowid }) => eligibleIds.has(rowid)).map(({ rowid }) => rowid), [10]);
 });
 
-test('source and chunk attribution fail independently of a relevant rank, and unsupported hits require abstention', () => {
+test('retrieved rows and pinned citations distinguish answers, abstentions and unverified decisions', (t) => {
   const { records, queries } = readFixture();
-  const { records: normalized } = reconcile(records);
-  const [checkpoint, retention, restore] = queries;
-  const proposed = { id: 10, source: 'handbook-a', start: 0, end: 19 };
-  assert.equal(normalized[0].text.slice(proposed.start, proposed.end), 'wal checkpoint mode');
-  assert.equal(verifyCitation(normalized, proposed, checkpoint.support), true);
-  assert.equal(verifyCitation(normalized, { ...proposed, source: 'handbook-b' }, checkpoint.support), false);
-  assert.equal(verifyCitation(normalized, { ...proposed, end: 14 }, checkpoint.support), false);
-  const hitWithoutSupport = { id: 30, source: 'handbook-c', start: 0, end: 30 };
-  assert.equal(verifyCitation(normalized, hitWithoutSupport, retention.support), false);
-  assert.equal(verifyCitation(normalized, proposed, restore.support), false);
+  const eligible = reconcile(records).records.filter(({ field }) => wholeField.test(field));
+  const results = replay(t, eligible, queries);
+  const decisions = queries.map((query, index) => decide(results[index], eligible, query));
+  assert.deepEqual(decisions, queries.map(({ decision }) => decision));
+  assert.deepEqual(decisions, ['answered', 'abstained', 'abstained', 'unverified']);
+
+  const [checkpoint, , restore] = queries;
+  const [checkpointHits, , restoreHits] = results;
+  assert.equal(decide(checkpointHits, eligible, replaceCitation(checkpoint, { source: 'handbook-b' })), 'abstained');
+  assert.equal(decide(checkpointHits, eligible, replaceCitation(checkpoint, { end: 14 })), 'abstained');
+
+  const wrongAnswer = { ...checkpoint, proposal: { ...checkpoint.proposal, answer: 'rollback' } };
+  assert.equal(decide(checkpointHits, eligible, wrongAnswer), 'abstained');
+  const staleText = eligible.with(0, { ...eligible[0], text: 'old checkpoint mode' });
+  assert.equal(decide(checkpointHits, staleText, checkpoint), 'abstained');
+
+  const withoutCitedHit = checkpointHits.filter(({ rowid }) => rowid !== checkpoint.proposal.citation.id);
+  assert.equal(decide(withoutCitedHit, eligible, checkpoint), 'abstained');
+  const missingSource = eligible.filter(({ id }) => id !== checkpoint.proposal.citation.id);
+  assert.equal(decide(checkpointHits, missingSource, checkpoint), 'unverified');
+  assert.equal(decide(restoreHits, eligible, { ...restore, judgment: undefined }), 'unverified');
 });
