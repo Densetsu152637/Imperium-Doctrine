@@ -26,6 +26,19 @@ const execute = async (acceptance, review, extraArgs = {}) => {
   return run.result;
 };
 
+const assertWrittenHandoff = (result, acceptance) => {
+  const { handoff } = result;
+  assert.equal(result.pushed, true);
+  assert.equal(result.commit, writer.commit);
+  assert.equal(handoff.head, writer.commit);
+  for (const key of ['branch', 'worktree', 'pr']) {
+    assert.equal(result[key], writer[key]);
+    assert.equal(handoff[key], writer[key]);
+  }
+  assert.deepEqual(result.acceptance, acceptance);
+  assert.deepEqual(handoff.reportedAcceptance, acceptance);
+};
+
 for (const [scenario, review] of [
   ['critic throws', () => { throw new Error('boom'); }],
   ['critic returns nothing', () => null],
@@ -36,19 +49,11 @@ for (const [scenario, review] of [
     const result = await execute([passed], review);
     const { handoff } = result;
     assert.equal(result.status, 'unconverged');
-    assert.equal(result.pushed, true);
     assert.equal(handoff.action, 'resume-pr-review');
     assert.equal(handoff.initialReview, null);
     assert.deepEqual(result.rounds, []);
     assert.deepEqual(result.open, []);
-    assert.deepEqual(result.acceptance, [passed]);
-    assert.deepEqual(handoff.reportedAcceptance, [passed]);
-    assert.equal(handoff.head, writer.commit);
-    for (const key of ['branch', 'worktree', 'pr']) {
-      assert.equal(result[key], writer[key]);
-      assert.equal(handoff[key], writer[key]);
-    }
-    assert.equal(result.commit, writer.commit);
+    assertWrittenHandoff(result, [passed]);
   });
 }
 
@@ -64,7 +69,7 @@ for (const [scenario, answers, extraArgs] of [
     assert.equal(result.status, 'unconverged');
     assert.equal(result.handoff.action, 'verify-acceptance');
     assert.deepEqual(result.handoff.initialReview, { head: writer.commit, findingCount: 0 });
-    assert.deepEqual(result.handoff.reportedAcceptance, answers);
+    assertWrittenHandoff(result, answers);
   });
 }
 
