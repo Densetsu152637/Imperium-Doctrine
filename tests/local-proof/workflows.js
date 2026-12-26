@@ -22,7 +22,7 @@ async function script(name, args, answer) {
 }
 
 const HEAD = 'a'.repeat(40);
-const ASKS = [/Local Rust CI cache.+job environment.+local-proof\.mjs run/, /local-proof\.mjs run --out <file outside the repository> --base <train> --affected/, /final committed head/, /see each new test fail/, /acceptance checks before the code/];
+const ASKS = [/Local Rust CI cache.+exact routes.+local-proof\.mjs run/, /local-proof\.mjs run --out <file outside the repository> --base <train> --affected/, /final committed head/, /see each new test fail/, /acceptance checks before the code/];
 const done = { worktree: 'w', branch: 'b', commit: HEAD, pr: 'p', summary: 's', acceptance: [], receipt: 'RECEIPT-PATH' };
 const implement = (extra = {}) => script('implement-node', { id: 'N', brief: 'do', branch: 'b', ...extra },
   (_, o) => (o.agentType === 'doctrine:implementer' ? done : { findings: [] }));
@@ -49,7 +49,8 @@ test('fix-round asks for the receipt and gives it to the critic', async () => {
 
 test('a machine that may not build is asked for no local run', async () => {
   for (const { calls } of [await implement({ noBuilds: true }), await fix({ noBuilds: true })]) {
-    for (const call of calls) assert.doesNotMatch(call.prompt, /local-proof/);
+        for (const call of calls) assert.doesNotMatch(call.prompt, /local-proof/);
+    assert.match(calls[0].prompt, /independently authorized local Rust check.+local-rust-cache\.mjs/);
   }
 });
 

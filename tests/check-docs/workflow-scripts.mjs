@@ -690,7 +690,7 @@ test('review-fix skips id-less findings with a reason and honours branchPrefix',
 
 const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
 const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
-  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0 })) })), ...over }
+  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0, nonRust: true })) })), ...over }
   : { digest: 'd' });
 
 test('validate-queue: a refused lease returns unverified for the batch, runs nothing and relies on CI (B1)', async () => {
@@ -702,25 +702,39 @@ test('validate-queue: a refused lease returns unverified for the batch, runs not
   assert.equal(result.pushed, false);
 });
 
-test('validate-queue: requires the cache for Cargo spawned by a launcher and reports a blocked job', async () => {
-  const branch = { ...VQ[0], commands: ['npm run native-check'] };
-  const agent = (prompt) => {
-    assert.match(prompt, /owner.authorized local Rust CI/i);
-    assert.match(prompt, /nested Cargo/);
-    assert.match(prompt, /RUSTC_WRAPPER.+CARGO_INCREMENTAL=0/);
-    assert.match(prompt, /missing or unusable sccache or a conflicting wrapper.+unverified/);
-    assert.match(prompt, /--show-stats.+hits, misses and non-cacheable/);
-    assert.match(prompt, /npm run native-check/);
-    return { leaseGranted: true, branches: [{
-      label: branch.label, worktree: 'W/a', removed: true, commands: [], skipped: 'sccache unavailable',
-    }] };
+test('validate-queue: requires job-bound Rust cache evidence and preserves skipped worktree cleanup', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'execution-a1';
+  const command = 'npm run native-check';
+  const argv = ['npm', 'run', 'native-check'];
+  const branch = { ...VQ[0], head, commands: [command], rustCommands: [{ index: 1, argv }] };
+  const matching = {
+    schema: 'doctrine-rust-job/1', head, run: runId, job: 'a/1', worktree: 'W/a', command, argv,
+    exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
   };
-  const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent });
-  assert.deepEqual(result.results.map(({ status, skipped, commands }) => ({ status, skipped, commands })), [
-    { status: 'unverified', skipped: 'sccache unavailable', commands: [] },
-  ]);
-  assert.equal(result.relyOnCi, true);
-  assert.deepEqual(result.worktreesLeft, []);
+  const run = async (rust, skipped, removed = true) => dryRun('validate-queue', { branches: [branch], runId }, {
+    agents: 0,
+    agent: (prompt) => {
+      assert.match(prompt, /local-rust-cache\.mjs run.+--job.+--run.+--head.+--command/);
+      assert.match(prompt, /nested Cargo/);
+      assert.match(prompt, /Rust gate job a\/1, run execution-a1/);
+      return { leaseGranted: true, branches: [{
+        label: branch.label, head, worktree: 'W/a', removed, commands: skipped ? [] : [{ cmd: command, exit: 0, rust }], skipped,
+      }] };
+    },
+  });
+  const passed = await run(matching);
+  assert.equal(passed.result.results[0].status, 'pass');
+  for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },
+    { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: 'W/b' }, { ...matching, compiled: 0 }]) {
+    const result = (await run(rust)).result;
+    assert.equal(result.results[0].status, 'unverified');
+    assert.equal(result.relyOnCi, true);
+  }
+  const blocked = (await run(undefined, 'sccache unavailable', false)).result;
+  assert.equal(blocked.results[0].status, 'unverified');
+  assert.equal(blocked.results[0].skipped, 'sccache unavailable');
+  assert.deepEqual(blocked.worktreesLeft, ['W/a']);
 });
 
 test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {

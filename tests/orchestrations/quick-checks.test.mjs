@@ -95,7 +95,7 @@ test('validate-queue with a local-proof command yields a receipt that verify acc
   git('add', 'a.txt');
   git('commit', '-q', '-m', 'a');
   const tool = `"${process.execPath}" "${path.join(root, 'scripts/local-proof.mjs')}"`;
-  const command = `${tool} run --out "${receipt}" --base train --affected "a: added" -- node -e 0`;
+  const command = `${tool} run --out "${receipt}" --base train --affected "a: added" --non-rust -- node -e 0`;
   const [{ prompt }] = await prompts('validate-queue', { branches: [{ repo, ref: 'node/a', label: 'a', commands: [command] }] });
   assert.ok(prompt.includes(command));
   // What the holder is told to do: a detached worktree of the ref, the command inside it, then the worktree removed.

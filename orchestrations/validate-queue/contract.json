@@ -20,11 +20,25 @@
             "ref": { "type": "string" },
             "commands": { "type": "array", "items": { "type": "string" } },
             "os": { "type": "string" },
-            "label": { "type": "string" }
+            "label": { "type": "string" },
+            "head": { "type": "string", "description": "Exact resolved commit for Rust gate results." },
+            "rustCommands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "index": { "type": "integer" },
+                  "argv": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["index", "argv"]
+              },
+              "description": "One-based command positions and exact launcher arguments for planned Rust routes."
+            }
           },
           "required": ["repo", "ref", "commands", "label"]
         }
       },
+      "runId": { "type": "string", "description": "Fresh caller-supplied execution ID for Rust results." },
       "leaseWaitMin": { "type": "integer" },
       "cores": { "type": "integer" },
       "onTimeout": {

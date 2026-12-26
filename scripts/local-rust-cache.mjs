@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { executable, installedCache, preflight, programName, rustRoute, startCommand, cacheStats } from './local-rust-cache-config.mjs';
+
+const SESSION = 'DOCTRINE_RUST_CACHE_SESSION';
+const GATE = 'DOCTRINE_RUST_CACHE_GATE';
+const sha = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const cargoActions = new Set(['build', 'check', 'test', 'rustc', 'b', 'c', 't']);
+const resultFile = (dir, index) => path.join(dir, String(index) + '.json');
+const failed = (exitCode = 2) => ({ exitCode, compiled: 0, fresh: 0, verified: false });
+
+function cargoArgs(args) {
+  const start = args[0]?.startsWith('+') ? 1 : 0;
+  if (!cargoActions.has(args[start])) throw Error('Cargo action is outside the observed Rust build commands');
+  const stop = args.indexOf('--');
+  return args.toSpliced(stop < 0 ? args.length : stop, 0, '-vv', '--message-format=json-render-diagnostics');
+}
+
+function logCargo(result) {
+  // Cargo's verbose Running lines include environment values. Inspect them locally without forwarding them.
+  const diagnostics = (result.stderr || '').split(/\r?\n/).filter((line) => !/^\s*Running\s/.test(line)).join('\n');
+  if (diagnostics) process.stderr.write(diagnostics);
+  let fresh = 0;
+  let built = 0;
+  for (const line of (result.stdout || '').split(/\r?\n/)) {
+    let event;
+    try { event = JSON.parse(line); } catch { /* ordinary test or command output */ }
+    if (event?.reason === 'compiler-artifact' && typeof event.fresh === 'boolean') {
+      if (event.fresh) fresh++;
+      else built++;
+    } else if (!event?.reason && line) {
+      console.log(line);
+    }
+  }
+  return { fresh, built };
+}
+
+function rustcCommands(stderr, cache) {
+  const normalized = (value) => value.replaceAll('\\', '/').toLowerCase();
+  const wrapper = normalized(cache);
+  let compiled = 0;
+  let uncovered = false;
+  for (const line of stderr.split(/\r?\n/)) {
+    if (!/^\s*Running\s/.test(line)) continue;
+    if (/\brustdoc(?:\.exe)?["'\x60\s]/i.test(line) && /\s--test(?:\s|\x60|$)/.test(line)) uncovered = true;
+    if (!/\brustc(?:\.exe)?["'\x60\s]/i.test(line) || !/\s--crate-name\s/.test(line)) continue;
+    const invocation = normalized(line);
+    const wrapperAt = invocation.indexOf(wrapper);
+    const compilerAt = invocation.search(/\brustc(?:\.exe)?["'\x60\s]/);
+    if (wrapperAt < 0 || wrapperAt >= compilerAt || /\bincremental=/.test(invocation)) uncovered = true;
+    else compiled++;
+  }
+  return { compiled, uncovered };
+}
+
+function runRoute(command, cwd, env, cache) {
+  preflight(cwd, command, env, cache);
+  const projectEnv = { ...env, RUSTC_WRAPPER: cache, CARGO_INCREMENTAL: '0' };
+  const [program, ...args] = command;
+  const compiler = executable(program, cwd, projectEnv);
+  if (!compiler) throw Error('the planned Rust command is unavailable');
+  if (programName(program) === 'rustc') {
+    if (!args.some((value) => value.endsWith('.rs'))) throw Error('direct rustc verification expects an input source file');
+    const result = startCommand([cache, compiler, ...args], cwd, projectEnv);
+    return result.status === 0 ? { exitCode: 0, compiled: 1, fresh: 0, verified: true } : failed(result.status ?? 1);
+  }
+  const result = startCommand([compiler, ...cargoArgs(args)], cwd, projectEnv, ['inherit', 'pipe', 'pipe']);
+  const { fresh, built } = logCargo(result);
+  if (result.status !== 0) return failed(result.status ?? 1);
+  const { compiled, uncovered } = rustcCommands(result.stderr || '', cache);
+  const verified = !uncovered && (fresh > 0 || built > 0) && compiled >= built;
+  return { exitCode: 0, compiled, fresh, verified };
+}
+
+function planRoutes(file, cwd) {
+  const raw = JSON.parse(fs.readFileSync(path.resolve(cwd, file), 'utf8'));
+  if (!Array.isArray(raw) || !raw.length || raw.length > 128) throw Error('expected a nonempty Rust route plan');
+  return raw.map(({ directory, command }) => {
+    if (typeof directory !== 'string' || path.isAbsolute(directory) || !Array.isArray(command) || !command.length
+      || command.some((arg) => typeof arg !== 'string' || !arg.length) || !rustRoute(command)) {
+      throw Error('invalid command or worktree-relative directory in Rust route plan');
+    }
+    const childCwd = fs.realpathSync(path.resolve(cwd, directory));
+    const relative = path.relative(cwd, childCwd);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+      throw Error('a planned Rust route leaves the worktree');
+    }
+    return { cwd: childCwd, command };
+  });
+}
+
+function sameCommand(a, b) {
+  return a.length === b.length && a.every((arg, index) => arg === b[index]);
+}
+
+function runNested(command, cwd, env, routes) {
+  const session = fs.mkdtempSync(path.join(os.tmpdir(), 'doctrine-rust-cache-'));
+  try {
+    fs.writeFileSync(path.join(session, 'routes.json'), JSON.stringify(routes));
+    fs.writeFileSync(path.join(session, 'cache'), env.RUSTC_WRAPPER);
+    const job = startCommand(command, cwd, {
+      ...env, [SESSION]: session, [GATE]: fs.realpathSync(fileURLToPath(import.meta.url)),
+    });
+    const evidence = routes.map((_, index) => {
+      try { return JSON.parse(fs.readFileSync(resultFile(session, index), 'utf8')); } catch { return failed(); }
+    });
+    const childFailure = evidence.find((route) => route.exitCode !== 0 && route.ran);
+    return {
+      exitCode: job.status || childFailure?.exitCode || (job.status === null ? 1 : 0),
+      verified: !fs.existsSync(path.join(session, 'unplanned')) && evidence.every((route) => route.verified),
+      compiled: evidence.reduce((sum, route) => sum + route.compiled, 0),
+      fresh: evidence.reduce((sum, route) => sum + route.fresh, 0),
+    };
+  } finally {
+    fs.rmSync(session, { recursive: true, force: true });
+  }
+}
+
+function runChild(command, cwd, env) {
+  const session = env[SESSION];
+  if (!session || !rustRoute(command)) throw Error('no parent Rust plan covers this child command');
+  const routes = JSON.parse(fs.readFileSync(path.join(session, 'routes.json'), 'utf8'));
+  const index = routes.findIndex((route, i) => route.cwd === cwd && sameCommand(route.command, command)
+    && !fs.existsSync(resultFile(session, i)));
+  if (index < 0) {
+    fs.writeFileSync(path.join(session, 'unplanned'), '');
+    throw Error('an unplanned or repeated Rust command was refused');
+  }
+  const resultPath = resultFile(session, index);
+  fs.writeFileSync(resultPath, JSON.stringify({ ...failed(), ran: true }), { flag: 'wx' });
+  const expected = fs.readFileSync(path.join(session, 'cache'), 'utf8');
+  if (env.CARGO_INCREMENTAL !== '0' || env.RUSTC_WRAPPER !== expected) {
+    throw Error('the launcher altered the Rust cache environment');
+  }
+  const result = runRoute(command, cwd, env, expected);
+  fs.writeFileSync(resultPath, JSON.stringify({ ...result, ran: true }));
+  return result.verified ? 0 : result.exitCode || 2;
+}
+
+export function runRustJob(command, directory, plan) {
+  const cwd = fs.realpathSync(directory);
+  const env = process.env;
+  const cache = installedCache(cwd, env);
+  preflight(cwd, command, env, cache);
+  const jobEnv = { ...env, RUSTC_WRAPPER: cache, CARGO_INCREMENTAL: '0' };
+  const routes = plan ? planRoutes(plan, cwd) : null;
+  if (!routes && !rustRoute(command)) throw Error('an opaque Rust launcher requires an explicit child route plan');
+  for (const route of routes || []) preflight(route.cwd, route.command, env, cache);
+  const before = cacheStats(cache, cwd, jobEnv);
+  let result;
+  try {
+    result = routes ? runNested(command, cwd, jobEnv, routes) : runRoute(command, cwd, jobEnv, cache);
+  } finally {
+    const after = cacheStats(cache, cwd, jobEnv);
+    console.error('sccache shared-daemon snapshots (aggregate): ' + JSON.stringify({ before, after }));
+    if (result && (!before || !after)) result.verified = false;
+  }
+  return { ...result, routes: routes?.length ?? 1 };
+}
+
+export function validRustEvidence(result) {
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  return result?.exitCode === 0 && result.verified === true && count(result.compiled) && count(result.fresh)
+    && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes;
+}
+
+function main(argv) {
+  const [mode, ...args] = argv;
+  const separator = args.indexOf('--');
+  if (separator < 0 || separator === args.length - 1) throw Error('usage: local-rust-cache.mjs run [--plan <file>] -- <program> <args>');
+  const cwd = fs.realpathSync(process.cwd());
+  const command = args.slice(separator + 1);
+  if (mode === 'child' && separator === 0) return runChild(command, cwd, process.env);
+  if (mode !== 'run') throw Error('expected run or child mode');
+  const opts = Object.fromEntries(Array.from({ length: separator / 2 }, (_, i) => [args[2 * i], args[2 * i + 1]]));
+  if (separator % 2 || Object.keys(opts).some((key) => !['--plan', '--job', '--run', '--head', '--command'].includes(key))) {
+    throw Error('invalid local Rust cache options');
+  }
+  if (opts['--job'] || opts['--head'] || opts['--run'] || opts['--command']) {
+    const actual = startCommand(['git', 'rev-parse', 'HEAD'], cwd, process.env, ['ignore', 'pipe', 'pipe']);
+    if (!opts['--job'] || !opts['--run'] || !opts['--command'] || !sha.test(opts['--head'] || '')
+      || actual.status !== 0 || actual.stdout.trim() !== opts['--head']) throw Error('queue Rust job is not bound to the exact worktree head');
+  }
+  const result = runRustJob(command, cwd, opts['--plan']);
+  if (opts['--job']) {
+    console.log(JSON.stringify({
+      schema: 'doctrine-rust-job/1', job: opts['--job'], run: opts['--run'],
+      head: opts['--head'], worktree: cwd, command: opts['--command'], argv: command, ...result,
+    }));
+  }
+  return result.exitCode || (result.verified ? 0 : 2);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    console.error('local-rust-cache: ' + error.message);
+    process.exitCode = 2;
+  }
+}

@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const gate = fileURLToPath(new URL('../../scripts/local-rust-cache.mjs', import.meta.url));
+const proof = fileURLToPath(new URL('../../scripts/local-proof.mjs', import.meta.url));
+const platform = { skip: process.platform === 'win32' && 'Recording executables use POSIX shebangs' };
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'doctrine-cache-fixture-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const tools = path.join(root, 'bin');
+  const cwd = path.join(root, 'repo');
+  fs.mkdirSync(tools);
+  fs.mkdirSync(cwd);
+  const script = (name, text) => fs.writeFileSync(path.join(tools, name), '#!/bin/sh\n' + text, { mode: 0o755 });
+  script('sccache', [
+    'case "$1" in',
+    '  --version) echo sccache-fixture;;',
+    '  --show-stats) printf "Compile requests 0\\nCache hits 0\\nCache misses 0\\nNon-cacheable calls 0\\n";;',
+    '  *) printf "%s\\n" "$CARGO_INCREMENTAL" >> "$CACHE_FIXTURE_LOG"; "$@";;',
+    'esac',
+  ].join('\n'));
+  script('rustc', 'exit 0');
+  script('cargo', [
+    'if [ "$1" = metadata ]; then exit 0; fi',
+    'if [ "$CACHE_FIXTURE_MODE" = fresh ]; then',
+    '  echo \'{"reason":"compiler-artifact","fresh":true}\'',
+    '  exit 0',
+    'fi',
+    'if [ "$CACHE_FIXTURE_MODE" = failed ]; then exit 17; fi',
+    'if [ "$CACHE_FIXTURE_MODE" = bypass ]; then',
+    '  echo "     Running rustc --crate-name unwrapped" >&2',
+    '  rustc --crate-name unwrapped',
+    'else',
+    '  echo "     Running $RUSTC_WRAPPER rustc --crate-name wrapped" >&2',
+    '  "$RUSTC_WRAPPER" rustc --crate-name wrapped',
+    'fi',
+    'echo \'{"reason":"compiler-artifact","fresh":false}\'',
+  ].join('\n'));
+  const log = path.join(root, 'calls.log');
+  const env = { ...process.env, CARGO_HOME: root, PATH: tools + path.delimiter + process.env.PATH, CACHE_FIXTURE_LOG: log };
+  for (const key of Object.keys(env)) {
+    if (/^(?:(?:CARGO_BUILD_)?RUSTC_(?:WORKSPACE_)?WRAPPER|RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS)$/i.test(key)) delete env[key];
+  }
+  const run = (tool, args, extraEnv) => spawnSync(process.execPath, [tool, ...args], { cwd, env: { ...env, ...extraEnv }, encoding: 'utf8', timeout: 10000 });
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
+  return { root, cwd, tools, log, run, git };
+}
+
+test('a nested package command must go through both planned Rust routes', platform, (t) => {
+  const f = fixture(t);
+  const plan = path.join(f.root, 'plan.json');
+  fs.writeFileSync(plan, JSON.stringify([
+    { directory: '.', command: ['cargo', 'check'] },
+    { directory: '.', command: ['rustc', 'src.rs'] },
+  ]));
+  fs.writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({ scripts: { check: 'node launch.cjs' } }));
+  fs.writeFileSync(path.join(f.cwd, 'launch.cjs'), [
+    "const { spawnSync } = require('node:child_process');",
+    "const child = (...argv) => spawnSync(process.execPath, [process.env.DOCTRINE_RUST_CACHE_GATE, 'child', '--', ...argv], { stdio: 'inherit' });",
+    "if (process.env.CACHE_FIXTURE_STRIP) delete process.env.RUSTC_WRAPPER;",
+    "child('cargo', 'check');",
+    "if (!process.env.CACHE_FIXTURE_OMIT) child('rustc', 'src.rs');",
+  ].join('\n'));
+  const command = ['run', '--plan', plan, '--', 'npm', 'run', 'check'];
+  const available = spawnSync('npm', ['--version'], { stdio: 'ignore' }).status === 0;
+  if (!available) return t.skip('npm is unavailable in this test environment');
+  const passed = f.run(gate, command);
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.deepEqual(fs.readFileSync(f.log, 'utf8').trim().split('\n'), ['0', '0']);
+  assert.equal(f.run(gate, command, { CACHE_FIXTURE_OMIT: '1' }).status, 2);
+  assert.equal(f.run(gate, command, { CACHE_FIXTURE_STRIP: '1' }).status, 2);
+  assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
+});
+
+test('direct Cargo cache checks distinguish fresh, bypass, failed command, and preflight refusal', platform, (t) => {
+  const f = fixture(t);
+  const command = ['run', '--', 'cargo', 'check'];
+  const fresh = f.run(gate, command, { CACHE_FIXTURE_MODE: 'fresh' });
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.equal(fs.existsSync(f.log), false);
+  assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
+  const failed = f.run(gate, command, { CACHE_FIXTURE_MODE: 'failed' });
+  assert.equal(failed.status, 17, failed.stderr);
+  assert.match(failed.stderr, /"after":/);
+  const wrapper = f.run(gate, command, { RUSTC_WORKSPACE_WRAPPER: 'other' });
+  assert.match(wrapper.stderr, /conflicting Cargo wrapper/);
+  assert.equal(wrapper.status, 2);
+  fs.renameSync(path.join(f.tools, 'sccache'), path.join(f.tools, 'sccache-disabled'));
+  const missing = f.run(gate, command, { PATH: f.tools });
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /missing or unusable/);
+  assert.equal(f.run(proof, ['run', '--out', 'unused', '--base', 'HEAD', '--affected', 'metadata', '--', 'cargo', 'metadata']).status, 2);
+});
+
+test('a Rust receipt verifies the covered command and deletes stale records after a bypass', platform, (t) => {
+  const f = fixture(t);
+  f.git('init', '-q');
+  f.git('commit', '--allow-empty', '-qm', 'fixture');
+  const head = f.git('rev-parse', 'HEAD');
+  const out = path.join(f.root, 'proof.json');
+  const record = ['run', '--base', 'HEAD', '--out', out, '--affected', 'crate: changed', '--', 'cargo', 'check'];
+  const passed = f.run(proof, record);
+  assert.equal(passed.status, 0, passed.stderr);
+  const contents = fs.readFileSync(out, 'utf8');
+  assert.ok(!contents.includes(f.root));
+  assert.match(contents, /"kind": "rust"/);
+  const verify = (expected) => f.run(proof, ['verify', out, '--head', head, '--expect', expected]);
+  assert.equal(verify('rust').status, 0);
+  assert.equal(verify('non-rust').status, 1);
+  const bypass = f.run(proof, record, { CACHE_FIXTURE_MODE: 'bypass' });
+  assert.equal(bypass.status, 2);
+  assert.equal(fs.existsSync(out), false);
+  const metadata = f.run(proof, [...record.slice(0, -1), 'metadata']);
+  assert.equal(metadata.status, 0, metadata.stderr);
+  assert.equal(verify('non-rust').status, 0);
+  assert.equal(verify('rust').status, 1);
+});

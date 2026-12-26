@@ -8,6 +8,7 @@ const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
 require('./workflows.js');
+require('./rust-cache.test.mjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const TOOL = path.join(ROOT, 'scripts/local-proof.mjs');
@@ -28,7 +29,7 @@ function repo(t) {
   git('commit', '-qm', 'a');
   const out = path.join(temp(t), 'receipt.json');
   const tool = (...args) => spawnSync(process.execPath, [TOOL, ...args], { cwd: dir, encoding: 'utf8' });
-  const run = (...commands) => tool('run', '--out', out, '--base', 'HEAD', '--affected', 'a.txt: edited', ...commands);
+  const run = (...commands) => tool('run', '--out', out, '--base', 'HEAD', '--affected', 'a.txt: edited', '--non-rust', ...commands);
   const verify = (head = git('rev-parse', 'HEAD')) => tool('verify', out, '--head', head);
   return { dir, git, out, tool, run, verify };
 }
@@ -50,8 +51,8 @@ test('a passing run verifies, and the receipt holds no output, environment or lo
   assert.strictEqual(done.status, 0, done.stderr);
   assert.strictEqual(r.verify().status, 0);
   const text = fs.readFileSync(r.out, 'utf8');
-  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands', 'digest']);
-  assert.deepStrictEqual(Object.keys(JSON.parse(text).commands[0]), ['command', 'exitCode', 'durationMs']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'run', 'commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands', 'digest']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(text).commands[0]), ['command', 'exitCode', 'durationMs', 'kind']);
   for (const leak of [r.dir, os.homedir()]) assert.ok(!text.includes(JSON.stringify(leak).slice(1, -1)));
 });
 
@@ -95,6 +96,22 @@ test('another head, or a tree that is not the commit\'s, is not accepted', (t) =
   assert.match(r.verify().stdout, /another commit/);
   reseal(r.out, (x) => { x.tree = head; });
   assert.match(r.verify(head).stdout, /tree does not match/);
+});
+
+test('legacy proof needs independent non-Rust classification', (t) => {
+  const r = repo(t);
+  assert.equal(r.run(...pass).status, 0);
+  reseal(r.out, (receipt) => {
+    receipt.schema = 'local-proof/1';
+    delete receipt.run;
+    delete receipt.commands[0].kind;
+  });
+  const verify = (...args) => r.tool('verify', r.out, '--head', r.git('rev-parse', 'HEAD'), ...args);
+  assert.equal(verify().status, 1);
+  assert.equal(verify('--expect', 'rust').status, 1);
+  assert.equal(verify('--expect', 'non-rust').status, 0);
+  reseal(r.out, (receipt) => { receipt.commands[0].command = ['cargo', 'check']; });
+  assert.equal(verify('--expect', 'non-rust').status, 1);
 });
 
 test('an edited receipt is not accepted', (t) => {
@@ -167,7 +184,7 @@ test('the receipt records the folder inside the repository, and the base must be
   r.git('commit', '-qm', 'b');
   r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
-  const args = (...base) => ['run', '--out', r.out, ...base, '--affected', 'a.txt: edited', ...pass];
+  const args = (...base) => ['run', '--out', r.out, ...base, '--affected', 'a.txt: edited', '--non-rust', ...pass];
   assert.strictEqual(spawnSync(process.execPath, [TOOL, ...args('--base', 'HEAD')], { cwd: path.join(r.dir, 'sub') }).status, 0);
   assert.strictEqual(read(r.out).folder, 'sub');
   assert.strictEqual(r.tool(...args()).status, 2);
