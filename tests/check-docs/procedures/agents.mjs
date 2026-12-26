@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { linkRel, parseFrontmatter, roleOf, section } from '../../../scripts/check-docs/markdown.mjs';
+import { LINK_RE, collectAnchors, linkRel, parseFrontmatter, roleOf, section, stripCode } from '../../../scripts/check-docs/markdown.mjs';
 import { consistency, formatPointer, parsePointer } from '../../../scripts/hooks/lib/report-inbox.mjs';
 import { validateResultText } from '../../../scripts/hooks/lib/result-block.mjs';
 import { agentToml } from '../../../scripts/hosts/adapters/codex.mjs';
@@ -107,9 +107,25 @@ test('fixed-batch preparation is reachable before admission and intake checks th
 
 test('leaf handoff follows the real result validator and root leaves invalid returns open', () => {
   const leafReturn = readSection(leafEntrance, 'Execution and return');
-  const template = leafReturn.match(/\[result schema\]\(([^)]+)\)/)?.[1];
-  assert.equal(linkRel(root, leafEntrance, template), 'templates/subagent-result.md');
-  assert.match(read(linkRel(root, leafEntrance, template)), /root alone records .accepted./);
+  const template = 'templates/subagent-result.md';
+  const templateText = read(template);
+  const templateAnchors = collectAnchors(templateText);
+  const assertResultLinks = (text) => {
+    const links = Array.from(stripCode(text).join('\n').matchAll(LINK_RE), ([, target]) => target);
+    const anchors = links
+      .filter((target) => linkRel(root, leafEntrance, target) === template)
+      .map((target) => target.replace(/^<|>$/g, '').split('#')[1]);
+    for (const anchor of ['compact-schema', 'pointer-hand-back']) {
+      assert.ok(anchors.includes(anchor), 'leaf return must link to ' + template + '#' + anchor);
+      assert.ok(templateAnchors.has(anchor), 'result template is missing #' + anchor);
+    }
+  };
+  assertResultLinks(leafReturn);
+  assert.throws(
+    () => assertResultLinks(leafReturn.replaceAll('#compact-schema', '#example')),
+    /leaf return must link to .*#compact-schema/,
+  );
+  assert.match(templateText, /root alone records .accepted./);
   const intake = readSection(coordination, 'Reconciling batch returns');
   assert.match(intake, /\[hand-back checks\]\(SKILL\.md#hand-back-intake\).*before counting a result/);
   assert.match(intake, /Keep ambiguous or invalid results open/);
