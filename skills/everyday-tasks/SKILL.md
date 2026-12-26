@@ -67,6 +67,16 @@ The supplied 12 June release check confirms that Weekly Board exports a board su
 
 Export your board summary as a PDF.
 
+##### Supplied review excerpts
+
+For the separate review request, use the same release check and launch brief with these pre-edit copies.
+
+| Channel | Supplied excerpt |
+| ------- | ---------------- |
+| Email 1 | Subject: Weekly Board PDF export. Export your board summary as a PDF, 50% faster. |
+| Email 2 | Open a board and export its summary as a PDF. |
+| Social | Weekly Board now exports board summaries as PDFs, 50% faster. |
+
 ##### Findings only
 
 - Email 1 uses “50% faster” without a benchmark. Remove the claim until measured.
@@ -74,7 +84,7 @@ Export your board summary as a PDF.
 
 ### Contact inventory reconciliation
 
-When requested, reconcile the supplied contact inventory privately. Use the stable contact ID and supplied identity keys to spot duplicates. Record each candidate's dated relevance evidence, relationship evidence and proposed disposition. Keep an existing record with supported relevance and relationship. Propose adding a supplied candidate only when the identity is distinct and both evidence fields are present. Put duplicate identities and missing evidence in review with the reason. A proposed add stays in the packet for review. Draft an introduction only for a requested pair with recorded opt-in from both parties. Use [Messages](messages.md) for the draft.
+When requested, reconcile the supplied contact inventory privately. Use the stable contact ID and supplied identity keys to spot duplicates. Record each candidate's dated relevance evidence, relationship evidence and proposed disposition. Keep an existing record with supported relevance and relationship. Propose adding a supplied candidate only when the identity is distinct and both evidence fields are present. Put duplicate identities and missing evidence in review with the reason. A proposed add stays in the packet for review. Draft an introduction only for a requested pair with recorded opt-in from both parties. Use the supplied relevance evidence to suggest a conversation topic. Add a factual claim about either person's work only when a supplied record directly supports it. Use [Messages](messages.md) for the draft.
 
 #### Contact reconciliation example
 
@@ -89,8 +99,8 @@ The user supplies the following six records and requests two drafts for the reco
 | C05 | K5 | 11 June profile describes accessibility testing | Relationship evidence missing | Review missing relationship |
 | C06 | K6 | 11 June agenda on team documentation | 12 June supplied referral and opt-in P2 with C02 | Add |
 
-- Draft P1 for C01 and C03. “You both work on accessible documents. Would you like to compare how you review PDF accessibility?”
-- Draft P2 for C02 and C06. “You both work on documenting team decisions. Would you like to compare how you summarize meetings?”
+- Draft P1 for C01 and C03. “The workshop on PDF accessibility and the portfolio on accessible documents offer a starting point. Would you like to connect?”
+- Draft P2 for C02 and C06. “The discussion of meeting summaries and the agenda on team documentation offer a starting point. Would you like to connect?”
 
 ### Carrier and energy comparisons
 

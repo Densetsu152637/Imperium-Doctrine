@@ -128,16 +128,34 @@ test('the campaign pack has four draft assets and a proposed calendar with groun
   assert.match(documented('Campaign drafts and review'), /Keep calendar times as proposals/);
 });
 
+const assertReviewFindings = (excerpts, findings) => {
+  const unsupported = excerpts.filter(([, excerpt]) => /50% faster/i.test(excerpt));
+  const expected = unsupported.map(([channel]) =>
+    '- ' + channel + ' uses “50% faster” without a benchmark. Remove the claim until measured.');
+  assert.deepEqual(findings, expected);
+};
+
 test('one landing draft and findings-only review stay within their selected output modes', () => {
   const bodyLines = (heading) => section(packet, heading)?.lines.slice(1).map((line) => line.trim()).filter(Boolean) ?? [];
   const [landing] = tableRows(documented('Full pack'));
   assert.deepEqual(bodyLines('Single asset'), [landing?.[1]]);
-  assert.deepEqual(bodyLines('Findings only'), [
-    '- Email 1 uses “50% faster” without a benchmark. Remove the claim until measured.',
-    '- Social uses “50% faster” without a benchmark. Remove the claim until measured.',
-  ]);
+  const excerpts = tableRows(documented('Supplied review excerpts'));
+  assert.deepEqual(excerpts.map(([channel]) => channel), ['Email 1', 'Email 2', 'Social']);
+  assert.doesNotMatch(excerpts[1]?.[1] ?? '', /50% faster/i);
+  const findings = bodyLines('Findings only');
+  assertReviewFindings(excerpts, findings);
   assert.doesNotMatch(documented('Findings only'), /Export your|Launch day|Subject:/i);
+
+  const differentSocialExcerpt = excerpts.with(2, ['Social', 'Weekly Board exports PDF summaries.']);
+  assert.throws(() => assertReviewFindings(differentSocialExcerpt, findings), { code: 'ERR_ASSERTION' });
 });
+
+const assertIntroduction = (firstEvidence, secondEvidence, copy) => {
+  const topicFrom = (evidence) => evidence.replace(/^\d+ June /, '');
+  const firstTopic = topicFrom(firstEvidence);
+  const secondTopic = topicFrom(secondEvidence);
+  assert.equal(copy, 'The ' + firstTopic + ' and the ' + secondTopic + ' offer a starting point. Would you like to connect?');
+};
 
 test('contact reconciliation retains six supplied IDs and two consented draft pairs', () => {
   const example = documented('Contact reconciliation example');
@@ -148,12 +166,18 @@ test('contact reconciliation retains six supplied IDs and two consented draft pa
   ]);
   assert.equal(rows[0]?.[1], rows[3]?.[1], 'the reviewed duplicate shares a supplied identity key');
   assert.match(rows[4]?.[3] ?? '', /relationship evidence missing/i);
-  const drafts = [...example.matchAll(/^- Draft (P\d) for (C\d{2}) and (C\d{2})\./gm)];
+  const drafts = [...example.matchAll(/^- Draft (P\d) for (C\d{2}) and (C\d{2})\. “([^”]+)”$/gm)];
   assert.equal(drafts.length, 2);
-  drafts.forEach(([, pair, first, second]) => {
-    assert.match(rows.find(([id]) => id === first)?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + second));
-    assert.match(rows.find(([id]) => id === second)?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + first));
+  drafts.forEach(([, pair, first, second, copy]) => {
+    const firstContact = rows.find(([id]) => id === first);
+    const secondContact = rows.find(([id]) => id === second);
+    assert.match(firstContact?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + second));
+    assert.match(secondContact?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + first));
     assert.doesNotMatch(first + second, /C04|C05/);
+    assertIntroduction(firstContact?.[2] ?? '', secondContact?.[2] ?? '', copy);
+    assert.throws(() => assertIntroduction(
+      firstContact?.[2] ?? '', secondContact?.[2] ?? '', 'You both work on documenting team decisions.',
+    ), { code: 'ERR_ASSERTION' });
   });
   assert.match(documented('Contact inventory reconciliation'), /requested pair with recorded opt-in from both parties/);
 });
