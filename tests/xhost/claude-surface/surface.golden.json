@@ -63,6 +63,17 @@
         "title": "Tool output trim threshold",
         "default": 12000,
         "min": 0
+      },
+      "requestQueue": {
+        "type": "boolean",
+        "title": "Owner request queue",
+        "default": true
+      },
+      "queueWaitHours": {
+        "type": "number",
+        "title": "Owner request queue: overdue after (hours)",
+        "default": 2,
+        "min": 0
       }
     }
   },
@@ -330,6 +341,20 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/writer-cap.mjs"
+          ],
+          "timeout": 10
+        }
+      ]
+    },
+    {
+      "event": "Stop",
+      "matcher": null,
+      "commands": [
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/request-queue.mjs"
           ],
           "timeout": 10
         }

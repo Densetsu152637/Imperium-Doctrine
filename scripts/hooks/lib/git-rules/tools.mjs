@@ -1,4 +1,4 @@
-// Publish and infrastructure commands other than git (hooks/README.md rules `publish` and `infra-apply`). TOOLS maps
+// Commands other than git (hooks/README.md rules `publish`, `infra-apply`, `leaf-pr` and `leaf-queue`). TOOLS maps
 // a command name to its handler, built once at module load.
 import { D, infraAsk, publishAsk } from './findings.mjs';
 
@@ -141,11 +141,19 @@ function helm(head, args) {
   return ['install', 'upgrade', 'uninstall', 'delete', 'rollback'].includes(verb) && !isDryRun(rest) ? [infraAsk(`helm ${verb}`)] : [];
 }
 
+/** The owner request queue belongs to root: a subagent may only list it (`node .../ledger.mjs queue list`). */
+function node(head, args, ctx = {}) {
+  const at = args.findIndex((a) => /(?:^|[\\/])ledger\.mjs$/i.test(a));
+  if (!ctx.isLeaf || at < 0 || args[at + 1] !== 'queue' || args.slice(at + 2).includes('list')) return [];
+  return [D('leaf-queue', 'Owner requests are recorded and closed by root only. Put the evidence in your report instead.')];
+}
+
 /** Command name to handler: (head, args) => findings. */
 const TOOLS = new Map([
   ['npm', jsPackage], ['pnpm', jsPackage], ['yarn', jsPackage],
   ['cargo', cargo],
   ['twine', twine],
+  ['node', node],
   ['gh', gh],
   ['terraform', terraform], ['tofu', terraform],
   ['pulumi', pulumi],

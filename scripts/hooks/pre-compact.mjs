@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { evidencePointer } from '../context/pointers.mjs';
-import { dataDir, isMain, parseInput, readStdin, safeSegment, str, trace } from './lib/hook-io.mjs';
+import { compactText } from '../ledger/queue/intake.mjs';
+import { dataDir, isMain, isSubagent, parseInput, readStdin, safeSegment, str, trace } from './lib/hook-io.mjs';
 
 export const MAX_CHARS = 2000;
 const FALLBACK_MS = 60 * 60 * 1000;
@@ -36,10 +37,11 @@ export function latestLedger(sessionId, env = process.env, now = Date.now()) {
   }
 }
 
-/** Return the bounded PreCompact rules, ledger and same-scope evidence pointers, if available. */
+/** Return the bounded PreCompact rules, open owner requests, ledger and same-scope evidence pointers, if available. */
 export function build(input, env = process.env) {
   const lookup = evidencePointer(input, env, 'claude');
-  const pointer = lookup ? '\n' + lookup : '';
+  const queue = isSubagent(input) ? '' : compactText(str(input?.session_id), env);
+  const pointer = [queue, lookup].filter(Boolean).map((text) => '\n' + text).join('');
   let ledger = '';
   let source = 'none';
   try {
