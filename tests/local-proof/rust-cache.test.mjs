@@ -93,8 +93,16 @@ function fixture(t) {
     '  *" -C help "*|*" -Chelp "*|*" -W help "*|*" -Whelp "*|*" -C passes=list "*|*" -Cpasses=list "*|*" --version "*)',
     '    echo "fixture compiler help";;',
     '  *" src.rs "*" --json=artifacts "*)',
-    '    printf artifact > "$CACHE_FIXTURE_ARTIFACT"',
-    '    printf \'{"$message_type":"artifact","emit":"metadata","artifact":"%s"}\\n\' "$CACHE_FIXTURE_ARTIFACT" >&2;;',
+    '    case "$CACHE_FIXTURE_ARTIFACT_MODE" in',
+    '      dep-info)',
+    '        printf dependencies > "$CACHE_FIXTURE_ARTIFACT.d"',
+    '        printf \'{"$message_type":"artifact","emit":"dep-info","artifact":"%s"}\\n\' "$CACHE_FIXTURE_ARTIFACT.d" >&2;;',
+    '      missing-file)',
+    '        printf \'{"$message_type":"artifact","emit":"metadata","artifact":"%s"}\\n\' "$CACHE_FIXTURE_ARTIFACT.missing" >&2;;',
+    '      *)',
+    '        printf artifact > "$CACHE_FIXTURE_ARTIFACT"',
+    '        printf \'{"$message_type":"artifact","emit":"metadata","artifact":"%s"}\\n\' "$CACHE_FIXTURE_ARTIFACT" >&2;;',
+    '    esac;;',
     'esac',
     'exit 0',
   ].join('\n'));
@@ -248,6 +256,32 @@ test('direct rustc category help and listing stay diagnostic even when older out
     assert.equal(refused.status, 2, refused.stderr);
     assert.equal(fs.existsSync(evidence.out), false);
   }
+});
+
+test('direct rustc dep-info and notifications for nonexistent artifacts do not earn a receipt', platform, (t) => {
+  const f = fixture(t);
+  f.git('init', '-q');
+  f.git('commit', '--allow-empty', '-qm', 'fixture');
+  const command = ['rustc', 'src.rs'];
+  const receipt = approvedReceipt(f, command);
+  for (const mode of ['dep-info', 'missing-file']) {
+    const cold = receipt.run();
+    assert.equal(cold.status, 0, cold.stderr);
+    assert.equal(receipt.verify().status, 0);
+
+    const env = { CACHE_FIXTURE_ARTIFACT_MODE: mode };
+    const local = f.run(gate, ['run', '--', ...command], env);
+    assert.equal(local.status, 0, local.stderr);
+    assert.match(local.stderr, /"compiled":0/);
+    const rejected = receipt.run(env);
+    assert.equal(rejected.status, 2, rejected.stderr);
+    assert.match(rejected.stderr, /do not establish whole-job cache coverage/);
+    assert.equal(fs.existsSync(receipt.out), false);
+    assert.equal(receipt.verify().status, 1);
+  }
+
+  assert.equal(fs.existsSync(path.join(f.root, 'compiled.rmeta.d')), true);
+  assert.equal(fs.existsSync(path.join(f.root, 'compiled.rmeta.missing')), false);
 });
 
 test('only observable direct Rust work issues whole-job proof', platform, (t) => {
