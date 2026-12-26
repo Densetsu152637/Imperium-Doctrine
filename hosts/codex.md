@@ -42,6 +42,14 @@ codex plugin marketplace remove imperium-local
 
 Skip the profile rollback if no profile files changed. Remove only registrations added during this install. Stop on any error and keep the marketplace until all references have been removed. To upgrade, roll back this installation and repeat setup with a fresh directory.
 
+For a change to an existing managed profile, record three skill listings from the same Codex version, profile and working directory. Keep the record private with the backup ID.
+
+1. Before changing the profile or its registrations, list the visible skill names and their source paths in a fresh Codex session. Record which entries should be added, removed or moved.
+2. After applying the change, list them again in a fresh session. Check each entry against the intended change, including its source path. Stop on duplicate entries, unexpected changes or missing referenced files.
+3. After restoring the profile files and undoing the registration changes made for this change, repeat the listing. Compare names and source paths with the first listing. Stop if they differ, even if the profile rollback command succeeded.
+
+Record a skill invocation separately if you exercise one. An offline check of skill files, plugin metadata or cache contents can verify what the profile exposes on disk. Use Codex's own listing for evidence of native discovery.
+
 ## Loading
 
 - `AGENTS.md` is the instruction entry. Codex reads it from the repository root (or the user-level Codex home); the standalone project installer places it there (`node scripts/hosts/host-install.mjs --pack <dir> --target <dir>`). It routes to the workflow files by relative link; resolve links from the file that holds them and read a linked section only when its trigger applies.
