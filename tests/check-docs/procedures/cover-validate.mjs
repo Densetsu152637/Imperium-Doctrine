@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import {
   accessSync, constants, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync,
   symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
 
 const codingGuide = 'skills/coding/SKILL.md';
 const walkthrough = 'skills/user-journeys/walkthrough.md';
@@ -25,9 +26,11 @@ function isInside(root, path) {
 }
 
 function artifactIssue(root, locator) {
-  if (!locator || /^[a-z][a-z\d+.-]*:/i.test(locator) || isAbsolute(locator)) {
+  if (typeof locator !== 'string' || !locator.trim() || locator !== locator.trim()
+      || /^[a-z][a-z\d+.-]*:/i.test(locator) || isAbsolute(locator) || win32.isAbsolute(locator)) {
     return 'expected a local relative artifact path';
   }
+  if (locator.split(/[\\/]/).includes('..')) return 'artifact path contains a parent component';
   const candidate = resolve(root, locator);
   if (!isInside(root, candidate)) return 'artifact outside bundle';
   try {
@@ -42,16 +45,29 @@ function artifactIssue(root, locator) {
   }
 }
 
-function evidenceIssues(root, { required, observations }) {
+function sameVariant(left, right) {
+  return left.step === right.step && left.viewport === right.viewport && left.state === right.state;
+}
+
+function observationLabel({ step, viewport, state }) {
+  return [step, viewport, state].join(' / ');
+}
+
+function observationIssues(root, row) {
   const verdicts = ['pass', 'friction', 'fail', 'blocked', 'unverified'];
-  return required.flatMap(({ step, viewport, state }) => {
-    const row = observations.find((entry) =>
-      entry.step === step && entry.viewport === viewport && entry.state === state);
-    const issue = !row || !row.observed?.trim() || !verdicts.includes(row.verdict)
-      ? 'missing matching observation and verdict'
-      : artifactIssue(root, row.artifact);
-    return issue ? [step + ' / ' + viewport + ' / ' + state + ': ' + issue] : [];
-  });
+  const textFields = [row.step, row.viewport, row.state, row.observed];
+  const complete = textFields.every((value) => typeof value === 'string' && value.trim() !== '')
+    && verdicts.includes(row.verdict);
+  const issues = [complete ? null : 'incomplete observation fields or verdict', artifactIssue(root, row.artifact)];
+  return issues.filter(Boolean).map((issue) => observationLabel(row) + ': ' + issue);
+}
+
+function evidenceIssues(root, { required, observations }) {
+  const missing = required.filter((variant) => !observations.some((row) => sameVariant(row, variant)));
+  return [
+    ...missing.map((variant) => observationLabel(variant) + ': missing matching observation and verdict'),
+    ...observations.flatMap((row) => observationIssues(root, row)),
+  ];
 }
 
 function journeyFixture(t) {
@@ -78,8 +94,12 @@ test('journey bundle rejects missing, remote, empty and mismatched mobile eviden
   assert.deepEqual(issues(mobile), [target + 'expected a nonempty regular file']);
   writeFileSync(mobileArtifact, 'Synthetic mobile state');
   assert.deepEqual(issues({ ...mobile, state: 'populated' }), [target + 'missing matching observation and verdict']);
-  assert.deepEqual(issues({ ...mobile, observed: ' ' }), [target + 'missing matching observation and verdict']);
+  assert.deepEqual(issues({ ...mobile, observed: ' ' }), [target + 'incomplete observation fields or verdict']);
   assert.deepEqual(issues(mobile), []);
+  mkdirSync(join(root, 'captures'));
+  const nestedArtifact = 'captures/' + mobile.artifact;
+  writeFileSync(join(root, nestedArtifact), 'Synthetic nested mobile capture');
+  assert.deepEqual(issues({ ...mobile, artifact: nestedArtifact }), []);
 });
 
 test('journey bundle rejects paths beyond the bundle and leaves render judgment independent', (t) => {
@@ -88,12 +108,25 @@ test('journey bundle rejects paths beyond the bundle and leaves render judgment 
   writeFileSync(outside, 'Synthetic state from a different bundle');
   const observations = [desktop, { ...mobile, artifact: '../' + mobile.artifact }];
   assert.deepEqual(evidenceIssues(root, { ...manifest, observations }),
-    ['apply-filter / mobile-390 / empty: artifact outside bundle']);
+    ['apply-filter / mobile-390 / empty: artifact path contains a parent component']);
 
   const failedObservation = { ...mobile, observed: 'Reset filters overlaps the title', verdict: 'fail' };
   writeFileSync(join(root, mobile.artifact), 'Synthetic render observation');
   assert.deepEqual(evidenceIssues(root, { ...manifest, observations: [desktop, failedObservation] }), []);
   assert.equal(failedObservation.verdict, 'fail');
+});
+
+test('journey bundle checks all observations after required variants have valid captures', (t) => {
+  const { workspace, root, manifest, desktop, mobile } = journeyFixture(t);
+  writeFileSync(join(root, mobile.artifact), 'Synthetic mobile state');
+  writeFileSync(join(workspace, 'outside.txt'), 'Synthetic observation from another bundle');
+  const extraMobile = { ...mobile, artifact: '../outside.txt' };
+  const extraDesktop = { ...desktop, state: 'populated', artifact: 'missing.txt' };
+  const observations = [desktop, mobile, extraMobile, extraDesktop];
+  assert.deepEqual(evidenceIssues(root, { ...manifest, observations }), [
+    'apply-filter / mobile-390 / empty: artifact path contains a parent component',
+    'apply-filter / desktop-1440 / populated: artifact unavailable (ENOENT)',
+  ]);
 });
 
 test('journey bundle rejects a linked capture outside its root', (t) => {
@@ -111,15 +144,32 @@ test('journey bundle rejects a linked capture outside its root', (t) => {
   const observations = [desktop, { ...mobile, artifact: 'linked/' + mobile.artifact }];
   assert.deepEqual(evidenceIssues(root, { ...manifest, observations }),
     ['apply-filter / mobile-390 / empty: artifact outside bundle']);
+  writeFileSync(join(root, mobile.artifact), 'Synthetic state inside the bundle');
+  writeFileSync(join(workspace, mobile.artifact), 'Synthetic state outside the bundle');
+  const observationsWithParent = [desktop, { ...mobile, artifact: 'linked/../' + mobile.artifact }];
+  assert.deepEqual(evidenceIssues(root, { ...manifest, observations: observationsWithParent }),
+    ['apply-filter / mobile-390 / empty: artifact path contains a parent component']);
 });
+
+const coverageScopeFields = ['package', 'runner', 'config', 'include', 'filters', 'metric', 'scopeDigest'];
+
+function hasCoverageIdentity(report) {
+  const namedScope = coverageScopeFields.every((field) => typeof report[field] === 'string' && report[field].trim());
+  const validCounts = Number.isSafeInteger(report.total) && report.total > 0
+    && Number.isSafeInteger(report.covered) && report.covered >= 0 && report.covered <= report.total;
+  return namedScope && validCounts && Array.isArray(report.exclude)
+    && report.exclude.every((pattern) => typeof pattern === 'string' && pattern.trim())
+    && /^sha256:[a-f\d]{64}$/.test(report.scopeDigest);
+}
 
 function compareBranchCoverage(before, after, revisions) {
   if (before.revision !== revisions.base || after.revision !== revisions.head) return 'wrong revisions';
   if (!before.run || !after.run) return 'missing hosted run';
-  const { package: baselinePackage, runner, config, include, filters, total } = before;
-  if (after.package !== baselinePackage || after.runner !== runner || after.include !== include
-      || after.config !== config || after.filters !== filters || after.total !== total) return 'different coverage scope';
-  return { before: before.covered + '/' + total, after: after.covered + '/' + total };
+  if (!hasCoverageIdentity(before) || !hasCoverageIdentity(after)) return 'missing coverage scope';
+  const sameScope = coverageScopeFields.every((field) => before[field] === after[field]);
+  if (!sameScope || before.metric !== 'branches' || after.total !== before.total
+      || !isDeepStrictEqual(before.exclude, after.exclude)) return 'different coverage scope';
+  return { before: before.covered + '/' + before.total, after: after.covered + '/' + after.total };
 }
 
 function applyCoupon(coupon, now, onExpired) {
@@ -162,6 +212,23 @@ test('coverage repair compares matching hosted report fixtures and rejects misle
     'different coverage scope');
   assert.equal(compareBranchCoverage(before, { ...after, revision: 'previous-head' }, revisions), 'wrong revisions');
   assert.equal(compareBranchCoverage(before, { ...after, run: '' }, revisions), 'missing hosted run');
+});
+
+test('coverage repair rejects metric, exclusion and branch inventory drift at the same denominator', () => {
+  const { before, after } = exampleFrom(codingGuide, '#### Repair a coverage gap');
+  const revisions = { base: 'approved-base', head: 'test-head' };
+  const drifts = [
+    { metric: 'lines' },
+    { exclude: ['checkout/gift-cards.js'] },
+    { scopeDigest: 'sha256:' + 'a'.repeat(64) },
+  ];
+  for (const drift of drifts) {
+    assert.equal(compareBranchCoverage(before, { ...after, ...drift }, revisions), 'different coverage scope');
+  }
+  const withoutExclusions = { ...after, exclude: undefined };
+  assert.equal(compareBranchCoverage(before, withoutExclusions, revisions), 'missing coverage scope');
+  assert.equal(compareBranchCoverage(before, { ...after, scopeDigest: '' }, revisions), 'missing coverage scope');
+  assert.equal(compareBranchCoverage(before, { ...after, config: '' }, revisions), 'missing coverage scope');
 });
 
 function normalizeBase(csv) {

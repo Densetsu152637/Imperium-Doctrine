@@ -163,7 +163,7 @@ Use [measuring maintainability](maintainability.md#measuring) for structural rev
 
 Open the hosted coverage report for the approved base. Locate the owning package, file, condition and unexecuted outcome. Find a caller-visible result for that outcome and choose an input at the decision boundary plus a nearby passing case. Add a named assertion at that boundary. Demonstrate its sensitivity on a deliberately wrong result through the authorized check path, then restore behavior and rerun the same assertion. An assertion-free test can execute the branch and still accept a wrong result.
 
-Compare the hosted report from the tested head with the base report. Record both revision and run locators, the same runner and coverage configuration, owning package, include/exclude rules, test filters, and covered and total counts for the same metric. Inspect the original branch in the new report. If scope, configuration or the denominator differs, report the counts separately and leave the direct comparison unverified. Use a comparable hosted run if the comparison is required.
+Compare the hosted report from the tested head with the base report. Record both revision and run locators, the same runner and coverage configuration, owning package, include/exclude rules, test filters, the coverage metric, and its covered and total counts. For branch coverage, match the inventory of instrumented branches or a digest of their stable identifiers. Inspect the original branch in the new report. If the scope, configuration, metric, branch inventory or denominator differs or cannot be verified, report the counts separately and leave the direct comparison unverified. Use a comparable hosted run if the comparison is required.
 
 This synthetic report pair puts an uncovered expired-coupon branch in `checkout/coupons.js`. At the expiration instant the checkout must return `expired`, while a coupon valid for another second still returns `applied`. Temporarily return `applied` after entering the expired branch. The invocation still executes the branch, but the new assertion fails. Restore the correct result and verify that the head report records the original branch hit and moves from 11 of 12 to 12 of 12 branches in the same scope. A narrowed report at 10 of 10 cannot establish that improvement.
 
@@ -172,11 +172,15 @@ This synthetic report pair puts an uncovered expired-coupon branch in `checkout/
   "coupon": { "expiresAt": 1720000000 }, "now": 1720000000, "expected": "expired",
   "before": {
     "revision": "approved-base", "run": "checkout-41", "package": "checkout", "runner": "node24/v8", "config": "branches-v1",
-    "include": "checkout/**/*.js", "filters": "all checkout tests", "covered": 11, "total": 12, "expiredBranchHits": 0
+    "metric": "branches", "include": "checkout/**/*.js", "exclude": ["checkout/**/*.test.js"],
+    "scopeDigest": "sha256:aab3a945d3a31f64d7dbdd54d40b6a6cd74b0c1137f60a84546070cb38c7cbc7",
+    "filters": "all checkout tests", "covered": 11, "total": 12, "expiredBranchHits": 0
   },
   "after": {
     "revision": "test-head", "run": "checkout-42", "package": "checkout", "runner": "node24/v8", "config": "branches-v1",
-    "include": "checkout/**/*.js", "filters": "all checkout tests", "covered": 12, "total": 12, "expiredBranchHits": 1
+    "metric": "branches", "include": "checkout/**/*.js", "exclude": ["checkout/**/*.test.js"],
+    "scopeDigest": "sha256:aab3a945d3a31f64d7dbdd54d40b6a6cd74b0c1137f60a84546070cb38c7cbc7",
+    "filters": "all checkout tests", "covered": 12, "total": 12, "expiredBranchHits": 1
   }
 }
 ```
