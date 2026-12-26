@@ -61,10 +61,21 @@ const a = args || {}
 if (a.mode === 'evidence') {
   // A single destination per call. Compare supplied facts without contacting a host or making an approval decision.
   const fields = ['destination', 'version', 'revision', 'artifactDigest', 'url', 'copy']
+  // This evidence surface uses HTTPS DNS locators without credentials or fragments.
+  // Keep validation independent of host-specific URL globals and compare the original values.
+  const validLocator = (value) => {
+    if (value !== value.trim()) return false
+    const match = /^https:\/\/([^/:?#]+)(?::([1-9][0-9]{0,4}))?([/?][A-Za-z0-9._~!$&'()*+,;=:@/?%-]*)?$/.exec(value)
+    if (!match || (match[2] && Number(match[2]) > 65535) || /%(?![a-f0-9]{2})/i.test(match[3] ?? '')) return false
+    const labels = match[1].split('.')
+    return match[1].length <= 253 && labels.length > 1 && /^[a-z]/i.test(labels.at(-1))
+      && labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  }
   const validIdentity = (row) => fields.every((key) =>
     typeof row?.[key] === 'string' && row[key].trim() && row[key].length <= (key === 'copy' ? 32768 : 2048))
     && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(row.revision)
     && /^[a-f0-9]{64}$/.test(row.artifactDigest)
+    && validLocator(row.url)
   const instant = (value) => {
     if (typeof value !== 'string') return NaN
     const time = Date.parse(value)

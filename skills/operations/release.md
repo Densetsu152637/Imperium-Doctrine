@@ -65,7 +65,7 @@ Apply the project's coverage requirements. Before mobile release, require passin
 
 ## Staged release rehearsal
 
-Check a staged archive's SHA-256 and paths. Install offline in a disposable host target, verify its inventory and smoke-test outside the checkout. Hold wrong bytes, missing files or checkout fallback.
+Check a staged archive's SHA-256 and paths. Install offline in a disposable host target, verify its inventory and smoke-test outside the checkout. Hold bad bytes, missing files, fallback or unverified isolation.
 
 Compare approval, fresh read-back and final copy with [release-gates](../../workflows/release-gates.js) in `evidence` mode. A match grants no authority.
 

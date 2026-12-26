@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MANIFEST_NAME, verifyInstall } from '../../../scripts/hosts/lib/install.mjs';
@@ -58,6 +58,26 @@ test('operator release-gates mode holds changed, stale, deferred and ambiguous r
   }
 });
 
+test('operator mode rejects identical malformed locators before matching', async () => {
+  const invalid = [
+    'missing-scheme.example', 'https://', 'http://example.test/sample', 'https://@example.test/sample',
+    'https://example..test/sample', 'https://example.test:65536/sample', 'https://example.test/%QZ',
+    'https://example.test/sample#fragment', 'https://example.test/a path', 'https://example.test/a\\b',
+    'https://example.test/sample\n',
+  ];
+  for (const url of invalid) {
+    const result = await review({
+      candidate: { ...candidate, url },
+      approvals: [{ ...approved, url }],
+      readbacks: [{ ...observed, url }],
+    });
+    assert.equal(result.status, 'hold', JSON.stringify(url));
+    assert.deepEqual(result.reasons, [{ code: 'invalid-candidate' }]);
+  }
+  const badReadback = await review({ ...packet, readbacks: [{ ...observed, url: 'wrong locator' }] });
+  assert.deepEqual(badReadback.reasons, [{ code: 'invalid-evidence', source: 'readback' }]);
+});
+
 // The staged public quick start has a fixture route and an independent authorized route.
 // It reads only the installed sample record and the disposable profile. It has no network client.
 const integration = [
@@ -101,7 +121,14 @@ function archives(dir) {
   const incomplete = join(dir, 'incomplete.tar');
   pack(exact, source, archiveFiles);
   pack(incomplete, source, archiveFiles.filter((file) => file !== 'sample.json'));
-  return { exact, exactDigest: hash(exact), incomplete, source };
+  const nonregular = join(dir, 'directory-member.tar');
+  const sample = join(source, 'sample.json');
+  rmSync(sample);
+  mkdirSync(sample);
+  pack(nonregular, source, archiveFiles);
+  rmdirSync(sample);
+  writeFileSync(sample, entries['sample.json']);
+  return { exact, exactDigest: hash(exact), incomplete, nonregular, source };
 }
 
 function pack(archive, source, files) {
@@ -113,13 +140,19 @@ function hash(path) {
 }
 
 function stage(archive, expectedDigest, scratch, target) {
-  const digest = hash(archive);
+  // List and extract the same checked bytes. Neither operation can reopen a changed path.
+  const bytes = readFileSync(archive);
+  const digest = sha256(bytes);
   if (digest !== expectedDigest) return { code: 1, out: 'archive digest mismatch' };
-  const files = execFileSync('tar', ['-tf', archive], { encoding: 'utf8', env: minimalEnv, timeout: 10000 });
-  const paths = files.trimEnd().split(/\r?\n/).sort();
-  if (JSON.stringify(paths) !== JSON.stringify(archiveFiles.toSorted())) return { code: 1, out: 'archive inventory mismatch' };
+  const options = { encoding: 'utf8', env: minimalEnv, timeout: 10000, input: bytes };
+  const files = execFileSync('tar', ['-tf', '-'], options).trimEnd().split(/\r?\n/).sort();
+  const members = execFileSync('tar', ['-tvf', '-'], options).trimEnd().split(/\r?\n/);
+  if (members.length !== files.length || members.some((member) => !member.startsWith('-'))) {
+    return { code: 1, out: 'archive contains a non-regular member' };
+  }
+  if (JSON.stringify(files) !== JSON.stringify(archiveFiles.toSorted())) return { code: 1, out: 'archive inventory mismatch' };
   mkdirSync(scratch);
-  execFileSync('tar', ['-xf', archive, '-C', scratch], { env: minimalEnv, timeout: 10000 });
+  execFileSync('tar', ['-xf', '-', '-C', scratch], options);
   return { digest, ...install(['--pack', scratch, '--target', target, '--host', 'generic']) };
 }
 
@@ -129,15 +162,59 @@ function start(entry, route, profile, target) {
   ], { cwd: profile, env: {}, encoding: 'utf8', timeout: 10000 });
 }
 
-test('exact staged archive installs and starts public integration outside the checkout', (t) => {
+const stageTest = 'exact staged archive installs and starts public integration outside the checkout';
+const netns = '/proc/self/ns/net';
+const namespaceFlags = ['--user', '--map-root-user', '--net', '--'];
+
+function checkNetworkBoundary(t) {
+  const outer = process.env.DOCTRINE_RELEASE_PARENT_NETNS;
+  if (!outer) return;
+  const inner = readlinkSync(netns);
+  assert.notEqual(inner, outer, 'rehearsal must use a different Linux network namespace');
+  const interfaces = Object.values(networkInterfaces()).flat();
+  assert.ok(interfaces.every((address) => address.internal), 'isolated namespace exposes no external network interface');
+  t.diagnostic('verified network isolation: distinct namespace, no external interface');
+}
+
+test('stage install and smoke under a verified network-disabled boundary', (t) => {
+  if (process.platform !== 'linux') {
+    t.skip('unverified: the Linux network namespace boundary is unavailable on this host');
+    return;
+  }
+  const probe = spawnSync('unshare', [...namespaceFlags, 'readlink', netns], {
+    env: minimalEnv, encoding: 'utf8', timeout: 10000,
+  });
+  if (probe.error?.code === 'ENOENT' || probe.status === 1) {
+    t.skip('unverified: the installed unshare command cannot enter a user network namespace');
+    return;
+  }
+  assert.equal(probe.status, 0, probe.error?.message ?? probe.stderr);
+  const outer = readlinkSync(netns);
+  assert.match(probe.stdout.trim(), /^net:\[\d+\]$/);
+  assert.notEqual(probe.stdout.trim(), outer);
+  const check = spawnSync('unshare', [
+    ...namespaceFlags, process.execPath, '--test', '--test-reporter=tap',
+    '--test-name-pattern=^' + stageTest + '$', fileURLToPath(import.meta.url),
+  ], {
+    env: { ...minimalEnv, DOCTRINE_RELEASE_PARENT_NETNS: outer }, encoding: 'utf8', timeout: 30000,
+  });
+  assert.equal(check.status, 0, (check.error?.message ?? '') + check.stdout + check.stderr);
+  assert.match(check.stdout, /verified network isolation: distinct namespace, no external interface/);
+  assert.match(check.stdout, /^# pass 1$/m);
+  assert.match(check.stdout, /^# skipped 0$/m);
+});
+
+test(stageTest, (t) => {
+  checkNetworkBoundary(t);
   const dir = disposable(t);
-  const { exact, exactDigest, incomplete, source } = archives(dir);
+  const { exact, exactDigest, incomplete, nonregular, source } = archives(dir);
   const scratch = join(dir, 'unpacked');
   const target = join(dir, 'installed');
   const profile = join(dir, 'fresh-profile');
   mkdirSync(profile);
   assert.equal(stage(exact, '0'.repeat(64), scratch, target).out, 'archive digest mismatch');
   assert.equal(stage(incomplete, hash(incomplete), scratch, target).out, 'archive inventory mismatch');
+  assert.equal(stage(nonregular, hash(nonregular), scratch, target).out, 'archive contains a non-regular member');
   assert.equal(existsSync(target), false);
   assert.equal(existsSync(scratch), false);
   const result = stage(exact, exactDigest, scratch, target);
