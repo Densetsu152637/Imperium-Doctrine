@@ -124,3 +124,127 @@ for (const [name, [file, mutate]] of Object.entries(MUTATIONS)) {
     assert.ok(diff.length > 0, `mutation "${name}" was not detected`);
   });
 }
+
+// These request interpretations are fixtures for the prose index. There is no runtime keyword matcher.
+const REQUESTS = [
+  {
+    name: "product scope",
+    request: ["Choose a first release scope from the three stakeholder requests.", "product scope", "doctrine:architecture"],
+    nearMiss: ["Translate these three stakeholder requests.", "non-code personal work", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "service operations",
+    request: ["Plan a rollback for a standalone service deployment.", "service deployment", "doctrine:operations"],
+    nearMiss: ["Compare the cost of three external deployment providers.", "comparing external options", "doctrine:research"],
+  },
+  {
+    name: "DNS diagnosis",
+    request: ["Diagnose this DNS failure using the resolver trace I supplied.", "supplied dns", "skills/operations/infrastructure.md"],
+    nearMiss: ["Diagnose why this local test runner cannot find its fixture.", "incorrect behavior", "doctrine:debugging"],
+  },
+  {
+    name: "network design",
+    request: ["Review my proposed office network design and address plan.", "network design", "skills/operations/infrastructure.md"],
+    nearMiss: ["Review the selection criteria for the installer UI.", "ui implementation", "doctrine:user-journeys"],
+  },
+  {
+    name: "defensive review",
+    request: ["Review this handler's authorization boundaries with the supplied roles.", "authorization boundar", "doctrine:security-assessment"],
+    nearMiss: ["Review this handler's naming and readability.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
+    name: "web rendering",
+    request: ["Review hydration of this server-rendered web component.", "web component", "skills/coding/ui-design.md"],
+    nearMiss: ["Review the retry logic in the background job.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
+    name: "business decision",
+    request: ["Draft the partner proposal for our project from these approved terms.", "business decisions", "doctrine:everyday-tasks"],
+    nearMiss: ["Draft the API contract for the partner integration.", "interface migrations", "doctrine:architecture"],
+  },
+  {
+    name: "documentation review",
+    request: ["Audit the generated API reference against its source.", "generated references", "skills/coding/writing.md"],
+    nearMiss: ["Review the API implementation for error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
+    name: "repository onboarding",
+    request: ["Which package manager is in use with these competing lockfiles?", "lockfile", "skills/coding/onboarding.md"],
+    nearMiss: ["Review the release note prose in this repository.", "docs, specs, reports", "skills/coding/writing.md"],
+  },
+  {
+    name: "framework tests",
+    request: ["Choose a replacement fixture for the framework integration test.", "fixture substitution", "skills/coding/patterns/README.md"],
+    nearMiss: ["Fix a typo in the test's failure message.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
+    name: "focused CTest rerun",
+    request: ["Rerun only the named CTest case from this suite.", "focused", "skills/coding/patterns/README.md"],
+    nearMiss: ["focused ctest rerun", "running checks or reporting results", "guides/validation.md#shared-validation-rules"],
+  },
+  {
+    name: "SQL plan review",
+    request: ["Review this supplied query plan and tell me if it uses the index.", "database query plan", "skills/coding/languages/sql.md"],
+    nearMiss: ["Review the scope and timing of our product launch plan.", "product scope", "doctrine:architecture"],
+  },
+  {
+    name: "build diagnosis",
+    request: ["Diagnose the compiler failure shown in this build log.", "incorrect behavior", "doctrine:debugging"],
+    nearMiss: ["Design a package boundary that supports both builds.", "interface migrations", "doctrine:architecture"],
+  },
+  {
+    name: "language testing",
+    request: ["Choose the unit tests for this new behavior and rerun the missing case.", "deliverables; tests", "doctrine:coding#validation and completion"],
+    nearMiss: ["Write a partner follow-up about the tests' findings.", "partner communications", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "language review",
+    request: ["Review resource ownership and errors in these new Go functions.", "structure and design of new functions", "doctrine:coding#language defaults"],
+    nearMiss: ["Edit the explanation of the resource policy for the partner.", "partner communications", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "experience walkthrough",
+    request: ["Walk the checkout form with a keyboard and screen reader.", "journey walks", "doctrine:user-journeys"],
+    nearMiss: ["Compare external screen reader accessibility benchmarks.", "comparing external options", "doctrine:research"],
+  },
+  {
+    name: "external diligence",
+    request: ["Verify the vendor's published support policy.", "external evidence", "doctrine:research"],
+    nearMiss: ["Inventory package manifests in this unfamiliar checkout.", "first work in a new repo", "skills/coding/onboarding.md"],
+  },
+  {
+    name: "locale catalog audit",
+    request: ["Check the Bengali and Yoruba locale catalogs for missing keys.", "locale catalog audit", "doctrine:coding#validation and completion"],
+    nearMiss: ["Draft the French version of this partner proposal.", "partner communications", "doctrine:everyday-tasks"],
+  },
+];
+
+function requestRoutes(rows, [request, cue, target]) {
+  const matches = rows.filter(({ key }) => key.includes(cue));
+  assert.equal(matches.length, 1, request);
+  const [{ routes }] = matches;
+  assert.ok(routes.includes(target), `${request} → ${target}`);
+  const resource = target.split('#')[0].replace(/^doctrine:(.+)$/, 'skills/$1/SKILL.md');
+  assert.match(readRepo(resource), /^Role: shared\./m, resource);
+  return routes;
+}
+
+const LEAF_ENTRY = 'workflows/AGENTS.leaf.md';
+const ROLE_ENTRIES = { root: 'workflows/AGENTS.root.md', leaf: LEAF_ENTRY };
+for (const [role, entrance] of Object.entries(ROLE_ENTRIES)) {
+  test(`startup routes: ${role} sees the shared index and its conditional owners`, async (t) => {
+    const routes = startupRoutes();
+    assert.ok(routes.some(({ file, routes: targets }) => file === 'AGENTS.md' && targets.includes(entrance)));
+    assert.ok(routes.some(({ file, kind, routes: targets }) =>
+      file === entrance && kind === 'prose' && targets.includes(`${LEAF_ENTRY}#leaf-index`)));
+    const sharedRows = routes.filter(({ file, kind }) => file === LEAF_ENTRY && kind === 'row');
+    for (const { name, request, nearMiss } of REQUESTS) {
+      await t.test(name, () => {
+        const selected = requestRoutes(sharedRows, request);
+        const adjacent = requestRoutes(sharedRows, nearMiss);
+        assert.ok(!adjacent.includes(request[2]), nearMiss[0]);
+        assert.ok(!selected.includes(nearMiss[2]), request[0]);
+      });
+    }
+  });
+}

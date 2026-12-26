@@ -100,3 +100,22 @@ These prose keys changed to fit the existing startup budgets. Each paragraph or 
 | when you change files or run | for edits or checks use shared | guides/validation.md#shared-validation-rules |
 | for owned repository changes, apply commit | before ending work you must commit | doctrine:git-usage |
 | return once with status ready for | return only once as ready for | templates/subagent-result.md#compact-schema, templates/subagent-result.md#pointer-hand-back |
+
+
+## Shared procedure routes
+
+Root inherits these decisions through the shared index. The trigger changes below retain the earlier scopes. Five new rows and the reworded documentation row link directly to a guide. The existing route snapshot and mutation checks still cover both entrances.
+
+| Before | After | Target |
+| --- | --- | --- |
+| architecture, interface migrations, design decisions | architecture, interface migrations, design decisions, product scope or outcome tradeoffs | doctrine:architecture |
+| upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops | upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, lifecycle or observability | doctrine:operations |
+| — | supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | skills/operations/infrastructure.md |
+| threats and vulnerabilities | threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | doctrine:security-assessment |
+| — | web component or rendering implementation or review | skills/coding/ui-design.md |
+| non-code personal work; own medical, legal or financial question | non-code personal work; non-code business decisions, proposals or partner communications; own medical, legal or financial question | doctrine:everyday-tasks |
+| implementation or refactor deliverables; tests; finishing code work | implementation or refactor deliverables; tests or locale catalog audit; finishing code work | doctrine:coding#documentation alignment, doctrine:coding#validation and completion |
+| docs, specs, reports; first work in a new repo | docs, specs, reports, or review of documentation, generated references or reuse provenance | skills/coding/writing.md (formerly doctrine:coding#writing) |
+| docs, specs, reports; first work in a new repo | first work in a new repo, unclear lockfile choice, installed-copy identification or inherited convention audit | skills/coding/onboarding.md (formerly doctrine:coding#onboarding) |
+| — | framework integration test selection, fixture substitution or focused ctest reruns | skills/coding/patterns/README.md |
+| — | database query plan, index, schema or storage review | skills/coding/languages/sql.md |

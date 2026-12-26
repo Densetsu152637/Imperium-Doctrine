@@ -41,17 +41,22 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
 | Incorrect behavior or incidents | `doctrine:debugging` |
 | Datasets, statistical claims, numerical analysis | `doctrine:data-analysis` |
-| Architecture, interface migrations, design decisions | `doctrine:architecture` |
-| Upgrades (`upgrade-deps`), migrations (`migrate`), releases, infrastructure, performance, loops | `doctrine:operations` |
-| Threats and vulnerabilities | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
+| Architecture, interface migrations, design decisions, product scope or outcome tradeoffs | `doctrine:architecture` |
+| Upgrades (`upgrade-deps`), migrations (`migrate`), releases, infrastructure, performance, loops, service deployment, lifecycle or observability | `doctrine:operations` |
+| Supplied DNS, addressing, routing or reachability evidence for diagnosis, or a proposed network design | [infrastructure](../skills/operations/infrastructure.md) |
+| Threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | `doctrine:security-assessment`, from Scope and threat model. The ceiling section is root only |
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
-| Non-code personal work; own medical, legal or financial question | `doctrine:everyday-tasks` |
+| Web component or rendering implementation or review | [UI design](../skills/coding/ui-design.md) |
+| Non-code personal work; non-code business decisions, proposals or partner communications; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
-| Implementation or refactor deliverables; tests; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
-| Docs, specs, reports; first work in a new repo | `doctrine:coding` (writing; onboarding) |
+| Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
+| Docs, specs, reports, or review of documentation, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
+| First work in a new repo, unclear lockfile choice, installed-copy identification or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
+| Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |
+| Database query plan, index, schema or storage review | [SQL guide](../skills/coding/languages/sql.md) |
 | Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) |
 | Builds, tests or lints the project's CI covers | `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) |
 | Extensive tests on shared hardware | `doctrine:ci-and-hardware` (Shared hardware tests) |
