@@ -601,6 +601,10 @@
       "name": "architecture",
       "description": "Use when designing or reviewing architecture, interface contracts, API compatibility, schemas or migrations: alternatives, rollout, decision records, handoff."
     },
+    "asset-design": {
+      "name": "asset-design",
+      "description": "Use when creating original 3D models, 2D art assets or pixel art and sprites."
+    },
     "browser-verification": {
       "name": "browser-verification",
       "description": "Use when verifying a website or interactive app through real user journeys: states, viewports, accessibility, UX review, console/network evidence, verdicts."

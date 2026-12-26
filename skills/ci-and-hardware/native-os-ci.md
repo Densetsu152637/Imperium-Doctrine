@@ -27,6 +27,7 @@ Slow jobs (native builds per operating system, bundles, browsers) multiply CI co
 - A post-merge job a PR skipped is not waived: a defect it finds is fixed before the integration branch merges into the release branch.
 - Security boundaries include authentication and authorization, permission and approval checks, sandboxing, guards and deny rules, secret handling, update and signing paths, and input validation at trust boundaries. When in doubt, treat the change as one.
 - Security fallback: when one OS's runners cannot run the tests for a recorded cause outside the revision (outage, queue timeout, quota), the PR may merge with the other OS green plus a local run of the unavailable OS's tests on the exact revision. Record the revision, the unavailable OS, the cause and each local result in the PR, and report that the leg is unverified on hosted CI. The full-matrix gate before a release still needs that OS green.
+- Mobile releases require [device evidence](../user-journeys/SKILL.md#observe-native-accessibility-and-release-coverage). Hold the release while required device evidence is missing or failing.
 - Release gates (CI green on the exact SHA that is tagged) are in [release](../operations/release.md).
 
 ## Target package qualification

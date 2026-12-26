@@ -35,7 +35,7 @@ test('the surface covers the expected counts', () => {
   assert.equal(golden.plugin.workflows.length, 26);
   assert.equal(golden.hooks.length, 20);
   assert.equal(Object.keys(golden.agents).length, 15);
-  assert.equal(Object.keys(golden.skills).length, 24);
+  assert.equal(Object.keys(golden.skills).length, 25);
   assert.match(golden.agentsMdSha256, /^[0-9a-f]{64}$/);
 });
 

@@ -2,7 +2,8 @@
 // target and fails closed. Covers path traversal, symlinks, tampered packages and overwrite refusal.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, fstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as build } from '../../../scripts/hosts/host-build.mjs';
@@ -104,6 +105,174 @@ test('dry run reports the plan and writes nothing', () => {
   const r = install(codex, target, { dryRun: true });
   assert.ok(r.written.length > 100);
   assert.deepEqual(tree(target), []);
+});
+
+test('CLI preview separates prior ownership from candidate writes without changing either tree', () => {
+  const prior = fakePack({ 'missing.txt': 'old', 'edited.txt': 'old', 'nested/kept.txt': 'old' });
+  const candidate = fakePack({ 'edited.txt': 'new', 'nested/kept.txt': 'new', 'new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  rmSync(join(target, 'missing.txt'));
+  writeFileSync(join(target, 'edited.txt'), 'local edit');
+  writeFileSync(join(target, 'notes.txt'), 'mine');
+  writeFileSync(join(target, 'nested', 'notes.txt'), 'mine too');
+  mkdirSync(join(target, 'unrelated'));
+  writeFileSync(join(target, 'unrelated', 'private.txt'), 'outside the inventory');
+  const snapshot = (dir) => tree(dir).sort().map((path) => [path, sha256(readFileSync(join(dir, path)))]);
+  const before = [snapshot(candidate), snapshot(target)];
+  const args = ['--pack', candidate, '--target', target, '--dry-run'];
+  assert.equal(run(args).code, 1, 'the existing overwrite refusal still applies in dry run');
+  const preview = run([...args, '--overwrite']);
+  assert.equal(preview.code, 0, preview.out);
+  const [summary, inventory] = preview.out.trimEnd().split('\n');
+  assert.equal(summary, 'dry run: codex: 3 written, 0 unchanged, 2 backed up');
+  assert.equal(inventory, 'install inventory: {"status":"known","missing":["missing.txt"],"modified":["edited.txt"],"unchanged":["nested/kept.txt"],"unowned":["nested/notes.txt","notes.txt"],"truncated":false}');
+  assert.deepEqual([snapshot(candidate), snapshot(target)], before);
+  assert.equal(existsSync(join(target, BACKUP_DIR)), false);
+});
+
+test('CLI preview scans each physical parent once and preserves its spelling', () => {
+  const prior = fakePack({ 'Docs/old.txt': 'old' });
+  const candidate = fakePack({ 'docs/new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  writeFileSync(join(target, 'Docs', 'notes.txt'), 'unowned');
+  const caseSensitive = !existsSync(join(target, 'docs'));
+  if (caseSensitive) {
+    mkdirSync(join(target, 'docs'));
+    writeFileSync(join(target, 'docs', 'old.txt'), 'distinct unowned file');
+  }
+
+  const preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.unchanged, ['Docs/old.txt']);
+  assert.deepEqual(inventory.unowned, caseSensitive ? ['Docs/notes.txt', 'docs/old.txt'] : ['Docs/notes.txt']);
+});
+
+test('CLI preview protects a managed alias even when the resolver preserves input spelling', (t) => {
+  const prior = fakePack({ 'Docs/old.txt': 'old' });
+  const candidate = fakePack({ 'Docs/new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  const manifestPath = join(target, MANIFEST_NAME);
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const alias = join(target, 'Docs', 'OLD.txt');
+  const actual = join(target, 'Docs', 'old.txt');
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, files: { 'Docs/OLD.txt': manifest.files['Docs/old.txt'] } }));
+  writeFileSync(join(target, 'Docs', 'notes.txt'), 'unowned');
+
+  const stat = fs.lstatSync;
+  const open = fs.openSync;
+  const realpath = fs.realpathSync.native;
+  const mocks = [
+    t.mock.method(fs, 'lstatSync', (path, ...args) => stat(path === alias ? actual : path, ...args)),
+    t.mock.method(fs, 'openSync', (path, ...args) => open(path === alias ? actual : path, ...args)),
+    t.mock.method(fs.realpathSync, 'native', (path, ...args) => path === alias ? alias : realpath(path, ...args)),
+  ];
+  syncBuiltinESMExports();
+  let preview;
+  try {
+    preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  } finally {
+    for (const mock of mocks) mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.unchanged, ['Docs/OLD.txt']);
+  assert.deepEqual(inventory.unowned, ['Docs/notes.txt']);
+});
+
+test('CLI preview hashes retired files with bounded reads across chunk boundaries', (t) => {
+  const body = Buffer.alloc(140 * 1024, 0x61);
+  const prior = fakePack({ 'edited.txt': body, 'kept.txt': body });
+  const candidate = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  const edited = Buffer.from(body);
+  edited[edited.length - 1] = 0x62;
+  writeFileSync(join(target, 'edited.txt'), edited);
+  const identities = ['edited.txt', 'kept.txt'].map((path) => statSync(join(target, path), { bigint: true }));
+  const sizes = [];
+  const originalRead = fs.readSync;
+  const read = t.mock.method(fs, 'readSync', (fd, buffer, offset, length, position) => {
+    if (identities.some(({ dev, ino }) => {
+      const stat = fstatSync(fd, { bigint: true });
+      return stat.dev === dev && stat.ino === ino;
+    })) sizes.push({ buffer: buffer.length, length });
+    return originalRead(fd, buffer, offset, length, position);
+  });
+  syncBuiltinESMExports();
+
+  let preview;
+  try {
+    preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  } finally {
+    read.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.modified, ['edited.txt']);
+  assert.deepEqual(inventory.unchanged, ['kept.txt']);
+  assert.ok(sizes.length >= 6, 'both files must be read across multiple chunks');
+  for (const { buffer, length } of sizes) {
+    assert.ok(buffer <= 64 * 1024 && length <= 64 * 1024, 'the hashing path must use bounded reads and buffers');
+  }
+});
+
+test('CLI preview reports ownership as unknown without a prior manifest', () => {
+  const pack = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  writeFileSync(join(target, 'notes.txt'), 'mine');
+  assert.deepEqual(run(['--pack', pack, '--target', target, '--dry-run']), {
+    code: 0,
+    out: 'dry run: codex: 1 written, 0 unchanged, 0 backed up\ninstall inventory: {"status":"unknown"}\n',
+  });
+  assert.deepEqual(tree(target), ['notes.txt']);
+});
+
+test('CLI preview refuses malformed and out-of-scope prior manifests without writes', () => {
+  const pack = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  const args = ['--pack', pack, '--target', target, '--dry-run', '--overwrite'];
+  const manifest = join(target, MANIFEST_NAME);
+  const bad = [
+    ['{invalid', /valid JSON manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'generic', files: {} }), /invalid install manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: [] }), /invalid install manifest/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { '../outside': '0'.repeat(64) } }), /unsafe path/],
+    [JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { 'missing.txt': 'bad' } }), /invalid hash/],
+  ];
+  for (const [body, diagnostic] of bad) {
+    writeFileSync(manifest, body);
+    const preview = run(args);
+    assert.equal(preview.code, 1, preview.out);
+    assert.match(preview.out, diagnostic);
+    assert.equal(readFileSync(manifest, 'utf8'), body);
+    assert.deepEqual(tree(target), [MANIFEST_NAME]);
+  }
+});
+
+test('CLI preview refuses a retired managed path through a symlink', (t) => {
+  const candidate = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  const elsewhere = fresh();
+  const protectedFile = join(elsewhere, 'file.txt');
+  writeFileSync(protectedFile, 'leave alone');
+  try { symlinkSync(elsewhere, join(target, 'former'), 'junction'); } catch { t.skip('symlinks are not permitted here'); return; }
+  const body = JSON.stringify({ schema: 'doctrine-install/1', host: 'codex', files: { 'former/file.txt': '0'.repeat(64) } });
+  const manifest = join(target, MANIFEST_NAME);
+  writeFileSync(manifest, body);
+  const preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  assert.equal(preview.code, 1, preview.out);
+  assert.match(preview.out, /installed file passes through a symlink/);
+  assert.equal(readFileSync(protectedFile, 'utf8'), 'leave alone');
+  assert.equal(readFileSync(manifest, 'utf8'), body);
+  assert.equal(existsSync(join(target, 'new.txt')), false);
 });
 
 test('path traversal, absolute and odd paths in a lock are refused', () => {
