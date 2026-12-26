@@ -32,6 +32,10 @@
             "model": {"type":"string","description":"model for the implementer, fixer and documenter, default haiku"},
             "criticModel": {"type":"string","description":"model for the critic, default haiku"},
             "criticType": {"type":"string","enum":["critic","auditor"],"description":"Chain reviewer profile."},
+            "branchCase": {"type":"string","enum":["sensitive","insensitive"]},
+            "checkpoint": {"type":"object","description":"Opaque result checkpoint for this node with bound target, current and reviewed heads, owners, validation and review history."},
+            "transition": {"type":"object","description":"Root reports one stage against the exact checkpoint head: implement/fix with recorded writer and written head; review with recorded critic, base, findings and withdrawals; triage with accepted IDs; acceptance with verified answers; proof with verified receipt and covered commands."},
+            "start": {"type":"boolean","description":"Allow an unstarted node to begin in a resumed wave."},
             "owners": {"type":"object"},
             "completion": {"type":"object"}
           }, "required": ["id", "brief", "branch", "worktree"] } }
@@ -53,6 +57,7 @@
       "agentBudget": { "type": "integer", "description": "cap on agents in total" },
       "close": { "type": "boolean", "description": "after the loop, a documenter drafts the PR title and body and a scout lists lesson candidates" },
       "model": { "type": "string", "description": "model for the implementer, fixer and documenter, default haiku" },
+      "branchCase": { "type": "string", "enum": ["sensitive", "insensitive"], "description": "Root-verified ref case rule, default insensitive when unknown." },
       "baseSha": {"type":"string","description":"Root-bound full base commit SHA, required in chains (may be set per node)."},
       "criticType": {"type":"string","enum":["critic","auditor"],"description":"Chain reviewer profile."},
       "criticModel": { "type": "string", "description": "model for the critic, default haiku" },
@@ -68,7 +73,7 @@
       "id": { "type": "string" },
       "status": { "type": "string", "enum": ["converged", "unconverged", "failed", "handoff", "decision needed"] },
       "why": { "type": "string" },
-      "chains": {"type":"array","items":{"type":"object","properties":{"status":{"type":"string","enum":["converged","failed","handoff"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"enum":["converged","failed","handoff","not-started"]},"pushed":{"type":"boolean"},"needsProof":{"type":"array","items":{"type":"string"}},"handoff":{"type":"object","description":"Action, bound target and revisions, recorded owners when supplied, worker task/label locators, findings and owed validation."}},"required":["id","status"]}}},"required":["status","nodes"]}},
+      "chains": {"type":"array","items":{"type":"object","properties":{"status":{"type":"string","enum":["converged","failed","handoff","decision needed"]},"nodes":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"enum":["converged","failed","handoff","decision needed","not-started"]},"pushed":{"type":"boolean"},"needsProof":{"type":"array","items":{"type":"string"}},"checkpoint":{"type":"object"},"handoff":{"type":"object","description":"Action, bound target and revisions, recorded owners when supplied, worker task/label locators, findings and owed validation."}},"required":["id","status"]}}},"required":["status","nodes"]}},
       "branch": { "type": ["string", "null"] },
       "worktree": { "type": ["string", "null"] },
       "commit": { "type": ["string", "null"] },

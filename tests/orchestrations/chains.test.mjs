@@ -42,6 +42,11 @@ async function chains(args, answer = () => undefined, delay = () => 0) {
   assert.equal(run.error, null)
   return { calls, result: run.result }
 }
+const resume = async (checkpoint, transition) => {
+  const { calls, result } = await chains({ chains: [[node('A1', { owners: pair, checkpoint, transition })]] })
+  assert.equal(calls.length, 0)
+  return result.chains[0].nodes[0]
+}
 const labels = (calls, ids) => calls.filter((c) => ids.includes(c.id)).map((c) => c.label)
 
 test('ready nodes run in parallel, then root completion advances only its own chain', async () => {
@@ -54,7 +59,7 @@ test('ready nodes run in parallel, then root completion advances only its own ch
     ['handoff', 'not-started'], ['handoff', 'not-started'],
   ])
 
-  const second = await chains({ chains: [[done('A1'), node('A2')], [done('B1'), node('B2')]] })
+  const second = await chains({ chains: [[done('A1'), node('A2', { start: true })], [done('B1'), node('B2', { start: true })]] })
   assert.deepEqual(labels(second.calls, ['A1', 'B1']), [])
   assert.deepEqual(labels(second.calls, ['A2', 'B2']).sort(), ['critic:A2:r1', 'critic:B2:r1', 'implement:A2', 'implement:B2'])
   assert.equal(second.result.chains[0].nodes[0].status, 'converged')
@@ -97,7 +102,7 @@ test('root ownership and completion must bind the reviewed target and proof befo
   const { calls, result } = await chains({ chains: [[node('A1', { owners: pair })]] })
   assert.equal(calls.length, 0)
   assert.deepEqual(result.chains[0].nodes[0].handoff.owners, pair)
-  assert.equal(result.chains[0].nodes[0].handoff.action, 'resume-recorded-pair')
+  assert.equal(result.chains[0].nodes[0].handoff.action, 'verify-checkpoint')
 })
 
 test('root-bound identities are enforced before writing and again before reviewing', async () => {
@@ -164,6 +169,7 @@ test('the documented chain example validates and selects the requested auditor',
   const chainExample = guide.split('### Chains of nodes')[1].split('```json')[1].split('```')[0]
   const example = JSON.parse(chainExample)
   assert.deepEqual(valueProblems(contract.args, example), [])
+  assert.deepEqual(valueProblems(contract.args, { id: 'A', brief: 'Fix it', branch: 'node/a', acceptance: ['ok'] }), [])
   const { calls } = await chains(example, () => null)
   assert.deepEqual(calls.map((call) => call.label).sort(), ['implement:A'])
   const reviewed = await chains({ chains: [[node('A1', { model: 'sonnet', criticType: 'auditor', criticModel: 'opus' })]] })
@@ -210,4 +216,124 @@ test('host token counts are reported per node only when one chain can own them',
     dispatch: (_, options) => options.label.startsWith('critic') ? { findings: [] } : written(options.label.split(':')[1]) })
   assert.equal((await run({ chains: [[node('A1')]] })).result.chains[0].nodes[0].tokens, 5)
   assert.equal('tokens' in (await run({ chains: [[node('A1')], [node('B1')]] })).result.chains[0].nodes[0], false)
+})
+
+test('root resumes the same pair through two fixes and stops only the third-review chain', async () => {
+  const sha = (letter) => letter.repeat(40)
+  const first = await chains({ chains: [[node('A1'), node('A2')]] }, (label) =>
+    label.startsWith('critic:') ? { findings: [finding('lost result', { id: 'R1' })] } : undefined)
+  let checkpoint = first.result.chains[0].nodes[0].checkpoint
+  for (let round = 1; round <= 2; round++) {
+    const previous = checkpoint.head
+    const chosen = await resume(checkpoint, { kind: 'triage', head: previous, accepted: [`R${round}`] })
+    assert.equal(chosen.handoff.action, 'resume-implementer')
+    const wrongWriter = await resume(chosen.checkpoint, {
+      kind: 'fix', worker: 'fresh-writer', head: previous, written: written('A1', { commit: sha('c') }),
+    })
+    assert.equal(wrongWriter.handoff.action, 'verify-transition')
+    assert.equal(wrongWriter.commit, previous)
+    const commit = sha(round === 1 ? 'c' : 'd')
+    const fixed = await resume(chosen.checkpoint, {
+      kind: 'fix', worker: pair.implementer, head: previous, written: written('A1', { commit }),
+    })
+    assert.equal(fixed.handoff.reviewedHead, previous)
+    assert.deepEqual(fixed.handoff.owners, pair)
+    const transition = { kind: 'review', worker: pair.critic, base: baseSha, head: commit,
+      findings: [finding('lost result', { id: `R${round + 1}` })], withdrawn: [] }
+    if (round === 2) {
+      const wave = await chains({ chains: [[node('A1', { checkpoint: fixed.checkpoint, transition }), node('A2', { start: true })],
+        [node('B1', { start: true })]] })
+      assert.equal(wave.result.status, 'decision needed')
+      assert.deepEqual(wave.result.chains[0].nodes.map((node) => node.status), ['decision needed', 'not-started'])
+      assert.equal(wave.result.chains[0].nodes[0].rounds.length, 3)
+      assert.match(wave.result.chains[0].nodes[0].why, /Three review rounds in: lost result/)
+      assert.deepEqual(labels(wave.calls, ['A1', 'A2', 'B1']), ['implement:B1', 'critic:B1:r1'])
+    } else {
+      checkpoint = (await resume(fixed.checkpoint, transition)).checkpoint
+    }
+  }
+})
+
+test('withdrawn earlier findings do not count toward three review rounds', async () => {
+  const initial = await chains({ chains: [[node('A1')]] }, (label) =>
+    label.startsWith('critic:') ? { findings: [finding('lost result', { id: 'R1' })] } : undefined)
+  let item = initial.result.chains[0].nodes[0]
+  for (const [prior, id, next, withdrawn] of [['R1', 'R2', 'c', ['R1']], ['R2', 'R3', 'd', []]]) {
+    item = await resume(item.checkpoint, { kind: 'triage', head: item.commit, accepted: [prior] })
+    item = await resume(item.checkpoint, { kind: 'fix', head: item.commit, worker: pair.implementer,
+      written: written('A1', { commit: next.repeat(40) }) })
+    item = await resume(item.checkpoint, { kind: 'review', head: item.commit, base: baseSha, worker: pair.critic,
+      findings: [finding('lost result', { id })], withdrawn })
+  }
+  assert.equal(item.handoff.action, 'triage-pr-findings')
+  assert.deepEqual(item.rounds[1].withdrawn, ['R1'])
+})
+
+test('wave replay preserves an unfinished sibling and permits only explicit new dispatch', async () => {
+  const cfg = { commitOnly: true, noBuilds: true, checks: ['CI docs'], maxRounds: 4 }
+  const open = finding('lost result')
+  const b = node('B1', { criticModel: 'opus', model: 'sonnet' })
+  const initial = await chains({ ...cfg, chains: [[node('A1'), node('A2')], [b]] },
+    (label) => label === 'implement:B1' ? written('B1', { needsProof: ['focused proof'], receipt: '/r/stale' })
+      : label === 'critic:B1:r1' ? { findings: [open] } : undefined)
+  const saved = initial.result.chains[1].nodes[0].checkpoint
+  for (const withCheckpoint of [true, false]) {
+    const sibling = withCheckpoint ? { ...b, owners: pair, checkpoint: saved } : b
+    const replay = await chains({ chains: [[done('A1'), node('A2', { start: true })], [sibling]] })
+    assert.deepEqual(replay.calls.map((call) => call.label), ['implement:A2', 'critic:A2:r1'])
+    const [result] = replay.result.chains[1].nodes
+    if (withCheckpoint) {
+      assert.equal(result.commit, headSha)
+      assert.deepEqual(result.open, [open])
+      assert.deepEqual(result.needsProof, ['focused proof'])
+      assert.equal(result.receipt, '/r/stale')
+      assert.deepEqual(result.handoff.options, { ...cfg, model: 'sonnet', criticModel: 'opus', criticType: 'critic' })
+    } else {
+      assert.equal(result.handoff.action, 'verify-checkpoint')
+    }
+  }
+})
+
+test('proof clearance verifies the current head and owed commands before advancing', async () => {
+  const initial = await chains({ chains: [[node('A1')]] },
+    (label) => label === 'implement:A1' ? written('A1', { needsProof: ['one', 'two'], receipt: '/r/stale' }) : undefined)
+  const saved = initial.result.chains[0].nodes[0].checkpoint
+  const clearance = { kind: 'proof', head: headSha, commands: ['one'], receipt: '/r/verified' }
+  const stale = await resume(saved, { ...clearance, head: baseSha })
+  assert.equal(stale.handoff.action, 'verify-transition')
+  assert.deepEqual(stale.needsProof, ['one', 'two'])
+  const partial = await resume(saved, clearance)
+  assert.deepEqual(partial.needsProof, ['two'])
+  assert.equal(partial.status, 'handoff')
+  const finished = await resume(partial.checkpoint, { ...clearance, commands: ['two'] })
+  assert.deepEqual(finished.needsProof, [])
+  assert.equal(finished.status, 'converged')
+})
+
+test('root can declare case-sensitive branch identity and unknown hosts stay conservative', async () => {
+  for (const [branchCase, count] of [['sensitive', 4], ['insensitive', 0], [undefined, 0]]) {
+    const a = node('A1', { branch: 'node/Fix' })
+    const b = node('B1', { branch: 'node/fix' })
+    const options = branchCase ? { branchCase } : {}
+    const wave = await chains({ ...options, chains: [[a], [b]] }, (label) =>
+      label === 'implement:A1' ? written('A1', { branch: a.branch })
+        : label === 'implement:B1' ? written('B1', { branch: b.branch }) : undefined)
+    assert.equal(wave.calls.length, count)
+    if (!count) assert.match(wave.result.why, /branch node\/fix/)
+  }
+})
+
+test('malformed root records cannot converge or initiate any worker', async () => {
+  const good = done('A1')
+  for (const [candidate, why] of [
+    [{ ...good, completion: { ...good.completion, pr: {} } }, /completion/],
+    [{ ...good, owners: { implementer: 1, critic: 'host' } }, /owners/],
+    [node('A1', { checkpoint: {} }), /checkpoint/],
+    [node('A1', { transition: { kind: 'fix' } }), /transition/],
+  ]) {
+    const result = await chains({ chains: [[candidate]] })
+    assert.equal(result.calls.length, 0)
+    assert.equal(result.result.status, 'failed')
+    assert.match(result.result.why, why)
+  }
 })

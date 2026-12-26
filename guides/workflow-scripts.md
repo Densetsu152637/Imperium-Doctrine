@@ -50,7 +50,7 @@ Independent chains run in parallel.
   [{"id":"A","brief":"Add a check.","branch":"node/a","worktree":"/t/a"}]]}
 ```
 
-Root binds canonical targets, triages findings and resumes the recorded pair. A node advances on actual `owners` and verified `completion` with matching revisions, passing acceptance and cleared findings and proof.
+Root binds canonical targets and actual `owners`, then resubmits each `checkpoint` with its triage or verified `transition`. Three reviews in one open defect class stop that chain. Mark unstarted successors with `start` on replay.
 
 Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `fix-round`.
 

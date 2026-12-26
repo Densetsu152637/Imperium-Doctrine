@@ -22,16 +22,19 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * Tier 1 keeps the caller's maximum cap of 3 agents, with one implementer and one critic.
  *
  * args (object):
- *   id          string     node ID
- *   brief       string     goal, scope and owned paths
- *   acceptance  [string]   boolean checks verifiable by named observations
+ *   id          string     optional by mode; node ID
+ *   brief       string     optional by mode; goal, scope and owned paths
+ *   acceptance  [string]   optional by mode; boolean checks verifiable by named observations
  *   handoffOnly boolean    optional prepare the brief before root binds the host workers
  *   owners      { ... }     optional root-recorded implementer and critic host locators
  *   completion  { ... }     optional reviewed and current head/base, worktree and resolved evidence from root
- *   branch      string     feature branch
+ *   branch      string     optional by mode; feature branch
  *   repo        string     optional absolute repository path
  *   repoKey     string     optional stable owner/repository for writer-cap enforcement
  *   base        string     optional base ref (default origin/main)
+ *   baseSha     string     optional default chain base commit SHA; required for each chain node
+ *   branchCase  string     optional chain ref case (default insensitive when unknown)
+ *   criticType  string     optional default chain profile (critic or auditor)
  *   worktree    string     optional assigned worktree
  *   checks      [string]   optional focused checks to run in hosted CI
  *   noBuilds    boolean    optional skip local builds and tests
@@ -46,11 +49,11 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   combined    boolean    optional combined review and improvement pass
  *   diffLines   number     optional changed-line count supplied by root or the implementer
  *   diffKind    string     optional implementation, mechanical, docs or policy
- *   chains      [array]    independent ordered chains. A node requires id, brief, branch and an existing canonical worktree.
+ *   chains      [array]    optional by mode; independent ordered chains. A node requires id, brief, branch and an existing canonical worktree.
  *                          repoKey (owner/repository) and baseSha (full SHA) are required on a node or inherited from args.
  *                          repo, base, checks, model, criticModel and criticType are also inherited unless set on the node.
- *                          Optional per-node acceptance, owners and completion are never inherited. Completion is root's
- *                          current and reviewed coordinates, passing acceptance, empty open and verified empty needsProof.
+ *                          Optional per-node acceptance, owners, completion, checkpoint, transition and start are never inherited.
+ *                          Root resumes each recorded pair and reports a transition; use start only for an unstarted node.
  *                          Only shared fields, chains, id, noBuilds, commitOnly, tier, maxRounds and agentBudget go on args.
  * returns {
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
@@ -132,9 +135,9 @@ Acceptance checks:
 ${checkList(node.acceptance)}${a.noBuilds ? '' : pending.length ? `\nMerge evidence is pending: a lease was refused and root will run ${pending.map((c) => `\`${c}\``).join(', ')}. A missing receipt, or a new test not yet seen failing, is not by itself a finding.` : `\nMerge evidence: where it applies (release train, not security work, merge_evidence local-proof), the implementer's receipt is ${head.receipt || 'not reported'}. Confirm the change is ordinary (doubt means security), run the plugin's scripts/local-proof.mjs verify <receipt> --head ${head.commit}, check its affected list for missed dependents and readers of changed data, and that each new test was seen failing; a missing or rejected receipt is a finding.`}`
 
 // The workflow host has no filesystem resolver. Root binds these coordinates before dispatch.
-const SHARED_FIELDS = ['repo', 'repoKey', 'base', 'baseSha', 'checks', 'model', 'criticModel', 'criticType']
+const SHARED_FIELDS = ['repo', 'repoKey', 'base', 'baseSha', 'branchCase', 'checks', 'model', 'criticModel', 'criticType']
 const CHAIN_ARGS = [...SHARED_FIELDS, 'chains', 'id', 'noBuilds', 'commitOnly', 'tier', 'maxRounds', 'agentBudget']
-const NODE_FIELDS = [...SHARED_FIELDS, 'id', 'brief', 'acceptance', 'branch', 'worktree', 'owners', 'completion']
+const NODE_FIELDS = [...SHARED_FIELDS, 'id', 'brief', 'acceptance', 'branch', 'worktree', 'owners', 'completion', 'checkpoint', 'transition', 'start']
 const nonblank = (value) => typeof value === 'string' && value.trim() !== ''
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const repoIdentity = (value) => typeof value === 'string' && /^[\w.-]+\/[\w.-]+$/.test(value)
@@ -147,7 +150,7 @@ const folder = (path) => {
 }
 const unused = (record, fields) => Object.keys(record).filter((key) => !fields.includes(key))
 const chainNode = (spec) => ({
-  repo: a.repo, repoKey: a.repoKey, base, baseSha: a.baseSha, checks: a.checks,
+  repo: a.repo, repoKey: a.repoKey, base, baseSha: a.baseSha, branchCase: a.branchCase, checks: a.checks,
   model: MODEL, criticModel: CRITIC_MODEL, criticType: a.criticType ?? 'critic', ...spec,
 })
 const sharedProblem = (record) => {
@@ -156,6 +159,7 @@ const sharedProblem = (record) => {
   }
   if (record.repo !== undefined && !folder(record.repo)) return 'repo must be a canonical absolute repository path'
   if (record.repoKey !== undefined && !repoIdentity(record.repoKey)) return 'repoKey must be a canonical owner/repository'
+  if (record.branchCase !== undefined && !['sensitive', 'insensitive'].includes(record.branchCase)) return 'branchCase must be sensitive or insensitive'
   if (record.baseSha !== undefined && !sha(record.baseSha)) return 'baseSha must be a full commit SHA'
   if (record.checks !== undefined && !(Array.isArray(record.checks) && record.checks.every(nonblank))) return 'checks must be an array of nonblank strings'
   if (record.criticType !== undefined && !['critic', 'auditor'].includes(record.criticType)) return 'criticType must be critic or auditor'
@@ -174,13 +178,23 @@ const nodeProblem = (spec) => {
   if (!repoIdentity(node.repoKey)) return 'repoKey must be a canonical owner/repository'
   if (!sha(node.baseSha)) return 'baseSha must be a full commit SHA'
   if (node.acceptance !== undefined && !(Array.isArray(node.acceptance) && node.acceptance.every(nonblank))) return 'acceptance must be an array of nonblank strings'
-  for (const key of ['owners', 'completion']) {
-    if (node[key] !== undefined && !object(node[key])) return `${key} must be an object`
-  }
+  if (node.owners !== undefined && !ownerRecord(node.owners)) return 'owners must identify two distinct workers'
+  if (node.completion !== undefined && !completeRecord(node.completion)) return 'completion must contain typed coordinates, acceptance, findings and optional PR and proof'
+  if (node.checkpoint !== undefined && !checkpointRecord(node.checkpoint)) return 'checkpoint is malformed'
+  if (node.transition !== undefined && (!node.checkpoint || !transitionRecord(node.transition))) return 'transition needs a checkpoint and typed evidence'
+  if (node.start !== undefined && (typeof node.start !== 'boolean' || node.start && (node.checkpoint || node.owners || node.completion))) return 'start must be boolean and cannot restart a recorded node'
   return sharedProblem(node)
 }
 
 const ownershipProblem = (chains) => {
+  const cases = new Map()
+  for (const spec of chains.flat()) {
+    const node = chainNode(spec)
+    const repo = node.repoKey.toLowerCase()
+    if (!node.branchCase) continue
+    if (cases.has(repo) && cases.get(repo) !== node.branchCase) return 'branchCase disagrees within ' + repo
+    cases.set(repo, node.branchCase)
+  }
   const reservations = new Map()
   const repositories = new Map()
   const ids = new Set()
@@ -193,7 +207,8 @@ const ownershipProblem = (chains) => {
       ids.add(node.id)
       if (repo && repositories.has(repo) && repositories.get(repo) !== repoKey) return `repo ${node.repo} has conflicting repoKey values`
       if (repo) repositories.set(repo, repoKey)
-      const places = [`worktree ${folder(node.worktree)}`, `branch ${node.branch.toLowerCase()} in ${repoKey}`]
+      const branch = cases.get(repoKey) === 'sensitive' ? node.branch : node.branch.toLowerCase()
+      const places = [`worktree ${folder(node.worktree)}`, `branch ${branch} in ${repoKey}`]
       for (const place of places) {
         const owner = reservations.get(place)
         if (owner && owner.chain !== chain) return `nodes ${owner.id} and ${node.id} of different chains share ${place}`
@@ -228,94 +243,212 @@ const refusal = () => {
   return ownershipProblem(a.chains)
 }
 
-const chainOwners = (node) => {
-  const pair = node.owners
-  const aliases = [node.id, `implement:${node.id}`, `critic:${node.id}:r1`, `${node.id}/gate-impl-r1`]
-  return nonblank(pair?.implementer) && nonblank(pair?.critic) && pair.implementer.trim() !== pair.critic.trim()
-    && !aliases.includes(pair.implementer.trim()) && !aliases.includes(pair.critic.trim()) ? pair : null
-}
+const locatorAliases = (id) => [id, `implement:${id}`, `critic:${id}:r1`, `${id}/gate-impl-r1`]
+const ownerRecord = (pair) => object(pair) && nonblank(pair.implementer) && nonblank(pair.critic)
+  && pair.implementer === pair.implementer.trim() && pair.critic === pair.critic.trim()
+  && pair.implementer !== pair.critic
+const chainOwners = (node) => ownerRecord(node.owners)
+  && !locatorAliases(node.id).some((alias) => [node.owners.implementer, node.owners.critic].includes(alias)) ? node.owners : null
+const samePair = (one, other) => one?.implementer === other?.implementer && one?.critic === other?.critic
 const chainTargetMatches = (node, result) => result?.branch === node.branch && folder(result.worktree) === folder(node.worktree)
-const acceptanceMet = (required, answers) => Array.isArray(answers) && answers.length > 0
-  && answers.every((answer) => nonblank(answer?.check) && answer.pass === true)
-  && (required || []).every((check) => answers.some((answer) => answer.check.trim() === check.trim()))
+const nullableText = (value) => value == null || typeof value === 'string'
+const strings = (value) => Array.isArray(value) && value.every(nonblank)
+const accepts = (value) => Array.isArray(value) && value.every((answer) => object(answer) && nonblank(answer.check) && typeof answer.pass === 'boolean')
+const findings = (value) => Array.isArray(value) && value.every((finding) => object(finding)
+  && ['id', 'title', 'location', 'evidence', 'fix', 'class'].every((key) => nonblank(finding[key])) && SEV.includes(finding.severity))
+const acceptanceMet = (required, answers) => accepts(answers) && answers.length > 0
+  && answers.every((answer) => answer.pass) && (required || []).every((check) => answers.some((answer) => answer.check.trim() === check.trim()))
 
-const chainHandoff = (node, result, action) => ({
-  ...result, status: 'handoff',
+const completeRecord = (done) => object(done)
+  && ['branch', 'worktree', 'baseRef', 'base', 'reviewedBase', 'head', 'reviewedHead'].every((key) => nonblank(done[key]))
+  && nullableText(done.pr) && accepts(done.acceptance) && findings(done.open)
+  && (done.needsProof === undefined || strings(done.needsProof))
+const headRecord = (head) => object(head) && nonblank(head.branch) && nonblank(head.worktree) && sha(head.commit)
+  && nullableText(head.pr) && nullableText(head.receipt) && accepts(head.acceptance)
+  && (head.needsProof === undefined || strings(head.needsProof))
+
+const stages = ['implement', 'review', 'triage', 'fix', 'acceptance', 'proof', 'bind', 'converged', 'decision', 'publication']
+const policy = (node) => ({
+  maxRounds: a.maxRounds ?? 6, noBuilds: a.noBuilds ?? false, commitOnly: a.commitOnly ?? false,
+  checks: node.checks ?? [], model: node.model, criticModel: node.criticModel, criticType: node.criticType,
+})
+const validPolicy = (options) => object(options) && Number.isSafeInteger(options.maxRounds) && options.maxRounds > 0
+  && typeof options.noBuilds === 'boolean' && typeof options.commitOnly === 'boolean' && strings(options.checks)
+  && nonblank(options.model) && nonblank(options.criticModel) && ['critic', 'auditor'].includes(options.criticType)
+const roundRecord = (round, index) => object(round) && round.round === index + 1 && sha(round.head) && findings(round.findings)
+  && strings(round.withdrawn) && strings(round.accepted)
+const checkpointRecord = (cp) => object(cp) && nonblank(cp.id) && repoIdentity(cp.repoKey) && nonblank(cp.branch)
+  && folder(cp.worktree) && nonblank(cp.baseRef) && sha(cp.base) && stages.includes(cp.stage)
+  && (cp.head === null || sha(cp.head)) && (cp.reviewedHead === null || sha(cp.reviewedHead))
+  && nullableText(cp.pr) && nullableText(cp.receipt) && nullableText(cp.stopReason) && (cp.owners === null || chainOwners({ id: cp.id, owners: cp.owners }) !== null)
+  && validPolicy(cp.options) && accepts(cp.acceptance) && strings(cp.requiredAcceptance)
+  && strings(cp.needsProof) && strings(cp.proofCommands) && cp.needsProof.every((command) => cp.proofCommands.includes(command))
+  && findings(cp.open) && Array.isArray(cp.rounds) && cp.rounds.every(roundRecord)
+  && (!cp.rounds.length || cp.rounds.at(-1).head === cp.reviewedHead)
+  && (cp.stage === 'implement' ? cp.head === null : sha(cp.head))
+  && (cp.stage !== 'converged' || (cp.reviewedHead === cp.head && !cp.open.length && !cp.needsProof.length
+    && ownerRecord(cp.owners) && acceptanceMet(cp.requiredAcceptance, cp.acceptance)))
+const transitionRecord = (change) => {
+  if (!object(change) || (change.kind === 'implement' ? change.head !== null : !sha(change.head))) return false
+  switch (change.kind) {
+    case 'triage': return strings(change.accepted)
+    case 'implement':
+    case 'fix': return nonblank(change.worker) && headRecord(change.written)
+    case 'review': return nonblank(change.worker) && sha(change.base) && findings(change.findings) && strings(change.withdrawn)
+    case 'acceptance': return accepts(change.acceptance)
+    case 'proof': return strings(change.commands) && change.commands.length > 0 && nonblank(change.receipt)
+    default: return false
+  }
+}
+
+const checkpoint = (node) => ({ id: node.id, repoKey: node.repoKey, branch: node.branch, worktree: node.worktree,
+  baseRef: node.base, base: node.baseSha, options: policy(node), owners: chainOwners(node), stage: 'implement',
+  head: null, reviewedHead: null, pr: null, acceptance: [], requiredAcceptance: node.acceptance ?? [],
+  rounds: [], open: [], needsProof: [], proofCommands: [], receipt: null })
+const checked = (cp) => {
+  if (!acceptanceMet(cp.requiredAcceptance, cp.acceptance)) return { ...cp, stage: 'acceptance' }
+  if (cp.needsProof.length) return { ...cp, stage: 'proof' }
+  return { ...cp, stage: cp.owners ? 'converged' : 'bind' }
+}
+const writerState = (cp, head) => {
+  const requiredAcceptance = uniq([...cp.requiredAcceptance, ...head.acceptance
+    .filter((answer) => !cp.requiredAcceptance.length || !answer.pass).map((answer) => answer.check.trim())])
+  const proofCommands = uniq([...cp.proofCommands, ...(head.needsProof ?? [])])
+  return { ...cp, stage: cp.options.commitOnly && nonblank(head.pr) ? 'publication' : 'review',
+    head: head.commit, pr: nonblank(head.pr) ? head.pr : cp.pr,
+    acceptance: head.acceptance, requiredAcceptance, needsProof: proofCommands, proofCommands, receipt: head.receipt ?? null }
+}
+const classKey = (finding) => finding.class.split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase()
+const reviewedState = (cp, reported, withdrawn) => {
+  const open = reported
+  const dropped = uniq(withdrawn.filter((id) => cp.open.some((finding) => finding.id === id) && !open.some((finding) => finding.id === id)))
+  const rounds = [...cp.rounds, { round: cp.rounds.length + 1, head: cp.head, findings: open, withdrawn: dropped, accepted: [] }]
+  const retired = new Set(rounds.flatMap((round) => round.withdrawn))
+  const repeats = uniq(open.map(classKey)).filter((name) => rounds.filter((round) =>
+    round.findings.some((finding) => classKey(finding) === name && !retired.has(finding.id))).length >= 3)
+  const reviewed = { ...cp, reviewedHead: cp.head, rounds, open }
+  if (!open.length) return checked(reviewed)
+  if (repeats.length) return { ...reviewed, stage: 'decision', stopReason: 'Three review rounds in: ' + repeats.join(', ') }
+  if (rounds.length >= cp.options.maxRounds) return { ...reviewed, stage: 'decision', stopReason: 'Review round limit reached' }
+  return { ...reviewed, stage: 'triage' }
+}
+
+const triagedState = (cp, change) => {
+  if (!change.accepted.every((id) => cp.open.some((finding) => finding.id === id))) return null
+  const open = cp.open.filter((finding) => change.accepted.includes(finding.id))
+  const last = cp.rounds.at(-1)
+  if (!last) return null
+  const next = { ...cp, open, rounds: [...cp.rounds.slice(0, -1), { ...last, accepted: uniq(change.accepted) }] }
+  return open.length ? { ...next, stage: 'fix' } : checked(next)
+}
+
+const advanceCheckpoint = (node, cp, change) => {
+  if (!change) return cp.stage === 'bind' && cp.owners ? checked(cp) : cp
+  if (!cp.owners || change.head !== cp.head || cp.stage !== change.kind) return null
+  switch (change.kind) {
+    case 'triage': return triagedState(cp, change)
+    case 'implement':
+    case 'fix': return change.worker === cp.owners.implementer && chainTargetMatches(node, change.written)
+      && change.written.commit !== cp.head && !cp.rounds.some((round) => round.head === change.written.commit) ? writerState(cp, change.written) : null
+    case 'review': return change.worker === cp.owners.critic && change.base === cp.base
+      ? reviewedState(cp, change.findings, change.withdrawn) : null
+    case 'proof': return change.commands.every((command) => cp.needsProof.includes(command))
+      ? checked({ ...cp, needsProof: cp.needsProof.filter((command) => !change.commands.includes(command)), receipt: change.receipt }) : null
+    case 'acceptance': return checked({ ...cp, acceptance: change.acceptance })
+    default: return null
+  }
+}
+const actions = {
+  implement: 'bind-pr-pair', review: 'resume-pr-review', triage: 'triage-pr-findings', fix: 'resume-implementer',
+  acceptance: 'verify-acceptance', proof: 'verify-proof', bind: 'bind-reviewed-pair', converged: 'record-pr-pair',
+  decision: 'decision needed', publication: 'verify-publication',
+}
+const chainResult = (node, cp, action = actions[cp.stage], why = cp.stopReason) => ({
+  id: node.id, branch: node.branch, worktree: node.worktree, commit: cp.head, pr: cp.pr,
+  status: action.startsWith('verify-') ? 'handoff' : cp.stage === 'converged' ? 'converged' : cp.stage === 'decision' ? 'decision needed' : 'handoff',
+  pushed: nonblank(cp.pr), acceptance: cp.acceptance, rounds: cp.rounds, open: cp.open,
+  needsProof: cp.needsProof, receipt: cp.receipt, checkpoint: cp, ...(why ? { why } : {}),
   handoff: {
-    action, brief: node.brief, criticType: node.criticType, repo: node.repo ?? null, repoKey: node.repoKey, branch: node.branch, worktree: node.worktree,
-    baseRef: node.base, base: node.baseSha, head: result.commit, pr: result.pr,
-    reviewedBase: result.rounds.length ? node.baseSha : null,
-    reviewedHead: result.rounds.length ? result.commit : null,
-    owners: chainOwners(node),
+    action, brief: node.brief, criticType: cp.options.criticType, repo: node.repo ?? null, repoKey: node.repoKey,
+    branch: node.branch, worktree: node.worktree, baseRef: cp.baseRef, base: cp.base, head: cp.head, pr: cp.pr,
+    reviewedBase: cp.reviewedHead ? cp.base : null, reviewedHead: cp.reviewedHead, owners: cp.owners,
     workerTasks: { implementer: node.id, critic: `${node.id}/gate-impl-r1` },
     workerLabels: { implementer: `implement:${node.id}`, critic: `critic:${node.id}:r1` },
-    acceptance: node.acceptance ?? [], reportedAcceptance: result.acceptance,
-    findings: result.open, needsProof: result.needsProof, receipt: result.receipt,
-    maxRounds: a.maxRounds ?? 6,
+    acceptance: cp.requiredAcceptance, reportedAcceptance: cp.acceptance, findings: cp.open,
+    needsProof: cp.needsProof, receipt: cp.receipt, maxRounds: cp.options.maxRounds, options: cp.options,
   },
 })
 
-const completedNode = (node, result) => {
+const completedNode = (node, cp) => {
   const done = node.completion
-  if (!chainOwners(node) || !chainTargetMatches(node, done) || done.baseRef !== node.base
-    || done.base !== node.baseSha || done.reviewedBase !== done.base || !sha(done.head) || done.reviewedHead !== done.head
-    || !Array.isArray(done.open) || done.open.length || !acceptanceMet(node.acceptance, done.acceptance)
-    || (!Array.isArray(done.needsProof) || done.needsProof.length)
-    || (a.commitOnly && nonblank(done.pr))) return chainHandoff(node, result, 'verify-completion')
-  const reviewed = { ...result, commit: done.head, pr: done.pr || null, pushed: nonblank(done.pr),
-    acceptance: done.acceptance }
-  const completed = chainHandoff(node, reviewed, 'record-pr-pair')
-  return { ...completed, status: 'converged', handoff: { ...completed.handoff, reviewedBase: done.base, reviewedHead: done.head } }
+  if (!cp.owners || !chainTargetMatches(node, done) || done.baseRef !== cp.baseRef || done.base !== cp.base
+    || done.reviewedBase !== done.base || !sha(done.head) || done.reviewedHead !== done.head
+    || done.open.length || !acceptanceMet(cp.requiredAcceptance, done.acceptance)
+    || !Array.isArray(done.needsProof) || done.needsProof.length || (cp.options.commitOnly && nonblank(done.pr))) {
+    return chainResult(node, cp, 'verify-completion')
+  }
+  if (node.checkpoint && (cp.stage !== 'converged' || done.head !== cp.head || nonblank(cp.pr) && done.pr !== cp.pr)) {
+    return chainResult(node, cp, 'verify-completion')
+  }
+  return chainResult(node, { ...cp, stage: 'converged', head: done.head, reviewedHead: done.head, pr: done.pr ?? null, acceptance: done.acceptance })
+}
+const continuedNode = (node) => {
+  const saved = node.checkpoint
+  const pair = chainOwners(node)
+  if (saved.id !== node.id || saved.repoKey.toLowerCase() !== node.repoKey.toLowerCase()
+    || !chainTargetMatches(node, saved) || saved.baseRef !== node.base || saved.base !== node.baseSha) {
+    return chainResult(node, checkpoint(node), 'verify-checkpoint', 'checkpoint identity disagrees with the assigned node')
+  }
+  if (node.owners && (!pair || (saved.owners && !samePair(saved.owners, pair)))) {
+    return chainResult(node, saved, 'verify-checkpoint', 'checkpoint belongs to a different worker pair')
+  }
+  const cp = { ...saved, owners: saved.owners ?? pair }
+  if (node.completion) return completedNode(node, cp)
+  const advanced = advanceCheckpoint(node, cp, node.transition)
+  return advanced ? chainResult(node, advanced) : chainResult(node, cp, 'verify-transition', 'transition does not match the checkpoint stage, target, head, pair or evidence')
 }
 
-const chainReview = (node, head, result) => {
-  const proof = result.needsProof.length || result.receipt
-    ? `\nWriter-reported evidence, unverified: ${JSON.stringify({ needsProof: result.needsProof, receipt: result.receipt })}. Report what covers this exact head and these commands. Root verifies receipts before closing evidence; do not run builds.` : ''
-  return `${reviewFor(node, node.baseSha, { ...head, branch: node.branch, worktree: node.worktree }, 1, result.needsProof)}${proof}`
+const chainReview = (node, head, cp) => {
+  const proof = cp.needsProof.length || cp.receipt
+    ? `\nWriter-reported evidence, unverified: ${JSON.stringify({ needsProof: cp.needsProof, receipt: cp.receipt })}. Report what covers this exact head and these commands. Root verifies receipts before closing evidence; do not run builds.` : ''
+  const target = { ...head, branch: node.branch, worktree: node.worktree }
+  return `${reviewFor(node, node.baseSha, target, 1, cp.needsProof)}${proof}`
 }
 
-const deliverNode = async (node, take) => {
+const deliverNode = async (node, take, resuming) => {
+  if (node.checkpoint) return continuedNode(node)
+  const cp = checkpoint(node)
+  if (node.completion) return completedNode(node, cp)
+  if (node.owners) return chainResult(node, cp, 'verify-checkpoint')
+  if (resuming && !node.start) return chainResult(node, cp, 'verify-checkpoint', 'resumed wave needs a checkpoint or explicit start')
+  if (!take()) return chainResult(node, cp)
   const id = node.id
-  const empty = { id, status: 'failed', branch: node.branch, worktree: node.worktree, commit: null, pr: null,
-    acceptance: [], rounds: [], open: [], pushed: false, needsProof: [], receipt: null }
-  if (node.completion) return completedNode(node, empty)
-  if (node.owners) return chainHandoff(node, empty, chainOwners(node) ? 'resume-recorded-pair' : 'bind-pr-pair')
-  if (!take()) return chainHandoff(node, empty, 'bind-pr-pair')
-
   let head
   try {
     const binding = `\nBefore writing, confirm branch ${node.branch} in ${node.worktree}, repository ${node.repoKey}, from ${node.base} at ${node.baseSha}. If any coordinate disagrees, stop and report it. Report owed validation commands and any receipt for this head.`
     head = await agent(`${briefFor(node, node.base)}${binding}`,
       { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: node.model })
   } catch (error) {
-    return { ...chainHandoff(node, empty, 'recover-implementer'), why: `implementer error: ${error?.message || error}` }
+    return chainResult(node, cp, 'recover-implementer', `implementer error: ${error?.message || error}`)
   }
-  if (!chainTargetMatches(node, head) || !sha(head.commit)) {
-    return { ...chainHandoff(node, empty, 'recover-implementer'), why: 'implementer returned no exact commit on the assigned branch and worktree' }
+  if (!headRecord(head) || !chainTargetMatches(node, head)) {
+    return chainResult(node, cp, 'recover-implementer', 'implementer returned no exact commit on the assigned branch and worktree')
   }
-  const result = { ...empty, commit: head.commit, pr: nonblank(head.pr) ? head.pr : null, pushed: nonblank(head.pr),
-    acceptance: Array.isArray(head.acceptance) ? head.acceptance : [],
-    needsProof: Array.isArray(head.needsProof) ? uniq(head.needsProof) : [], receipt: head.receipt ?? null }
-  if (a.commitOnly && result.pushed) return chainHandoff(node, result, 'verify-publication')
-  if (!take()) return chainHandoff(node, result, 'resume-pr-review')
-  let verdict
+  const written = writerState(cp, head)
+  if (written.stage === 'publication' || !take()) return chainResult(node, written)
   try {
-    verdict = await agent(chainReview(node, head, result),
+    const audits = node.criticType === 'auditor'
+    const verdict = await agent(chainReview(node, head, written),
       { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: FINDINGS,
-        agentType: `doctrine:${node.criticType}`, model: node.criticModel })
+        agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: node.criticModel })
+    if (findings(verdict?.findings)) return chainResult(node, reviewedState(written, verdict.findings, []))
+    return chainResult(node, written)
   } catch (error) {
-    return { ...chainHandoff(node, result, 'resume-pr-review'), why: `critic error: ${error?.message || error}` }
+    return chainResult(node, written, 'resume-pr-review', `critic error: ${error?.message || error}`)
   }
-  if (!Array.isArray(verdict?.findings)) return chainHandoff(node, result, 'resume-pr-review')
-  const open = verdict.findings
-  const reviewed = { ...result, open, rounds: [{ round: 1, raw: open.length,
-    classes: uniq(open.map((finding) => String(finding.class ?? '').split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase())) }] }
-  if (open.length) return chainHandoff(node, reviewed, 'triage-pr-findings')
-  if (!acceptanceMet(node.acceptance, result.acceptance)) return chainHandoff(node, reviewed, 'verify-acceptance')
-  return chainHandoff(node, reviewed, result.needsProof.length ? 'verify-proof' : 'bind-reviewed-pair')
 }
 
-const runChain = async (specs, take, meter) => {
+const runChain = async (specs, take, meter, resuming) => {
   const nodes = []
   let status = 'converged'
   for (const spec of specs) {
@@ -324,7 +457,7 @@ const runChain = async (specs, take, meter) => {
       continue
     }
     const before = meter ? meter() : 0
-    const result = await deliverNode(chainNode(spec), take)
+    const result = await deliverNode(chainNode(spec), take, resuming)
     if (meter) result.tokens = meter() - before
     status = result.status
     nodes.push(result)
@@ -338,10 +471,12 @@ const runChains = async (chains) => {
   const take = () => spent < BUDGET && ++spent > 0
   // Host token counts are run-wide, so they belong to one node only when one chain runs.
   const meter = chains.length === 1 && typeof budget !== 'undefined' && typeof budget?.spent === 'function' ? () => budget.spent() : null
-  const settled = await parallel(chains.map((chain) => () => runChain(chain, take, meter)))
+  const resuming = chains.flat().some((node) => node.checkpoint || node.owners || node.completion)
+  const settled = await parallel(chains.map((chain) => () => runChain(chain, take, meter, resuming)))
   const results = settled.map((result, index) => result || { status: 'failed',
     nodes: chains[index].map((node) => ({ id: node.id, status: 'failed', why: 'the chain stopped with an error' })) })
-  const status = results.every((result) => result.status === 'converged') ? 'converged' : 'unconverged'
+  const status = results.some((result) => result.status === 'decision needed') ? 'decision needed'
+    : results.every((result) => result.status === 'converged') ? 'converged' : 'unconverged'
   return { ...empty, branch: null, worktree: null, status,
     pushed: results.some((chain) => chain.nodes.some((node) => node.pushed)), chains: results }
 }
