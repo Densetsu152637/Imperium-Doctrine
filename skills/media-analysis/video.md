@@ -1,10 +1,10 @@
 # Agent Instructions: Video Digestion Workflow
 
-Role: shared. Lane: core. Load when: the task digests moving-image or video content.
+Role: shared. Lane: core. Load when: the task digests moving-image content or plans or checks an edit of supplied footage.
 
 ## Scope and modality dispatch
 
-Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings.
+Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings. For supplied footage in an existing editor, use the timeline and rendition checks below when planning an authorized edit or checking an export. Use a source manifest to establish edit intent and arithmetic.
 
 Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.md).
 
@@ -17,6 +17,20 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 - Verify decoding/playback support, timestamps, resolution, duration, and input limits. Preserve the source; record extracted frame/clip/audio ranges and transformations mapped to the original timeline, including variable frame timing.
 - Use broad sampling for orientation, then continuous playback or sufficiently detailed sequences around consequential transitions. Sparse stills cannot establish absence of brief events or continuity of motion.
 - Split by time range or evaluation dimension, overlapping intervals where events or speech span boundaries; retain inspected ranges, gaps, and resolution/time limitations per modality.
+
+### Prepare the editable timeline
+
+1. Record the source asset ID and revision, declared duration, available tracks and the approval reference for the intended use and audience in the existing edit manifest. For a collection, index approved clips by ID and available source range, then match each retrieved range to the indexed asset before placement. Hold an asset whose permission is missing or does not cover the requested use, and resolve it with the owner before including it.
+2. Record the sequence frame rate or timebase and the source units. For instance, use presentation timestamps for variable-rate sources and a rational frame rate for a constant-rate Remotion composition. List the source in/out, timeline in/out, speed or retime mapping, track, crop or reframing and overlays for each edit. State the origin and end-point convention. Compare each source range against its available bounds and its retimed duration against the timeline slot. Mark gaps or overlaps as intentional only when the edit calls for them.
+3. Retain original cue times and timescale when importing supplied subtitles, such as milliseconds in SRT. Apply the relevant cut, speed change and offset to both ends of each cue, and split cues crossing edit boundaries where needed. Keep captions editable and record how cue timestamps resolve to output frames.
+4. If matching a style, measure timestamped reference shots for shot lengths, framing, representative color and light, overlays and transitions. Record recurring motifs and cadence with representative time ranges. Keep measured observations separate from preferences. For an existing Manim explainer, check that each storyboard beat reveals a readable step and keeps the source graph relationships, then retain the editable scene alongside its render.
+5. Before applying a batch edit, confirm the selected timeline and preserve a recoverable project revision. Validate overlay bounds and asset identities against that timeline. If the batch stops after a possible partial write, restore the saved revision and reopen it to check the original ranges and tracks. If recovery cannot be verified, mark the timeline unresolved and hold its export.
+
+### Check capture coverage
+
+- For a capture already authorized, confirm the exact surface and tracks before start. Use the existing controls to record the actual start, stop and any disconnect or resume, then check completion and match the resulting artifact to the expected surface and tracks.
+- For an authorized UI demo, rehearse the verified journey and record the expected timed actions and resulting states. Compare the saved recording with those transitions. Keep the actual journey verdict in [browser verification](../browser-verification/SKILL.md#journey-verification).
+- Log gaps against session time. A recording covering [0, 8) s and [11, 20) s leaves [8, 11) s unverified. Recheck the affected range from an authorized source if available and retain the gap otherwise.
 
 ## Inspect and synthesize
 
@@ -31,3 +45,22 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 - Route repairs through root and recheck stable changed clips, affected boundaries/synchronization, and dependent digest conclusions under [shared validation](../../guides/validation.md#shared-validation-rules).
 - Use vision's repair allowance for visual defects and audio's for audio defects; other recovery uses [coordination](../recovery/stalls.md#stalls-and-recovery). A retry addressing the same audiovisual failure counts against both allowances; switching modalities does not reset its count.
 - Report inaccessible tracks or inadequate temporal coverage and complete unaffected checks. Leave dependent claims unverified when either required modality or time range is missing.
+
+### Verify the editable export and rendition
+
+1. Reopen the native project or supported interchange export. Check that the clips relink to the intended asset identity and revision, and compare ranges, relative order, retimes and captions with the edit manifest. If relinking substitutes a source or the export drops edits, correct the export or identify the missing capability before handoff.
+2. Compare the rendered duration, dimensions and relevant tracks with the delivery packet. Inspect rendered boundary frames at cuts and on both sides of cue starts and ends. Check the intended viewport for clipping and compare the grade, framing and cadence with the agreed reference measurements. Use the [vision workflow](vision.md#visual-inputs) for visual evidence and record each observation against the exact rendition.
+3. In the intended client, record manifest availability, start of playback and successful seeking separately. Seek across a cut or caption boundary and confirm the expected position, content and continued playback. Compare the audience context and expiry observed within scope with the approval record. Mark either check unverified when the session provides insufficient evidence. If the manifest opens while the intended player is inaccessible, leave playback and seeking unverified. For a packet with multiple renditions, record each proposed format, audience and source-backed takeaway with the associated export.
+
+### Example timeline review
+
+This manifest-only example uses a zero-based sequence at 25 fps, 1920 × 1080, 75 frames (3 s). Ranges include the start and exclude the end. Both source revisions are approved for the review audience. Gate has 150 source frames and Path has 100.
+
+| Clip | Asset revision | Source rate | Source frames | Speed | Timeline frames |
+| --- | --- | --- | --- | --- | --- |
+| Gate | A2 | 50 fps | [50, 150) | 1× | [0, 50) |
+| Path | B4 | 25 fps | [20, 70) | 2× | [50, 75) |
+
+At 2× speed, the Path source cue [1000, 1800) ms maps to [2100, 2500) ms in the sequence. With a cue active on frames whose start time is within that range, it occupies frames [53, 63). Look for 52 clear, 53 visible, 62 visible and 63 clear in the render. A cue still visible at 63 fails the boundary check. Render and playback remain unverified until inspected.
+
+Gate ending at frame 151 exceeds its source bounds by one frame. Starting Path at 51 leaves frame 50 empty and starting at 49 overlaps Gate at frame 49. Check the cut at frames 49 and 50, then compare the actual source revision and bounds after relinking. A substitute with no recorded permission stays out even if the frames match.
