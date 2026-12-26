@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: "Use when designing architecture, product design decisions, contracts or migrations: options, impact and handoff."
+description: "Use when designing or reviewing architecture, interface contracts, API compatibility, schemas or migrations: alternatives, rollout, decision records, handoff."
 ---
 
 # Agent Instructions: Architecture and Design Review Workflow
