@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { executable, installedCache, preflight, programName, rustRoute, startCommand, cacheStats } from './local-rust-cache-config.mjs';
+import { executable, hasCodegenOption, installedCache, preflight, programName, rustFlagProblem, rustRoute, startCommand, cacheStats } from './local-rust-cache-config.mjs';
 
 const SESSION = 'DOCTRINE_RUST_CACHE_SESSION';
 const GATE = 'DOCTRINE_RUST_CACHE_GATE';
@@ -20,7 +20,8 @@ function rustcCompiles(args) {
 
 function commandSupportsProof([program, ...args]) {
   if (programName(program) === 'rustc') {
-    return rustcCompiles(args) && !args.some((arg) => /^(?:--(?:extern|sysroot)(?:=|$)|-Z|(?:-C)?linker=)/.test(arg));
+    return rustcCompiles(args) && !rustFlagProblem(args) && !hasCodegenOption(args, 'linker')
+      && !args.some((arg) => /^(?:--(?:extern|sysroot)(?:=|$)|-Z)/.test(arg));
   }
   if (programName(program) !== 'cargo') return false;
   const action = args[0]?.startsWith('+') ? 1 : 0;
@@ -61,23 +62,31 @@ function logCargo(result) {
   return { fresh, built, buildScript, procMacro };
 }
 
-function rustcCommands(stderr, cache) {
+export function rustcCommands(stderr, cache) {
   const normalized = (value) => value.replaceAll('\\', '/').toLowerCase();
   const wrapper = normalized(cache);
   let compiled = 0;
   let uncovered = false;
   let doctests = false;
+  let flagProblem = null;
   for (const line of stderr.split(/\r?\n/)) {
     if (!/^\s*Running\s/.test(line)) continue;
     if (/\brustdoc(?:\.exe)?["'\x60\s]/i.test(line) && /\s--test(?:\s|\x60|$)/.test(line)) doctests = true;
-    if (!/\brustc(?:\.exe)?["'\x60\s]/i.test(line) || !/\s--crate-name\s/.test(line)) continue;
-    const invocation = normalized(line);
-    const wrapperAt = invocation.indexOf(wrapper);
-    const compilerAt = invocation.search(/\brustc(?:\.exe)?["'\x60\s]/);
-    if (wrapperAt < 0 || wrapperAt >= compilerAt || /\bincremental=/.test(invocation)) uncovered = true;
-    else compiled++;
+    const rustc = /\brustc(?:\.exe)?["'\x60\s]/i.exec(line);
+    if (!rustc) continue;
+    const commandArgs = line.slice(rustc.index + rustc[0].length).trimEnd().replace(/\x60$/, '');
+    const tokens = commandArgs.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+    const args = tokens.map((token) => token.replace(/^(["'])(.*)\1$/, '$2'));
+    const problem = rustFlagProblem(args);
+    if (problem) {
+      flagProblem ??= problem;
+      uncovered = true;
+    } else if (args.includes('--crate-name')) {
+      if (!normalized(line.slice(0, rustc.index)).includes(wrapper)) uncovered = true;
+      else compiled++;
+    }
   }
-  return { compiled, uncovered, doctests };
+  return { compiled, uncovered, doctests, flagProblem };
 }
 
 function runRoute(command, cwd, env, cache) {
@@ -97,7 +106,8 @@ function runRoute(command, cwd, env, cache) {
   const result = startCommand([compiler, ...cargoArgs(args)], cwd, projectEnv, ['inherit', 'pipe', 'pipe']);
   const { fresh, built, buildScript, procMacro } = logCargo(result);
   if (result.status !== 0) return failed(result.status ?? 1);
-  const { compiled, uncovered, doctests } = rustcCommands(result.stderr || '', cache);
+  const { compiled, uncovered, doctests, flagProblem } = rustcCommands(result.stderr || '', cache);
+  if (flagProblem) console.error('Rust gate observed compiler invocation: ' + flagProblem);
   const verified = !uncovered && (fresh > 0 || built > 0) && compiled >= built;
   const scope = commandSupportsProof(command) && !buildScript && !procMacro && !doctests
     ? 'whole-job' : 'compiler-observations';
@@ -205,7 +215,7 @@ export function runRustJob(command, directory, plan, expectedDigest) {
       scope, routes: routes?.length ?? 1, compiled: result.compiled, fresh: result.fresh, verified: result.verified,
     }));
   }
-  return { ...result, routes: routes?.length ?? 1, routeDigest, scope };
+  return { ...result, routes: routes?.length ?? 1, routeDigest, scope, effectiveFlagsChecked: result.verified === true };
 }
 
 export function validRustProof(result, command) {
@@ -213,7 +223,7 @@ export function validRustProof(result, command) {
   return result?.exitCode === 0 && result.verified === true && count(result.compiled) && count(result.fresh)
     && count(result.routes) && result.routes > 0 && result.compiled + result.fresh >= result.routes
     && /^[0-9a-f]{64}$/.test(result.routeDigest)
-    && result.scope === 'whole-job' && result.routes === 1 && commandSupportsProof(command);
+    && result.effectiveFlagsChecked === true && result.scope === 'whole-job' && result.routes === 1 && commandSupportsProof(command);
 }
 
 function checkoutIdentity(cwd, opts) {

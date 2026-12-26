@@ -713,7 +713,7 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
     rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
   const matching = {
         schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
-    routeDigest, artifact, scope: 'declared-routes',
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'declared-routes',
     exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
   };
   const run = async (rust, skipped, removed = true) => dryRun('validate-queue', { branches: [branch], runId }, {
@@ -737,7 +737,7 @@ test('validate-queue: requires job-bound Rust cache evidence and preserves skipp
   assert.equal(passed.result.relyOnCi, true);
   for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },
     { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: '/work/b' }, { ...matching, compiled: 0 },
-    { ...matching, artifact: undefined }, { ...matching, routeDigest: '9'.repeat(64) }]) {
+    { ...matching, artifact: undefined }, { ...matching, effectiveFlagsChecked: undefined }, { ...matching, routeDigest: '9'.repeat(64) }]) {
     const result = (await run(rust)).result;
     assert.equal(result.results[0].status, 'unverified');
     assert.equal(result.results[0].evidence, undefined);

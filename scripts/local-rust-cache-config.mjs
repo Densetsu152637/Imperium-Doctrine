@@ -53,17 +53,54 @@ function checkConfig(file, env, cache) {
   }
 }
 
-export function preflight(cwd, command, env, cache) {
-  const args = command.slice(1);
-  if (args.some((arg) => /^(-C.*|--config(?:=|$)|--message-format(?:=|$))/.test(arg)) && programName(command[0]) === 'cargo') {
-    throw Error('Cargo working-directory, configuration or message-format overrides prevent verification');
+function codegenValue(arg, next) {
+  if (arg === '-C' || arg === '--codegen') return next;
+  if (arg.startsWith('-C')) return arg.slice(2);
+  if (arg.startsWith('--codegen=')) return arg.slice('--codegen='.length);
+  return undefined;
+}
+
+export function hasCodegenOption(args, key) {
+  return args.some((arg, index) => codegenValue(arg, args[index + 1])?.trimStart().split('=', 1)[0] === key);
+}
+
+export function rustFlagProblem(args) {
+  if (args.some((arg) => arg.startsWith('@'))) return 'a Rust response file prevents verification';
+  if (hasCodegenOption(args, 'incremental')) return 'an incremental compiler flag prevents verification';
+  return null;
+}
+
+function cargoRustFlags(env) {
+  if (env.CARGO_ENCODED_RUSTFLAGS !== undefined) return env.CARGO_ENCODED_RUSTFLAGS.split('\x1f');
+  return (env.RUSTFLAGS ?? env.CARGO_BUILD_RUSTFLAGS ?? '').split(/\s+/).filter(Boolean);
+}
+
+export function preflightRustFlags(command, env) {
+  const [program, ...args] = command;
+  const name = programName(program);
+  const separator = args.indexOf('--');
+  if (name === 'cargo') {
+    const cargoArgs = separator < 0 ? args : args.slice(0, separator);
+    if (cargoArgs.some((arg) => /^(?:-C.*|--config(?:=|$)|--message-format(?:=|$))/.test(arg))) {
+      throw Error('Cargo working-directory, configuration or message-format overrides prevent verification');
+    }
+    const action = cargoArgs[0]?.startsWith('+') ? 1 : 0;
+    const forwarded = separator >= 0 && cargoArgs[action] === 'rustc' ? args.slice(separator + 1) : [];
+    const problem = rustFlagProblem(cargoRustFlags(env)) ?? rustFlagProblem(forwarded);
+    if (problem) throw Error(problem);
   }
+  if (name === 'rustc') {
+    const problem = rustFlagProblem(args);
+    if (problem) throw Error(problem);
+  }
+}
+
+export function preflight(cwd, command, env, cache) {
+  preflightRustFlags(command, env);
   for (const name of names) checkWrapper(env[name] || '', cwd, env, cache, false);
   for (const name of workspaceNames) checkWrapper(env[name] || '', cwd, env, cache, true);
   for (const file of cargoConfigFiles(cwd, env)) checkConfig(file, env, cache);
-  if (/\bincremental\b/.test([env.RUSTFLAGS, env.CARGO_ENCODED_RUSTFLAGS, ...args].join(' '))) {
-    throw Error('an incremental compiler flag prevents verification');
-  }
+
 }
 
 export function installedCache(cwd, env) {

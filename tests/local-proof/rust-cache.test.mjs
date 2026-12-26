@@ -6,10 +6,65 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { preflightRustFlags, rustFlagProblem } from '../../scripts/local-rust-cache-config.mjs';
+import { rustcCommands, validRustProof } from '../../scripts/local-rust-cache.mjs';
 
 const gate = fileURLToPath(new URL('../../scripts/local-rust-cache.mjs', import.meta.url));
 const proof = fileURLToPath(new URL('../../scripts/local-proof.mjs', import.meta.url));
 const platform = { skip: process.platform === 'win32' && 'Recording executables use POSIX shebangs' };
+
+test('effective Rust flag checks distinguish compiler options from incremental-like names and paths', () => {
+  for (const flags of [
+    ['-Cincremental=target/inc'], ['-C', 'incremental=target/inc'],
+    ['--codegen=incremental=target/inc'], ['--codegen', 'incremental=target/inc'],
+  ]) {
+    assert.match(rustFlagProblem(flags), /incremental compiler flag/);
+  }
+  assert.match(rustFlagProblem(['@compiler options.txt']), /Rust response file/);
+  const nearMisses = ['src/incremental@name.rs', '--crate-name', 'incremental', '--cfg=incremental', '-Cmetadata=incremental', '-C', 'debuginfo=0'];
+  assert.equal(rustFlagProblem(nearMisses), null);
+
+  const check = (command, flags = {}) => preflightRustFlags(command, flags);
+  for (const env of [
+    { RUSTFLAGS: '-Cincremental=target/inc' },
+    { CARGO_ENCODED_RUSTFLAGS: '-C\x1fincremental=target/inc' },
+    { CARGO_ENCODED_RUSTFLAGS: '--codegen=incremental=target/inc' },
+    { CARGO_BUILD_RUSTFLAGS: '-C incremental=target/inc' },
+  ]) assert.throws(() => check(['cargo', 'check'], env), /incremental compiler flag/);
+  assert.throws(() => check(['cargo', 'check'], { CARGO_ENCODED_RUSTFLAGS: '@flags with spaces.rsp' }), /Rust response file/);
+  assert.throws(() => check(['cargo', 'rustc', '--', '-Cincremental=target/inc']), /incremental compiler flag/);
+  assert.throws(() => check(['rustc', 'src.rs', '@options.rsp']), /Rust response file/);
+  assert.doesNotThrow(() => check(['cargo', 'check'], { RUSTFLAGS: '-Cmetadata=incremental' }));
+  assert.doesNotThrow(() => check(['cargo', 'check'], { RUSTFLAGS: '-Cincremental=ignored', CARGO_ENCODED_RUSTFLAGS: '-Cdebuginfo=0' }));
+  assert.doesNotThrow(() => check(['cargo', 'test', '--', '@test-input']));
+  assert.doesNotThrow(() => check(['rustc', ...nearMisses]));
+});
+
+test('Cargo verbose compiler observations validate quoted flags and response-only invocations', () => {
+  const cache = 'C:/compiler cache/sccache.exe';
+  const quote = String.fromCharCode(96);
+  const observe = (args) => rustcCommands('     Running ' + quote + '"' + cache + '" "C:/toolchain/bin/rustc.exe" ' + args + quote, cache);
+  for (const flags of ['-Cincremental=target/inc', '-C "incremental=target/inc with spaces"', '--codegen=incremental=target/inc']) {
+    const blocked = observe('--crate-name test ' + flags);
+    assert.equal(blocked.uncovered, true);
+    assert.equal(blocked.compiled, 0);
+    assert.match(blocked.flagProblem, /incremental compiler flag/);
+  }
+  const responseOnly = observe('"@compiler args.rsp"');
+  assert.equal(responseOnly.uncovered, true);
+  assert.match(responseOnly.flagProblem, /Rust response file/);
+  assert.equal(observe('--crate-name incremental -Cmetadata=incremental "src/has @ sign.rs"').compiled, 1);
+});
+
+test('Rust receipt verification requires the effective flag audit and refuses explicit response files', () => {
+  const command = ['rustc', 'src.rs', '-Cdebuginfo=0'];
+  const result = { scope: 'whole-job', exitCode: 0, compiled: 1, fresh: 0, routes: 1, routeDigest: 'a'.repeat(64), verified: true, effectiveFlagsChecked: true };
+  assert.equal(validRustProof(result, command), true);
+  assert.equal(validRustProof({ ...result, effectiveFlagsChecked: undefined }, command), false);
+  assert.equal(validRustProof(result, [...command, '@additional options.rsp']), false);
+  assert.equal(validRustProof(result, [...command, '-Cincremental=target/inc']), false);
+  assert.equal(validRustProof(result, [...command, '-C', 'incremental=target/inc']), false);
+});
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'doctrine-cache-fixture-'));
@@ -42,7 +97,7 @@ function fixture(t) {
     '  echo "     Running rustc --crate-name unwrapped" >&2',
     '  rustc --crate-name unwrapped',
     'else',
-    '  echo "     Running $RUSTC_WRAPPER rustc --crate-name wrapped" >&2',
+    '  echo "     Running $RUSTC_WRAPPER rustc --crate-name wrapped $CACHE_FIXTURE_OBSERVED_FLAGS" >&2',
     '  "$RUSTC_WRAPPER" rustc --crate-name wrapped',
     'fi',
     'echo \'{"reason":"compiler-artifact","fresh":false}\'',
@@ -127,6 +182,16 @@ test('direct Cargo cache checks distinguish fresh, bypass, failed command, and p
   assert.equal(fresh.status, 0, fresh.stderr);
   assert.equal(fs.existsSync(f.log), false);
   assert.equal(f.run(gate, command, { CACHE_FIXTURE_MODE: 'bypass' }).status, 2);
+  for (const flags of ['-Cincremental=target/inc', '-C "incremental=target with spaces"', '--codegen=incremental=target/inc']) {
+    const observed = f.run(gate, command, { CACHE_FIXTURE_OBSERVED_FLAGS: flags });
+    assert.equal(observed.status, 2, observed.stderr);
+    assert.match(observed.stderr, /observed compiler invocation: an incremental compiler flag/);
+  }
+  const response = f.run(gate, command, { CACHE_FIXTURE_OBSERVED_FLAGS: '"@options with spaces.rsp"' });
+  assert.equal(response.status, 2, response.stderr);
+  assert.match(response.stderr, /observed compiler invocation: a Rust response file/);
+  const nearMiss = f.run(gate, command, { CACHE_FIXTURE_OBSERVED_FLAGS: '-Cmetadata=incremental --cfg ignored@name' });
+  assert.equal(nearMiss.status, 0, nearMiss.stderr);
   const script = f.run(gate, command, { CACHE_FIXTURE_MODE: 'build-script' });
   assert.equal(script.status, 0, script.stderr);
   assert.match(script.stderr, /"scope":"compiler-observations"/);

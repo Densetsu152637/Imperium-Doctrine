@@ -86,7 +86,7 @@ const RUN = {
               schema: { type: 'string' }, job: { type: 'string' }, run: { type: 'string' }, head: { type: 'string' },
               worktree: { type: 'string' }, command: { type: 'string' }, argv: { type: 'array', items: { type: 'string' } }, exitCode: { type: 'number' },
               artifact: { type: 'string' }, routeDigest: { type: 'string' }, scope: { type: 'string' },
-              verified: { type: 'boolean' }, compiled: { type: 'number' }, fresh: { type: 'number' }, routes: { type: 'number' },
+              verified: { type: 'boolean' }, effectiveFlagsChecked: { type: 'boolean' }, compiled: { type: 'number' }, fresh: { type: 'number' }, routes: { type: 'number' },
             } } }, required: ['cmd', 'exit'] } },
         },
         required: ['label', 'commands'],
@@ -141,7 +141,7 @@ function matchesAttestedCache(evidence, branch, report, index) {
     && evidence.command === branch.commands[index] && Array.isArray(argv) && argv.length > 0
     && Array.isArray(evidence.argv) && evidence.argv.length === argv.length
     && argv.every((arg, i) => typeof arg === 'string' && arg === evidence.argv[i])
-    && evidence.exitCode === 0 && evidence.verified === true
+    && evidence.exitCode === 0 && evidence.verified === true && evidence.effectiveFlagsChecked === true
     && count(evidence.compiled) && count(evidence.fresh) && count(evidence.routes)
     && evidence.routes > 0 && evidence.compiled + evidence.fresh >= evidence.routes
 }
