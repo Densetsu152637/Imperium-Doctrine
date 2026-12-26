@@ -118,7 +118,8 @@ const scenarioFiles = async (name, source, scenario) => {
       return { id, label: event.label, barrier, branch, ...(path.length > 1 ? { path } : {}) };
     });
     tiers[tier] = { calls, result: run.result };
-    script.push({ when: { path: `tier:${tier}` }, ok: true, text: `PARITY-TIER:${tier}` });
+    const marker = scenario ? `${scenario}:${tier}` : tier;
+    script.push({ when: { path: `tier:${tier}` }, ok: true, text: `PARITY-TIER:${marker}` });
     for (const call of calls) {
       script.push({ when: { path: `label:${call.label}` }, ok: true, text: 'seen' });
       script.push({ when: { path: `call:${call.id}` }, ok: true, text: `PARITY:${call.id}` });
@@ -230,11 +231,8 @@ export const difference = (expected, recorded) => {
 
 const compareFixture = (dir, name, scenario, texts) => {
   const data = JSON.parse(readFileSync(join(dir, 'fixtures', `${scenario}.json`), 'utf8'));
-  const marker = name === 'triage-ci' ? 'parity' : scenario;
-  const recordings = texts.map((tape) => dispatches(tape, marker));
+  const recordings = texts.map((tape) => dispatches(tape, scenario));
   return Object.entries(data.tiers).flatMap(([tier, { calls }]) => {
-    // The existing triage-ci no-agent test rejects every dispatch and currently writes no marker.
-    if (name === 'triage-ci' && scenario === 'parity' && !calls.length) return [];
     const matches = recordings.flatMap((recorded) => recorded[tier] === undefined ? [] : [recorded[tier]]);
     const found = matches.length === 1 ? difference(calls, matches[0])
       : `expected one marked tape, found ${matches.length}`;

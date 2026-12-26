@@ -416,7 +416,9 @@ type Reply = { denied?: DeniedBy, when?: Json, ok: Bool, text: Str }
 
 test "every tier returns the script's result and calls no agent, as the script does" {
   let parity = trust(json.decode::<Parity>(eval.fixture("parity")), because: "The checked-in script fixture and golden trace")
+  eval.script_tool("read_file", parity.script)
   for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
     if let row = json.get(parity.tiers, "/{tier}") {
       let want = trust(json.decode::<Expected>(row), because: "The script's trace and result at this tier")
       // The script's golden trace for this fixture is empty. A call here fails the test and changes the result.
