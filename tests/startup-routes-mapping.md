@@ -204,3 +204,11 @@ The documentation row gains the handoff cue and keeps its owner.
 | Before | After | Routes |
 | --- | --- | --- |
 | docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | skills/coding/writing.md |
+
+## Host handoffs
+
+The writing row of the leaf index also names an adapterless host, for both a handoff and a fitness question. Its route is unchanged, and the writing guide links the handoff procedure.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance; adapterless host | skills/coding/writing.md |

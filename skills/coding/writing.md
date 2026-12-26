@@ -4,6 +4,8 @@ Role: shared. Lane: core. Load when: writing or reviewing documentation, specifi
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
+To move work to a host without an adapter that cannot load AGENTS.md or read the project files, or to check what it can do, use [host handoffs](host-handoffs.md).
+
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 
 - Name the audience and the task they will do with the text before writing; include what that task needs and leave out the rest.
