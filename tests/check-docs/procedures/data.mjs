@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 import { test } from 'node:test';
 
 const repo = new URL('../../../', import.meta.url);
@@ -11,6 +12,30 @@ function section(heading) {
   const start = sql.indexOf(title);
   assert.notEqual(start, -1, 'Missing SQL guide section ' + heading);
   return sql.slice(start + title.length).split(/^#{2,3} /m, 1)[0];
+}
+
+const proseTrigger = /^\| Docs, specs, reports[;,][^\n]*$/m;
+
+function checkProseRoute(leaf) {
+  const prose = leaf.match(proseTrigger);
+  assert.ok(prose, 'Missing documentation trigger');
+  const load = prose[0].split('|')[2].trim();
+  assert.doesNotMatch(load, /sql\.md|Apply these rules/i);
+
+  const direct = load.match(/^\[writing\]\(([^)\s]+)\)$/);
+  const guide = direct
+    ? posix.join('workflows', direct[1])
+    : legacyWritingGuide(load);
+
+  assert.equal(guide, 'skills/coding/writing.md', 'Documentation must reach the writing guide');
+  assert.match(read(guide), /^# Writing\n\nRole: shared\. Lane: core\. Load when: the deliverable is documentation, a specification or a report/m);
+}
+
+function legacyWritingGuide(load) {
+  assert.match(load, /^`doctrine:coding` \(writing; onboarding\)$/);
+  const route = read('skills/coding/SKILL.md').match(/^- Load \[writing\]\(([^)\s]+)\) when the deliverable is documentation/m);
+  assert.ok(route, 'Missing coding skill link for writing');
+  return posix.join('skills/coding', route[1]);
 }
 
 test('root and leaf route SQL code review to the SQL guide and prose editing to writing', () => {
@@ -25,9 +50,14 @@ test('root and leaf route SQL code review to the SQL guide and prose editing to 
   assert.match(languages, /\| SQL \(all dialects\) \| \[sql\.md\]\(sql\.md\) \|/);
   assert.match(sql, /Load when:[^\n]*query plans[^\n]*indexes[^\n]*storage design/);
 
-  const prose = leaf.split('\n').find((line) => line.startsWith('| Docs, specs, reports;'));
-  assert.match(prose, /\(writing; onboarding\)/);
-  assert.doesNotMatch(prose, /sql\.md|Apply these rules/);
+  checkProseRoute(leaf);
+});
+
+test('prose route rejects a missing trigger or an incorrect writing guide', () => {
+  const leaf = read('workflows/AGENTS.leaf.md');
+  assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, '')), /Missing documentation trigger/);
+  const wrong = '| Docs, specs, reports, doc review | [writing](../skills/coding/onboarding.md) |';
+  assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, wrong)), /Documentation must reach the writing guide/);
 });
 
 test('PostgreSQL containment needs matching operator support and selective plan evidence', () => {
