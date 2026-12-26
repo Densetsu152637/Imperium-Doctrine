@@ -73,6 +73,9 @@ test('logic-only changes and a dropped or misdirected link cannot route as stand
   assert.equal(routeFromWalk(misdirected), undefined);
 });
 
+const productionMutationRule = /Run a production mutation only if existing authorization covers the specific action and the production environment\./;
+const productionLoginRule = /Production login requires separate authorization and an authorized test identity\./;
+
 test('authenticated or mutating journeys default to staging under the existing action authority', () => {
   const entry = procedure('Experience verification');
   assert.ok(routeLink(guidePath, entry, browserPath, 'scope-and-inputs'));
@@ -81,11 +84,31 @@ test('authenticated or mutating journeys default to staging under the existing a
     /existing authorization and assigned resources/,
     /Default authenticated or mutating journeys to staging or preview/,
     /authorized seeded test identities/,
-    /production mutation.*specific action and the production environment/,
-    /Production login.*separate authorization.*authorized test identity/,
+    productionMutationRule,
+    productionLoginRule,
     /Reuse an existing approval that covers the same action and environment/,
     /leave the affected step untested and report the missing coverage/,
   ]);
+});
+
+test('a production mutation that bypasses action authority fails the policy check', () => {
+  const scope = section(read(browserPath), 'scope-and-inputs');
+  const broken = scope.replace(
+    'Run a production mutation only if existing authorization covers',
+    'Run a production mutation even if existing authorization does not cover',
+  );
+  assert.notEqual(broken, scope, 'the mutation must change the actual browser scope');
+  assert.doesNotMatch(broken, productionMutationRule);
+});
+
+test('a production login that bypasses separate authorization fails the policy check', () => {
+  const scope = section(read(browserPath), 'scope-and-inputs');
+  const broken = scope.replace(
+    'Production login requires separate authorization',
+    'Production login does not require separate authorization',
+  );
+  assert.notEqual(broken, scope, 'the mutation must change the actual browser scope');
+  assert.doesNotMatch(broken, productionLoginRule);
 });
 
 test('representative variants preserve the baseline coverage gates', () => {
