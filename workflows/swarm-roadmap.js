@@ -222,8 +222,10 @@ for (;;) {
     running.set(n.id, { node: n, p: runNode(n, from).then((r) => ({ id: n.id, r }), (e) => ({ id: n.id, r: null, e })) })
   }
   if (!running.size) break
-  const { id, r, e } = await Promise.race([...running.values()].map((x) => x.p))
+  const { id, r: response, e } = await Promise.race([...running.values()].map((x) => x.p))
   running.delete(id)
+  const r = response?.id === id ? response : null
+  if (response && !r) log(`${id}: rejected a child report for a different or missing node id`)
   if (r?.pr || r?.handoff) reserved.push(byId[id])
   if (r?.handoff && r.status !== 'converged') {
     state[id] = r.status

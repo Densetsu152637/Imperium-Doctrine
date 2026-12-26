@@ -77,6 +77,8 @@ node scripts/workflow-trace.mjs --write <name>
 
 Within a `parallel` or `pipeline` barrier the branches run concurrently. Each branch's own calls keep their order (a verifier before its arbiter), and the branches are listed sorted by content, so the golden does not depend on timing.
 
+A fixture can declare `workflowReplies[workflowName][input.id]` when a child returns a different report for each input id. The harness rejects requests for an id without a reply. Use `workflows` for a single canned response or a registered name failure.
+
 ## What the check proves
 
 `node scripts/workflow-trace.mjs` runs each script in Node with shims for `agent`, `parallel`, `pipeline`, `phase`, `log`, `workflow`, `args` and `budget` (the script body runs as an async function, so its top-level `await` and `return` work). For every tier it checks:
@@ -135,14 +137,17 @@ The Ratio adapters return structured results for the core tier flows. They accep
 
 ### Trace parity
 
-Innovate, CI triage, migration, research, and swarm review are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
+Innovate, CI triage, migration, research, swarm review, and swarm roadmap are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
 
 | Compared | By |
 | --- | --- |
 | order, nested concurrent grouping and count of calls; phase, label, agent, isolation, model role, prompt hash | the tape |
-| returned result | `ratio test` |
+| child operation name, argument hash, and concurrent starts | the tape |
+| returned result and the Ratio roadmap dispatch target | `ratio test` |
 
-`innovate`, `migrate`, `research`, and `swarm-review` are compared on their contract fixtures, and `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
+`innovate`, `migrate`, `research`, `swarm-review`, and `swarm-roadmap` are compared on their contract fixtures. `triage-ci` also uses `checks.fixture.json`, which reaches agents. The roadmap fixture uses the JavaScript selector `implement-node` for the same logical child that Ratio dispatches as `user:implement-node`. JavaScript tests also exercise successful and failed fallback between the script host's registered names.
+
+The verifier rejects changes to call count, prompt, model role, nested concurrency, and child input or dispatch target.
 
 Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen.
 

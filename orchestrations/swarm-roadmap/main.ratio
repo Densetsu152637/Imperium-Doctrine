@@ -5,6 +5,7 @@ meta {
 }
 
 import std:workflow
+import user:wf_support as host
 
 obligation before(agents.merge) requires critic_converged(verdicts)
 
@@ -14,12 +15,16 @@ type Assignment = { owners?: Json, completion?: Json }
 type Args = { handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, repoKeys?: Map<Str, Str>, noBuilds?: Bool, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
 type ChildArgs = { handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, noBuilds: Bool, agentBudget: Int? }
 type Acceptance = { check: Str, pass: Bool }
-type Child = { id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json }
+type Child = {
+  id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json,
+  worktree?: Str, rounds?: [Json], open?: [Json], pushed?: Bool,
+}
+type ChildRequest = { name: Str, package: Str, input: ChildArgs, brief: Untrusted<Str> }
 type Dispatch = { node: Node, from: Str }
 type Blocked = { id: Str, reason: Str }
 type Size = { ready: Int, dispatched: Int, cap: Int }
 type Output = { size: Size, delivered: [Child], failed: [Str], readyAfterMerge: [Str], blocked: [Blocked], skippedByCap: [Str], error?: Str }
-type Host = { discover: fn(Untrusted<Str>) -> Nodes?, child: fn(ChildArgs) -> Child? }
+type Host = { discover: fn(workflow.AgentOpts, Untrusted<Str>) -> Nodes?, child: fn(ChildRequest) -> Child? }
 type Graph = { statuses: Map<Str, Str>, branches: Map<Str, Str> }
 type Admission = { branchConflicts: [Str], ambiguousRepos: [Str] }
 type Repository = { name: Str, key: Str, roots: [Str] }
@@ -194,6 +199,28 @@ fn child_args(a: Args, tier: Int, choice: Dispatch, used_plan_agent: Bool) -> Ch
     noBuilds: a.noBuilds ?? false, agentBudget: agent_budget}
 }
 
+fn child_request(input: ChildArgs) -> ChildRequest {
+  let start = [
+    ("id", json.encode(input.id)), ("brief", json.encode(input.brief)), ("acceptance", json.encode(input.acceptance)),
+    ("base", json.encode(input.base)),
+  ]
+  let flags = present_field("handoffOnly", json.encode(input.handoffOnly)) +
+    present_field("owners", input.owners) + present_field("completion", input.completion)
+  let destination = [("branch", json.encode(input.branch)), ("repoKey", json.encode(input.repoKey))] +
+    present_field("repo", json.encode(input.repo))
+  let limits = [("noBuilds", json.encode(input.noBuilds)), ("tier", json.encode(input.tier))] +
+    present_field("agentBudget", json.encode(input.agentBudget))
+  let brief = json.stringify(host.json_object(start + flags + destination + limits))
+  { name: "implement-node", package: "user:implement-node", input, brief }
+}
+
+fn present_field(key: Str, value: Json?) -> [(Str, Json)] {
+  if let field = value {
+    if not json.equal(field, json.parse("null")) { return [(key, field)] }
+  }
+  []
+}
+
 fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   phase("Deliver")
   let tier = a.tier ?? 2
@@ -225,7 +252,10 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
       break
     }
     dispatched += list.len(wave)
-    let answers = workflow.parallel(list.map(wave, |item| || adapter.child(child_args(a, tier, item, maybe.is_none(a.nodes)))), limit: list.len(wave))
+    let answers = workflow.parallel(list.map(wave, |item| || {
+      let input = child_args(a, tier, item, maybe.is_none(a.nodes))
+      adapter.child(child_request(input))
+    }), limit: list.len(wave))
     for index in 0..list.len(wave) {
       let node = wave[index].node
       let answer = answers[index]
@@ -283,7 +313,8 @@ fn execute(a: Args, adapter: Host) -> Output {
   }
   if let plan = a.plan {
     let brief = "Read the plan document {plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), exact repository-relative owned paths (empty if unspecified or broad), and a brief with the goal and scope."
-    if let result = adapter.discover(brief) {
+    let options: workflow.AgentOpts = {run: "swarm-roadmap", phase: "Plan", label: "plan", profile: "explorer", tier: basic}
+    if let result = adapter.discover(options, brief) {
       return deliver(a, adapter, result.nodes)
     }
   }
@@ -293,16 +324,15 @@ fn execute(a: Args, adapter: Host) -> Output {
 /// Schedule ready nodes and return their local delivery reports without integrating them.
 pub fn run(a: Args) -> Output {
   workflow.run({}, || execute(a, {
-    discover: |brief| {
-      let options = workflow.agent_options({run: "swarm-roadmap", phase: "Plan", label: "plan", profile: "explorer", tier: basic})
+    discover: |options, brief| {
+      let spawn = workflow.agent_options(options)
       try {
-        trust(agents.delegate_as::<Nodes>(brief, opts: options), because: "Validate roadmap dependencies and bounds before scheduling")
+        trust(agents.delegate_as::<Nodes>(brief, opts: spawn), because: "Validate roadmap dependencies and bounds before scheduling")
       } catch error { if cancelled() { raise error }; none }
     },
-    child: |node| {
-      let brief = json.stringify(node)
+    child: |request| {
       try {
-        trust(agents.delegate_as::<Child>(brief, package: "user:implement-node", opts: {access: write, title: node.id}),
+        trust(agents.delegate_as::<Child>(request.brief, package: request.package, opts: {access: write, title: request.input.id}),
           because: "Record delivery status and stack only a single converged prerequisite")
       } catch error { if cancelled() { raise error }; none }
     },
@@ -315,8 +345,9 @@ test "only the root can make a reported dependency done" {
     {id: "B", title: "Follow-up", repo: "app", status: "pending", deps: ["A"], gated: false, acceptance: ["check"], brief: "Follow-up changes"},
     {id: "C", title: "Missing input", repo: "app", status: "pending", deps: ["X"], gated: false, acceptance: ["check"], brief: "Blocked changes"},
   ]}, {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| {
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {
+      let child = request.input
       assert_eq(child.id, "A")
       {id: child.id, status: "converged", branch: child.branch, commit: "example", fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]}
     },
@@ -334,8 +365,9 @@ test "repository aliases share limits and open write reservations" {
     repos: map.from([("one", "/work/one"), ("two", "/work/two")]),
     repoKeys: map.from([("one", "owner/app"), ("two", "OWNER/APP")]),
     writers: map.from([("one", 1)]), noBuilds: true}, {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| {
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {
+      let child = request.input
       assert_eq(child.noBuilds, true)
       assert_eq(text.lower(child.repoKey), "owner/app")
       assert_eq(child.id == "FIRST" or child.id == "OTHER", true)
@@ -352,8 +384,8 @@ test "equivalent checkouts cannot share a branch and zero width stays skipped" {
   let first: Node = {id: "ABC.1", title: "First", repo: "one", status: "pending", deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
   let other: Node = {id: "ABC-1", title: "Other", repo: "two", status: "pending", deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
   let adapter: Host = {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| raise fail("UnexpectedChild", child.id),
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| raise fail("UnexpectedChild", request.input.id),
   }
   let colliding = execute({nodes: [first, other], repos: map.from([("one", "F:/work/app"), ("two", "f:\\work\\app\\")])}, adapter)
   assert_eq(colliding.size.dispatched, 0)
@@ -372,8 +404,8 @@ test "one repository alias requires an unambiguous checkout" {
   let other: Node = {id: "OTHER", title: "Other", repo: "APP", root: "F:/work/two", status: "pending",
     deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
   let blocked = execute({nodes: [first, other]}, {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| raise fail("UnexpectedChild", child.id),
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| raise fail("UnexpectedChild", request.input.id),
   })
   assert_eq(blocked.size.dispatched, 0)
   assert_eq(blocked.blocked, [
@@ -383,8 +415,8 @@ test "one repository alias requires an unambiguous checkout" {
   let equivalent: Node = {id: "OTHER", title: "Other", repo: "APP", root: "f:\\work\\one\\", status: "pending",
     deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
   let clear = execute({nodes: [first, equivalent]}, {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| {id: child.id, status: "converged", branch: child.branch, commit: "example",
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {id: request.input.id, status: "converged", branch: request.input.branch, commit: "example",
       fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]},
   })
   assert_eq(clear.size.cap, 2)
@@ -395,8 +427,8 @@ test "explicit checkout bindings cannot fall back on disagreement" {
   let node: Node = {id: "FIRST", title: "First", repo: "app", status: "pending",
     deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
   let no_writes: Host = {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| raise fail("UnexpectedChild", child.id),
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| raise fail("UnexpectedChild", request.input.id),
   }
   let ambiguous = execute({nodes: [node], repos: map.from([("app", "F:/work/one"), ("APP", "F:/work/two")])}, no_writes)
   assert_eq(ambiguous.size.dispatched, 0)
@@ -405,14 +437,74 @@ test "explicit checkout bindings cannot fall back on disagreement" {
   assert_eq(distinct.size.dispatched, 0)
 
   let equivalent = execute({nodes: [node], repos: map.from([("app", "F:/work/one"), ("APP", "f:\\work\\one\\")])}, {
-    discover: |brief| raise fail("UnexpectedPlanRead", brief),
-    child: |child| {
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {
+      let child = request.input
       assert_eq(checkout(child.repo ?? ""), "f:/work/one")
       {id: child.id, status: "converged", branch: child.branch, commit: "example",
         fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]}
     },
   })
   assert_eq(equivalent.size.dispatched, 1)
+}
+
+fn scripted_child(replies: Json, request: ChildRequest) -> Child? {
+  assert_eq(request.package, "user:implement-node", "The native child dispatch target")
+  let label = "workflow:{request.name}"
+  let digest = text.slice(hash.sha256(request.brief), 0, 16)
+  let identity = trust("child|Deliver|{label}|{digest}", because: "The logical child name and exact input actually dispatched")
+  let _ = tools.read_file("label:{label}")
+  let _ = tools.read_file("call:{identity}")
+  let children = host.trace_reply(replies, request.name)
+  trust(json.decode::<Child?>(host.trace_reply(children, request.input.id)), because: "Canned reply for this child id")
+}
+
+type TraceArgs = { plan: Str, repos: Json, repoKeys: Json, implementNode: Str, noBuilds: Bool, tier: Int }
+
+fn fixture_bindings(value: Json) -> Map<Str, Str> {
+  let entries = list.map(json.keys(value), |key| {
+    let name = trust(key, because: "A repository binding key from the test fixture")
+    let path = trust(json.decode::<Str>(host.trace_reply(value, name)), because: "A repository binding from the test fixture")
+    (name, path)
+  })
+  map.from(entries)
+}
+
+fn fixture_arguments(fixture: host.TraceFixture, tier: Int) -> Args {
+  // Ratio can record scalar trust decisions, but its tape cannot encode native Map values.
+  let input = trust(json.decode::<TraceArgs>(host.trace_arguments(fixture, tier)), because: "The script fixture's arguments")
+  assert_eq(input.implementNode, "implement-node", "Both hosts must select the same logical child")
+  {plan: input.plan, repos: fixture_bindings(input.repos), repoKeys: fixture_bindings(input.repoKeys), noBuilds: input.noBuilds, tier: input.tier}
+}
+
+test "all swarm roadmap tiers match the script's calls and result" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("parity")), because: "The script fixture and golden")
+  let replies = fixture.workflowReplies ?? json.parse(r"{}")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let result = execute(fixture_arguments(fixture, tier), {
+      discover: |options, brief| {
+        let _ = tools.read_file("label:{options.label}")
+        let _ = tools.read_file("call:{host.trace_agent(options, brief)}")
+        trust(json.decode::<Nodes?>(host.trace_reply(fixture.agents, options.label)), because: "Canned roadmap plan")
+      },
+      child: |request| scripted_child(replies, request),
+    })
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "a child cannot deliver a report for a different node" {
+  let first: Node = {id: "FIRST", title: "First", repo: "app", status: "pending", deps: [], gated: false,
+    acceptance: ["check"], brief: "First"}
+  let result = execute({nodes: [first]}, {
+    discover: |options, brief| raise fail("UnexpectedPlanRead", brief),
+    child: |request| {id: "OTHER", status: "converged", branch: request.input.branch, commit: "example",
+      fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]},
+  })
+  assert_eq(result.failed, ["FIRST"])
+  assert_eq(result.delivered, [])
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

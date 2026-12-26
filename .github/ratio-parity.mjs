@@ -19,7 +19,7 @@ import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
-export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research', 'swarm-review'];
+export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research', 'swarm-review', 'swarm-roadmap'];
 
 const BEGIN = '// doctrine:prompts:begin';
 const END = '// doctrine:prompts:end';
@@ -58,9 +58,35 @@ const json = (path) => JSON.parse(read(path));
 // The Ratio tier that stands for each model the script asks for.
 const ROLE = { haiku: 'basic', sonnet: 'standard', opus: 'frontier' };
 const identity = (event, model) => [event.phase, event.label, event.profile, event.isolation ?? '-', ROLE[model], event.promptHash].join('|');
+const childIdentity = (event) => ['child', event.phase, event.label, event.promptHash].join('|');
 
 /** Extra fixtures for paths the contract's fixture does not reach; each has its own golden made from the script. */
 const SCENARIOS = { 'triage-ci': ['checks'] };
+
+// Promise.race starts children outside an explicit script barrier. The launch groups here come from the observed
+// overlap with earlier unsettled children. A staggered partial overlap cannot be represented as settled branches.
+const childPaths = async (run) => {
+  const paths = new WeakMap();
+  let group = 0;
+  let branch = 0;
+  let earliestEnd = -1;
+  let latestEnd = -1;
+  for (const event of run.trace) {
+    if (!run.childEvents.has(event) || run.branchPaths.has(event)) continue;
+    const { start, end } = run.childSpans.get(event);
+    if (start > latestEnd) {
+      group += 1;
+      branch = 0;
+      earliestEnd = latestEnd = end;
+    } else {
+      if (start > earliestEnd) throw new Error('child effects overlap after an earlier sibling settled');
+      earliestEnd = Math.min(earliestEnd, end);
+      latestEnd = Math.max(latestEnd, end);
+    }
+    paths.set(event, [[`child-${group}`, branch++]]);
+  }
+  return paths;
+};
 
 const scenarioFiles = async (name, source, scenario) => {
   const prefix = scenario ? `${scenario}.` : '';
@@ -77,16 +103,19 @@ const scenarioFiles = async (name, source, scenario) => {
       observe: (options, event) => models.set(event, options.model),
     });
     if (run.error) throw new Error(`${name} tier ${tier}: ${run.error}`);
+    if (run.missing.length) throw new Error(`${name} tier ${tier}: missing ${run.missing.join(', ')}`);
     traces[tier] = run.trace;
     // The extra golden is written from this run; the contract's golden is read, never written.
     const observed = formatGolden({ [tier]: run.trace });
     if (!scenario && observed !== formatGolden({ [tier]: json(goldenPath)[tier] })) {
       throw new Error(`${name} tier ${tier}: script trace disagrees with ${goldenPath}`);
     }
+    const childBranches = await childPaths(run);
     const calls = run.trace.map((event) => {
-      const [barrier, branch] = run.concurrent.get(event) ?? [null, null];
-      const path = run.branchPaths.get(event) ?? [];
-      return { id: identity(event, models.get(event)), label: event.label, barrier, branch, ...(path.length > 1 ? { path } : {}) };
+      const path = run.branchPaths.get(event) ?? childBranches.get(event) ?? [];
+      const [barrier, branch] = path[0] ?? [null, null];
+      const id = run.childEvents.has(event) ? childIdentity(event) : identity(event, models.get(event));
+      return { id, label: event.label, barrier, branch, ...(path.length > 1 ? { path } : {}) };
     });
     tiers[tier] = { calls, result: run.result };
     script.push({ when: { path: `tier:${tier}` }, ok: true, text: `PARITY-TIER:${tier}` });
@@ -95,7 +124,11 @@ const scenarioFiles = async (name, source, scenario) => {
       script.push({ when: { path: `call:${call.id}` }, ok: true, text: `PARITY:${call.id}` });
     }
   }
-  const data = { args: fixture.args, agents: fixture.agents ?? {}, script, tiers };
+  const data = {
+    args: fixture.args, agents: fixture.agents ?? {},
+    ...(fixture.workflowReplies ? { workflowReplies: fixture.workflowReplies } : {}),
+    script, tiers,
+  };
   const files = [{ path: `orchestrations/${name}/fixtures/${scenario ?? 'parity'}.json`, text: `${JSON.stringify(data, null, 1)}\n` }];
   if (scenario) files.unshift({ path: goldenPath, text: formatGolden(traces) });
   return files;
@@ -195,26 +228,37 @@ export const difference = (expected, recorded) => {
   return null;
 };
 
-/** `ratio test` one package folder and compare each recorded tier with its fixtures. Returns problems. */
-export const verifyPackage = (ratio, dir, name, withs) => {
+const compareFixture = (dir, name, scenario, texts) => {
+  const data = JSON.parse(readFileSync(join(dir, 'fixtures', `${scenario}.json`), 'utf8'));
+  const marker = name === 'triage-ci' ? 'parity' : scenario;
+  const recordings = texts.map((tape) => dispatches(tape, marker));
+  return Object.entries(data.tiers).flatMap(([tier, { calls }]) => {
+    // The existing triage-ci no-agent test rejects every dispatch and currently writes no marker.
+    if (name === 'triage-ci' && scenario === 'parity' && !calls.length) return [];
+    const matches = recordings.flatMap((recorded) => recorded[tier] === undefined ? [] : [recorded[tier]]);
+    const found = matches.length === 1 ? difference(calls, matches[0])
+      : `expected one marked tape, found ${matches.length}`;
+    return found ? [`${name} ${scenario} tier ${tier}: ${found}`] : [];
+  });
+};
+
+const runRatio = (ratio, args) => spawnSync(ratio, args, { cwd: root, encoding: 'utf8', timeout: 300_000 });
+const commandOutput = (run) => run.error?.message ?? `${run.stdout ?? ''}${run.stderr ?? ''}`;
+
+/** Run a package's tests and compare each marked scenario and tier. A filter isolates intended counter-proofs. */
+export const verifyPackage = (ratio, dir, name, withs, filter) => {
   const tapes = mkdtempSync(join(tmpdir(), 'tapes-'));
-  const args = ['test', dir, '--keep-tapes', tapes, ...withs.flatMap((path) => ['--with', path])];
-  const run = spawnSync(ratio, args, { cwd: root, encoding: 'utf8' });
-  const problems = run.status === 0 ? [] : [`${name}: ratio test failed\n${run.stdout}${run.stderr}`];
-  const texts = readdirSync(tapes).filter((file) => file.endsWith('.jsonl')).map((file) => readFileSync(join(tapes, file), 'utf8'));
-  for (const scenario of ['parity', ...(SCENARIOS[name] ?? [])]) {
-    const data = JSON.parse(readFileSync(join(dir, 'fixtures', `${scenario}.json`), 'utf8'));
-    for (const [tier, { calls }] of Object.entries(data.tiers)) {
-      // The existing triage-ci no-agent test rejects every dispatch and currently writes no marker.
-      if (name === 'triage-ci' && scenario === 'parity' && !calls.length) continue;
-      const matches = texts.map((tape) => dispatches(tape, name === "triage-ci" ? "parity" : scenario)[tier]).filter((made) => made !== undefined);
-      const found = matches.length === 1 ? difference(calls, matches[0])
-        : `expected one marked tape, found ${matches.length}`;
-      if (found) problems.push(`${name} ${scenario} tier ${tier}: ${found}`);
-    }
+  try {
+    const args = ['test', dir, '--keep-tapes', tapes, ...withs.flatMap((path) => ['--with', path])];
+    if (filter) args.push('--filter', filter);
+    const run = runRatio(ratio, args);
+    const problems = run.status === 0 ? [] : [`${name}: ratio test failed\n${commandOutput(run)}`];
+    const texts = readdirSync(tapes).filter((file) => file.endsWith('.jsonl')).map((file) => readFileSync(join(tapes, file), 'utf8'));
+    const differences = ['parity', ...(SCENARIOS[name] ?? [])].flatMap((scenario) => compareFixture(dir, name, scenario, texts));
+    return { problems: [...problems, ...differences], tapes: texts };
+  } finally {
+    rmSync(tapes, { recursive: true, force: true });
   }
-  rmSync(tapes, { recursive: true, force: true });
-  return { problems, tapes: texts };
 };
 
 /** Changes to the `innovate` package that the comparison must reject, each as [old text, new text]. */
@@ -226,19 +270,54 @@ export const MUTANTS = {
   'one agent is dropped': ['list.map(requests, |request| ||', 'list.map(list.drop(requests, 1), |request| ||'],
 };
 
-/** Each mutant must still pass `ratio check` and must be reported as different. */
-export const counterProofs = (ratio, dir, withs, report) => Object.entries(MUTANTS).flatMap(([title, [old, changed]]) => {
-  const copy = join(mkdtempSync(join(tmpdir(), 'mutant-')), 'innovate');
-  cpSync(dir, copy, { recursive: true });
-  const source = readFileSync(join(copy, 'main.ratio'), 'utf8').replace(/\r\n/g, '\n');
-  if (!source.includes(old)) return [`counter-proof "${title}": the text to change is gone`];
-  writeFileSync(join(copy, 'main.ratio'), source.replace(old, () => changed));
-  const check = spawnSync(ratio, ['check', copy, ...withs], { cwd: root, encoding: 'utf8' });
-  if (check.status !== 0) return [`counter-proof "${title}": the changed package does not check\n${check.stdout}${check.stderr}`];
-  const { problems } = verifyPackage(ratio, copy, 'innovate', withs);
-  report(`counter-proof "${title}": ${problems.length ? 'rejected' : 'ACCEPTED'} ${problems.find((problem) => / tier \d: /.test(problem))?.slice(0, 300) ?? ''}`);
-  return problems.length ? [] : [`counter-proof "${title}": the comparison accepted it`];
-});
+const COUNTER_PROOFS = {
+  innovate: {
+    filter: 'every tier makes the script',
+    changes: MUTANTS,
+  },
+  'swarm-review': {
+    filter: 'all swarm review tiers',
+    changes: {
+      'nested review and audit run serially': [
+        'list.map(workflow.parallel(tasks), |reply| host.settled(reply))',
+        'list.map(tasks, |task| task())',
+      ],
+    },
+  },
+  'swarm-roadmap': {
+    filter: 'all swarm roadmap tiers',
+    changes: {
+      'the child receives another brief': ['("brief", json.encode(input.brief))', '("brief", json.encode("Different scope. " + input.brief))'],
+      'the child uses another Ratio target': ['package: "user:implement-node"', 'package: "user:other"'],
+    },
+  },
+};
+
+const verifyMutant = ({ ratio, dir, withs, name, filter, report }, [title, [old, changed]]) => {
+  const temp = mkdtempSync(join(tmpdir(), 'mutant-'));
+  try {
+    const copy = join(temp, name);
+    cpSync(dir, copy, { recursive: true });
+    const sourcePath = join(copy, 'main.ratio');
+    const source = readFileSync(sourcePath, 'utf8').replace(/\r\n/g, '\n');
+    if (!source.includes(old)) return [`counter-proof "${title}": the text to change is gone`];
+    writeFileSync(sourcePath, source.replace(old, () => changed));
+    const check = runRatio(ratio, ['check', copy, ...withs]);
+    if (check.status !== 0) return [`counter-proof "${title}": the changed package does not check\n${commandOutput(check)}`];
+    const { problems } = verifyPackage(ratio, copy, name, withs, filter);
+    const evidence = problems.find((problem) => / tier \d+: step \d+: /.test(problem));
+    report(`counter-proof "${title}": ${evidence ? 'rejected' : 'NOT PROVEN'} ${evidence?.slice(0, 300) ?? ''}`);
+    return evidence ? [] : [`counter-proof "${title}": no dispatch difference\n${problems.join('\n')}`];
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+};
+
+/** Each altered package must typecheck and its fake-host tape must differ from the script's golden. */
+export const counterProofs = (ratio, dir, withs, report, name = 'innovate') => {
+  const { filter, changes } = COUNTER_PROOFS[name];
+  return Object.entries(changes).flatMap((change) => verifyMutant({ ratio, dir, withs, name, filter, report }, change));
+};
 
 /** The `run` test reaches the real adapter; the testing host refuses the agents, and the tape shows the attempts. */
 export const adapterProblems = (tapes) => {
@@ -254,7 +333,10 @@ const verify = (ratio) => {
     return name === 'innovate' ? [...found.problems, ...adapterProblems(found.tapes)] : found.problems;
   });
   if (!problems.length) process.stdout.write(`parity: ${PARITY.join(', ')} equal the scripts\n`);
-  problems.push(...counterProofs(ratio, join(root, 'orchestrations/innovate'), withs, (line) => process.stdout.write(`${line}\n`)));
+  for (const name of Object.keys(COUNTER_PROOFS)) {
+    const report = (line) => process.stdout.write(`${line}\n`);
+    problems.push(...counterProofs(ratio, join(root, 'orchestrations', name), withs, report, name));
+  }
   for (const problem of problems) process.stderr.write(`${problem}\n`);
   return problems.length ? 1 : 0;
 };

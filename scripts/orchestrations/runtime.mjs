@@ -59,7 +59,8 @@ export function bodyOf(source) {
  * Run one trusted script with optional tier bindings, call observer and dispatch callbacks (default fixture replay). Returns `result` (the script's return value, or null), `trace` (events in
  * order), `logs`, `missing` (each agent label or child workflow the script asked for that the fixture does not hold),
  * `children` (each child workflow call: its name, its input and whether it returned a value), `childEvents` (a
- * WeakSet of the trace events that are child-workflow calls), `branchPaths` (each event's enclosing barriers and
+ * WeakSet of the trace events that are child-workflow calls), `childSpans` (child start and settlement order),
+ * `branchPaths` (each event's enclosing barriers and
  * branches, outermost first), and `error` (null, or the problem that stopped the script). The labels seen before a
  * stop are kept, so a failure still names them.
  */
@@ -71,10 +72,13 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   // The events that are child-workflow calls, by identity. Classification is structural, never by label: an agent
   // call whose label merely starts with `workflow:` is still an agent.
   const childEvents = new WeakSet()
+  const childSpans = new WeakMap()
+  let childClock = 0
   const scope = new AsyncLocalStorage()
   const state = { phase: null }
   const agents = fixture.agents ?? {}
   const workflows = fixture.workflows ?? {}
+  const workflowReplies = fixture.workflowReplies ?? {}
   const sink = () => scope.getStore() ?? trace
 
   // The outer barrier still orders the flattened golden trace. Preserve all of the nested paths for tape parity.
@@ -145,18 +149,29 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     sink().push(event)
     const child = { name: key, input: clone(input ?? null), resolved: false }
     children.push(child)
-    if (childWorkflow) {
-      const value = await childWorkflow(key, child.input)
+    const span = { start: ++childClock, end: null }
+    childSpans.set(event, span)
+    try {
+      const value = await childResponse(key, child.input)
       child.resolved = true
       return value
+    } finally {
+      span.end = ++childClock
     }
-    if (!Object.hasOwn(workflows, key)) {
-      missing.push(`workflow ${key}`)
-      throw new Error(`workflow ${key} is not registered`)
+  }
+
+  // Even an in-memory reply settles asynchronously, so the recorded lifetimes include overlapping starts.
+  const childResponse = async (key, input) => {
+    if (childWorkflow) return childWorkflow(key, input)
+    if (Object.hasOwn(workflowReplies, key)) {
+      const replies = workflowReplies[key]
+      if (replies && typeof input?.id === 'string' && Object.hasOwn(replies, input.id)) return clone(replies[input.id])
+      missing.push(`workflow ${key} reply for ${input?.id ?? '(missing id)'}`)
+      throw new Error(`fixture has no reply for ${key} with this input id`)
     }
+    if (!Object.hasOwn(workflows, key)) missing.push(`workflow ${key}`)
     // A null entry is a name the host does not register: the call throws, as a live host would.
-    if (workflows[key] === null) throw new Error(`workflow ${key} is not registered`)
-    child.resolved = true
+    if (!Object.hasOwn(workflows, key) || workflows[key] === null) throw new Error(`workflow ${key} is not registered`)
     return clone(workflows[key])
   }
 
@@ -182,5 +197,5 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     return clone(await fn(agent, parallel, pipeline, phase, log, workflow, clone(args), budget ?? clone(fixture.budget ?? null), tiers))
   })
   if (!outcome.ok) return { result: null, trace, logs, missing, children, childEvents, error: outcome.problem }
-  return { result: outcome.value, trace, logs, missing, children, childEvents, concurrent, branchPaths, error: null }
+  return { result: outcome.value, trace, logs, missing, children, childEvents, childSpans, concurrent, branchPaths, error: null }
 }

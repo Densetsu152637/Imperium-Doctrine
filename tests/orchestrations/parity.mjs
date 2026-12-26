@@ -1,5 +1,7 @@
 // The Ratio parity inputs: generated prompt text and fixtures are current. `ratio test` does the comparison itself.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runWorkflow } from '../../scripts/orchestrations/runtime.mjs'
 import { test } from 'node:test'
 import { difference, dispatches, ratioBlock, scriptBlock, stale, withBlock } from '../../.github/ratio-parity.mjs'
 
@@ -57,4 +59,37 @@ test('nested concurrent calls commute only inside their barrier', () => {
   assert.equal(difference(expected, calls(peer, b, a, c)), null)
   assert.match(difference(expected, calls(a, line('c1#0.b0/e2#0', 'PARITY:b'), c, peer)), /^step 1:/)
   assert.match(difference(expected, calls(c, b, a, peer)), /^step 1:/)
+})
+
+const roadmapSource = () => readFileSync(new URL('../../workflows/swarm-roadmap.js', import.meta.url), 'utf8')
+const roadmapFixture = () => JSON.parse(readFileSync(new URL('../../orchestrations/swarm-roadmap/fixture.json', import.meta.url), 'utf8'))
+
+test('the script falls back only after the preferred roadmap child name is missing', async () => {
+  const source = roadmapSource()
+  const fixture = roadmapFixture()
+  const { implementNode: selector, ...args } = fixture.args
+  const fallback = { ...fixture, workflows: { 'doctrine:implement-node': null } }
+  const failed = { ...fallback, workflows: { ...fallback.workflows, 'implement-node': null }, workflowReplies: {} }
+  const attempts = (run) => run.children.map(({ name, resolved }) => [name, resolved])
+  assert.equal(selector, 'implement-node')
+
+  const succeeded = await runWorkflow({ source, args: { ...args, tier: 1 }, tier: 1, fixture: fallback })
+  assert.deepEqual(attempts(succeeded), [['doctrine:implement-node', false], ['implement-node', true]])
+  assert.deepEqual(succeeded.result.delivered.map(({ id }) => id), ['EX/1'])
+
+  const stopped = await runWorkflow({ source, args: { ...args, tier: 1 }, tier: 1, fixture: failed })
+  assert.deepEqual(attempts(stopped), [['doctrine:implement-node', false], ['implement-node', false]])
+  assert.deepEqual(stopped.result.delivered, [])
+  assert.deepEqual(stopped.result.failed, ['EX/1'])
+})
+
+test('the script does not deliver another node’s roadmap report', async () => {
+  const source = roadmapSource()
+  const fixture = roadmapFixture()
+  const replies = fixture.workflowReplies['implement-node']
+  const wrong = { ...fixture, workflowReplies: { 'implement-node': { ...replies, 'EX/1': replies['EX/4'] } } }
+  const run = await runWorkflow({ source, args: { ...wrong.args, tier: 1 }, tier: 1, fixture: wrong })
+  assert.deepEqual(run.result.delivered, [])
+  assert.deepEqual(run.result.failed, ['EX/1'])
+  assert.equal(run.result.readyAfterMerge.includes('EX/2'), false)
 })
