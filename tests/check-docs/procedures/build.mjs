@@ -216,7 +216,6 @@ const cases = [
     /unsupported version.*dependency or language feature.*minimum-supported-version job/,
     /ownership or trait error.*borrow or obligation chain.*linker error.*target linker and native library or symbol/,
     /default-feature check leaves a failing alternate feature combination unverified/,
-    /CI-first checks.*local exception.*installed .*sccache.*without pinning cores.*local rerun unverified/,
   ]],
   ['Swift and Xcode', 'a simulator succeeds but the device archive fails signing', [
     /SwiftPM package from an Xcode workspace or project.*Package\.swift.*Package\.resolved/,
@@ -255,4 +254,28 @@ cases.forEach(([heading, description, checks]) => {
 test('native extension diagnosis stays within build evidence', () => {
   const native = section(skill, 'Native extension build');
   assert.doesNotMatch(native, /\b(?:train|training|gradient|backward|collation)\b/i);
+});
+
+function checkRustCacheAuthority(read) {
+  const rust = section(read(SKILL), 'Rust');
+  assert.deepEqual(routesOf(SKILL, rust), [CI]);
+  const ci = section(follow(read, CI), 'CI-first checks');
+  assert.match(ci, /Local runs are allowed only/);
+  assert.match(rust, /Every authorized local Rust rerun must use the installed `sccache` without pinning cores\./);
+  assert.match(rust, /If it is unavailable, leave the local rerun unverified\./);
+}
+
+test('every permitted local Rust rerun requires installed sccache without core pinning', () => {
+  checkRustCacheAuthority(readRepo);
+});
+
+test('a cache requirement qualified by a separate exception is rejected', () => {
+  const guide = readRepo(SKILL);
+  const mutation = guide.replace(
+    'Every authorized local Rust rerun',
+    'Every authorized local Rust rerun that requires a shared compiler cache',
+  );
+  assert.notEqual(mutation, guide);
+  const mutatedRead = (file) => file === SKILL ? mutation : readRepo(file);
+  assert.throws(() => checkRustCacheAuthority(mutatedRead), { name: 'AssertionError' });
 });
