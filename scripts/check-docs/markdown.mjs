@@ -43,7 +43,7 @@ function continueContainers(line, containers) {
   return { active, content };
 }
 
-function openContainers(line, active, precedingParagraph) {
+function openContainers(line, active, precedingParagraph, previousListMarker) {
   const containers = [...active];
   let content = line;
   let inParagraph = precedingParagraph;
@@ -58,13 +58,15 @@ function openContainers(line, active, precedingParagraph) {
     const list = LIST_PREFIX.exec(content);
     if (!list || THEMATIC_BREAK.test(content)) return { containers, content, inParagraph };
     const [, marker, startNumber, spaces] = list;
-    // Paragraphs can only be interrupted by a nonempty item, and an ordered list must start at 1.
-    if (inParagraph && ((startNumber && Number(startNumber) !== 1) || !content.slice(list[0].length).trim())) {
+    const delimiter = marker.at(-1);
+    const sibling = delimiter === previousListMarker;
+    // Only a fresh list must satisfy the paragraph-interruption rules.
+    if (inParagraph && !sibling && ((startNumber && Number(startNumber) !== 1) || !content.slice(list[0].length).trim())) {
       return { containers, content, inParagraph };
     }
     const padding = spaces.length > 4 ? 1 : Math.max(1, spaces.length);
     const indent = marker.length + padding;
-    containers.push({ type: 'list', indent });
+    containers.push({ type: 'list', indent, delimiter });
     content = content.slice(indent);
     inParagraph = false;
   }
@@ -85,15 +87,18 @@ export function stripFencedCode(text) {
     }
     // Leaving a list item or block quote implicitly closes its unclosed fence.
     fence = null;
-    const opened = openContainers(continued.content, continued.active, paragraph);
+    const previousListMarker = containers[continued.active.length]?.delimiter;
+    const opened = openContainers(continued.content, continued.active, paragraph, previousListMarker);
     const { content, inParagraph } = opened;
-    containers = opened.containers;
     const marker = FENCE_MARKER.exec(content);
     if (!marker || (marker[1][0] === '`' && content.slice(marker[0].length).includes('`'))) {
       paragraph = Boolean(content.trim() && !HEADING_MARKER.test(content) && !THEMATIC_BREAK.test(content)
         && (inParagraph ? !SETEXT_UNDERLINE.test(content) : !content.startsWith('    ')));
+      // An unmarked continuation of a paragraph retains its list-item or quote context.
+      if (!(paragraph && inParagraph)) containers = opened.containers;
       return line;
     }
+    containers = opened.containers;
     paragraph = false;
     fence = marker[1];
     return '';

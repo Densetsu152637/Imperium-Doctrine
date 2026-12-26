@@ -179,6 +179,45 @@ test('cover docs distinguishes ordered-list fences from paragraph continuations'
   }), []);
 });
 
+test('cover docs preserves ordered sibling fences, paragraph text, and list termination', async (t) => {
+  const file = 'commands/sample.md';
+  const commands = [
+    '1. Follow these instructions:',
+    '2. ~~~text',
+    '   /doctrine:sibling-example',
+    '   ~~~',
+    '3. More instructions:',
+    'This sentence continues the item without indentation.',
+    '4. ~~~text',
+    '   /doctrine:sibling-after-lazy-continuation',
+    '   ~~~',
+    '5. Keep the same list marker.',
+    '6) ~~~text',
+    '   Run /doctrine:different-marker-prose.',
+    '',
+    'This is ordinary prose after the previous list.',
+    '7. ~~~text',
+    '   Then run /doctrine:after-list-prose.',
+    '',
+    '> - 1. Another list inside a quote.',
+    '>   2. ~~~text',
+    '>      /doctrine:nested-sibling-example',
+    '>      ~~~',
+    'Read /doctrine:after-quote-prose.',
+  ].join('\n');
+  assert.deepEqual(await findings(t, { [file]: commands }), [
+    { level: 'error', file, line: 12, msg: 'unknown Doctrine command `/doctrine:different-marker-prose`' },
+    { level: 'error', file, line: 16, msg: 'unknown Doctrine command `/doctrine:after-list-prose`' },
+    { level: 'error', file, line: 22, msg: 'unknown Doctrine command `/doctrine:after-quote-prose`' },
+  ]);
+  assert.deepEqual(await findings(t, {
+    [file]: commands,
+    'commands/different-marker-prose.md': '# Registered\n',
+    'commands/after-list-prose.md': '# Registered\n',
+    'commands/after-quote-prose.md': '# Registered\n',
+  }), []);
+});
+
 test('cover docs reports the public home path location without the matched value', async (t) => {
   const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
   const files = {
