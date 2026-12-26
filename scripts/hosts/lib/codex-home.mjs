@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { currentPersonality } from '../../hooks/lib/personality-aliases.mjs';
 import { MANIFEST_NAME, verifyInstall } from './install.mjs';
 import { sha256 } from './pack.mjs';
 
@@ -74,7 +75,10 @@ async function instructions(home, old, pack) {
   const after = before.replace(/\]\(([^)\r\n]+)\)/g, (link, path) => {
     if (!path.startsWith(old + '/')) return link;
     const relative = path.slice(old.length + 1);
-    return relative === 'AGENTS.md' || relative.startsWith('personalities/') ? '](' + root + '/' + relative + ')' : link;
+    if (relative.startsWith('personalities/')) {
+      return '](' + root + '/personalities/' + currentPersonality(relative.slice('personalities/'.length)) + ')';
+    }
+    return relative === 'AGENTS.md' ? '](' + root + '/' + relative + ')' : link;
   }).replace('Doctrine skills are installed as `doctrine-<name>`',
     'Doctrine skills come from doctrine@imperium-local');
   for (const [, file] of after.matchAll(/\]\(([^)\r\n]+)\)/g)) {

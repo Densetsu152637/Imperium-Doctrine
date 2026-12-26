@@ -99,6 +99,15 @@ test('migrate generated files, retain personal instructions and unrelated files,
   assert.ok(!existsSync(join(home, '.codex/agents/doctrine-tester.toml')));
 });
 
+test('a loader link to the renamed butler profile moves to Sebas Tian', async () => {
+  const home = mkdtempSync(join(work, 'renamed-'));
+  const originals = legacy(home);
+  put(join(home, loader), originals[loader].replace('/personalities/luxion.md', '/personalities/sebastian_michaelis.md'));
+  installed(home);
+  await success([...setup(home), '--apply']);
+  assert.ok(read(join(home, loader)).includes('(' + portable(plugin) + '/personalities/sebas_tian.md)'));
+});
+
 test('customized files and symlinked parents block setup before writes', async () => {
   const home = mkdtempSync(join(work, 'custom-'));
   const originals = legacy(home);
