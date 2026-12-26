@@ -22,6 +22,8 @@ const SCENE_GUIDES = [
 ];
 const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const HOST_HANDOFFS_GUIDE = 'skills/coding/host-handoffs.md';
+const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-tasks/practice.md'];
+const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const ASSET_DESIGN_ENTRY = 'skills/asset-design/SKILL.md';
 const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
@@ -177,6 +179,7 @@ function selectedAdditionsByHost() {
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
+      EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md');
@@ -188,7 +191,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 117, codex: 111, antigravity: 110, generic: 107 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 120, codex: 113, antigravity: 112, generic: 109 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
@@ -204,6 +207,8 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
+    assert.deepEqual(EVERYDAY_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
+    assert.equal(additions[host].includes(CONFLICT_RULE), host === 'claude-code', host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
     assert.deepEqual(SCENE_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
