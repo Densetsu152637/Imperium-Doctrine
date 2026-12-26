@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { section } from '../../../scripts/check-docs/markdown.mjs';
 
 const repo = new URL('../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, repo), 'utf8');
 const skill = read('skills/everyday-tasks/SKILL.md');
-// The integrated suite reads its own checkout. Before ROUTES lands, a local
-// run can point to the separate checkout for the reviewed routing revision.
-const workflowDirectory = process.env.DOCTRINE_BUSINESS_ROUTE_CHECKOUT
-  ? join(process.env.DOCTRINE_BUSINESS_ROUTE_CHECKOUT, 'workflows')
-  : fileURLToPath(new URL('workflows/', repo));
-const leaf = readFileSync(join(workflowDirectory, 'AGENTS.leaf.md'), 'utf8');
-const root = readFileSync(join(workflowDirectory, 'AGENTS.root.md'), 'utf8');
+const leaf = read('workflows/AGENTS.leaf.md');
+const root = read('workflows/AGENTS.root.md');
 const packet = section(skill, 'Business decision packets')?.lines.join('\n') ?? '';
 
 const commerceTrigger = 'non-code business decisions, proposals, partner communications or commercial narratives';
