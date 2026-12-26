@@ -65,12 +65,30 @@ test('root recovery opens an identified current checkpoint and holds a stale or 
   assert.throws(() => checkpointDisclosure(disclosedEarly), /Missing or out of order/);
 });
 
-test('root pairs checkpoint outcomes with their checked revision and compares only equivalent metrics', () => {
-  const evidence = rootSection('Checkpoint evidence');
+test('standalone checkpoint comparison loads only checkpoint evidence for a read-only comparison', () => {
+  const index = sectionText(root, 'Owner index');
+  const cue = 'standalone checkpoint comparison';
+  // The shared index cue is delivered separately. Exercise that proposed row in memory until it is present.
+  const proposedIndex = index.includes(cue)
+    ? index
+    : index.replace('First checkpoint;', 'Explicit standalone checkpoint comparison; First checkpoint;');
+  const route = proposedIndex.split('\n').find((row) => row.includes(cue));
+  assert.match(route, /\|[^|]*standalone checkpoint comparison[^|]*\|.*doctrine:recovery.*\(Context recovery\)|\|.*standalone checkpoint comparison.*recovery\/SKILL\.md#checkpoint-evidence/);
+  assert.match(recovery, /^Role: root\..*Load when:.*for a standalone checkpoint comparison/m);
+  assert.match(recovery, /For that comparison, load \[Checkpoint evidence\]\(#checkpoint-evidence\)/);
+
+  const evidence = sectionText(recovery, 'Checkpoint evidence');
   assert.match(evidence, /assigned base.*committed.*staged.*unstaged.*untracked/);
-  assert.match(evidence, /revision, command, checked scope, verdict and evidence locator/);
-  assert.match(evidence, /Mark missing or stale results unverified/);
-  assert.match(evidence, /coverage or test-count deltas only when their scopes match/);
+  const comparison = sectionText(evidence, 'Standalone checkpoint comparison');
+  orderedSteps(comparison, [
+    'verify that both supplied summaries belong to the authorized task, project and host scope',
+    'Hold the comparison if either checkpoint is mismatched',
+    'pair each check with its revision, command, checked scope, verdict and evidence locator'
+  ]);
+  assert.match(comparison, /Mark missing or stale results unverified/);
+  assert.match(comparison, /coverage or test-count deltas only when their scopes match/);
+  assert.match(comparison, /Use the supplied summaries in place and leave the active task and checkout as they are/);
+  assert.doesNotMatch(route, /\|[^|]*(?:ordinary Git work|Git commit|Git checkpoint)/i);
 });
 
 test('a leaf with a reused PID follows the stall path and root holds retry and transfer', () => {
@@ -101,4 +119,14 @@ test('root stops an in-place upgrader and prepares rollback for a failed destina
     () => destinationPreflight(steps.replace('Prepare a usable destination rollback point before applying either operation.', '')),
     /Missing or out of order/
   );
+});
+
+test('static installed context evidence stays separate from a live headroom request', () => {
+  assert.match(recovery, /^Role: root\..*Load when:.*approved estimate of installed context overhead/m);
+  assert.doesNotMatch(recovery.split('\n').find((line) => line.startsWith('Role: root.')), /live headroom/i);
+  const evidence = sectionText(recovery, 'Installed context overhead');
+  assert.match(evidence, /two installed versions, host and startup configuration/);
+  assert.match(evidence, /text reached at startup as eager and text loaded on request as lazy/);
+  assert.match(evidence, /metadata and lazily loaded bodies separately in UTF-8 bytes/);
+  assert.match(evidence, /live headroom request uses only available host telemetry.*Leave installed files unread/);
 });
