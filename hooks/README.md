@@ -6,6 +6,24 @@ The plugin's hooks are in `hooks.json`; the scripts are plain Node (no dependenc
 
 A subagent is recognised by a non-empty `agent_id` in the hook input. The main session (root) has none, so leaf-only rules never apply to it.
 
+## Inspect hook declarations
+
+On request, inspect the named host, scope and installed pack revision. Root reviews the result and routes changes to the owner. A leaf returns read-only evidence within its brief.
+
+1. Use the [host registry and adapter](../hosts/README.md#adapter-documents) to find the manifest. Claude Code and Codex packages use `hooks/hooks.json`. Antigravity's `hooks.example.json` is a workspace template. An absent adapter or event mapping is `unsupported`.
+2. Record declared ID, event, exact matcher, handler, arguments, purpose, data effects and opt-in. Without an ID, use the event, matcher, handler and arguments as the locator. If supplemental metadata is present, compare those fields with the installed declaration. Discard a stale description and name the changed fields. Use the handler documentation for its effects and mark undocumented effects unknown.
+3. Record `observed enabled` or `observed disabled` only when authorized read-only host state identifies that entry in the named scope. For example, a trusted entry shown by the Codex hook panel for this workspace is host evidence. If the entry is missing or the evidence is only a package or template, record `unknown`. Evidence of invocation must identify the hook, event and scope.
+
+### Launcher and event matching
+
+Check interpreter and script separately against the host's declared arguments and available resolution evidence. A wrapper path alone leaves the interpreter unknown. Claude Code passes the script as a Node argument. Codex uses `node -e` and resolves it under `PLUGIN_ROOT`. Antigravity's template needs an absolute pack path. Report a conflicting launcher path or unresolved target as unverified. Use read-only evidence and leave launch to the host. In the Codex git guard declaration, `Bash` matches `PreToolUse` and `PowerShell` misses. Antigravity declares `run_command` instead. Trace apparent duplicates to the exact group and arguments before attributing repeated invocations. Two Claude Code startup entries for the same script but different part arguments are distinct. If a retained trace shows a timeout or unfinished observer, record the event and last outcome and return it to the hook owner for lifecycle diagnosis.
+
+### Rule proposals and timing
+
+Route a requested policy proposal through [capture-rule](../workflows/capture-rule.js) and consult the [owner override procedure](../guides/owner-overrides.md) for existing controls. Show the host, scope, event, matcher, outcomes for a match and a near miss, and the effects. Keep the draft disabled until explicit owner approval covers content and activation. One authorization can cover both. Read back any authorized change against that same declaration.
+
+For [profiling](../skills/operations/performance.md#profiling), repeat a fixed synthetic corpus of matching, nonmatching and applicable lifecycle events on both revisions. Record OS, Node version, repeats, median and tail percentile with spread. Alternate revisions under the same conditions and separate startup and handler time if measurable. Changed outcomes, missing trials or incomparable environments leave the timing claim unverified.
+
 ## Rules
 
 Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and never prompt root.
@@ -47,25 +65,13 @@ Command text handling (quoting, separators, PowerShell script blocks and assignm
 
 ## Result gate and lessons
 
-- Workflow leaves are the Doctrine plugin agents (hook input `agent_type` `doctrine:<profile>`) and the subagents whose first prompt starts with `Role: leaf;` (read from `agent_transcript_path`, else `<transcript dir>/<session_id>/subagents/agent-<agent_id>.jsonl`). Other subagents are not gated.
-- The schema is `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json` (override: `DOCTRINE_RESULT_SCHEMA`); without it only the presence of a `doctrine-result/1` block is checked.
-- Pointer hand-backs and result files: see [Claude Code results](../hosts/claude-code.md#results).
-- Prose cap: text outside the block (fences excluded, trimmed) holds at most 1,200 characters in an inline report (`PROSE_CAP_CHARS` in `scripts/hooks/lib/result-block.mjs`), 6,000 in a result file; over it fails like an invalid block, even without the schema. On the fallback path a valid block's lessons are captured even when only the cap failed.
-- Primary path, inline report: an invalid one is denied once per agent with the error list, then allowed; a valid one is saved to the inbox and denied once with the pointer to resend. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses go to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`, per-agent counters to `${CLAUDE_PLUGIN_DATA}/state/`.
-- Lessons go to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one line per lesson: `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}`, deduplicated by `agent_id` + `task_id`.
+The [report inbox](report-inbox.md#gate-behaviour) owns the pointer, inline and stop fallback behavior. The hooks cover `doctrine:<profile>` agents and subagents whose first prompt starts with `Role: leaf;`. See [the block validator](../scripts/hooks/lib/result-block.mjs) for the prose limits and [lesson capture](../scripts/hooks/lesson-capture.mjs) for the local record format and deduplication.
 
 ## Session start loader
 
-`hooks.json` runs `session-start.mjs` once per part in this priority order: `persona`, `ledger`, `workflow`, `instructions`, `skills`. Each output stays under 9,500 characters, within the host's 10,000-character cap. An oversized part becomes a file pointer. The combined output fits the precautionary `TOTAL_BUDGET` of 21,100 characters, with later parts shrinking first. No combined host cap is known. All five parts run for the main session. Subagents (`agent_id` present) get none.
+To compare the installed startup declaration with host evidence, see [Inspect hook declarations](#inspect-hook-declarations).
 
-- **workflow:** injects a directive and full `workflows/AGENTS.root.md`. Before work, it names the intake owners in the owner index, including `root-delegation.md`. On compact, resume and fork it says context resumed, summaries are pointers and to follow `doctrine:recovery`. It applies in every working and added directory and says intake comes before a host-demanded first call. It deletes the [intake marker](intake-gate.md) on compact, clear and resume. Relative links resolve from the folder containing each source file, including `workflows/AGENTS.root.md`. Each full output names the install path at most once.
-- **instructions:** pointer-only because the host loads `CLAUDE.md`; resume skips duplicate entries. Startup is silent when the user's file reaches the workflow through up to five `@` imports. Otherwise it points to workflow `CLAUDE.md` and `AGENTS.md`. Clear, compact, resume and fork add a note under 600 characters that context changed and the user's file and imports govern. If that file is absent or does not reach the workflow, the note includes both pointers. Imports from a different checkout do not count.
-- **Import semantics:** fenced and inline code imports do not count. A standalone import or path-like `@token` at line start or after whitespace does. Path-like tokens contain a slash, end in a file extension, or start with a drive letter, `~/` or `./`. Paths are normalized and matched case-insensitively. Trailing punctuation is ignored. Emails and ordinary mentions do not count. Each file is read once. Unreadable imports are ignored.
-- **persona:** see [Personality selection](#personality-selection), then the lesson-candidates path, the number waiting and the session's [report inbox](report-inbox.md) with its rollup command.
-- **skills:** sorted one-line `doctrine:<name>: <description>` entries from plugin `SKILL.md` frontmatter under a root-only header. Over budget, least-used skills show only by name so triggers remain visible. Simple quoted descriptions drop trailing comments and collapse whitespace. Missing, unclosed or block-scalar descriptions show the name only. Files without frontmatter are skipped. Over the cap, this part points to the `SKILL.md` files.
-- **Workflow root:** `workflowDir` (`CLAUDE_PLUGIN_OPTION_WORKFLOWDIR`) selects a local checkout instead of the installed plugin. Personality files still come from the plugin root. If its root workflow is unreadable, the workflow part names the path and the persona part still runs.
-- **Merge evidence:** the persona part states the [merge_evidence](../skills/git-publication/SKILL.md#merge-evidence) user's value only (plugin option env `CLAUDE_PLUGIN_OPTION_MERGE_EVIDENCE` and `local-paths/overrides.md`); project lines are resolved per pull request repository by `local-proof.mjs setting`.
-- **Ownership:** this plugin owns session-start loading, including `CLAUDE.md` pointers after clear, compact, resume and fork. No other plugin should inject the workflow or `CLAUDE.md`.
+For the main session, `hooks.json` invokes the [loader](../scripts/hooks/session-start.mjs) in order for `persona`, `ledger`, `workflow`, `instructions` and `skills`. Each part fits within 9,500 characters and the precautionary combined budget is 21,100. Oversized parts use pointers. The workflow part loads the root workflow from `workflowDir` or the installed plugin. The instructions part uses pointers and follows the existing import checks. The workflow part clears the intake marker on compact, clear and resume. The persona part links the [personality selection](#personality-selection), [report inbox](report-inbox.md) and [merge evidence](../skills/git-publication/SKILL.md#merge-evidence). The loader and its linked helpers define the import traversal, budget and truncation details.
 
 [Owner override hooks](owner-overrides.md) enforce opted-in root edit and writer limits.
 
