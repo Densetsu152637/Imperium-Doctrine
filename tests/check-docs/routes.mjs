@@ -298,6 +298,18 @@ const REQUESTS = [
     request: ["Check the Bengali and Yoruba locale catalogs for missing keys.", "locale catalog audit", "doctrine:coding#validation and completion"],
     nearMiss: ["Draft the French version of this partner proposal.", "partner communications", "doctrine:everyday-tasks"],
   },
+  {
+    name: "paste-only host handoff",
+    request: ["Write the handoff that moves this fix to a chat window that only takes pasted text.", "adapterless host", "skills/coding/writing.md"],
+    follow: [["[host handoffs]", "skills/coding/host-handoffs.md"]],
+    nearMiss: ["Hand off the changes in my assigned worktree for integration.", "assigned worktree", "doctrine:worktrees#handoff gate and recovery"],
+  },
+  {
+    name: "unfamiliar host fitness",
+    request: ["Can this unfamiliar host, which has no adapter and cannot read the project files, run this task?", "adapterless host", "skills/coding/writing.md"],
+    follow: [["[host handoffs]", "skills/coding/host-handoffs.md"]],
+    nearMiss: ["Hand off the changes in my assigned worktree for integration.", "assigned worktree", "doctrine:worktrees#handoff gate and recovery"],
+  },
 ];
 
 function requireTarget(rows, cue, target, request) {

@@ -197,8 +197,8 @@ Two other prose keys change only because their first words were shortened. The r
 
 ## Host handoffs
 
-The writing row of the leaf index also names host handoffs. Its route is unchanged, and the writing guide links the handoff procedure.
+The writing row of the leaf index also names an adapterless host, for both a handoff and a fitness question. Its route is unchanged, and the writing guide links the handoff procedure.
 
 | Before | After | Routes |
 | --- | --- | --- |
-| docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance; host handoffs | skills/coding/writing.md |
+| docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance; adapterless host | skills/coding/writing.md |

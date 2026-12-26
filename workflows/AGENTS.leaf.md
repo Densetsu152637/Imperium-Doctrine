@@ -33,7 +33,7 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, a
 Read only brief-named or triggered owners. Open only linked sections or whole unanchored short files. Never open root-only sections. Never open files marked `Role: root` after H1, and `local-paths/README.md`, except assigned review data or root-role sections your profile links. Root files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, coordination and usage-accounting guides, and root skill files lacking `Role: shared`. Load `doctrine:` via host or `skills/<name>/SKILL.md`. Parentheses name sections.
 
 | Trigger | Load |
-| ------- | ---- |
+| --- | --- |
 | Plan claim named in brief | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
 | Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
@@ -50,7 +50,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | Author original 3D models, 2D assets, pixel art or sprite sheets | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
-| Docs, specs, reports, doc review, generated references or reuse provenance; host handoffs | [writing](../skills/coding/writing.md) |
+| Docs, specs, reports, doc review, generated references or reuse provenance; adapterless host | [writing](../skills/coding/writing.md) |
 | First work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | [onboarding](../skills/coding/onboarding.md) |
 | Structure and design of new functions, modules or substantial logic | `doctrine:coding` (pattern guides; language defaults) |
 | Framework integration test selection, fixture substitution or focused CTest reruns | [pattern guides](../skills/coding/patterns/README.md) |
