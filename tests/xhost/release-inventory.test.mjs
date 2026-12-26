@@ -85,6 +85,12 @@ const POLICY_PATHS = [
   'skills/pursue/policy.md',
 ];
 
+const PURSUE_TIMEOUT_PATHS = [
+  'scripts/pursue/command-output.mjs',
+  'scripts/pursue/windows-job-command.mjs',
+  'scripts/pursue/windows-run.mjs',
+];
+
 const TOOLS_COPY_PATHS = [
   'scripts/imperium-tools.lock.json',
   'scripts/tools-sync.mjs',
@@ -130,7 +136,7 @@ function pursuePathsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
+      POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
@@ -143,11 +149,13 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 84 : runnerPack ? 82 : 79, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 87 : runnerPack ? 82 : 79, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? POLICY_PATHS : [], host);
+    assert.deepEqual(PURSUE_TIMEOUT_PATHS.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? PURSUE_TIMEOUT_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
     assert.ok(additions[host].includes('scripts/local-rust-cache.mjs'), host);
