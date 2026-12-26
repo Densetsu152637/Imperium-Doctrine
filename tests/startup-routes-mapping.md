@@ -194,3 +194,11 @@ The root workflow gains the Request queue section and stays inside its injection
 | (new) | be the single worker on one durable queue | skills/recovery/SKILL.md#context-recovery |
 
 Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.
+
+## Project how-to handoff
+
+The documentation row gains the handoff cue and keeps its owner.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | skills/coding/writing.md |

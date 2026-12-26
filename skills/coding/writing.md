@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits requested prompt drafts, and advice on how to do something.
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits, requested prompt drafts and how-to handoffs.
 
 For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
@@ -79,18 +79,18 @@ Exercise the staged steps with synthetic values and record the observed output. 
 
 ## Advisory handoffs
 
-For advice, a plan or a playbook on how to do something, with no request to do it. Read what you need and return the handoff; run none of its steps, and change or send nothing.
+For a multi-step project procedure that someone else, or a later session, will carry out. A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; non-code, medical, legal or financial advice stays with `doctrine:everyday-tasks`. Run none of its steps; change or send nothing.
 
-Write ordered steps a reader can start without this conversation. Each names:
+Write ordered steps usable without this conversation, each with:
 
-- **Inputs:** where each comes from, marked seen (with its locator) or missing.
-- **Owner:** who performs it, else `unassigned`; never an invented name.
-- **Dependencies:** the steps that must finish first.
+- **Inputs:** source, seen (with locator) or missing.
+- **Owner:** performer, else `unassigned`; never invent a name.
+- **Dependencies:** prerequisite steps.
 - **Done:** an observable result.
 
-List each open decision with its decider, your recommendation and what would change it. Put a stop point, a condition the reader can observe, before every irreversible or outward step and every step that needs a missing input or open decision.
+List each open decision with its decider, your recommendation and what would change it. Put an observable stop point before every irreversible or outward step and any step missing an input or decision.
 
-Before returning, reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Copy the exports, then delete the old bucket" fails; "Delete only after object counts match and the data owner approves" passes.
+Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Delete the old bucket after copying" fails; "Delete only after object counts match and the data owner approves" passes.
 
 ## Prompt drafts
 

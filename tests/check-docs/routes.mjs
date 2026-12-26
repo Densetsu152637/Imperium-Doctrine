@@ -216,6 +216,11 @@ const REQUESTS = [
     nearMiss: ["Review the API implementation for error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
   },
   {
+    name: "project how-to handoff",
+    request: ["Tell me how to move our build artifacts to the new bucket; do not do it yet.", "how-to handoff", "skills/coding/writing.md"],
+    nearMiss: ["Draft the partner proposal for our project.", "business decisions", "doctrine:everyday-tasks"],
+  },
+  {
     name: "repository onboarding",
     request: ["Find the startup command and explain the layout of this repository I am joining.", "first work in a new repo", "skills/coding/onboarding.md"],
     nearMiss: ["Review the release note prose in this repository.", "docs, specs, reports", "skills/coding/writing.md"],
