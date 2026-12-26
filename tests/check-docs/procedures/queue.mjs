@@ -7,12 +7,31 @@ const repo = new URL('../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, repo), 'utf8').replaceAll('\r\n', '\n');
 const guide = read('skills/pursue/check-in.md').replaceAll(/\s+/g, ' ');
 
+function assertCurrentBatchPending(text) {
+  assert.match(
+    text,
+    /a batch for r17 with two undelivered comments is pending while r17 is current\./,
+    'Current r17 batch must remain pending',
+  );
+}
+
 test('root reaches the artifact review procedure from the pursued-goal check-in', () => {
   assert.match(read('skills/pursue/SKILL.md'), /\[check-in snapshot\]\(check-in\.md\)/);
   assert.match(guide, /Role: root\./);
   assert.match(guide, /## Artifact feedback at check-in Before closing an explicitly opened artifact review/);
-  assert.match(guide, /r17 with two undelivered comments.*pending/);
+  assertCurrentBatchPending(guide);
   assert.match(guide, /r17 when r18 is current.*stale/);
+});
+
+test('the pending assertion rejects a resolved current batch even with later pending receipt text', () => {
+  const reversed = guide.replace(
+    'is pending while r17 is current.',
+    'is resolved while r17 is current.',
+  );
+  assert.notEqual(reversed, guide);
+  assert.match(reversed, /A batch for r17 when r18 is current is stale and needs a fresh decision\./);
+  assert.match(reversed, /confirmed receipt resolves the pending batch once\./);
+  assert.throws(() => assertCurrentBatchPending(reversed), /Current r17 batch must remain pending/);
 });
 
 test('root distinguishes a duplicate receipt, a changed revision, and uncertain delivery', () => {
