@@ -12,11 +12,19 @@ function section(heading) {
   return body.split(/\n#{1,3} /, 1)[0];
 }
 
+function workedCase(prefix) {
+  const row = section('### Worked evidence reviews').split('\n').find((line) => line.startsWith('| ' + prefix));
+  assert.ok(row, prefix);
+  const [, evidence, decision] = row.split('|').map((cell) => cell.trim());
+  return [evidence, decision];
+}
+
 test('network evidence keeps debugging and architecture as the companion owners', () => {
   const network = section('## Network operations from supplied evidence');
   assert.match(network, /DNS, addressing, routing or service reachability/);
   assert.match(network, /\.\.\/debugging\/SKILL\.md#investigation/);
   assert.match(network, /\.\.\/architecture\/SKILL\.md#review-and-handoff/);
+  assert.match(network, /\[configuration review\]\(#review-a-proposed-configuration-change\) for supplied router or switch configuration/);
   assert.match(network, /Supplied records only/);
   assert.match(guide, /^# Infrastructure as code$/m);
   assert.match(guide, /Destructive-diff gate/);
@@ -35,7 +43,10 @@ test('network diagnosis orders evidence from link to service and keeps absent ev
 
 test('synthetic DNS and link traces distinguish an evidenced fault from stale or incomplete inputs', () => {
   const cases = section('### Worked evidence reviews');
-  assert.match(cases, /same resolver.*NXDOMAIN.*local record registration/i);
+  const [dnsEvidence, dnsDecision] = workedCase('A client on the office segment');
+  assert.match(dnsEvidence, /same resolver.*NXDOMAIN/i);
+  assert.match(dnsDecision, /^The first evidenced failure is name resolution\./);
+  assert.match(dnsDecision, /local record registration/);
   assert.match(cases, /other segment.*client segment.*unknown/i);
   const counter = /(\d+) to (\d+) receive errors over (\d+) seconds.*\+(\d+) receive errors/.exec(cases);
   assert.ok(counter, 'the link example publishes the interval and delta');
@@ -59,6 +70,33 @@ test('network design and offline configuration review keep explicit scope and re
   assert.match(configuration, /approved management path.*recovery path/);
   assert.match(configuration, /persistence follow the existing approval authority.*post-change evidence before saving/);
   const cases = section('### Worked evidence reviews');
-  assert.match(cases, /management recovery record.*review-ready/i);
   assert.match(cases, /overlap.*undefined zone.*management recovery unknown.*withhold/i);
+});
+
+test('an evidenced NXDOMAIN leaves an earlier unobserved link unknown', () => {
+  const [evidence, decision] = workedCase('The office client trace has the same NXDOMAIN');
+  assert.match(evidence, /same NXDOMAIN.*link snapshot predates the failure/i);
+  assert.match(decision, /Name resolution is an evidenced fault\./);
+  assert.match(decision, /Link remains unknown/);
+  assert.match(decision, /ordering of faults is provisional/);
+});
+
+test('a design stage needs client checks and a restore criterion before review readiness', () => {
+  const [evidence, decision] = workedCase('The two-zone design');
+  assert.match(evidence, /stage owner.*approved window.*management recovery record/i);
+  assert.match(evidence, /rehearsal.*expected local answer.*allowed service.*denied guest-to-management flow/i);
+  assert.match(evidence, /restore if either the client checks or management access fails/i);
+  assert.match(decision, /^Mark the design review-ready\./);
+  assert.match(decision, /rollout approval remains pending/i);
+
+  const [incomplete, hold] = workedCase('The same stage packet');
+  assert.match(incomplete, /same stage packet.*no restore criterion/i);
+  assert.match(hold, /^Keep design readiness pending\./);
+  assert.match(hold, /change owner.*restore criterion/i);
+});
+
+test('the resolver signal has a stated decision boundary and freshness check', () => {
+  const design = section('### Review a proposed network design');
+  assert.match(design, /at least three resolver failures per minute for two consecutive minutes/);
+  assert.match(design, /resolver owner.*export.*unverified/);
 });
