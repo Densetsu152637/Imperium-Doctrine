@@ -87,4 +87,4 @@ See [CHANGELOG-0.19.md](CHANGELOG-0.19.md) for the 0.19.0 train and [CHANGELOG-0
 
 ## Licence
 
-[MIT + No AI License](LICENSE)
+[AGPL + No AI License](LICENSE)
