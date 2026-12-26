@@ -1,10 +1,10 @@
 # Migrations at scale
 
-Role: shared. Lane: core. Load when: executing a codemod or mechanical change across many files or packages.
+Role: shared. Lane: core. Load when: executing a codemod across many files or packages, or moving persisted data between application releases.
 
 Apply the [operations shared rules](SKILL.md#shared-rules). Design questions (compatibility classes, expand/migrate/contract, schema changes) belong to [architecture](../architecture/SKILL.md#contracts-and-persistence); write the plan with the [migration plan template](../../templates/migration-plan.md).
 
-For this procedure, run `workflow migrate`. If no runner is available or execution is not permitted, follow the steps below.
+For a mechanical file change, run `workflow migrate`. If no runner is available or execution is not permitted, follow the steps below.
 
 1. Make the change a script (codemod, structural search-and-replace or generator) committed with the change, so the same input reproduces the same output. Hand edits are for the residue the script cannot handle, listed by path.
 2. Before the first batch, add characterization tests for behavior the change must preserve where existing tests do not cover it.
@@ -12,3 +12,32 @@ For this procedure, run `workflow migrate`. If no runner is available or executi
 4. Check parity per batch: tests green, build and type checks clean, and any golden output or API surface diff unchanged except where intended.
 5. The migration is complete only when a search for the old form returns zero remaining references, or each remaining one is listed with its reason.
 6. Keep a compatibility shim only for consumers outside the assigned change (published API, other repositories, persisted data) or when the user asks; give it a removal condition and owner. Inside the change, adapt consumers directly under [coding standards](../coding/SKILL.md#apply-these-rules).
+
+## Persisted data transitions
+
+Use this section when releases change a stored schema, move records between representations, or change which representation applications read. Record the compatibility contract and rollback points in the migration plan linked above. Inventory every writer and reader, including jobs, replicas and old versions still eligible for rollback. Use the project's existing migration tooling and target-engine fixtures. Follow the authority requirements in the operations shared rules before any irreversible step.
+
+### Deployment and recovery order
+
+Rehearse **Expand → Backfill → Cut over → Contract** as separate deployable steps. Record each candidate revision, the target engine and version, migration ID, expected compatibility and checks for promotion. Exercise both the oldest supported and candidate application versions while both forms exist.
+
+1. **Expand.** Add the new form without removing or changing what old clients require. Test the actual DDL against representative data and set a lock and runtime budget before applying it. Deploy a write path that keeps both forms consistent for every active writer, including older writers through an existing compatibility path if needed. Hold backfill until writes that can bypass that path are retired or covered. Keep the old form authoritative.
+2. **Backfill.** Scan bounded batches in stable key order. Apply each change only if the new value still needs initialization, and protect the update from concurrent changes to the source. Commit the batch and its checkpoint together when they share a transaction. If checkpointing is separate, advance it only after commit and make a replay safe. Store the last committed key with the migration ID and source range. Compare values by key and record missing, mismatched and duplicate rows. Interrupt the hosted fixture before commit and again after commit but before acknowledgement. Restart with the durable checkpoint and verify no keys were missed and no newer write was overwritten. If progress or the checkpoint cannot be reconciled, stop and inspect committed rows before resuming.
+3. **Cut over.** Reconcile both forms at a consistent point and verify the new constraints and indexes are usable. Check the candidate read path, writes from both supported versions and replica catch-up. Move reads to the new form while both writes remain compatible. If checks fail, hold the cutover or switch reads back to the old form and verify recently written rows through the old client. If the old form cannot be verified, stop and use the recorded recovery plan.
+4. **Contract.** Verify that no live or rollback consumer needs the old form. Require a restore drill for the supported recovery path and authority for destructive work. Remove the old path in a separate release. A rollback of the application alone cannot restore deleted data. After contract, follow the verified restore or forward-repair plan and recheck records written after the recovery point.
+
+For a column rename, an expanded fixture can contain keys 1 and 2 with old values A and B and an empty new column. Stop after committing key 1, interrupt the next batch, then resume from key 1. Verify the new column contains A and B against the old values before switching readers. Show that the old client still reads both values after a cutover rollback. Hold contract when an old job is still active or the restore drill is missing.
+
+### Engine evidence for DDL
+
+- **PostgreSQL.** For a large index, confirm that `CREATE INDEX CONCURRENTLY` runs outside the migration framework's transaction block. In a target fixture, observe lock waits and transaction age during the build and confirm the catalog marks the index valid before cutover. A cancelled build can leave an invalid index. Record that state, keep the old access path, and use the approved cleanup and retry procedure before promoting.
+- **MySQL.** Check the server version and table definition against the exact change and require the supported online algorithm and lock level when the operation must avoid a copy or write outage. Verify the behavior under a concurrent transaction in the target fixture. Record metadata lock waits and replica lag separately, including at completion. If the requested operation is unsupported or either budget is exceeded, hold the change and revise the deployment plan. Do not silently fall back to a copying operation.
+
+### Persistence adapter fixtures
+
+Use the production adapter and migration revision against the supported engine in hosted project tests. Compare observations with the compatibility contract and record the commit or rollback boundary. A record-map rehearsal can exercise ordering and interruption, while on-engine tests establish transaction, locking and connection behavior.
+
+- **JPA.** Keep the use case inside the service transaction and load required associations explicitly with a fetch join, entity graph or batching appropriate to the query. Clear the persistence context and capture query count for the actual list and association access at two parent counts with populated children. Force an exception configured to roll back after a flush and confirm from a fresh transaction that neither write survived. An unexpected query per parent or a surviving write blocks cutover.
+- **Exposed.** Keep the existing DSL for set-based updates or DAO for entity lifecycle, and pass the service transaction through both reads and writes using the project's driver and transaction API. Keep entity access that requires the transaction inside it. Fail the second write after the first reaches the database. Verify in a fresh transaction that the first write rolled back, including when the two writes cross repository boundaries. A helper that opens an independent transaction and commits early fails this test.
+- **MyBatis.** Keep an explicit result map for a join whose column names or nested identity need disambiguation. Check that two joined child rows materialize as one parent with two distinct children. Bind data values and review any dynamic identifier choices against a fixed mapping. For batch execution in the owning transaction, flush with `flushStatements()` to surface deferred errors, then verify through a fresh session that a failed batch left neither partial rows nor incorrect mappings.
+- **Prisma.** Use the array form of `$transaction` for independent preconstructed operations and the interactive form for dependent reads and writes whose next step needs the result of a prior one. Use the transaction client for all operations in that callback and keep the callback short. Exercise the application's shared client and the deployment's supported connection lifecycle. After forcing a transaction error, verify from outside the transaction that no write survived and a subsequent request can acquire a connection. For pagination, seed equal sort values, use an immutable unique tie-breaker as part of the ordering and cursor, and check page boundaries for a missing or repeated identifier.
