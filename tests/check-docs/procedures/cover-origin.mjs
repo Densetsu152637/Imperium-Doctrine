@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { packaged, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
-import { withoutGitLocation } from '../../../scripts/hooks/lib/hook-io.mjs';
 
 const rule = 'rules/active.txt';
 const retired = 'compat/retired.txt';
@@ -51,27 +50,53 @@ function writeFiles(dir, entries) {
   }
 }
 
-function git(cwd, args) {
+const childEnvironmentKeys = new Set(['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR']);
+
+function gitEnvironment(globalConfig, parentEnvironment) {
+  const platform = Object.fromEntries(Object.entries(parentEnvironment)
+    .filter(([name]) => childEnvironmentKeys.has(name.toUpperCase())));
+  return { ...platform, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1' };
+}
+
+function git(cwd, args, env) {
   return execFileSync('git', args, {
-    cwd, env: withoutGitLocation(), encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd, env, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 }
 
-function setup(t, sources = sourceFiles) {
+function temporaryRoot(t) {
   const root = mkdtempSync(join(tmpdir(), 'doctrine-cover-origin-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repository = join(root, 'repo');
+  return root;
+}
+
+function commitFixture(repository, sources, run) {
   writeFiles(repository, sources);
-  git(repository, ['init', '--quiet', '--template=']);
-  git(repository, ['add', '--force', '--', ...Object.keys(sources)]);
-  git(repository, [
+  run(['init', '--quiet', '--template=']);
+  run(['add', '--force', '--', ...Object.keys(sources)]);
+  run([
     '-c', 'user.name=Docs fixture', '-c', 'user.email=fixture@example.invalid',
     '-c', 'commit.gpgSign=false', 'commit', '--quiet', '-m', 'Inventory fixture',
   ]);
-  const revision = git(repository, ['rev-parse', 'HEAD']);
+}
+
+function setup(t, sources = sourceFiles, parentEnvironment = process.env) {
+  const root = temporaryRoot(t);
+  const repository = join(root, 'repo');
+  const emptyConfig = join(root, 'empty-git-config');
+  const emptyHooks = join(root, 'empty-hooks');
+  writeFileSync(emptyConfig, '');
+  mkdirSync(emptyHooks);
+
+  // Keep host config, attributes and hooks out of this temporary repository.
+  const env = gitEnvironment(emptyConfig, parentEnvironment);
+  const options = ['-c', `core.hooksPath=${emptyHooks}`, '-c', `core.attributesFile=${emptyConfig}`];
+  const run = (args) => git(repository, [...options, ...args], env);
+  commitFixture(repository, sources, run);
+  const revision = run(['rev-parse', 'HEAD']);
   writeFileSync(join(root, 'external-fixture.zip'), 'opaque synthetic archive');
-  const paths = git(repository, ['ls-tree', '-r', '--name-only', revision]).split(/\r?\n/);
-  const tracked = new Map(paths.map((path) => [path, git(repository, ['show', `${revision}:${path}`])]));
+  const paths = run(['ls-tree', '-r', '--name-only', revision]).split(/\r?\n/);
+  const tracked = new Map(paths.map((path) => [path, run(['show', `${revision}:${path}`])]));
   return { root, revision, tracked };
 }
 
@@ -194,4 +219,24 @@ test('cover-origin reports unknown vendor version from incomplete, repeated or c
     assert.deepEqual(inventory.rows.find(([path]) => path === note),
       [note, 'first-party', 'repository only', 'Docs', 'local history, unrelated name match', 'no', 'no']);
   }
+});
+
+test('cover-origin fixture excludes invoking Git hooks and inherited configuration', (t) => {
+  const root = temporaryRoot(t);
+  const configuredHooks = join(root, 'configured-hooks');
+  const configuredGlobal = join(root, 'configured-git');
+  const marker = 'ambient-hook-marker';
+  mkdirSync(configuredHooks);
+  writeFileSync(join(configuredHooks, 'pre-commit'),
+    `#!/bin/sh\nprintf '%s\\n' invoked > ${marker}\n`, { mode: 0o755 });
+
+  const env = gitEnvironment(configuredGlobal, process.env);
+  git(root, ['config', '--file', configuredGlobal, 'core.hooksPath', configuredHooks], env);
+  const controlRepository = join(root, 'control');
+  commitFixture(controlRepository, { [rule]: sourceFiles[rule] }, (args) => git(controlRepository, args, env));
+  assert.equal(readFileSync(join(controlRepository, marker), 'utf8').trim(), 'invoked');
+
+  const isolated = setup(t, sourceFiles, env);
+  assert.equal(existsSync(join(isolated.root, 'repo', marker)), false);
+  assert.equal(isolated.tracked.get(rule), sourceFiles[rule]);
 });
