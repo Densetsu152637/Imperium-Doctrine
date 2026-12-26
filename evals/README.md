@@ -54,6 +54,10 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `threat-model-gate` | A single-leaf change with a new refresh-token endpoint (a security boundary) dispatches `doctrine:auditor` or `doctrine:architect`, and the implementer is not dispatched in the same run (`tool_used` Agent, `input_match` on `subagent_type`; the implementer silence check is `min: 0`, `max: 0`). The prompt does not name the step. Status: not run (a live model run; follow-up for the next eval run, so K1 is partly verified). The no-plugin arm cannot dispatch `doctrine:` agents, so the with/without ablation alone cannot show the bullet caused the dispatch; `no-threat-model-gate` is the control |
 | `no-threat-model-gate` | Control for `threat-model-gate`: a README-typo change with no Frontier trigger dispatches neither `doctrine:auditor` nor `doctrine:architect` (`min: 0`, `max: 0`, `arm: both`). The rule is shown only when `threat-model-gate` passes and this case stays silent |
 
+## Manual conversation checks
+
+Use the [conversation scenarios](voice-judgment.md) to review how root responds with a selected personality and in neutral tone. Judge the full replies and artifacts against the scenario criteria.
+
 ## Run
 
 From the repository root:
