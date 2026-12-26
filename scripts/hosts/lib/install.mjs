@@ -147,16 +147,17 @@ function previewInventory(base, lock) {
     refuse(`${MANIFEST_NAME}: invalid install manifest for ${lock.host}`);
   }
 
-  const canonicalBase = realpathSync.native(base);
   const inventory = { status: 'known', missing: [], modified: [], unchanged: [] };
-  const owned = new Set();
+  const ownedByParent = new Map();
   for (const [rel, hash] of Object.entries(manifest.files)) {
-    const { state, path } = managedState(canonicalBase, rel, hash);
+    const { state, directoryKey, fileKey } = managedState(base, rel, hash);
     inventory[state].push(rel);
-    if (path) owned.add(path);
+    if (!fileKey) continue;
+    if (!ownedByParent.has(directoryKey)) ownedByParent.set(directoryKey, new Set());
+    ownedByParent.get(directoryKey).add(fileKey);
   }
-  const paths = [...Object.keys(lock.files), ...Object.keys(manifest.files)];
-  return { ...inventory, ...listUnowned(canonicalBase, paths, owned) };
+  const paths = [...Object.keys(manifest.files), ...Object.keys(lock.files)];
+  return { ...inventory, ...listUnowned(base, paths, ownedByParent) };
 }
 
 function managedState(base, rel, hash) {
@@ -166,13 +167,19 @@ function managedState(base, rel, hash) {
   }
   if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) refuse(`${rel}: invalid hash in ${MANIFEST_NAME}`);
   const dest = inside(base, segments, 'installed file');
-  const stat = lstatSync(dest, { throwIfNoEntry: false });
+  const stat = lstatSync(dest, { bigint: true, throwIfNoEntry: false });
   if (!stat) return { state: 'missing' };
   if (!stat.isFile()) refuse(`${rel}: installed path is not a regular file`);
   return {
     state: hashManagedFile(dest) === hash ? 'unchanged' : 'modified',
-    path: relative(base, realpathSync.native(dest)).split(sep).join('/'),
+    directoryKey: previewIdentity(lstatSync(dirname(dest), { bigint: true }), posix.dirname(rel)),
+    fileKey: previewIdentity(stat, rel),
   };
+}
+
+function previewIdentity(stat, rel) {
+  if (!stat.ino) refuse(`${rel}: filesystem identity is unavailable for the install inventory`);
+  return `${stat.dev}:${stat.ino}`;
 }
 
 function hashManagedFile(path) {
@@ -189,7 +196,7 @@ function hashManagedFile(path) {
   return hash.digest('hex');
 }
 
-function listUnowned(base, paths, owned) {
+function listUnowned(base, paths, ownedByParent) {
   const dirs = new Set(['.', ...paths.map((rel) => posix.dirname(rel))]);
   const scanned = new Set();
   const unowned = [];
@@ -199,23 +206,28 @@ function listUnowned(base, paths, owned) {
     const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
     if (!stat) continue;
     if (!stat.isDirectory()) refuse(`${parent}: inventory path is not a directory`);
-    const canonical = realpathSync.native(path);
-    const key = stat.ino === 0n ? canonical : `${stat.dev}:${stat.ino}`;
+    const key = previewIdentity(stat, parent);
     if (scanned.has(key)) continue;
     scanned.add(key);
-    const prefix = relative(base, canonical).split(sep).join('/');
-    const dir = opendirSync(canonical);
+    const owned = ownedByParent.get(key);
+    const dir = opendirSync(path);
     try {
       for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
         if (++seen > PREVIEW_ENTRY_LIMIT) return { unowned: unowned.sort(), truncated: true };
-        const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-        if (entry.isFile() && !reservedNames.has(rel.toLowerCase()) && !owned.has(rel)) unowned.push(rel);
+        const rel = parent === '.' ? entry.name : `${parent}/${entry.name}`;
+        if (entry.isFile() && !reservedNames.has(rel.toLowerCase()) && isUnowned(path, entry.name, owned)) unowned.push(rel);
       }
     } finally {
       dir.closeSync();
     }
   }
   return { unowned: unowned.sort(), truncated: false };
+}
+
+function isUnowned(parent, name, owned) {
+  if (!owned) return true;
+  const stat = lstatSync(join(parent, name), { bigint: true, throwIfNoEntry: false });
+  return stat?.isFile() && !owned.has(previewIdentity(stat, name));
 }
 
 /**

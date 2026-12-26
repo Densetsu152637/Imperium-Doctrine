@@ -150,6 +150,41 @@ test('CLI preview scans each physical parent once and preserves its spelling', (
   assert.deepEqual(inventory.unowned, caseSensitive ? ['Docs/notes.txt', 'docs/old.txt'] : ['Docs/notes.txt']);
 });
 
+test('CLI preview protects a managed alias even when the resolver preserves input spelling', (t) => {
+  const prior = fakePack({ 'Docs/old.txt': 'old' });
+  const candidate = fakePack({ 'Docs/new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  const manifestPath = join(target, MANIFEST_NAME);
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const alias = join(target, 'Docs', 'OLD.txt');
+  const actual = join(target, 'Docs', 'old.txt');
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, files: { 'Docs/OLD.txt': manifest.files['Docs/old.txt'] } }));
+  writeFileSync(join(target, 'Docs', 'notes.txt'), 'unowned');
+
+  const stat = fs.lstatSync;
+  const open = fs.openSync;
+  const realpath = fs.realpathSync.native;
+  const mocks = [
+    t.mock.method(fs, 'lstatSync', (path, ...args) => stat(path === alias ? actual : path, ...args)),
+    t.mock.method(fs, 'openSync', (path, ...args) => open(path === alias ? actual : path, ...args)),
+    t.mock.method(fs.realpathSync, 'native', (path, ...args) => path === alias ? alias : realpath(path, ...args)),
+  ];
+  syncBuiltinESMExports();
+  let preview;
+  try {
+    preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  } finally {
+    for (const mock of mocks) mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.unchanged, ['Docs/OLD.txt']);
+  assert.deepEqual(inventory.unowned, ['Docs/notes.txt']);
+});
+
 test('CLI preview hashes retired files with bounded reads across chunk boundaries', (t) => {
   const body = Buffer.alloc(140 * 1024, 0x61);
   const prior = fakePack({ 'edited.txt': body, 'kept.txt': body });
