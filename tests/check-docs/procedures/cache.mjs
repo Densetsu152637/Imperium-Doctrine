@@ -22,7 +22,7 @@ function expectTrace(markdown, checkpoints) {
   }, 0);
 }
 
-test('root and leaf reach application-cache guidance through the existing coding owner', () => {
+test('root and leaf reach the cache guide for performance-sensitive coding work', () => {
   const entrance = read('AGENTS.md');
   assert.match(entrance, /\]\(workflows\/AGENTS\.root\.md\)/);
   assert.match(entrance, /\]\(workflows\/AGENTS\.leaf\.md\)/);
@@ -41,20 +41,37 @@ test('file-derived summaries reuse identical content and reject damaged or stale
   expectTrace(steps, ['truncated entry', 'miss and recompute', 'never serves the damaged result']);
 });
 
-test('Redis invalidation keeps a delayed fill and missed notification out of a later read', () => {
+test('Redis cache fills publish one string with an explicit expiry', () => {
   const steps = section(read(guide), 'Redis-backed application caches');
-  expectTrace(steps, ['same source transaction', 'Read the current generation', 'SET key value EX seconds']);
+  assert.match(steps, /`SET key value EX seconds`/);
+  expectTrace(steps, ['On a miss or malformed entry', 'authoritative value and generation together']);
+  expectTrace(steps, ['Redis is unavailable', 'fall back to the source', 'surface a source error']);
+});
+
+test('Redis revision selection rules out the stale fill shown by an unversioned key', () => {
+  const steps = section(read(guide), 'Redis-backed application caches');
+  expectTrace(steps, ['same source transaction', 'Read the current generation', 'generation in the cache key']);
   expectTrace(steps, ['reader A pauses with revision 7', 'revision 8', 'A fills revision 7', 'only looks up revision 8']);
+  expectTrace(steps, ['unversioned key', 'A repopulates it with revision 7', 'the next read serves revision 7']);
   expectTrace(steps, ['disconnect a subscriber', 'fresh revision still selects the current key', 'old key expires']);
   expectTrace(steps, ['source write fails', 'last committed generation']);
   expectTrace(steps, ['counter absent', 'increment and first expiry', 'cannot leave a counter without expiry']);
 });
 
-test('Swift overlaps one load and preserves the last successful write on replacement failure', () => {
+test('Swift shares one initial load and catches actor reentrancy in the late-registration control', () => {
   const steps = section(read(guide), 'Swift file-backed caches');
   expectTrace(steps, ['before the first suspension', 'share that task', 'clear the loading state']);
-  expectTrace(steps, ['serial write queue', 'atomic replacement', 'publish the new in-memory snapshot']);
   expectTrace(steps, ['two first reads', 'one disk load', 'same verified snapshot']);
+  expectTrace(steps, ['record ownership after suspension', 'second disk load']);
   expectTrace(steps, ['decode error', 'repair the file', 'a later call can load it']);
-  expectTrace(steps, ['writer A and writer B', 'fail B before replacement', 'reopen the file', 'both still show A']);
+});
+
+test('Swift retains A if replacement fails and adopts B before a queued write if acknowledgement is lost', () => {
+  const steps = section(read(guide), 'Swift file-backed caches');
+  expectTrace(steps, ['serial write queue', 'atomic replacement', 'publish the new in-memory snapshot']);
+  expectTrace(steps, ['keep the write slot', 'verify the destination', 'Adopt verified B', 'release the slot']);
+  expectTrace(steps, ['hold the queue', 'surface a recovery error']);
+  expectTrace(steps, ['fail the replacement call for B', 'reopen the file', 'both still show A']);
+  expectTrace(steps, ['drop the acknowledgement for B after replacement', 'C derives its candidate from B', 'no second replacement for B']);
+  expectTrace(steps, ['destination fails verification', 'C stays blocked', 'driver receives a recovery error']);
 });
