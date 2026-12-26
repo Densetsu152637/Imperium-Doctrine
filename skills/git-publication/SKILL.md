@@ -84,6 +84,8 @@ Applies when one change spans several repositories (for example a library and it
 
 ## Pull requests and merge rules
 
+Use the shared [Issue intake](../debugging/SKILL.md#issue-intake) procedure to review existing reports and their evidence before drafting a disposition.
+
 - When creating or changing workflow files, load [GitHub Actions guidance](../github-actions/SKILL.md).
 - Use the repository's PR template when present; otherwise describe the problem, resulting behavior, context, validation, and remaining limitations. A PR that fixes a filed defect says `Fixes #N` in its body.
 - Changelog: every node PR, on a release train or based on `main`, adds exactly one fragment, `changelog.d/<node-id-slug>.md`, and does not edit `CHANGELOG-<x.y>.md`. The PR description names the fragment's section. The train PR or release prep assembles the fragments ([release](../operations/release.md#changelog-fragments)).
