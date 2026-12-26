@@ -22,7 +22,7 @@ function row(table, label) {
   return line.split('|').slice(2, -1).map((field) => field.trim());
 }
 
-test('root and leaf reach the document owner for a presentation review without routing a standalone message through it', async () => {
+test('root and leaf inherit the current doc review route while partner communication keeps its existing owner', async () => {
   assert.match(read('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
   const leafIndex = read('workflows/AGENTS.leaf.md').split('## Leaf index')[1];
   const [writingRoute] = leafIndex.split('\n').filter((line) => line.includes('](../' + writingPath + ')'));
@@ -72,10 +72,27 @@ test('presentation evidence distinguishes matching, lost-note, stale-PDF and cor
   assert.match(corruptDecision, /Regenerate and reopen the PDF/);
 });
 
+test('the presentation rehearsal separates missing assets from clipped layout', () => {
+  const deck = section('Presentation and PDF handoff');
+  assert.match(deck, /inspect slide 2 and PDF page 2 at the intended scale/i);
+  assert.match(deck, /access to the authoring directory removed from the consumer path/);
+  const [editable, pdf, acceptance] = row(deck, 'Diagram and caption');
+  const [editableWithMissing, blankPdf, missingDecision] = row(deck, 'Missing diagram');
+  const [editableWithClipping, clippedPdf, clippedDecision] = row(deck, 'Clipped caption');
+  assert.equal(editableWithMissing, editable);
+  assert.equal(editableWithClipping, editable);
+  assert.notEqual(blankPdf, pdf);
+  assert.notEqual(clippedPdf, pdf);
+  assert.notEqual(blankPdf, clippedPdf);
+  assert.match(acceptance, /Accept the asset and layout checks/);
+  assert.match(missingDecision, /Repair the PDF export/);
+  assert.match(clippedDecision, /Correct and reopen the export/);
+});
+
 test('held draft map covers both recipients and distinguishes missing, misassigned and overflowing fields', () => {
   const draft = section('Held signature drafts');
-  assert.match(draft, /Before each placement, verify the selected workspace or destination, draft envelope ID, document revision or digest, and recipient ID/);
-  assert.match(draft, /Save as a held draft and reopen it by ID/);
+  assert.match(draft, /Before each placement, verify the selected workspace or destination, draft envelope ID, document or attachment ID, its revision or digest, and recipient ID/);
+  assert.match(draft, /Save as a held draft and reopen it by ID\. Confirm it is still held/);
   assert.match(draft, /A changed viewport invalidates the prior screen measurement/);
   assert.match(draft, /Leave the envelope held/);
 
@@ -102,6 +119,29 @@ test('held draft map covers both recipients and distinguishes missing, misassign
   assert.match(draft, /changed viewport with no fresh measurement leaves placement unverified/);
 });
 
+test('a matching field map cannot accept a changed identity after reopening the draft', () => {
+  const draft = section('Held signature drafts');
+  assert.match(draft, /Before comparing any fields, reconcile the reopened destination, envelope ID, document or attachment ID, and its revision or digest with the expected record/);
+  assert.match(draft, /Hold the draft on any mismatch or missing identity/);
+  const [workspace, envelope, document, revision, fields, decision] = row(draft, 'Matching draft');
+  assert.match(decision, /Accept the draft check/);
+
+  const [sameWorkspace, sameEnvelope, sameDocument, changedRevision, sameFields, revisionDecision] = row(draft, 'Changed document revision');
+  assert.deepEqual([sameWorkspace, sameEnvelope, sameDocument, sameFields], [workspace, envelope, document, fields]);
+  assert.notEqual(changedRevision, revision);
+  assert.match(revisionDecision, /Hold for identity mismatch/);
+
+  const [swapWorkspace, swapEnvelope, changedDocument, swapRevision, swapFields, swapDecision] = row(draft, 'Replaced attachment');
+  assert.deepEqual([swapWorkspace, swapEnvelope, swapRevision, swapFields], [workspace, envelope, revision, fields]);
+  assert.notEqual(changedDocument, document);
+  assert.match(swapDecision, /Hold for identity mismatch/);
+
+  const [changedWorkspace, otherEnvelope, otherDocument, otherRevision, otherFields, workspaceDecision] = row(draft, 'Different destination');
+  assert.deepEqual([otherEnvelope, otherDocument, otherRevision, otherFields], [envelope, document, revision, fields]);
+  assert.notEqual(changedWorkspace, workspace);
+  assert.match(workspaceDecision, /Hold for identity mismatch/);
+});
+
 test('document review holds a mismatched canonical target, preserves prior fields, and rejects incorrect bilingual order and hidden OCR', () => {
   const pages = section('Page and field verification');
   assert.match(pages, /resolve its canonical document ID, current revision, target section and related asset versions/);
@@ -113,6 +153,34 @@ test('document review holds a mismatched canonical target, preserves prior field
   assert.match(pages, /S1, T1, S2, T2[\s\S]+S1, S2, T1, T2 breaks pairing/);
   assert.match(pages, /A hidden match fails even when the rendered area is blank/);
   assert.match(pages, /If a relevant layer cannot be inspected, leave removal unverified and hold the file/);
+});
+
+test('the page reconciliation records both corrections and rechecks the dependent page', () => {
+  const pages = section('Page and field verification');
+  const [crateSource, crateValue, crateTarget, crateBox, firstCrate, fixedCrate] = row(pages, 'Crate code');
+  const [massSource, massValue, massTarget, massBox, firstMass, fixedMass] = row(pages, 'Gross mass');
+  const [summarySource, summaryValue, summaryTarget, summaryBox, firstSummary, fixedSummary] = row(pages, 'Summary mass');
+
+  assert.notEqual(crateSource, massSource);
+  assert.equal(massSource, summarySource);
+  assert.equal(massValue, summaryValue);
+  assert.match(crateTarget, /^1 \//);
+  assert.match(massTarget, /^1 \//);
+  assert.match(summaryTarget, /^2 \//);
+  assert.equal(firstCrate, 'absent');
+  assert.equal(fixedCrate, crateValue + ' / ' + crateBox);
+
+  const [firstMassValue, firstMassBox] = firstMass.split(' / ');
+  const [firstX, , firstWidth] = firstMassBox.split(', ').map(Number);
+  const [fixedX, , fixedWidth] = massBox.split(', ').map(Number);
+  const pageWidth = Number(/(\d+) × \d+ pt/.exec(pages)?.[1]);
+  assert.equal(firstMassValue, massValue);
+  assert.ok(firstX + firstWidth > pageWidth);
+  assert.ok(fixedX + fixedWidth <= pageWidth);
+  assert.equal(fixedMass, massValue + ' / ' + massBox);
+  assert.equal(fixedSummary, summaryValue + ' / ' + summaryBox);
+  assert.equal(fixedSummary, firstSummary);
+  assert.match(pages, /close and reopen the PDF independently[\s\S]+extract both pages[\s\S]+Recheck page 2/);
 });
 
 test('a sample phrase supplies voice evidence only for its documented audience', () => {
