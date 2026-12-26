@@ -7,6 +7,8 @@ import { collectAnchors, LINK_RE, linkRel, section } from '../../../scripts/chec
 
 const repo = new URL('../../../', import.meta.url);
 const languages = 'skills/coding/languages/README.md';
+const godotScene = 'skills/coding/languages/godot-scene.md';
+const blenderMotion = 'skills/media-analysis/blender-motion.md';
 const video = 'skills/media-analysis/video.md';
 const read = (path) => readFileSync(new URL(path, repo), 'utf8');
 const selected = (path, heading) => {
@@ -44,10 +46,10 @@ test('root and leaf can reach the Godot and supplied video timebase checks throu
   assert.match(index, /supplied video timebase.*`doctrine:media-analysis`/);
   const coding = 'skills/coding/SKILL.md';
   assert.equal(follow(coding, selected(coding, 'Apply these rules'), 'language guide'), languages);
-  assert.equal(follow(languages, selected(languages, 'Index'), 'Godot scene contracts'), languages);
+  assert.equal(follow(languages, selected(languages, 'Index'), 'Godot scene contracts'), godotScene);
   const media = 'skills/media-analysis/SKILL.md';
   assert.equal(follow(media, read(media), 'Video'), video);
-  assert.equal(follow(video, selected(video, 'Inputs and coverage plan'), 'Check supplied Blender motion evidence'), video);
+  assert.equal(follow(video, selected(video, 'Inputs and coverage plan'), 'Check supplied Blender motion evidence'), blenderMotion);
 });
 
 test('the bounded video timebase entry routes accompanying Blender samples and preserves clock-only review', () => {
@@ -60,8 +62,8 @@ test('the bounded video timebase entry routes accompanying Blender samples and p
   const timeline = selected(video, 'Prepare the editable timeline');
   const rigSamples = timeline.split(/\r?\n/).find((line) => line.startsWith('When a supplied video timebase comes with'));
   assert.ok(rigSamples, 'Missing the conditional cue within the bounded timeline section');
-  assert.match(rigSamples, /time-coded Blender rig or animation samples,.*\(#check-supplied-blender-motion-evidence\)/);
-  assert.equal(follow(video, rigSamples, 'check the supplied Blender motion evidence'), video);
+  assert.match(rigSamples, /time-coded Blender rig or animation samples,.*\(blender-motion\.md#check-supplied-blender-motion-evidence\)/);
+  assert.equal(follow(video, rigSamples, 'check the supplied Blender motion evidence'), blenderMotion);
   assert.match(rigSamples, /Keep playback unverified until observed/);
 
   const clockOnly = timeline.split(/\r?\n/).find((line) => line.startsWith('For a standalone timebase record'));
@@ -77,13 +79,13 @@ test('ArkTS hosted check selection reaches the maintained language guide', () =>
 });
 
 test('scene example separates an active signal from detached and re-entered receivers', () => {
-  const guide = selected(languages, 'Godot scene contracts');
+  const guide = selected(godotScene, 'Godot scene contracts');
   assert.match(guide, /get_node_or_null/);
   assert.match(guide, /is_connected/);
   assert.match(guide, /is_instance_valid.*is_queued_for_deletion.*is_inside_tree/);
   assert.match(guide, /Engine\.get_version_info/);
   assert.match(guide, /unverified/);
-  const rows = table(languages, 'Example Godot scene fixture');
+  const rows = table(godotScene, 'Example Godot scene fixture');
   const active = ['1', '1', '1'];
   assert.deepEqual(rows['Initial attachment'], active);
   assert.deepEqual(rows.Detachment, ['0', '0', '0']);
@@ -94,10 +96,10 @@ test('scene example separates an active signal from detached and re-entered rece
 });
 
 test('two scene instances expose a leaked mutable resource', () => {
-  const rows = table(languages, 'Example Godot scene fixture');
+  const rows = table(godotScene, 'Example Godot scene fixture');
   assert.deepEqual(rows['Scene-local cooldown'], ['7', '3']);
   assert.deepEqual(rows['Shared mutable cooldown'], ['7', '7']);
-  assert.match(selected(languages, 'Godot scene contracts'), /resource_local_to_scene/);
+  assert.match(selected(godotScene, 'Godot scene contracts'), /resource_local_to_scene/);
 });
 
 function point(cell) {
@@ -105,7 +107,7 @@ function point(cell) {
 }
 
 test('Blender example independently checks the target axis permutation and contact tolerances', () => {
-  const rows = table(video, 'Example planted-foot records');
+  const rows = table(blenderMotion, 'Example planted-foot records');
   const [, referenceTarget] = rows['Frame 40 reference'];
   const [referenceSide, , referenceForward] = point(referenceTarget);
   for (const label of ['Frame 41 stable', 'Frame 41 sliding', 'Frame 41 penetration']) {
@@ -120,9 +122,9 @@ test('Blender example independently checks the target axis permutation and conta
 });
 
 test('matching keyframe data cannot fill a missing evaluated blend sample', () => {
-  const rows = table(video, 'Example planted-foot records');
+  const rows = table(blenderMotion, 'Example planted-foot records');
   assert.deepEqual(rows['Frame 41 unevaluated blend'], ['[1.003, -0.254, 0.002]', 'missing', 'unverified', 'unverified']);
-  const guide = selected(video, 'Check supplied Blender motion evidence');
+  const guide = selected(blenderMotion, 'Check supplied Blender motion evidence');
   assert.match(guide, /schema.*version/);
   assert.match(guide, /matrix_world.*pose_bone\.matrix/);
   assert.match(guide, /evaluated.*blend/);
