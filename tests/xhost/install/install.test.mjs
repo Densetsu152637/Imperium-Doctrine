@@ -2,7 +2,8 @@
 // target and fails closed. Covers path traversal, symlinks, tampered packages and overwrite refusal.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, fstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run as build } from '../../../scripts/hosts/host-build.mjs';
@@ -128,6 +129,64 @@ test('CLI preview separates prior ownership from candidate writes without changi
   assert.equal(inventory, 'install inventory: {"status":"known","missing":["missing.txt"],"modified":["edited.txt"],"unchanged":["nested/kept.txt"],"unowned":["nested/notes.txt","notes.txt"],"truncated":false}');
   assert.deepEqual([snapshot(candidate), snapshot(target)], before);
   assert.equal(existsSync(join(target, BACKUP_DIR)), false);
+});
+
+test('CLI preview scans each physical parent once and preserves its spelling', () => {
+  const prior = fakePack({ 'Docs/old.txt': 'old' });
+  const candidate = fakePack({ 'docs/new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  writeFileSync(join(target, 'Docs', 'notes.txt'), 'unowned');
+  const caseSensitive = !existsSync(join(target, 'docs'));
+  if (caseSensitive) {
+    mkdirSync(join(target, 'docs'));
+    writeFileSync(join(target, 'docs', 'old.txt'), 'distinct unowned file');
+  }
+
+  const preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.unchanged, ['Docs/old.txt']);
+  assert.deepEqual(inventory.unowned, caseSensitive ? ['Docs/notes.txt', 'docs/old.txt'] : ['Docs/notes.txt']);
+});
+
+test('CLI preview hashes retired files with bounded reads across chunk boundaries', (t) => {
+  const body = Buffer.alloc(140 * 1024, 0x61);
+  const prior = fakePack({ 'edited.txt': body, 'kept.txt': body });
+  const candidate = fakePack({ 'new.txt': 'new' });
+  const target = fresh();
+  install(prior, target);
+  const edited = Buffer.from(body);
+  edited[edited.length - 1] = 0x62;
+  writeFileSync(join(target, 'edited.txt'), edited);
+  const identities = ['edited.txt', 'kept.txt'].map((path) => statSync(join(target, path), { bigint: true }));
+  const sizes = [];
+  const originalRead = fs.readSync;
+  const read = t.mock.method(fs, 'readSync', (fd, buffer, offset, length, position) => {
+    if (identities.some(({ dev, ino }) => {
+      const stat = fstatSync(fd, { bigint: true });
+      return stat.dev === dev && stat.ino === ino;
+    })) sizes.push({ buffer: buffer.length, length });
+    return originalRead(fd, buffer, offset, length, position);
+  });
+  syncBuiltinESMExports();
+
+  let preview;
+  try {
+    preview = run(['--pack', candidate, '--target', target, '--dry-run']);
+  } finally {
+    read.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(preview.code, 0, preview.out);
+  const inventory = JSON.parse(preview.out.split('\n')[1].slice('install inventory: '.length));
+  assert.deepEqual(inventory.modified, ['edited.txt']);
+  assert.deepEqual(inventory.unchanged, ['kept.txt']);
+  assert.ok(sizes.length >= 6, 'both files must be read across multiple chunks');
+  for (const { buffer, length } of sizes) {
+    assert.ok(buffer <= 64 * 1024 && length <= 64 * 1024, 'the hashing path must use bounded reads and buffers');
+  }
 });
 
 test('CLI preview reports ownership as unknown without a prior manifest', () => {

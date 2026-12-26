@@ -3,7 +3,8 @@
 // path, every existing ancestor of a destination is a directory, and an existing differing file is refused unless overwrite is
 // asked for, and then it is backed up first. A target directory that does not exist yet is created, after the same checks on its
 // nearest existing ancestor. All checks run before the first write, so a refusal leaves the target untouched.
-import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, opendirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, copyFileSync, constants, existsSync, lstatSync, mkdirSync, opendirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { LOCK_NAME, sha256, verifyLock } from './pack.mjs';
 
@@ -125,9 +126,9 @@ export function install(pack, target, { overwrite = false, dryRun = false, host,
 }
 
 const PREVIEW_ENTRY_LIMIT = 10_000;
+const PREVIEW_HASH_CHUNK_BYTES = 64 * 1024;
 
-// Treat ambiguous spellings conservatively when calling a file unowned.
-const nameKey = (path) => path.normalize('NFC').toLowerCase();
+const reservedNames = new Set([MANIFEST_NAME, LOCK_NAME, BACKUP_DIR].map((name) => name.toLowerCase()));
 
 function previewInventory(base, lock) {
   const file = inside(base, [MANIFEST_NAME], 'installed manifest');
@@ -146,14 +147,16 @@ function previewInventory(base, lock) {
     refuse(`${MANIFEST_NAME}: invalid install manifest for ${lock.host}`);
   }
 
-  const managed = Object.entries(manifest.files);
+  const canonicalBase = realpathSync.native(base);
   const inventory = { status: 'known', missing: [], modified: [], unchanged: [] };
-  for (const [rel, hash] of managed) {
-    const state = managedState(base, rel, hash);
+  const owned = new Set();
+  for (const [rel, hash] of Object.entries(manifest.files)) {
+    const { state, path } = managedState(canonicalBase, rel, hash);
     inventory[state].push(rel);
+    if (path) owned.add(path);
   }
-  const paths = [...Object.keys(lock.files), ...managed.map(([rel]) => rel)];
-  return { ...inventory, ...listUnowned(base, paths, managed.map(([rel]) => rel)) };
+  const paths = [...Object.keys(lock.files), ...Object.keys(manifest.files)];
+  return { ...inventory, ...listUnowned(canonicalBase, paths, owned) };
 }
 
 function managedState(base, rel, hash) {
@@ -164,26 +167,49 @@ function managedState(base, rel, hash) {
   if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) refuse(`${rel}: invalid hash in ${MANIFEST_NAME}`);
   const dest = inside(base, segments, 'installed file');
   const stat = lstatSync(dest, { throwIfNoEntry: false });
-  if (!stat) return 'missing';
+  if (!stat) return { state: 'missing' };
   if (!stat.isFile()) refuse(`${rel}: installed path is not a regular file`);
-  return sha256(readFileSync(dest)) === hash ? 'unchanged' : 'modified';
+  return {
+    state: hashManagedFile(dest) === hash ? 'unchanged' : 'modified',
+    path: relative(base, realpathSync.native(dest)).split(sep).join('/'),
+  };
 }
 
-function listUnowned(base, paths, managed) {
+function hashManagedFile(path) {
+  const hash = createHash('sha256');
+  const chunk = Buffer.allocUnsafe(PREVIEW_HASH_CHUNK_BYTES);
+  const fd = openSync(path, 'r');
+  try {
+    for (let size = readSync(fd, chunk, 0, chunk.length, null); size; size = readSync(fd, chunk, 0, chunk.length, null)) {
+      hash.update(chunk.subarray(0, size));
+    }
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+function listUnowned(base, paths, owned) {
   const dirs = new Set(['.', ...paths.map((rel) => posix.dirname(rel))]);
-  const reserved = new Set([MANIFEST_NAME, LOCK_NAME, BACKUP_DIR].map(nameKey));
-  const owned = new Set(managed.map(nameKey));
+  const scanned = new Set();
   const unowned = [];
   let seen = 0;
   for (const parent of dirs) {
     const path = parent === '.' ? base : inside(base, safeSegments(parent), 'inventory directory');
-    if (!lstatSync(path, { throwIfNoEntry: false })) continue;
-    const dir = opendirSync(path);
+    const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (!stat) continue;
+    if (!stat.isDirectory()) refuse(`${parent}: inventory path is not a directory`);
+    const canonical = realpathSync.native(path);
+    const key = stat.ino === 0n ? canonical : `${stat.dev}:${stat.ino}`;
+    if (scanned.has(key)) continue;
+    scanned.add(key);
+    const prefix = relative(base, canonical).split(sep).join('/');
+    const dir = opendirSync(canonical);
     try {
       for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
         if (++seen > PREVIEW_ENTRY_LIMIT) return { unowned: unowned.sort(), truncated: true };
-        const rel = parent === '.' ? entry.name : `${parent}/${entry.name}`;
-        if (entry.isFile() && !reserved.has(nameKey(rel)) && !owned.has(nameKey(rel))) unowned.push(rel);
+        const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isFile() && !reservedNames.has(rel.toLowerCase()) && !owned.has(rel)) unowned.push(rel);
       }
     } finally {
       dir.closeSync();
