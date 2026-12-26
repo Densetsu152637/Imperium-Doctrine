@@ -23,7 +23,7 @@ Also fail open for leaf pushes: a repository with no `refs/remotes/<remote>/HEAD
 
 ## Hook event input
 
-Stdin is capped at 8 MiB, separate from command limits. The total read deadline is 10 seconds, or 1 second for hooks that require input. Only the portable Git guard checks for a complete JSON object after 3 seconds of idle input. If incomplete, it keeps reading within the total deadline. On EOF it handles complete events immediately. Other hooks retain their existing read behavior.
+Stdin is capped at 8 MiB, separate from command limits. The total read deadline is 10 seconds, or 1 second for hooks that require input. Only the portable Git guard checks for a complete JSON object after 3 seconds of idle input. If incomplete, it keeps reading within the total deadline. On EOF it handles complete events immediately. Other hooks read as before.
 
 Portable overflow, interruption and total timeout discard the event and return a denial identifying the input failure. Empty or malformed JSON at EOF gets a generic portable denial. The native Claude Git guard leaves unreadable or malformed input to the host.
 
