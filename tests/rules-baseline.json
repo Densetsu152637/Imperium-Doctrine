@@ -4960,15 +4960,15 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every node is checked against the code and fits one agent's tool-call limit, every refined forest is sized as exactly one of a minor set of related edits, a few (two to four) medium features or a single large feature, with one independently mergeable PR, no sub-PR slices and no root-only join rows (unrefined roadmap items are exempt until split), shared foundations come first (forest rules), and groups carry no edges."
+      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every node is checked against the code and fits one agent's tool-call limit, every refined forest meets the forest rules on size and on shared foundations coming first, with one independently mergeable PR, no sub-PR slices and no root-only join rows (`unrefined` roadmap items are exempt until split), and groups carry no edges."
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Holes are closed before anyone builds; before a large build this pass is never skipped."
+      "text": "Never skip it before a large build."
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Only on the owner's explicit order for that build; the default stays one critic per forest."
+      "text": "Only on the owner's explicit order for that build."
     },
     {
       "file": "skills/review-gates/SKILL.md",

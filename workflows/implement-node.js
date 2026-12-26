@@ -711,12 +711,12 @@ const head = run.head
 // Agent counts are reported for a forest, and for any node that needed a fresh implementer.
 const counted = (critics) => !strictReplies && (a !== input || run.writers > 1) ? { agents: { implementers: run.writers, critics } } : {}
 const relabelled = (handoff) => run.writers > 1 ? { ...handoff, workerLabels: { ...handoff.workerLabels, implementer: run.label } } : handoff
+if (a.commitOnly && head) head.pr = null
 if (run.unfinished || !head?.commit || !head.worktree || !head.branch) {
   const partial = run.unfinished && head?.commit ? { status: 'unconverged', commit: head.commit, pr: head.pr || null, pushed: Boolean(head.pr), branch: head.branch, worktree: head.worktree } : {}
   return nodeReply({ ...empty, ...partial, ...counted(0),
     handoff: { ...relabelled(ownership(partial.commit ? head : null, 'recover-implementer')), ...(head?.handover && run.unfinished ? { handover: head.handover } : {}) } })
 }
-if (a.commitOnly) head.pr = null
 const needsProof = head.needsProof || []
 const pending = needsProof.length ? { needsProof } : {}
 
