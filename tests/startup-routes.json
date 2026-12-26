@@ -209,7 +209,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "research for papers/manuscripts",
+    "key": "research for a paper or manuscript (manuscript scope)",
     "routes": [
       "doctrine:research#paper documentation"
     ]

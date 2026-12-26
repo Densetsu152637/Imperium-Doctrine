@@ -15,10 +15,10 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief, its owners and y
 
 ## Loading
 
-- Read profile and manifest owners before work. Load newly triggered owners before acting. Report missing instructions and stop affected work.
-- Record one checkpoint (basis, exceptions, extra reads, gaps) in your result. Acknowledge only when blocked.
-- On reuse read only new or changed sections. After compaction or resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, acceptance checks or owned writes are incomplete.
-- For long, wide work, record task ID, goal, acceptance checks, owned writes, manifest and progress. Use the assigned record or, if absent, task-ID-named scratch. Update at milestones and delete the note at return.
+- Load profile and manifest owners before work and newly triggered owners before acting. Report missing instructions and stop affected work.
+- Include one result checkpoint (basis, exceptions, extra reads, gaps). Acknowledge only when blocked.
+- On reuse read only new or changed sections. After compaction/resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, acceptance checks or owned writes are incomplete.
+- For long, wide work, note task ID, goal, acceptance checks, owned writes, manifest and progress. Use assigned record or task-ID-named scratch if absent. Update at milestones and delete the note at return.
 
 ## Execution and return
 
@@ -36,7 +36,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | ------- | ---- |
 | Plan claim named in brief | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
-| Research for papers/manuscripts | `doctrine:research` (paper documentation) |
+| Research for a paper or manuscript (manuscript scope) | `doctrine:research` (paper documentation) |
 | Incorrect behavior or incidents | `doctrine:debugging` |
 | Datasets, statistical claims, numerical analysis | `doctrine:data-analysis` |
 | Architecture, interface migrations, design decisions, product scope or outcome tradeoffs | `doctrine:architecture` |
