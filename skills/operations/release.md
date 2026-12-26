@@ -84,8 +84,6 @@ The base gates pass on C. P and W are the package and web digests. I and A are t
 | Deployment | On staging at W, one-minute samples over ten minutes record HTTP 200, expected assets and a first stream event within 500 ms against a 300 ms baseline | Stream result unavailable. Unverified. | Deployment owner |
 | Devices | Project coverage passes. iPhone 15 on iOS 18 and Pixel 8 on Android 15 pass sign-in and reconnect on C with I and A | Android evidence absent or names B and a different digest. Unverified. | Native validation owner |
 
-Root records publication authorization separately.
-
 ## Changelog fragments
 
 <a id="changelog-fragments"></a>On a release train, node PRs never edit the shared `CHANGELOG-<x.y>.md`, because every node PR appending to it conflicts with every other one after each merge. Instead:
@@ -105,7 +103,7 @@ Run this checklist when a release train leaves. A train is the long-lived `relea
 
 1. **Version.** The train leaves when its nodes justify a 0.x.y bump, or when it holds 32 node PRs, whichever comes first. Pick the version from the combined change. Record the version and the reason.
 2. **Pins.** Change every file that names the version in one commit on the train branch: the manifest, plugin metadata and version-pin tests. Search for the old version to find leftovers. Each file must match the chosen version.
-3. **Changelog.** Reconcile the [contribution manifest](#release-notes-and-contribution-manifest) before consuming input under [Changelog fragments](#changelog-fragments). Record any reviewed consolidation of overlapping entries in the manifest and verify the complete section. Keep the "(unreleased)" marker until the release commit.
+3. **Changelog.** Reconcile the [contribution manifest](#release-notes-and-contribution-manifest) before consuming input. After [assembly](#changelog-fragments), consolidate duplicate or overlapping entries by hand. Require one entry per node, with the node ID in the entry. Hold `- Reconnect.` for node `N-41` and use `- N-41 Reconnect.`. Record the final text in the manifest and verify the complete version section after consolidation. Keep "(unreleased)" until the release commit.
 4. **Bundling conflicts.** A critic reviews every conflict resolution made while bundling the nodes, before the train PR opens.
 5. **Checks.** Run the cheap checks (docs, lint, typecheck) on the train branch head. The expensive suites run on the train PR under the [CI merge gates](../ci-and-hardware/native-os-ci.md). Confirm that every security-boundary node keeps its operating-system coverage on the train PR.
 6. **Train PR.** Open one PR from `release/<version>` into the target branch. Its description states:

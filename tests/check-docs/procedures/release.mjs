@@ -177,6 +177,17 @@ test('train and no-train routes reconcile before consuming fragments', () => {
   assert.match(manifest, /Retain the manifest, checks and version section for later passes/);
 });
 
+test('train checklist rejects an assembled entry without its node ID', () => {
+  const train = section(release, 'Release-train prep');
+  const raw = renderBlock([{ section: 'Fixed', entry: '- Reconnect.' }]);
+  assert.equal(raw, '#### Fixed\n\n- Reconnect.');
+  assert.match(train, /consolidate duplicate or overlapping entries by hand/i);
+  assert.match(train, /one entry per node, with the node ID in the entry/i);
+  assert.ok(train.includes('Hold `' + raw.split('\n').at(-1) + '` for node `N-41`'));
+  assert.ok(train.includes('use `- N-41 Reconnect.`'));
+  assert.match(train, /Record the final text in the manifest and verify the complete version section after consolidation/);
+});
+
 test('worked reviewer trace records a hold even with green base checks', async () => {
   const base = await checkGates(facts);
   assert.equal(base.verified, true);
