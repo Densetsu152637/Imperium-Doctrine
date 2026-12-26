@@ -47,6 +47,10 @@ test('formats and exports are checked on the reopened output and can fail', () =
   const workbook = body('Verify a workbook and its export');
   assert.match(workbook, /row count.*control total/);
   assert.match(workbook, /leading zeros/);
+  assert.match(workbook, /identifier with a leading zero where one exists/);
+  // A failed export is located before anything is repaired, so a correct master is not edited.
+  assert.match(workbook, /comparing the master, the raw exported text and the consumer's view, then repair the stage that is wrong/);
+  assert.match(workbook, /consumer cannot be set to import correctly, choose another format/);
   assert.match(workbook, /change one input/);
   assert.match(workbook, /40 rows.*39 rows fails even if the file opens/);
 });
@@ -57,4 +61,10 @@ test('organising checks collisions, keeps originals and requires an equal verifi
   assert.match(steps, /Copy rather than move, and never overwrite/);
   assert.match(steps, /passes only when all three are equal.*11 verified is a failure/);
   assert.match(steps, /Removing them needs the user's separate yes/);
+  // Undo may only touch copies this run made and nobody has changed since.
+  assert.match(steps, /record in it the source SHA-256 and the outcome: copied, skipped or failed/);
+  assert.match(steps, /appeared since the check is skipped and stops the run/);
+  assert.match(steps, /For each row marked copied, and no other file in the destination folder/);
+  assert.match(steps, /only rows marked copied whose destination's current SHA-256 still equals the recorded one, move those copies to the recycle bin/);
+  assert.match(steps, /Report any changed copy instead of removing it/);
 });
