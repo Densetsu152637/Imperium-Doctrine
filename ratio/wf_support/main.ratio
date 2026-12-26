@@ -85,3 +85,18 @@ pub fn assert_trace_result(fixture: TraceFixture, tier: Int, actual: Json) {
     assert(false, "no expected result for tier {tier}")
   }
 }
+
+/// Compare explicitly shared output fields for workflows whose hosts carry different handoff envelopes.
+pub fn assert_trace_fields(fixture: TraceFixture, tier: Int, actual: Json, paths: [Str]) {
+  let expected = json.get(fixture.tiers, "/{tier}/result")
+  assert(maybe.is_some(expected), "no expected result for tier {tier}")
+  for path in paths {
+    let wanted = if let result = expected { json.get(result, path) } else { none }
+    let found = json.get(actual, path)
+    let equal = if let value = wanted {
+      if let other = found { json.equal(value, other) } else { false }
+    } else { maybe.is_none(found) }
+    let message = trust("tier {tier}: output differs at {path}, expected {json.stringify(wanted)}, observed {json.stringify(found)}", because: "Test diagnostics")
+    assert(equal, message)
+  }
+}

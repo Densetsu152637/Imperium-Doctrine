@@ -7,16 +7,20 @@ import { runWorkflow } from '../../scripts/orchestrations/runtime.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { source, fixture } = loadOrchestration(root, 'implement-node');
 const [writerLabel, criticLabel] = Object.keys(fixture.agents);
-const writer = fixture.agents[writerLabel];
+const writer = fixture.failures['critic-missing-findings'].agents[writerLabel];
 const passed = { check: 'ok', pass: true };
 
 const execute = async (acceptance, review, extraArgs = {}) => {
   const run = await runWorkflow({
     source,
-    args: { ...fixture.args, acceptance: ['ok'], ...extraArgs, tier: 2 },
+    args: { ...fixture.args, commitOnly: false, acceptance: ['ok'], ...extraArgs, tier: 2 },
     tier: 2,
-    dispatch: (_prompt, { label }) => {
-      if (label === writerLabel) return { ...writer, acceptance };
+    dispatch: (prompt, { label }) => {
+      if (label === writerLabel) {
+        assert.match(prompt, /push your feature branch only/);
+        assert.match(prompt, /open a draft PR against/);
+        return { ...writer, acceptance };
+      }
       if (label === criticLabel) return review();
       assert.fail(label);
     },
@@ -85,4 +89,27 @@ test('open findings go to triage before incomplete acceptance', async () => {
   assert.equal(result.status, 'unconverged');
   assert.equal(result.handoff.action, 'triage-pr-findings');
   assert.deepEqual(result.open, review.findings);
+});
+
+test('the commit-only golden retains the exact JavaScript root handoff without authorizing publication', async () => {
+  const tier = 2;
+  const run = await runWorkflow({ source, args: { ...fixture.args, tier }, tier, fixture });
+  assert.equal(run.error, null);
+  const { handoff, commit, branch, worktree, pushed, pr, open } = run.result;
+  assert.equal(commit, writer.commit);
+  assert.equal(pushed, false);
+  assert.equal(pr, null);
+  assert.equal(handoff.pr, null);
+  assert.equal(handoff.repoKey, fixture.args.repoKey);
+  assert.equal(handoff.base, fixture.args.base);
+  assert.equal(handoff.branch, branch);
+  assert.equal(handoff.worktree, worktree);
+  assert.equal(handoff.head, commit);
+  assert.deepEqual(handoff.workerTasks, {
+    implementer: fixture.args.id,
+    critic: fixture.args.id + '/gate-impl-r1',
+  });
+  assert.deepEqual(handoff.workerLabels, { implementer: writerLabel, critic: criticLabel });
+  assert.equal(handoff.owners, null);
+  assert.deepEqual(handoff.initialReview, { head: commit, findingCount: open.length });
 });

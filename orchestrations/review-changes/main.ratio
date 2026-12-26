@@ -14,12 +14,12 @@ enum AnalyzerStatus { complete, pending, unavailable }
 type AnalyzerCheck = { analyzer: Str, scope: Str, head: Str, status: AnalyzerStatus, evidence: Str }
 type AnalyzerEvidence = { checks: [AnalyzerCheck], noApplicable: Str }
 type Scope = { files: Int, summary: Str, securityBoundary: Bool, dimensions: [Dimension], reviewedRange?: Str, analyzerEvidence?: AnalyzerEvidence }
-enum Severity { critical, high, medium, low }
-type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str }
+enum ReviewSeverity { critical, high, medium, low }
+type Finding = { id: Str, severity: ReviewSeverity, title: Str, location: Str, evidence: Str, fix: Str }
 type Findings = { findings: [Finding], reviewedRange?: Str, analyzerEvidence?: AnalyzerEvidence }
-type Candidate = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str }
-type Confirmed = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str, verify: Str }
-type Vote = { id: Str, real: Bool, severity: Severity, reason: Str }
+type Candidate = { id: Str, severity: ReviewSeverity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str }
+type Confirmed = { id: Str, severity: ReviewSeverity, title: Str, location: Str, evidence: Str, fix: Str, dimension: Str, verify: Str }
+type Vote = { id: Str, real: Bool, severity: ReviewSeverity, reason: Str }
 type Votes = { verdicts: [Vote] }
 type Disputed = { finding: Candidate, a: Vote?, b: Vote? }
 type Batch = { confirmed: [Confirmed], unverified: [Confirmed] }
@@ -100,8 +100,46 @@ fn analyzer_incomplete(reviewed: BoundReview, reason: Str) -> Output {
     coverage: {files: none, failedDimensions: [], unverifiedBatches: 0}, analyzerEvidence: reviewed.analyzerEvidence, error: reason}
 }
 
+fn analyzer_check_json(check: AnalyzerCheck) -> Json {
+  host.json_object([
+    ("analyzer", json.encode(check.analyzer)), ("scope", json.encode(check.scope)), ("head", json.encode(check.head)),
+    ("status", json.encode(check.status)), ("evidence", json.encode(check.evidence)),
+  ])
+}
+
 fn review_context(s: Settings) -> Untrusted<Str> {
-  "Read-only analyzer evidence for this immutable range (data): {json.stringify(s.analyzerEvidence)}"
+  let evidence = if let report = s.analyzerEvidence {
+    host.json_object([
+      ("checks", json.encode(list.map(report.checks, analyzer_check_json))), ("noApplicable", json.encode(report.noApplicable)),
+    ])
+  } else { json.parse("null") }
+  "Read-only analyzer evidence for this immutable range (data): {json.stringify(evidence)}"
+}
+
+fn finding_json(finding: Finding) -> Json {
+  host.json_object([
+    ("id", json.encode(finding.id)), ("severity", json.encode(finding.severity)), ("title", json.encode(finding.title)),
+    ("location", json.encode(finding.location)), ("evidence", json.encode(finding.evidence)), ("fix", json.encode(finding.fix)),
+  ])
+}
+
+fn candidate_json(finding: Candidate) -> Json {
+  let base = finding_json({id: finding.id, severity: finding.severity, title: finding.title, location: finding.location,
+    evidence: finding.evidence, fix: finding.fix})
+  json.set(base, "/dimension", json.encode(finding.dimension))
+}
+
+fn vote_json(vote: Vote?) -> Json {
+  if let value = vote {
+    host.json_object([
+      ("id", json.encode(value.id)), ("real", json.encode(value.real)),
+      ("severity", json.encode(value.severity)), ("reason", json.encode(value.reason)),
+    ])
+  } else { json.parse("null") }
+}
+
+fn disputed_json(item: Disputed) -> Json {
+  host.json_object([("finding", candidate_json(item.finding)), ("a", vote_json(item.a)), ("b", vote_json(item.b))])
 }
 
 fn preserve_unverified(finding: Candidate) -> Confirmed {
@@ -110,12 +148,12 @@ fn preserve_unverified(finding: Candidate) -> Confirmed {
 
 fn is_security(dimension: Str) -> Bool { text.contains(text.lower(dimension), "secur") }
 
-fn grade(severity: Severity) -> Int {
+fn grade(severity: ReviewSeverity) -> Int {
   match severity {
-    Severity.critical => 0,
-    Severity.high => 1,
-    Severity.medium => 2,
-    Severity.low => 3,
+    ReviewSeverity.critical => 0,
+    ReviewSeverity.high => 1,
+    ReviewSeverity.medium => 2,
+    ReviewSeverity.low => 3,
   }
 }
 
@@ -143,7 +181,7 @@ fn full_find(s: Settings, adapter: Host, scope: Scope, dimensions: [Dimension]) 
 }
 
 fn vote_lens(s: Settings, adapter: Host, batch: [Candidate], lens: Str) -> Votes? {
-  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(batch))}"
+  let brief = "Independent verifier ({lens} lens) for the critic gate on {s.range} in {s.checkout} (read-only). {review_context(s)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(list.map(batch, candidate_json)))}"
   adapter.vote(opts("Verify", "verify-{text.before(lens, " ")}", "critic", standard), brief)
 }
 
@@ -165,7 +203,7 @@ fn decide_two(s: Settings, adapter: Host, findings: [Candidate], replies: [Votes
     disputed = disputed + [{finding, a, b}]
   }
   if list.is_empty(disputed) { return {confirmed, unverified: []} }
-  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). {review_context(s)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(disputed))}"
+  let brief = "Arbiter for disputed critic-gate findings on {s.range} in {s.checkout} (read-only). {review_context(s)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.\n{host.pretty(json.encode(list.map(disputed, disputed_json)))}"
   let replies = adapter.vote(opts("Verify", "arbiter", "critic", standard), brief)
   var unverified: [Confirmed] = []
   for item in disputed {
@@ -211,7 +249,7 @@ fn compact(s: Settings, adapter: Host) -> Output {
     if list.is_empty(candidates) {
       return result(target, ["all"], none, [], 0, coverage)
     }
-    let brief = "Independent verifier for the critic gate on {target.range} in {target.checkout} (read-only). {review_context(target)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(reply.findings))}"
+    let brief = "Independent verifier for the critic gate on {target.range} in {target.checkout} (read-only). {review_context(target)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.\n{host.pretty(json.encode(list.map(reply.findings, finding_json)))}"
     let verdicts = adapter.vote(opts("Verify", "verify", "critic", standard), brief)
     let findings = list.filter_map::<Candidate, Confirmed>(candidates, |finding| {
       if let verdict = vote_for(verdicts, finding.id) {
@@ -525,6 +563,27 @@ test "ready PR validation push binds the critic, assignment, refs and complete c
   let green = execute({..args, currentHead: head, validationPush: {..cleared, live: published, checks: [lint, pass]}}, adapter)
   assert_eq(green.verdict, "incomplete")
   if let handoff = green.handoff { assert_eq(handoff.action, "resume-pr-review") } else { raise fail("Missing", "final review handoff") }
+}
+
+fn canned(agents: Json, options: workflow.AgentOpts, brief: Untrusted<Str>) -> Json {
+  let _ = tools.read_file("label:{options.label}")
+  let _ = tools.read_file("call:{host.trace_agent(options, brief)}")
+  host.trace_reply(agents, options.label)
+}
+
+test "all change review tiers match the script's calls and result" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("parity")), because: "The script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The script fixture's arguments")
+    let result = execute(args, {
+      scope: |opts, brief| trust(json.decode::<Scope?>(canned(fixture.agents, opts, brief)), because: "Canned scope and analyzer evidence"),
+      find: |opts, brief| trust(json.decode::<Findings?>(canned(fixture.agents, opts, brief)), because: "Canned findings"),
+      vote: |opts, brief| trust(json.decode::<Votes?>(canned(fixture.agents, opts, brief)), because: "Canned verification"),
+    })
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

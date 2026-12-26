@@ -2,23 +2,35 @@
   "args": {
     "id": "EX-NODE/1",
     "brief": "Add a worked example of the trace harness to the example module.",
-    "acceptance": ["the example check passes", "the example module has no unused export"],
+    "acceptance": [
+      "the example check passes",
+      "the example module has no unused export"
+    ],
     "repoKey": "example/example-project",
     "branch": "node/example-1",
     "base": "origin/main",
-    "checks": ["the example focused check"],
-    "noBuilds": true
+    "checks": [
+      "the example focused check"
+    ],
+    "noBuilds": true,
+    "commitOnly": true
   },
   "agents": {
     "implement:EX-NODE/1": {
       "worktree": "/example/worktrees/example-1",
       "branch": "node/example-1",
       "commit": "aaaaaaa",
-      "pr": "https://example.invalid/pull/1",
+      "pr": "",
       "summary": "Adds the example module and its check.",
       "acceptance": [
-        { "check": "the example check passes", "pass": true },
-        { "check": "the example module has no unused export", "pass": true }
+        {
+          "check": "the example check passes",
+          "pass": true
+        },
+        {
+          "check": "the example module has no unused export",
+          "pass": true
+        }
       ]
     },
     "critic:EX-NODE/1:r1": {
@@ -39,33 +51,96 @@
   "failures": {
     "critic-missing-findings": {
       "tier": 2,
-      "agents": { "critic:EX-NODE/1:r1": {} },
-      "expect": {
-        "labels": ["implement:EX-NODE/1", "critic:EX-NODE/1:r1"],
-        "return": {
-          "status": "unconverged", "branch": "node/example-1", "worktree": "/example/worktrees/example-1",
-          "commit": "aaaaaaa", "pr": "https://example.invalid/pull/1", "rounds": [], "open": [], "pushed": true
+      "agents": {
+        "critic:EX-NODE/1:r1": {},
+        "implement:EX-NODE/1": {
+          "worktree": "/example/worktrees/example-1",
+          "branch": "node/example-1",
+          "commit": "aaaaaaa",
+          "pr": "https://example.invalid/pull/1",
+          "summary": "Adds the example module and its check.",
+          "acceptance": [
+            {
+              "check": "the example check passes",
+              "pass": true
+            },
+            {
+              "check": "the example module has no unused export",
+              "pass": true
+            }
+          ]
         }
+      },
+      "expect": {
+        "labels": [
+          "implement:EX-NODE/1",
+          "critic:EX-NODE/1:r1"
+        ],
+        "return": {
+          "status": "unconverged",
+          "branch": "node/example-1",
+          "worktree": "/example/worktrees/example-1",
+          "commit": "aaaaaaa",
+          "pr": "https://example.invalid/pull/1",
+          "rounds": [],
+          "open": [],
+          "pushed": true
+        }
+      },
+      "args": {
+        "commitOnly": false
       }
     },
     "acceptance-omitted": {
       "tier": 2,
       "agents": {
         "implement:EX-NODE/1": {
-          "worktree": "/example/worktrees/example-1", "branch": "node/example-1", "commit": "aaaaaaa",
-          "pr": "https://example.invalid/pull/1", "summary": "Adds the example module and its check.", "acceptance": []
+          "worktree": "/example/worktrees/example-1",
+          "branch": "node/example-1",
+          "commit": "aaaaaaa",
+          "pr": "https://example.invalid/pull/1",
+          "summary": "Adds the example module and its check.",
+          "acceptance": []
         },
-        "critic:EX-NODE/1:r1": { "findings": [] }
+        "critic:EX-NODE/1:r1": {
+          "findings": []
+        }
       },
       "expect": {
-        "labels": ["implement:EX-NODE/1", "critic:EX-NODE/1:r1"],
-        "return": { "status": "unconverged", "commit": "aaaaaaa", "pr": "https://example.invalid/pull/1", "open": [] }
+        "labels": [
+          "implement:EX-NODE/1",
+          "critic:EX-NODE/1:r1"
+        ],
+        "return": {
+          "status": "unconverged",
+          "commit": "aaaaaaa",
+          "pr": "https://example.invalid/pull/1",
+          "open": []
+        }
+      },
+      "args": {
+        "commitOnly": false
       }
     },
     "implementer-failed": {
       "tier": 2,
-      "agents": { "implement:EX-NODE/1": null },
-      "expect": { "labels": ["implement:EX-NODE/1"], "return": { "id": "EX-NODE/1", "status": "failed", "branch": "node/example-1", "commit": null, "rounds": [], "open": [], "pushed": false } }
+      "agents": {
+        "implement:EX-NODE/1": null
+      },
+      "expect": {
+        "labels": [
+          "implement:EX-NODE/1"
+        ],
+        "return": {
+          "id": "EX-NODE/1",
+          "status": "failed",
+          "branch": "node/example-1",
+          "commit": null,
+          "rounds": [],
+          "open": [],
+          "pushed": false
+        }
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ meta {
 }
 
 import std:workflow
+import user:wf_support as host
 
 obligation before(agents.merge) requires critic_converged(verdicts)
 
@@ -57,8 +58,8 @@ type NodeResult = { id: Str, status: Str, branch: Str?, worktree: Str?, commit: 
   checkpoint?: Checkpoint }
 
 type ChainResult = { status: Str, nodes: [NodeResult] }
-enum Severity { critical, high, medium, low }
-type Finding = { id: Str, severity: Severity, title: Str, location: Str, evidence: Str, fix: Str, class: Str }
+enum NodeFindingSeverity { critical, high, medium, low }
+type Finding = { id: Str, severity: NodeFindingSeverity, title: Str, location: Str, evidence: Str, fix: Str, class: Str }
 type Findings = { findings: [Finding], withdrawn?: [Str] }
 type Round = { round: Int, raw: Int, confirmed: [Finding] }
 type Convergence = { reviewed: Bool, findings: [Finding], requiredAcceptance: [Str], acceptance: [Acceptance] }
@@ -104,6 +105,27 @@ fn writer_rules(no_builds: Bool) -> Str {
   }
 }
 
+// doctrine:prompts:begin
+fn commit_prompt(id: Untrusted<Str>, repository: Untrusted<Str>, scope: Untrusted<Str>, binding: Untrusted<Str>, brief: Untrusted<Str>, criteria: Untrusted<Str>, checks: Untrusted<Str>) -> Untrusted<Str> {
+  "Implement plan node {id}.\n{repository}{scope}{binding}\nBrief:\n{brief}\nAcceptance checks:\n{criteria}\nFollow your Doctrine implementer profile. Commit at each working milestone. Commit only: do not push and do not open a pull request, whatever your profile says; root publishes. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. The machine is CPU-bound: run no builds or test suites; CI judges them. Any independently authorized local Rust check must use the installed scripts/local-rust-cache.mjs gate (doctrine:ci-and-hardware, Local Rust CI cache), including nested Cargo. Leave unsupported routes unverified. Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.{checks}\nReturn the absolute worktree path, the branch, the head commit SHA, an empty PR URL, a short summary and each acceptance check with pass true or false."
+}
+// doctrine:prompts:end
+
+fn local_brief(options: Settings, branch: Str, repository: Str, binding: Str) -> Untrusted<Str> {
+  let a = options.args
+  let scope = if let worktree = a.worktree {
+    "Work in the existing worktree {worktree}."
+  } else if let repo = a.repo {
+    "Create a worktree of {repo} for branch {branch} from {options.base} under the Doctrine worktree rules (the project's worktree location) and work only there."
+  } else {
+    "You run in a fresh worktree: create branch {branch} from {options.base} in it."
+  }
+  let checks = if list.is_empty(a.checks ?? []) { "" } else {
+    " CI judges these checks on the pushed branch; do not run their builds or tests locally: {text.join(a.checks ?? [], "; ")}."
+  }
+  commit_prompt(options.id, repository, scope, binding, a.brief ?? "", options.criteria, checks)
+}
+
 fn implement(options: Settings, adapter: Host) -> Head? {
   let a = options.args
   let branch = a.branch ?? "a new branch named for {options.id}"
@@ -114,6 +136,10 @@ fn implement(options: Settings, adapter: Host) -> Head? {
   let binding = if let base_sha = a.baseSha {
     "\nBefore writing, confirm branch {branch} in {a.worktree ?? ""}, repository {a.repoKey ?? ""}, from {options.base} at {base_sha}. If any coordinate disagrees, stop and report it."
   } else { "" }
+  if (a.commitOnly ?? false) and (a.noBuilds ?? false) {
+    let opts: workflow.AgentOpts = {run: "implement-node", phase: "Implement", label: "implement:{options.id}", profile: "implementer", access: write, tier: basic}
+    return adapter.write_head(opts, local_brief(options, branch, repository, binding))
+  }
   let cache = " Any independently authorized local Rust check uses the installed scripts/local-rust-cache.mjs gate (Local Rust CI cache in skill ci-and-hardware), including nested Cargo. Leave unsupported routes unverified."
   let approved_plan = if a.noBuilds ?? false { "" } else {
     " For authorized Rust local-proof evidence, classify the exact routes and use the independently approved file with --approved-plan."
@@ -1150,6 +1176,57 @@ test "duplicate initial and resumed critic IDs leave the exact previous review c
   let result = (execute({chains: [[{..a, checkpoint: blocked.checkpoint, transition: retried}]]}, adapter).chains ?? [])[0].nodes[0]
   assert_eq(if let handoff = result.handoff { handoff.action } else { "" }, "verify-proof")
   assert_eq(result.rounds[1].withdrawn, ["R1"])
+}
+
+fn canned(agents: Json, options: workflow.AgentOpts, brief: Untrusted<Str>) -> Json {
+  let _ = tools.read_file("label:{options.label}")
+  let _ = tools.read_file("call:{host.trace_agent(options, brief)}")
+  host.trace_reply(agents, options.label)
+}
+
+test "all commit-only node tiers match the script's calls and root handoff decision" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("parity")), because: "The script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The script fixture's arguments")
+    assert_eq(args.commitOnly, true, "The canonical fixture must grant no publication authority")
+    assert_eq(args.noBuilds, true)
+    let outcome = execute(args, {
+      write_head: |opts, brief| trust(json.decode::<Head?>(canned(fixture.agents, opts, brief)), because: "Canned local writer report"),
+      review: |opts, brief| trust(json.decode::<Findings?>(canned(fixture.agents, opts, brief)), because: "Canned independent review"),
+    })
+    host.assert_trace_fields(fixture, tier, json.encode(outcome), [
+      "/id", "/status", "/branch", "/worktree", "/commit", "/pr", "/acceptance", "/rounds", "/open", "/fixedUnreviewed", "/pushed",
+      "/handoff/action", "/handoff/head", "/handoff/findings",
+    ])
+    if let handoff = outcome.handoff {
+      assert_eq(handoff.request.repoKey, args.repoKey)
+      assert_eq(handoff.request.base, args.base)
+      assert_eq(handoff.request.branch, outcome.branch)
+      assert_eq(handoff.request.worktree, outcome.worktree)
+      assert_eq(handoff.request.noBuilds, true)
+      assert_eq(handoff.request.commitOnly, true)
+      assert_eq(handoff.implementerTask, "implement:{outcome.id}")
+      assert_eq(handoff.criticTask, "critic:{outcome.id}:r1")
+      assert_eq(handoff.initialFindingCount, list.len(outcome.open))
+    } else {
+      assert(false, "Native handoff must retain root's revision and task locators")
+    }
+  }
+}
+
+test "an ordinary unbound Ratio writer cannot publish a draft" {
+  let result = execute({brief: "Local change", branch: "node/example", noBuilds: true}, {
+    write_head: |options, brief| {
+      assert(text.contains(brief, "Do not push, open a pull request, mark a pull request ready, merge"))
+      assert(text.contains(brief, "scripts/local-rust-cache.mjs gate"))
+      none
+    },
+    review: |options, brief| raise fail("UnexpectedCritic", options.label),
+  })
+  assert_eq(result.pushed, false)
+  assert_eq(result.status, "failed")
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.
