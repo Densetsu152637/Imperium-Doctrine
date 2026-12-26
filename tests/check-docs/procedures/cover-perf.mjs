@@ -159,7 +159,7 @@ test('performance procedure distinguishes a missed project budget from an adviso
   assert.deepEqual(assessTimingBudget(incomplete, { projectMaximum: 750 }), { status: 'unverified' });
 });
 
-const retentionExample = readGuide('coding').match(/^### Retained memory\r?\n([\s\S]*?)(?=^### )/m);
+const retentionExample = readGuide('operations').match(/^## Retained memory\r?\n([\s\S]*?)(?=^## )/m);
 assert.ok(retentionExample, 'the documented heap example is available');
 
 function observedCounts(label) {
