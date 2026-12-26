@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { main as lookup } from '../../../scripts/context.mjs';
 import { resolveScope } from '../../../scripts/context/policy.mjs';
@@ -10,12 +11,17 @@ import { handleContextRestore } from '../../../scripts/hooks/context-restore.mjs
 import { listSkills } from '../../../scripts/hooks/lib/skills-index.mjs';
 import { run as verify } from '../../../scripts/hosts/host-build.mjs';
 import { run as preview } from '../../../scripts/hosts/host-install.mjs';
-import { LOCK_NAME, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
+import { MANIFEST_NAME } from '../../../scripts/hosts/lib/install.mjs';
+import { knownPaths, LOCK_NAME, renderPackage, resolveLink, rewriteLinks, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
+import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 import { makeContextTmp } from '../../hooks/context-fixture.mjs';
 import { rmTmp } from '../../hooks/helpers.mjs';
 
 const readDoc = (file) => readFileSync(new URL('../../../' + file, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const guide = readDoc('guides/context-output.md');
+const guidePath = 'guides/context-output.md';
+const guide = readDoc(guidePath);
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const STANDALONE_TRIGGER = 'Skill discovery or package provenance comparison';
 
 function section(text, heading) {
   const headings = text.split(/\n(?=#{1,3} )/);
@@ -33,7 +39,52 @@ test('root recovery and a leaf with the relevant host adapter reach the bounded 
 
   const refine = section(guide, '### Refine a narrow lookup');
   assert.match(refine, /full part and its line bounds before citing a claim/);
-  assert.match(refine, /Stop when the inspected lines establish the cause or when the remaining uncertainty needs a fresh bounded read/);
+  assert.match(refine, /Stop when the lines establish the cause or a fresh read is needed/);
+});
+
+function standaloneRow(index) {
+  return index.split('\n').find((line) => line.startsWith('| ' + STANDALONE_TRIGGER + ' |'));
+}
+
+function overlayIndex(doc, heading, additionalCell) {
+  const startingIndex = section(doc, heading);
+  if (standaloneRow(startingIndex)) return doc;
+  const row = '| ' + STANDALONE_TRIGGER + ' | [context output](../guides/context-output.md) |' + additionalCell;
+  return doc.replace(startingIndex, startingIndex.trimEnd() + '\n' + row + '\n');
+}
+
+test('proposed both-role index links reach standalone procedures in each rendered package', () => {
+  const roles = [
+    ['workflows/AGENTS.root.md', '## Owner index', ' |'],
+    ['workflows/AGENTS.leaf.md', '## Leaf index', ''],
+  ];
+
+  for (const host of loadRegistry(repoRoot).hosts) {
+    const { contents } = renderPackage(host, { root: repoRoot });
+    const packedGuide = contents.get(guidePath)?.toString();
+    assert.ok(packedGuide, host.id);
+    assert.ok(section(packedGuide, '## Compare context discovery metadata'));
+    assert.ok(section(packedGuide, '## Preview a proposed package selection'));
+
+    const entry = contents.get('AGENTS.md')?.toString();
+    assert.ok(entry, host.id);
+    for (const [file, heading, additionalCell] of roles) {
+      assert.ok(entry.includes('](' + file + ')'), file);
+      const text = contents.get(file)?.toString().replace(/\r\n/g, '\n');
+      assert.ok(text, file);
+      const overlaid = overlayIndex(text, heading, additionalCell);
+      const rewrites = rewriteLinks(overlaid, file, knownPaths(contents.keys()));
+      const loadCell = standaloneRow(section(rewrites.text, heading)).split('|')[2];
+      const target = /\]\(([^)]+)\)/.exec(loadCell)?.[1];
+      assert.equal(resolveLink(file, target)?.path, guidePath, host.id + ' ' + file);
+    }
+  }
+});
+
+test('a discovery request without an authorized inventory leaves metadata inspection pending', () => {
+  const entry = section(guide, '## Compare context discovery metadata');
+  assert.match(entry, /use only supplied or authorized metadata\. Without that scope, leave discovery pending/);
+  assert.match(entry, /keep instruction bodies out/);
 });
 
 test('ranked lookup reads bounded evidence and distinguishes a near match from an unavailable part', (t) => {
@@ -107,15 +158,27 @@ test('skill metadata view supplies a description but no body or proof of authori
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: draft-review\ndescription: Review two drafts\n---\nPrivate instruction body.\n');
   assert.deepEqual(listSkills({ CLAUDE_PLUGIN_ROOT: directory }), [{ name: 'draft-review', description: 'Review two drafts' }]);
 
-  const compare = section(guide, '## Compare context discovery metadata');
-  assert.match(compare, /trigger or eligibility, leave it out of suggestions/);
-  assert.match(compare, /Exclude entries marked manual-only, entries that would require separate authority/);
-  assert.match(compare, /\*\*no eligible match\*\*, \*\*ambiguous\*\*, \*\*declined\*\*, and \*\*awaiting selection\*\*/);
-  assert.match(compare, /catalog revision changes, invalidate the previous comparison/);
-  assert.match(compare, /existing role and owner trigger after selection/);
+  assert.match(section(guide, '## Compare context discovery metadata'), /version, trigger, eligibility or a stated size limit cannot be checked, report the missing field as unknown/);
 });
 
-test('package dry-run is read-only and a stale lock or unapproved collision is refused', (t) => {
+test('versioned skill walkthrough keeps selection, exclusions and changed evidence distinct', () => {
+  const cases = section(guide, '### Example skill comparison');
+  assert.match(cases, /editor-tools@41.*draft-review.*compare drafts.*eligible.*draft-publish.*manual-only.*publication authority/);
+  assert.match(cases, /Both entries at 41 \| Suggest `draft-review@41` for “compare drafts,” awaiting selection\. Withhold publishing/);
+  assert.match(cases, /Publishing entry alone \| No eligible match/);
+  assert.match(cases, /Two eligible entries with the same trigger \| Ambiguous/);
+  assert.match(cases, /User declines `draft-review` \| Declined\. Load nothing/);
+  assert.match(cases, /Inventory moves to 42.*41 suggestion is stale\. Eligibility and trigger at 42 are unknown\. Withhold the suggestion/);
+});
+
+function writeLock(directory, files) {
+  const lockPath = join(directory, LOCK_NAME);
+  const body = JSON.stringify({ schema: 'doctrine-pack/1', host: 'generic', status: 'unverified', files });
+  writeFileSync(lockPath, body);
+  return sha256(body);
+}
+
+test('package dry-run is read-only and content drift or an unapproved collision is refused', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'doctrine-retrieve-pack-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const packageDir = join(directory, 'candidate');
@@ -125,12 +188,10 @@ test('package dry-run is read-only and a stale lock or unapproved collision is r
   const packageFile = join(packageDir, 'guide.md');
   const approvedBody = 'Fixture guide';
   writeFileSync(packageFile, approvedBody);
-  writeFileSync(join(packageDir, LOCK_NAME), JSON.stringify({
-    schema: 'doctrine-pack/1', host: 'generic', status: 'unverified', files: { 'guide.md': sha256(approvedBody) },
-  }));
+  const approvedDigest = writeLock(packageDir, { 'guide.md': sha256(approvedBody) });
 
   const dryRun = () => preview(['--pack', packageDir, '--target', target, '--host', 'generic', '--dry-run']);
-  assert.equal(verify(['--verify', packageDir]).code, 0);
+  assert.match(verify(['--verify', packageDir]).out, /matches its generated\.lock/);
   const planned = dryRun();
   assert.equal(planned.code, 0);
   assert.match(planned.out, /dry run: generic: 1 written, 0 unchanged, 0 backed up/);
@@ -148,7 +209,47 @@ test('package dry-run is read-only and a stale lock or unapproved collision is r
   assert.deepEqual(readdirSync(target), ['guide.md']);
   assert.equal(readFileSync(join(target, 'guide.md'), 'utf8'), 'local copy');
 
+  const changedDigest = writeLock(packageDir, { 'guide.md': sha256('Changed after review') });
+  assert.notEqual(changedDigest, approvedDigest);
+  const verifiedAgain = verify(['--verify', packageDir]);
+  assert.equal(verifiedAgain.code, 0);
+  assert.match(verifiedAgain.out, /matches its generated\.lock/);
+
   const compare = section(guide, '## Preview a proposed package selection');
   assert.match(compare, /previous snapshot locator only if supplied and verified/);
-  assert.match(compare, /If the target or either digest changes, mark the receipt stale/);
+  assert.match(compare, /If either digest or the target changes, treat the receipt as stale and verify again/);
+});
+
+test('an installed manifest can pass, fail or remain unverified when both artifacts are present', (t) => {
+  const target = mkdtempSync(join(tmpdir(), 'doctrine-retrieve-install-manifest-'));
+  t.after(() => rmSync(target, { recursive: true, force: true }));
+  const file = join(target, 'guide.md');
+  const manifest = join(target, MANIFEST_NAME);
+  const installedText = 'Previous guide';
+  const manifestText = JSON.stringify({
+    schema: 'doctrine-install/1', host: 'generic', files: { 'guide.md': sha256(installedText) },
+  });
+  writeFileSync(file, installedText);
+  writeFileSync(manifest, manifestText);
+
+  const check = () => verify(['--verify', target]);
+  const verified = check();
+  assert.equal(verified.code, 0);
+  assert.match(verified.out, /matches its \.doctrine-install\.json/);
+
+  const drift = 'Edited after install';
+  writeFileSync(file, drift);
+  const stale = check();
+  assert.equal(stale.code, 1);
+  assert.match(stale.out, /guide\.md: hash differs from the manifest/);
+
+  writeLock(target, { 'guide.md': sha256(drift), [MANIFEST_NAME]: sha256(manifestText) });
+  const both = check();
+  assert.equal(both.code, 0);
+  assert.match(both.out, /matches its generated\.lock/);
+  assert.doesNotMatch(both.out, /matches its \.doctrine-install\.json/);
+  const compare = section(guide, '## Preview a proposed package selection');
+  assert.match(compare, /A lock success leaves prior manifest verification unknown and the receipt incomplete/);
+  assert.equal(readFileSync(manifest, 'utf8'), manifestText);
+  assert.equal(readFileSync(file, 'utf8'), drift);
 });

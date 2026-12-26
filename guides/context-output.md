@@ -52,7 +52,7 @@ On Claude Code, the PreCompact hook can add lookup pointers for up to two recent
 
 Start with the missing fact. Use native pagination for a fresh read. For retained evidence, search by exact error or identifier with a small hit limit. Check the full part and its line bounds before citing a claim. Refine with a discriminating term or inspect an adjacent part when a question remains.
 
-For example, when diagnosing a missing cache file, search for `ENOENT` and read the part that also names the cache path. If a hit only mentions an unrelated file, refine by the cache name. Stop when the inspected lines establish the cause or when the remaining uncertainty needs a fresh bounded read. Report the inspected source ID and lines, omissions due to the hit or read limit, and any unavailable parts. An empty match does not establish that the original result lacked the term.
+For a missing cache file, search for ENOENT and refine by cache name if the first hit names another file. Stop when the lines establish the cause or a fresh read is needed. Report the source ID, lines, and omissions from limits or missing parts. An empty match leaves the original result uncertain.
 
 ### Check whether retained evidence is available
 
@@ -60,21 +60,30 @@ For a compaction notice, use its exact lookup scope and host with `list` or `sta
 
 ## Compare context discovery metadata
 
-Use this procedure when asked for available skills related to a task and the user supplies or authorizes a bounded metadata inventory. The [shared discovery rules](../AGENTS.md#context-and-discovery) still govern which instructions may load.
+For related-skill requests, use only supplied or authorized metadata. Without that scope, leave discovery pending. The [shared discovery rules](../AGENTS.md#context-and-discovery) govern any later instruction load.
 
-1. Use only the specified inventory or the host's discovery view. Record catalog origin, observed version or revision, and each candidate's canonical identity, description, and declared prerequisites. Keep instruction bodies out of the inspection. If the metadata view cannot establish an entry's trigger or eligibility, leave it out of suggestions and say which field is missing.
-2. Match the requested action against declared triggers. Deduplicate the same identity at the same revision and cite what overlaps. Exclude entries marked manual-only, entries that would require separate authority, entries whose declared prerequisites are unavailable, and entries whose known instruction size exceeds the stated load budget. If a stated budget cannot be checked, report that limitation and withhold the suggestion. Different revisions or origins behind the same name need clarification.
-3. For a clear match, show identity, revision, and the trigger that matched. A weak or tied match needs a narrower task or an explicit choice. Keep **no eligible match**, **ambiguous**, **declined**, and **awaiting selection** distinct. Honor a decline. If the catalog revision changes, invalidate the previous comparison and recheck only the named candidates. Any eventual instruction load follows the existing role and owner trigger after selection.
+1. Record origin, revision and canonical IDs. Match declared triggers, deduplicate identical IDs at the same revision, and keep instruction bodies out. Withhold manual-only entries, entries requiring separate authority, and entries missing prerequisites. If version, trigger, eligibility or a stated size limit cannot be checked, report the missing field as unknown.
+2. Cite a match's revision and trigger. A weak or tied match needs a narrower task or explicit choice. Honor a decline. On revision change, discard stale suggestions and recheck the named entries.
 
-For a request to compare two drafts, suggest document review if its trigger matches. Exclude manual-only publishing. If two review entries have the same trigger, show both matches and leave the selection unresolved.
+### Example skill comparison
+
+For “compare two drafts,” the supplied `editor-tools@41` inventory lists `draft-review` with trigger “compare drafts,” eligible, no prerequisites. It also lists `draft-publish` with the same trigger, manual-only and requiring publication authority.
+
+| Input | Decision |
+| --- | --- |
+| Both entries at 41 | Suggest `draft-review@41` for “compare drafts,” awaiting selection. Withhold publishing. |
+| Publishing entry alone | No eligible match. |
+| Two eligible entries with the same trigger | Ambiguous. Show both and ask which fits. |
+| User declines `draft-review` | Declined. Load nothing. |
+| Inventory moves to 42, review entry has only a description | The 41 suggestion is stale. Eligibility and trigger at 42 are unknown. Withhold the suggestion. |
 
 ## Preview a proposed package selection
 
-For a read-only comparison of two supplied package projections, pin the host, release revision, and package lock for each projection. Use the [package inclusion and exclusion rules](../hosts/README.md#building-packages) for provenance. Compare the exact relative paths and hashes. Record additions, removals, changed files and why each candidate is included or excluded. Follow declared local dependencies of included entries within the supplied inventory and report missing or excluded requirements. A documentation link by itself does not establish a package dependency.
+Pin the host, release revision and lock digest for each supplied projection. Compare exact paths and hashes. Record additions, removals, changes, inclusion or exclusion under the [host package rules](../hosts/README.md#building-packages), and any missing declared dependency.
 
-When the request includes an authorized target, verify the candidate lock and, if provided, the current install manifest using the documented verify mode. Use the [installer dry-run](../hosts/README.md#installing-packages) for target collision evidence. Keep a private receipt with the verified package and prior manifest digests, the dry-run outcome, and a previous snapshot locator only if supplied and verified. A dry-run does not create a backup. If the target or either digest changes, mark the receipt stale and repeat the verification before relying on it.
+For an authorized target, record the expected successful verification for each artifact separately. Require the candidate check to say it matches its `generated.lock`, and the target check to say it matches its `.doctrine-install.json`. With both files present, verify mode selects the lock. A lock success leaves prior manifest verification unknown and the receipt incomplete. Record only verified digests. If either digest or the target changes, treat the receipt as stale and verify again.
 
-For two projected generic host packages, a core guide may appear in both even when a host-specific entry is excluded from one. If a required file is absent, the lock fails verification, or the installer refuses a collision, report the affected dependency or path and stop the comparison at that evidence. Carry any install or rollback request to the existing host owner with its own authorization.
+Use the [installer dry-run](../hosts/README.md#installing-packages) for collision evidence and stop on refusal or verification failure. The preview creates no rollback snapshot. Include a previous snapshot locator only if supplied and verified. Installation or rollback follows its existing owner and authorization.
 
 ## Settings and privacy
 
