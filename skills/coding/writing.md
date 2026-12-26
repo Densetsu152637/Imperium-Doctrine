@@ -1,6 +1,6 @@
 # Writing
 
-Role: shared. Lane: core. Load when: the deliverable is documentation, a specification or a report rather than code.
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits.
 
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 
@@ -10,3 +10,46 @@ Role: shared. Lane: core. Load when: the deliverable is documentation, a specifi
 - Check every link and anchor in the changed text with the project's link checker where one exists, else by opening each target.
 - For specifications, state requirements as checkable statements, separate requirements from rationale and open questions, and give each open question an owner.
 - For reports, lead with the answer, give each claim its evidence locator, and keep confirmed results apart from assumptions and work not done.
+
+## Module maps and tours
+
+1. Identify the audience's task, the module boundary and the source revision. Start with the actual caller or entry point. Trace a representative path through public exports, inputs, outputs and state changes. Record dependencies at the point they cross the boundary.
+2. For a maintained map, use one row per module or flow. Record the entry point, public interface, data flow, dependencies and repository-relative source locators with symbols or line ranges. Record the source revision and date checked. Review the content diff against the previous map before replacing it within the authorized task.
+3. For a guided tour, turn the map into a short sequence for one audience. At each stop, open the file or directory at that revision, resolve any selection or search pattern to the intended match, and give the reader an action and observable result. Replace an ambiguous or stale anchor with a checked locator, or mark the stop unresolved.
+4. For a module move, check the effective project and directory instructions at both locations in the active host. Follow [architecture scope and inputs](../architecture/SKILL.md#scope-and-inputs) for the boundary review and link the existing module context, contract and decision owners from the map. Report missing owners with the affected boundary.
+
+For example, a maintainer tracing a docs check can start at the README's [setup section](../../README.md#setup), then open the checker module at `scripts/check-docs.mjs` and find the exported `check` function that returns findings. A stop that targets a deleted wrapper needs a new verified entry point before the tour can be handed off.
+
+## Specifications and freshness
+
+1. For existing behavior, select one representative scenario and a boundary or failure case. Record the setup and action, observed outcome, and source or test locator for each. Draft the requirement from this evidence. Route differences between code, tests and written intent to the decision owner as open questions.
+2. In a maintained specification, declare the repository-relative implementation and test inputs, the verified commit, and the date checked. Compare those inputs with the checkout before relying on the specification. For example, a scenario about a broken local link can cite the actual checker diagnostic and its test, with a valid link as a comparison.
+3. In a Git checkout, substitute the recorded commit and each declared path into the following read-only checks. Resolve the commit, list the inputs present at that commit, verify they are tracked now, and compare the current checkout with the recorded commit.
+
+```text
+git rev-parse --verify <verified-revision>^{commit}
+git ls-tree -r --name-only <verified-revision> -- <inputs>
+git ls-files --error-unmatch -- <inputs>
+git diff --name-status <verified-revision> -- <inputs>
+```
+
+Report any changed, added, deleted, missing or untracked input with its path and evidence. A missing revision leaves freshness unverified. An empty file diff establishes only that these inputs match the recorded revision. Recheck the affected scenarios before updating the verification record.
+
+## Generated references and translations
+
+1. For a maintained reference, identify the canonical input for each section, such as a CLI's argument registry, a configuration schema or a router. Mark the derived section with its source path and revision, and use the project's existing generator or read-only comparison where available. Compare ordered keys, defaults and any documented aliases with the canonical input. If the check finds drift, report the entries and repair the owning reference within the authorized task.
+2. For a translation review, pin the canonical inventory revision. Compare identifiers and availability by locale, then check current counts against the matched identifiers. List missing, duplicate or unexpected entries even when the totals agree. Check a labeled historical count against its own snapshot and record an unverifiable snapshot separately.
+3. When a standalone audit finds stale output, report the precise difference and the owning section. Regenerate only when the task authorizes updates. If the project provides no generator or validator, compare the relevant inputs directly and record the limits of that check.
+
+For example, compare the docs checker's options against its parser and the help printed by `node scripts/check-docs.mjs --help`. A locale listing with a duplicated command and an omitted command needs both identifiers corrected even if its displayed total matches.
+
+## Reuse provenance
+
+Before importing proposed external material, record the source locator and revision, what would be reused, the documented license basis for that material, and the attribution or notice it requires. Keep the evidence for these fields separate and attach it to the reuse review. If the source, applicable terms or compatibility cannot be established, hold the import and give the owner the unresolved item and locator for review. For example, a repository-wide license does not establish the terms of a separately attributed snippet whose terms are unavailable. Use [the evidence workflow](../research/SKILL.md#gather-and-assess-evidence) to record the source and its limits.
+
+## Documentation audit and placement
+
+1. Set the repository, revision and requested roles before inspecting paths. Consult the documented ownership and placement conventions before adding a page. If a proposed how-to duplicates an owned topic in the handbook, point to the handbook section. Use [documentation alignment](SKILL.md#documentation-alignment) for required changes within authorized implementation scope.
+2. Use the project's existing map of documentation roles where one exists. For a requested role map, locate the instruction entry point, navigation, status, decision index and supporting evidence with repository-relative paths or anchors. For each role, record whether the project requires it, treats it as optional, or intentionally omits it with a rationale. Record retired paths and reasons in their existing owner. Verify that a directory role points to the intended directory and a file or anchor role resolves.
+3. Run the project's read-only docs checker where available and follow the actual navigation and evidence links. For example, this repository can check the links in this guide with `node scripts/check-docs.mjs --paths skills/coding/writing.md`. Use the project's full checker for repository-wide rules. Report a required missing path or dead anchor as a mechanical finding with its locator. Record optional gaps, ambiguous ownership, and whether a decision index or evidence link supports its claim as review findings, with reasons and an owner where known. Honor intentional omissions.
+4. Return the checked revision, scope, command or manual check, findings and unverified items. When asked for an audit, leave edits and new artifacts to a separately authorized implementation scope.
