@@ -203,5 +203,22 @@ test('the adapter text requires observations that separate rollback and connecti
   assert.match(instructions, /JPA.*query count.*flush.*fresh transaction/);
   assert.match(instructions, /Exposed.*DSL.*DAO.*second write.*fresh transaction/);
   assert.match(instructions, /MyBatis.*result map.*flush a valid write.*second flush to fail.*fresh session.*first write is absent/);
-  assert.match(instructions, /Prisma.*\x60\$transaction.*shared client.*connection lease return.*occupy every slot except one.*page size one.*10, 20, 30/);
+  assertPrismaTransactionInstructions(instructions);
+  assert.match(instructions, /Prisma.*page size one.*10, 20, 30/);
+});
+
+function assertPrismaTransactionInstructions(instructions) {
+  assert.match(instructions, /Prisma.*\x60\$transaction.*shared client.*failed transaction's own lease.*occupy every slot except one.*before starting the transaction/);
+  assert.match(instructions, /Await an insert of the marker through the transaction client and confirm it succeeds before forcing the callback to fail/);
+  assert.match(instructions, /forcing the callback to fail.*outside the failed transaction that the marker is absent.*within the fixture deadline while the other slots remain occupied.*last slot was reacquired/);
+}
+
+test('the Prisma instruction check rejects a forced failure without a successful transaction write', () => {
+  const instructions = sectionText(guide, 'Persistence adapter fixtures');
+  const skippedWrite = instructions.replace(
+    'Await an insert of the marker through the transaction client and confirm it succeeds before forcing the callback to fail.',
+    'Force the callback to fail.',
+  );
+  assert.notEqual(skippedWrite, instructions);
+  assert.throws(() => assertPrismaTransactionInstructions(skippedWrite), { code: 'ERR_ASSERTION' });
 });
