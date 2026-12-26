@@ -24,6 +24,179 @@ Load [research](../research/SKILL.md) when external source assessment or qualify
 3. For predictive work, choose evaluation splits appropriate to time, entities, and deployment; keep preprocessing and tuning from leaking evaluation information; compare against a meaningful baseline. For training or fine-tuning runs, also load [ML experiments](ml-experiments.md).
 4. Check sensitivity to consequential choices and account for multiple comparisons. Label post-hoc findings exploratory; do not select only favorable analyses.
 
+
+### Metric reconciliation
+
+1. Freeze the subject, observation unit, time zone, window, inclusion rules, denominator and definition owner. Require unique eligible keys and unique unresolved outcome keys. Check that completed and unresolved keys belong to the eligible set and do not overlap. Verify both directions of membership for eligible and unresolved keys. If cohorts differ, recompute both from the same eligible population or keep the comparison open.
+2. Bridge each raw total to the common definition. Give every adjustment a direction, count and evidence locator. Verify the bridge against a count independent of the original aggregation.
+3. Set a residual tolerance in the metric's units before inspecting the gap. Report raw counts, explained adjustments and each side's unmatched keys. Compute the signed balance as A's normalized count minus B's, and compare its magnitude with the tolerance. Send residuals beyond tolerance and any unmatched keys to the definition owner for source verification.
+
+Synthetic June 1 UTC order reports. Ranges are inclusive order IDs. An event lists its joined order ID once per completion row. An independent order ledger lists one entry per completed order. For A it contains IDs 1..96, which verifies removing the extra event rows for 4, 17, 32 and 64.
+
+| Report | Eligible IDs | Completion event order IDs | Unresolved order IDs |
+| --- | --- | --- | --- |
+| A | 1..120 | 1..96,4,17,32,64 | 119..120 |
+| B | 1..120 | 1..95 | 119..120 |
+| B with offsetting differences | 1..120 | 1..95,97 | 119..120 |
+| B with higher total | 1..120 | 1..95,97,98 | 119..120 |
+| B with shifted cohort | 2..121 | 2..96 | 119..120 |
+| B with repeated eligible ID | 1..119,119 | 1..95 | 119..120 |
+| B with out-of-cohort completion | 1..120 | 1..95,121 | 119..120 |
+| Export only | 1..100 | 1..95 | none |
+
+The declared residual tolerance is 0.5 completions. A moves from 100 event rows to 96 confirmed completions (80%). With both missing outcomes completed, its rate reaches 98/120 (81.7%). B gives 95 and a signed residual of +1. In the offsetting case, A alone has 96 and B alone has 97. The total residual is zero, while both keys still need investigation. With B's additional order 98, the signed residual is −1 and exceeds tolerance in magnitude. Reject the repeated key and out-of-cohort completion as invalid input. The shifted cohort and shorter export leave the comparison open.
+
+### Benchmark variants
+
+For performance claims, use the existing [performance procedure](../operations/performance.md#performance-work) for page, API and build workloads. For another quantitative objective, choose its unit, representative workload and minimum useful change up front. Keep revision, flags, data, environment and behavioral checks comparable. Record every attempted variant, the single change it tests, its measurements and eligibility against the same criteria. Verify the leading eligible result in a repeat of the original workload before reporting a winner.
+
+Synthetic API case. Five p95 measurements in milliseconds use the same request replay and environment. Each attempt needs passing output checks and a median gain greater than the baseline spread.
+
+| Revision | Attempt | p95 samples (ms) | Output checks |
+| --- | --- | --- | --- |
+| a0 baseline | reference | 100,102,101,99,100 | pass |
+| a1 skip a join | initial | 76,75,77,76,78 | fail |
+| a2 reuse a client | initial | 98,99,97,98,99 | pass |
+| a3 add an index | initial | 90,91,90,89,90 | pass |
+| a3 add an index | confirmation | 89,90,91,90,90 | pass |
+| a4 preload a plan | initial | 86,85,88,86,87 | pass |
+| a4 preload a plan | confirmation | 98,99,98,97,98 | pass |
+| a5 batch lookups | initial | 88,87,88,89,88 | pass |
+| a5 batch lookups | confirmation | 87,88,88,89,88 | fail |
+
+The baseline median is 100 ms and its spread is 3 ms. Reject a1 for changed output and a2 for a gain within noise. Withhold a4 after its confirmation falls within noise, and a5 after its confirmation fails output checks. Confirm a3 with a 10 ms median gain in both attempts. Fresh data, different hardware or a different request mix needs its own baseline.
+
+### Pipeline throughput
+
+Use the [ETL guidance](../coding/performance.md#data-processing-and-etl) for tuning. Compare the same input snapshot and watermark. Record wall time and counts at extraction, load and transform separately. Reconcile counts at each handoff, identify rejected or deduplicated rows by key, and check the earliest and latest processed timestamps. Report freshness lag from the time the output is needed to the newest represented source timestamp.
+
+Synthetic serial batch. Expected source window is 09:00 through 10:00 UTC inclusive. Cutoff is 10:05 UTC. Deduplication drops 2 rows, verified by duplicate keys in the extract.
+
+| Run | Extract (s) | Load (s) | Transform (s) | Extracted | Loaded | Output | First source time (UTC) | Last source time (UTC) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Before | 6 | 8 | 4 | 1000 | 1000 | 998 | 09:00 | 10:00 |
+| Batched load | 6 | 4 | 4 | 1000 | 1000 | 998 | 09:00 | 10:00 |
+| Dropped row | 6 | 3 | 4 | 1000 | 999 | 997 | 09:00 | 09:59 |
+| Shifted lower bound | 6 | 4 | 4 | 1000 | 1000 | 998 | 09:01 | 10:00 |
+
+The valid batch takes 14 s versus 18 s with both expected timestamp bounds intact and 5 minutes of lag. The dropped-row result is short before deduplication and has 6 minutes of lag. The shifted lower bound invalidates its comparison even with matching counts and lag. Inspect the lost load key or the source window before comparing throughput.
+
+### Billing reconciliation
+
+Work from supplied, authorized records. Match each charge by timestamp to the effective product rule and code revision that computed it. Record rule inputs, currency, rounding, credits and rule output at the same scope as the ledger entry. Group unexplained differences by checked rule and revision. A repeat warrants investigation across that cohort. Reserve wider claims for records that establish the affected interval and coverage. Record unresolved entries and hand them to the billing owner for source verification.
+
+Synthetic product schedule, independent of the usage ledger. Times are UTC and intervals include the start and exclude the end. The example has no credit or rounding.
+
+| Rule revision | Effective from | Effective until | Unit price (cents) |
+| --- | --- | --- | ---: |
+| r7 | 2026-06-01T00:00Z | 2026-07-15T00:00Z | 200 |
+| r8 | 2026-07-15T00:00Z | 2026-08-01T00:00Z | 230 |
+
+| Charge time (UTC) | Eligible units | Charged (cents) |
+| --- | ---: | ---: |
+| 2026-06-01T10:00Z | 10 | 2300 |
+| 2026-07-01T10:00Z | 10 | 2300 |
+| 2026-07-15T00:00Z | 10 | 2300 |
+| 2026-08-01T00:00Z | 10 | 2300 |
+
+The first two rows have a recurring 300-cent difference under r7. At the July 15 boundary r8 applies and the charge matches. The August 1 charge remains unverified because the schedule has no rule for that time. Give the billing owner the timestamp and ask for its effective revision.
+
+### Demand under stock constraints
+
+Build a worksheet per item and period with observed sales, stock availability, a comparable in-stock baseline and a separately estimated event effect. Check missing dates, changes in assortment or event timing, and inventory coverage. Flag constrained periods before fitting the baseline. If availability is missing or no comparable in-stock days exist, report the gap and withhold a point estimate. Carry assumptions and uncertainty into the forecast and distinguish projected demand from stock available to serve it.
+
+Synthetic worksheet for one item, matched day of week.
+
+| Period | Event | Availability | Sales (units) |
+| --- | --- | --- | ---: |
+| Regular | none | in stock | 10 |
+| Comparable event | promotion | in stock | 14 |
+| Constrained event | promotion | stockout | 6 |
+| Comparable event counterexample | promotion | unknown | 14 |
+
+The baseline is 10 and the in-stock event gives a provisional increment of 4, or 14 units for a comparable event day. The stockout observation of 6 units is a lower bound on demand for that day. If the only comparable event has unknown availability, it cannot support the 14-unit estimate even with the same sales. Ask the inventory owner for stock history and more comparable dates before narrowing the estimate.
+
+### Review supplied model evidence
+
+1. Check the declared code, dataset, split and artifact revisions together. Verify that each feature uses values available at prediction time, including the join timestamp and any later label backfill. A post-prediction input feature or evaluation rows used in tuning invalidates the comparison.
+2. Compare the candidate and heuristic on the same held-out records. Compute error costs in a declared unit and review error by slice with denominators and outcome coverage. Give pending labels an explicit status and measure outcomes after their documented delay. Keep a gate open when coverage is too thin to judge it.
+3. Record the input schema, deadline and fallback with the service owner. In a rollout proposal, specify the owner, feature flag, acceptance and rollback thresholds, the monitored slice and the delayed-outcome checkpoint. Withhold promotion if a gate fails or evidence is missing.
+4. For a supplied PyTorch artifact, record framework version, checkpoint and preprocessing revisions, seed, device, dtype and input shape. Check batch and feature dimensions against the service input contract. A parity claim needs paired outputs from the evaluation and serving paths on the same examples under a declared tolerance, including device and runtime differences. Repeatability evidence stays scoped to the tested configuration.
+
+Synthetic offline ticket review. The declared service input contract is float32, batch 16, features 8. The service owner sets a 50 ms deadline and a heuristic fallback on timeout or invalid input. The held-out set has 100 tickets and a first-day slice of 10 priority cases. A missed priority costs 5 work units and a false escalation costs 1 work unit. After the 7-day label delay, the slice gate requires 10 mature labels and a miss rate at or below 20%.
+
+| Manifest | Code | Dataset | Split | Checkpoint | Preprocessing | PyTorch | Seed | Device | Dtype | Batch | Features |
+| --- | --- | --- | --- | --- | --- | --- | ---: | --- | --- | ---: | ---: |
+| Expected evaluation | c3 | d2 | holdout-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 8 |
+| Matching evaluation | c3 | d2 | holdout-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 8 |
+| Wrong split | c3 | d2 | tuning-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 8 |
+| Wrong feature count | c3 | d2 | holdout-1 | w4 | p2 | 2.7.1 | 17 | CPU | float32 | 16 | 7 |
+
+For the parity check, each record below is part of the same one-example CPU fixture using the matched revisions. Require an offline evaluation record and a serving record for the same example ID. Both scores must be present and finite, with an absolute score difference at most 0.01. One paired example can satisfy this fixture gate. Claims about wider serving parity or repeatability across devices need their own evidence.
+
+| Feature evidence | Prediction (UTC) | Feature available (UTC) |
+| --- | --- | --- |
+| Before prediction | 2026-06-01T10:00Z | 2026-06-01T09:59Z |
+| Late label input | 2026-06-01T10:00Z | 2026-06-01T10:01Z |
+
+| Output record | Path | Example ID | Score |
+| --- | --- | --- | ---: |
+| Evaluation | offline | T008 | 0.810 |
+| Matched serving | serving | T008 | 0.815 |
+| Wrong example | serving | T009 | 0.815 |
+| Drifted serving | serving | T008 | 0.840 |
+| Evaluation from serving | serving | T008 | 0.810 |
+| Serving from evaluation | offline | T008 | 0.815 |
+| Nonnumeric serving | serving | T008 | unavailable |
+| Blank serving | serving | T008 | |
+| Nonnumeric evaluation | offline | T008 | unavailable |
+| Infinite evaluation | offline | T008 | Infinity |
+
+| Model case | Missed priorities | False escalations | First-day misses | Mature slice labels | Manifest | Feature evidence | Offline output | Serving output |
+| --- | ---: | ---: | ---: | ---: | --- | --- | --- | --- |
+| Heuristic | 6 | 4 | 2 | 10 | n/a | n/a | n/a | n/a |
+| Slice failure | 4 | 6 | 3 | 10 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Eligible for review | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Pending labels | unavailable | unavailable | 1 | 9 | Matching evaluation | Before prediction | Evaluation | Matched serving |
+| Evaluation absent | 4 | 6 | 2 | 10 | absent | Before prediction | Evaluation | Matched serving |
+| Split failure | 4 | 6 | 2 | 10 | Wrong split | Before prediction | Evaluation | Matched serving |
+| Input failure | 4 | 6 | 2 | 10 | Wrong feature count | Before prediction | Evaluation | Matched serving |
+| Late input | 4 | 6 | 2 | 10 | Matching evaluation | Late label input | Evaluation | Matched serving |
+| Serving absent | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | absent |
+| Serving mismatch | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Wrong example |
+| Serving drift | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Drifted serving |
+| Evaluation path failure | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation from serving | Matched serving |
+| Serving path failure | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Serving from evaluation |
+| Nonnumeric serving score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Nonnumeric serving |
+| Missing serving score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Evaluation | Blank serving |
+| Nonnumeric evaluation score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Nonnumeric evaluation | Matched serving |
+| Infinite evaluation score | 4 | 6 | 2 | 10 | Matching evaluation | Before prediction | Infinite evaluation | Matched serving |
+
+The candidate costs 26 work units versus 34 for the heuristic in the fully labeled examples. The 30% slice miss rate withholds the first candidate. The 20% case with timely inputs and matched finite scores is eligible for review with these synthetic inputs. Hold cases with pending labels, post-prediction inputs, wrong paths, missing or nonfinite scores, and other incompatible evidence. Review actual readiness with the service owner before any rollout, and monitor for rollback when the mature slice exceeds 20%.
+
+### Replay a selection
+
+1. In the existing experiment or results record, identify the candidate, code and fixture revisions, relevant settings, metric and eligibility rule. Record where a reviewer can obtain the fixed inputs and reproduce the check. Set the comparison rule before the trials.
+2. Append each trial and its disposition in order. Keep rejected and superseded entries with their evidence. Record the input revisions, measured result, reason and any earlier trial the entry replays. A reviewer should be able to reconstruct the selection from the fixed inputs and that history.
+3. Reopen a selection if the fixture, code revision or governing rule changes, or a replay fails to reproduce valid evidence. Append why the selection was withdrawn and retain the earlier decision as history. Leave the current selection unset until the relevant candidates are compared and the result is reproduced under the current inputs. A selection records an analytical conclusion and confers no authority to change a system.
+
+Synthetic cache-size review. Code c1 and rule q1 stay fixed. The rule requires at most 8 cache entries and at least 75% hits on all 20 requests. The analyst compares 4 and 8 entries and confirms the qualifying candidate on the same archived fixture. The sequences below are supplied observations, with H for a hit and M for a miss.
+
+| Entry | Check | Cache entries | Fixture revision | Observed requests | Replays |
+| --- | --- | ---: | --- | --- | --- |
+| t1 | trial | 4 | f1 | HHHHHHHHHHHHMMMMMMMM | — |
+| t2 | trial | 8 | f1 | HHHHHHHHHHHHHHHHMMMM | — |
+
+Append t2 while keeping the t1 rejection. The 8-entry trial is eligible for replay. Append t3 to confirm it. A later replay can take either alternative below, independently.
+
+| Entry | Check | Cache entries | Fixture revision | Observed requests | Replays |
+| --- | --- | ---: | --- | --- | --- |
+| t3 | replay | 8 | f1 | HHHHHHHHHHHHHHHHMMMM | t2 |
+| t4 | replay | 8 | f1 | HHHHHHHHHHHHHMMMMMMM | t2 |
+| t5 | replay | 8 | f2 | HHHHHHHHHHHHHHHHHMMM | t2 |
+
+Keep t3 in the record. Appending t4 withdraws the selection because 13 of 20 fails the gate. Appending t5 instead reopens the comparison because f2 differs from f1, despite the qualifying 17 of 20. Check the original evidence for t4 or compare the candidates on f2 for t5 before recording a new selection. This example replays a decision from supplied observations. It does not measure a running cache.
+
 ## Deliver and validate
 
 - Check decisive computations independently where practical (join/count invariants, reconciliation to source totals, small known cases or an alternative calculation).
