@@ -16,7 +16,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Kotlin code (JVM, Andr
 - Coroutines: structured concurrency (scopes owned by a lifecycle), no `GlobalScope`, `suspend` functions main-safe, inject dispatchers.
 - Use `object` for singletons sparingly; prefer constructor injection.
 
-At a platform boundary, use `requireNotNull` with context if a missing value violates the contract. A legacy lookup whose fixed, non-null table contains every validated key can justify the assertion when that guarantee is documented beside it. Reject an assertion on a value read from a mutable property after suspension.
+At a platform boundary, use `requireNotNull` with context if a missing value violates the contract. A legacy lookup whose fixed, non-null table contains every validated key can justify the assertion when that guarantee is documented beside it. Treat a pre-suspension check as stale when the value can change before the assertion. After resumption, a fresh proof about the exact stable local value can justify the assertion.
 
 ## Safety
 
