@@ -286,9 +286,11 @@ test('the scripted code-review critic obtains authorized analyzer evidence befor
   assert.ok(find, 'Review must reach the critic profile');
   const path = 'agents/critic.md';
   const critic = readRepo(path);
-  const analyzer = critic.split('\n').find((line) => line.includes('language analyzer')) ?? '';
-  assert.match(analyzer, /Before code review, obtain available authorized language analyzer results for this head/);
-  assert.match(analyzer, /Ask root for missing runs.*Mark gaps unverified/);
+  const analyzer = critic.split('\n').find((line) => line.includes('eligible analyzers')) ?? '';
+  assert.match(analyzer, /Before review, require same-head results for eligible analyzers/);
+  assert.match(analyzer, /Run within existing authority or ask root.*Outstanding checks leave review incomplete/);
+  assert.match(critic, /evidence quality and validation support/);
+  assert.match(critic, /each new check's demonstrated failure/);
   assert.ok(routesOf(path, critic).includes(LEAF + '#leaf-index'));
   const checkOwner = startupRoutes(readRepo).find(({ file, key }) => file === LEAF && key.startsWith('builds, tests or lints'));
   assert.ok(checkOwner?.routes.includes('doctrine:ci-and-hardware#ci-first checks'));
@@ -347,15 +349,27 @@ test('a dependency repair may install a required pinned version only within exis
   assert.match(repair, /outside the current permission, stop.*before changing the environment/);
 });
 
-test('a prospective Next.js 16 development bundler decision reaches preference and compatibility fallback', () => {
+test('a required incompatible loader enables the Next.js 16 webpack fallback', () => {
   const request = proactiveRequests.find(({ name }) => name.includes('Turbopack'));
   assert.deepEqual(owners(readRepo, ROOT, request), ['doctrine:architecture']);
   const path = 'skills/architecture/SKILL.md';
   const decision = section(readRepo(path), request.section);
-  assert.match(decision, /Next\.js 16 or later development bundler decision, prefer Turbopack/);
-  assert.match(decision, /Use webpack when a required option, plugin, loader, or behavior is incompatible/);
+  bundlerFallback(decision);
   const compatibility = SKILL + '#react-and-nextjs';
   assert.ok(routesOf(path, decision).includes(compatibility));
   const diagnostics = section(follow(readRepo, compatibility), 'React and Next.js');
   assert.match(diagnostics, /required option unsupported by that version blocks a switch/);
+});
+
+function bundlerFallback(decision) {
+  assert.match(decision, /Next\.js 16 or later development bundler decision, prefer Turbopack/);
+  assert.match(decision, /Use webpack only when a required option, plugin, loader, or behavior is incompatible/);
+}
+
+test('compatible projects cannot fall back to webpack for preference alone', () => {
+  const decision = section(readRepo('skills/architecture/SKILL.md'), 'Alternatives and decision');
+  bundlerFallback(decision);
+  const mutant = decision.replace('Use webpack only when', 'Use webpack when');
+  assert.notEqual(mutant, decision);
+  assert.throws(() => bundlerFallback(mutant), { name: 'AssertionError' });
 });

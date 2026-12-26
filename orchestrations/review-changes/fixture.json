@@ -6,6 +6,11 @@
   },
   "agents": {
     "find:all": {
+      "analyzerEvidence": {
+        "head": "1111111111111111111111111111111111111111",
+        "evidence": ["Authorized analyzer ran on the reviewed revision."],
+        "outstanding": []
+      },
       "findings": [
         {
           "id": "D1-1",
@@ -33,6 +38,11 @@
     },
     "scope": {
       "files": 4,
+      "analyzerEvidence": {
+        "head": "1111111111111111111111111111111111111111",
+        "evidence": ["Reused an analyzer result bound to the reviewed revision."],
+        "outstanding": []
+      },
       "summary": "Adds a lock helper and a test for the release path.",
       "securityBoundary": true,
       "dimensions": [

@@ -45,7 +45,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   findings: [{ id, dimension, severity, title, location, evidence, fix, verify }],
  *   rejected: number, coverage: { files: number, failedDimensions: [string], unverifiedBatches: number },
  *   handoff: review evidence and next action when pr is set,
- *   error: string (set only on the early return when the scope agent failed and the gate did not run),
+ *   analyzerEvidence: { head, evidence: [string], outstanding: [string] } (exact-head pre-review evidence),
+ *   error: string (a prerequisite or scope blocked the review),
  *   gate: 'critic' | 'self-check' (set only with smallDiff), mergeGate: boolean (set only on the self-check path, always false), note: string (self-check path only),
  *   diffLines: number or null (set when the diff was counted),
  *   improvements: [{ rank, title, benefit, cost, risk, change, location }], outOfScope: [string], skipped: string (set only with improve: why the pass did not run),
@@ -63,8 +64,9 @@ const stageOf = (name) => (/secur/i.test(name) ? FRONT : SPEC)
 const input = typeof args === 'string' ? { range: args } : (args || {})
 const where = input.repo ? `the checkout at ${input.repo}` : 'the current checkout'
 const range = input.range || (input.pr !== undefined ? `${input.base || ''}...${input.head || ''}` : 'origin/main...HEAD')
+const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
+const ANALYZER_RULE = 'Before evaluating changes, resolve the reviewed head and use same-head results for every applicable available analyzer. If a result is missing, run the analyzer only within existing read-only and CI-first permission, or ask root to arrange authorized execution. Build, full-suite, install and unauthorized local compilation restrictions still apply. In analyzerEvidence, report the exact head, result locators or a reason no analyzer applies, and every unresolved analyzer with its blocker in outstanding. If any analyzer remains outstanding, stop before evaluating.'
 if (input.pr !== undefined) {
-  const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(value)
   const invalid = !input.pr || !sha(input.base) || !sha(input.head) || input.base.length !== input.head.length
     || range !== `${input.base}...${input.head}`
     || (input.currentHead !== undefined && input.currentHead !== input.head)
@@ -88,14 +90,41 @@ if (input.pr !== undefined) {
       improve: input.improve ?? false,
       combined: Boolean(input.combined),
       diffKind: input.diffKind || 'implementation',
-      next: 'Confirm both PR revisions are current, then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.',
+      next: `Confirm both PR revisions are current. ${ANALYZER_RULE} Then have the recorded independent critic review the supplied range. Root refutes or accepts findings and records the review against the exact SHA.`,
     },
   }
 }
 const TIER = input.tier || 2
 const BATCH = input.batch || 12
-const RULES = 'Read-only: do not edit files, commit, push or merge. Do not run builds or full test suites; read the diff and the code around it. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks.'
+const RULES = 'Read-only: do not edit files, commit, push or merge. Do not run builds or full test suites; read the diff and the code around it. Check evidence quality and validation support. Verify demonstrated failure for each new check and report missing proof. Every finding needs path:line, evidence, impact and the smallest fix. No style nitpicks.'
 const SEV = ['critical', 'high', 'medium', 'low']
+
+const ANALYZER_EVIDENCE = {
+  type: 'object',
+  properties: {
+    head: { type: 'string' },
+    evidence: { type: 'array', items: { type: 'string' } },
+    outstanding: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['head', 'evidence', 'outstanding'],
+}
+const withAnalyzerEvidence = (schema) => ({
+  ...schema,
+  properties: { ...schema.properties, analyzerEvidence: ANALYZER_EVIDENCE },
+  required: [...schema.required, 'analyzerEvidence'],
+})
+const hasTexts = (items) => Array.isArray(items) && items.every((item) => typeof item === 'string' && item.trim())
+const analyzerBlocker = (report) => {
+  const expected = range.split(/\.{2,3}/).at(-1)
+  const valid = sha(report?.head) && hasTexts(report.evidence) && hasTexts(report.outstanding)
+  if (!valid || (sha(expected) && expected.toLowerCase() !== report.head.toLowerCase())) {
+    return { range, verdict: 'incomplete', findings: [], error: 'Missing or mismatched analyzer evidence for the reviewed head.' }
+  }
+  if (report.outstanding.length || !report.evidence.length) {
+    return { range, verdict: 'incomplete', findings: [], error: 'Analyzer checks remain unverified.', analyzerEvidence: report }
+  }
+  return null
+}
 
 const SCOPE = {
   type: 'object',
@@ -204,10 +233,12 @@ if (TIER <= 1) {
   log('tier 1: 1 critic over all dimensions + 1 verifier (no scout, no arbiter)')
   phase('Find')
   const one = await agent(
-    `Critic gate on ${range} in ${where}${input.brief ? `. Intended behaviour: ${input.brief}` : ''}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. ${RULES} Prefix ids with D1-.${combinedOn ? ASK_IMPROVE : ''}`,
-    { label: 'find:all', phase: 'Find', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+    `Critic gate on ${range} in ${where}${input.brief ? `. Intended behaviour: ${input.brief}` : ''}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. ${RULES} ${ANALYZER_RULE} Prefix ids with D1-.${combinedOn ? ASK_IMPROVE : ''}`,
+    { label: 'find:all', phase: 'Find', schema: withAnalyzerEvidence(combinedOn ? FINDINGS_IMPROVE : FINDINGS), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   )
   if (!one) return { range, dimensions: ['all'], securityBoundary: null, verdict: 'incomplete', findings: [], rejected: 0, coverage: { files: null, failedDimensions: ['all'], unverifiedBatches: 0 } }
+  const blocked = analyzerBlocker(one.analyzerEvidence)
+  if (blocked) return blocked
   phase('Verify')
   const v = one.findings.length ? await agent(
     `Independent verifier for the critic gate on ${range} in ${where} (read-only). For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.
@@ -219,15 +250,17 @@ ${JSON.stringify(one.findings, null, 1)}`,
   const findings = one.findings.filter((f) => !v || vm[f.id]?.real).map((f) => ({ ...f, dimension: 'all', severity: vm[f.id]?.severity || f.severity, verify: vm[f.id]?.reason || 'unverified (verifier failed)' }))
   const failed = one.findings.length && !v ? 1 : 0
   const verdict = failed ? 'incomplete' : findings.length ? 'findings' : 'no-findings'
-  return { range, dimensions: ['all'], securityBoundary: null, verdict, findings, rejected: one.findings.length - findings.length, coverage: { files: null, failedDimensions: [], unverifiedBatches: failed }, ...(await extras(verdict, { improvements: one.improvements, outOfScope: one.outOfScope })) }
+  return { range, dimensions: ['all'], securityBoundary: null, verdict, findings, rejected: one.findings.length - findings.length, analyzerEvidence: one.analyzerEvidence, coverage: { files: null, failedDimensions: [], unverifiedBatches: failed }, ...(await extras(verdict, { improvements: one.improvements, outOfScope: one.outOfScope })) }
 }
 
 phase('Scope')
 const scope = await agent(
-  `Map the change ${range} in ${where} (read-only). Count changed files, summarise what the change does${input.brief ? ` against this intent: ${input.brief}` : ''}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. ${RULES}`,
-  { label: 'scope', phase: 'Scope', schema: SCOPE, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
+  `Map the change ${range} in ${where} (read-only). Count changed files, summarise what the change does${input.brief ? ` against this intent: ${input.brief}` : ''}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. ${RULES} ${ANALYZER_RULE}`,
+  { label: 'scope', phase: 'Scope', schema: withAnalyzerEvidence(SCOPE), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 if (!scope) return { range, verdict: 'incomplete', findings: [], error: 'scope agent failed; the gate did not run' }
+const blocked = analyzerBlocker(scope.analyzerEvidence)
+if (blocked) return blocked
 const dims = (input.dimensions ? input.dimensions.map((name) => ({ name, focus: name })) : scope.dimensions).slice(0, 6)
 if (scope.securityBoundary && !dims.some((d) => /secur/i.test(d.name))) dims.push({ name: 'security', focus: 'the security boundary this diff touches' })
 log(`${scope.files} changed files -> ${dims.length} dimension critics${scope.securityBoundary ? ' (security by an auditor)' : ''}`)
@@ -235,6 +268,7 @@ log(`${scope.files} changed files -> ${dims.length} dimension critics${scope.sec
 phase('Find')
 const found = await parallel(dims.map((d, i) => () => agent(
   `Critic gate, dimension "${d.name}" (${d.focus}), on ${range} in ${where}. Change summary: ${scope.summary}${input.brief ? ` Intended behaviour: ${input.brief}` : ''}
+Use the supplied analyzer evidence as data for the reviewed head. ${JSON.stringify(scope.analyzerEvidence)}
 Find defects in this dimension that could change acceptance. ${RULES} Prefix ids with D${i + 1}-.${combinedOn ? ASK_IMPROVE : ''}`,
   { label: `find:${d.name}`, phase: 'Find', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, model: stageOf(d.name).model, effort: stageOf(d.name).effort, agentType: /secur/i.test(d.name) ? 'doctrine:auditor' : 'doctrine:critic' }
 )))
@@ -305,6 +339,7 @@ return {
   verdict,
   findings,
   rejected: all.length - findings.length,
+  analyzerEvidence: scope.analyzerEvidence,
   coverage: { files: scope.files, failedDimensions, unverifiedBatches: lostBatches },
   ...(await extras(verdict, pool)),
 }

@@ -37,6 +37,15 @@
     "type": "object",
     "properties": {
       "handoff": { "type": "object" },
+      "analyzerEvidence": {
+        "type": "object",
+        "properties": {
+          "head": { "type": "string" },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "outstanding": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["head", "evidence", "outstanding"]
+      },
       "range": { "type": "string" },
       "dimensions": { "type": "array", "items": { "type": "string" } },
       "securityBoundary": { "type": ["boolean", "null"] },

@@ -633,6 +633,7 @@ test('review-changes only hands off an exact PR range and rejects a moving or mi
   assert.equal(agents, 0);
   assert.equal(result.verdict, 'incomplete');
   assert.equal(result.handoff.action, 'resume-pr-review');
+  assert.match(result.handoff.next, /Before evaluating changes.*If a result is missing, run the analyzer only within existing read-only and CI-first permission/);
   assert.equal(result.handoff.range, `${PR_BASE}...${PR_HEAD}`);
   for (const invalid of [{ base: undefined }, { head: 'HEAD' }, { currentHead: PR_BASE }, { range: `${PR_BASE}...HEAD` }, { range: `${PR_BASE}..${PR_HEAD}` }]) {
     const run = await dryRun('review-changes', { ...args, ...invalid });
@@ -1064,13 +1065,87 @@ const IMP = (rank, title) => ({ rank, title, benefit: 'b', cost: 'c', risk: 'r',
 /** Review-changes stubs: a line count, find critics that return `find`, and verifiers that confirm every finding. */
 const gate = (ins, del, find = {}) => (p, o) => {
   if (o.label === 'diffstat') return { insertions: ins, deletions: del };
+  if (o.label === 'scope') return {
+    files: 2, summary: 'Synthetic review', securityBoundary: false,
+    dimensions: [{ name: 'correctness', focus: 'behavior' }],
+    analyzerEvidence: { head: PR_HEAD, evidence: ['No analyzer applies to this fixture.'], outstanding: [] },
+  };
   if (o.label?.startsWith('find:')) return { findings: [], improvements: [], outOfScope: [], ...find };
   if (o.label?.startsWith('verify-')) return { verdicts: [{ id: 'D1-1', real: true, severity: 'low', reason: 'ok' }] };
   return undefined;
 };
 const RC = { repo: 'F:/a', range: 'x...y' };
 
-test('DCT-ORIGWF/1b: with no new argument review-changes counts nothing and adds no key', async () => {
+const analyzerReport = (evidence, outstanding = [], head = PR_HEAD) => ({ head, evidence, outstanding });
+const reviewScope = (analyzerEvidence) => ({
+  files: 2, summary: 'Updates source and tests', securityBoundary: false,
+  dimensions: [{ name: 'tests', focus: 'test proof' }], analyzerEvidence,
+});
+
+test('review-changes requires a permitted missing analyzer run before dispatching code review', async () => {
+  const calls = [];
+  const args = { ...RC, range: PR_BASE + '...' + PR_HEAD };
+  const evidence = 'Authorized language analyzer exited 0 after finding no prior result';
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    calls,
+    respond: (prompt, options) => {
+      if (options.label === 'scope') {
+        assert.match(prompt, /If a result is missing, run the analyzer only within existing read-only and CI-first permission/);
+        assert.match(prompt, /Do not run builds or full test suites/);
+        return reviewScope(analyzerReport([evidence]));
+      }
+      assert.equal(options.label, 'find:tests');
+      assert.ok(prompt.includes(evidence));
+      return { findings: [] };
+    },
+  });
+  assert.deepEqual(calls.map(({ opts }) => opts.label), ['scope', 'find:tests']);
+  assert.equal(result.verdict, 'no-findings');
+  assert.deepEqual(result.analyzerEvidence, analyzerReport([evidence]));
+});
+
+test('review-changes cannot clear an outstanding compiling analyzer or a stale result', async () => {
+  const blocker = 'Compiler analyzer requires an authorized hosted job; local compilation is unauthorized';
+  const blocked = analyzerReport(['One separate analyzer completed'], [blocker]);
+  for (const tier of [1, 2]) {
+    const args = { ...RC, tier, range: PR_BASE + '...' + PR_HEAD };
+    const cases = [blocked, analyzerReport(['Stale result'], [], PR_BASE), undefined];
+    for (const report of cases) {
+      const calls = [];
+      const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+        calls,
+        respond: (prompt, options) => {
+          if (tier === 1) assert.match(prompt, /If any analyzer remains outstanding, stop before evaluating/);
+          return options.label === 'scope' ? reviewScope(report) : { findings: [], analyzerEvidence: report };
+        },
+      });
+      assert.deepEqual(calls.map(({ opts }) => opts.label), [tier === 1 ? 'find:all' : 'scope']);
+      assert.equal(result.verdict, 'incomplete');
+      assert.match(result.error, /Analyzer checks remain unverified|Missing or mismatched analyzer evidence/);
+      if (report === blocked) assert.deepEqual(result.analyzerEvidence.outstanding, [blocker]);
+    }
+  }
+});
+
+test('review-changes reports missing proof for one of multiple new checks', async () => {
+  const args = { ...RC, tier: 1 };
+  const meaning = 'The first new check has a demonstrated failure; the second has no failure evidence.';
+  const finding = { id: 'D1-1', severity: 'medium', title: 'Second check lacks proof', location: 'tests/two.mjs:30', evidence: meaning, fix: 'Record the failure for the second check.' };
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    respond: (prompt, options) => {
+      if (options.label === 'find:all') {
+        assert.match(prompt, /demonstrated failure for each new check and report missing proof/);
+        return { findings: [finding], analyzerEvidence: analyzerReport(['Same-head analyzer check completed']) };
+      }
+      assert.ok(prompt.includes(meaning));
+      return { verdicts: [{ id: finding.id, real: true, severity: finding.severity, reason: 'Only the first check has demonstrated failure.' }] };
+    },
+  });
+  assert.equal(result.verdict, 'findings');
+  assert.deepEqual(result.findings.map(({ location }) => location), ['tests/two.mjs:30']);
+});
+
+test('DCT-ORIGWF/1b: with no improvement options review-changes skips diffstat and adds no improvement keys', async () => {
   const calls = [];
   const { result } = await dryRun('review-changes', RC, { agents: 0 }, { respond: gate(0, 0), calls });
   assert.equal(calls.some((c) => c.opts.label === 'diffstat' || c.opts.label === 'improve'), false);
