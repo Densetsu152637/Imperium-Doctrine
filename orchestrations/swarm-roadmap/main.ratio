@@ -21,6 +21,7 @@ type Size = { ready: Int, dispatched: Int, cap: Int }
 type Output = { size: Size, delivered: [Child], failed: [Str], readyAfterMerge: [Str], blocked: [Blocked], skippedByCap: [Str], error?: Str }
 type Host = { discover: fn(Untrusted<Str>) -> Nodes?, child: fn(ChildArgs) -> Child? }
 type Graph = { statuses: Map<Str, Str>, branches: Map<Str, Str> }
+type Admission = { branchConflicts: [Str], ambiguousRepos: [Str] }
 type Repository = { name: Str, key: Str, root: Str }
 type RepoGroups = Map<Str, [Str]>
 
@@ -30,17 +31,20 @@ fn critic_converged(verdicts: Child) -> Bool {
     list.all(verdicts.acceptance, |criterion| criterion.pass)
 }
 
-fn blocked(node: Node, graph: Graph, branch_conflicts: [Str]) -> Str? {
+fn blocked(node: Node, graph: Graph, admission: Admission) -> Str? {
   if node.gated { return "gated: {node.gate ?? "decision pending"}" }
   if list.is_empty(node.acceptance) { return "no acceptance checks written" }
-  if list.contains(branch_conflicts, node.id) { return "branch name conflicts with another node" }
+  if list.contains(admission.branchConflicts, node.id) { return "branch name conflicts with another node" }
   let missing = list.filter(node.deps, |dep| not map.has(graph.statuses, dep))
   if not list.is_empty(missing) { return "unknown deps {text.join(missing, ", ")}" }
+  if list.contains(admission.ambiguousRepos, text.lower(node.repo)) {
+    return "repo \"{node.repo}\" names more than one checkout; use owner/name"
+  }
   none
 }
 
-fn ready_base(a: Args, node: Node, graph: Graph, branch_conflicts: [Str]) -> Str? {
-  if (map.get(graph.statuses, node.id) ?? "") != "pending" or maybe.is_some(blocked(node, graph, branch_conflicts)) { return none }
+fn ready_base(a: Args, node: Node, graph: Graph, admission: Admission) -> Str? {
+  if (map.get(graph.statuses, node.id) ?? "") != "pending" or maybe.is_some(blocked(node, graph, admission)) { return none }
   if let only = a.only {
     if not list.contains(only, node.id) { return none }
   }
@@ -52,9 +56,9 @@ fn ready_base(a: Args, node: Node, graph: Graph, branch_conflicts: [Str]) -> Str
   none
 }
 
-fn candidates(a: Args, nodes: [Node], graph: Graph, branch_conflicts: [Str]) -> [Dispatch] {
+fn candidates(a: Args, nodes: [Node], graph: Graph, admission: Admission) -> [Dispatch] {
   list.filter_map::<Node, Dispatch>(nodes, |node| {
-    if let from = ready_base(a, node, graph, branch_conflicts) { {node, from} } else { none }
+    if let from = ready_base(a, node, graph, admission) { {node, from} } else { none }
   })
 }
 
@@ -79,6 +83,18 @@ fn binding(entries: Map<Str, Str>?, name: Str) -> Str? {
 
 fn checkout(path: Str) -> Str {
   text.lower(re.replace_all("/+$", text.replace(path, "\\", "/"), ""))
+}
+
+fn ambiguous_repos(nodes: [Node]) -> [Str] {
+  let by_repo = list.group_by(nodes, |node| text.lower(node.repo))
+  list.filter(map.keys(by_repo), |name| {
+    let roots = list.filter_map::<Node, Str>(map.get(by_repo, name) ?? [], |node| {
+      if let root = node.root {
+        if root == "" { none } else { checkout(root) }
+      } else { none }
+    })
+    list.len(list.unique(roots)) > 1
+  })
 }
 
 fn repository_root(a: Args, node: Node) -> Str? {
@@ -174,7 +190,8 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
     let equivalents = list.filter(nodes, |other| same_repo(groups, node, other) and branch_for(node) == branch_for(other))
     list.len(equivalents) > 1
   }), |node| node.id)
-  let initial = candidates(a, nodes, graph, branch_conflicts)
+  let admission = {branchConflicts: branch_conflicts, ambiguousRepos: ambiguous_repos(nodes)}
+  let initial = candidates(a, nodes, graph, admission)
   var reserved = list.filter(nodes, |node| node.status == "in-progress")
   let initial_cap = list.len(pick_wave(a, groups, initial, reserved, width))
   var dispatched = 0
@@ -182,7 +199,7 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   var failed: [Str] = []
   var skipped: [Str] = []
   loop {
-    let ready = candidates(a, nodes, graph, branch_conflicts)
+    let ready = candidates(a, nodes, graph, admission)
     if tier <= 1 and dispatched != 0 {
       skipped = list.map(ready, |item| item.node.id)
       break
@@ -218,8 +235,8 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   }
   let blocked_nodes = list.filter_map::<Node, Blocked>(nodes, |node| {
     if node.status != "pending" { return none }
-    if let reason = blocked(node, graph, branch_conflicts) { return {id: node.id, reason} }
-    if maybe.is_some(ready_base(a, node, graph, branch_conflicts)) and list.any(reserved, |other| overlaps(groups, other, node)) {
+    if let reason = blocked(node, graph, admission) { return {id: node.id, reason} }
+    if maybe.is_some(ready_base(a, node, graph, admission)) and list.any(reserved, |other| overlaps(groups, other, node)) {
       return {id: node.id, reason: "overlapping write reservation"}
     }
     none
@@ -332,6 +349,31 @@ test "equivalent checkouts cannot share a branch and zero width stays skipped" {
   let capped = execute({nodes: [first], maxWriters: 0}, adapter)
   assert_eq(capped.skippedByCap, ["ABC.1"])
   assert_eq(capped.readyAfterMerge, [])
+}
+
+test "one repository alias requires an unambiguous checkout" {
+  let first: Node = {id: "FIRST", title: "First", repo: "app", root: "F:/work/one", status: "pending",
+    deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
+  let other: Node = {id: "OTHER", title: "Other", repo: "APP", root: "F:/work/two", status: "pending",
+    deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
+  let blocked = execute({nodes: [first, other]}, {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| raise fail("UnexpectedChild", child.id),
+  })
+  assert_eq(blocked.size.dispatched, 0)
+  assert_eq(blocked.blocked, [
+    {id: "FIRST", reason: "repo \"app\" names more than one checkout; use owner/name"},
+    {id: "OTHER", reason: "repo \"APP\" names more than one checkout; use owner/name"},
+  ])
+  let equivalent: Node = {id: "OTHER", title: "Other", repo: "APP", root: "f:\\work\\one\\", status: "pending",
+    deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
+  let clear = execute({nodes: [first, equivalent]}, {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| {id: child.id, status: "converged", branch: child.branch, commit: "example",
+      fixedUnreviewed: false, acceptance: [{check: "check", pass: true}]},
+  })
+  assert_eq(clear.size.cap, 2)
+  assert_eq(clear.size.dispatched, 2)
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

@@ -304,6 +304,19 @@ test('swarm-roadmap enforces an alias limit in both dispatch orders', async () =
   }
 });
 
+test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent spellings', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'app', root: 'F:/work/one', paths: ['src/first'] };
+  const other = { ...template, id: 'OTHER', repo: 'APP', root: 'F:/work/two', paths: ['src/other'] };
+  const blocked = await dryRun('swarm-roadmap', { nodes: [first, other] });
+  assert.equal(blocked.result.size.dispatched, 0);
+  assert.deepEqual(blocked.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+
+  const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
+  assert.equal(clear.result.size.cap, 2);
+  assert.equal(clear.result.size.dispatched, 2);
+});
+
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
   const plain = await dryRun('implement-node', args);
@@ -683,6 +696,15 @@ test('review-fix resolves absolute reservations across equivalent repository roo
   assert.equal(children.length, 1);
   assert.equal(children[0].repo, 'F:/work/c');
   assert.deepEqual(result.nodes[0].findings, ['AVAILABLE']);
+
+  const equivalent = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/./src'] });
+  assert.deepEqual(equivalent.result.skipped.map(({ id }) => id), ['BLOCKED']);
+  assert.deepEqual(equivalent.result.nodes.flatMap(({ findings }) => findings), ['AVAILABLE']);
+
+  const unresolved = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/link/../src'] });
+  assert.equal(unresolved.result.nodes.length, 0);
+  assert.equal(unresolved.result.verified, false);
+  assert.ok(unresolved.result.skipped.every(({ reason }) => /unresolved write reservation/.test(reason)));
 
   const ancestor = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work'] });
   assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);

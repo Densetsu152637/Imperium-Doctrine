@@ -27,7 +27,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repoKeys    { name: stable owner/repository identifier }   optional map for writer-cap enforcement
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             explicit owner concurrency limits by repo, with an optional default
- *   maxWriters  number     explicit owner concurrency limit across repos
+ *   maxWriters  number     optional explicit owner concurrency limit across repos
  *   tier        number     optional intensity 1-3 (default 2): tier 1 delivers 1 node in at most 3 agents; tier 3 gives each node 5 critic rounds
  *   only        [string]   optional node ids to restrict dispatch to (the whole table still decides readiness)
  *   stack       boolean    optional: start a dependent on its single converged input's branch (default false)
@@ -98,7 +98,8 @@ const branches = {}
 const checkoutFor = (node) => one(a.repos, node.repo) ?? node.root
 const branchFor = (node) => 'node/' + low(node.id).replace(/[^a-z0-9]+/g, '-')
 const repoIdentity = (node) => low(one(a.repoKeys, node.repo) ?? node.repo)
-const checkoutIdentity = (node) => low(checkoutFor(node) ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
+const normalizeCheckout = (path) => low(path ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
+const checkoutIdentity = (node) => normalizeCheckout(checkoutFor(node))
 const sharesIdentity = (left, right) => low(left.repo) === low(right.repo) || repoIdentity(left) === repoIdentity(right) ||
   (checkoutIdentity(left) !== '' && checkoutIdentity(left) === checkoutIdentity(right))
 const aliasRows = [...new Set(Object.keys(a.repos ?? {}).concat(Object.keys(a.repoKeys ?? {})))].map((repo) => ({ repo }))
@@ -130,7 +131,7 @@ const blockReason = (n) => {
   }
   const missing = n.deps.filter((d) => !byId[d])
   if (missing.length) return `unknown deps ${missing.join(', ')}`
-  const roots = new Set(nodes.filter((m) => low(m.repo) === low(n.repo) && m.root).map((m) => m.root))
+  const roots = new Set(nodes.filter((m) => low(m.repo) === low(n.repo) && m.root).map((m) => normalizeCheckout(m.root)))
   if (roots.size > 1) return `repo "${n.repo}" names more than one checkout; use owner/name`
   return null
 }

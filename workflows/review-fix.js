@@ -31,7 +31,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   repoKeys       { name: stable owner/repository identifier }   optional map for writer-cap enforcement
  *   repos          { name: absolute checkout path }   the repos to touch; a finding for any other repo is skipped
  *   writers        { name: n, default: n }   explicit owner concurrency limits by repo, with an optional default
- *   maxWriters     number     explicit owner concurrency limit across repos
+ *   maxWriters     number     optional explicit owner concurrency limit across repos
  *   ownedElsewhere [string | { path, owner }]   optional path prefixes (repo-relative or absolute) another change owns; findings
  *                  on them are skipped with a reason
  *   notes          string     optional extra brief text for every group (paradigm reference, house rules)
@@ -67,7 +67,15 @@ const repoMap = a.repos || {}
 const rootOf = (name) => (typeof repoMap[name] === 'string' ? repoMap[name] : repoMap[name]?.root)
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'
 const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '')
-const repoRoot = (repo) => norm(rootOf(repo)).replace(/\/+$/, '').toLowerCase()
+const pathIdentity = (value) => {
+  const path = norm(value).toLowerCase()
+  const prefix = path.startsWith('//') ? '//' : path.startsWith('/') ? '/' : ''
+  const segments = path.split('/').filter((part) => part && part !== '.')
+  if (segments.length === 1 && /^[a-z]:\//.test(path)) return segments[0] + '/'
+  return prefix + segments.join('/') || '.'
+}
+const unresolvedPath = (value) => norm(value).split('/').includes('..')
+const repoRoot = (repo) => pathIdentity(rootOf(repo))
 const repoNames = Object.keys(repoMap).filter((repo) => rootOf(repo))
 const repoKey = (repo) => String(a.repoKeys?.[repo] ?? '').toLowerCase()
 const sharesIdentity = (left, right) => repoRoot(left) === repoRoot(right) ||
@@ -117,15 +125,17 @@ input = input || []
 const skipped = []
 const handedToRoot = []
 const seen = new Set()
-const owned = (a.ownedElsewhere || []).map((o) => (typeof o === 'string' ? { path: o, owner: '' } : o)).map((o) => ({ path: norm(o.path).replace(/\/+$/, ''), owner: o.owner || '' }))
-const containsPath = (directory, path) => directory === '.' || directory === path || path.startsWith(directory + '/')
+const owned = (a.ownedElsewhere || []).map((o) => (typeof o === 'string' ? { path: o, owner: '' } : o)).map((o) => ({ path: norm(o.path), owner: o.owner || '' }))
+const containsPath = (directory, path) => directory === '.' || directory === path ||
+  path.startsWith(directory.endsWith('/') ? directory : directory + '/')
+const unresolvedReservation = owned.find((owner) => unresolvedPath(owner.path))
 const reservations = owned.map((owner) => {
-  const path = owner.path.toLowerCase()
+  const path = pathIdentity(owner.path)
   if (!/^(?:[a-z]:\/|\/)/.test(path)) return { owner, scopes: [{ repo: null, path }] }
   const scopes = repoNames.flatMap((repo) => {
     const root = repoRoot(repo)
     if (containsPath(path, root)) return [{ repo, path: '.' }]
-    if (containsPath(root, path)) return [{ repo, path: path.slice(root.length + 1) }]
+    if (containsPath(root, path)) return [{ repo, path: path.slice(root.length + (root.endsWith('/') ? 0 : 1)) }]
     return []
   })
   return { owner, scopes }
@@ -146,6 +156,9 @@ for (const f of input) {
   if (!path) { skipped.push({ id: f.id, reason: 'no file location' }); continue }
   if (path.split('/').some((part) => !part || part === '..' || part.endsWith('.') || part.endsWith(' '))) {
     skipped.push({ id: f.id, reason: 'file location must name a canonical repository-relative path' }); continue
+  }
+  if (unresolvedReservation) {
+    skipped.push({ id: f.id, reason: `unresolved write reservation: ${unresolvedReservation.path}` }); continue
   }
   const o = ownerOf(f.repo, path)
   if (o) { skipped.push({ id: f.id, reason: `owned elsewhere: ${o.path}${o.owner ? ` (${o.owner})` : ''}` }); continue }
@@ -231,4 +244,4 @@ const nodes = toRun.filter((g) => results.has(g.id)).map((g) => {
   if (r.status !== 'converged') log(`${g.id}: ${r.status}; root decides on its findings`)
   return { id: g.id, repo: g.repo, findings: g.findings.map((f) => f.id), commit: r.commit || null, status: r.status || 'failed', branch: r.branch || null, worktree: r.worktree || null, ...(r.handoff ? { handoff: r.handoff } : {}) }
 })
-return { nodes, skipped, handedToRoot, remaining: remaining.map((g) => g.id), verified: TIER > 1 && !remaining.length && nodes.every((n) => n.status === 'converged'), pushed: false }
+return { nodes, skipped, handedToRoot, remaining: remaining.map((g) => g.id), verified: !unresolvedReservation && TIER > 1 && !remaining.length && nodes.every((n) => n.status === 'converged'), pushed: false }
