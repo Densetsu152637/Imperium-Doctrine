@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import childProcess from 'node:child_process';
+import { readdirSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
+import { test } from 'node:test';
 import { handleContext } from '../../scripts/hooks/context-output.mjs';
+import { handle as handleShellTrim } from '../../scripts/hooks/output-trim.mjs';
 import { rmTmp } from './helpers.mjs';
 import { makeContextTmp } from './context-fixture.mjs';
 
@@ -161,4 +165,69 @@ test('Codex leaves native output visible when the text indicates a command error
     const input = { ...fixture(dir, 'Bash', text), tool_input: { command } };
     assert.equal(handleContext(input, env), null, command);
   }
+});
+
+const PERMISSION_TIMEOUT = 'Doctrine skipped output indexing because the Windows permissions check timed out.';
+const PERMISSION_UNVERIFIED = 'Doctrine skipped output indexing because Windows could not verify private index permissions.';
+const WINDOWS_ONLY = { skip: process.platform !== 'win32' };
+
+function mockPermissionProcess(context, outcome) {
+  const spawn = context.mock.method(childProcess, 'spawnSync', (file, _args, options) => {
+    assert.equal(path.basename(file).toLowerCase(), 'powershell.exe');
+    return outcome(options.timeout);
+  });
+  syncBuiltinESMExports();
+  context.after(() => {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return spawn.mock;
+}
+
+function timeoutResult() {
+  return { status: null, error: { code: 'ETIMEDOUT', message: 'private child-process diagnostics' } };
+}
+
+test('a Windows permission check slower than the former deadline can still index shell output', WINDOWS_ONLY, (context) => {
+  const dir = createTempRoot(context);
+  const check = mockPermissionProcess(context, (timeout) => timeout > 5000 ? { status: 10 } : timeoutResult());
+  const input = fixture(dir, 'PowerShell', { output: TEXT, exit_code: 17 });
+
+  const feedback = handleContext(input, environment(dir));
+  assert.equal(feedback?.continue, false);
+  assert.match(feedback.stopReason, /Process exited with code 17\./);
+  assert.match(feedback.stopReason, /Read: node "<script-path>" read --scope [a-f0-9]{64}/);
+  assert.equal(feedback.systemMessage, undefined);
+  assert.equal(check.callCount(), 1);
+});
+
+test('a timed-out Windows permission check warns once and leaves tool results visible', WINDOWS_ONLY, (context) => {
+  const dir = createTempRoot(context);
+  const check = mockPermissionProcess(context, timeoutResult);
+  const env = environment(dir);
+  const codex = fixture(dir, 'PowerShell', { output: TEXT, exit_code: 17 });
+  const claude = fixture(dir, MCP_READ, [block(TEXT)]);
+  const claudeShell = fixture(dir, 'PowerShell', { stdout: TEXT.slice(0, 5000), exitCode: 17 });
+
+  assert.deepEqual(handleContext(codex, env), { systemMessage: PERMISSION_TIMEOUT });
+  assert.deepEqual(handleContext(claude, env, 'claude'), { systemMessage: PERMISSION_TIMEOUT });
+  assert.deepEqual(handleShellTrim(claudeShell, env), { systemMessage: PERMISSION_TIMEOUT });
+  assert.equal(check.callCount(), 3);
+  assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'codex')), []);
+  assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'claude')), []);
+});
+
+test('an untrusted Windows directory is rejected even after a previous successful capture', WINDOWS_ONLY, (context) => {
+  const dir = createTempRoot(context);
+  let status = 10;
+  const check = mockPermissionProcess(context, () => ({ status }));
+  const env = environment(dir);
+  const input = fixture(dir, MCP_READ, { content: [block(TEXT)] });
+
+  assert.equal(handleContext(input, env)?.continue, false);
+  status = 16;
+  assert.deepEqual(handleContext({ ...input, tool_use_id: 'toolu-second' }, env), {
+    systemMessage: PERMISSION_UNVERIFIED,
+  });
+  assert.equal(check.callCount(), 2);
 });
