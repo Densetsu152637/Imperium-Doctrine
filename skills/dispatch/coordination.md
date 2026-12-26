@@ -1,6 +1,6 @@
 # Subagent coordination
 
-Role: root. Lane: core. Load when: constructing a brief or manifest, or reusing a worker.
+Role: root. Lane: core. Load when: constructing a brief or manifest, reusing a worker, reconciling a fixed batch, or reviewing harness evidence from a leaf.
 
 Owns brief and manifest construction and worker reuse. A leaf's loading, checkpoint and return duties live in the [leaf entrance](../../workflows/AGENTS.leaf.md). [Root dispatch](SKILL.md) owns dispatch; use skill `doctrine:recovery` (Stalls and recovery) only for its triggers.
 

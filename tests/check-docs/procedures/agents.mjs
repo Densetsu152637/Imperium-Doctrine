@@ -24,7 +24,10 @@ test('the root dispatch route carries a request-only roster, while leaves follow
   assert.doesNotMatch(read(leafEntrance), /\x60doctrine:dispatch\x60|requested-rosters/);
   assert.equal(roleOf(read(dispatch)), 'root');
   assert.equal(roleOf(read(coordination)), 'root');
-  assert.match(readSection(dispatch, 'Dispatch and acceptance'), /explicitly requests a roster.*\(#requested-rosters\)/);
+  const intake = readSection(dispatch, 'Dispatch and acceptance');
+  assert.match(intake, /explicitly requests a roster.*\(#requested-rosters\)/);
+  assert.match(intake, /For a fixed batch,.*\(coordination\.md#reconciling-batch-returns\)/);
+  assert.match(intake, /For a requested harness proof,.*\(coordination\.md#checking-harness-evidence\)/);
   assert.match(readSection(dispatch, 'Requested rosters'), /Routine assignments continue through normal dispatch/);
 
   const leafReturn = readSection(leafEntrance, 'Execution and return');
