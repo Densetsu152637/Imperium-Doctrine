@@ -9,8 +9,10 @@ export const LINK_RE = /!?\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']
 
 // Block continuations are needed only to measure the indentation at which a fence begins.
 const QUOTE_PREFIX = /^ {0,3}> ?/;
-const LIST_PREFIX = /^( {0,3}(?:[-+*]|[0-9]{1,9}[.)]))( +|$)/;
-const THEMATIC_BREAK = /^ {0,3}(?:(?:\* *){3,}|(?:- *){3,})$/;
+const LIST_PREFIX = /^( {0,3}(?:[-+*]|([0-9]{1,9})[.)]))( +|$)/;
+const THEMATIC_BREAK = /^ {0,3}(?:(?:\* *){3,}|(?:- *){3,}|(?:_ *){3,})$/;
+const HEADING_MARKER = /^ {0,3}#{1,6}(?: |$)/;
+const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+) *$/;
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,})/;
 
 function expandTabs(line) {
@@ -41,22 +43,30 @@ function continueContainers(line, containers) {
   return { active, content };
 }
 
-function openContainers(line, active) {
+function openContainers(line, active, precedingParagraph) {
   const containers = [...active];
   let content = line;
+  let inParagraph = precedingParagraph;
   for (;;) {
     const quote = QUOTE_PREFIX.exec(content);
     if (quote) {
       containers.push({ type: 'quote' });
       content = content.slice(quote[0].length);
+      inParagraph = false;
       continue;
     }
     const list = LIST_PREFIX.exec(content);
-    if (!list || THEMATIC_BREAK.test(content)) return { containers, content };
-    const padding = list[2].length > 4 ? 1 : Math.max(1, list[2].length);
-    const indent = list[1].length + padding;
+    if (!list || THEMATIC_BREAK.test(content)) return { containers, content, inParagraph };
+    const [, marker, startNumber, spaces] = list;
+    // Paragraphs can only be interrupted by a nonempty item, and an ordered list must start at 1.
+    if (inParagraph && ((startNumber && Number(startNumber) !== 1) || !content.slice(list[0].length).trim())) {
+      return { containers, content, inParagraph };
+    }
+    const padding = spaces.length > 4 ? 1 : Math.max(1, spaces.length);
+    const indent = marker.length + padding;
     containers.push({ type: 'list', indent });
     content = content.slice(indent);
+    inParagraph = false;
   }
 }
 
@@ -64,6 +74,7 @@ function openContainers(line, active) {
 export function stripFencedCode(text) {
   let containers = [];
   let fence = null;
+  let paragraph = false;
   return text.split('\n').map((line) => {
     const continued = continueContainers(expandTabs(line), containers);
     if (fence && continued.active.length === containers.length) {
@@ -74,10 +85,16 @@ export function stripFencedCode(text) {
     }
     // Leaving a list item or block quote implicitly closes its unclosed fence.
     fence = null;
-    const opened = openContainers(continued.content, continued.active);
+    const opened = openContainers(continued.content, continued.active, paragraph);
+    const { content, inParagraph } = opened;
     containers = opened.containers;
-    const marker = FENCE_MARKER.exec(opened.content);
-    if (!marker || (marker[1][0] === '`' && opened.content.slice(marker[0].length).includes('`'))) return line;
+    const marker = FENCE_MARKER.exec(content);
+    if (!marker || (marker[1][0] === '`' && content.slice(marker[0].length).includes('`'))) {
+      paragraph = Boolean(content.trim() && !HEADING_MARKER.test(content) && !THEMATIC_BREAK.test(content)
+        && (inParagraph ? !SETEXT_UNDERLINE.test(content) : !content.startsWith('    ')));
+      return line;
+    }
+    paragraph = false;
     fence = marker[1];
     return '';
   });

@@ -149,6 +149,36 @@ test('cover docs skips list-contained fences and resumes at ordinary commands', 
   }), []);
 });
 
+test('cover docs distinguishes ordered-list fences from paragraph continuations', async (t) => {
+  const file = 'commands/sample.md';
+  const commands = [
+    'Continue with these instructions:',
+    '2. ~~~text',
+    '   Then run /doctrine:retired-command.',
+    '',
+    '2. ~~~text',
+    '   /doctrine:isolated-list-example',
+    '   ~~~',
+    '',
+    'With an interrupting marker:',
+    '1. ~~~text',
+    '   /doctrine:interrupting-list-example',
+    '   ~~~',
+    '',
+    '## Heading',
+    '7. ~~~text',
+    '   /doctrine:heading-list-example',
+    '   ~~~',
+  ].join('\n');
+  assert.deepEqual(await findings(t, { [file]: commands }), [{
+    level: 'error', file, line: 3, msg: 'unknown Doctrine command `/doctrine:retired-command`',
+  }]);
+  assert.deepEqual(await findings(t, {
+    [file]: commands,
+    'commands/retired-command.md': '# Restored\n',
+  }), []);
+});
+
 test('cover docs reports the public home path location without the matched value', async (t) => {
   const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
   const files = {
@@ -224,6 +254,33 @@ test('cover docs rejects local file URIs and redacts them from broken links', as
     })),
   ]);
   assert.doesNotMatch(JSON.stringify(result), /fixture-account|workspace|file:\/\//);
+});
+
+test('cover docs preserves Windows and WSL home-path boundaries in each privacy rule', async (t) => {
+  const publicFile = 'README.md';
+  const catalog = 'learning/failure-catalog.md';
+  const windowsRoot = ['C:', 'Users', 'fixture-account', 'workspace'].join('/');
+  const mountedRoot = `/mnt/c/Users/${windowsRoot.split('/').slice(2).join('/')}`;
+  const publicText = [
+    '# Sample',
+    `Open [broken](missing.md?worktree=path:${windowsRoot}).`,
+    `Open [mounted](missing.md?worktree=path:${mountedRoot}).`,
+    `Normal web paths include https://example.com/${windowsRoot} and https://example.com${mountedRoot}.`,
+    `The query https://example.com/search?path=path:${windowsRoot} names a local path.`,
+    `See [the site](https://example.com/docs)(path:${mountedRoot}).`,
+  ].join('\n');
+  const result = await findings(t, {
+    [publicFile]: publicText,
+    [catalog]: `# Sample\nWorkspace:${windowsRoot}\nMount:${mountedRoot}\n`,
+  });
+  assert.deepEqual(result.map(({ file, line }) => [file, line]), [
+    [publicFile, 2], [publicFile, 3], [publicFile, 2], [publicFile, 3], [publicFile, 5], [publicFile, 6],
+    [catalog, 2], [catalog, 3],
+  ]);
+  assert.equal(result.filter(({ msg }) => msg.includes('home path in public documentation')).length, 4);
+  assert.equal(result.filter(({ msg }) => msg.includes('home path in committed learning')).length, 2);
+  assert.equal(result.filter(({ msg }) => msg === 'link target not found: [redacted link target]').length, 2);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-account|workspace/);
 });
 
 test('cover docs also redacts home paths in repository-wide link findings', async (t) => {

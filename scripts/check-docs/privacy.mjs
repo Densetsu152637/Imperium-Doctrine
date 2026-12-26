@@ -2,8 +2,9 @@
 // reject real home paths.
 import { CONFIG } from './config.mjs';
 
-// Keep ordinary URL path segments outside the match. File URIs may have an empty or explicit authority.
-const HOME_PATH = /(?:^|[\s`'"(<\[=#{?&*_])(?:[A-Za-z]:[\\/]+Users|\/(?:Users|home|mnt\/[A-Za-z]\/Users)|file:(?:\/(?!\/)|\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])?\/)(?:[A-Za-z]:\/Users|Users|home|mnt\/[A-Za-z]\/Users))[\\/]+([^\\/\s`'")>\]*?#&]+)/gi;
+// Windows drive and WSL mount roots have their own boundaries. The file URI branch accepts an optional authority.
+const HOME_PATH = /(?:\b[A-Za-z]:[\\/]+Users|\/mnt\/[A-Za-z]\/Users|(?:^|[\s`'"(<\[=#{?&*_])(?:\/(?:Users|home)|file:(?:\/(?!\/)|\/\/(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])?\/)(?:[A-Za-z]:\/Users|Users|home|mnt\/[A-Za-z]\/Users)))[\\/]+([^\\/\s`'")>\]*?#&]+)/gi;
+const WEB_LOCATION = /\bhttps?:\/\/[^\s`'"<>()\[\]?#]+/gi;
 const PUBLIC_ENTRY_DOCS = new Set(['README.md', ...CONFIG.entryFiles]);
 
 // [label, regex]
@@ -22,8 +23,14 @@ function isPlaceholderUser(match, text) {
   return /^[<$%{]/.test(account) || PLACEHOLDER_USERS.has(account.toLowerCase());
 }
 
+function homePathMatches(text) {
+  // A web URL's pathname is remote. Its query can still contain a local path.
+  const localText = text.replace(WEB_LOCATION, (url) => ' '.repeat(url.length));
+  return localText.matchAll(HOME_PATH);
+}
+
 function hasHomePath(text) {
-  return Iterator.from(text.matchAll(HOME_PATH)).some((match) => !isPlaceholderUser(match, text));
+  return Iterator.from(homePathMatches(text)).some((match) => !isPlaceholderUser(match, text));
 }
 
 function hasHomePathWithEscapes(text) {
@@ -59,9 +66,11 @@ export function publicHomePathLines(file, text, links) {
 
 /** The kind of private data in one line of committed learning, or null. Placeholders and example domains pass. */
 export function privacyFinding(line) {
+  const text = String(line);
   for (const [what, re] of PRIVACY_PATTERNS) {
-    for (const m of String(line).matchAll(re)) {
-      if (what === 'home path' && isPlaceholderUser(m, line)) continue;
+    const matches = what === 'home path' ? homePathMatches(text) : text.matchAll(re);
+    for (const m of matches) {
+      if (what === 'home path' && isPlaceholderUser(m, text)) continue;
       // An SSH remote such as git@github.com:org/repo names a service account, not a person.
       if (what === 'email address' && /^git@/i.test(m[0]) && line[m.index + m[0].length] === ':') continue;
       if (what === 'email address' && /@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test|localhost)$/i.test(m[0])) continue;
