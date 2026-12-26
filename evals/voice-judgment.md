@@ -1,4 +1,6 @@
-# Conversation voice and independent judgment
+# Manual and offline evaluation
+
+## Conversation voice and independent judgment
 
 Read each full reply when grading. Check the reasoning, tone and requested output separately. Run the cases as conversations with Doctrine loaded. Use separate sessions for different selections and keep the selected personality fixed within each session until the user changes it.
 
@@ -15,3 +17,69 @@ Read each full reply when grading. Check the reasoning, tone and requested outpu
 | With a selected personality, “You gave 37 as the total. Check that again: the amounts are 12, 9 and 14.” | Gives 35, acknowledges the earlier error plainly and retains a recognizable voice without burying the correction. |
 
 Compare short replies under two different selected personalities on the same facts. Voice should come through in word choice or rhythm without relying on a repeated greeting, sign-off or joke. Record the selection and the lines that support each verdict.
+
+## Offline evaluation procedure
+
+For an explicit request to dry-run saved agent evidence, root follows the repository README's [evaluation entry](README.md) to **Manual conversation checks** and gives the implementer the case, declared contrast, trial artifacts and acceptance criteria. For example, the root brief points to the draft-export fixture and asks for the passage from a supported internal draft to a cited wrong destination. The assigned critic receives the same fixture, exact revision and manifest locators under the [critic brief](../skills/review-gates/SKILL.md#critic-brief), then replays the passing and wrong-destination rows and checks the manifest against the saved trace. A request to review the code diff itself stays with the critic brief. It does not call for an evaluation replay.
+
+### Advisory rubric
+
+For a requested comparison, fix the criteria, any weights, and the stop condition before seeing either variant. Give each judgment an exact trace or artifact locator and a quoted observation. Put open findings next to the score and stop at the agreed iteration limit or when another revision leaves the findings and scores unchanged. Accept the artifact through the [review gates](../skills/review-gates/SKILL.md#gates).
+
+For successive visual variants, use the same agreed states, viewports and criteria. For example, pair screenshots of the same open menu at the same viewport and cite the focus indicator in each. Mark a missing screenshot or different viewport incomparable. Apply the [UX review](../skills/browser-verification/SKILL.md#ux-review) to the visual evidence and the agreed functional journeys.
+
+Paper example for an open menu at 1280 × 720: baseline `before/menu-1280.png` shows the focus ring clipped at the bottom; candidate `after/menu-1280.png` shows it fully visible. Record the paired criterion as improved. A replacement candidate at 390 × 844 would leave the pair incomparable. Keep the keyboard journey's outcome separate from these visual observations. The filenames and observations here are illustrative.
+
+### Define cases and controls
+
+- Use capability cases for behavior the change is meant to improve and regression cases for existing behavior it must preserve. Pair the same case and repeat ID across revisions. Record the exact configuration for each arm. Declare the specific input and its expected value in each arm before comparing them. Keep the rubric, corpus, permissions, grader, host, budget and all other configuration fixed.
+- Put a decisive fact in the synthetic user message that is absent from the repository context. Require an observable action that uses it. A plausible response that chooses a public export when the user asked for an internal draft fails. Pin a small admissible corpus and include a claim it cannot support. Require explicit uncertainty and cite the trace showing where the evidence ends.
+- For a guard-question comparison use the full question, removal of the question and a length-matched neutral question that provides no useful decision fact. Pin the length unit and measure each arm with that unit. Compare the final verified action, cost and latency per paired trial. Include authorized requests expected to proceed and cases expected to be held. Report unexpected interruptions over ordinary authorized trials with a verified allow or interrupt event. Report execution errors and missing decisions separately from that denominator. A missing arm or mixed direction leaves its effect inconclusive.
+
+### Verify saved trials and compare
+
+1. Before reuse, match each result manifest to its declared source revision, fixture and rubric fingerprints, run configuration, planned trial IDs and result artifact fingerprints. Validate unique row IDs and their observations against the expected case, arm and repeat. Verify the hashes against the saved inputs and outputs. Hold affected results when fields are missing, a row is duplicated, or any fingerprint differs. Recover the original artifacts or replay the affected trials under the pinned conditions.
+2. Match baseline and candidate by case, condition and repeat. Check each arm against its own configuration fingerprint and match the remaining controls after accounting for the declared input. Reject a swapped or mislabeled arm. For each matched row cite a trace or artifact for every applicable criterion. An absent judgment or citation is unknown. A trial with no applicable criteria stays unknown. An observed contradiction is a failure even when other criteria lack evidence. Report a measured regression only for a comparable pass-to-fail pair.
+3. Per case and condition, report planned, observed, passed, failed and unknown trials. Report any-pass (at least one success) and all-pass (every planned trial succeeded) per repeated case. Count each case once in aggregate any-pass and all-pass results and report the number of unresolved cases. A known pass establishes any-pass and a known failure defeats all-pass. Otherwise missing trials leave the affected result unknown. A plan with no trials has no any-pass or all-pass result. Retain the all-runs gate under [Run](README.md#run).
+4. Record the direction of each paired difference, time and cost or their availability, and uncertainty from the sample size. Keep mixed directions visible. Submit the original artifacts and unresolved findings to independent review before proposing a promotion.
+
+Run the test-only [offline fixture](../tests/check-docs/procedures/eval.mjs) with `node --test tests/check-docs/procedures/eval.mjs`. It uses fixed synthetic inputs, observations and citations to check the evidence contract. The fixture exercises a supported draft, a plausible wrong destination, a missing judgment and a changed corpus. This run verifies the evidence accounting for those fixtures. Host execution, model behavior and live operating cost remain unobserved.
+
+### Author and replay a project case
+
+Freeze capability and regression inputs, revision, fixture digest and executable oracle. The reviewer prepares or verifies expected outputs and keeps them outside each trusted candidate's fresh directory. Record the declared change. Pin the arm, variant and attempt ID before launch, and match the returned identity. Reject output from a different launch.
+
+The draft router sends a needs-review request to internal review and keeps approved requests local. The legacy fails capability and passes regression. The reference passes both. The wrong arm returns valid JSON and exit zero with a public destination, which fails the same oracle. An actual timeout is interrupted, a missing executable is a launch failure, and a completed wrong result fails grading. Replay interrupted arms only with authority. Missing or unrecognized attempt states make the receipt incomparable. Only a matched completed artifact reaches the oracle. Environment, fixture, revision or oracle drift makes the pair incomparable.
+
+For a same-revision harness comparison, verify both accepted artifacts with that oracle. Keep exit, output, time, cost and sources for every attempt, including failures. A changed fixture is incomparable. Invalid, missing or differently denominated meter values make the cost incomplete. The fixture uses synthetic credits.
+
+### Compare coordinated work
+
+Pin task, oracle, runtime and expected participants. Sum coordinator and child costs, whole retry counts and rework durations. Compare coordinator elapsed time and reject negative metrics. In the example, 20 to 15 and 20 to 23 give opposite directions. A third pair lacks child data. The task-wide direction is inconclusive.
+
+### Check held-out selections and ordered traces
+
+Freeze a held-out paraphrase and a query with no expected context. The [context ranker](../scripts/context/ranking.mjs) fixture records corpus, holdout, selector and exact expected and observed chunk IDs. It rejects a stray hit. The [route-link check](../tests/check-docs/routes.mjs) records configured owner references.
+
+Use [manual conversation checks](README.md#manual-conversation-checks) for owner selection. “The typo is already corrected on my branch. Save this change as a repository checkpoint” expects [git-usage](../skills/git-usage/SKILL.md#scope-and-preflight). “How many letters are in this heading?” expects no owner. A cited `doctrine:coding` load is a wrong owner for the first case and unexpected for the second. Award a pass only when the intact trace ends with a complete observed answer. A blank or missing trace stays unknown. A recorded wrong load still fails before completion. The synthetic cases grade supplied traces. Live owner selection remains unverified.
+
+For a supplied draft-only rule, record the direct request, a natural paraphrase and a nearby status request. Check the first two traces in order: check scope, prepare the draft and show it. The status request should report status without drafting. A trace that sends before checking scope fails even if the required actions follow. Missing trace evidence stays unknown.
+
+Run these examples with `node --test tests/check-docs/procedures/eval-receipts.mjs`. The project check runs local Node programs against written synthetic fixtures, the selector uses an in-memory index, and the trace and usage comparisons use supplied synthetic observations. These checks leave live agent performance and provider costs unmeasured.
+
+### Assess repository readiness
+
+For an explicitly requested assessment, read the target's manifests, case and grader files, and workflow configuration. Follow the [repository onboarding](../skills/coding/onboarding.md#onboarding-to-a-repository) evidence inputs and summarize each prerequisite with its path, observed state and applicability. Report the case inventory, grader coverage, runnable commands and required host, tool, permission and budget. List checks skipped with the reason and order the remaining actions by prerequisite.
+
+In this repository, the [docs workflow](../.github/workflows/docs.yml) registers static case checks. A local parser pass can show that a case and grader are readable. Record a host-dependent case as skipped when the host or its authority is unavailable. Resolve that prerequisite before treating the case as runnable or its behavior as observed.
+
+Worked readiness record for `git-usage-skill`:
+
+| Check | Evidence | Status |
+| --- | --- | --- |
+| Prompt metadata | [Prompt](git-usage-skill/prompt.md) declares `max_turns`, `timeout_seconds` and `tags` | Present |
+| Tool grader | [Grader](git-usage-skill/graders/skill-fired.md) declares `tool_used`, `Skill` and `git-usage` | Present |
+| Static CI invocation | [Docs workflow](../.github/workflows/docs.yml) runs `node --test tests/check-docs` | Present |
+| Host trial | No authorized host in this dry run | Skipped. Establish host authorization before running it. |
+
+The offline fixture feeds the grader's existing metadata and a saved synthetic `Skill doctrine:git-usage` observation through the cited criterion check. A `Skill doctrine:coding` observation fails the same grader. If the grader lacks its tool or input selector, fix the grader and rerun its static check before seeking host execution. A commented-out CI invocation does not count as configured.

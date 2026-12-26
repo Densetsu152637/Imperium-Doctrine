@@ -601,6 +601,10 @@
       "name": "architecture",
       "description": "Use when designing or reviewing architecture, interface contracts, API compatibility, schemas or migrations: alternatives, rollout, decision records, handoff."
     },
+    "asset-design": {
+      "name": "asset-design",
+      "description": "Use when creating original 3D models, 2D art assets or pixel art and sprites."
+    },
     "browser-verification": {
       "name": "browser-verification",
       "description": "Use when verifying a website or interactive app through real user journeys: states, viewports, accessibility, UX review, console/network evidence, verdicts."
@@ -694,5 +698,5 @@
       "description": "Git worktrees for parallel writers: admission, records, worker boundary, handoff gate, integration, safe cleanup. Use when creating, working in, merging or removing a worktree."
     }
   },
-  "agentsMdSha256": "3f4cc839f8545ebf9fccceba337c500307ab266eec0be4acf4641898263f35fa"
+  "agentsMdSha256": "f88712281504c78581b0b5ac39d04ee7f09e05734eaaa54779a5b2ba1bc0ce2f"
 }

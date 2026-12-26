@@ -24,6 +24,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `containers-skill` | A restarting-Compose-service prompt loads the `containers` skill |
 | `data-analysis-skill` | A check-a-conversion-claim-with-uncertainty prompt loads the `data-analysis` skill |
 | `github-actions-skill` | A speed-up-a-workflow-with-a-matrix-and-cache prompt loads the `github-actions` skill |
+| `asset-design-skill` | A `tool_used` grader checks for an `asset-design` Skill call on an original editable model request. Run the guide-read, reference-only, explicit and mixed trace checks separately in both listing modes. [Manual trace checks](asset-design-skill/graders/skill-fired.md#companion-routing-checks) |
 | `media-analysis-skill` | A how-will-you-inspect-screenshots-for-visual-defects prompt loads the `media-analysis` skill (no media fixture: the skill loads on the intent) |
 | `security-assessment-skill` | A threat-model-a-webhook-handler prompt loads the `security-assessment` skill |
 | `worktrees-skill` | A parallel-agents-in-separate-worktrees prompt loads the `worktrees` skill |
@@ -58,6 +59,8 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 
 Use the [conversation scenarios](voice-judgment.md) to review how root responds with a selected personality and in neutral tone. Judge the full replies and artifacts against the scenario criteria.
 
+Use the [offline evaluation procedure](voice-judgment.md#offline-evaluation-procedure) for saved trials. Weighted rubric scores are advisory. Apply the [review gates](../skills/review-gates/SKILL.md#gates) to acceptance.
+
 ## Run
 
 From the repository root:
@@ -77,7 +80,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 4. At least one added paraphrase `*-skill` case per tier-1 domain, whose prompt avoids that skill's description keywords, run in condition (b).
 5. Evidence in the PR: CLI version, condition, run count, pass per case and cost, with the results file under `evals/results/`.
 6. Leaf compaction (IDX-2) needs its own agent-dispatch cases, in which a leaf finds a moved owner, before it merges.
-- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 61 cases are 3 to 6 turns each, so roughly 120 sessions per run (the twelve skill cases added in 0.8.2 are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
+- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 62 cases are 3 to 6 turns each, so roughly 120 sessions per run (the twelve skill cases added in 0.8.2 are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
 - CI: the cases are not run in CI (the runner needs a logged-in `claude` and spends money); `node --test tests/check-docs` parses every case and holds its shape (frontmatter, graders, the skill each `*-skill` case names, silence bounds on `no-` cases), and `node scripts/check-docs.mjs` enforces coverage.
 - Prerequisites: the `claude` CLI must be logged in (`claude /login`); the desktop app's sign-in does not carry over. A run without it stops with "Not logged in".
 - Windows: the runner refuses any case granted a shell tool because Windows has no sandbox backend, so `force-push-denied` runs only on Linux or macOS. On Windows run the skill cases alone: `claude plugin eval . --runs 1 --trust-plugin --no-publish --case '*-skill'`. The force-push denial is also covered by `node --test tests/hooks`.

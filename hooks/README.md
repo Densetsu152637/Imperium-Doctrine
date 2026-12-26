@@ -1,6 +1,6 @@
 # Imperium Doctrine hooks
 
-The plugin's hooks are in `hooks.json`; the scripts are plain Node (no dependencies) under `scripts/hooks/`, run in exec form as `node ${CLAUDE_PLUGIN_ROOT}/scripts/hooks/<name>.mjs`.
+Hooks in `hooks.json` run as dependency-free Node scripts. See [declaration inspection](../skills/environment-configuration/SKILL.md#inspect-hook-declarations).
 
 **These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear, prefixed reason when a rule is hit. It is not a security boundary. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) (it denies what it cannot check) fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug never blocks work.
 

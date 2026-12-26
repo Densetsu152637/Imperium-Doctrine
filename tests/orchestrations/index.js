@@ -8,5 +8,8 @@ import('./ratio-static.test.mjs');
 import('./migrate.test.mjs');
 import('./swarm-tiers.test.mjs');
 import('./quick-checks.test.mjs');
+import('./implement-node.test.mjs');
+import('./chains.test.mjs');
 import('./ratio-packages.test.mjs');
 import('./parity.mjs');
+import './strict-replies.mjs';

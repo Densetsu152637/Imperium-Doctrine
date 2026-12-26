@@ -11,6 +11,24 @@ Removed entries, each still routed:
 
 Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-unless cell "The manuscript scope applies"; "new functions, modules or substantial logic" and "on shared hardware" and "when assigned" replace the old Skip-unless cells of those rows.
 
+## DCT-ECC root routes
+
+| Before | After | Routes |
+| --- | --- | --- |
+| looking up failure lessons | lesson lookup or maintenance; reviewing supplied corrections or rules; lesson status or pending age; lesson bundle preview; authorized private lesson export | learning/README.md#using-lessons, learning/failure-catalog.md#index |
+| first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication | first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication; standalone checkpoint comparison or approved estimate of installed context overhead | doctrine:recovery#checkpoint evidence, doctrine:recovery#context recovery, doctrine:recovery#installed context overhead |
+
+The added triggers apply to root intake. Lesson review and export keep their existing private scope and authorization. Checkpoint comparison opens Checkpoint evidence and uses the existing source, revision and scope checks. An approved estimate opens Installed context overhead. Requests for live headroom stay with host usage reporting.
+
+## DCT-RULE/MAIN startup routes
+
+| File | Before | After | Route |
+| --- | --- | --- | --- |
+| IMPERIUM.md | load the matching section of the | load the matching imperium adapter section. | hosts/imperium.md |
+| AGENTS.md | — | follow the worktree policy. no ad | skills/git-usage/SKILL.md#repository-edit-locations |
+
+## Compaction mapping
+
 | File | Kind | Before | After | Routes | Status |
 | --- | --- | --- | --- | --- | --- |
 | CLAUDE.md | prose | under claude code, root loads only | (same) | guides/host-adapters.md#additional-folders, guides/host-adapters.md#claude-code, guides/host-adapters.md#dispatch-and-agents, guides/host-adapters.md#hardware-lock-and-ci, guides/host-adapters.md#loading, guides/host-adapters.md#model-and-effort, guides/host-adapters.md#telemetry-and-usage, guides/host-adapters.md#worktrees | same |
@@ -86,3 +104,80 @@ Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-u
 ## DCT-LANES
 
 The shared entry now routes to the Claude and Imperium entries. The Claude entry routes to its adapter’s Root, Leaf and Results sections and to the Imperium session dispatch guide. The Imperium entry adds its adapter route and the floor owner links. The shared root and leaf host-control rows use the host entry’s router. The hardware row keeps the shared validation target and the personality paragraph keeps the selection target.
+
+
+## Shared leaf entrance compaction
+
+These prose keys changed to fit the existing startup budgets. Each paragraph or item keeps its role restrictions. The PR-text rule exposes its existing section as a direct link. The host floor updates only the three digests that cover the reworded rules.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| with agents.md, your brief, your profile | load only agents.md, this entrance, your | AGENTS.md, workflows/AGENTS.leaf.md#leaf-index |
+| never spawn subagents; execute a wide | message only peers listed in the | guides/peer-messaging.md |
+| when inputs, authority or progress are | if inputs, authority or progress are | skills/recovery/stalls.md |
+| when you change files or run | for edits or checks use shared | guides/validation.md#shared-validation-rules |
+| for owned repository changes, apply commit | before ending work you must commit | doctrine:git-usage, skills/git-usage/SKILL.md#pr-and-commit-text |
+| return once with status ready for | return only once as ready for | templates/subagent-result.md#compact-schema, templates/subagent-result.md#pointer-hand-back |
+
+
+## Shared procedure routes
+
+Root inherits these decisions through the shared index. The trigger changes below retain the earlier scopes. The new and reworded rows link to existing shared owners. The existing route snapshot and mutation checks still cover both entrances.
+
+| Before | After | Target |
+| --- | --- | --- |
+| architecture, interface migrations, design decisions | architecture, interface migrations, design decisions, product scope or outcome tradeoffs | doctrine:architecture |
+| upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops | upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, change readiness, lifecycle or observability | doctrine:operations |
+| — | supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | skills/operations/infrastructure.md |
+| threats and vulnerabilities | threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | doctrine:security-assessment |
+| non-code personal work; own medical, legal or financial question | non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | doctrine:everyday-tasks |
+| implementation or refactor deliverables; tests; finishing code work | implementation or refactor deliverables; tests or locale catalog audit; finishing code work | doctrine:coding#documentation alignment, doctrine:coding#validation and completion |
+| docs, specs, reports; first work in a new repo | docs, specs, reports, or review of documentation, generated references or reuse provenance | skills/coding/writing.md (formerly doctrine:coding#writing) |
+| docs, specs, reports; first work in a new repo | first work in a new repo or a package manager identification request | skills/coding/onboarding.md (whole guide including baseline checks, formerly doctrine:coding#onboarding) |
+| — | framework integration test selection, fixture substitution or focused ctest reruns | skills/coding/patterns/README.md |
+| — | database query plan, index or schema review, or storage design | skills/coding/languages/sql.md |
+
+## Shared procedure integration
+
+The added task cues keep the existing owners and authority. The other reworded keys retain their previous scope.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| for edits or checks use shared | for edits or checks use validation. | guides/validation.md#shared-validation-rules |
+| your brief names a plan claim | plan claim named in brief | guides/plan-claim.md |
+| research for a paper or manuscript (manuscript scope) | research for papers/manuscripts | doctrine:research#paper documentation |
+| supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | skills/operations/infrastructure.md |
+| actual images, audio or video | actual images/audio/video or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |
+| docs, specs, reports, or review of documentation, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance | skills/coding/writing.md |
+| first work in a new repo or a package manager identification request | first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | skills/coding/onboarding.md |
+| database query plan, index or schema review, or storage design | database query plan, index/schema review or storage design | skills/coding/languages/sql.md |
+| — | routine reversible schema/orm transition | skills/operations/migrations.md |
+| — | application cache correctness | skills/coding/performance.md |
+| builds, tests or lints the project's ci covers | ci-covered builds, tests or lints | doctrine:ci-and-hardware#ci-first checks, doctrine:ci-and-hardware#parallel ci with parallel workers |
+| working in an assigned worktree | work in an assigned worktree | doctrine:worktrees#handoff gate and recovery, doctrine:worktrees#worker boundary |
+| builds writing compiler or bundler output | builds writing compiler/bundler output | doctrine:ci-and-hardware#build output |
+| github actions workflows; local rehearsal when assigned | github actions workflows or assigned local rehearsal | doctrine:github-actions |
+| application containers or compose services | app containers or compose services | doctrine:containers |
+
+## Companion route compatibility
+
+The shared network trigger retains design and assessment alongside supplied evidence review. Video manifest and timebase examples verify ingress through the media skill. The unchanged media skill-to-video link applies when inspecting actual video. The onboarding link retains its original lowercase label.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | network design/review or diagnose/review supplied network config, dns/address/route/reachability | skills/operations/infrastructure.md |
+| actual images/audio/video or supplied video timebase or edit/caption manifest review | actual images, audio or video, or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |
+
+## Manuscript trigger restoration
+
+Retain the established manuscript-scope wording expected by the shared research procedure.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| research for papers/manuscripts | research for a paper or manuscript (manuscript scope) | doctrine:research#paper documentation |
+
+## Original visual assets
+
+The shared leaf index adds a row for authoring original 3D models, 2D assets, pixel art and sprite sheets. Root inherits it through Shared owners. The asset-design entry opens the applicable production guide. For a mixed request, media analysis handles explicit observation of the reference and asset design handles creation. Existing inspection, UI review and business-writing routes keep their owners.
+
+The leaf entrance shortens its loading instructions and validation link label to fit the existing startup limits. The first two intake rules and the first leaf-index rule are reworded without changing their routes. All root-only file classifications, exceptions and floor markers are retained.

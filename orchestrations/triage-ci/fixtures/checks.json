@@ -123,7 +123,7 @@
     "path": "tier:1"
    },
    "ok": true,
-   "text": "PARITY-TIER:1"
+   "text": "PARITY-TIER:checks:1"
   },
   {
    "when": {
@@ -144,7 +144,7 @@
     "path": "tier:2"
    },
    "ok": true,
-   "text": "PARITY-TIER:2"
+   "text": "PARITY-TIER:checks:2"
   },
   {
    "when": {
@@ -221,7 +221,7 @@
     "path": "tier:3"
    },
    "ok": true,
-   "text": "PARITY-TIER:3"
+   "text": "PARITY-TIER:checks:3"
   },
   {
    "when": {
