@@ -2,7 +2,7 @@
 
 Role: leaf. Lane: core. Load when: you are a dispatched agent.
 
-Load only [AGENTS.md](../AGENTS.md), this entrance, your brief, its owners and your profile (`doctrine:<profile>` system prompt or pack `agents/<profile>.md`). Use the [leaf index](#leaf-index) for all other reads and skill triggers even if the host lists names only. Never read old-path stubs.
+Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, and your `doctrine:<profile>` system prompt or pack `agents/<profile>.md`. Use the [leaf index](#leaf-index) for all other reads and skill triggers, even with names-only listings. Never read old-path stubs.
 
 ## Execution authority
 
@@ -15,10 +15,10 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief, its owners and y
 
 ## Loading
 
-- Load profile and manifest owners before work and newly triggered owners before acting. Report missing instructions and stop affected work.
-- Include one result checkpoint (basis, exceptions, extra reads, gaps). Acknowledge only when blocked.
-- On reuse read only new or changed sections. After compaction/resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, acceptance checks or owned writes are incomplete.
-- For long, wide work, note task ID, goal, acceptance checks, owned writes, manifest and progress. Use assigned record or task-ID-named scratch if absent. Update at milestones and delete the note at return.
+- Load profile and manifest owners first, then new owners before acting. Report missing instructions and stop affected work.
+- Give one checkpoint (basis, exceptions, reads, gaps). Acknowledge only when blocked.
+- On reuse read only new or changed sections. After compaction/resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, checks or owned writes are incomplete.
+- For long, wide work, log task ID, goal, acceptance checks, owned writes, manifest and progress in the assigned record or task-ID-named scratch. Update at milestones and delete at return.
 
 ## Execution and return
 
@@ -30,7 +30,7 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief, its owners and y
 
 ## Leaf index
 
-Read only owners the brief names or the task triggers. Open only linked sections or whole unanchored short files. Never open root-only sections. Never open files marked `Role: root` after H1, and `local-paths/README.md`, except assigned review data or root-role sections your profile links. Root files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, coordination and usage-accounting guides, and root skill files lacking `Role: shared`. Load `doctrine:` via host or pack `skills/<name>/SKILL.md`. Parentheses name sections.
+Read only brief-named or triggered owners. Open only linked sections or whole unanchored short files. Never open root-only sections. Never open files marked `Role: root` after H1, and `local-paths/README.md`, except assigned review data or root-role sections your profile links. Root files include `AGENTS.root.md`, `root-*.md`, `AGENTS.research-dispatch.md`, `profiles/README.md`, `learning/README.md`, coordination and usage-accounting guides, and root skill files lacking `Role: shared`. Load `doctrine:` via host or `skills/<name>/SKILL.md`. Parentheses name sections.
 
 | Trigger | Load |
 | ------- | ---- |
@@ -47,6 +47,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video, or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
+| Author original 3D models, 2D assets, pixel art or sprite sheets | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |
@@ -56,7 +57,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | Database query plan, index/schema review or storage design | [SQL](../skills/coding/languages/sql.md) |
 | Routine reversible schema/ORM transition | [Migrations](../skills/operations/migrations.md) |
 | Application cache correctness | [Performance](../skills/coding/performance.md) |
-| Running checks or reporting results | [shared validation rules](../guides/validation.md#shared-validation-rules) |
+| Running checks or reporting results | [validation](../guides/validation.md#shared-validation-rules) |
 | CI-covered builds, tests or lints | `doctrine:ci-and-hardware` (CI-first checks; Parallel CI with parallel workers) |
 | Extensive tests on shared hardware | `doctrine:ci-and-hardware` (Shared hardware tests) |
 | Edits and commits | `doctrine:git-usage` (Scope and preflight; Branches and commits; Commit before ending work) |
