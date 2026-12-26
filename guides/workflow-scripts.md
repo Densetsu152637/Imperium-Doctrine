@@ -1,16 +1,16 @@
 # Workflow scripts
 
-Role: root. Lane: claude. Load when: running, porting, adding or replaying a built-in Doctrine workflow script.
+Role: root. Lane: claude. Load when: running, porting, adding or replaying a built-in workflow script.
 
-`.claude-plugin/plugin.json` registers the JavaScript in [`workflows/`](../workflows); the [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
+`.claude-plugin/plugin.json` registers [workflow scripts](../workflows). The [swarm skill](../skills/swarm/SKILL.md) governs routing and size.
 
 ## Running
 
-- Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
-- Claude Code recognizes `ultracode` and `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine's opt-in rules.
-- Use `doctrine:<profile>` for workflow agents. Scripts state the push and draft PR rules in worker briefs as well as relying on host guards. Root handles readiness and merges.
-- Follow [task admission](../skills/dispatch/pool.md) and the swarm skill's [machine load rules](../skills/swarm/SKILL.md#machine-load).
-- A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
+- Run `/doctrine:<name>` or call the Workflow tool by name. Pass JSON objects and arrays directly as `args`.
+- Claude Code recognizes `ultracode` and `/effort ultracode`. See the [opt-in rules](#procedure-workflows).
+- Use `doctrine:<profile>`. State push and draft PR rules in worker briefs and keep host guards. Root handles readiness and merges.
+- Follow [task admission](../skills/dispatch/pool.md) and [machine load rules](../skills/swarm/SKILL.md#machine-load).
+- Runs return a structured value and ID. Resume with the same script and args and `resumeFromRunId`.
 
 | Script | Main args | Returns |
 | ------ | --------- | ------- |
@@ -43,9 +43,9 @@ Role: root. Lane: claude. Load when: running, porting, adding or replaying a bui
 
 ### Single-node handoff
 
-After the implementer returns a head, a failed critic call or a response without a findings list returns `resume-pr-review` with the branch, worktree, commit and any draft PR. Root can resume the review on that head with the same critic.
+After implementation, a failed critic call or missing findings list returns `resume-pr-review` with branch, worktree, commit and any draft PR. Root resumes that head with the same critic.
 
-An explicit empty findings list permits `bind-reviewed-pair` once the implementer has reported passing answers for every requested acceptance check. If the caller gave no checks, the implementer must report its own passing checks. A clean review with missing or failing answers returns `verify-acceptance`. Open findings go to `triage-pr-findings`.
+`bind-reviewed-pair` needs an explicit empty findings list and passing checks from the brief, or the implementer's own passing checks if none were requested. A clean review with missing or failing checks returns `verify-acceptance`. Open findings go to `triage-pr-findings`.
 
 ### Visual-only video inspection
 
@@ -60,40 +60,40 @@ Independent chains run in parallel.
   [{"id":"A","brief":"Add a check.","branch":"node/a","worktree":"/t/a"}]]}
 ```
 
-Root binds canonical targets and actual `owners`, then resubmits each `checkpoint` with its triage or verified `transition`. Three accepted reviews in one defect class stop its chain. Mark unstarted successors with `start` on replay.
+Root binds canonical targets and actual `owners`. Resubmit each `checkpoint` with its triage or verified `transition`. Three accepted reviews in one defect class stop its chain. Mark unstarted successors `start` on replay.
 
 Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `fix-round`.
 
-For PR review, give `review-changes` the PR, exact base and head SHAs, their three-dot range and any `currentHead`; root verifies both revisions before dispatch.
+For `review-changes`, supply the PR, exact base and head SHAs, three-dot range and any `currentHead`. Root verifies both revisions first.
 
-One-shot reviews need recorded `owners` and verified `completion` (branch, worktree, revisions). `handoffOnly` or `owners` enable root dispatch. Composites forward them. Resume by run ID. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+One-shot reviews wait for recorded `owners` and verified `completion` (branch, worktree, revisions) from root. `handoffOnly` or `owners` enable root dispatch and composites forward them. Resume by run ID. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
 
-Triage takes the PR, failed SHA and head branch; every failing `release/` head goes through it, even for one job, and the recorded PR pair and a distinct train-wide fixer handle the aggregate. Keep each `checkId` through diagnosis and confirmation, else exact name, OS and log locator; duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. Outside a PR, `fix-round` takes `standalone: true` for independent implementation and review.
+Triage uses PR, failed SHA and head branch. Triage every failing `release/` head. The recorded pair and distinct train-wide fixer handle the aggregate. Keep each `checkId` or exact name, OS and log locator from diagnosis to confirmation. Duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. For independent implementation and review outside a PR, set `standalone: true` in `fix-round`.
 
-Resume a landing chain with `continuations` by unit (worktree, reviewed base and head, original slots); both commits are verified before publication.
+Resume a landing chain with `continuations` by unit (worktree, reviewed base and head, original slots). Verify both commits before publication.
 
-Resume rule capture with its `checkpoint` (target, version, checks), its claim named by `ownPr` (URL or `owner/repo#number`) or `headRepository` and branch; same-named fork and ambiguous claims are kept.
+Resume rule capture with `checkpoint` (target, version, checks), identifying its claim by `ownPr` (URL or `owner/repo#number`) or `headRepository` plus branch. Keep same-named fork and ambiguous claims.
 
 ## Procedure workflows
 
-Doctrine default: routine procedure workflows run without a trigger word unless the user opts out; feature swarms still need one. The user's own `CLAUDE.md` can change this default.
+Routine procedures need no trigger unless the user opts out. Feature swarms need one. User `CLAUDE.md` can override this default.
 
-- Procedure workflows are the scripts a prose owner runs as a routine step. The library includes `capture-rule`, `debug-failure`, `digest-links`, `fix-round`, `implement-node`, `inspect-media`, `land-chain`, `memory-prune`, `migrate`, `plan-check`, `pr-backlog-sweep`, `release-gates`, `review-changes`, `review-fix`, `roadmap-sync`, `salvage-leaf`, `security-assess`, `shepherd-local`, `triage-ci`, `upgrade-deps`, `validate-queue`, `walk-journeys`. Each owner points to its script first and keeps its policy. The owner's steps remain the fallback where no workflow runner exists.
-- Feature swarms are `swarm-review`, `swarm-roadmap`, `research` and `innovate`. They fan out wide or open a question, so they run when the owner opts in with a swarm trigger word or asks for them by name ([swarm skill](../skills/swarm/SKILL.md)).
-- Root owns findings, owner decisions, publication, memory edits and the model ceiling. An authorized initial implementer may push its own branch and open its feature draft.
+- Procedure workflows are the scripts a prose owner runs as a routine step. The library includes `capture-rule`, `debug-failure`, `digest-links`, `fix-round`, `implement-node`, `inspect-media`, `land-chain`, `memory-prune`, `migrate`, `plan-check`, `pr-backlog-sweep`, `release-gates`, `review-changes`, `review-fix`, `roadmap-sync`, `salvage-leaf`, `security-assess`, `shepherd-local`, `triage-ci`, `upgrade-deps`, `validate-queue`, `walk-journeys`. Owners link their scripts first, retain policy and supply fallback steps when the runner is absent.
+- Feature swarms (`swarm-review`, `swarm-roadmap`, `research`, `innovate`) tackle broad or open tasks when the owner uses a trigger or names the swarm. See the [swarm skill](../skills/swarm/SKILL.md).
+- Root owns findings, owner decisions, push, readiness, merge, tag, publishing, memory edits and the model ceiling. The authorized initial implementer may publish its own feature draft.
 - Tier: `tier` is 1 to 3 (default 2); tier 1 caps a run at 3 agents, children included ([intensity ladder](../skills/swarm/SKILL.md#intensity-ladder)).
-- Each stage sets `model` and `effort` at the minimum [capable tier](../skills/dispatch/model-and-effort.md). Use model names from `args.models` or host defaults. Rule 16 requires each shipped `agent()` call to pass `model`.
-- Ceiling: root sets `args.ceiling` (`light`, `balanced` or `heavy`); a stage above it uses the ceiling and logs that.
-- Claude Code permits one level of nesting, with at most one child and no composite child. Root runs any follow-up composite. Imperium allows up to five script levels within root's scope.
-- Append each workflow to `.claude-plugin/plugin.json`, `scripts/doc-map.json`, the table above, the [swarm library](../skills/swarm/SKILL.md#workflow-library) and dry-run cases in `tests/check-docs/workflow-scripts.mjs`. The skills index reads names from workflow meta. Add procedure names to its procedure list and the list above.
+- Models: each stage sets `model` and `effort` in `agent(..., { model, effort })` at the minimum capable tier: Economy for explorers, validators and extraction; Specialist for implementers, debuggers, critics, documenters and navigators; Frontier only for a security-boundary auditor, a hard architect stage, or after a recorded capability gap ([model and effort](../skills/dispatch/model-and-effort.md)). Model names come from `args.models`, with the host's names as defaults, never from a profile name. Every `agent()` call in a shipped script must pass `model`, and the docs checker (rule 16) fails a call without one, so no stage inherits root's model.
+- Root sets `args.ceiling` to `light`, `balanced` or `heavy`. A stage above it uses the ceiling and logs that.
+- Nesting: one level under Claude Code. A composite workflow calls at most one child through `workflow()`, and a composite is never itself a child. Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. `swarm-roadmap` calls `implement-node`, so no workflow calls `swarm-roadmap`; a workflow that needs a composite has root run it afterwards.
+- Registration files are append-only. Adding a workflow adds lines and never reorders or rewrites an existing one: `.claude-plugin/plugin.json` (`workflows`), `scripts/doc-map.json`, the table above, the [swarm library](../skills/swarm/SKILL.md#workflow-library) and the dry-run cases in `tests/check-docs/workflow-scripts.mjs`. Concurrent PRs then conflict only on the same line. The skills index names each workflow from its meta. Add procedure names to its procedure list and the list above.
 
 ## Offline fixture replay
 
-Root selects the trusted case and revision. The assigned implementer supplies a reference fixture and an incomplete control, keeping corpus, grader and configuration fixed. Verify both outcomes under [shared validation](validation.md#shared-validation-rules).
+Root pins a trusted case and revision. The implementer supplies reference and incomplete controls with fixed corpus, grader and configuration. See [shared validation](validation.md#shared-validation-rules).
 
-For `plan-check` pickup, the trace test matches the supplied plan read against the tier 1 golden call and returns the fixture table. Check that pickup consumes it. Keep missing, incompatible, extra and out-of-scope calls distinct. Stop on any of them without a live fallback. Other tools need their own established offline seam.
+Match the tier 1 golden plan read and verify that `plan-check` pickup uses the fixture table. Reject missing, incompatible, extra or out-of-scope events without live fallback.
 
-For an explicitly supplied, sanitized trace, record the revision, trace, artifact and gate-result digests and what each covers. Unverified provenance stays unverified. A replay receipt verifies fixture behavior only. If a write was accepted but read-back failed or was unavailable, record the operation and verifier separately. Repair or retry the authorized read-only verifier before reconsidering the write.
+Use supplied, sanitized traces only. Receipts state fixture coverage and bind revision, trace, artifact and gate-result digests. Leave unknown provenance unverified. Record acceptance and read-back separately. Retry or repair the authorized read-only verifier before reconsidering an accepted write.
 
 ## Adding a script
 
