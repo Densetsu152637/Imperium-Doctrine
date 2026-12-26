@@ -20,7 +20,7 @@ function checkProseRoute(leaf) {
   const prose = leaf.match(proseTrigger);
   assert.ok(prose, 'Missing documentation trigger');
   const load = prose[0].split('|')[2].trim();
-  assert.doesNotMatch(load, /sql\.md|Apply these rules/i);
+  assert.doesNotMatch(load, /sql\.md|Apply these rules/i, 'Prose route must exclude SQL and coding standards');
 
   const direct = load.match(/^\[writing\]\(([^)\s]+)\)$/);
   const guide = direct
@@ -28,7 +28,15 @@ function checkProseRoute(leaf) {
     : legacyWritingGuide(load);
 
   assert.equal(guide, 'skills/coding/writing.md', 'Documentation must reach the writing guide');
-  assert.match(read(guide), /^# Writing\n\nRole: shared\. Lane: core\. Load when: the deliverable is documentation, a specification or a report/m);
+  checkWritingScope(read(guide));
+}
+
+function checkWritingScope(guide) {
+  const trigger = guide.match(/^Role: shared\. Lane: core\. Load when: ([^\n]+)$/m);
+  assert.ok(trigger, 'Writing guide must declare a shared core trigger');
+  assert.match(trigger[1], /\bdocumentation\b/i, 'Writing guide must load for documentation');
+  assert.match(trigger[1], /\bspecifications?\b/i, 'Writing guide must load for specifications');
+  assert.match(trigger[1], /\breports?\b/i, 'Writing guide must load for reports');
 }
 
 function legacyWritingGuide(load) {
@@ -58,6 +66,19 @@ test('prose route rejects a missing trigger or an incorrect writing guide', () =
   assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, '')), /Missing documentation trigger/);
   const wrong = '| Docs, specs, reports, doc review | [writing](../skills/coding/onboarding.md) |';
   assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, wrong)), /Documentation must reach the writing guide/);
+});
+
+test('prose route rejects SQL and coding standards triggers', () => {
+  const leaf = read('workflows/AGENTS.leaf.md');
+  const sqlRoute = '| Docs, specs, reports, doc review | [SQL](../skills/coding/languages/sql.md) |';
+  const standardsRoute = '| Docs, specs, reports, doc review | `doctrine:coding` (Apply these rules) |';
+  assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, sqlRoute)), /Prose route must exclude SQL/);
+  assert.throws(() => checkProseRoute(leaf.replace(proseTrigger, standardsRoute)), /Prose route must exclude SQL/);
+});
+
+test('a writing guide title and prose body do not establish its load intent', () => {
+  const guide = '# Writing\n\nRole: shared. Lane: core. Load when: reviewing SQL queries.\n\nDocumentation, specifications and reports.\n';
+  assert.throws(() => checkWritingScope(guide), /Writing guide must load for documentation/);
 });
 
 test('PostgreSQL containment needs matching operator support and selective plan evidence', () => {
