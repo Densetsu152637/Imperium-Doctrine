@@ -134,7 +134,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "with agents.md, your brief, your profile",
+    "key": "load only agents.md, this entrance, your",
     "routes": [
       "AGENTS.md",
       "workflows/AGENTS.leaf.md#leaf-index"
@@ -143,7 +143,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "never spawn subagents; execute a wide",
+    "key": "message only peers listed in the",
     "routes": [
       "guides/peer-messaging.md"
     ]
@@ -159,7 +159,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "when inputs, authority or progress are",
+    "key": "for missing inputs, authority or progress,",
     "routes": [
       "skills/recovery/stalls.md"
     ]
@@ -167,7 +167,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "when you change files or run",
+    "key": "for edits or checks use shared",
     "routes": [
       "guides/validation.md#shared-validation-rules"
     ]
@@ -175,7 +175,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "for owned repository changes, apply commit",
+    "key": "before ending work you must commit",
     "routes": [
       "doctrine:git-usage"
     ]
@@ -183,7 +183,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "return once with status ready for",
+    "key": "return only once as ready for",
     "routes": [
       "templates/subagent-result.md#compact-schema",
       "templates/subagent-result.md#pointer-hand-back"

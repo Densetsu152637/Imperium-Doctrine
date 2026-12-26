@@ -86,3 +86,17 @@ Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-u
 ## DCT-LANES
 
 The shared entry now routes to the Claude and Imperium entries. The Claude entry routes to its adapter’s Root, Leaf and Results sections and to the Imperium session dispatch guide. The Imperium entry adds its adapter route and the floor owner links. The shared root and leaf host-control rows use the host entry’s router. The hardware row keeps the shared validation target and the personality paragraph keeps the selection target.
+
+
+## Shared leaf entrance compaction
+
+These prose keys changed to fit the existing startup budgets. Each paragraph or item keeps its previous routes and role restrictions. The host floor updates only the three digests that cover the reworded rules.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| with agents.md, your brief, your profile | load only agents.md, this entrance, your | AGENTS.md, workflows/AGENTS.leaf.md#leaf-index |
+| never spawn subagents; execute a wide | message only peers listed in the | guides/peer-messaging.md |
+| when inputs, authority or progress are | for missing inputs, authority or progress, | skills/recovery/stalls.md |
+| when you change files or run | for edits or checks use shared | guides/validation.md#shared-validation-rules |
+| for owned repository changes, apply commit | before ending work you must commit | doctrine:git-usage |
+| return once with status ready for | return only once as ready for | templates/subagent-result.md#compact-schema, templates/subagent-result.md#pointer-hand-back |
