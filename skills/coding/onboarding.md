@@ -67,17 +67,18 @@ Use the candidate commit, its proposed package file list and a read-only listing
 
 ### Worked file inventory
 
-Synthetic example for a rule pack. The proposed preview lists the active rule, the library header and license, and the generated index. Its staged export omits the index and includes an unexpected private file. The source archive supplied separately is outside the candidate repository and is excluded from this reconciliation.
+Synthetic review of `sprout-rules` on the preview channel. C is the pinned candidate commit and P is the SHA-256 of the staged export whose members were listed. The proposed manifest and export were collected separately. The loader record selects the active rule, the retirement record retains the shim for migration history, and the generator record maps the rule to the index. The source owner could supply no origin record for the translation. The external archive is outside C's repository and remains unopened.
 
-| Path or locator | Origin and disposition | Proposed | In export | Finding |
-| --- | --- | --- | --- | --- |
-| rules/active.txt | First-party, active | yes | yes | rule loader references it |
-| compat/retired.txt | First-party, tracked retired | no | no | removal record keeps it for migration history |
-| translations/old.txt | Unknown, provenance unverified | no | no | source owner to establish origin |
-| vendor/petal/petal.h | Vendored Petal | yes | yes | version 2.4.1 inferred from header and release notes |
-| vendor/petal/LICENSE | Vendored license evidence | yes | yes | bundled terms for Petal |
-| docs/petal.txt | First-party name match | no | no | own task notes, no link to the vendored component |
-| generated/index.json | Generated from the active rule | yes | no | packaging owner to restore the intended output |
-| Private entry (redacted) | Unknown, unexpected | no | yes | hold and correct package selection |
+| Path or locator | Class | Disposition | Owner | Evidence | Proposed | In export |
+| --- | --- | --- | --- | --- | --- | --- |
+| compat/retired.txt | first-party | tracked retired | Rules | retirement record | no | no |
+| docs/petal.txt | first-party | repository only | Docs | local history, unrelated name match | no | no |
+| generated/index.json | generated | missing from export | Packaging | generator record maps rules/active.txt | yes | no |
+| rules/active.txt | first-party | active | Rules | loader record | yes | yes |
+| translations/old.txt | unknown | provenance unverified | Rules | source record unavailable | no | no |
+| vendor/petal/LICENSE | vendored | included | Vendor intake | bundled license for Petal | yes | yes |
+| vendor/petal/RELEASES.txt | vendored | repository only | Vendor intake | upstream release notes | no | no |
+| vendor/petal/petal.h | vendored | included | Vendor intake | Petal 2.4.1 inferred from header and release notes | yes | yes |
+| Private entry (redacted) | unknown | unexpected in export | Packaging | staged entry list | no | yes |
 
-If the Petal release notes are missing, report the version as unknown even with the header and license present. A second export with the index restored still holds if the private entry remains. Report synthetic evidence as such. Actual packaging, native behavior and release acceptance each require their own evidence.
+Hold P before extraction. Packaging traces the missing index and unexpected entry to the selection rules and obtains a new export when authorized. With only the index restored, the unexpected entry still holds the rehearsal. A corrected export with clean paths and unavailable network isolation also holds. If the Petal release notes are missing or disagree with the header, Vendor intake records the version as unknown and seeks corroboration. Report synthetic evidence as such. Actual packaging, native behavior and release acceptance each require their own evidence.
