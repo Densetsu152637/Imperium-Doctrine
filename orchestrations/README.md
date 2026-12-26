@@ -30,7 +30,7 @@ orchestrations/
 
 ### The schema subset
 
-Schemas use object (with `properties` and `required`), array (with `items`), string, boolean, number, integer and enum. A `type` may be a union with `null`, for example `["string", "null"]`, where a branch can return null. Other JSON Schema keywords are refused, so every schema reads the same in JSON Schema and in a Ratio package. Script fixtures allow extra object properties. Ratio's typed record schemas close them.
+Schemas use object (with `properties` and `required`), array (with `items`), string, boolean, number, integer and enum. A `type` may be a union with `null`, for example `["string", "null"]`, where a branch can return null. The script validator refuses other schema keywords and accepts extra object properties. Ratio typed records reject extra properties.
 
 ## Fixture
 
@@ -131,7 +131,7 @@ ratio test orchestrations/migrate --with ratio/wf_support
 
 These packages are experimental pending the Imperium pack loader. The Innovate replay decodes the fixture's `test` field as `experiment`, since Ratio reserves `test`. The judge brief retains the original key. Missing and failed replies remain failures.
 
-The adapters use the caller's permissions. Ratio implement-node can open a draft from an exact base binding and leaves final publication with root. The roadmap forwards repository keys and keeps an open PR or handoff reserved for root even when the child ID is invalid. Live reservations and package lookup need verification in Imperium.
+The adapters use the caller's permissions. With `baseSha` present and `commitOnly` off, the single-node Ratio adapter tells the draft writer to confirm its coordinates before writing. The chain adapter validates a full SHA. Root retains readiness and merge. Roadmap keeps open PR and handoff reservations for root after an invalid child ID. Live reservation and package lookup remain unverified.
 
 ### Trace parity
 
