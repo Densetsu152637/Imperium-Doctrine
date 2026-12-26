@@ -15,19 +15,40 @@ function toolingSection(heading) {
 const readDecision = /Use authorized event evidence[^\n]+Require the native event's permission decision before any file bytes reach completion\./;
 const grantDecision = /Report the projected grants and omitted capabilities\. Reject extra grants, including a broader fallback for an unsupported grant\./;
 
-for (const [role, entry, route] of [
-  ['root', root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/],
-  ['assigned reviewer', leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model\./],
+function checkScopedRoute(workflow, trigger) {
+  const rows = workflow.split('\n').filter((line) => line.startsWith('| ') &&
+    line.split('|')[1].toLowerCase().includes(trigger));
+  assert.equal(rows.length, 1, 'Expected one route for ' + trigger);
+  assert.match(rows[0], /\| `doctrine:security-assessment`, from Scope and threat model\. The ceiling section is root only \|$/);
+}
+
+for (const [role, entry, route, trigger] of [
+  ['root', root, /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/, 'threats'],
+  ['assigned reviewer', leaf, /^## Leaf index$/m, 'authorization boundaries'],
 ]) {
   test(`${role} uses the scoped procedure before selecting an available runner`, () => {
     assert.match(entry, route);
-    assert.match(leaf, /\| Threats and vulnerabilities \| `doctrine:security-assessment`, from Scope and threat model\./);
+    checkScopedRoute(leaf, trigger);
     const scope = guide.split('\n## Scope and threat model\n')[1]?.split('\n## ')[0] ?? '';
     assert.match(scope, /For scoped evidence review[\s\S]+\[tool authority and evidence\]\(#tool-authority-and-evidence\)[\s\S]+before choosing a runner[\s\S]+even when a runner is available[\s\S]+For other focused threat reviews or agent-tooling vetting, run `workflow security-assess`/);
     assert.match(toolingSection('Tool authority and evidence'), readDecision);
     assert.match(toolingSection('Tool authority and evidence'), grantDecision);
   });
 }
+
+test('a security route that skips the scope and threat model section is rejected', () => {
+  const mutant = leaf.replace('from Scope and threat model.', 'from Specialized capability ceiling.');
+  assert.notEqual(mutant, leaf);
+  assert.throws(() => checkScopedRoute(mutant, 'authorization boundaries'), { name: 'AssertionError' });
+});
+
+test('a threat-only trigger cannot stand in for an authorization-boundary request', () => {
+  const mutant = leaf.replace('authorization boundaries or ', '');
+  assert.notEqual(mutant, leaf);
+  assert.throws(() => checkScopedRoute(mutant, 'authorization boundaries'), (error) =>
+    error instanceof assert.AssertionError && error.actual === 0 && error.expected === 1 &&
+    error.message.startsWith('Expected one route for authorization boundaries'));
+});
 
 test('a configured inline read requires an observed decision before disclosure', () => {
   const section = toolingSection('Tool authority and evidence');
