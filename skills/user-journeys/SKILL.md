@@ -16,6 +16,14 @@ A user journey is a written, step-by-step path a persona takes through the inter
 - No UI impact (logic behind an unchanged interface) needs none; say so in the report.
 - A UI change without updated journeys is a review finding for the critic and for review gates.
 
+## Create an original playable game
+
+For a request to make an original playable graphical game, including when no build exists yet, follow [Create and playtest an original game](walkthrough.md#create-and-playtest-an-original-game) before the first playable build. The assigned implementer authors the game and its journeys, then hands the staged export to the navigator for a separate playtest.
+
+A request to verify an existing build starts with the ordinary [journey walk](walkthrough.md#walk).
+
+An isolated scene or engine code review follows [coding standards](../coding/SKILL.md) when no player-facing change or playtest is requested.
+
 ## Where journeys live
 
 - In the project, in `docs/journeys/<area>/<journey>.md`, one journey per file, with an index at `docs/journeys/README.md`: one row per journey (id, persona, goal, area, status, last walked revision). A project that already has a journeys or user-flows location keeps it.
