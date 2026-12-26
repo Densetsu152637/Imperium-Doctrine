@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { buildPackage } from '../../../scripts/hosts/lib/pack.mjs';
@@ -12,6 +12,7 @@ import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 const HOSTS = ['codex', 'antigravity'];
 const GUARD_WORKER = 'scripts/hooks/lib/guard-worker.mjs';
 const HARD_LIMIT_MS = 16_000;
+const GUARDED = 'git push --force origin main';
 const STARTED = 'fixture:worker-started';
 const workerSource = [
   "import { writeSync } from 'node:fs';",
@@ -179,16 +180,29 @@ for (const host of HOSTS) {
     assert.ok(!oversized.stdinError || ['EPIPE', 'ECONNRESET'].includes(oversized.stdinError.code));
 
     rmSync(join(fixture.dir, GUARD_WORKER));
-    const missing = runSync(fixture, event(host));
-    allow(host, missing);
-    assert.equal(missing.stderr.trim(), 'DOCTRINE-HOOK:missing-worker: Packaged shell guard worker is missing.');
-    deny(host, runSync(fixture, event(host, '')), /guard-error/);
+    for (const command of [GUARDED, 'git status', '']) {
+      const missing = runSync(fixture, event(host, command));
+      deny(host, missing, /guard-missing: .*Reinstall the Doctrine pack/);
+      assert.equal(missing.stderr.trim(), 'DOCTRINE-HOOK:missing-worker: Packaged shell guard worker is missing.');
+    }
     deny(host, runSync(fixture, '{}'), /guard-error/);
 
-    writeFileSync(join(fixture.dir, GUARD_WORKER), "import './absent-fixture-dependency.mjs';\n");
-    const broken = runSync(fixture, event(host));
-    deny(host, broken, /guard-error/);
-    assert.doesNotMatch(broken.stderr, /missing-worker/);
+    // A directory in the worker's place is a file that exists and cannot be read, on every platform.
+    mkdirSync(join(fixture.dir, GUARD_WORKER));
+    deny(host, runSync(fixture, event(host, GUARDED)), /guard-error: .*reinstall the Doctrine pack/);
+    rmSync(join(fixture.dir, GUARD_WORKER), { recursive: true });
+
+    for (const source of [
+      "import './absent-fixture-dependency.mjs';\n",
+      'this is not JavaScript',
+      "throw Error('fixture crash at start');",
+      'process.exit(0);',
+    ]) {
+      writeFileSync(join(fixture.dir, GUARD_WORKER), source);
+      const broken = runSync(fixture, event(host, GUARDED));
+      deny(host, broken, /guard-error: .*reinstall the Doctrine pack/);
+      assert.doesNotMatch(broken.stderr, /missing-worker/);
+    }
 
     rmSync(join(fixture.dir, 'scripts/hooks/hosts', host + '.mjs'));
     deny(host, runSync(fixture, event(host)), /guard-error/);
@@ -201,8 +215,14 @@ for (const host of HOSTS) {
       const original = readFileSync(io);
       rmSync(io);
       const dependencyMissing = runSync(fixture, event(host));
-      deny(host, dependencyMissing, /guard-startup/);
+      deny(host, dependencyMissing, /guard-startup: .*Reinstall the Doctrine pack/);
       assert.equal(dependencyMissing.stderr, '');
+      for (const command of ['g"i"t push --force', 'gi\\\nt push', 'gh pr merge 1', 'pwsh -enc AAAA', 'ls\ngit push', '']) {
+        deny(host, runSync(fixture, event(host, command)), /guard-startup/);
+      }
+      deny(host, runSync(fixture, '{'), /guard-startup/);
+      // Without the guard's modules only commands that may reach Git are refused.
+      for (const command of ['ls -la | head', 'npm test -- --grep "highlight"']) allow(host, runSync(fixture, event(host, command)));
       writeFileSync(io, original);
     }
 
@@ -229,6 +249,54 @@ for (const host of HOSTS) {
     assert.ok(completed.elapsedMs < HARD_LIMIT_MS, completed.elapsedMs);
     deny(host, completed, /guard-timeout/);
     assertRetired(order);
+  });
+
+  test(host + ' denies when the worker thread cannot be created', async t => {
+    const fixture = pack(t, host);
+    const preload = join(fixture.out, 'no-threads.mjs');
+    writeFileSync(preload, [
+      "import { syncBuiltinESMExports } from 'node:module';",
+      "import threads from 'node:worker_threads';",
+      "threads.Worker = class { constructor() { throw Error('fixture: no thread'); } };",
+      'syncBuiltinESMExports();',
+    ].join('\n'));
+    const preloads = ['--import', pathToFileURL(preload).href];
+    deny(host, await runLive(fixture, { input: event(host, GUARDED), preload: preloads }).closed, /guard-error/);
+  });
+
+  test(host + ' stray worker output cannot corrupt the decision', async t => {
+    const fixture = pack(t, host);
+    const worker = join(fixture.dir, GUARD_WORKER);
+    writeFileSync(worker, "console.log('stray output');\n" + readFileSync(worker, 'utf8'));
+    deny(host, runSync(fixture, event(host, GUARDED)), /force-push/);
+  });
+
+  test(host + ' slow input and a stalled Git query share one deadline below the host limit', async t => {
+    const fixture = pack(t, host);
+    // A copy of Node named git, whose preload stalls it far past every limit under test.
+    const bin = join(fixture.out, 'bin');
+    mkdirSync(bin);
+    copyFileSync(process.execPath, join(bin, process.platform === 'win32' ? 'git.exe' : 'git'));
+    const stall = join(fixture.out, 'stall.cjs');
+    const queryStarted = join(fixture.out, 'query-started');
+    writeFileSync(stall, [
+      "if (/^git(\\.exe)?$/i.test(require('node:path').basename(process.execPath))) {",
+      "  require('node:fs').writeFileSync(" + JSON.stringify(queryStarted) + ", '');",
+      '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);',
+      '}',
+    ].join('\n'));
+    const pathKey = Object.keys(fixture.env).find(name => name.toLowerCase() === 'path') ?? 'PATH';
+    const env = { ...fixture.env, [pathKey]: bin + delimiter + fixture.env[pathKey],
+      NODE_OPTIONS: '--require ' + JSON.stringify(stall) };
+    const payload = event(host, 'git reset --hard origin/main');
+    const live = runLive({ ...fixture, env }, { input: payload.slice(0, -1), holdOpen: true });
+    await delay(9000);
+    live.child.stdin.end(payload.slice(-1));
+    const completed = await live.closed;
+    assert.equal(existsSync(queryStarted), true, 'the stalled query ran');
+    deny(host, completed, /guard-timeout: .*Retry/);
+    assert.equal(completed.sentSignal, false);
+    assert.ok(completed.elapsedMs < 15_000, completed.elapsedMs);
   });
 
   test(host + ' invalid worker response denies only after worker retirement', async t => {

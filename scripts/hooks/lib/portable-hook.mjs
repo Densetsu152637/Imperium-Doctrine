@@ -8,9 +8,14 @@ const ADAPTERS = {
   claude: () => import('../hosts/claude.mjs'),
 };
 const WORKER_URL = new URL('./guard-worker.mjs', import.meta.url);
-const ANALYSIS_TIMEOUT_MS = 5000;
-const ANALYSIS_ERROR = 'DOCTRINE-DENY:guard-error: Shell guard analysis failed.';
-const ANALYSIS_TIMEOUT = 'DOCTRINE-DENY:guard-timeout: Shell guard analysis exceeded its deadline.';
+/** Longest a guard analysis may take, its Git queries included. */
+export const ANALYSIS_TIMEOUT_MS = 5000;
+const RESTORE = 'If every command is denied, reinstall the Doctrine pack from a terminal outside this agent and restart the host.';
+const ANALYSIS_ERROR = `DOCTRINE-DENY:guard-error: Shell guard analysis failed, so nothing ran. Retry with a simpler command. ${RESTORE}`;
+const ANALYSIS_TIMEOUT = 'DOCTRINE-DENY:guard-timeout: Shell guard analysis exceeded its deadline, so nothing ran. '
+  + `Retry, or split the command into simple ones. ${RESTORE}`;
+const WORKER_MISSING = 'DOCTRINE-DENY:guard-missing: The packaged shell guard worker is missing, so no command can be checked and nothing ran. '
+  + 'Reinstall the Doctrine pack from a terminal outside this agent and restart the host.';
 
 /** Render a portable guard denial even when its host adapter is unavailable. */
 export function portableDenial(host, reason = ANALYSIS_ERROR) {
@@ -37,7 +42,11 @@ async function runGuard(event, guard, timeoutMs) {
   let timer;
   try {
     const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(timedOut), timeoutMs); });
-    if (!guard) worker = new Worker(WORKER_URL, { workerData: event });
+    if (!guard) {
+      const cutoffNs = process.hrtime.bigint() + BigInt(Math.max(0, Math.floor(timeoutMs * 1e6)));
+      // `stdout: true` keeps stray worker output off the wrapper's stdout, where it would corrupt the decision.
+      worker = new Worker(WORKER_URL, { workerData: { event, cutoffNs }, stdout: true });
+    }
     const result = worker ? new Promise(resolve => {
       worker.once('message', message => resolve(workerDecision(message)));
       worker.once('error', () => resolve({ status: 'failed' }));
@@ -64,9 +73,8 @@ export async function portableHook(host, input, guard, timeoutMs = ANALYSIS_TIME
     if (event.event !== 'pre_tool') return null;
     if (event.tool !== 'shell') return event.tool ? null : portableDenial(host);
     if (!guard && lstatSync(WORKER_URL, { throwIfNoEntry: false }) === undefined) {
-      if (typeof event.command !== 'string' || !event.command.trim()) return portableDenial(host);
       process.stderr.write('DOCTRINE-HOOK:missing-worker: Packaged shell guard worker is missing.\n');
-      return adapter.render({ decision: 'allow' });
+      return portableDenial(host, WORKER_MISSING);
     }
     const result = await runGuard(event, guard, timeoutMs);
     if (result.status === 'decision') return adapter.render(result.value);

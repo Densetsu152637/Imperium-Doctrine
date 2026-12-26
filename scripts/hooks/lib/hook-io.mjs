@@ -1,6 +1,6 @@
 // Shared hook IO: stdin parsing, output helpers, paths, trace logging.
 import { dataDir } from './data-dir.mjs';
-import { portableDenial, portableHook } from './portable-hook.mjs';
+import { ANALYSIS_TIMEOUT_MS, portableDenial, portableHook } from './portable-hook.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,11 +12,14 @@ export { dataDir, PLUGIN_DIR_ID } from './data-dir.mjs';
 const STDIN_TIMEOUT_MS = 10000;
 const STDIN_IDLE_MS = 3000;
 const REQUIRED_STDIN_TIMEOUT_MS = 1000;
+// Input, analysis and Git queries of the portable guard share this deadline, counted from process start. The shortest
+// host limit is Codex's 20 s; a host that ends the hook first may run the command unchecked.
+const PORTABLE_DEADLINE_MS = 12000;
 const STDIN_MAX_BYTES = 8 * 1024 * 1024;
 const INPUT_DENIALS = {
-  oversized: 'Hook input exceeded the byte limit.',
-  timeout: 'Hook input exceeded the total read deadline.',
-  interrupted: 'Hook input was interrupted.',
+  oversized: 'Hook input exceeded the byte limit. Shorten the command, or put its data in a file.',
+  timeout: 'Hook input exceeded the total read deadline. Retry the command. If this repeats, restart the host.',
+  interrupted: 'Hook input was interrupted. Retry the command. If this repeats, restart the host.',
 };
 
 /** Read a single bounded hook event. Only complete results carry text. */
@@ -218,12 +221,13 @@ export async function runHook(name, handler, env = process.env, host = env.DOCTR
     let out;
     if (portable) {
       const stdin = process.stdin;
-      const result = await readHookInput(stdin);
+      const remaining = () => PORTABLE_DEADLINE_MS - performance.now();
+      const result = await readHookInput(stdin, { timeoutMs: Math.min(STDIN_TIMEOUT_MS, remaining()) });
       // Only the one-shot portable launcher owns the pipe after an early decision.
       if (!stdin.readableEnded && !stdin.destroyed) stdin.destroy();
       if (result.status === 'complete') {
         input = result.input ?? parseInput(result.text);
-        out = await portableHook(host, input);
+        out = await portableHook(host, input, undefined, Math.min(ANALYSIS_TIMEOUT_MS, remaining()));
       } else {
         trace(name, null, { input: result.status }, env);
         out = portableDenial(host, 'DOCTRINE-DENY:guard-error: ' + INPUT_DENIALS[result.status]);

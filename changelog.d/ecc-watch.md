@@ -1,4 +1,4 @@
 ---
 section: Fixed
 ---
-- Bound native Git guard input reads, report unavailable input and missing workers, and retire the analysis worker before returning a decision.
+- Bound native Git guard input, analysis and Git queries by one deadline below the host's hook limit, deny with recovery steps when the guard worker is missing or broken, and retire the worker before returning a decision.

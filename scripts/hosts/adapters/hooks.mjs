@@ -5,7 +5,20 @@ const launcher = (script, invoke, onError) => {
   return `node -e "${onError ? `Promise.resolve().then(()=>${load}).catch(${onError})` : load}"`;
 };
 
-const gitStartupFailure = "() => process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'DOCTRINE-DENY:guard-startup: Packaged shell guard could not start.'}}))";
+// The guard's own modules did not load, so this text cannot use them. It denies a command that names Git or gh (quotes,
+// escapes and line breaks removed), carries an encoded script, or cannot be read. Other commands are left to the host.
+// It holds no double quote, dollar sign or percent sign, which a command processor would interpret.
+const gitStartupFailure = [
+  "()=>{let input='',timer;",
+  "const guarded=/git|\\bgh\\b|(powershell|pwsh)[^]*\\s-e/i;",
+  "const harmless=()=>{try{const i=JSON.parse(input).tool_input,c=i.command??i.cmd;",
+  "return c.trim()&&[c,c.replace(/[\\x22\\x27\\x5c\\x60\\x5e\\r\\n]/g,'')].every(t=>guarded.test(t)===false)}catch{return false}};",
+  "const reply=()=>{clearTimeout(timer);process.stdin.destroy();if(harmless())return;",
+  "process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:",
+  "'DOCTRINE-DENY:guard-startup: Packaged shell guard could not start, so the command did not run. ",
+  "Reinstall the Doctrine pack from a terminal outside this agent and restart the host.'}}))};",
+  "timer=setTimeout(reply,3000);process.stdin.setEncoding('utf8').on('data',d=>{input+=d}).on('end',reply).on('error',reply)}",
+].join('');
 
 /** Build the local Codex plugin hook or an Antigravity template for explicit user installation. */
 export function hookFiles(host) {
