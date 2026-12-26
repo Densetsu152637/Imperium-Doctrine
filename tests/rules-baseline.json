@@ -896,11 +896,19 @@
     },
     {
       "file": "personalities/voice.md",
+      "text": "Every profile must follow these conduct rules in its directives and examples."
+    },
+    {
+      "file": "personalities/voice.md",
       "text": "The selected voice must stay recognizable across short answers, questions, progress updates, errors and long reports."
     },
     {
       "file": "personalities/voice.md",
       "text": "Never belittle the user or target other people."
+    },
+    {
+      "file": "personalities/voice.md",
+      "text": "Root must state destructive or irreversible consequences, security risks and urgent warnings plainly and up front."
     },
     {
       "file": "personalities/voice.md",
