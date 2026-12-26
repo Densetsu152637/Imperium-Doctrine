@@ -87,6 +87,43 @@ Applies when parallel leaves, worktrees or sessions share one repository's CI. I
 - Leaves never message other sessions and never break another holder's lease. With the mod, a leaf's own commands are locked per agent automatically; it may call the host's hardware lock tool (`acquire`, `release`, `status`) for the resources its assigned commands need and releases them before returning. Never hold one lease while waiting on another: release what you hold, then acquire every resource the run needs in one call. A denial or queue naming your own agent means you hold the lease: release it or run inside it, never wait on it. On a denial from another holder, do other ready work, then wait with a bounded timeout (the brief's, else about 10 minutes); if still queued, report the build or test as unverified, state that CI is the check of record, and never abandon it silently or report it passed. A writer refused a lease does not wait: it commits, pushes and returns `needs proof` with the head and commands. Without the mod, a leaf that needs extensive hardware use reports that need to root, which coordinates. Within one session, root serializes conflicting work itself under root dispatch budgets (skill `doctrine:dispatch`).
 - Several branches to validate: run `workflow validate-queue` (script: [validate-queue](../../workflows/validate-queue.js)); if no runner or not permitted, follow the steps above by hand. One holder takes one lease sized from the commands' cores, runs the branches in order, and a lease refused past the wait limit returns `unverified` with CI as the check of record. When two or more branches wait for the same resource, root uses it; `local-proof.mjs run` (plugin `scripts/`, `--out` outside the worktree) is a valid branch command and writes the receipt.
 
+## Equipment acceptance
+
+1. Before any observation, agree with the asset owner on the change scope, allowed checks, and who can accept the result. A request for a plan permits planning from supplied records. Confirm separate authority before opening equipment, changing slots, firmware or configuration, writing or migrating data, or running load or recovery checks. Apply [shared hardware tests](#shared-hardware-tests) when a check qualifies.
+2. Record the expected model and device ID, slot and upstream path (including shared lanes), negotiated link speed and width, and usable capacity with units and tolerance. Capture the previous configuration and performance baseline. Agree on the performance metrics, units, acceptable limits and comparable workload conditions. Set health limits and an authorized stability workload, duration and stop conditions before reviewing results. Preserve the old configuration and a known-good backup or other approved recovery path until the asset owner accepts. Record recovery evidence, rollback trigger and who can execute it.
+3. Match an authorized native observation to the planned device and slot before interpreting the readings. Capture observed identity, upstream path, negotiated link and capacity, timed health readings and error counters, and measurements from any approved workload under comparable conditions. Compare observed upstream topology and measured performance with the plan in every acceptance run, even if the link matches and the workload completes. Record expected value, observed value, evidence locator, and pass, fail or unverified per criterion. A known mismatch fails its criterion, including an unexpected path or an out-of-limit measurement. Missing, stale, idle-only or noncomparable observations leave any uncovered criteria unverified. Backup readiness needs its own approved recovery evidence.
+4. If a device enumerates at a narrower link, hold acceptance even if identity matches. Compare the observed upstream path and negotiation with the planned slot, controller capability and lane sharing. Report any confirmed cause separately from suspected causes. Have the authorized operator correct the confirmed configuration and repeat affected checks. If a stop limit is crossed, stop the check and hand off the agreed rollback trigger and evidence. Give the asset owner the criterion results, outstanding checks and the recovery reference for sign-off. Native proof is required for actual equipment acceptance. Label synthetic replays as synthetic.
+
+Both worked records below use synthetic inputs only.
+
+### Narrow link and idle evidence
+
+The replacement enumerates, the link is narrower than planned, and health was observed only at idle.
+
+| Criterion | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Identity | storage-A | storage-A | pass |
+| Negotiated width | x4 | x2 | fail |
+| Health at idle | no alerts | no alerts | pass |
+| Stability | approved workload and observation window | idle only | unverified |
+| Backup readiness | approved recovery evidence | unavailable | unverified |
+
+Hold acceptance on the link mismatch. Confirm the configured slot and its lane-sharing map before requesting a correction. Keep capacity, negotiated speed, comparable performance and the recovery path open until their evidence is available.
+
+### Full-width link and completed workload
+
+The approved workload completes under comparable conditions. The replacement negotiates the planned link through an unexpected upstream path, and measured throughput falls below the agreed minimum.
+
+| Criterion | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| Identity | storage-A | storage-A | pass |
+| Negotiated link | 8 GT/s at x4 | 8 GT/s at x4 | pass |
+| Workload completion | complete | complete | pass |
+| Upstream path | controller A direct | controller B via bridge | fail |
+| Read throughput | 900 MB/s minimum | 780 MB/s | fail |
+
+Hold acceptance on both criteria. Verify the observed path against the approved topology and the workload settings against the baseline record. If the measurements are comparable, give the asset owner the measured shortfall and the path mismatch before any separately authorized correction. Repeat the affected checks after a correction.
+
 ## Lock break (Claude lane)
 
 - Never use `/hwlock break`. It is the owner's command for taking over a lease; root and every leaf wait, report the run unverified and rely on CI instead.

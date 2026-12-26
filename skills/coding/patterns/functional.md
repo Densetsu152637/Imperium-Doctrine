@@ -39,10 +39,10 @@ Model alternatives as sum types and combinations as product types.
 
 ### Option/Result for expected failure
 
-Return absence and errors as values; use exceptions only where the language guide permits them (for TypeScript and JavaScript, only inside async code, converted to a Result where awaited).
+Return absence and errors as values where the language guide selects results. Use typed exceptions only where that guide permits them.
 
-- Results are the default for every fallible operation where the language guide makes them so (TypeScript and JavaScript, Rust); elsewhere follow the language guide's Errors rules and the project's existing strategy ([errors and asynchronous work](../conventions.md#errors-and-asynchronous-work)).
-- Make functions total: every input yields a value of the declared type.
+- Use results and exception boundaries as selected by the [language guide and existing error strategy](../conventions.md#errors-and-asynchronous-work).
+- Keep result-returning functions total: every input yields a value of the declared type.
 - Do not add a second `Result` or `Either` library beside the project's own.
 
 ### Pipelines and composition
@@ -95,11 +95,11 @@ Convert untrusted input into a precise type once at the boundary; downstream cod
 
 - Enable `strict` (with `noUncheckedIndexedAccess` where allowed); never weaken it to silence an error.
 - Model variants as discriminated unions with a literal tag; switch exhaustively with a `never` check.
-- Return `Result` values for fallible operations; `throw` only inside async code, per the [TypeScript and JavaScript guide](../languages/typescript-javascript.md#paradigm).
+- Use exceptions only at the boundaries defined in the [TypeScript failure contracts](../languages/typescript-javascript.md#failure-contracts).
 - Use `readonly`, `Readonly<T>`, and `as const`; return new values instead of mutating arguments.
 - No `any`: take `unknown` at boundaries, narrow with type guards, and validate untrusted input at runtime with the project's validator; avoid unchecked `as` and `!`.
 - JavaScript follows the same rules: `const` by default, `let` only for justified local accumulation; `map`, `filter`, `reduce` or `flatMap` over index loops for transformations; pure helpers with side effects and state mutation isolated at the edges (event handlers, I/O); no mutation of arguments; immutable updates (spread or `structuredClone`) for state.
-- Use classes only where a framework or API requires them, or for genuine resource lifecycles; handle promises per [errors and asynchronous work](../conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
+- Use classes only where a framework or API requires them, for typed boundary errors, or for genuine resource lifecycles; handle promises per [errors and asynchronous work](../conventions.md#errors-and-asynchronous-work); use the project's ESLint (`no-explicit-any`, `no-floating-promises`, `switch-exhaustiveness-check`) and formatter.
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/): official language reference (narrowing, unions, generics).
 - [Google TypeScript Style Guide](https://google.github.io/styleguide/tsguide.html): conventions for types, imports, and language features.
 - [typescript-eslint rules](https://typescript-eslint.io/rules/): index of type-aware lint rules.

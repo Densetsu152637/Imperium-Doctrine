@@ -16,6 +16,7 @@ Assigned testers use the [navigator profile](../../profiles/AGENTS.navigator.md)
 - Identify the target URL/application, build/revision, environment, user role, starting state, device/viewport, required journeys, and expected outcomes.
 - Establish service readiness under [shared validation](../../guides/validation.md#shared-validation-rules). Use assigned accounts, fixtures, and isolated sessions where available; define ownership and cleanup for state created by checks under [Git resource isolation](../worktrees/SKILL.md#parallel-work-and-worktrees).
 - Identify steps with external effects (sending, purchasing, publishing, changing shared records). Execute them only within existing authorization and assigned resources; use a sandbox where available and report untested live behavior.
+- Default authenticated or mutating journeys to staging or preview with authorized seeded test identities. Run a production mutation only if existing authorization covers the specific action and the production environment. Production login requires separate authorization and an authorized test identity. Reuse an existing approval that covers the same action and environment. If authorization or an assigned test identity is missing, leave the affected step untested and report the missing coverage.
 
 ## Journey verification
 
