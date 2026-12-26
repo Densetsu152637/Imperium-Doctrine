@@ -1,6 +1,8 @@
 # Writing
 
-Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts. For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
+Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts.
+
+For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
 
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 

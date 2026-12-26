@@ -31,7 +31,8 @@ test('root and leaf inherit the current doc review route while partner communica
   assert.match(writingRoute, /doc review/);
   assert.doesNotMatch(writingRoute, /partner communications/);
   assert.match(leafIndex, /^.*partner communications[^\n]*doctrine:everyday-tasks/m);
-  const entry = writing.split('\n\n')[1];
+  const entry = writing.split('\n\n').find((paragraph) => paragraph.startsWith('For document production or review,'));
+  assert.ok(entry, 'Expected a separate document procedure entry');
   for (const anchor of ['presentation-and-pdf-handoff', 'page-and-field-verification', 'held-signature-drafts']) {
     assert.ok(entry.includes('(document-production.md#' + anchor + ')'));
     assert.ok(collectAnchors(documentGuide).has(anchor));
