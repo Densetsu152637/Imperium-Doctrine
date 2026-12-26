@@ -27,8 +27,8 @@ test('a leaf reporting a guide validation result reaches the shared evidence and
   const shared = body(guidePath, 'Shared validation rules');
   assert.match(shared, /\]\(#evidence-for-acceptance\)/);
   assert.ok(collectAnchors(shared).has('evidence-for-acceptance'));
-  const observations = body(guidePath, 'Validator observations');
-  assert.match(observations, /task ID.*artifact digest.*revision.*validator identity and version.*current scope/i);
+  const observations = body(guidePath, 'Claimed work-item observations');
+  assert.match(observations, /task ID.*artifact path and digest.*revision.*validator identity and version.*current scope/i);
   assert.match(observations, /ownership changes while the bytes stay the same.*fresh authorized observation/);
 });
 
@@ -40,9 +40,23 @@ test('root closing a material change reaches the critic brief and checks each op
   assert.match(brief, /guides\/validation\.md#evidence-for-acceptance/);
   const acceptance = body(guidePath, 'Evidence for acceptance');
   assert.match(acceptance, /unrelated checks.*open risks.*missing observation/);
-  assert.match(acceptance, /validator.*artifact digest.*current scope/);
+  assert.match(acceptance, /validator.*artifact path and digest.*current scope/);
   assert.match(acceptance, /Root records acceptance/);
 });
+
+test('the hosted-only ready-PR path uses immutable job evidence and reserves final review', () => {
+  const hosted = body(guidePath, 'Hosted PR checks');
+  assert.match(hosted, /complete required check set.*name.*status.*exact commit SHA.*evidence locator/);
+  assert.match(hosted, /ready-PR fix held solely by named checks.*preliminary clearance.*authorized publisher.*passing exact-head results.*final review/);
+  assert.match(hosted, /Failed results go to triage.*Missing, pending or stale results keep final acceptance open/);
+  assert.doesNotMatch(hosted, /validator (?:identity|version)|task ID/);
+  assert.match(hosted, /\]\(\.\.\/workflows\/review-changes\.js\)/);
+  const workItem = body(guidePath, 'Claimed work-item observations');
+  assert.match(workItem, /When current authority permits a validator for a claimed work item/);
+  assert.match(workItem, /Reject a missing or substituted path even if a scoped checker returns success/);
+  assert.match(workItem, /Reject a changed receipt whose fields or outcome disagree with that source/);
+});
+
 
 test('a changed outbound diff or provider exceeds the prior sanitized review approval', () => {
   const brief = body(reviewPath, 'Critic brief');
