@@ -13,7 +13,7 @@ const tokenCount = (cell) => Number(cell.replaceAll(',', ''));
 
 test('cost procedure: root can answer a scoped usage export, leaf returns requested local observations', () => {
   const entry = read('workflows/AGENTS.root.md');
-  const route = /^\| Metrics and numeric budgets \| \[[^\]]+\]\(\.\.\/([^\)]+)\)/m.exec(entry);
+  const route = /^\| Metrics and numeric budgets[^|\n]* \| \[[^\]]+\]\(\.\.\/([^\)]+)\)/m.exec(entry);
   assert.equal(route?.[1], guidePath);
   const guide = read(route[1]);
   assert.match(guide, /Load when: [^\n]*usage exports/);

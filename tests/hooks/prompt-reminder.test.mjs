@@ -16,6 +16,7 @@ describe('prompt-reminder', () => {
     assert.ok(c.includes(`${fwd(REPO_ROOT)}/workflows/root-delegation.md`), c);
     assert.match(c, /Delegation default/);
     assert.match(c, /every directory, added too/);
+    assert.match(c, /Queue requests first/);
     assert.match(c, /alongside/);
     assert.match(c, /set length, not voice/);
     assert.ok(c.length <= 400, `length ${c.length}`);

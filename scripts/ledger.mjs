@@ -4,16 +4,17 @@
 //   node scripts/ledger.mjs add <id> repo=<r> title=<t> [kind= state= owner= next= branch= worktree= pr= agents=a;b reports= blockers=]
 //   node scripts/ledger.mjs set <id> key=value...
 //   node scripts/ledger.mjs note <id> <text>
-//   node scripts/ledger.mjs close <id> merged|dropped [text]
+//   node scripts/ledger.mjs close <id> merged|done|dropped [text]   (an owner request, kind=request, needs the text)
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
-//   node scripts/ledger.mjs next
+//   node scripts/ledger.mjs next [--mine]
 //   node scripts/ledger.mjs prune
 //
 // Data: ${CLAUDE_PLUGIN_DATA}/ledger/ (events.jsonl is the truth, board.json a cache). Session id: --session or
-// CLAUDE_SESSION_ID. Exit 0 on success, 1 on an error, 2 on a usage error. No error escapes as a throw.
+// CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID (Claude Code's shell). Exit 0 on success, 1 on an error, 2 on a usage
+// error. No error escapes as a throw.
 import path from 'node:path';
 import { dataDir, isMain, str } from './hooks/lib/hook-io.mjs';
-import { CLOSED, append, checkText, err, isOpen, loadBoard, ok, parseFields, prune } from './ledger/store.mjs';
+import { CLOSED, REQUEST, append, checkText, err, isOpen, loadBoard, ok, parseFields, prune } from './ledger/store.mjs';
 import { actionable, NEXT_ROWS, renderBoard, select } from './ledger/view.mjs';
 
 const USAGE = 'usage: ledger.mjs add|set|note|close|board|next|prune ... (see the header of scripts/ledger.mjs)';
@@ -48,7 +49,7 @@ export function run(argv, opts = {}) {
   const { pos, flags } = parsed.value;
   const [cmd, id, ...rest] = pos;
   const dir = ledgerDir(env);
-  const session = str(flags.session) || str(env.CLAUDE_SESSION_ID);
+  const session = str(flags.session) || str(env.CLAUDE_SESSION_ID) || str(env.CLAUDE_CODE_SESSION_ID);
   const usage = (m) => ({ ok: false, error: m ?? USAGE, usage: true });
 
   if (cmd === 'add' || cmd === 'set') {
@@ -82,18 +83,22 @@ export function run(argv, opts = {}) {
     if (!CLOSED.includes(rest[0])) return usage(`close needs an outcome: ${CLOSED.join(' or ')}`);
     const text = checkText(rest.slice(1).join(' '));
     if (!text.ok) return text;
-    const closed = append(dir, { ev: 'close', id, session, outcome: rest[0], text: text.value }, (items) => (items.has(id) ? ok(null) : err(`no item ${id}`)), now);
+    const closed = append(dir, { ev: 'close', id, session, outcome: rest[0], text: text.value }, (items) => {
+      if (!items.has(id)) return err(`no item ${id}`);
+      return items.get(id).kind === REQUEST && !text.value ? err(`${id} is an owner request; close it with its evidence or the owner's word`) : ok(null);
+    }, now);
     return closed.ok ? ok(`closed ${id} as ${rest[0]}`) : closed;
   }
   if (cmd === 'board' || cmd === 'next') {
     const board = loadBoard(dir);
     if (!board.ok) return board;
+    if (flags.mine && !session) return usage('--mine needs a session id (--session or CLAUDE_SESSION_ID)');
+    const mine = flags.mine ? session : '';
     if (cmd === 'next') {
-      const list = actionable(board.value).slice(0, NEXT_ROWS);
+      const list = actionable(board.value, mine).slice(0, NEXT_ROWS);
       return ok(list.length ? renderBoard(list, NEXT_ROWS) : 'nothing actionable for root');
     }
-    if (flags.mine && !session) return usage('--mine needs a session id (--session or CLAUDE_SESSION_ID)');
-    const list = select(board.value, { repo: flags.repo, state: flags.state, session: flags.mine ? session : '', all: flags.all });
+    const list = select(board.value, { repo: flags.repo, state: flags.state, session: mine, all: flags.all });
     const warn = board.value.skipped ? `
 warning: skipped ${board.value.skipped} malformed event(s) in the log` : '';
     return ok(flags.json ? JSON.stringify(list.slice(0, 40)) : renderBoard(list) + warn);

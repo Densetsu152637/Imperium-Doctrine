@@ -4,9 +4,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const STATES = ['queued', 'running', 'blocked', 'in-review', 'ci', 'merged', 'dropped'];
-export const CLOSED = ['merged', 'dropped'];
-export const KINDS = ['node', 'pr-fix', 'gate', 'review', 'chore'];
+export const STATES = ['queued', 'running', 'blocked', 'in-review', 'ci', 'merged', 'done', 'dropped'];
+export const CLOSED = ['merged', 'done', 'dropped'];
+// `request` marks something the owner asked for; every view lists it first.
+export const REQUEST = 'request';
+export const KINDS = [REQUEST, 'node', 'pr-fix', 'gate', 'review', 'chore'];
 export const OWNERS = ['root', 'user', 'agent'];
 export const FIELDS = ['repo', 'kind', 'title', 'state', 'owner', 'next', 'branch', 'worktree', 'pr', 'agents', 'reports', 'blockers'];
 export const LIST_FIELDS = ['agents', 'reports', 'blockers'];

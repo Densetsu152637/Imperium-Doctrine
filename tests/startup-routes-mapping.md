@@ -181,3 +181,16 @@ Retain the established manuscript-scope wording expected by the shared research 
 The shared leaf index adds a row for authoring original 3D models, 2D assets, pixel art and sprite sheets. Root inherits it through Shared owners. The asset-design entry opens the applicable production guide. For a mixed request, media analysis handles explicit observation of the reference and asset design handles creation. Existing inspection, UI review and business-writing routes keep their owners.
 
 The leaf entrance shortens its loading instructions and validation link label to fit the existing startup limits. The first two intake rules and the first leaf-index rule are reworded without changing their routes. All root-only file classifications, exceptions and floor markers are retained.
+
+## Request queue
+
+The root workflow gains the Request queue section and stays inside its injection cap. The two rows that opened the usage accounting owner become one, and its route set is unchanged.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| metrics and numeric budgets | metrics and numeric budgets; close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md, skills/dispatch/usage.md#root-timing-and-token-report |
+| close-out of substantial tasks or an explicit accounting request | metrics and numeric budgets; close-out of substantial tasks or an explicit accounting request | skills/dispatch/usage.md#root-timing-and-token-report |
+| for any non-trivial task, write the root checkpoint | write the root checkpoint (doctrine:recovery) once goals are set | doctrine:recovery (its section, Context recovery, stays routed by the first-checkpoint row) |
+| (new) | be the single worker on one durable queue | skills/recovery/SKILL.md#context-recovery |
+
+Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.

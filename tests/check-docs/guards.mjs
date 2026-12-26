@@ -235,7 +235,7 @@ export function handle(input, env, opts) {
   assert.equal(run(files).code, 0, run(files).out);
   const big = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000) });
   assert.equal(big.code, 0, `three parts of 4,500 and a 9,000 persona: 22,500 is within 23,850\n${big.out}`);
-  const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(3000)}\n` });
+  const over = run({ ...files, 'personalities/huge.md': 'x'.repeat(9000), 'AGENTS.md': `# A\n\n${'x'.repeat(4000)}\n` });
   assert.match(over.out, /root startup Doctrine text is \d+ chars with personality huge\.md \(budget \d+\)/);
 });
 

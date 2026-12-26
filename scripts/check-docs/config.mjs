@@ -83,7 +83,9 @@ export const CONFIG = {
   // (measured 17,713), the planned after-state.
   // Lane B (Imperium) budgets follow the measurement of the 0.19.0 train: floor (AGENTS.md plus IMPERIUM.md) 5,858, set
   // to 5,860; leaf startup 17,706, within the 17,720 set above.
-  budgets: { rootStartup: 25450, leafStartup: 17770, imperiumLeafStartup: 17720, imperiumFloor: 5860, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  // 2026-12-27 (0.19.0, DCT-QUEUE/1): the request queue section of the root workflow, after trimming about 600 characters
+  // elsewhere in that file; rootStartup 25,450 to 26,050, root measured 26,037.
+  budgets: { rootStartup: 26050, leafStartup: 17770, imperiumLeafStartup: 17720, imperiumFloor: 5860, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.

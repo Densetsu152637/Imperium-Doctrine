@@ -14,6 +14,7 @@ import('./capture-rule.mjs');
 import('./pr-backlog-sweep.mjs');
 import('./land-chain.mjs');
 import('./ledger-contract.mjs');
+import('./request-queue.mjs');
 import('./threat-model-gate.mjs');
 import('./critic-class.mjs');
 import('./agent-models.mjs');

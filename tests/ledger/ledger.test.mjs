@@ -114,6 +114,51 @@ describe('cli', () => {
     assert.equal(actionable(board).length, 3);
   });
 
+  test('owner requests come first on every view, however old they are', () => {
+    const env = fresh();
+    must(run(['add', 'ASK', 'repo=r', 'title=the owner asked', 'kind=request'], { env, ...at('2026-01-01T00:00:00Z') }));
+    for (let i = 0; i < 45; i++) must(run(['add', `N${i}`, 'repo=r', 'title=t', 'state=ci'], { env, ...at('2026-01-03T00:00:00Z') }));
+    const first = (args) => must(run(args, { env })).split('\n')[1];
+    assert.match(first(['board']), /^ASK \| .*\(request\) the owner asked/);
+    assert.match(first(['next']), /^ASK /);
+    must(run(['add', 'U', 'repo=r', 'title=u', 'owner=user'], { env }));
+    const lines = summarize(must(loadBoard(path.join(env.CLAUDE_PLUGIN_DATA, 'ledger')))).split('\n');
+    assert.deepEqual([lines[1], lines[3]], ['Owner requests:', 'Waiting on the user:']);
+    assert.match(lines[2], /ASK/);
+    assert.equal(lines[5], 'Other open:');
+  });
+
+  test('next puts what blocks others before the rest, and returns a waiting request once its blocker clears', () => {
+    const env = fresh();
+    must(run(['add', 'CI', 'repo=r', 'title=c', 'state=ci'], { env }));
+    must(run(['add', 'BASE', 'repo=r', 'title=b'], { env }));
+    must(run(['add', 'ASK', 'repo=r', 'title=a', 'kind=request', 'blockers=BASE;agent a1'], { env }));
+    const ids = () => must(run(['next'], { env })).split('\n').slice(1).map((l) => l.split(' | ')[0]);
+    assert.deepEqual(ids(), ['BASE', 'CI']);
+    must(run(['set', 'ASK', 'blockers='], { env }));
+    assert.deepEqual(ids(), ['ASK', 'CI', 'BASE']);
+  });
+
+  test('next --mine keeps to one session, with the id Claude Code gives its shell', () => {
+    const env = fresh({ CLAUDE_SESSION_ID: '', CLAUDE_CODE_SESSION_ID: 's1' });
+    must(run(['add', 'A', 'repo=r', 'title=a'], { env }));
+    must(run(['add', 'B', 'repo=r', 'title=b', '--session', 's2'], { env }));
+    const out = must(run(['next', '--mine'], { env }));
+    assert.match(out, /^A /m);
+    assert.doesNotMatch(out, /^B /m);
+    assert.equal(run(['next', '--mine'], { env: { ...env, CLAUDE_CODE_SESSION_ID: '' } }).usage, true);
+  });
+
+  test('an owner request closes only with evidence; done is a closed state', () => {
+    const env = fresh();
+    must(run(['add', 'ASK', 'repo=r', 'title=a', 'kind=request'], { env }));
+    assert.match(run(['close', 'ASK', 'done'], { env }).error, /evidence/);
+    must(run(['close', 'ASK', 'done', 'answered', 'in', 'chat'], { env }));
+    const item = must(loadBoard(path.join(env.CLAUDE_PLUGIN_DATA, 'ledger'))).get('ASK');
+    assert.deepEqual([item.state, item.outcome], ['done', 'answered in chat']);
+    assert.equal(must(run(['board'], { env })), 'no items');
+  });
+
   test('prune archives items closed more than 14 days ago, keeps the rest', () => {
     const env = fresh();
     must(run(['add', 'OLD', 'repo=r', 'title=o'], { env, ...at('2026-01-01T00:00:00Z') }));
