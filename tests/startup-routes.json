@@ -572,7 +572,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "looking up failure lessons",
+    "key": "lesson lookup or maintenance; reviewing supplied corrections or rules; lesson status or pending age; lesson bundle preview; authorized private lesson export",
     "routes": [
       "learning/README.md#using-lessons",
       "learning/failure-catalog.md#index"
@@ -589,9 +589,11 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication",
+    "key": "first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication; standalone checkpoint comparison or approved estimate of installed context overhead",
     "routes": [
-      "doctrine:recovery#context recovery"
+      "doctrine:recovery#checkpoint evidence",
+      "doctrine:recovery#context recovery",
+      "doctrine:recovery#installed context overhead"
     ]
   },
   {

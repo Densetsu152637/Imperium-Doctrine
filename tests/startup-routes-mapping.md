@@ -11,6 +11,17 @@ Removed entries, each still routed:
 
 Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-unless cell "The manuscript scope applies"; "new functions, modules or substantial logic" and "on shared hardware" and "when assigned" replace the old Skip-unless cells of those rows.
 
+## DCT-ECC root routes
+
+| Before | After | Routes |
+| --- | --- | --- |
+| looking up failure lessons | lesson lookup or maintenance; reviewing supplied corrections or rules; lesson status or pending age; lesson bundle preview; authorized private lesson export | learning/README.md#using-lessons, learning/failure-catalog.md#index |
+| first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication | first checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication; standalone checkpoint comparison or approved estimate of installed context overhead | doctrine:recovery#checkpoint evidence, doctrine:recovery#context recovery, doctrine:recovery#installed context overhead |
+
+The added triggers apply to root intake. Lesson review and export keep their existing private scope and authorization. Checkpoint comparison opens Checkpoint evidence and uses the existing source, revision and scope checks. An approved estimate opens Installed context overhead. Requests for live headroom stay with host usage reporting.
+
+## Compaction mapping
+
 | File | Kind | Before | After | Routes | Status |
 | --- | --- | --- | --- | --- | --- |
 | CLAUDE.md | prose | under claude code, root loads only | (same) | guides/host-adapters.md#additional-folders, guides/host-adapters.md#claude-code, guides/host-adapters.md#dispatch-and-agents, guides/host-adapters.md#hardware-lock-and-ci, guides/host-adapters.md#loading, guides/host-adapters.md#model-and-effort, guides/host-adapters.md#telemetry-and-usage, guides/host-adapters.md#worktrees | same |

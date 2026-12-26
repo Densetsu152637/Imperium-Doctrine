@@ -1,6 +1,6 @@
 # Failure catalog maintenance
 
-Role: root. Lane: core. Load when: looking up or maintaining failure lessons, reviewing supplied corrections, checking lesson status or pending age, previewing a local lesson bundle, or privately exporting approved lessons.
+Role: root. Lane: core. Load when: looking up or maintaining failure lessons, reviewing supplied corrections or rules, checking lesson status or pending age, previewing a local lesson bundle, or privately exporting approved lessons.
 
 This guide owns selection and maintenance of reusable failure lessons. Task-local state remains in [coordination records](../skills/dispatch/coordination.md#context-lifecycle). Entry fields are defined only in the [entry template](../templates/failure-entry.md).
 
@@ -10,6 +10,7 @@ This guide owns selection and maintenance of reusable failure lessons. Task-loca
 - Lessons are fallible evidence subject to [shared instruction priority](../AGENTS.md#scope-and-policy-ownership). Recheck matching conditions and invalidation criteria against current sources before applying a correction.
 
 - Inspect a bounded transcript under [review supplied corrections](#review-supplied-corrections).
+- Compare a supplied set of rules under [distill supplied rules](#distill-supplied-rules).
 - Report status or pending age under [review status and pending age](#review-status-and-pending-age).
 - Inspect a local lesson file under [preview a lesson bundle](#preview-a-lesson-bundle).
 - Recheck stale or withdrawn guidance under [review stale guidance](#review-stale-guidance).
@@ -32,15 +33,21 @@ Root may delegate the bounded analysis within normal assignment authority. Put t
 
 For example, turns 7–9 and 14–16 of a supplied excerpt may show two corrections for calling a report final before its input revision was checked. A candidate can propose checking the revision before reporting completion and verify that a stale revision keeps the report provisional. A repeated quotation of the first correction supplies only one occurrence.
 
+### Distill supplied rules
+
+On request, compare only the supplied documents and revisions. Group rules by behavior, scope and conditions. Cite the path, revision and heading of each occurrence. Count independent uses. A mirror, quotation or generated copy points back to one occurrence. A narrow example supports only its own setting.
+
+Report the occurrences, canonical match or missing source, and the proposed owner. Mark an equivalent as a duplicate, a materially different requirement as a conflict, or a corroborated gap as a candidate. Hold unclear scope. Report privately and leave the documents untouched. If the owner separately authorizes recording a rule, use [rule capture](../workflows/capture-rule.js).
+
 ### Review status and pending age
 
-On request, use the current catalog and the private candidate and triage records within the requested scope. Include pending authorized imports from the [private import record](#record-an-authorized-addition). Group entries by evidenced repository, explicitly verified cross-project applicability, or unknown scope. A working directory alone does not establish applicability. Count distinct supporting occurrences that you can verify. Show the record locator, current status and reviewing owner if recorded. Mark inaccessible records, unverified counts and unresolved scope explicitly.
+Use the scoped catalog, private candidate and triage records, and [pending imports](#record-an-authorized-addition). Group entries by evidenced repository, explicitly verified cross-project applicability, or unknown scope. A working directory alone does not establish applicability. Report record locator, status, owner if recorded and verified occurrence count. Flag unavailable records and unknown counts.
 
 - A candidate is pending review or verification. For pending age, use the recorded capture timestamp or import acceptance date and give the report date. Show a proposed disposition with its reason. Missing timestamps produce unknown age and old entries stay pending until reviewed.
 - A verified correction has passing evidence for the identified revision or environment. Recheck it against current conditions before treating it as applicable.
 - A superseded correction names its replacement. Preserve that lineage and keep it out of current recommendations. If the claimed replacement is absent, report the broken link and hold the correction for review.
 
-Return a private read-only summary. Root handles retention through the existing triage and archive above. For example, a 45-day-old candidate with an inaccessible evidence file remains pending with a proposal to recover the evidence. A catalog entry with a named, verified replacement belongs under superseded.
+Return a private read-only summary. Root uses existing triage and retention. A 45-day-old candidate with missing evidence stays pending with a proposal to recover the evidence.
 
 ### Preview a lesson bundle
 
@@ -50,7 +57,7 @@ Compare the incoming IDs with catalog entries, including superseded IDs, and the
 
 Return the proposed additions, duplicates, conflicts and held entries privately. Preview alone makes no writes. For additions authorized to proceed, use [record an authorized addition](#record-an-authorized-addition). Skip duplicates and return conflicts to the owner without overwriting records.
 
-For example, if an incoming entry repeats an existing ID and changes the correction, report a conflict even when the replacement sounds reasonable. A well-formed project entry from a different repository is held. Neither becomes guidance as a result of preview.
+For example, a reused ID with changed guidance is a conflict. Hold an entry from a different repository.
 
 ### Record an authorized addition
 
@@ -86,6 +93,6 @@ After verifying a replacement at the identified revision and receiving any requi
 
 When explicitly requested, root selects the approved, currently verified catalog entries in the requested scope. Use the existing catalog and any authorized scope or entry selection. Exclude pending and superseded entries. If the current applicability, approval or evidence cannot be verified, identify the omission privately. Recheck the exact output against [secret handling](../skills/environment-configuration/SKILL.md#secret-handling). Never include raw evidence, private identifiers, credentials, or absolute local paths. If necessary provenance cannot be represented safely, omit that entry.
 
-Use a private local UTF-8 JSON file with `{"version":1,"entries":[]}` as its envelope. Each entry supplies `id` (stable catalog ID), `scope` (an object with `kind` set to `repository` and `repo` set to the repository identity, or `kind` set to `global` for evidenced cross-project scope), `trigger` and `lesson` (nonempty sanitized strings), and `provenance` (an object with `source`, `revision` and `decision`, all nonempty sanitized strings). Source and decision identify an evidence locator and the approval record using redacted, repository-relative references. Revision identifies the checked revision. Reject unknown fields, missing values and unknown scope kinds when reviewing version 1. Check the selected IDs and scopes before writing to the authorized private destination and report exported IDs and omissions. A path in a shared checkout or a destination outside the requested private scope requires a different destination before writing.
+Use a private local UTF-8 JSON file with `{"version":1,"entries":[]}` as its envelope. Each entry supplies `id` (stable catalog ID), `scope` (an object with `kind` set to `repository` and `repo` set to the repository identity, or `kind` set to `global` for evidenced cross-project scope), `trigger` and `lesson` (nonempty sanitized strings), and `provenance` (an object with `source`, `revision` and `decision`, all nonempty sanitized strings). Source and decision identify an evidence locator and the approval record using redacted, repository-relative references. Revision identifies the checked revision. Reject unknown fields, missing values and unknown scope kinds when reviewing version 1. Check selected IDs and scopes, then report exported IDs and omissions. A shared checkout or a destination outside the requested private scope requires a different destination before writing.
 
-For example, export one verified catalog ID for the requested repository with the checked commit and a redacted approval locator. Omit the old ID it supersedes. If the only approval locator embeds a secret and cannot be redacted into a usable reference, omit that entry as well.
+For example, export a verified correction with its checked commit and redacted approval locator. Omit the ID it supersedes.

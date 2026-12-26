@@ -30,9 +30,9 @@ A Load cell is the section to open, not the whole file; `doctrine:` names are sk
 | Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [brief schema](../templates/subagent-brief.md#compact-schema), [manifest](../skills/dispatch/coordination.md#instruction-manifest), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [context lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
 | Stalls, limits, replacement or ownership transfer | [stalls and recovery](../skills/recovery/stalls.md) (`doctrine:recovery`) | |
 | Choosing a profile | [profile tables](../profiles/README.md); dispatch agent `doctrine:<profile>` | [host adapter](../guides/host-adapters.md#dispatch-and-agents) |
-| Looking up failure lessons | [failure catalog index](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
+| Lesson lookup or maintenance; reviewing supplied corrections or rules; lesson status or pending age; lesson bundle preview; authorized private lesson export | [failure catalog index](../learning/failure-catalog.md#index) | [using lessons](../learning/README.md#using-lessons) |
 | Before closing non-trivial implementation work, or after writing a plan for it | `doctrine:review-gates` | |
-| First checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication | `doctrine:recovery` (Context recovery) | |
+| First checkpoint; before handoff or expected context loss; recovery before substantive execution, dispatch or publication; standalone checkpoint comparison or approved estimate of installed context overhead | `doctrine:recovery` (Context recovery); comparison: `doctrine:recovery` (Checkpoint evidence); estimate: `doctrine:recovery` (Installed context overhead) | |
 | Acting on a recalled memory; over 50 memories | `doctrine:recovery` (Persistent memory) | |
 | Host tool mapping | Your host entry’s router | |
 | UI work (dispatch, acceptance) | `doctrine:user-journeys` | |

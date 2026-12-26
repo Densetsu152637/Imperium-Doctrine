@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectAnchors, LINK_RE, linkRel, roleOf, section } from '../../../scripts/check-docs/markdown.mjs';
+import { compareRoutes, startupRoutes } from '../routes.mjs';
 import { handle } from '../../../scripts/hooks/lesson-capture.mjs';
 import { makeTmp, REPO_ROOT, reportWith, rmTmp, SCHEMA_FIXTURE, validResult } from '../../hooks/helpers.mjs';
 
@@ -29,12 +30,66 @@ test('root can reach private lesson operations from both existing learning route
 
   const use = part(guide, 'Using lessons');
   assertRoute(guide, use, guide, 'review-supplied-corrections');
+  assertRoute(guide, use, guide, 'distill-supplied-rules');
   assertRoute(guide, use, guide, 'review-status-and-pending-age');
   assertRoute(guide, use, guide, 'preview-a-lesson-bundle');
   assertRoute(guide, use, guide, 'review-stale-guidance');
   assertRoute(guide, use, guide, 'export-approved-lessons');
   assert.equal(roleOf(docs(guide)), 'root');
 });
+
+test('fresh root startup keeps lesson and standalone checkpoint cues with their existing owners', () => {
+  const shared = 'AGENTS.md';
+  const root = 'workflows/AGENTS.root.md';
+  const expected = JSON.parse(docs('tests/startup-routes.json'));
+  const current = startupRoutes(docs);
+  const lesson = current.find(({ file, key }) => file === root && key.startsWith('lesson lookup or maintenance;'));
+  const checkpoint = current.find(({ file, key }) => file === root && key.includes('standalone checkpoint comparison'));
+  assertRoute(shared, part(shared, 'Scope and policy ownership'), root, 'owner-index');
+  assert.ok(lesson);
+  assert.ok(checkpoint);
+  assert.deepEqual(lesson.routes, ['learning/README.md#using-lessons', 'learning/failure-catalog.md#index']);
+  assert.deepEqual(checkpoint.routes, [
+    'doctrine:recovery#checkpoint evidence',
+    'doctrine:recovery#context recovery',
+    'doctrine:recovery#installed context overhead',
+  ]);
+  assert.ok(collectAnchors(docs('skills/recovery/SKILL.md')).has('context-recovery'));
+  const ownerIndex = part(root, 'Owner index');
+  assert.match(ownerIndex, /standalone checkpoint comparison or approved estimate of installed context overhead[^\n]*Checkpoint evidence[^\n]*Installed context overhead/);
+  const metrics = current.find(({ file, key }) => file === root && key === 'metrics and numeric budgets');
+  assert.ok(metrics?.routes.includes('skills/dispatch/usage.md'));
+  assert.ok(!metrics?.routes.includes('doctrine:recovery#context recovery'));
+
+  const persistent = current.find(({ file, key }) => file === root && key.startsWith('acting on a recalled memory;'));
+  assert.deepEqual(persistent?.routes, ['doctrine:recovery#persistent memory']);
+  const nontrivial = current.find(({ file, key }) => file === root && key.startsWith('before closing non-trivial implementation work,'));
+  assert.deepEqual(nontrivial?.routes, ['doctrine:review-gates']);
+
+  const controls = [
+    ...lesson.key.split('; ').map((cue) => [lesson, cue]),
+    [checkpoint, 'standalone checkpoint comparison'],
+    [checkpoint, 'approved estimate of installed context overhead'],
+  ];
+  for (const [entry, cue] of controls) {
+    const edited = docs(root).replace(new RegExp(cue, 'i'), '');
+    const differences = compareRoutes(expected, startupRoutes((file) => file === root ? edited : docs(file)));
+    assert.ok(differences.some((line) => line.startsWith('missing:') && line.includes(entry.key)), cue);
+  }
+});
+
+test('distillation counts independent uses and reports canonical matches or conflicts without writing', () => {
+  const rules = part(guide, 'Distill supplied rules');
+  assert.match(rules, /compare only the supplied documents and revisions/);
+  assert.match(rules, /path, revision and heading of each occurrence/);
+  assert.match(rules, /mirror, quotation or generated copy points back to one occurrence/);
+  assert.match(rules, /narrow example supports only its own setting/);
+  assert.match(rules, /canonical match or missing source, and the proposed owner/);
+  assert.match(rules, /equivalent as a duplicate, a materially different requirement as a conflict/);
+  assert.match(rules, /leave the documents untouched/);
+  assert.match(rules, /owner separately authorizes recording a rule/);
+});
+
 
 test('correction review requires supplied scope and corroboration before sending a private proposal', () => {
   const procedure = part(guide, 'Review supplied corrections');
