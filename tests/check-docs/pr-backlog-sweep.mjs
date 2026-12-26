@@ -15,7 +15,7 @@ async function run(args, { facts, verdicts = {}, triageClass = 'real', triageGro
   const hooks = {
     agent: async (prompt, opts = {}) => {
       seen.agents.push(opts);
-      if (opts.label?.startsWith('facts:')) return { prs: facts[opts.label.slice(6)] || [] };
+      if (opts.label?.startsWith('facts:')) return { prs: facts[args.repos.find((repo) => repo.slug === opts.label.slice(6)).name] || [] };
       return null;
     },
     parallel: (t) => Promise.all(t.map((f) => f())),
@@ -89,15 +89,15 @@ test('PRs that touch the same file are chained in number order', async () => {
   const r = await run({ repos: REPOS }, { facts: { R: [pr(9, { files: ['x', 'y'] }), pr(10, { files: ['y'] }), pr(11, { files: ['z'] })] } });
   assert.deepEqual(find(r, 10).after, [9]);
   assert.deepEqual(find(r, 11).after, []);
-  assert.deepEqual(r.result.chains, [[{ repo: 'R', n: 9 }, { repo: 'R', n: 10 }]]);
+  assert.deepEqual(r.result.chains, [[{ repo: 'o/R', n: 9 }, { repo: 'o/R', n: 10 }]]);
 });
 
 test('deps mode applies only recorded dependency verdicts and retains the major data-format flag', async () => {
   const facts = { R: [pr(20, { dependency: true, bump: 'patch' }), pr(21, { dependency: true, bump: 'major', dataFormat: true }), pr(22, { dependency: true, bump: 'minor' })] };
   const r = await run({ repos: REPOS, mode: 'deps' }, { facts, verdicts: { 'R#22': { verdict: 'close', reason: 'superseded' } } });
-  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:R']);
+  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:o/R']);
   assert.equal(find(r, 20).action, 'park');
-  assert.deepEqual(r.result.closeCandidates, [{ repo: 'R', n: 22, reason: 'superseded' }]);
+  assert.deepEqual(r.result.closeCandidates, [{ repo: 'o/R', n: 22, reason: 'superseded' }]);
   assert.equal(find(r, 22).action, 'close');
   assert.ok(r.result.ownerDecisions.some((d) => /R#21.*data format/.test(d)));
   const capped = await run({ repos: REPOS, mode: 'deps', ceiling: 'economy' }, { facts });
@@ -110,7 +110,7 @@ test('tier 1 sweeps one repository, runs no verdicts and lists the rest as unver
   const r = await run({ repos, mode: 'deps', tier: 1 }, { facts });
   assert.equal(r.seen.agents.length, 1);
   assert.equal(r.result.verified, false);
-  assert.ok(r.result.unverified.some((u) => /not swept: S/.test(u)));
+  assert.ok(r.result.unverified.some((u) => /not swept: o\/S/.test(u)));
 });
 
 test('every agent call sets model and effort', () => {
@@ -135,7 +135,7 @@ test('tier 3 leaves an unconfirmed dependency verdict with the assigned critic a
     facts, verdicts: { 'R#50': { verdict: 'close', reason: 'superseded' } }, rootConfirmed: false,
   });
   assert.equal(find(r, 50).action, 'park');
-  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:R']);
+  assert.deepEqual(r.seen.agents.map((options) => options.label), ['facts:o/R']);
   assert.equal(r.result.triageHandoffs[0].critic, 'critic-50');
   assert.equal(r.result.triageHandoffs[0].head, HEAD);
 });

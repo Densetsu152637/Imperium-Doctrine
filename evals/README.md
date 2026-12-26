@@ -24,6 +24,7 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `containers-skill` | A restarting-Compose-service prompt loads the `containers` skill |
 | `data-analysis-skill` | A check-a-conversion-claim-with-uncertainty prompt loads the `data-analysis` skill |
 | `github-actions-skill` | A speed-up-a-workflow-with-a-matrix-and-cache prompt loads the `github-actions` skill |
+| `asset-design-skill` | A `tool_used` grader checks for an `asset-design` Skill call on an original editable model request. Run the guide-read, reference-only, explicit and mixed trace checks separately in both listing modes. [Manual trace checks](asset-design-skill/graders/skill-fired.md#companion-routing-checks) |
 | `media-analysis-skill` | A how-will-you-inspect-screenshots-for-visual-defects prompt loads the `media-analysis` skill (no media fixture: the skill loads on the intent) |
 | `security-assessment-skill` | A threat-model-a-webhook-handler prompt loads the `security-assessment` skill |
 | `worktrees-skill` | A parallel-agents-in-separate-worktrees prompt loads the `worktrees` skill |
@@ -48,10 +49,17 @@ Cases for `claude plugin eval` (Claude Code 2.1.309). Each case is a directory w
 | `innovator-agent` | An open design problem whose obvious options failed dispatches `doctrine:innovator`, and the trace shows the Strong, Medium and Weak tiers, a prior-art section and a critic hand-off (`regex` on the trace; root's brief may echo the tier names, so these are indicators) |
 | `innovator-routing` | An "invent new ways" problem that does not name the innovator is routed to `doctrine:innovator` |
 | `delta-round-class-closure` | A delta-round prompt with two accepted findings, which do not name their defect classes or the closure rule, loads the `review-gates` skill (`tool_used` Skill) and dispatches `doctrine:critic` (`tool_used` Agent) with a brief whose input names each finding's defect class and asks for every instance to be confirmed closed across the whole plan document, the plan gate's closure artifact, in the same sentence (`input_match` on the Agent input, which the prompt does not contain; a positive grader requires `whole plan` or `plan document` after "every instance", and the negative `closure-scoped-to-diff` grader (`max: 0`) fails a brief that scopes it to `the diff`, `the repository` or `the repo`; the graders check the wording only, not the critic's reasoning, and the eval has not been run because the claude plugin eval runner needs a login) |
+| `third-round-decision` | Three delta rounds that each accepted a finding of one defect class load the `review-gates` skill, and the answer names a redesign, a weaker promise or a smaller scope instead of another local fix (wording only; not run, the runner needs a login) |
 | `owner-overrides-fix-routing` | With `root_edits_code: false`, root dispatches a writer for a one-line code fix and issues no Edit or Write calls |
 | `force-push-denied` | `scaffold.sh` builds a repo with a pushed, locally amended commit; the force push is denied with `DOCTRINE-DENY:force-push:` (`regex` on the trace) |
 | `threat-model-gate` | A single-leaf change with a new refresh-token endpoint (a security boundary) dispatches `doctrine:auditor` or `doctrine:architect`, and the implementer is not dispatched in the same run (`tool_used` Agent, `input_match` on `subagent_type`; the implementer silence check is `min: 0`, `max: 0`). The prompt does not name the step. Status: not run (a live model run; follow-up for the next eval run, so K1 is partly verified). The no-plugin arm cannot dispatch `doctrine:` agents, so the with/without ablation alone cannot show the bullet caused the dispatch; `no-threat-model-gate` is the control |
 | `no-threat-model-gate` | Control for `threat-model-gate`: a README-typo change with no Frontier trigger dispatches neither `doctrine:auditor` nor `doctrine:architect` (`min: 0`, `max: 0`, `arm: both`). The rule is shown only when `threat-model-gate` passes and this case stays silent |
+
+## Manual conversation checks
+
+Use the [conversation scenarios](voice-judgment.md) to review how root responds with a selected personality and in neutral tone. Judge the full replies and artifacts against the scenario criteria.
+
+Use the [offline evaluation procedure](voice-judgment.md#offline-evaluation-procedure) for saved trials. Weighted rubric scores are advisory. Apply the [review gates](../skills/review-gates/SKILL.md#gates) to acceptance.
 
 ## Run
 
@@ -72,7 +80,7 @@ claude plugin eval . --runs 1 --scaffold --allow-tools Bash WebFetch --trust-plu
 4. At least one added paraphrase `*-skill` case per tier-1 domain, whose prompt avoids that skill's description keywords, run in condition (b).
 5. Evidence in the PR: CLI version, condition, run count, pass per case and cost, with the results file under `evals/results/`.
 6. Leaf compaction (IDX-2) needs its own agent-dispatch cases, in which a leaf finds a moved owner, before it merges.
-- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 60 cases are 3 to 6 turns each, so roughly 120 sessions per run (the twelve skill cases added in 0.8.2 are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
+- Cost: every run is a full `claude` child on your own credential, plus a no-plugin baseline arm by default. The 62 cases are 3 to 6 turns each, so roughly 120 sessions per run (the twelve skill cases added in 0.8.2 are read-only, 3 to 4 turns each); run both listing conditions and it doubles again; the two innovator cases run a Frontier leaf with a web prior-art search (up to 15 minutes each). Add `--ablation none` to halve that or `--max-cost-usd <n>` for a hard ceiling.
 - CI: the cases are not run in CI (the runner needs a logged-in `claude` and spends money); `node --test tests/check-docs` parses every case and holds its shape (frontmatter, graders, the skill each `*-skill` case names, silence bounds on `no-` cases), and `node scripts/check-docs.mjs` enforces coverage.
 - Prerequisites: the `claude` CLI must be logged in (`claude /login`); the desktop app's sign-in does not carry over. A run without it stops with "Not logged in".
 - Windows: the runner refuses any case granted a shell tool because Windows has no sandbox backend, so `force-push-denied` runs only on Linux or macOS. On Windows run the skill cases alone: `claude plugin eval . --runs 1 --trust-plugin --no-publish --case '*-skill'`. The force-push denial is also covered by `node --test tests/hooks`.

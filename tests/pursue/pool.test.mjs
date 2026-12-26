@@ -149,6 +149,7 @@ export const CASES = [
   replay('pool-one-writer', async (t) => {
     const fixture = setup(t);
     const facts = fixture.facts();
+    fixture.setWriterCap(1);
     for (const stage of ['pending', 'active', 'resuming']) {
       facts.workers = [worker({ stage, poolSlot: false })];
       const report = await fixture.collect(facts);
@@ -159,6 +160,40 @@ export const CASES = [
     assert.match(await fixture.collect(facts), /dispatch NEXT/);
     facts.workers = [worker(), worker()];
     assert.match(await fixture.collect(facts), /unknown: incomplete pool evidence/);
+  }),
+
+  replay('pool-independent-writers', async (t) => {
+    const fixture = setup(t);
+    const candidates = Array.from({ length: 51 }, (_, index) => {
+      const id = 'PARALLEL-' + index;
+      const scope = 'src/parallel-' + index;
+      fixture.putNode(node(id, { paths: [scope] }));
+      return candidate(id, scope);
+    });
+    const facts = fixture.facts(candidates);
+    facts.pool.cap = null;
+    facts.pool.writerCap = null;
+    facts.workers = [worker()];
+    const report = await fixture.collect(facts);
+    assert.match(report, /no task cap reported/);
+    assert.equal((report.match(/^  dispatch /gm) ?? []).length, 51);
+
+    facts.pool.cap = 3;
+    assert.equal(((await fixture.collect(facts)).match(/^  dispatch /gm) ?? []).length, 2);
+  }),
+
+  replay('pool-many-active-workers', async (t) => {
+    const fixture = setup(t);
+    const facts = fixture.facts();
+    facts.pool.cap = null;
+    facts.pool.writerCap = null;
+    facts.workers = Array.from({ length: 51 }, (_, index) => worker({
+      id: 'writer-' + index, node: null, writes: writes('src/current-' + index),
+    }));
+    assert.match(await fixture.collect(facts), /dispatch NEXT/);
+
+    facts.workers[50].writes = writes('src/next');
+    assertNoDispatch(await fixture.collect(facts));
   }),
 
   replay('pool-ci-wait', async (t) => {
@@ -265,9 +300,10 @@ export const CASES = [
   replay('pool-pr-author-critic-train', async (t) => {
     const fixture = setup(t);
     fixture.putNode(node('PARALLEL', { repos: [OTHER] }));
-    const facts = fixture.facts([candidate(), candidate('PARALLEL', 'src/next', OTHER)]);
     const pr = REPO + '#17';
-    const author = worker({ id: 'author-a', pr, prRole: 'author' });
+    fixture.putNode(node('NEXT', { prs: [pr], paths: ['src/current'] }));
+    const facts = fixture.facts([{ ...candidate('NEXT', 'src/current'), pr }, candidate('PARALLEL', 'src/next', OTHER)]);
+    const author = worker({ id: 'author-a', node: 'NEXT', pr, prRole: 'author' });
     const critic = worker({
       id: 'critic-a', pr, prRole: 'critic', stage: 'active', poolSlot: false, writes: [],
     });
@@ -278,6 +314,7 @@ export const CASES = [
     assert.match(paired, /free slots 1/);
     assert.match(paired, /dispatch PARALLEL/);
     assert.doesNotMatch(paired, /dispatch NEXT/);
+    assert.match(paired, /existing assignment NEXT: [^\n]+\(author-a\)/);
 
     facts.workers = [author, critic, fixer];
     assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);
@@ -290,6 +327,7 @@ export const CASES = [
     const train = await fixture.collect(facts);
     assert.match(train, /dispatch PARALLEL/);
     assert.doesNotMatch(train, /dispatch NEXT/);
+    assert.match(train, /existing assignment NEXT: [^\n]+\(fixer-a\)/);
 
     facts.workers = [author, { ...critic, id: 'extra-author', prRole: 'author', writes: writes('other') }];
     assert.match(await fixture.collect(facts), /unknown: incomplete worker and PR evidence/);

@@ -122,9 +122,12 @@ test('plugin manifests', () => {
 });
 
 test('${CLAUDE_PLUGIN_ROOT} links resolve from the repo root', () => {
-  const files = { 'guides/a.md': role(), 'skills/a/SKILL.md': skill('name: a\ndescription: Use when d.','# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/a.md)\n') };
+  const files = { 'guides/a.md': role() };
+  // Core text may not use the placeholder (rule 14), so the linking skill is tagged as a host-lane file.
+  const lane = 'Role: shared. Lane: claude. Load when: x.';
+  files['skills/a/SKILL.md'] = skill('name: a\ndescription: Use when d.', `# S\n\n${lane}\n\n[g](\${CLAUDE_PLUGIN_ROOT}/guides/a.md)\n`);
   assert.equal(run(files).code, 0);
-  files['skills/a/SKILL.md'] = skill('name: a\ndescription: Use when d.', '# S\n\n[g](${CLAUDE_PLUGIN_ROOT}/guides/zz.md)\n');
+  files['skills/a/SKILL.md'] = skill('name: a\ndescription: Use when d.', `# S\n\n${lane}\n\n[g](\${CLAUDE_PLUGIN_ROOT}/guides/zz.md)\n`);
   failsOnly(run(files), /link target not found: \$\{CLAUDE_PLUGIN_ROOT\}\/guides\/zz\.md/);
 });
 

@@ -2,7 +2,10 @@
 // library itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
@@ -191,6 +194,12 @@ const FINDINGS = [
   { id: 'F3', repo: 'R2', location: 'lib/c.js:1', title: 't3' },
   { id: 'F4', repo: 'R1', location: 'docs/x.md:1', title: 't4' },
 ];
+const roadmapArgs = {
+  plan: 'roadmap.md',
+  worktree: 'F:/w',
+  repo: 'roadmap',
+  snapshot: { checkout: 'F:/w', branch: 'main', head: 'a'.repeat(40), plan: 'roadmap.md', planHash: 'b'.repeat(64) },
+};
 const CASES = {
   'swarm-review': [{ repos: ['F:/a', 'F:/b', 'F:/c'] }, { repos: ['F:/a'], partitions: [1, 2, 3, 4].map((k) => ({ id: `a-${k}`, repo: 'a', scope: 's', sec: true })) }],
   'review-changes': [{ repo: 'F:/a', range: 'x...y' }],
@@ -221,7 +230,10 @@ const CASES = {
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'migrate': [{ transform: 'Rename f to g' }],
   'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
-  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
+  'roadmap-sync': [
+    roadmapArgs,
+    { ...roadmapArgs, addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', stale: ['N2'] },
+  ],
   // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
   'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
   'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
@@ -272,6 +284,87 @@ test('swarm-roadmap dispatches only ready nodes and passes the tier to implement
   for (const d of src.result.delivered) seen.push(d.id);
   assert.deepEqual(seen.sort(), ['N1', 'N2']);
   assert.equal(src.result.size.ready, 2);
+});
+
+test('swarm-roadmap admits same-repository work up to real task capacity', async () => {
+  const [template] = NODES;
+  const nodes = Array.from({ length: 12 }, (_, index) => ({
+    ...template, id: 'TASK-' + index, paths: ['src/task-' + index],
+  }));
+  nodes.push({ ...template, id: 'OVERLAP', paths: ['src/task-0/child'] });
+  const full = await dryRun('swarm-roadmap', { nodes, handoffOnly: true });
+  assert.equal(full.result.size.cap, 12);
+  assert.equal(full.result.size.dispatched, 12);
+  assert.deepEqual(full.result.blocked, [{ id: 'OVERLAP', reason: 'overlapping write reservation' }]);
+
+  const bounded = await dryRun('swarm-roadmap', { nodes, maxWriters: 2, handoffOnly: true });
+  assert.equal(bounded.result.size.cap, 2);
+  assert.equal(bounded.result.size.dispatched, 12);
+});
+
+test('swarm-roadmap enforces an alias limit in both dispatch orders', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'first', paths: ['src/first'] };
+  const second = { ...template, id: 'SECOND', repo: 'second', paths: ['src/second'] };
+  for (const nodes of [[first, second], [second, first]]) {
+    for (const [writers, width] of [[{ first: 1 }, 1], [undefined, 2]]) {
+      const children = [];
+      let firstWave;
+      const counter = {
+        agents: 0, children,
+        agent: async () => {
+          if (firstWave === undefined) {
+            await new Promise((resolve) => setImmediate(resolve));
+            firstWave ??= children.map(({ id }) => id);
+          }
+          return null;
+        },
+      };
+      const { result } = await dryRun('swarm-roadmap', {
+        nodes, repos: { first: 'F:/first', second: 'F:/second' },
+        repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers,
+      }, counter);
+      assert.deepEqual(firstWave, nodes.slice(0, width).map(({ id }) => id));
+      assert.equal(result.size.cap, width);
+      assert.equal(result.size.dispatched, nodes.length);
+    }
+  }
+});
+
+test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent spellings', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'app', root: 'F:/work/one', paths: ['src/first'] };
+  const other = { ...template, id: 'OTHER', repo: 'APP', root: 'F:/work/two', paths: ['src/other'] };
+  const blocked = await dryRun('swarm-roadmap', { nodes: [first, other] });
+  assert.equal(blocked.result.size.dispatched, 0);
+  assert.deepEqual(blocked.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+
+  const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
+  assert.equal(clear.result.size.cap, 2);
+  assert.equal(clear.result.size.dispatched, 2);
+
+  const posix = await dryRun('swarm-roadmap', { nodes: [
+    { ...first, root: '/work/App' }, { ...other, root: '/work/app' },
+  ] });
+  assert.equal(posix.result.size.dispatched, 0);
+  assert.deepEqual(posix.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
+});
+
+test('swarm-roadmap rejects ambiguous explicit checkout bindings before delegating', async () => {
+  const [template] = NODES;
+  const nodes = [{ ...template, repo: 'app', paths: ['src/first'] }];
+  for (const repos of [{ app: 'F:/work/one', APP: 'F:/work/two' }, { app: '/work/App', APP: '/work/app' }]) {
+    const children = [];
+    const { result } = await dryRun('swarm-roadmap', { nodes, repos }, { agents: 0, children });
+    assert.equal(children.length, 0);
+    assert.deepEqual(result.blocked, [{ id: 'N1', reason: 'repo "app" names more than one checkout; use owner/name' }]);
+  }
+  const children = [];
+  await dryRun('swarm-roadmap', {
+    nodes, repos: { app: 'F:/work/one', APP: 'f:\\work\\one\\' },
+  }, { agents: 0, children });
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/one');
 });
 
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
@@ -407,6 +500,9 @@ test('fix-round aggregates evidence for a single handoff without dispatching ano
   assert.match(result.handoff.evidence.implementerBrief, /the decisive line/);
   assert.match(result.handoff.evidence.implementerBrief, /if it is refused, do not run them, set leaseRefused to true/);
   assert.match(result.handoff.evidence.criticBrief, /"OLD"; any remaining match is a finding/);
+  assert.equal(result.handoff.evidence.hostedValidation.workflow, 'review-changes');
+  assert.equal(result.handoff.evidence.hostedValidation.failedHead, CI_HEAD);
+  assert.match(result.handoff.evidence.hostedValidation.next, /held solely by post-push hosted analysis.*pre-push final review/);
 });
 
 test('fix-round defers a single release-head failure even when a diagnosis is supplied', async () => {
@@ -506,11 +602,12 @@ test('implement-node returns the initial pair and the unaccepted finding without
 const PR_BASE = 'a'.repeat(40);
 const PR_HEAD = 'b'.repeat(40);
 const PR_OWNERS = { implementer: 'worker-writer-1', critic: 'worker-critic-1' };
+const passingWriterReply = (schema) => ({ ...fake(schema), acceptance: [{ check: 'ok', pass: true }] });
 
 test('one-shot clean review remains pending; prebound and current completed records never dispatch another pair', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b' };
-  const review = (p, o) => o.phase === 'Review' ? { findings: [] } : undefined;
-  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond: review });
+  const respond = (p, o) => o.phase === 'Review' ? { findings: [] } : passingWriterReply(o.schema);
+  const initial = await dryRun('implement-node', args, { agents: 0 }, { respond });
   assert.equal(initial.agents, 2);
   assert.equal(initial.result.status, 'handoff');
   assert.equal(initial.result.handoff.action, 'bind-reviewed-pair');
@@ -552,6 +649,7 @@ test('review-changes only hands off an exact PR range and rejects a moving or mi
   assert.equal(agents, 0);
   assert.equal(result.verdict, 'incomplete');
   assert.equal(result.handoff.action, 'resume-pr-review');
+  assert.match(result.handoff.next, /Before evaluation.*independently of analyzer results.*run available analyzers only within existing read-only and CI-first authority/);
   assert.equal(result.handoff.range, `${PR_BASE}...${PR_HEAD}`);
   for (const invalid of [{ base: undefined }, { head: 'HEAD' }, { currentHead: PR_BASE }, { range: `${PR_BASE}...HEAD` }, { range: `${PR_BASE}..${PR_HEAD}` }]) {
     const run = await dryRun('review-changes', { ...args, ...invalid });
@@ -637,6 +735,92 @@ test('review-fix skips ownedElsewhere findings with a reason and lists every fin
   assert.equal(result.nodes.length, 2);
 });
 
+test('review-fix resolves absolute reservations across equivalent repository roots', async () => {
+  const children = [];
+  const args = {
+    findings: [
+      { id: 'BLOCKED', repo: 'B', location: 'src/file.js:1', title: 'Issue' },
+      { id: 'AVAILABLE', repo: 'C', location: 'src/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: 'F:/work/a', B: 'F:/work/b', C: 'F:/work/c' },
+    repoKeys: { A: 'owner/repo', B: 'OWNER/REPO', C: 'owner/other' },
+    ownedElsewhere: [{ path: 'F:/WORK/A/src', owner: 'existing PR' }],
+  };
+  const { result } = await dryRun('review-fix', args, { agents: 0, children });
+  assert.deepEqual(result.skipped, [{ id: 'BLOCKED', reason: 'owned elsewhere: F:/WORK/A/src (existing PR)' }]);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/c');
+  assert.deepEqual(result.nodes[0].findings, ['AVAILABLE']);
+
+  const equivalent = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/./src'] });
+  assert.deepEqual(equivalent.result.skipped.map(({ id }) => id), ['BLOCKED']);
+  assert.deepEqual(equivalent.result.nodes.flatMap(({ findings }) => findings), ['AVAILABLE']);
+
+  const unresolved = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work/a/link/../src'] });
+  assert.equal(unresolved.result.nodes.length, 0);
+  assert.equal(unresolved.result.verified, false);
+  assert.ok(unresolved.result.skipped.every(({ reason }) => /unresolved write reservation/.test(reason)));
+
+  const unbound = await dryRun('review-fix', {
+    ...args, repos: { ...args.repos, A: 'F:/work/sub/../a' }, ownedElsewhere: ['F:/work/a/src'],
+  });
+  assert.equal(unbound.result.nodes.length, 0);
+  assert.equal(unbound.result.verified, false);
+  assert.equal(unbound.result.skipped.length, 2);
+  assert.ok(unbound.result.skipped.every(({ reason }) => /unresolved checkout root for A/.test(reason)));
+
+  const ancestor = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work'] });
+  assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);
+});
+
+test('review-fix normalizes relative reservation prefixes without blocking siblings', async () => {
+  const findings = [
+    { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+    { id: 'OWNED-WINDOWS', repo: 'A', location: 'src\\owned\\other.js:1', title: 'Issue' },
+    { id: 'SIBLING', repo: 'A', location: 'src/owned-sibling/file.js:1', title: 'Issue' },
+  ];
+  for (const prefix of ['src\\owned', '.\\src\\.\\owned\\', 'src/owned/']) {
+    const children = [];
+    const { result } = await dryRun('review-fix', {
+      findings, repos: { A: 'F:/work/a' }, ownedElsewhere: [prefix],
+    }, { agents: 0, children });
+    assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED', 'OWNED-WINDOWS'], prefix);
+    assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['SIBLING'], prefix);
+    assert.equal(children.length, 1, prefix);
+  }
+});
+
+test('review-fix scopes an absolute POSIX reservation to its case-sensitive checkout', async () => {
+  const { result } = await dryRun('review-fix', {
+    findings: [
+      { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+      { id: 'OTHER', repo: 'B', location: 'src/owned/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: '/work/App', B: '/work/app' },
+    ownedElsewhere: ['/work/App/src/owned'],
+  });
+  assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED']);
+  assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['OTHER']);
+});
+
+test('review-fix starts every independent group before awaiting completion', async () => {
+  const findings = Array.from({ length: 12 }, (_, index) => ({
+    id: 'F-' + index, repo: 'R1', location: 'part-' + index + '/file.js:1', title: 'Issue',
+  }));
+  for (const [limit, expected] of [[undefined, 12], [3, 3]]) {
+    const children = [];
+    let inFirstWave = 0;
+    const counter = { agents: 0, children, agent: async () => {
+      await Promise.resolve();
+      inFirstWave ||= children.length;
+      return null;
+    } };
+    const { result } = await dryRun('review-fix', { findings, repos: { R1: 'F:/r1' }, maxWriters: limit }, counter);
+    assert.equal(inFirstWave, expected);
+    assert.equal(result.nodes.length, 12);
+  }
+});
+
 test('review-fix tier 1 runs one group and hands the rest to root, still covering every id once', async () => {
   const counter = { agents: 0, children: [] };
   const { result } = await dryRun('review-fix', { findings: FINDINGS, repos: { R1: 'F:/r1', R2: 'F:/r2' }, tier: 1 }, counter);
@@ -688,9 +872,9 @@ test('review-fix skips id-less findings with a reason and honours branchPrefix',
 
 // --- validate-queue
 
-const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'] }));
+const VQ = ['a', 'b'].map((l) => ({ repo: 'F:/r', ref: l, label: l, commands: ['build', 'test'], nonRustCommands: [1, 2] }));
 const holderReply = (over = {}) => (prompt, opts) => (opts.label === 'holder'
-  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0 })) })), ...over }
+  ? { leaseGranted: true, holder: 'me', branches: VQ.map((b) => ({ label: b.label, worktree: `W/${b.label}`, removed: true, commands: b.commands.map((cmd) => ({ cmd, exit: 0, nonRust: true })) })), ...over }
   : { digest: 'd' });
 
 test('validate-queue: a refused lease returns unverified for the batch, runs nothing and relies on CI (B1)', async () => {
@@ -700,6 +884,87 @@ test('validate-queue: a refused lease returns unverified for the batch, runs not
   assert.equal(result.relyOnCi, true);
   assert.equal(result.verified, false);
   assert.equal(result.pushed, false);
+});
+
+test('validate-queue: requires job-bound Rust cache evidence and preserves skipped worktree cleanup', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'execution-a1';
+  const command = 'npm run native-check';
+  const argv = ['npm', 'run', 'native-check'];
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/a-1.json';
+  const branch = { ...VQ[0], head, worktree: '/work/a', nonRustCommands: [], commands: [command],
+    rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
+  const matching = {
+        schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree: branch.worktree, command, argv,
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'declared-routes',
+    exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
+  };
+  const run = async (rust, skipped, removed = true) => dryRun('validate-queue', { branches: [branch], runId }, {
+    agents: 0,
+    agent: (prompt) => {
+      assert.match(prompt, /local-rust-cache\.mjs run.+--job.+--run.+--head.+--command/);
+      assert.match(prompt, /approved child plan/);
+      assert.match(prompt, /Rust gate job a\/1, run execution-a1/);
+      return { leaseGranted: true, branches: [{
+        label: branch.label, head, worktree: branch.worktree, removed, commands: skipped ? [] : [{ cmd: command, exit: 0, rust }], skipped,
+      }] };
+    },
+  });
+  const passed = await run(matching);
+  assert.equal(passed.result.results[0].status, 'unverified');
+  assert.equal(passed.result.results[0].evidence, 'holder-attested-cache-observations');
+  const whole = await run({ ...matching, scope: 'whole-job' });
+  assert.equal(whole.result.results[0].status, 'unverified');
+  assert.equal(whole.result.results[0].evidence, 'holder-attested-pass');
+  assert.equal(passed.result.verified, false);
+  assert.equal(passed.result.relyOnCi, true);
+  for (const rust of [undefined, { ...matching, run: 'another-run' }, { ...matching, head: 'b'.repeat(40) },
+    { ...matching, argv: ['npm', 'test'] }, { ...matching, worktree: '/work/b' }, { ...matching, compiled: 0 },
+    { ...matching, artifact: undefined }, { ...matching, effectiveFlagsChecked: undefined }, { ...matching, routeDigest: '9'.repeat(64) }]) {
+    const result = (await run(rust)).result;
+    assert.equal(result.results[0].status, 'unverified');
+    assert.equal(result.results[0].evidence, undefined);
+    assert.equal(result.relyOnCi, true);
+  }
+  const blocked = (await run(undefined, 'sccache unavailable', false)).result;
+  assert.equal(blocked.results[0].status, 'unverified');
+  assert.equal(blocked.results[0].skipped, 'sccache unavailable');
+  assert.deepEqual(blocked.worktreesLeft, [branch.worktree]);
+});
+
+test('validate-queue needs direct rustc artifact evidence even when the holder reports exit zero', async () => {
+  const head = 'a'.repeat(40);
+  const runId = 'rustc-artifact';
+  const command = 'rustc src.rs';
+  const argv = ['rustc', 'src.rs'];
+  const routeDigest = '4'.repeat(64);
+  const artifact = '/proof/direct.json';
+  const worktree = '/work/a';
+  const branch = { label: 'a', repo: 'r', ref: head, head, worktree, commands: [command], rustCommands: [{ index: 1, argv, routeDigest, artifact }] };
+  const rust = {
+    schema: 'doctrine-rust-job/3', head, run: runId, job: 'a/1', worktree, command, argv,
+    routeDigest, artifact, effectiveFlagsChecked: true, scope: 'whole-job', exitCode: 0, verified: true, compiled: 1, fresh: 0, routes: 1,
+  };
+  const run = (artifactEmitted) => dryRun('validate-queue', { branches: [branch], runId }, { agents: 0, agent: holderReply({
+    branches: [{ label: 'a', head, worktree, removed: true, commands: [{ cmd: command, exit: 0, rust: { ...rust, artifactEmitted } }] }],
+  }) });
+  const missing = (await run(undefined)).result;
+  assert.equal(missing.results[0].status, 'unverified');
+  assert.equal(missing.results[0].evidence, undefined);
+  const attested = (await run(true)).result;
+  assert.equal(attested.results[0].evidence, 'holder-attested-pass');
+  assert.equal(attested.relyOnCi, true);
+});
+
+test('validate-queue does not promote a holder classification of an unapproved opaque launcher', async () => {
+  const branch = { ...VQ[0], commands: ['npm run unknown'], nonRustCommands: [] };
+  const { result } = await dryRun('validate-queue', { branches: [branch] }, { agents: 0, agent: holderReply({ branches: [{
+    label: branch.label, removed: true, worktree: '/work/a',
+    commands: [{ cmd: branch.commands[0], exit: 0, nonRust: true }],
+  }] }) });
+  assert.equal(result.results[0].status, 'unverified');
+  assert.equal(result.relyOnCi, true);
 });
 
 test('validate-queue: success leaves no worktree and passes every branch (B2)', async () => {
@@ -897,13 +1162,220 @@ const IMP = (rank, title) => ({ rank, title, benefit: 'b', cost: 'c', risk: 'r',
 /** Review-changes stubs: a line count, find critics that return `find`, and verifiers that confirm every finding. */
 const gate = (ins, del, find = {}) => (p, o) => {
   if (o.label === 'diffstat') return { insertions: ins, deletions: del };
+  if (o.label === 'scope') return {
+    files: 2, summary: 'Synthetic review', securityBoundary: false,
+    dimensions: [{ name: 'correctness', focus: 'behavior' }],
+    ...reviewProof(analyzerReport()),
+  };
   if (o.label?.startsWith('find:')) return { findings: [], improvements: [], outOfScope: [], ...find };
   if (o.label?.startsWith('verify-')) return { verdicts: [{ id: 'D1-1', real: true, severity: 'low', reason: 'ok' }] };
   return undefined;
 };
 const RC = { repo: 'F:/a', range: 'x...y' };
 
-test('DCT-ORIGWF/1b: with no new argument review-changes counts nothing and adds no key', async () => {
+const frozen = PR_BASE + '...' + PR_HEAD;
+const analyzerCheck = (status, evidence, head = PR_HEAD) => ({
+  analyzer: 'project analyzer', scope: 'changed source', head, status, evidence,
+});
+const analyzerReport = (...checks) => ({ checks, noApplicable: checks.length ? '' : 'No analyzer applies to this fixture.' });
+const reviewProof = (analyzerEvidence, reviewedRange = frozen) => ({ reviewedRange, analyzerEvidence });
+const reviewScope = (analyzerEvidence, reviewedRange) => ({
+  files: 2, summary: 'Updates source and tests', securityBoundary: false,
+  dimensions: [{ name: 'tests', focus: 'test proof' }], ...reviewProof(analyzerEvidence, reviewedRange),
+});
+
+test('ready PR validation-only clearance is bound to the verified owner, assignment, refs and required checks', async () => {
+  const third = 'f'.repeat(40);
+  const ownership = {
+    repository: 'owner/project', pr: '#27', branch: 'fix/ready', assignment: 'NODE/ci-fix-r1',
+    critic: 'registered-worker-id', failedHead: PR_BASE, proposedHead: PR_HEAD,
+    requiredChecks: ['hosted compiler analyzer', 'independent lint'], hostedAfterPush: ['hosted compiler analyzer'],
+  };
+  const live = { repository: ownership.repository, pr: ownership.pr, branch: ownership.branch, head: PR_BASE, ready: true, evidence: 'Live ready PR readback' };
+  const analyzer = { name: ownership.hostedAfterPush[0], head: PR_HEAD, status: 'missing', evidence: 'Only a push can trigger this required check.' };
+  const lint = { name: 'independent lint', head: PR_HEAD, status: 'passed', evidence: 'Same-head lint receipt' };
+  const preliminary = { ownership, clear: true, evidence: 'Recorded critic cleared the exact fix for validation only.' };
+  const validationPush = { ownership, ownershipEvidence: 'Verified PR pair and CI-fix record', live, worktreeHead: PR_HEAD, solePrerequisite: true, checks: [analyzer, lint] };
+  const args = { pr: ownership.pr, repo: 'F:/a', base: PR_BASE, head: PR_HEAD, currentHead: PR_BASE, validationPush };
+  const run = async (patch = {}, overrides = {}) => dryRun('review-changes', {
+    ...args, ...overrides, validationPush: { ...validationPush, ...patch },
+  });
+  const fix = await fixRun({ checks: [{ name: 'failed-check', log: 'failing CI' }], classification: { ...FIX_REAL, head: CI_HEAD } });
+  const route = fix.result.handoff.evidence.hostedValidation;
+  assert.equal(route.workflow, 'review-changes');
+  assert.match(fix.result.handoff.evidence.next, /Use final review for an ordinary push or the matched preliminary clearance for the validation-only push/);
+  assert.match(route.next, /substitute matching preliminary clearance solely for pre-push final review/);
+  const publication = readFileSync(join(root, 'skills/git-publication/SKILL.md'), 'utf8');
+  assert.match(publication, /Substitute the matching preliminary clearance for pre-push final review and defer only those named checks/);
+  assert.match(publication, /use the verified preliminary clearance SHA as.*only for the revision comparison/);
+  const first = await run();
+  assert.equal(first.agents, 0);
+  assert.equal(first.result.verdict, 'incomplete');
+  assert.equal(first.result.handoff.action, 'preliminary-pr-review');
+  const cleared = await run({ preliminary });
+  assert.equal(cleared.agents, 0);
+  assert.equal(cleared.result.verdict, 'incomplete');
+  assert.equal(cleared.result.handoff.action, 'validation-push');
+  assert.deepEqual(cleared.result.handoff.ownership, ownership);
+  assert.equal(cleared.result.handoff.ownershipEvidence, validationPush.ownershipEvidence);
+  assert.deepEqual(cleared.result.handoff.live, live);
+  assert.equal(cleared.result.handoff.publishedHead, PR_BASE);
+  assert.match(cleared.result.handoff.next, /already-authorized publisher.*recheck live ready PR identity.*in place of pre-push final review.*Push only this exact head and hold final acceptance/);
+  const published = { ...live, head: PR_HEAD };
+  const pass = { ...analyzer, status: 'passed', evidence: 'Same-head hosted result' };
+  const held = [
+    [{ preliminary, checks: [{ ...analyzer, status: 'failed' }, lint] }, {}, /failed on the proposed head/],
+    [{ preliminary, live: published, checks: [{ ...pass, head: PR_BASE }, lint] }, { currentHead: PR_HEAD }, /evidence is stale/],
+    [{ preliminary, worktreeHead: PR_BASE }, {}, /proposed commit changed/],
+    [{ preliminary }, { currentHead: third }, /proposed commit changed/],
+    [{ preliminary, live: published }, { currentHead: PR_HEAD }, /results are still missing or pending/],
+    [{ preliminary, solePrerequisite: false }, {}, /every other required check to pass/],
+    [{ preliminary: { ...preliminary, clear: false } }, {}, /has not cleared/],
+    [{ preliminary: { ...preliminary, ownership: { ...ownership, critic: 'another worker' } } }, {}, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, pr: '#28' }, live: { ...live, pr: '#28' } }, { pr: '#28' }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, failedHead: third }, live: { ...live, head: third } }, { base: third, currentHead: third }, /does not match the recorded critic/],
+    [{ preliminary, ownership: { ...ownership, assignment: 'NODE/ci-fix-r2' } }, {}, /does not match the recorded critic/],
+    [{ preliminary, live: { ...live, branch: 'another-branch' } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: { ...live, ready: false } }, {}, /live ready PR, branch or proposed commit changed/],
+    [{ preliminary, live: published, checks: [pass] }, { currentHead: PR_HEAD }, /complete required set/],
+    [{ preliminary, checks: [analyzer, { ...lint, status: 'missing' }] }, {}, /Only the recorded post-push hosted checks may be missing/],
+    [{ preliminary, ownership: { ...ownership, requiredChecks: [analyzer.name] }, checks: [analyzer] }, {}, /does not match the recorded critic/],
+  ];
+  for (const [patch, overrides, error] of held) {
+    const blocked = await run(patch, overrides);
+    assert.equal(blocked.agents, 0);
+    assert.equal(blocked.result.verdict, 'incomplete');
+    assert.equal(blocked.result.handoff, undefined);
+    assert.match(blocked.result.error, error);
+  }
+  const green = await run({ preliminary, live: published, checks: [lint, pass] }, { currentHead: PR_HEAD });
+  assert.equal(green.agents, 0);
+  assert.equal(green.result.verdict, 'incomplete');
+  assert.equal(green.result.handoff.action, 'resume-pr-review');
+  assert.match(green.result.handoff.next, /final review.*exact published head/);
+});
+
+test('review-changes keeps the immutable review and analyzer evidence when symbolic refs move', async () => {
+  const calls = [];
+  const args = { ...RC, range: 'origin/main...HEAD', improve: 'force' };
+  const evidence = 'Authorized language analyzer exited 0 after finding no prior result';
+  const analysis = analyzerReport(analyzerCheck('complete', evidence));
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    calls,
+    respond: (prompt, options) => {
+      if (options.label === 'scope') {
+        assert.ok(prompt.includes(args.range));
+        assert.match(prompt, /resolve both requested range endpoints independently of analyzer results/);
+        assert.match(prompt, /Do not run builds or full test suites/);
+        return reviewScope(analysis);
+      }
+      // Subsequent agents must get the preflight's immutable range even though the original refs can move.
+      assert.ok(prompt.includes(frozen));
+      assert.ok(!prompt.includes(args.range));
+      assert.ok(prompt.includes(evidence));
+      return options.label === 'improve' ? { improvements: [], outOfScope: [] } : { findings: [] };
+    },
+  });
+  assert.deepEqual(calls.map(({ opts }) => opts.label), ['scope', 'find:tests', 'improve']);
+  assert.equal(result.verdict, 'no-findings');
+  assert.equal(result.range, frozen);
+  assert.deepEqual(result.analyzerEvidence, analysis);
+});
+
+test('review-changes rejects missing provenance, stale analyzer results and eligible unfinished checks', async () => {
+  const pending = analyzerReport(analyzerCheck('pending', 'An approved hosted analyzer job is pending; local compilation is unauthorized'));
+  for (const tier of [1, 2]) {
+    const args = { ...RC, tier, range: 'origin/main...HEAD' };
+    const cases = [
+      [pending, /Eligible analyzer checks are still pending/],
+      [analyzerReport(analyzerCheck('complete', 'Old hosted result', PR_BASE)), /mismatched analyzer provenance/],
+      [{ checks: [{ scope: 'changed source', head: PR_HEAD, status: 'complete', evidence: 'Result has no analyzer identity' }], noApplicable: '' }, /mismatched analyzer provenance/],
+      [{ checks: [], noApplicable: '' }, /mismatched analyzer provenance/],
+      [undefined, /mismatched analyzer provenance/],
+    ];
+    for (const [report, error] of cases) {
+      const calls = [];
+      const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+        calls,
+        respond: (prompt, options) => options.label === 'scope'
+          ? reviewScope(report)
+          : { findings: [], ...reviewProof(report) },
+      });
+      assert.deepEqual(calls.map(({ opts }) => opts.label), [tier === 1 ? 'find:all' : 'scope']);
+      assert.equal(result.verdict, 'incomplete');
+      assert.match(result.error, error);
+      if (report === pending) assert.deepEqual(result.analyzerEvidence, pending);
+    }
+  }
+  const wrongEndpoint = { ...RC, range: PR_HEAD + '...HEAD' };
+  const { result } = await dryRun('review-changes', wrongEndpoint, { agents: 0 }, {
+    respond: () => reviewScope(analyzerReport()),
+  });
+  assert.equal(result.verdict, 'incomplete');
+  assert.match(result.error, /matching immutable commit IDs/);
+});
+
+test('unavailable analyzers leave a coverage gap without blocking the independent review', async () => {
+  const reason = 'Compiler analyzer has no approved local or hosted execution route';
+  const analysis = analyzerReport(analyzerCheck('unavailable', reason));
+  for (const tier of [1, 2]) {
+    const { result } = await dryRun('review-changes', { ...RC, tier }, { agents: 0 }, {
+      respond: (prompt, options) => {
+        if (options.label === 'scope') return reviewScope(analysis);
+        if (tier === 2) assert.ok(prompt.includes(reason));
+        return { findings: [], ...reviewProof(analysis) };
+      },
+    });
+    assert.equal(result.verdict, 'no-findings');
+    assert.equal(result.range, frozen);
+    assert.deepEqual(result.analyzerEvidence, analysis);
+  }
+});
+
+const missingProof = {
+  id: 'D1-1', severity: 'medium', title: 'Second check lacks proof', location: 'tests/two.mjs:30',
+  evidence: 'The first new check has a demonstrated failure; the second has no failure evidence.',
+  fix: 'Record the failure for the second check.',
+};
+
+test('review-changes verifies missing proof for one of multiple new checks on the frozen range', async () => {
+  const args = { ...RC, tier: 1 };
+  const analysis = analyzerReport(analyzerCheck('complete', 'Same-head analyzer check completed'));
+  const { result } = await dryRun('review-changes', args, { agents: 0 }, {
+    respond: (prompt, options) => {
+      if (options.label === 'find:all') {
+        assert.match(prompt, /demonstrated failure for each new check and report missing proof/);
+        return { findings: [missingProof], ...reviewProof(analysis) };
+      }
+      assert.ok(prompt.includes(missingProof.evidence));
+      assert.ok(prompt.includes(frozen));
+      assert.ok(prompt.includes('Same-head analyzer check completed'));
+      return { verdicts: [{ id: missingProof.id, real: true, severity: missingProof.severity, reason: 'Only the first check has proof.' }] };
+    },
+  });
+  assert.equal(result.verdict, 'findings');
+  assert.deepEqual(result.findings.map(({ location }) => location), ['tests/two.mjs:30']);
+});
+
+test('a missing per-finding verification vote keeps the missing-proof finding and prevents a clean review', async () => {
+  for (const tier of [1, 2, 3]) {
+    const { result } = await dryRun('review-changes', { ...RC, tier }, { agents: 0 }, {
+      respond: (_prompt, options) => {
+        if (options.label === 'scope') return reviewScope(analyzerReport());
+        if (options.label.startsWith('find')) return { findings: [missingProof], ...reviewProof(analyzerReport()) };
+        return { verdicts: [] };
+      },
+    });
+    assert.equal(result.verdict, 'incomplete');
+    assert.equal(result.rejected, 0);
+    assert.equal(result.coverage.unverifiedBatches, 1);
+    assert.deepEqual(result.findings.map(({ location, verify }) => [location, verify]), [
+      [missingProof.location, 'unverified (missing verification vote)'],
+    ]);
+  }
+});
+
+test('DCT-ORIGWF/1b: with no improvement options review-changes skips diffstat and adds no improvement keys', async () => {
   const calls = [];
   const { result } = await dryRun('review-changes', RC, { agents: 0 }, { respond: gate(0, 0), calls });
   assert.equal(calls.some((c) => c.opts.label === 'diffstat' || c.opts.label === 'improve'), false);
@@ -992,6 +1464,7 @@ test('DCT-ORIGWF/1b: a combined round that does not converge discards its improv
 test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the same critic on a 150-line diff, skips under 150, and is off by default', async () => {
   const base = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', improve: true };
   const respond = (p, o) => {
+    if (o.label === 'implement:N') return passingWriterReply(o.schema);
     if (o.label?.startsWith('critic:')) return { findings: [] };
     return undefined;
   };
@@ -1019,6 +1492,7 @@ test('DCT-ORIGWF/1b: implement-node routes a separate improvement pass to the sa
 test('DCT-ORIGWF/1b: implement-node combined keeps the converged round improvements and runs no separate pass', async () => {
   const calls = [];
   const respond = (p, o) => {
+    if (o.label === 'implement:N') return passingWriterReply(o.schema);
     if (o.label?.startsWith('critic:')) return { findings: [], improvements: [IMP(1, 'a'), IMP(2, 'b')], outOfScope: ['o'] };
     return undefined;
   };
@@ -1390,70 +1864,97 @@ test('plan-check consolidate: returns a draft, writes and pushes nothing, and th
   assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
 });
 
-test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return fixture.facts;
-    if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
-  assert.equal(result.status, 'synced');
-  assert.deepEqual(result.ready, fixture.expected.ready);
-  assert.deepEqual(result.blocked, fixture.expected.blocked);
-  assert.deepEqual(result.dangling, fixture.expected.dangling);
-  assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+test('roadmap-sync refuses a mismatched snapshot or a path outside its scope', async () => {
+  for (const args of [
+    { ...roadmapArgs, snapshot: null },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, checkout: 'F:/other' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: 'experimental' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: 'release/0.1' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: '' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, plan: 'other.md' } },
+    ...['../outside.md', 'F:/outside.md', '/outside.md', '@roadmap'].map((plan) => ({
+      ...roadmapArgs, plan, snapshot: { ...roadmapArgs.snapshot, plan },
+    })),
+  ]) {
+    const { result, agents } = await dryRun('roadmap-sync', args);
+    assert.equal(agents, 0);
+    assert.equal(result.status, 'failed');
+  }
 });
 
-test('roadmap-sync: a table with no flip, drift or count change makes no edit and no critic call', async () => {
-  const calls = [];
+test('roadmap-sync proposes only the PR-backed changes and preserves the source snapshot', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
   const agent = (prompt, opts) => {
-    calls.push(opts.label);
-    return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
+    assert.equal(opts.label, 'facts:roadmap');
+    assert.equal(opts.agentType, 'doctrine:explorer');
+    assert.match(prompt, /Read-only/);
+    return fixture.facts;
   };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  for (const tier of [1, 2, 3]) {
+    const { result, agents } = await dryRun('roadmap-sync', { ...roadmapArgs, tier }, { agents: 0, agent });
+    assert.equal(agents, 1);
+    assert.equal(result.status, 'proposed');
+    assert.deepEqual(result.snapshot, roadmapArgs.snapshot);
+    assert.deepEqual(result.ready, fixture.expected.ready);
+    assert.deepEqual(result.blocked, fixture.expected.blocked);
+    assert.deepEqual(result.dangling, fixture.expected.dangling);
+    assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+    assert.equal(result.crlf, true);
+    assert.equal(result.revisionLine, 'Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done');
+    assert.match(result.reason, /acceptance gates/);
+  }
+});
+
+test('roadmap-sync returns no proposal for a current table and ready PR facts', async () => {
+  const table = { columns: ['ID', 'Status'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] };
+  const { result, agents } = await dryRun('roadmap-sync', roadmapArgs, { agents: 0, agent: () => ({ table, prs: [] }) });
+  assert.equal(agents, 1);
   assert.equal(result.status, 'no-change');
-  assert.equal(result.verified, true);
-  assert.deepEqual(calls, ['facts:roadmap']);
 });
 
-test('roadmap-sync: the edit prompt keeps CRLF line endings and carries the computed revision line', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const prompts = {};
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return fixture.facts;
-    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: '', skipped: [] }; }
-    prompts.verify = prompt;
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
-  assert.ok(fixture.facts.table.crlf, 'the shared fixture is a CRLF file');
-  assert.match(prompts.edit, /uses CRLF line endings; every line you write keeps CRLF line endings/);
-  assert.match(prompts.edit, /replace the revision line "Revision r1" with exactly this text: "Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done"/);
-  assert.match(prompts.verify, /revision line equals the expected revisionLine/);
-});
-
-test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are named in the edit prompt', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const facts = structuredClone(fixture.facts);
+test('roadmap-sync proposes a requested row without rewriting LF or adding a revision line', async () => {
+  const { facts } = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
   facts.table.crlf = false;
   facts.table.revisionLine = '';
-  const prompts = {};
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return facts;
-    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: 'N7 added', skipped: [] }; }
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  const addRows = [{ id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' }];
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
-  assert.equal(result.status, 'synced');
-  assert.match(prompts.edit, /uses LF line endings; keep LF/);
-  assert.doesNotMatch(prompts.edit, /CRLF/);
-  assert.match(prompts.edit, /"id":"N7"/);
-  assert.match(prompts.edit, /changelog\.d\/x\.md/);
-  for (const id of ['N2', 'N3', 'N7']) assert.ok(prompts.edit.includes(`"id":"${id}"`), `edit prompt names ${id}`);
-  assert.match(prompts.edit, /the plan has no revision line to update; change none/);
+  const row = { id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' };
+  const { result } = await dryRun('roadmap-sync', { ...roadmapArgs, addRows: [row] }, { agents: 0, agent: () => facts });
+  assert.equal(result.status, 'proposed');
+  assert.equal(result.crlf, false);
+  assert.equal(result.revisionLine, '');
+  assert.deepEqual(result.added, [{ ...row, prRepo: 'roadmap' }]);
 });
+
+test('roadmap-sync makes no commit for a stale snapshot and a scoped root commit preserves unrelated staging', async (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'roadmap-sync-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  const plan = join(repo, 'roadmap.md');
+  writeFileSync(plan, 'initial');
+  git('add', '--', 'roadmap.md');
+  git('commit', '-qm', 'Initial roadmap');
+  const oldHead = git('rev-parse', 'HEAD');
+  const snapshot = { ...roadmapArgs.snapshot, checkout: repo, head: oldHead, planHash: createHash('sha256').update(readFileSync(plan)).digest('hex') };
+  writeFileSync(plan, 'newer roadmap');
+  git('commit', '-qam', 'Newer roadmap');
+  const newerHead = git('rev-parse', 'HEAD');
+  writeFileSync(join(repo, 'unrelated.txt'), 'someone else staged this');
+  git('add', '--', 'unrelated.txt');
+  const stagedBefore = git('diff', '--cached', '--', 'unrelated.txt');
+  const { facts } = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const { result } = await dryRun('roadmap-sync', { ...roadmapArgs, worktree: repo, snapshot }, { agents: 0, agent: () => facts });
+  assert.notEqual(result.snapshot.head, newerHead, 'root must discard this stale proposal');
+  assert.equal(git('rev-parse', 'HEAD'), newerHead);
+  assert.equal(readFileSync(plan, 'utf8'), 'newer roadmap');
+  assert.equal(git('diff', '--cached', '--', 'unrelated.txt'), stagedBefore);
+
+  // Exercise the documented root-only commit step after a new proposal has been accepted.
+  writeFileSync(plan, 'approved roadmap update');
+  git('commit', '--only', '-qm', 'Approved roadmap update', '--', 'roadmap.md');
+  assert.equal(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'), 'roadmap.md');
+  assert.equal(git('diff', '--cached', '--', 'unrelated.txt'), stagedBefore);
+});
+
 
 test('walk-journeys: tier 3 runs a refuting critic, and a disagreement is disputed (not verified)', async () => {
   const agent = (prompt, opts) => {

@@ -2,7 +2,7 @@
 // The Claude plan check, run for subagents by git-guard (Bash, PowerShell, Monitor) and intake-gate (file writers),
 // so it starts no process of its own. It keeps a subagent on the agent's side of a live plan (plan tool 0.2.0 and
 // later): the plan tool with the coordinating session's statements (`--as root`, `--branch-copy`) and edits inside a
-// registered live folder are refused. Root is never checked, and nothing is checked until the tool's registry of
+// registered graph directory are refused. Root is never checked, and nothing is checked until the tool's registry of
 // live plans (live.json in its state folder) lists a plan. It stops mistakes, not intent: a script file, a program or
 // statement held in a variable (other than `node "$PLAN"`), and text piped into a shell all pass.
 import fs from 'node:fs';
@@ -19,9 +19,9 @@ const RUNNERS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd
   'start-process']);
 /** These only start the program named after them. */
 const WRAPPERS = new Set(['env', 'sudo', 'xargs', 'nohup', 'timeout', 'nice', 'time', 'command', 'exec', 'call', '&',
-  'npx', 'bun', 'tsx', 'wsl', 'find']);
+  'npx', 'bun', 'bunx', 'pnpm', 'deno', 'tsx', 'wsl', 'find']);
 /** Shell words that stand before the command they run. */
-const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{']);
+const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', 'coproc']);
 const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'Monitor']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
 /** MCP file writers, matched as in hooks.json. */
@@ -33,7 +33,7 @@ const HISTORY = '.plan.history.jsonl';
 
 const stateDir = (env) => env.IMPERIUM_PLAN_STATE_DIR || path.join(os.homedir(), '.imperium-tools', 'plan-state');
 
-/** The live plans' folders: [] when there is no live plan, null when the registry is there but cannot be read. */
+/** The registered graph directories, excluding unrelated files in their checkouts. */
 export function liveFolders(env) {
   let text;
   try {
@@ -43,8 +43,8 @@ export function liveFolders(env) {
   }
   try {
     const plans = Object.values(JSON.parse(text).plans);
-    const folders = plans.flatMap((plan) => [plan.worktree, plan.plan]);
-    return folders.every((folder) => typeof folder === 'string' && folder) ? folders : null;
+    const valid = plans.every((entry) => [entry.worktree, entry.plan].every((folder) => typeof folder === 'string' && folder));
+    return valid ? plans.map((entry) => entry.plan) : null;
   } catch {
     return null;
   }
@@ -146,9 +146,11 @@ function besideHistory(target) {
 function checkEdit(input, folders) {
   const files = PATH_FIELDS.map((field) => input.tool_input?.[field]).filter((file) => typeof file === 'string' && file);
   if (!files.length) return deny('plan-unreadable', UNREADABLE);
+  const moving = input.tool_name.endsWith('__move_file');
   const inside = files.some((file) => {
     const target = realish(path.resolve(native(str(input.cwd) || process.cwd()), native(file)));
-    return folders ? folders.some((folder) => isInside(folder, target)) : besideHistory(target);
+    return folders ? folders.some((folder) => isInside(folder, target)
+      || (moving && isInside(target, realish(path.resolve(native(folder)))))) : besideHistory(target);
   });
   return inside
     ? deny('plan-files', 'this file is in a live plan, which only the plan tool writes. Report with `update` in the claimed worktree.')

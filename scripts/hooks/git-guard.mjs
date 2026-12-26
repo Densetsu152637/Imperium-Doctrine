@@ -10,6 +10,10 @@ import { isMain, isSubagent, planDecision, preToolDecision, runHook, str } from 
 import { evaluateGitCommand } from './lib/git-rules.mjs';
 import { denyBody, intakeState, logFailOpen, unknownReason } from './lib/intake-state.mjs';
 
+/** Rules whose refusal reminds the caller that the whole call was refused, not only the named command. */
+const WHOLE_CALL_RULES = new Set(['leaf-push', 'leaf-pr', 'analysis-limit']);
+const NOTHING_RAN = ' Nothing in this call ran, its other commands included.';
+
 /** Reason shown when the analysis itself failed. */
 const ANALYSIS_ERROR = 'git-guard could not analyse this command safely';
 
@@ -49,7 +53,7 @@ function decide(input, env, overrides, tool, command) {
     ...contextOverrides,
   });
   if (!finding) return null;
-  if (finding.level === 'deny' || isSubagent(input)) return preToolDecision('deny', `DOCTRINE-DENY:${finding.rule}: ${finding.message}`);
+  if (finding.level === 'deny' || isSubagent(input)) return preToolDecision('deny', `DOCTRINE-DENY:${finding.rule}: ${finding.message}${WHOLE_CALL_RULES.has(finding.rule) ? NOTHING_RAN : ''}`);
   // Ask-level rules (delete-ref, publish, infra-apply) deny subagents but never prompt root: a
   // prompt halts an unattended session, so root's own authorization rules govern these commands.
   return null;

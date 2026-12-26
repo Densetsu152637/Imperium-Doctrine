@@ -16,7 +16,7 @@ const onlyWhen = (ok, why) => (ok ? {} : { skip: why });
 const SOURCES = ['startup', 'clear', 'compact', 'resume', 'fork'];
 const CAP = 9500;
 // Precautionary combined size (see TOTAL_BUDGET in session-start.mjs).
-const TOTAL = 21100;
+const TOTAL = 21700;
 // The longest install path the combined total must allow. Every part that names the install path grows with it,
 // so a short checkout path would hide an overflow that a real install (plugins/cache/<marketplace>/<name>/<ver>) shows.
 const INSTALL_PATH = 120;
@@ -497,9 +497,9 @@ describe('session-start workflow loader', () => {
   });
 
   describe('manifest', () => {
-    test('plugin.json has workflowDir (empty default) and version 0.18.0', () => {
+    test('plugin.json has workflowDir (empty default) and version 0.19.0', () => {
       const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
-      assert.equal(plugin.version, '0.18.0');
+      assert.equal(plugin.version, '0.19.0');
       assert.equal(plugin.userConfig.workflowDir.type, 'string');
       assert.equal(plugin.userConfig.workflowDir.default, '');
     });

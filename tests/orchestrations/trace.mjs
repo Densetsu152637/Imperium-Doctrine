@@ -2,11 +2,13 @@
 // barrier keeps each branch's order while the branches themselves are unordered.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkOrchestration, listOrchestrations, observeChildren, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
-import { formatGolden, runWorkflow } from '../../scripts/orchestrations/trace.mjs';
+import { checkOrchestration, listOrchestrations, loadOrchestration, observeChildren, runOrchestration, traceProblems } from '../../scripts/orchestrations/contracts.mjs';
+import { formatGolden, hash, runWorkflow } from '../../scripts/orchestrations/trace.mjs';
+import { valueProblems } from '../../scripts/orchestrations/schema.mjs';
 import { copyLibrary, editCopy } from './library.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -248,4 +250,92 @@ test('a child whose run stops, or that was never run, is a problem rather than a
   const unobserved = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
   const missing = traceProblems(contract, { 1: unobserved });
   assert.ok(missing.some((p) => /child implement-node was not run, so its agents are not counted/.test(p)), missing.join('\n'));
+});
+
+async function replayPlanRead({ changeArgs, records } = {}) {
+  const name = 'plan-check';
+  const { fixture, source } = loadOrchestration(root, name);
+  const golden = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
+  const replies = records ?? [{ call: golden[1][0], value: fixture.agents.read }];
+  const args = changeArgs?.(fixture) ?? fixture.args;
+  let consumed = 0;
+
+  const run = await runWorkflow({
+    source, args: { ...args, tier: 1 }, tier: 1,
+    dispatch: async (prompt, options) => {
+      const { phase, label, agentType: profile, isolation = null, schema } = options;
+      if (phase !== 'Read' || label !== 'read' || profile !== 'doctrine:explorer') {
+        throw new Error('outside the recorded plan read');
+      }
+      const reply = replies[consumed];
+      if (!reply) throw new Error('missing recorded plan read');
+      const call = {
+        phase, label, profile, tier: 1, isolation,
+        schema: hash(JSON.stringify(schema), 12), promptHash: hash(prompt),
+      };
+      if (!isDeepStrictEqual(call, reply.call)) throw new Error('incompatible recorded plan read arguments');
+      if (valueProblems(schema, reply.value).length) throw new Error('incompatible recorded plan read result');
+      consumed++;
+      return structuredClone(reply.value);
+    },
+  });
+
+  const replayError = run.error ?? (consumed === replies.length ? null : 'unused recorded plan read');
+  return { ...run, replayError };
+}
+
+test('the supplied plan read produces the real pickup result without a live provider', async () => {
+  const run = await replayPlanRead();
+  assert.equal(run.error, null);
+  assert.equal(run.replayError, null);
+  assert.deepEqual(run.missing, []);
+  assert.deepEqual(run.children, []);
+  assert.deepEqual(run.trace.map(({ label }) => label), ['read']);
+  assert.equal(run.result.status, 'ok');
+  assert.deepEqual(run.result.ready, ['EX/3']);
+  assert.equal(run.result.wrote, false);
+});
+
+test('pickup depends on the recorded result for the same plan call', async () => {
+  const name = 'plan-check';
+  const { fixture } = loadOrchestration(root, name);
+  const { 1: [call] } = readJson(join(root, 'orchestrations', name, 'trace.golden.json'));
+  const read = fixture.agents.read;
+  const value = { ...read, table: read.table.replace('| EX/3 | pending |', '| EX/3 | owner-deferred |') };
+  assert.notEqual(value.table, read.table);
+
+  const run = await replayPlanRead({ records: [{ call, value }] });
+  assert.equal(run.replayError, null);
+  assert.equal(run.result.status, 'ok');
+  assert.deepEqual(run.result.ready, []);
+});
+
+test('the plan read replay reports exhausted recordings and rejects a different plan argument', async () => {
+  const missing = await replayPlanRead({ records: [] });
+  assert.equal(missing.error, 'missing recorded plan read');
+  assert.equal(missing.result, null);
+
+  const incompatible = await replayPlanRead({
+    changeArgs: ({ args }) => ({ ...args, plan: '/example/other.md' }),
+  });
+  assert.equal(incompatible.error, 'incompatible recorded plan read arguments');
+  assert.equal(incompatible.result, null);
+});
+
+test('the plan read replay detects a wrong result, an unused read and a different operation', async () => {
+  const golden = readJson(join(root, 'orchestrations', 'plan-check', 'trace.golden.json'));
+  const badReply = await replayPlanRead({ records: [{ call: golden[1][0], value: { table: '' } }] });
+  assert.equal(badReply.error, 'incompatible recorded plan read result');
+  assert.equal(badReply.result, null);
+
+  const unused = await replayPlanRead({
+    changeArgs: ({ args, agents }) => ({ ...args, table: agents.read.table, acceptance: agents.read.acceptance }),
+  });
+  assert.equal(unused.error, null);
+  assert.equal(unused.result.status, 'ok');
+  assert.equal(unused.replayError, 'unused recorded plan read');
+
+  const blocked = await replayPlanRead({ changeArgs: ({ args }) => ({ ...args, mode: 'consolidate' }) });
+  assert.equal(blocked.error, 'outside the recorded plan read');
+  assert.equal(blocked.result, null);
 });

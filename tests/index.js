@@ -7,3 +7,4 @@ import('./hooks/index.js');
 import('./xhost/index.js');
 import('./retire/index.js');
 import('./tools-pin/index.js');
+import('./local-proof/index.js');

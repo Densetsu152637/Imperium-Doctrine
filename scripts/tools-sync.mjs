@@ -23,9 +23,14 @@ const REMOTE = `https://github.com/${REPOSITORY}.git`;
 const SOURCE = 'plugins/imperium-tools/tools';
 const DESTINATION = 'scripts';
 /** What is copied, relative to `SOURCE` and `DESTINATION`. A directory is copied whole and may hold nothing else. */
-export const COPIED = Object.freeze({
+const HISTORICAL_COPY = Object.freeze({
   files: Object.freeze(['plan.mjs', 'usage-report.mjs', 'changelog-assemble.mjs']),
   directories: Object.freeze(['plan', 'changelog-assemble']),
+});
+const EXPANDED_TOOLS = Object.freeze(['context', 'retire', 'fresh-base', 'merge-train', 'publish-check']);
+const EXPANDED_COPY = Object.freeze({
+  files: Object.freeze([...HISTORICAL_COPY.files, ...EXPANDED_TOOLS.map((name) => name + '.mjs'), 'find-program.mjs']),
+  directories: Object.freeze([...HISTORICAL_COPY.directories, ...EXPANDED_TOOLS, 'lib']),
 });
 const FIX = `Change this in ${REPOSITORY}, release it, then run node scripts/tools-sync.mjs --version <x.y.z>.`;
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -46,32 +51,49 @@ const attempt = (label, run) => {
 export const hashOf = (bytes) =>
   createHash('sha256').update(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1').digest('hex');
 
-const isCopiedPath = (path) =>
-  posix.normalize(path) === path &&
-  (COPIED.files.some((name) => path === `${DESTINATION}/${name}`) ||
-    COPIED.directories.some((name) => path.startsWith(`${DESTINATION}/${name}/`)));
+// The tag version selects a layout defined here, so lock entries cannot grant paths.
+const scopeForVersion = (version) => {
+  if (typeof version !== 'string' || !VERSION.test(version)) return null;
+  const [major, minor] = version.split('.').map(Number);
+  return major > 0 || minor >= 3 ? EXPANDED_COPY : HISTORICAL_COPY;
+};
+
+const isInDirectory = (path, name) => path.startsWith(`${DESTINATION}/${name}/`);
+
+const isCopiedPath = (path, scope) =>
+  !path.includes('\\') && !path.endsWith('/') && posix.normalize(path) === path &&
+  (scope.files.some((name) => path === `${DESTINATION}/${name}`) ||
+    scope.directories.some((name) => isInDirectory(path, name)));
+
+const missingRoots = (paths, scope) => [
+  ...scope.files.filter((name) => !paths.includes(`${DESTINATION}/${name}`)),
+  ...scope.directories.filter((name) => !paths.some((path) => isInDirectory(path, name))),
+];
 
 const sourceOf = (destination) => `${SOURCE}${destination.slice(DESTINATION.length)}`;
 
-const entryErrors = ([path, entry]) => {
-  if (!isCopiedPath(path)) return [`${LOCK}: ${path} is not a copied path`];
+const entryErrors = ([path, entry], scope) => {
+  if (!isCopiedPath(path, scope)) return [`${LOCK}: ${path} is not a copied path`];
   if (entry?.source !== sourceOf(path)) return [`${LOCK}: ${path} must have the source ${sourceOf(path)}`];
   return HASH.test(entry.sha256) ? [] : [`${LOCK}: ${path} has no SHA-256`];
 };
 
+/**
+ * Read the lock under `root` and validate it against the copied layout for its version.
+ * Return the parsed lock on success or a failure Result with read or validation errors.
+ */
 export const readLock = (root) => {
   const read = attempt(LOCK, () => JSON.parse(readFileSync(join(root, LOCK), 'utf8')));
   if (!read.ok) return read;
   const lock = read.value;
   if (lock?.schema !== SCHEMA) return fail(`${LOCK}: schema must be ${SCHEMA}`);
   if (lock.repository !== REPOSITORY) return fail(`${LOCK}: repository must be ${REPOSITORY}`);
-  if (!VERSION.test(lock.version) || !COMMIT.test(lock.commit)) return fail(`${LOCK}: version or commit is malformed`);
-  const entries = Object.entries(lock.files ?? {});
-  const missing = [
-    ...COPIED.files.filter((name) => !entries.some(([path]) => path === `${DESTINATION}/${name}`)),
-    ...COPIED.directories.filter((name) => !entries.some(([path]) => path.startsWith(`${DESTINATION}/${name}/`))),
-  ].map((name) => `${LOCK}: nothing is listed for ${DESTINATION}/${name}`);
-  const errors = [...missing, ...entries.flatMap(entryErrors)];
+  const scope = scopeForVersion(lock.version);
+  if (!scope || !COMMIT.test(lock.commit)) return fail(`${LOCK}: version or commit is malformed`);
+  const files = lock.files ?? {};
+  const missing = missingRoots(Object.keys(files), scope)
+    .map((name) => `${LOCK}: nothing is listed for ${DESTINATION}/${name}`);
+  const errors = [...missing, ...Object.entries(files).flatMap((entry) => entryErrors(entry, scope))];
   return errors.length ? fail(...errors) : ok(lock);
 };
 
@@ -85,17 +107,20 @@ const filesUnder = (root, directory) => {
     : [`${directory}/`];
 };
 
-/** The offline check: every locked file is present and unchanged, and the copied directories hold nothing else. */
+/**
+ * Check the copy under `root` against its lock without reading the release tag.
+ * Return the lock on success or a failure Result for an invalid lock, mismatched file or extra file in a copied directory.
+ */
 export const checkCopy = (root) => {
   const lock = readLock(root);
   if (!lock.ok) return lock;
-  const { files } = lock.value;
+  const { files, version } = lock.value;
   const errors = Object.entries(files).flatMap(([path, { sha256 }]) => {
     const read = attempt(path, () => readFileSync(join(root, path)));
     if (!read.ok) return [`${path}: missing. ${FIX}`];
     return hashOf(read.value) === sha256 ? [] : [`${path}: differs from the lock. ${FIX}`];
   });
-  const extra = COPIED.directories
+  const extra = scopeForVersion(version).directories
     .flatMap((name) => filesUnder(root, `${DESTINATION}/${name}`))
     .filter((path) => !Object.hasOwn(files, path))
     .map((path) => `${path}: not in the lock. ${FIX}`);
@@ -108,7 +133,7 @@ const git = (directory, ...args) =>
   execFileSync('git', ['-C', directory, ...args], { env: gitEnv(), stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
 
 /** Fetch `main` and the release tag into a temporary bare repository, and hand `use` the tag's commit and files. */
-const withRelease = (version, remote, use) => {
+const withRelease = (version, scope, remote, use) => {
   const directory = mkdtempSync(join(tmpdir(), 'tools-sync-'));
   try {
     const fetched = attempt(`cannot read v${version} of ${REPOSITORY}`, () => {
@@ -122,8 +147,8 @@ const withRelease = (version, remote, use) => {
     const onMain = attempt(`v${version} is not on main of ${REPOSITORY}`, () =>
       git(directory, 'merge-base', '--is-ancestor', commit, 'refs/heads/main'));
     if (!onMain.ok) return onMain;
-    return attempt(`cannot copy v${version}`, () => {
-      const roots = [...COPIED.files, ...COPIED.directories].map((name) => `${SOURCE}/${name}`);
+    const release = attempt(`cannot read files for v${version}`, () => {
+      const roots = [...scope.files, ...scope.directories].map((name) => `${SOURCE}/${name}`);
       const listed = git(directory, 'ls-tree', '-r', '-z', commit, '--', ...roots).toString().split('\0').filter(Boolean);
       const files = listed.map((line) => {
         const [meta, source] = line.split('\t');
@@ -132,8 +157,15 @@ const withRelease = (version, remote, use) => {
         const path = `${DESTINATION}${source.slice(SOURCE.length)}`;
         return { path, source, bytes: git(directory, 'cat-file', 'blob', id) };
       });
-      return use({ commit, files: files.sort((a, b) => (a.path < b.path ? -1 : 1)) });
+      return { commit, files: files.sort((a, b) => (a.path < b.path ? -1 : 1)) };
     });
+    if (!release.ok) return release;
+    const paths = release.value.files.map(({ path }) => path);
+    const missing = missingRoots(paths, scope).map((name) => `the release has no ${SOURCE}/${name}`);
+    const outside = paths.filter((path) => !isCopiedPath(path, scope))
+      .map((path) => `${path} is not a copied path`);
+    if (missing.length || outside.length) return fail(...missing, ...outside);
+    return attempt(`cannot copy v${version}`, () => use(release.value));
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -142,12 +174,15 @@ const withRelease = (version, remote, use) => {
 const lockEntries = (files) =>
   Object.fromEntries(files.map(({ path, source, bytes }) => [path, { source, sha256: hashOf(bytes) }]));
 
-/** The online check: the copy matches its lock, and the lock matches what the tag holds. Fails closed. */
+/**
+ * Check the copy under `root` and compare its lock with the tagged release on `remote`'s main branch.
+ * Return the lock on success or a failure Result if either check fails.
+ */
 export const verifyCopy = (root, { remote = REMOTE } = {}) => {
   const local = checkCopy(root);
   if (!local.ok) return local;
   const lock = local.value;
-  const compared = withRelease(lock.version, remote, ({ commit, files }) => {
+  const compared = withRelease(lock.version, scopeForVersion(lock.version), remote, ({ commit, files }) => {
     if (commit !== lock.commit) return [`v${lock.version} is ${commit}, but the lock names ${lock.commit}`];
     const expected = lockEntries(files);
     const paths = new Set([...Object.keys(expected), ...Object.keys(lock.files)]);
@@ -159,22 +194,24 @@ export const verifyCopy = (root, { remote = REMOTE } = {}) => {
   return compared.value.length ? fail(...compared.value) : ok(lock);
 };
 
-/** Copy a release over the current copy and rewrite the lock. Nothing is written unless the release reads whole. */
-export const updateCopy = (root, version, { remote = REMOTE } = {}) =>
-  VERSION.test(version)
-    ? withRelease(version, remote, ({ commit, files }) => {
-        const lock = { schema: SCHEMA, repository: REPOSITORY, version, commit, files: lockEntries(files) };
-        const absent = COPIED.files.filter((name) => !lock.files[`${DESTINATION}/${name}`]);
-        if (absent.length) throw new Error(`the release has no ${absent.join(', ')}`);
-        COPIED.directories.forEach((name) => rmSync(join(root, DESTINATION, name), { recursive: true, force: true }));
-        files.forEach(({ path, bytes }) => {
-          mkdirSync(dirname(join(root, path)), { recursive: true });
-          writeFileSync(join(root, path), bytes);
-        });
-        writeFileSync(join(root, LOCK), `${JSON.stringify(lock, null, 2)}\n`);
-        return lock;
-      })
-    : fail(`not a release version: ${version}`);
+/**
+ * Copy `version` from `remote` into `root` and rewrite the lock after reading every required release root.
+ * Return the new lock on success or a failure Result if the version, release or write fails.
+ */
+export const updateCopy = (root, version, { remote = REMOTE } = {}) => {
+  const scope = scopeForVersion(version);
+  if (!scope) return fail(`not a release version: ${version}`);
+  return withRelease(version, scope, remote, ({ commit, files }) => {
+    const lock = { schema: SCHEMA, repository: REPOSITORY, version, commit, files: lockEntries(files) };
+    scope.directories.forEach((name) => rmSync(join(root, DESTINATION, name), { recursive: true, force: true }));
+    files.forEach(({ path, bytes }) => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), bytes);
+    });
+    writeFileSync(join(root, LOCK), `${JSON.stringify(lock, null, 2)}\n`);
+    return lock;
+  });
+};
 
 const USAGE = 'usage: node scripts/tools-sync.mjs [--verify | --version <x.y.z>] [--root <dir>]';
 
