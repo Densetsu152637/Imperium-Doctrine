@@ -254,6 +254,14 @@ test('root resumes the same pair through two fixes and stops only the third-revi
       assert.deepEqual(wave.result.chains[0].nodes.map((node) => node.status), ['decision needed', 'not-started'])
       assert.equal(wave.result.chains[0].nodes[0].rounds.length, 3)
       assert.match(wave.result.chains[0].nodes[0].why, /Three accepted review rounds in: lost result/)
+      const decision = wave.result.chains[0].nodes[0].checkpoint
+      const pretended = { ...decision, stage: 'fix', stopReason: null }
+      const bypass = await chains({ chains: [[node('A1', { checkpoint: pretended, transition: {
+        kind: 'fix', head: commit, worker: pair.implementer, written: written('A1', { commit: sha('e') }),
+      } }), node('A2', { start: true })]] })
+      assert.equal(bypass.calls.length, 0)
+      assert.equal(bypass.result.status, 'failed')
+      assert.match(bypass.result.why, /checkpoint/)
       assert.deepEqual(labels(wave.calls, ['A1', 'A2', 'B1']), ['implement:B1', 'critic:B1:r1'])
     } else {
       checkpoint = (await resume(fixed.checkpoint, transition)).checkpoint
@@ -400,4 +408,68 @@ test('replayed convergence needs a current reviewed round and independent host h
     assert.equal(calls.length, 0)
     assert.equal(result.status, 'failed')
   }
+})
+
+test('a publication checkpoint cannot be relabelled as review or allow a successor to run', async () => {
+  const pr = 'https://example.invalid/pull/99'
+  const initial = await chains({ commitOnly: true, chains: [[node('A1'), node('A2')]] },
+    (label) => label === 'implement:A1' ? written('A1', { pr }) : undefined)
+  assert.deepEqual(initial.calls.map((call) => call.label), ['implement:A1'])
+  const item = initial.result.chains[0].nodes[0]
+  assert.equal(item.checkpoint.stage, 'publication')
+  assert.equal(item.pr, pr)
+  const transition = { kind: 'review', head: headSha, base: baseSha, worker: pair.critic, findings: [], withdrawn: [] }
+  for (const stage of ['review', 'bind', 'converged']) {
+    const { calls, result } = await chains({ chains: [[node('A1', { owners: pair,
+      checkpoint: { ...item.checkpoint, stage }, transition }), node('A2', { start: true })]] })
+    assert.equal(calls.length, 0)
+    assert.equal(result.status, 'failed')
+    assert.match(result.why, /checkpoint/)
+  }
+  const held = await resume(item.checkpoint, transition)
+  assert.equal(held.checkpoint.stage, 'publication')
+  assert.equal(held.pr, pr)
+  assert.equal(held.handoff.action, 'verify-transition')
+})
+
+test('duplicate IDs in an initial critic result retain a usable review checkpoint', async () => {
+  const reported = [finding('ambiguous', { id: 'same' }), finding('other', { id: 'same', title: 'Different finding' })]
+  const { result } = await chains({ chains: [[node('A1')]] }, (label) =>
+    label === 'implement:A1' ? written('A1', { needsProof: ['docs'], receipt: '/proof/stale' }) : { findings: reported })
+  const item = result.chains[0].nodes[0]
+  assert.equal(item.handoff.action, 'resume-pr-review')
+  assert.match(item.why, /duplicate finding IDs/)
+  assert.equal(item.commit, headSha)
+  assert.deepEqual(item.rounds, [])
+  assert.deepEqual(item.needsProof, ['docs'])
+  assert.equal(item.receipt, '/proof/stale')
+  const retried = await resume(item.checkpoint, { kind: 'review', head: headSha, base: baseSha,
+    worker: pair.critic, findings: [reported[0]], withdrawn: [] })
+  assert.equal(retried.handoff.action, 'triage-pr-findings')
+  assert.equal(retried.rounds.length, 1)
+  assert.deepEqual(retried.needsProof, ['docs'])
+})
+
+test('duplicate IDs in a resumed review retain the previously accepted finding and evidence', async () => {
+  const accepted = finding('accepted', { id: 'R1' })
+  const initial = await chains({ chains: [[node('A1')]] }, (label) =>
+    label === 'implement:A1' ? written('A1', { needsProof: ['docs'] }) : { findings: [accepted] })
+  const first = initial.result.chains[0].nodes[0]
+  const chosen = await resume(first.checkpoint, { kind: 'triage', head: headSha, accepted: ['R1'] })
+  const fixedHead = 'c'.repeat(40)
+  const fixed = await resume(chosen.checkpoint, { kind: 'fix', head: headSha, worker: pair.implementer,
+    written: written('A1', { commit: fixedHead, receipt: '/proof/stale', summary: 'Dispute R1' }) })
+  const duplicate = [finding('old', { id: 'R2' }), finding('new', { id: 'R2', title: 'Different finding' })]
+  const seen = { kind: 'review', head: fixedHead, base: baseSha, worker: pair.critic, findings: duplicate, withdrawn: ['R1'] }
+  const blocked = await resume(fixed.checkpoint, seen)
+  assert.equal(blocked.handoff.action, 'resume-pr-review')
+  assert.match(blocked.why, /duplicate finding IDs/)
+  assert.deepEqual(blocked.checkpoint, fixed.checkpoint)
+  assert.deepEqual(blocked.open, [accepted])
+  assert.deepEqual(blocked.needsProof, ['docs'])
+  assert.equal(blocked.handoff.writerClaim.head, fixedHead)
+  const retried = await resume(blocked.checkpoint, { ...seen, findings: [] })
+  assert.equal(retried.handoff.action, 'verify-proof')
+  assert.equal(retried.handoff.reviewedHead, fixedHead)
+  assert.deepEqual(retried.rounds[1].withdrawn, ['R1'])
 })

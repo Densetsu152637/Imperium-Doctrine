@@ -254,8 +254,10 @@ const chainTargetMatches = (node, result) => result?.branch === node.branch && f
 const nullableText = (value) => value == null || typeof value === 'string'
 const strings = (value) => Array.isArray(value) && value.every(nonblank)
 const accepts = (value) => Array.isArray(value) && value.every((answer) => object(answer) && nonblank(answer.check) && typeof answer.pass === 'boolean')
-const findings = (value) => Array.isArray(value) && value.every((finding) => object(finding)
+const findingShapes = (value) => Array.isArray(value) && value.every((finding) => object(finding)
   && ['id', 'title', 'location', 'evidence', 'fix', 'class'].every((key) => nonblank(finding[key])) && SEV.includes(finding.severity))
+const duplicateFindingIds = (items) => new Set(items.map((finding) => finding.id)).size !== items.length
+const findings = (value) => findingShapes(value) && !duplicateFindingIds(value)
 const acceptanceMet = (required, answers) => accepts(answers) && answers.length > 0
   && answers.every((answer) => answer.pass) && (required || []).every((check) => answers.some((answer) => answer.check.trim() === check.trim()))
 
@@ -282,7 +284,8 @@ const roundRecord = (round, index) => object(round) && round.round === index + 1
 const checkpointOwners = (cp) => chainOwners({ id: cp.id, owners: cp.owners })
 const currentReview = (cp) => sha(cp.head) && cp.reviewedHead === cp.head && cp.rounds.at(-1)?.head === cp.head
 const closedReview = (cp) => currentReview(cp) && cp.rounds.at(-1).triaged && !cp.rounds.at(-1).accepted.length && !cp.open.length
-const readyToConverge = (cp) => closedReview(cp) && !cp.needsProof.length
+const unexpectedPublication = (cp) => cp.options.commitOnly && nonblank(cp.pr)
+const readyToConverge = (cp) => !unexpectedPublication(cp) && closedReview(cp) && !cp.needsProof.length
   && acceptanceMet(cp.requiredAcceptance, cp.acceptance) && checkpointOwners(cp) !== null
 
 const openMatchesReview = (cp, last) => {
@@ -290,25 +293,30 @@ const openMatchesReview = (cp, last) => {
   return expected.length === cp.open.length && new Set(cp.open.map((finding) => finding.id)).size === expected.length
     && expected.every((id) => cp.open.some((finding) => finding.id === id))
 }
-const stageMatchesEvidence = (cp) => {
+// Derive the only usable phase from evidence, both after a transition and on replay.
+const checkpointPhase = (cp) => {
   const last = cp.rounds.at(-1)
   if (cp.reviewedHead !== (last?.head ?? null) || !cp.rounds.slice(0, -1).every((round) => round.triaged)
-    || !openMatchesReview(cp, last)) return false
-  const current = currentReview(cp)
-  switch (cp.stage) {
-    case 'implement': return cp.head === null && !last
-    case 'publication': return sha(cp.head) && !current && cp.options.commitOnly && nonblank(cp.pr)
-    case 'review': return sha(cp.head) && !current && (!last || last.triaged)
-    case 'triage': return current && !last.triaged && cp.open.length > 0
-    case 'fix':
-    case 'decision': return current && last.triaged && cp.open.length > 0 && checkpointOwners(cp) !== null
-    case 'acceptance': return closedReview(cp) && !acceptanceMet(cp.requiredAcceptance, cp.acceptance)
-    case 'proof': return closedReview(cp) && acceptanceMet(cp.requiredAcceptance, cp.acceptance) && cp.needsProof.length > 0
-    case 'bind': return closedReview(cp) && !cp.needsProof.length && acceptanceMet(cp.requiredAcceptance, cp.acceptance)
-    case 'converged': return readyToConverge(cp)
-    default: return false
+    || !openMatchesReview(cp, last)) return null
+  if (cp.head === null) return !last && !nonblank(cp.pr) ? { stage: 'implement' } : null
+  if (unexpectedPublication(cp)) return { stage: 'publication' }
+  if (!currentReview(cp)) return !last || last.triaged ? { stage: 'review' } : null
+  if (!last.triaged) return cp.open.length ? { stage: 'triage' } : null
+  if (cp.open.length) {
+    if (!checkpointOwners(cp)) return null
+    const stopReason = triageStopReason(cp, last)
+    return stopReason ? { stage: 'decision', stopReason } : { stage: 'fix' }
   }
+  if (!closedReview(cp)) return null
+  if (!acceptanceMet(cp.requiredAcceptance, cp.acceptance)) return { stage: 'acceptance' }
+  if (cp.needsProof.length) return { stage: 'proof' }
+  return { stage: readyToConverge(cp) ? 'converged' : 'bind' }
 }
+const stageMatchesEvidence = (cp) => {
+  const phase = checkpointPhase(cp)
+  return phase?.stage === cp.stage && (phase.stopReason ?? null) === (cp.stopReason ?? null)
+}
+
 const checkpointRecord = (cp) => object(cp) && nonblank(cp.id) && repoIdentity(cp.repoKey) && nonblank(cp.branch)
   && folder(cp.worktree) && nonblank(cp.baseRef) && sha(cp.base) && stages.includes(cp.stage)
   && (cp.head === null || sha(cp.head)) && (cp.reviewedHead === null || sha(cp.reviewedHead))
@@ -325,7 +333,7 @@ const transitionRecord = (change) => {
     case 'triage': return strings(change.accepted)
     case 'implement':
     case 'fix': return nonblank(change.worker) && headRecord(change.written)
-    case 'review': return nonblank(change.worker) && sha(change.base) && findings(change.findings) && strings(change.withdrawn)
+    case 'review': return nonblank(change.worker) && sha(change.base) && findingShapes(change.findings) && strings(change.withdrawn)
     case 'acceptance': return accepts(change.acceptance)
     case 'proof': return strings(change.commands) && change.commands.length > 0 && nonblank(change.receipt)
     default: return false
@@ -336,63 +344,60 @@ const checkpoint = (node) => ({ id: node.id, repoKey: node.repoKey, branch: node
   baseRef: node.base, base: node.baseSha, options: policy(node), owners: chainOwners(node), stage: 'implement',
   head: null, reviewedHead: null, pr: null, acceptance: [], requiredAcceptance: node.acceptance ?? [],
   rounds: [], open: [], needsProof: [], proofCommands: [], receipt: null, writerClaim: null })
-const checked = (cp) => {
-  if (!closedReview(cp)) return cp
-  if (!acceptanceMet(cp.requiredAcceptance, cp.acceptance)) return { ...cp, stage: 'acceptance' }
-  if (cp.needsProof.length) return { ...cp, stage: 'proof' }
-  return { ...cp, stage: readyToConverge(cp) ? 'converged' : 'bind' }
+const withDerivedPhase = (cp) => {
+  const phase = checkpointPhase(cp)
+  return phase ? { ...cp, stage: phase.stage, stopReason: phase.stopReason ?? null } : cp
 }
+
 const writerState = (cp, head) => {
   const requiredAcceptance = uniq([...cp.requiredAcceptance, ...head.acceptance
     .filter((answer) => !cp.requiredAcceptance.length || !answer.pass).map((answer) => answer.check.trim())])
   const proofCommands = uniq([...cp.proofCommands, ...(head.needsProof ?? [])])
-  return { ...cp, stage: cp.options.commitOnly && nonblank(head.pr) ? 'publication' : 'review',
+  return withDerivedPhase({ ...cp,
     head: head.commit, pr: nonblank(head.pr) ? head.pr : cp.pr,
     writerClaim: { head: head.commit, summary: head.summary, verified: false },
-    acceptance: head.acceptance, requiredAcceptance, needsProof: proofCommands, proofCommands, receipt: head.receipt ?? null }
+    acceptance: head.acceptance, requiredAcceptance, needsProof: proofCommands, proofCommands, receipt: head.receipt ?? null })
 }
 const classKey = (finding) => finding.class.split('|')[0].trim().replace(/\s+/g, ' ').toLowerCase()
 const reviewedState = (cp, open, withdrawn) => {
   const dropped = uniq(withdrawn.filter((id) => cp.open.some((finding) => finding.id === id) && !open.some((finding) => finding.id === id)))
   const rounds = [...cp.rounds, { round: cp.rounds.length + 1, head: cp.head, findings: open,
     withdrawn: dropped, accepted: [], triaged: !open.length }]
-  const reviewed = { ...cp, reviewedHead: cp.head, rounds, open, stage: 'triage' }
-  return open.length ? reviewed : checked(reviewed)
+  return withDerivedPhase({ ...cp, reviewedHead: cp.head, rounds, open })
 }
 
-const repeatedClasses = (cp) => {
+const triageStopReason = (cp, last) => {
   const retired = new Set(cp.rounds.flatMap((round) => round.withdrawn))
-  return uniq(cp.open.map(classKey)).filter((name) => cp.rounds.filter((round) =>
+  const acceptedClasses = uniq(last.findings.filter((finding) => last.accepted.includes(finding.id)).map(classKey))
+  const repeated = acceptedClasses.filter((name) => cp.rounds.filter((round) =>
     round.findings.some((finding) => round.accepted.includes(finding.id) && !retired.has(finding.id)
       && classKey(finding) === name)).length >= 3)
+  if (repeated.length) return 'Three accepted review rounds in: ' + repeated.join(', ')
+  return cp.rounds.length >= cp.options.maxRounds ? 'Review round limit reached after triage' : null
 }
+
 const triagedState = (cp, change) => {
   if (!change.accepted.every((id) => cp.open.some((finding) => finding.id === id))) return null
   const open = cp.open.filter((finding) => change.accepted.includes(finding.id))
   const last = cp.rounds.at(-1)
   if (!last) return null
   const rounds = [...cp.rounds.slice(0, -1), { ...last, accepted: uniq(change.accepted), triaged: true }]
-  const next = { ...cp, open, rounds }
-  if (!open.length) return checked(next)
-  const repeats = repeatedClasses(next)
-  if (repeats.length) return { ...next, stage: 'decision', stopReason: 'Three accepted review rounds in: ' + repeats.join(', ') }
-  if (rounds.length >= cp.options.maxRounds) return { ...next, stage: 'decision', stopReason: 'Review round limit reached after triage' }
-  return { ...next, stage: 'fix' }
+  return withDerivedPhase({ ...cp, open, rounds })
 }
 
 const advanceCheckpoint = (node, cp, change) => {
-  if (!change) return cp.stage === 'bind' && checkpointOwners(cp) ? checked(cp) : cp
-  if (!checkpointOwners(cp) || change.head !== cp.head || cp.stage !== change.kind) return null
+  if (!change) return withDerivedPhase(cp)
+  if (!checkpointOwners(cp) || change.head !== cp.head || checkpointPhase(cp)?.stage !== change.kind) return null
   switch (change.kind) {
     case 'triage': return triagedState(cp, change)
     case 'implement':
     case 'fix': return change.worker === cp.owners.implementer && chainTargetMatches(node, change.written)
       && change.written.commit !== cp.head && !cp.rounds.some((round) => round.head === change.written.commit) ? writerState(cp, change.written) : null
-    case 'review': return change.worker === cp.owners.critic && change.base === cp.base
+    case 'review': return change.worker === cp.owners.critic && change.base === cp.base && findings(change.findings)
       ? reviewedState(cp, change.findings, change.withdrawn) : null
     case 'proof': return change.commands.every((command) => cp.needsProof.includes(command))
-      ? checked({ ...cp, needsProof: cp.needsProof.filter((command) => !change.commands.includes(command)), receipt: change.receipt }) : null
-    case 'acceptance': return checked({ ...cp, acceptance: change.acceptance })
+      ? withDerivedPhase({ ...cp, needsProof: cp.needsProof.filter((command) => !change.commands.includes(command)), receipt: change.receipt }) : null
+    case 'acceptance': return withDerivedPhase({ ...cp, acceptance: change.acceptance })
     default: return null
   }
 }
@@ -430,7 +435,7 @@ const completedNode = (node, cp) => {
     return chainResult(node, cp, 'verify-completion')
   }
   const rounds = node.checkpoint ? cp.rounds : [{ round: 1, head: done.head, findings: [], withdrawn: [], accepted: [], triaged: true }]
-  return chainResult(node, checked({ ...cp, head: done.head, reviewedHead: done.head, pr: done.pr ?? null, acceptance: done.acceptance, rounds }))
+  return chainResult(node, withDerivedPhase({ ...cp, head: done.head, reviewedHead: done.head, pr: done.pr ?? null, acceptance: done.acceptance, rounds }))
 }
 const continuedNode = (node) => {
   const saved = node.checkpoint
@@ -445,6 +450,9 @@ const continuedNode = (node) => {
   const cp = { ...saved, owners: saved.owners ?? pair }
   if (node.completion) return completedNode(node, cp)
   const advanced = advanceCheckpoint(node, cp, node.transition)
+  if (!advanced && cp.stage === 'review' && node.transition?.kind === 'review' && duplicateFindingIds(node.transition.findings)) {
+    return chainResult(node, cp, 'resume-pr-review', 'critic returned duplicate finding IDs')
+  }
   return advanced ? chainResult(node, advanced) : chainResult(node, cp, 'verify-transition', 'transition does not match the checkpoint stage, target, head, pair or evidence')
 }
 
@@ -482,6 +490,7 @@ const deliverNode = async (node, take, resuming) => {
       { label: `critic:${id}:r1`, taskId: `${id}/gate-impl-r1`, phase: 'Review', schema: FINDINGS,
         agentType: audits ? 'doctrine:auditor' : 'doctrine:critic', model: node.criticModel })
     if (findings(verdict?.findings)) return chainResult(node, reviewedState(written, verdict.findings, []))
+    if (findingShapes(verdict?.findings)) return chainResult(node, written, 'resume-pr-review', 'critic returned duplicate finding IDs')
     return chainResult(node, written)
   } catch (error) {
     return chainResult(node, written, 'resume-pr-review', `critic error: ${error?.message || error}`)

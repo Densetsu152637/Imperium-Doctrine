@@ -34,7 +34,7 @@
             "criticType": {"type":"string","enum":["critic","auditor"],"description":"Chain reviewer profile."},
             "branchCase": {"type":"string","enum":["sensitive","insensitive"]},
             "checkpoint": {"type":"object","description":"Opaque result checkpoint for this node with bound target, current and reviewed heads, owners, validation and review history."},
-            "transition": {"type":"object","description":"Root reports one stage against the exact checkpoint head: implement/fix with recorded writer and written head; review with recorded critic, base, findings and withdrawals; triage with accepted IDs; acceptance with verified answers; proof with verified receipt and covered commands."},
+            "transition": {"type":"object","description":"Root reports one stage against the exact checkpoint head: implement/fix with recorded writer and written head; review with recorded critic, base, findings with unique IDs and withdrawals; triage with accepted IDs; acceptance with verified answers; proof with verified receipt and covered commands."},
             "start": {"type":"boolean","description":"Allow an unstarted node to begin in a resumed wave."},
             "owners": {"type":"object"},
             "completion": {"type":"object"}
