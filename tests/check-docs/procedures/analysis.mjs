@@ -253,3 +253,21 @@ test('selection record preserves each disposition and withdraws stale or failed 
   assert.match(text, /Leave the current selection unset until/);
   assert.match(text, /selection records an analytical conclusion and confers no authority to change a system/);
 });
+
+test('a comparison report passes only under the plan saved before measurement', () => {
+  const text = section('Plan a comparison before measuring');
+  const [planned] = fixtureMatch(text, /label the same (\d+) tickets/);
+  const [reason] = fixtureMatch(text, /The only exclusion is a ticket with (no recorded final queue)\./);
+  const [gain] = fixtureMatch(text, /at least (\d+) more correct labels/);
+  const [minimum] = fixtureMatch(text, /Fewer than (\d+) kept tickets is inconclusive/);
+  assert.equal(reason, 'no recorded final queue');
+  const [rows] = tables(text);
+  const rejected = rows.filter(([, savedFirst, kept, excluded, missing, why, a, b, reported]) => {
+    const verdict = Number(kept) < Number(minimum) ? 'inconclusive'
+      : Number(b) - Number(a) >= Number(gain) ? 'adopt B' : 'keep A';
+    return savedFirst !== 'yes' || Number(kept) + Number(excluded) + Number(missing) !== Number(planned)
+      || !['none', 'no final queue'].includes(why) || reported !== verdict;
+  }).map(([report]) => report.split(' ')[0]);
+  assert.deepEqual(rejected, ['r4', 'r5', 'r6', 'r7']);
+  assert.match(read('skills/operations/performance.md'), /\(\.\.\/data-analysis\/SKILL\.md#plan-a-comparison-before-measuring\)/);
+});

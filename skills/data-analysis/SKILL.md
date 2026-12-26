@@ -13,7 +13,7 @@ Use this workflow for quantitative analysis, dataset transformations, statistica
 
 Load [research](../research/SKILL.md) when external source assessment or qualifying research interpretation is also required; its exception applies only to assignments meeting its eligibility. Assigned analysts use the [analyst profile](../../profiles/AGENTS.analyst.md).
 
-- Define the question, intended decision, population, observation unit, metrics, and denominators before selecting methods; distinguish exploratory analysis from a prespecified test.
+- Define the question, intended decision, population, observation unit, metrics, and denominators before selecting methods; distinguish exploratory analysis from a prespecified test. When measurements will decide a choice or recommendation, first write the [comparison plan](#plan-a-comparison-before-measuring).
 - Preserve source data; write transformations and outputs only to assigned paths/resources. Handle sensitive data under [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 - Record material data-quality issues (missingness, duplicates, coverage, selection bias, inconsistent units) before drawing conclusions.
 
@@ -26,6 +26,31 @@ For a recurring import interrupted during publication, use [recurring import rec
 3. For predictive work, choose evaluation splits appropriate to time, entities, and deployment; keep preprocessing and tuning from leaking evaluation information; compare against a meaningful baseline. For training or fine-tuning runs, also load [ML experiments](ml-experiments.md).
 4. Check sensitivity to consequential choices and account for multiple comparisons. Label post-hoc findings exploratory; do not select only favorable analyses.
 
+
+### Plan a comparison before measuring
+
+Use this when measurements will choose between options or support a recommendation.
+
+1. Before the first measurement, save in the existing brief or results record: the comparison (baseline, candidates, metric, unit, direction); the sample (population, selection method, size, why these are enough and what they cannot represent); the exclusions (each condition and the evidence that shows it; anything unlisted stays in); and the decision rule (thresholds in metric units for adopt, keep the baseline and inconclusive). Commit or version it so the order can be checked. If results were already seen, label the analysis exploratory and test its recommendation on a new sample under a saved plan.
+2. Measure. Report planned, kept, excluded by reason and missing counts.
+3. Apply the rule as written. A sample below its stated minimum is inconclusive.
+4. Revisit a recommendation with the recorded criteria. To change one, save a new plan revision with its reason before new measurements, rerun the baseline and candidates under it and keep the earlier verdict. [Replay a selection](#replay-a-selection) owns withdrawal and history.
+
+Check the result before relying on it. Reject it if the plan was saved after the first measurement, planned does not equal kept plus excluded plus missing, an exclusion reason is unlisted, or the reported verdict differs from the saved rule applied to the kept values.
+
+Synthetic routing comparison, plan p1. Current classifier A and candidate B label the same 40 tickets, every fifth ticket ID in June; this does not represent holiday load. The only exclusion is a ticket with no recorded final queue. Adopt B when it has at least 4 more correct labels than A, otherwise keep A. Fewer than 36 kept tickets is inconclusive. The rows are independent reports.
+
+| Report | Plan saved first | Kept | Excluded | Missing | Exclusion reason | A correct | B correct | Reported verdict |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | --- |
+| r1 | yes | 38 | 2 | 0 | no final queue | 28 | 33 | adopt B |
+| r2 | yes | 40 | 0 | 0 | none | 30 | 32 | keep A |
+| r3 | yes | 34 | 6 | 0 | no final queue | 24 | 31 | inconclusive |
+| r4 | no | 40 | 0 | 0 | none | 28 | 36 | adopt B |
+| r5 | yes | 38 | 2 | 0 | B answered badly | 28 | 33 | adopt B |
+| r6 | yes | 37 | 2 | 0 | no final queue | 28 | 33 | adopt B |
+| r7 revisit | yes | 40 | 0 | 0 | none | 30 | 32 | adopt B |
+
+Reports r1 to r3 pass the check. Reject r4 (late plan), r5 (unlisted exclusion), r6 (one ticket unaccounted for) and r7 (a gain of 2 does not meet p1).
 
 ### Metric reconciliation
 
