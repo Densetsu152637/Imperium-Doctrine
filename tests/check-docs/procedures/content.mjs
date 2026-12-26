@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { check, collectAnchors, parseFrontmatter } from '../../../scripts/check-docs.mjs';
 
@@ -61,7 +62,8 @@ test('root and leaf enter writing for a standalone documentation audit', () => {
   assert.match(entry, /\(workflows\/AGENTS\.root\.md\)/);
   assert.match(entry, /\(workflows\/AGENTS\.leaf\.md\)/);
   assert.match(readRepo('workflows/AGENTS.root.md'), /Shared owners:.*\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(readRepo('workflows/AGENTS.leaf.md'), /\| Docs, specs, reports.*doctrine:coding.*\(writing; onboarding\)/);
+  const leafIndex = readRepo('workflows/AGENTS.leaf.md');
+  assert.match(leafIndex, /\| Docs, specs, reports.*(?:\[writing\]\(\.\.\/skills\/coding\/writing\.md\)|doctrine:coding.*\(writing; onboarding\))/);
   assert.match(readRepo('skills/coding/SKILL.md'), /\[writing\]\(writing\.md\)/);
   assert.match(writing, /Load when: writing or reviewing .+standalone read-only documentation audits/);
   assert.ok(collectAnchors(writing).has('documentation-audit-and-placement'));
@@ -212,8 +214,8 @@ const mapInputs = (path, revision) => {
   return new Map(rows.map((row) => row.split('\t')));
 };
 
-test('module-map receipt distinguishes added, moved and removed routes at two revisions', (t) => {
-  assert.match(writingSection('Module maps and tours'), /baseline and current revisions.+added, moved and removed entries/);
+test('module-map receipt verifies independent candidates against two checked revisions', (t) => {
+  assert.match(writingSection('Module maps and tours'), /hand off.+baseline and current revisions.+added, moved and removed entries/i);
   const { path } = specFixture(t);
   const input = join(path, 'routes.tsv');
   writeFileSync(input, 'settings\tsrc/handler.txt\nlegacy\tsrc/retired.txt\n');
@@ -230,38 +232,113 @@ test('module-map receipt distinguishes added, moved and removed routes at two re
   const current = mustGit(path, ['rev-parse', 'HEAD']);
   const before = mapInputs(path, baseline);
   const after = mapInputs(path, current);
-  const receipt = {
+  const candidate = {
     baseline,
     current,
-    added: [...after.keys()].filter((route) => !before.has(route)),
-    moved: [...after].filter(([route, locator]) => before.has(route) && before.get(route) !== locator),
-    removed: [...before.keys()].filter((route) => !after.has(route)),
+    currentMap: [['settings', 'adapter/settings.txt'], ['status', 'src/handler.txt']],
+    added: [['status', 'src/handler.txt']],
+    moved: [['settings', 'src/handler.txt', 'adapter/settings.txt']],
+    removed: [['legacy', 'src/retired.txt']],
   };
-  assert.notEqual(receipt.baseline, receipt.current);
-  assert.deepEqual(receipt, { baseline, current, added: ['status'], moved: [['settings', 'adapter/settings.txt']], removed: ['legacy'] });
+  const expected = {
+    baseline,
+    current,
+    currentMap: [...after],
+    added: [...after].filter(([route]) => !before.has(route)),
+    moved: [...after].filter(([route, locator]) => before.has(route) && before.get(route) !== locator)
+      .map(([route, locator]) => [route, before.get(route), locator]),
+    removed: [...before].filter(([route]) => !after.has(route)),
+  };
+  const verify = (receipt) => assert.deepEqual(receipt, expected);
+  verify(candidate);
+  before.forEach((locator) => assert.equal(git(path, ['cat-file', '-e', baseline + ':' + locator]).status, 0));
   after.forEach((locator) => assert.equal(git(path, ['cat-file', '-e', current + ':' + locator]).status, 0));
-  assert.notEqual(git(path, ['cat-file', '-e', current + ':' + before.get('legacy')]).status, 0);
-  const staleMap = new Map([...after, ['legacy', before.get('legacy')]]);
-  const missingFromCurrentSource = (candidate) => [...candidate.keys()].filter((route) => !after.has(route));
-  assert.deepEqual(missingFromCurrentSource(after), []);
-  assert.deepEqual(missingFromCurrentSource(staleMap), ['legacy']);
+  assert.notEqual(git(path, ['cat-file', '-e', current + ':src/retired.txt']).status, 0);
+  const staleMap = [...candidate.currentMap, ['legacy', 'src/retired.txt']];
+  assert.throws(() => verify({ ...candidate, currentMap: staleMap }), { code: 'ERR_ASSERTION' });
+  assert.throws(() => verify({ ...candidate, moved: [['settings', 'adapter/settings.txt']] }), { code: 'ERR_ASSERTION' });
+  const revisionless = Object.fromEntries(Object.entries(candidate).filter(([key]) => key !== 'baseline'));
+  assert.throws(() => verify(revisionless), { code: 'ERR_ASSERTION' });
 });
 
-test('a scoped HTML correction retains structure and automatic operation', (t) => {
+const htmlFixture = (retention, listener) => [
+  '<!doctype html>',
+  '<meta charset="utf-8">',
+  '<h1>Settings export</h1>',
+  '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Settings preview">',
+  '<p>Export starts automatically after saving.</p>',
+  '<p>History: ' + retention + ' days.</p>',
+  '<button id="save">Save</button><button id="export">Export</button><output id="result"></output>',
+  '<script>',
+  'const output = document.querySelector("#result");',
+  'const exportSettings = () => { output.textContent = "settings exported"; };',
+  listener,
+  '</script>',
+].join('\n');
+
+const originalHtml = htmlFixture(30, 'document.querySelector("#save").addEventListener("click", exportSettings);');
+const correctedHtml = htmlFixture(60, 'document.querySelector("#save").addEventListener("click", exportSettings);');
+const manualHtml = htmlFixture(60, 'document.querySelector("#export").addEventListener("click", exportSettings);');
+
+test('a scoped HTML correction preserves the heading, image, prose and original bytes outside the fact', (t) => {
   const guide = writingSection('Scoped artifact revisions');
   assert.match(guide, /original bytes.+unverified/);
   assert.match(guide, /headings, images and substantive narrative/);
   const root = setupFixture(t);
   const originalFile = join(root, 'original.html');
-  const original = '<h1>Settings export</h1>\n<img src="preview.png" alt="Settings preview">\n' +
-    '<p>Keep the switch in view. Export starts automatically after saving.</p>\n<p>History: 30 days.</p>';
-  const corrected = original.replace('30 days', '60 days');
-  const drift = corrected.replace('Export starts automatically after saving.', 'Click Export after saving.');
-  writeFileSync(originalFile, original);
-  const originalFromCandidate = (candidate) => candidate.replace('60 days', '30 days');
-  assert.equal(originalFromCandidate(corrected), readFileSync(originalFile, 'utf8'), 'the requested fact is the only changed byte range');
-  assert.notEqual(originalFromCandidate(drift), readFileSync(originalFile, 'utf8'), 'causal behavior drift survives reverting the requested fact');
+  writeFileSync(originalFile, originalHtml);
+  assert.equal(correctedHtml.replace('History: 60 days.', 'History: 30 days.'), readFileSync(originalFile, 'utf8'));
+  assert.match(manualHtml, /Export starts automatically after saving/);
   assert.throws(() => readFileSync(join(root, 'missing-original.html'), 'utf8'), { code: 'ENOENT' });
+});
+
+const observedExport = (html) => {
+  const save = new EventTarget();
+  const exportButton = new EventTarget();
+  const output = { textContent: '' };
+  const elements = { '#save': save, '#export': exportButton, '#result': output };
+  const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
+  runInNewContext(script, { document: { querySelector: (selector) => elements[selector] } }, { timeout: 1000 });
+  save.dispatchEvent(new Event('click'));
+  const afterSave = output.textContent;
+  exportButton.dispatchEvent(new Event('click'));
+  return { afterSave, afterExport: output.textContent };
+};
+
+test('the actual inline script exports on Save and exposes the manual-only HTML candidate', () => {
+  const expected = { afterSave: 'settings exported', afterExport: 'settings exported' };
+  assert.deepEqual(observedExport(originalHtml), expected);
+  assert.deepEqual(observedExport(correctedHtml), expected);
+  assert.deepEqual(observedExport(manualHtml), { afterSave: '', afterExport: 'settings exported' });
+});
+
+// Opt in to an already installed Chromium executable for real browser readback.
+const browserExecutable = process.env.DOCTRINE_CONTENT_BROWSER;
+test('installed Chromium observes the saved export in the exact HTML fixture candidates', { skip: !browserExecutable }, (t) => {
+  const root = setupFixture(t);
+  const driver = [
+    '<script>',
+    'document.querySelector("#save").click();',
+    'document.body.dataset.afterSave = document.querySelector("#result").textContent;',
+    'document.querySelector("#export").click();',
+    'document.body.dataset.afterExport = document.querySelector("#result").textContent;',
+    '</script>',
+  ].join('\n');
+  const observe = (name, html) => {
+    const file = join(root, name + '.html');
+    writeFileSync(file, html + '\n' + driver);
+    const result = spawnSync(browserExecutable, [
+      '--headless=new', '--disable-gpu', '--disable-background-networking', '--disable-extensions',
+      '--disable-sync', '--disable-component-update', '--disable-domain-reliability', '--no-first-run',
+      '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + join(root, name), '--dump-dom', pathToFileURL(file).href,
+    ], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+    const body = result.stdout.match(/<body\b[^>]*>/)?.[0] ?? '';
+    return [body.match(/data-after-save="([^"]*)"/)?.[1], body.match(/data-after-export="([^"]*)"/)?.[1]];
+  };
+  assert.deepEqual(observe('original', originalHtml), ['settings exported', 'settings exported']);
+  assert.deepEqual(observe('corrected', correctedHtml), ['settings exported', 'settings exported']);
+  assert.deepEqual(observe('manual', manualHtml), ['', 'settings exported']);
 });
 
 const technicalArticle = `# Keep the settings snapshot predictable
@@ -272,13 +349,19 @@ You are reviewing a settings export for a small desktop application. The prefere
 
 ## Choose a default for an absent value
 
-Use the default when the saved value is absent. In this example, \`saved.autoExport ?? true\` uses true when the saved value is undefined or null and keeps an explicit false. The saved value and the default can be discussed separately. Write down which case you are verifying before running the export. If you have a profile with the switch disabled, put it first in your notes. Then add a profile that omits the setting. Give each profile a short name so someone else can repeat both checks with the same starting values.
+Use the default when the saved value is absent. In this example, \`saved.autoExport ?? true\` uses true when the saved value is undefined or null and keeps an explicit false [F1]. The saved value and the default can be discussed separately. Write down which case you are verifying before running the export. If you have a profile with the switch disabled, put it first in your notes. Then add a profile that omits the setting. Give each profile a short name so someone else can repeat both checks with the same starting values.
 
-Use a small JavaScript example to make the boundary visible. Set \`saved\` to an object with \`autoExport: false\` and \`profile: 'Desk'\`. Construct a snapshot with \`{ ...saved, autoExport: saved.autoExport ?? true }\`. In that expression the spread carries the profile field into the result. The following property supplies the value for the automatic export switch. Inspect the resulting object before writing the file. You should see the profile name beside the explicit false. In a second run, omit the switch from the input and look for true in the same place.
+Use a small JavaScript example to make the boundary visible. Set \`saved\` to an object with \`autoExport: false\` and \`profile: 'Desk'\`. Construct a snapshot with \`{ ...saved, autoExport: saved.autoExport ?? true }\`. In that expression the spread carries the profile field into the result [F2]. The following property supplies the value for the automatic export switch. Inspect the resulting object before writing the file. You should see the profile name beside the explicit false. In a second run, omit the switch from the input and look for true in the same place.
+
+\`\`\`js
+JSON.stringify({ ...saved, autoExport: saved.autoExport ?? true }, null, 2)
+\`\`\`
+
+For the first run, use the profile whose switch is off. Keep that output beside the profile with no saved switch.
 
 ## Read the returned file
 
-Export the snapshot with \`JSON.stringify(snapshot, null, 2)\`. The third argument gives the file two spaces of indentation. Read the text your example returns, including the braces and line breaks, and use the visible profile name to locate the right output. You can compare just these fields while keeping the complete file for the reviewer. Ask the reviewer to repeat the same checks with the displayed toggle state and a separate case for the missing field. Record which input they used beside each observed output.
+Export the snapshot with \`JSON.stringify(snapshot, null, 2)\`. The third argument gives the file two spaces of indentation [F3]. Read the text your example returns, including the braces and line breaks, and use the visible profile name to locate the right output. You can compare just these fields while keeping the complete file for the reviewer. Ask the reviewer to repeat the same checks with the displayed toggle state and a separate case for the missing field. Record which input they used beside each observed output.
 
 Keep the first returned file with its input profile while you try the second case. You can put the two files side by side and highlight the switch in each. Read the name first, then read the switch, and use the order from your notes when you report the results. If the names are hard to distinguish, start again with clearly named profiles. That makes the inspection simpler for the next reader. Keep the original snapshot in view until you have checked the actual output from the run you plan to describe.
 
@@ -292,7 +375,20 @@ If a screenshot or an export was prepared before the latest change, set it aside
 
 Finish by naming the two cases you checked and giving the reviewer a way to open each result. Keep the file names close to the observations. A brief summary can say that the first example kept the switch off and the second example used the default. Point back to the exact inputs and the returned text if somebody needs to inspect the result. Remove speculation about larger profiles or export speed unless you have a source or a separate verified example for it. Give the reader the evidence that lets them make the next change with confidence. The reviewer should be able to locate the original profile, rerun the sample with either input, and match the written result to the export.`;
 
-test('long-form article pairs supplied voice and facts with a runnable example', () => {
+const articleSources = new Map([
+  ['F1', 'Supplied fact F1: nullish defaults retain explicit false.'],
+  ['F2', 'Supplied fact F2: copying props into the snapshot retains the separately supplied profile name.'],
+  ['F3', 'Supplied fact F3: JSON text serialized with a spacing argument of two indents the fields by two spaces.'],
+]);
+
+const articleExample = (candidate, saved) => {
+  // Only the static article fixtures defined in this module are executed.
+  const snippet = candidate.match(/^```js\n([\s\S]+?)\n```$/m)?.[1];
+  assert.ok(snippet, 'the returned article must contain its runnable example');
+  return runInNewContext(snippet, { saved }, { timeout: 1000 });
+};
+
+test('the long-form article runs its published example and traces the three source facts', () => {
   const guide = writingSection('Long-form articles');
   assert.match(guide, /style samples\. Agree on observable voice features/);
   assert.match(guide, /unsupported claim/);
@@ -304,22 +400,24 @@ test('long-form article pairs supplied voice and facts with a runnable example',
   assert.match(technicalArticle, /^## Start with/m);
   assert.match(technicalArticle, /\bYou\b/);
   const words = technicalArticle.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu).length;
-  assert.ok(words >= 780 && words <= 830, 'finished draft is about 800 words');
-  const snapshotFor = (saved) => ({ ...saved, autoExport: saved.autoExport ?? true });
-  const disabled = snapshotFor({ autoExport: false, profile: 'Desk' });
-  const defaulted = snapshotFor({ profile: 'Desk' });
-  assert.equal(disabled.autoExport, false);
-  assert.equal(defaulted.autoExport, true);
-  assert.equal(disabled.profile, 'Desk');
-  assert.equal(JSON.stringify(disabled, null, 2), '{\n  "autoExport": false,\n  "profile": "Desk"\n}');
-  assert.match(technicalArticle, /keeps an explicit false/);
-  assert.match(technicalArticle, /spread carries the profile field/);
-  assert.match(technicalArticle, /two spaces of indentation/);
-  // The worked example observes values and text. It records no duration.
-  const evidence = { disabled, defaulted, output: JSON.stringify(disabled, null, 2) };
-  const timingClaim = { prose: 'Exports always finish in under 50 milliseconds.', locator: 'duration' };
-  assert.equal(Object.hasOwn(evidence, timingClaim.locator), false, timingClaim.prose);
-  assert.doesNotMatch(technicalArticle, /under 50 milliseconds/);
+  assert.ok(words >= 780 && words <= 850, 'finished draft is about 800 words');
+
+  const disabled = { autoExport: false, profile: 'Desk' };
+  const output = articleExample(technicalArticle, disabled);
+  assert.equal(output, '{\n  "autoExport": false,\n  "profile": "Desk"\n}');
+  assert.equal(JSON.parse(articleExample(technicalArticle, { profile: 'Desk' })).autoExport, true);
+  assert.match(technicalArticle, /keeps an explicit false \[F1\]/);
+  assert.match(technicalArticle, /spread carries the profile field into the result \[F2\]/);
+  assert.match(technicalArticle, /two spaces of indentation \[F3\]/);
+
+  const wrongCode = technicalArticle.replace('autoExport: saved.autoExport ?? true }, null, 2)', 'autoExport: saved.autoExport || true }, null, 2)');
+  assert.throws(() => assert.equal(articleExample(wrongCode, disabled), output), { code: 'ERR_ASSERTION' });
+  assert.equal(JSON.parse(articleExample(wrongCode, disabled)).autoExport, true);
+
+  const claimSources = (candidate) => [...candidate.matchAll(/\[(F\d+)\]/g)].map((match) => match[1]);
+  assert.deepEqual(claimSources(technicalArticle), [...articleSources.keys()]);
+  const unsupported = technicalArticle + '\nExports always finish in under 50 milliseconds [F4].';
+  assert.deepEqual(claimSources(unsupported).filter((id) => !articleSources.has(id)), ['F4']);
 });
 
 test('a staged runbook draft yields the synthetic handoff without the removed lookup', () => {
