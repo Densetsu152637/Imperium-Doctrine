@@ -21,6 +21,38 @@ Local builds, test suites and compiling linters (for example `cargo build`, `car
 - Under [release trains](../../guides/git-publication.md#release-trains), node PRs run only cheap CI (lint, format, typecheck, docs checks) and the expensive suites run on the train PR only. Each repository's CI configuration implements the split with path or base-branch filters; until it does, only the expensive jobs on a node PR are advisory and the train PR is their gate. Security-boundary node PRs run the cheap checks only too; they keep their attack-first critic review and hand-merge, and their OS coverage runs on the train PR.
 - When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](../github-actions/ci-speed.md). A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](../../learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
 
+## Scoped formatting
+
+Use this procedure when an assigned writer is asked to format one authorized file. Choose the project's approved formatter and options and retain the [CI-first checks](#ci-first-checks). Rust changes still follow the [Rust commit and lint rules](../coding/languages/rust.md#conventions).
+
+1. Confirm the exact resource and path, the allowed formatting changes, and whether the request is check-only or authorizes replacement. Read the original bytes with the host's revision token for that same snapshot. Keep the bytes or their digest for diff and readback. A digest computed separately from the write is useful evidence about content. A conditional write requires a token the host checks at commit.
+2. Run the formatter on one disposable candidate with the project's configuration and path context. Use stdin/stdout or an isolated copy. Use an output-only path for a read-only check, or report that the check is unavailable. Review the full candidate diff against the snapshot, including the changed-path list. Discard it if anything outside the requested file or allowed transformations changed. Narrow the invocation or use the project's single-file entry before another attempt. Check-only returns the diff and check result without writing files. An empty diff needs no replacement.
+3. For an authorized replacement, pass the original revision to an operation that compares it and replaces the same resource atomically. Confirm this guarantee for the actual host operation. A reread then write, or a rename that replaces atomically but ignores the revision, leaves room for a newer save. If the host lacks the guarantee, return the candidate and diff without replacement. Run the formatter as an explicit writer operation.
+4. On conflict, leave the newer content in place. Refresh the source and revision, then format and review again only if the authorization still applies. After a reported success, read back the target revision and exact bytes. Record the result only if they match the committed candidate. On a failed or ambiguous write or a mismatched readback, re-read and report what is observable before deciding whether any further edit is authorized.
+
+### Worked example
+
+In a disposable bare Git repository, a fixture branch stores a versioned file named `settings.json`. The fixture uses Node's JSON parser and two-space serializer with a trailing newline as its formatter. The sibling file makes unintended scope changes visible.
+
+```json
+{
+  "path": "settings.json",
+  "original": "{\"limit\":3}\n",
+  "formatted": "{\n  \"limit\": 3\n}\n",
+  "newer": "{\"limit\":4}\n",
+  "siblingPath": "notes.txt",
+  "sibling": "Keep this line.\n"
+}
+```
+
+Read the branch head once and read the file from that commit. Format the captured bytes and create a candidate commit with only the settings file changed. Review the full Git diff from the captured head to the candidate, then use Git's expected-old-value update on that same branch.
+
+```sh
+git update-ref refs/heads/fixture <candidate> <original>
+```
+
+The expected result is a one-file layout change for limit 3, with readback at the candidate commit. For the conflict exercise, commit the limit 4 save after the writer's last read and before its update attempt. Expect the update to be denied and read back the limit 4 bytes and the unchanged sibling. Removing the expected old value is a negative control in the disposable fixture because it allows the stale update. In check-only mode, format the captured bytes in memory, report the difference, and create no Git objects or refs. The conditional update acts on the Git ref. A separate working-tree file needs its own supported revision-sensitive write.
+
 ## Local PR checks
 
 A switch, off by default: a project (in its own instructions) or the owner can turn it on or off, and the newest instruction from the owner wins. While it is on and hosted CI is slow or unavailable, a pull request's checks may run locally, release train pull requests first.
