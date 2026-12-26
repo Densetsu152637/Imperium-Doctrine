@@ -32,6 +32,8 @@ test('no overrides preserves intake and creates no writer state', async (t) => {
   const [env, dir] = fixture(t);
   const request = dispatch('a', 'implementer', '');
   assert.equal(await writer(request, env), null);
+  const starts = Array.from({ length: 12 }, (_, index) => writer(dispatch(`parallel-${index}`), env));
+  assert.deepEqual(await Promise.all(starts), Array(12).fill(null));
   await writer({
     ...request, hook_event_name: 'PostToolUse', tool_response: { status: 'completed', agentId: 'worker' },
   }, env);

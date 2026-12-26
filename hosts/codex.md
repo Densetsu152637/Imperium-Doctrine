@@ -95,7 +95,7 @@ Assume no automatic lease. Before heavy runs, use the shared hardware fallback i
 
 ## Telemetry and usage
 
-Use only the usage data the session exposes. When it is absent, follow the unknown-usage rule in `skills/dispatch/pool.md`. Give leaves a writable report location in the brief or use the inline result fallback.
+Use only the usage data the session exposes. Missing telemetry adds no dispatch limit. Give leaves a writable report location in the brief or use the inline result fallback.
 
 ## State
 

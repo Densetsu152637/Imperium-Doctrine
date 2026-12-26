@@ -29,7 +29,8 @@
           "title": "The example check does not assert the output",
           "location": "example/check.mjs:12",
           "evidence": "The check only asserts that the call does not throw.",
-          "fix": "Assert the returned value equals the expected string."
+          "fix": "Assert the returned value equals the expected string.",
+          "class": "weak assertion | searched every check for a bare call | none found"
         }
       ]
     }
