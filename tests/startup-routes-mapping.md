@@ -148,4 +148,4 @@ The shared network trigger retains design and assessment alongside supplied evid
 | Before | After | Routes |
 | --- | --- | --- |
 | diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | network design/review or diagnose/review supplied network config, dns/address/route/reachability | skills/operations/infrastructure.md |
-| actual images/audio/video or supplied video timebase or edit/caption manifest review | actual images, audio or video or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |
+| actual images/audio/video or supplied video timebase or edit/caption manifest review | actual images, audio or video, or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |

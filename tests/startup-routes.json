@@ -289,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "actual images, audio or video or supplied video timebase or edit/caption manifest review",
+    "key": "actual images, audio or video, or supplied video timebase or edit/caption manifest review",
     "routes": [
       "doctrine:media-analysis"
     ]
