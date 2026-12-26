@@ -2,13 +2,13 @@
 // the generic adapter's skill stubs and the generated.lock hashes. No packaged link may point to an absent file.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LINK_RE, linkRel, stripCode } from '../../../scripts/check-docs/markdown.mjs';
 import { run } from '../../../scripts/hosts/host-build.mjs';
-import { LOCK_NAME, buildPackage, knownPaths, rewriteLinks, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
+import { LOCK_NAME, buildPackage, knownPaths, rewriteLinks, selectFiles, sha256, verifyLock } from '../../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../../scripts/hosts/lib/registry.mjs';
 
 const root = process.cwd();
@@ -250,6 +250,72 @@ test('the builder will not clear a directory it did not make', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('archive builds and inventory exclude only intact generated packages across output paths', (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'xhost-archive-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const root = join(scratch, 'source');
+  const text = '# Archive fixture\n\nRole: shared. Lane: core.\n';
+  const keep = [
+    'AGENTS.md',
+    'dist/hosts/keep.md',
+    'nested/build/generic-source/keep.md',
+    'fixtures/generic/keep.md',
+    'fixtures/other/generic/keep.md',
+    'fixtures/codex/keep.md',
+    'fixtures/codex/other.md',
+  ];
+  for (const path of keep) {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  mkdirSync(join(root, '.claude-plugin'));
+  writeFileSync(join(root, '.claude-plugin/plugin.json'), JSON.stringify({ version: '0.0.0', author: { name: 'Fixture' } }));
+  writeFileSync(join(root, 'fixtures/generic', LOCK_NAME), 'unrelated marker');
+  writeFileSync(join(root, 'fixtures/other/generic', LOCK_NAME), JSON.stringify({
+    schema: 'doctrine-pack/1', host: 'generic', status: 'verified', files: { 'keep.md': sha256(text) },
+  }));
+  writeFileSync(join(root, 'fixtures/codex', LOCK_NAME), JSON.stringify({
+    schema: 'doctrine-pack/1', host: 'codex', status: 'verified',
+    rewritten: 0, unlinked: [], generated: [], missingInclude: [], files: { 'keep.md': sha256(text) },
+  }));
+
+  const selection = Object.fromEntries(hosts.map((host) => [host.id, selectFiles(host, root)]));
+  const expected = Object.fromEntries(hosts.map((host) => [
+    host.id, buildPackage(host, { root, out: join(scratch, 'external') }).lock,
+  ]));
+  for (const host of hosts) {
+    assert.deepEqual(Object.keys(expected[host.id].files).filter((path) => keep.includes(path)), [...keep].sort(), host.id);
+  }
+  for (const out of [join(root, 'dist', 'hosts'), join(root, 'nested', 'build')]) {
+    for (const host of hosts) assert.deepEqual(buildPackage(host, { root, out }).lock, expected[host.id]);
+    for (const host of hosts) {
+      assert.deepEqual(buildPackage(host, { root, out }).lock, expected[host.id]);
+      assert.deepEqual(selectFiles(host, root), selection[host.id]);
+    }
+  }
+});
+
+test('the builder preserves an incomplete output and refuses to replace the source root', (t) => {
+  const scratch = mkdtempSync(join(tmpdir(), 'xhost-archive-guard-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const generic = byId.generic;
+  const root = join(scratch, 'source');
+  const out = join(scratch, 'output');
+  mkdirSync(root);
+  writeFileSync(join(root, 'AGENTS.md'), '# Archive fixture\n');
+  const { dir } = buildPackage(generic, { root, out });
+
+  assert.throws(() => buildPackage(generic, { root: dir, out }), /contains the source root/);
+  assert.deepEqual(verifyLock(dir), []);
+
+  const extra = join(dir, 'keep.md');
+  writeFileSync(extra, 'unrelated data');
+  assert.throws(() => buildPackage(generic, { root, out }), /refusing to clear it/);
+  assert.equal(readFileSync(extra, 'utf8'), 'unrelated data');
+  assert.ok(existsSync(join(dir, LOCK_NAME)));
 });
 
 test('host-build --build and --verify work through the command line entry', () => {
