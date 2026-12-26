@@ -1,6 +1,6 @@
 // Shared hook IO: stdin parsing, output helpers, paths, trace logging.
 import { dataDir } from './data-dir.mjs';
-import { portableHook } from './portable-hook.mjs';
+import { ANALYSIS_TIMEOUT_MS, portableDenial, portableHook } from './portable-hook.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +10,68 @@ export const RESULT_SCHEMA_ID = 'doctrine-result/1';
 export { dataDir, PLUGIN_DIR_ID } from './data-dir.mjs';
 
 const STDIN_TIMEOUT_MS = 10000;
+const STDIN_IDLE_MS = 3000;
+const REQUIRED_STDIN_TIMEOUT_MS = 1000;
+// Input, analysis and Git queries of the portable guard share this deadline, counted from process start. The shortest
+// host limit is Codex's 20 s; a host that ends the hook first may run the command unchecked.
+const PORTABLE_DEADLINE_MS = 12000;
 const STDIN_MAX_BYTES = 8 * 1024 * 1024;
+const INPUT_DENIALS = {
+  oversized: 'Hook input exceeded the byte limit. Shorten the command, or put its data in a file.',
+  timeout: 'Hook input exceeded the total read deadline. Retry the command. If this repeats, restart the host.',
+  interrupted: 'Hook input was interrupted. Retry the command. If this repeats, restart the host.',
+};
+
+/** Read a single bounded hook event. Only complete results carry text. */
+export function readHookInput(stream, { timeoutMs = STDIN_TIMEOUT_MS, idleMs = STDIN_IDLE_MS } = {}) {
+  return new Promise(resolve => {
+    if (stream.readableEnded) return resolve({ status: 'complete', text: '' });
+    if (stream.destroyed) return resolve({ status: 'interrupted' });
+
+    const chunks = [];
+    let size = 0;
+    const deadline = performance.now() + timeoutMs;
+    let idleTimer;
+    const text = () => Buffer.concat(chunks, size).toString('utf8');
+    const finish = result => {
+      clearTimeout(timer);
+      clearTimeout(idleTimer);
+      stream.off('data', onData);
+      stream.off('end', onEnd);
+      stream.off('error', onInterrupted);
+      stream.off('close', onInterrupted);
+      stream.pause();
+      resolve(result);
+    };
+    const onTimeout = () => finish({ status: 'timeout' });
+    const onEnd = () => performance.now() >= deadline ? onTimeout() : finish({ status: 'complete', text: text() });
+    const onInterrupted = () => finish({ status: 'interrupted' });
+    const onIdle = () => {
+      if (performance.now() >= deadline) return onTimeout();
+      const pending = text();
+      const input = parseInput(pending);
+      if (input) finish({ status: 'complete', text: pending, input });
+    };
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(onIdle, idleMs);
+    };
+    const onData = chunk => {
+      if (performance.now() >= deadline) return onTimeout();
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (size + bytes.length > STDIN_MAX_BYTES) return finish({ status: 'oversized' });
+      size += bytes.length;
+      chunks.push(bytes);
+      armIdle();
+    };
+    const timer = setTimeout(onTimeout, timeoutMs);
+    stream.once('end', onEnd);
+    stream.once('error', onInterrupted);
+    stream.once('close', onInterrupted);
+    armIdle();
+    stream.on('data', onData);
+  });
+}
 
 /** Read all of stdin as text. Resolves to '' on error or timeout. */
 export function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
@@ -154,12 +215,28 @@ export function preToolDecision(decision, reason) {
 /** Run a hook: read stdin, call handler(input, env), print its JSON result, always exit 0. */
 export async function runHook(name, handler, env = process.env, host = env.DOCTRINE_HOST || 'claude', opts = {}) {
   process.exitCode = 0;
+  const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
   let input = null;
   try {
-    input = parseInput(await readStdin(opts.requireInput ? 1000 : STDIN_TIMEOUT_MS));
-    const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
-    if (!input && !portable && !opts.requireInput) return;
-    const out = portable ? await portableHook(host, input) : await handler(input, env);
+    let out;
+    if (portable) {
+      const stdin = process.stdin;
+      const remaining = () => PORTABLE_DEADLINE_MS - performance.now();
+      const result = await readHookInput(stdin, { timeoutMs: Math.min(STDIN_TIMEOUT_MS, remaining()) });
+      // Only the one-shot portable launcher owns the pipe after an early decision.
+      if (!stdin.readableEnded && !stdin.destroyed) stdin.destroy();
+      if (result.status === 'complete') {
+        input = result.input ?? parseInput(result.text);
+        out = await portableHook(host, input, undefined, Math.min(ANALYSIS_TIMEOUT_MS, remaining()));
+      } else {
+        trace(name, null, { input: result.status }, env);
+        out = portableDenial(host, 'DOCTRINE-DENY:guard-error: ' + INPUT_DENIALS[result.status]);
+      }
+    } else {
+      input = parseInput(await readStdin(opts.requireInput ? REQUIRED_STDIN_TIMEOUT_MS : STDIN_TIMEOUT_MS));
+      if (!input && !opts.requireInput) return;
+      out = await handler(input, env);
+    }
     if (out && typeof out === 'object') {
       trace(name, input, { out: summarize(out) }, env);
       process.stdout.write(JSON.stringify(out) + '\n');
@@ -167,6 +244,11 @@ export async function runHook(name, handler, env = process.env, host = env.DOCTR
       trace(name, input, { out: 'none' }, env);
     }
   } catch (e) {
+    if (portable) {
+      trace(name, null, { input: 'portable-guard-fault' }, env);
+      process.stdout.write(JSON.stringify(portableDenial(host)) + '\n');
+      return;
+    }
     trace(name, input, { error: String(e?.message ?? e) }, env);
     if (opts.requireInput) {
       const reason = 'DOCTRINE-DENY:D-OWN-012: Policy hook failed. Check the Claude event and Pursue state and retry.';
