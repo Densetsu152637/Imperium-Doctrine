@@ -19,7 +19,7 @@ import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
-export const PARITY = ['innovate', 'triage-ci', 'migrate'];
+export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research'];
 
 const BEGIN = '// doctrine:prompts:begin';
 const END = '// doctrine:prompts:end';

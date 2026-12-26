@@ -80,9 +80,21 @@ fn read_all(s: Settings, adapter: Host, sources: [Source]) -> [Entry] {
   list.filter_map::<Result<Entry?>, Entry>(workflow.parallel(branches), |reply| host.settled(reply))
 }
 
+fn claim_json(claim: Evidence) -> Json {
+  host.json_object([
+    ("claim", json.encode(claim.claim)), ("quote", json.encode(claim.quote)), ("strength", json.encode(claim.strength)),
+  ])
+}
+
+fn ledger_json(ledger: [Entry]) -> Json {
+  json.encode(list.map(ledger, |entry| host.json_object([
+    ("url", json.encode(entry.url)), ("date", json.encode(entry.date)), ("claims", json.encode(list.map(entry.claims, claim_json))),
+  ])))
+}
+
 fn synthesize(s: Settings, adapter: Host, ledger: [Entry], note: Str) -> Summary? {
   workflow.phase("research", "Synthesize")
-  let detail = host.pretty(json.encode(ledger))
+  let detail = host.pretty(ledger_json(ledger))
   let brief = "Synthesize the research on \"{s.question}\"{s.context_line}\nBuild a cited answer: each claim with its source URLs and strength, an overall confidence, and the gaps that remain{note}. Distinguish evidence from inference. Write no files.\nLedger:\n{detail}"
   adapter.summarize(opts("Synthesize", "synthesize", "researcher", standard), brief)
 }
@@ -107,7 +119,7 @@ fn compact(s: Settings, adapter: Host) -> Output {
 }
 
 fn assess(s: Settings, adapter: Host, ledger: [Entry], failed: [Str], round: Int) -> Gaps? {
-  let detail = host.pretty(json.encode(ledger))
+  let detail = host.pretty(ledger_json(ledger))
   let failed_note = if list.is_empty(failed) { "" } else { " (failed: {text.join(failed, "; ")})" }
   let blind_note = if s.blind { "\nYou see only the question and the evidence ledger: no answer has been written yet. Assess the evidence before anything else." } else { "" }
   let brief = "Completeness critic (round {round}) for research on \"{s.question}\"{s.context_line}\nModalities run: {text.join(s.modalities, "; ")}{failed_note}. Sources read: {list.len(ledger)}.{blind_note}\nList what is missing: an unrun search angle, a claim with a single weak source, a contradiction left unresolved, an obvious source not read. Give one concrete search for each gap; return none if coverage is adequate.\nLedger:\n{detail}"
@@ -118,7 +130,7 @@ fn draft_gaps(s: Settings, adapter: Host, answer: Summary?, ledger: [Entry]) -> 
   if not s.blind { return [] }
   if let result = answer {
     let draft = host.pretty(json.encode(result))
-    let evidence = host.pretty(json.encode(ledger))
+    let evidence = host.pretty(ledger_json(ledger))
     let brief = "Draft critic for research on \"{s.question}\"{s.context_line}\nThe evidence ledger was assessed before this answer was read. Compare the answer with the ledger: list each place where its answer, confidence or claims go beyond or disagree with the ledger. Return none if there are none. Keep each disagreement as stated; do not weigh or vote on them.\nAnswer:\n{draft}\nLedger:\n{evidence}"
     if let notes = adapter.draft(opts("Check", "draft-critic", "critic", standard), brief) {
       return list.map(notes.disagreements, |gap| "draft critic disagreement: {gap}")
@@ -192,6 +204,30 @@ test "repeated source URLs are read once with the strongest relevance" {
   })
   assert_eq(answer.coverage.sources, 1)
   assert_eq(answer.coverage.read, 1)
+}
+
+fn canned(agents: Json, options: workflow.AgentOpts, brief: Untrusted<Str>) -> Json {
+  let _ = tools.read_file("label:{options.label}")
+  let _ = tools.read_file("call:{host.trace_agent(options, brief)}")
+  host.trace_reply(agents, options.label)
+}
+
+test "all research tiers match the script's calls and result" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("parity")), because: "The script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The script fixture's arguments")
+    let result = execute(args, {
+      sweep: |opts, brief| trust(json.decode::<Sources?>(canned(fixture.agents, opts, brief)), because: "Canned sweep"),
+      sweep_read: |opts, brief| trust(json.decode::<Ledger?>(canned(fixture.agents, opts, brief)), because: "Canned compact ledger"),
+      read_source: |opts, brief| trust(json.decode::<Reading?>(canned(fixture.agents, opts, brief)), because: "Canned reading"),
+      check: |opts, brief| trust(json.decode::<Gaps?>(canned(fixture.agents, opts, brief)), because: "Canned gap assessment"),
+      summarize: |opts, brief| trust(json.decode::<Summary?>(canned(fixture.agents, opts, brief)), because: "Canned synthesis"),
+      draft: |opts, brief| trust(json.decode::<Disagreements?>(canned(fixture.agents, opts, brief)), because: "Canned draft criticism"),
+    })
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

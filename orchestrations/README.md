@@ -135,14 +135,14 @@ The Ratio adapters return structured results for the core tier flows. They accep
 
 ### Trace parity
 
-Innovate, CI triage, and migration are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
+Innovate, CI triage, migration, and research are compared with their scripts at every golden tier. Their fake host makes a scripted tool call per dispatch, so the testing host's tape records it with its branch; `node .github/ratio-parity.mjs --verify` reads the tapes.
 
 | Compared | By |
 | --- | --- |
 | order, concurrent grouping and count of calls; phase, label, agent, isolation, model role, prompt hash | the tape |
 | returned result | `ratio test` |
 
-`innovate` and `migrate` are compared on their contract fixtures, and `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
+`innovate`, `migrate`, and `research` are compared on their contract fixtures, and `triage-ci` on that (no calls) and `checks.fixture.json`, which reaches agents. It also rejects five changed copies of `innovate` (lenses serial, judge twice, another role, one word, one agent dropped).
 
 Not proven: the reply schema (Ratio derives it from the type, unseen by the testing host; `test` is reserved, so `innovate` asks for `experiment`), effort, the failure fixtures, and `run`'s judge adapter: the testing host refuses `agents.*`, so only its five lens starts are seen.
 
