@@ -117,7 +117,7 @@ References: [Kotlin coding conventions](https://kotlinlang.org/docs/coding-conve
 
 ### TypeScript
 
-- Use classes only for meaningful state or lifecycle; otherwise use modules, functions, and plain typed objects.
+- Use classes only for meaningful state, lifecycle, or typed boundary errors covered by the [TypeScript failure contracts](../languages/typescript-javascript.md#failure-contracts), with modules, functions, and plain typed objects for other structure.
 - Use `readonly` fields, parameter properties, and `interface` for object shapes at real boundaries.
 - Model variants as discriminated unions with exhaustive `switch` (a `never` check) instead of class hierarchies.
 - Use constructor injection of interfaces or function types; prefer `unknown` to `any` and avoid non-null and type assertions.
