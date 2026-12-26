@@ -11,7 +11,7 @@ const read = (path) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '
 const ruleOf = (source) => /^const TEXT_RULE = '(.+)'$/m.exec(source)?.[1] ?? null;
 // Scripts whose own briefs commit. Every other script that writes does so through one of these (implement-node,
 // fix-round or migrate as a child workflow) or hands root a brief for a leaf, which loads the leaf rules.
-const WRITERS = ['implement-node', 'fix-round', 'migrate', 'roadmap-sync'];
+const WRITERS = ['implement-node', 'fix-round', 'migrate'];
 const REQUIRED = [
   'standard input', 'named after the repository, pull request', 'and task', 'parallel leaves share a temp folder',
   'After every pull request create or edit, read the body back', 'report a mismatch',

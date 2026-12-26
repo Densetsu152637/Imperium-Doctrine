@@ -57,7 +57,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 - Optional `## Groups` section: feature or epic headings listing member node IDs, with the rollup status (done when all members are done). Groups carry no edges, owner or PR.
 - A `## Dependency graph` section holds a Mermaid `graph TD` (or plain edge list) derived from the node table, plus the ready set and critical path as a non-authoritative snapshot; update it with the table and recompute the snapshot from the table at pickup, never trusting it.
 - Root (or the assigned plan owner) is the single writer. Workers report outcomes; root updates the node table and outcome at each node transition and commits the plan document with the task's commits under [git usage](../git-usage/SKILL.md#branches-and-commits).
-- To move stale rows forward from their PR facts, run `workflow roadmap-sync` ([script](../../workflows/roadmap-sync.js)); it returns one commit in the roadmap worktree for root to push. If no runner or not permitted, set each row from its PR state by hand, as above.
+- For stale Markdown rows, use the read-only [roadmap-sync](../../workflows/roadmap-sync.js) proposal or gather the PR facts manually. Root applies verified changes under the [canonical write procedure](../../guides/plan-tool.md#canonical-roadmap).
 
 ## Plans as data
 
@@ -67,7 +67,7 @@ When a plan grows past a handful of nodes, or several PRs would edit the same ta
 - To show a person the plan, write the interactive page with `view --out <file.html>` ([the page](../../guides/plan-tool.md#the-page)). It contains the plan's whole text, so keep it out of public repositories.
 - Consolidate with the tool: `merge A B --as A` keeps every acceptance item with its origin and records the old IDs as aliases (it refuses nodes that are not pending, a security node mixed with others and any merge that makes a cycle); `split` is the inverse (`--part` needs `--if-node`); `oversplit` lists chains of tiny nodes worth merging and changes nothing; `move-to-issue <ID> owner/repo#N` turns a node into an issue.
 - Root or the assigned plan owner stays the single writer. The tool's lock stops two writers at once and its writes are all or nothing.
-- With a [live plan](../../guides/plan-tool.md#live-plan), root hands out claims at dispatch, collects hand-ins with `sync`, publishes in batches with a cheap review and marks done itself; `roadmap-sync` is for Markdown tables.
+- For the [canonical roadmap](../../guides/plan-tool.md#canonical-roadmap), root dispatches claims, schedules serial writes, collects hand-ins, and marks nodes done under the acceptance gates. The standalone [live-plan procedure](../../guides/plan-tool.md#live-plan) applies to other live plans. Use `roadmap-sync` only for Markdown tables.
 - Start from an existing Markdown plan with `import-md <plan.md>`; the node table of the [plan template](plan-template.md) imports as is.
 
 ## Consolidation

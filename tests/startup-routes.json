@@ -27,7 +27,7 @@
   {
     "file": "IMPERIUM.md",
     "kind": "prose",
-    "key": "load the matching section of the",
+    "key": "load the matching imperium adapter section.",
     "routes": [
       "hosts/imperium.md"
     ]
@@ -121,6 +121,14 @@
     "routes": [
       "CLAUDE.md",
       "IMPERIUM.md"
+    ]
+  },
+  {
+    "file": "AGENTS.md",
+    "kind": "prose",
+    "key": "follow the worktree policy. no ad",
+    "routes": [
+      "skills/git-usage/SKILL.md#repository-edit-locations"
     ]
   },
   {

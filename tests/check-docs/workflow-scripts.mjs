@@ -2,7 +2,10 @@
 // library itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
@@ -191,6 +194,12 @@ const FINDINGS = [
   { id: 'F3', repo: 'R2', location: 'lib/c.js:1', title: 't3' },
   { id: 'F4', repo: 'R1', location: 'docs/x.md:1', title: 't4' },
 ];
+const roadmapArgs = {
+  plan: 'roadmap.md',
+  worktree: 'F:/w',
+  repo: 'roadmap',
+  snapshot: { checkout: 'F:/w', branch: 'main', head: 'a'.repeat(40), plan: 'roadmap.md', planHash: 'b'.repeat(64) },
+};
 const CASES = {
   'swarm-review': [{ repos: ['F:/a', 'F:/b', 'F:/c'] }, { repos: ['F:/a'], partitions: [1, 2, 3, 4].map((k) => ({ id: `a-${k}`, repo: 'a', scope: 's', sec: true })) }],
   'review-changes': [{ repo: 'F:/a', range: 'x...y' }],
@@ -221,7 +230,10 @@ const CASES = {
   'memory-prune': [{ memoryDir: 'F:/memory' }, { memoryDir: 'F:/memory', ceiling: 'light' }],
   'migrate': [{ transform: 'Rename f to g' }],
   'upgrade-deps': [{ bumps: ['alpha 1 to 2', 'beta 2 to 3'] }],
-  'roadmap-sync': [{ plan: 'roadmap.md', worktree: 'F:/w' }, { plan: 'F:/w/roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', changelog: 'changelog.d/x.md', stale: ['N2'] }],
+  'roadmap-sync': [
+    roadmapArgs,
+    { ...roadmapArgs, addRows: [{ id: 'N9', status: 'pending', deps: ['N1'] }], rowFormat: '| ID | Status |', stale: ['N2'] },
+  ],
   // The fake explorer and navigator name their journeys id0 and id1 (the fake gives each id its array index).
   'walk-journeys': [{ target: 'http://localhost:3000', revision: 'r1', journeys: ['id0', 'id1'] }, { target: 'http://localhost:3000', revision: 'r1', diff: 'x...y', update: true }],
   'release-gates': [{ packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', dryRun: 'npm publish --dry-run', intended: ['x'] }, { name: 'b', repo: 'F:/b', version: '1.0.0', tag: 'v1.0.0', dependsOn: ['a'] }] }, { mode: 'post', packages: [{ name: 'a', repo: 'F:/a', version: '1.0.0', tag: 'v1.0.0', install: 'npm install a@1.0.0', smoke: 'a --version' }] }],
@@ -1852,70 +1864,97 @@ test('plan-check consolidate: returns a draft, writes and pushes nothing, and th
   assert.doesNotMatch(src, /writeFile|appendFile|git push|gh pr (create|merge|ready)|\bpublish\b/);
 });
 
-test('roadmap-sync: the shared node-table fixture gives the expected ready, blocked, dangling and flip sets', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return fixture.facts;
-    if (opts.label === 'edit') return { changed: [], changelogLine: '', skipped: [] };
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
-  assert.equal(result.status, 'synced');
-  assert.deepEqual(result.ready, fixture.expected.ready);
-  assert.deepEqual(result.blocked, fixture.expected.blocked);
-  assert.deepEqual(result.dangling, fixture.expected.dangling);
-  assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+test('roadmap-sync refuses a mismatched snapshot or a path outside its scope', async () => {
+  for (const args of [
+    { ...roadmapArgs, snapshot: null },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, checkout: 'F:/other' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: 'experimental' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: 'release/0.1' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, branch: '' } },
+    { ...roadmapArgs, snapshot: { ...roadmapArgs.snapshot, plan: 'other.md' } },
+    ...['../outside.md', 'F:/outside.md', '/outside.md', '@roadmap'].map((plan) => ({
+      ...roadmapArgs, plan, snapshot: { ...roadmapArgs.snapshot, plan },
+    })),
+  ]) {
+    const { result, agents } = await dryRun('roadmap-sync', args);
+    assert.equal(agents, 0);
+    assert.equal(result.status, 'failed');
+  }
 });
 
-test('roadmap-sync: a table with no flip, drift or count change makes no edit and no critic call', async () => {
-  const calls = [];
+test('roadmap-sync proposes only the PR-backed changes and preserves the source snapshot', async () => {
+  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
   const agent = (prompt, opts) => {
-    calls.push(opts.label);
-    return { table: { columns: ['ID', 'Status', 'Depends on', 'Owner', 'Paths', 'PR'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] }, prs: [] };
+    assert.equal(opts.label, 'facts:roadmap');
+    assert.equal(opts.agentType, 'doctrine:explorer');
+    assert.match(prompt, /Read-only/);
+    return fixture.facts;
   };
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
+  for (const tier of [1, 2, 3]) {
+    const { result, agents } = await dryRun('roadmap-sync', { ...roadmapArgs, tier }, { agents: 0, agent });
+    assert.equal(agents, 1);
+    assert.equal(result.status, 'proposed');
+    assert.deepEqual(result.snapshot, roadmapArgs.snapshot);
+    assert.deepEqual(result.ready, fixture.expected.ready);
+    assert.deepEqual(result.blocked, fixture.expected.blocked);
+    assert.deepEqual(result.dangling, fixture.expected.dangling);
+    assert.deepEqual(result.flips.map(({ id, to }) => ({ id, to })), fixture.expected.flips);
+    assert.equal(result.crlf, true);
+    assert.equal(result.revisionLine, 'Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done');
+    assert.match(result.reason, /acceptance gates/);
+  }
+});
+
+test('roadmap-sync returns no proposal for a current table and ready PR facts', async () => {
+  const table = { columns: ['ID', 'Status'], rows: [{ id: 'N1', status: 'done', deps: [], pr: '', prRepo: 'roadmap' }], crlf: false, revisionLine: '', countsLine: '', declaredCounts: [], snapshotReady: [] };
+  const { result, agents } = await dryRun('roadmap-sync', roadmapArgs, { agents: 0, agent: () => ({ table, prs: [] }) });
+  assert.equal(agents, 1);
   assert.equal(result.status, 'no-change');
-  assert.equal(result.verified, true);
-  assert.deepEqual(calls, ['facts:roadmap']);
 });
 
-test('roadmap-sync: the edit prompt keeps CRLF line endings and carries the computed revision line', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const prompts = {};
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return fixture.facts;
-    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: '', skipped: [] }; }
-    prompts.verify = prompt;
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap' }, { agents: 0, agent });
-  assert.ok(fixture.facts.table.crlf, 'the shared fixture is a CRLF file');
-  assert.match(prompts.edit, /uses CRLF line endings; every line you write keeps CRLF line endings/);
-  assert.match(prompts.edit, /replace the revision line "Revision r1" with exactly this text: "Revision r1; sync from PR facts: N2 to done, N3 to in progress; 6 rows, 2 done"/);
-  assert.match(prompts.verify, /revision line equals the expected revisionLine/);
-});
-
-test('roadmap-sync: an LF plan keeps LF and an added row plus the changelog are named in the edit prompt', async () => {
-  const fixture = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
-  const facts = structuredClone(fixture.facts);
+test('roadmap-sync proposes a requested row without rewriting LF or adding a revision line', async () => {
+  const { facts } = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
   facts.table.crlf = false;
   facts.table.revisionLine = '';
-  const prompts = {};
-  const agent = (prompt, opts) => {
-    if (opts.label.startsWith('facts:')) return facts;
-    if (opts.label === 'edit') { prompts.edit = prompt; return { changed: [], changelogLine: 'N7 added', skipped: [] }; }
-    return { head: 'abc1234', files: [], verdict: 'pass', violations: [], reason: 'ok' };
-  };
-  const addRows = [{ id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' }];
-  const { result } = await dryRun('roadmap-sync', { plan: 'roadmap.md', worktree: 'F:/w', repo: 'roadmap', addRows, changelog: 'changelog.d/x.md' }, { agents: 0, agent });
-  assert.equal(result.status, 'synced');
-  assert.match(prompts.edit, /uses LF line endings; keep LF/);
-  assert.doesNotMatch(prompts.edit, /CRLF/);
-  assert.match(prompts.edit, /"id":"N7"/);
-  assert.match(prompts.edit, /changelog\.d\/x\.md/);
-  for (const id of ['N2', 'N3', 'N7']) assert.ok(prompts.edit.includes(`"id":"${id}"`), `edit prompt names ${id}`);
-  assert.match(prompts.edit, /the plan has no revision line to update; change none/);
+  const row = { id: 'N7', status: 'pending', deps: ['N1'], owner: '', paths: '', pr: '' };
+  const { result } = await dryRun('roadmap-sync', { ...roadmapArgs, addRows: [row] }, { agents: 0, agent: () => facts });
+  assert.equal(result.status, 'proposed');
+  assert.equal(result.crlf, false);
+  assert.equal(result.revisionLine, '');
+  assert.deepEqual(result.added, [{ ...row, prRepo: 'roadmap' }]);
 });
+
+test('roadmap-sync makes no commit for a stale snapshot and a scoped root commit preserves unrelated staging', async (t) => {
+  const repo = mkdtempSync(join(tmpdir(), 'roadmap-sync-'));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  const plan = join(repo, 'roadmap.md');
+  writeFileSync(plan, 'initial');
+  git('add', '--', 'roadmap.md');
+  git('commit', '-qm', 'Initial roadmap');
+  const oldHead = git('rev-parse', 'HEAD');
+  const snapshot = { ...roadmapArgs.snapshot, checkout: repo, head: oldHead, planHash: createHash('sha256').update(readFileSync(plan)).digest('hex') };
+  writeFileSync(plan, 'newer roadmap');
+  git('commit', '-qam', 'Newer roadmap');
+  const newerHead = git('rev-parse', 'HEAD');
+  writeFileSync(join(repo, 'unrelated.txt'), 'someone else staged this');
+  git('add', '--', 'unrelated.txt');
+  const stagedBefore = git('diff', '--cached', '--', 'unrelated.txt');
+  const { facts } = JSON.parse(readFileSync(join(root, 'tests/check-docs/node-table-fixture.json'), 'utf8'));
+  const { result } = await dryRun('roadmap-sync', { ...roadmapArgs, worktree: repo, snapshot }, { agents: 0, agent: () => facts });
+  assert.notEqual(result.snapshot.head, newerHead, 'root must discard this stale proposal');
+  assert.equal(git('rev-parse', 'HEAD'), newerHead);
+  assert.equal(readFileSync(plan, 'utf8'), 'newer roadmap');
+  assert.equal(git('diff', '--cached', '--', 'unrelated.txt'), stagedBefore);
+
+  // Exercise the documented root-only commit step after a new proposal has been accepted.
+  writeFileSync(plan, 'approved roadmap update');
+  git('commit', '--only', '-qm', 'Approved roadmap update', '--', 'roadmap.md');
+  assert.equal(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'), 'roadmap.md');
+  assert.equal(git('diff', '--cached', '--', 'unrelated.txt'), stagedBefore);
+});
+
 
 test('walk-journeys: tier 3 runs a refuting critic, and a disagreement is disputed (not verified)', async () => {
   const agent = (prompt, opts) => {

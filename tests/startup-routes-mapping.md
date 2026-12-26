@@ -20,6 +20,13 @@ Reworded triggers keep their scope: "(manuscript scope)" replaces the old Skip-u
 
 The added triggers apply to root intake. Lesson review and export keep their existing private scope and authorization. Checkpoint comparison opens Checkpoint evidence and uses the existing source, revision and scope checks. An approved estimate opens Installed context overhead. Requests for live headroom stay with host usage reporting.
 
+## DCT-RULE/MAIN startup routes
+
+| File | Before | After | Route |
+| --- | --- | --- | --- |
+| IMPERIUM.md | load the matching section of the | load the matching imperium adapter section. | hosts/imperium.md |
+| AGENTS.md | — | follow the worktree policy. no ad | skills/git-usage/SKILL.md#repository-edit-locations |
+
 ## Compaction mapping
 
 | File | Kind | Before | After | Routes | Status |

@@ -66,7 +66,7 @@ Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skil
 
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
-- With a [live plan](../../guides/plan-tool.md#live-plan), take the node's claim for the writer's worktree at dispatch and name node ID and path in the brief, never the token; collect, publish and mark done as root.
+- With a [live plan](../../guides/plan-tool.md#live-plan), root must take the node's claim for the writer's worktree at dispatch. The brief must name the node ID and worktree path. Never include the claim token in the brief. Apply the [canonical roadmap write procedure](../../guides/plan-tool.md#canonical-roadmap) to roadmap claims. Only root collects hand-ins, records final acceptance and publishes when authorized.
 
 - Before spawning anything for a node, run `node scripts/ledger.mjs board` (the work ledger) for an existing item, branch, worktree or PR for it. If one exists, resume, reassign or close it; never start a second agent on the same node or branch, and check the remote for pushes by other sessions (cloud or local) first. Then `ledger add` or `set` it as running with its locators and agent ids.
 1. Discover context ([shared discovery](../../AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
