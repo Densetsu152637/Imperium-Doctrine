@@ -1,6 +1,6 @@
 ---
 name: operations
-description: "Use when upgrading dependencies, migrating at scale, releasing, changing infrastructure, tuning performance, running long loops, supervising services, checking rollout readiness or rehearsing a backup restore."
+description: "Use when upgrading dependencies, migrating code at scale, releasing, applying infrastructure as code, tuning performance or running long loops."
 ---
 
 # Operations
