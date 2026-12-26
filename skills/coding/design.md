@@ -65,37 +65,37 @@ In a host whose loader refuses `$` (the plugin API object) unless it is passed a
 
 ## Server application boundaries
 
-Use this section when implementing or reviewing a changed request, startup, persistence or worker boundary. Confirm the project manifest, application entry and configured test target. A service-free helper edit follows its language guide. Apply [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks). The critic verifies the same revision and observed effects. A missing harness or lifecycle observation stays unverified.
+Use this section when implementing or reviewing a changed request, startup, persistence or worker boundary. Confirm the manifest, application entry and configured test target. A service-free helper edit such as a pure display-label change uses its language guide. Apply [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks). The critic verifies the same revision and observed effects. A missing harness or lifecycle observation stays unverified.
 
-Adapt these synthetic inputs and expected outcomes to the application contract. Exercise accepted input and the failure through the existing test boundary, using an in-process harness when available. Check responses and persisted state or resource events. A mocked controller call leaves middleware and startup unverified.
+In an existing handler, even a small edit to commit placement changes transaction ownership and counts as substantial logic for the coding guide. Trace a failed update through the registered route and verify by a fresh read that the record is unchanged after failure. Use the existing application fixture. The cases below give expected outcomes for synthetic input.
 
 ### HTTP contracts and connectors
 
-Apply the [interface contract review](../architecture/SKILL.md#contracts-and-persistence) to the affected consumer operation. Use the same versioned schema for the provider and any existing generated consumer types or fixtures. Replay an old consumer with a saved payload. It can decode the first page and follow the cursor with stable filters and ordering. An expired cursor returns a stable error. Document cursor lifetime, write retry eligibility and the throttling status, with `Retry-After` if contracted.
+Apply the [interface contract review](../architecture/SKILL.md#contracts-and-persistence). Use the provider's versioned schema for existing generated types or fixtures. Replay an old consumer with a saved payload and follow the cursor with stable filters and ordering. An expired cursor returns a stable error. Document cursor lifetime, write retry eligibility and throttling status, with `Retry-After` if contracted.
 
-Trace a peer connector from approved configuration through registration and discovery. Replay a synthetic response using the configured test transport and check what the consumer decodes. If you remove registration, the fixture fails at discovery before transport. Document the actual keys and owner.
+Trace approved configuration, registration and discovery for an existing connector. Use the configured test transport with a synthetic response and check consumer decoding. If you remove registration, the fixture fails at discovery before transport. Document actual keys and owner.
 
 ### ASP.NET Core
 
-Bind typed options and use `ValidateOnStart` when invalid configuration should prevent startup. With valid options, the existing test host serves the expected response. An invalid required option means the host fails before serving and identifies the option safely. In that host, scope validation rejects a scoped dependency captured by a singleton. For changed EF Core access, exercise the actual projection.
+Bind typed options with `ValidateOnStart` when invalid configuration must stop startup. Valid options let the test host serve the expected response. An invalid required option means the host fails before serving and identifies the option safely. Scope validation rejects a scoped dependency captured by a singleton. Exercise any changed EF Core projection.
 
 ### FastAPI
 
-Use the app factory and override the session dependency, restoring it on teardown. Enter `TestClient` as a context manager to run lifespan. Submit `{"label":"sample"}` to the registered route. The public response model omits diagnostic fields from storage. With default validation, malformed JSON returns 422 and the handler count stays zero. Check the route schema in OpenAPI if contracted.
+Use the app factory and enter `TestClient` as a context manager. Use a session dependency override only for contract isolation and restore it at teardown. Submit `{"label":"sample"}` to the registered route and check the response excludes diagnostic fields. With default validation, malformed JSON returns 422 and the handler count stays zero. Check the OpenAPI route schema if contracted.
 
-Count closes of the first lifespan resource and inject failure in the next acquisition. Register cleanup as each resource is acquired. When the second acquisition fails, context entry surfaces the error and the first resource is closed exactly once. Check that the session closes on a mapped service error too. Inspect async request dependencies for blocking I/O.
+For cleanup evidence, keep the production session dependency registered and inject an observable factory beneath it. Trigger the mapped error through the route, verify one close by the production dependency, and for a changed write use a fresh read to check no partial write. Exercise the actual lifespan with an observable first resource and failure at the next acquisition. Verify registration of each cleanup before the next acquisition. When the second acquisition fails, startup surfaces the failure and the first resource is closed exactly once. Inspect async dependencies for blocking I/O.
 
 ### Django and Celery
 
 Drive the registered Django or DRF view through the native client with multiple rows. Use `select_related` for single relations and `prefetch_related` for collections. Count queries during serialization at two collection sizes. Equivalent payloads with per-row query growth reveal an N+1 regression. An unauthenticated request returns the contracted refusal and writes no row.
 
-Where Celery is configured, use `transaction.on_commit` and a fixture that can observe real commit and rollback. Commit queues one message, rollback queues zero and redelivery leaves one effect for the same operation key. Check persisted effects, retry limits and terminal failure. Require idempotence before late acknowledgement. Inspect the selected scheduler owner and exercise changed task chains. Eager tests leave worker acknowledgement unverified.
+Where Celery is configured, observe commit and rollback with `transaction.on_commit` and a transaction-aware fixture. Commit queues one message, rollback queues zero and redelivery leaves one effect for the same operation key. Check persisted effects, retry limits and terminal failure. Require idempotence before late acknowledgement. Check scheduler ownership and changed chains. Eager tests leave worker acknowledgement unverified.
 
 Select the affected hosted Django check by surface. Review migration drift for models, deployment checks with test settings, the asset build for static files and contract tests for API changes.
 
 ### Ktor
 
-Load the application in `testApplication` with its routing and scoped plugins. Valid JSON returns the typed success body. In this fixture, invalid JSON returns 400 with the declared error and the service spy stays empty. A valid sibling route request checks the intended plugin scope. Inspect installation scope if sibling behavior changes.
+Load real routing and scoped plugins in `testApplication`. Valid JSON returns the typed success body. Invalid JSON returns 400 with the declared error and the service spy stays empty. Exercise a valid sibling route to check plugin scope.
 
 ### Laravel
 
@@ -105,15 +105,15 @@ In hosted CI, dependency setup precedes autoload and schema setup precedes depen
 
 ### NestJS
 
-Use `TestingModule` with production bootstrap configuration and replace only the affected provider dependency. The guard rejects absent credentials with 401. With authorized test context and invalid DTO data, the pipe emits 400 and the provider spy stays empty. Valid input reaches the provider once. A known conflict maps to 409 and an unexpected exception produces a safe 500 body. Map expected synchronous authentication results at HTTP.
+Use `TestingModule` with production bootstrap and replace only the affected provider dependency. The guard rejects absent credentials with 401. With authorized context and invalid DTO data, the pipe emits 400 and the provider spy stays empty. Valid input reaches the provider once. A known conflict maps to 409 and an unexpected exception produces a safe 500 body. Map typed synchronous authentication outcomes at HTTP. Narrow caught async service failures to typed exceptions for callers. Deliberate synchronous assertion helpers may throw for invalid input.
 
 ### Spring Boot and Quarkus
 
-For Spring MVC use the real wiring in the configured `MockMvc` fixture. Invalid transport DTO data produces the validation error without service execution. For Panache use the project's `@QuarkusTest` with CDI wiring. Fail the business transaction after an attempted write. A fresh read outside it finds the row absent and the consumer receives the typed error for the conflict. If an existing Camel route changed, use its test exchange and check failures stay out of the success destination. Use hosted Java build evidence.
+In the wired Spring `MockMvc` fixture, invalid DTO data yields a public validation error with zero service calls. For a changed multi-write operation, the Spring service owns the transaction. Fail after the first write, such as inserting an item before creating its history row. Use a fresh read outside the operation and any test transaction to check that neither write remains. For Panache use the project's `@QuarkusTest` with CDI wiring. Fail the business transaction after an attempted write. A fresh read outside it finds the row absent and the consumer receives the typed error for the conflict. For a changed Camel route, verify failures stay out of the success destination. Use hosted Java build evidence.
 
 ### Rails
 
-Submit a valid Rails form through the request fixture and check persisted attributes. For Hotwire, assert the negotiated turbo-stream response or frame behavior in the configured system test. Here an invalid form returns 422 and the record count is unchanged. Inspect actual authorization, parameters and response format.
+Submit a valid form through the Rails request fixture and check the stored attributes. For Hotwire, assert the negotiated turbo-stream response or frame behavior in the configured test. An invalid create returns 422 and the record count is unchanged. For an invalid update, assert 422, reload the row, and check all changed attributes are unchanged from their saved original values. A control changing an attribute from sample to revised while the count stays fixed must fail this check.
 
 For a requested YJIT decision, compare cold boot, peak memory and throughput on the same supported runtime and workload. Leave the decision pending without measurements. For changed queue, cache or realtime behavior, use the application's existing integration fixture.
 
@@ -123,4 +123,4 @@ If both entries exist, use the direct dispatcher and HTTP adapter fixtures. Reso
 
 ### Protocol digest interoperability
 
-If the existing Ethereum API mandates Keccak-256, use its established library and project-pinned protocol vector. Assert matching encoded bytes at the consumer boundary using the exact vector input encoding. Substitution with SHA3-256 produces a mismatch on a distinguishing vector. If the variant, encoding or maintained vector is missing, leave interoperability unverified.
+For an existing Ethereum Keccak-256 contract, use its established library and project-pinned protocol vector. Assert matching encoded bytes using the vector input encoding. Substitution with SHA3-256 produces a mismatch on a distinguishing vector. Missing variant, encoding or vector leaves interoperability unverified.

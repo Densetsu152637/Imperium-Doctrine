@@ -15,16 +15,68 @@ function section(markdown, heading) {
   return (end < 0 ? remaining : remaining.slice(0, end)).join('\n');
 }
 
-test('a server contract implementation and review reach the shared design guide', () => {
-  assert.match(read('workflows/AGENTS.root.md'), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
-  assert.match(read('workflows/AGENTS.leaf.md'), /Changing or reviewing code[^\n]*doctrine:coding/);
-  assert.match(read('agents/critic.md'), /Load the review's domain owners from the \[leaf index\]/);
-  assert.match(read('skills/coding/SKILL.md'), /\[design and readability guide\]\(design\.md\)[^\n]*reviewing code/);
-  const scope = section(read('skills/coding/design.md'), '## Server application boundaries').split('\n### ')[0];
-  assert.match(scope, /changed request, startup, persistence or worker boundary/);
-  assert.match(scope, /service-free helper edit/);
-  assert.match(scope, /same revision/);
-  assert.match(scope, /missing.+unverified/);
+const leafWorkflow = 'workflows/AGENTS.leaf.md';
+const rootWorkflow = 'workflows/AGENTS.root.md';
+const codingSkill = 'skills/coding/SKILL.md';
+const designGuide = 'skills/coding/design.md';
+
+function designTrigger(coding) {
+  const rule = section(coding, '## Apply these rules').split('\n')
+    .find((line) => line.includes('[design and readability guide](design.md)'));
+  assert.ok(rule, 'Coding standards must link the design guide');
+  assert.match(rule, /when creating files or modules, adding substantial code, or reviewing code/);
+}
+
+function productionSessionCheck(fastApi) {
+  assert.match(fastApi, /override.+for contract isolation/);
+  assert.match(fastApi, /keep the production session dependency.+inject an observable factory beneath it/);
+  assert.match(fastApi, /mapped error.+one close.+fresh read.+no partial write/);
+  assert.match(fastApi, /actual lifespan.+registration of each cleanup before the next acquisition/);
+}
+
+test('the root and assigned implementer reach the coding guide for a small transaction-boundary implementation', () => {
+  assert.match(read(rootWorkflow), /Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/);
+  assert.match(read(leafWorkflow), /\| Changing or reviewing code, new functions or modules \| `doctrine:coding` \(Apply these rules\)/);
+  assert.match(read('agents/implementer.md'), /Apply \[coding standards\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/coding\/SKILL\.md\)/);
+  designTrigger(read(codingSkill));
+  const trace = section(read(designGuide), '## Server application boundaries').split('\n### ')[0];
+  assert.match(trace, /In an existing handler.+commit placement.+transaction ownership.+substantial logic/);
+  assert.match(trace, /fresh read.+unchanged after failure/);
+});
+
+test('the critic reaches the changed request boundary and leaves a reviewed service-free helper outside the procedure', () => {
+  assert.match(read('agents/critic.md'), /Load the review's domain owners from the \[leaf index\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/workflows\/AGENTS\.leaf\.md#leaf-index\)/);
+  assert.match(read(leafWorkflow), /\| Changing or reviewing code, new functions or modules \| `doctrine:coding` \(Apply these rules\)/);
+  designTrigger(read(codingSkill));
+  const trace = section(read(designGuide), '## Server application boundaries').split('\n### ')[0];
+  assert.match(trace, /reviewing.+request, startup, persistence or worker boundary/);
+  assert.match(trace, /service-free helper edit.+pure display-label change.+language guide/);
+  assert.match(trace, /same revision/);
+  assert.match(trace, /missing.+unverified/);
+});
+
+test('a route trace rejects removal of the implementer entry condition', () => {
+  const weakened = read(codingSkill).replace('creating files or modules, adding substantial code, or reviewing code', 'reviewing code');
+  assert.notEqual(weakened, read(codingSkill));
+  assert.throws(() => designTrigger(weakened), assert.AssertionError);
+});
+
+test('FastAPI contract isolation and cleanup use distinct test seams', () => {
+  const fastApi = section(read(designGuide), '### FastAPI');
+  productionSessionCheck(fastApi);
+  const weakened = fastApi.replace('registration of each cleanup before the next acquisition', 'cleanup');
+  assert.notEqual(weakened, fastApi);
+  assert.throws(() => productionSessionCheck(weakened), assert.AssertionError);
+});
+
+test('Spring service rollback and Rails invalid update checks observe persisted state', () => {
+  const guide = read(designGuide);
+  const jvm = section(guide, '### Spring Boot and Quarkus');
+  assert.match(jvm, /Spring service owns the transaction.+after the first write.+fresh read.+neither write/);
+  const rails = section(guide, '### Rails');
+  assert.match(rails, /invalid create.+422.+record count is unchanged/);
+  assert.match(rails, /invalid update.+422.+reload the row.+all changed attributes.+unchanged/);
+  assert.match(rails, /changing an attribute.+count stays fixed.+must fail/);
 });
 
 const cases = [
@@ -32,17 +84,17 @@ const cases = [
   ['ASP.NET Core', /ValidateOnStart/, /invalid required option.+host fails/, /scoped dependency.+singleton/],
   ['FastAPI', /TestClient.+context manager/, /malformed JSON.+422.+handler count stays zero/, /second acquisition fails.+first.+closed exactly once/],
   ['Django and Celery', /select_related.+prefetch_related/, /per-row query growth/, /rollback queues zero.+redelivery leaves one effect/],
-  ['Ktor', /testApplication/, /invalid JSON.+400.+service spy stays empty/, /sibling route.+scope/],
+  ['Ktor', /testApplication/, /invalid JSON.+400.+service spy stays empty/i, /sibling route.+scope/],
   ['Laravel', /FormRequest.+validated\(\)/, /422.+database row is unchanged/, /independent checks can run in parallel/],
   ['NestJS', /TestingModule.+production bootstrap/, /guard.+401.+invalid DTO.+pipe emits 400/, /known conflict.+409.+unexpected exception.+500/],
   ['Spring Boot and Quarkus', /MockMvc.+\@QuarkusTest/, /transaction.+fresh read.+absent/i, /consumer.+typed error.+conflict/],
-  ['Rails', /turbo-stream.+frame/, /invalid form.+422.+record count is unchanged/, /YJIT.+cold boot.+peak memory.+throughput/],
+  ['Rails', /turbo-stream.+frame/, /invalid create.+422.+record count is unchanged/, /YJIT.+cold boot.+peak memory.+throughput/],
   ['tinystruct', /direct dispatcher.+HTTP adapter/, /same action.+same injected dependency/, /missing registration.+no service call/],
   ['Protocol digest interoperability', /project-pinned protocol vector/, /matching encoded bytes/, /substitution with SHA3-256.+mismatch/i],
 ];
 
 for (const [heading, entry, expected, control] of cases) {
-  test(`${heading} records a project-native entry, an expected outcome and an observable failure control`, () => {
+  test(`${heading} documents its application fixture and failure control`, () => {
     const procedure = section(read('skills/coding/design.md'), `### ${heading}`);
     assert.match(procedure, entry);
     assert.match(procedure, expected);
