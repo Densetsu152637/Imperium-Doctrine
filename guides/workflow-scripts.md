@@ -43,11 +43,9 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 
 ### Visual-only video inspection
 
-Use `artifacts[].visualOnly` for a video whose acceptance criteria and verdict or digest concern only the frames. Before calling `inspect-media`, open the exact rendition from its commit, pinned snapshot, or immutable version. Record a content hash for external or mutable exports. Use an independent, authorized parser to inventory every stream in the entire container. Keep the successful inventory and identify its tool and evidence location in `probe`. Supply `visualOnly: { revision, audioStreamCount, probe }` with the exact revision and an integer stream count of zero. A silent or muted audio track still counts. Playback silence, missing captions, incomplete metadata, and inspector statements cannot establish the stream count.
+For a frame-only verdict or digest, use `artifacts[].visualOnly` with `revision`, integer `audioStreamCount: 0`, and `probe`. Use an independent, authorized parser on the immutable rendition and retain its complete container inventory. Record a hash for external or mutable exports. In `probe`, identify the parser and inventory. Silent or muted tracks still count.
 
-The workflow matches the evidence to one caller artifact by exact path and video kind. The proof revision must equal the returned revision and agree with any revision that Select reports. Missing, malformed, ambiguous, stale, conflicting or nonzero evidence leaves the normal vision and audio requirements in effect. The workflow relies on the caller's inventory. Use visual-only evidence only when the acceptance criteria require no listening or speech. A known trackless video returns unable for a transcript because there is no source audio to transcribe.
-
-A verified visual review still requires vision. Inspect and Verify receive the exact revision and frame range. For visual-only coverage, Inspect must report reaching that unit, and each verdict retains the inventory locator in its evidence. Use the item's verdict, locator, revision and required coverage together when presenting a pass. `transcriptOnly` indicates that a unit requires audio and the host has not verified audio capability.
+The proof must match one caller video by path and kind, the returned revision, and any revision from Select. Invalid evidence keeps the usual vision and audio requirements. Visual review still requires vision. A known trackless video returns unable for speech because it has no source audio. Present a pass using its item, revision and coverage. `transcriptOnly` flags a unit that requires unverified audio capability.
 
 ### Chains of nodes
 
