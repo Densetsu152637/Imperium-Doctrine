@@ -182,6 +182,8 @@ The shared leaf index adds a row for authoring original 3D models, 2D assets, pi
 
 The leaf entrance shortens its loading instructions and validation link label to fit the existing startup limits. The first two intake rules and the first leaf-index rule are reworded without changing their routes. All root-only file classifications, exceptions and floor markers are retained.
 
+The same row also names animation, video and sound and sends requests to make or edit them to asset design, whose entry opens the animation, video and sound guide. Observing supplied media or records stays with media analysis.
+
 ## Request queue
 
 The root workflow gains the Request queue section and stays inside its injection cap. The two rows that opened the usage accounting owner become one, and its route set is unchanged.

@@ -305,7 +305,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "author original 3d models, 2d assets, pixel art or sprite sheets",
+    "key": "author original 3d models, 2d assets, pixel art, sprite sheets, animation, video, sound",
     "routes": [
       "doctrine:asset-design"
     ]

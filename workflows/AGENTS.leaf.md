@@ -47,7 +47,7 @@ Read only brief-named or triggered owners. Open only linked sections or whole un
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
 | Actual images, audio or video, or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
-| Author original 3D models, 2D assets, pixel art or sprite sheets | `doctrine:asset-design` |
+| Author original 3D models, 2D assets, pixel art, sprite sheets, animation, video, sound | `doctrine:asset-design` |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |

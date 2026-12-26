@@ -26,6 +26,7 @@ const ASSET_DESIGN_PATHS = [
   ASSET_DESIGN_ENTRY,
   'skills/asset-design/2d-assets.md',
   'skills/asset-design/3d-models.md',
+  'skills/asset-design/motion-and-sound.md',
   'skills/asset-design/pixel-art.md',
 ];
 const ASSET_DESIGN_STUB = '.agents/skills/asset-design/SKILL.md';

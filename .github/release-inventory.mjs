@@ -131,6 +131,7 @@ const ASSET_DESIGN_PATHS = [
   'skills/asset-design/SKILL.md',
   'skills/asset-design/2d-assets.md',
   'skills/asset-design/3d-models.md',
+  'skills/asset-design/motion-and-sound.md',
   'skills/asset-design/pixel-art.md',
 ];
 const PORTABLE_ASSET_DESIGN_PATHS = [...ASSET_DESIGN_PATHS, '.agents/skills/asset-design/SKILL.md'];
