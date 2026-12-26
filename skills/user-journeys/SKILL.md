@@ -1,6 +1,6 @@
 ---
 name: user-journeys
-description: "Use when implementing, changing or reviewing a UI, or walking usability, accessibility or localization journeys."
+description: "Use when implementing or tweaking any user interface (web, desktop, mobile, TUI): update the affected journeys, then walk them."
 ---
 
 # User journeys
@@ -43,7 +43,7 @@ Follow the [template](../../templates/user-journey.md). The rules that keep a jo
 
 ## Experience verification
 
-Use these cases for a focused usability, accessibility or localization walkthrough. Follow the existing [browser verification checks](../browser-verification/SKILL.md#ux-review), [journey walk](walkthrough.md#walk) and [rendered UI review](../coding/ui-design.md#review-with-real-screenshots) where applicable. Complete their required states, modes, viewport and text-scale variants, and scans. A pass at two widths with a missing supported forced-colours state or required accessibility scan is incomplete. For a static catalog or Unicode fixture, use the localization checks below and leave rendered results unverified.
+Use these cases for a focused usability, accessibility or localization walkthrough. Follow the existing browser [scope and inputs](../browser-verification/SKILL.md#scope-and-inputs), [UX review](../browser-verification/SKILL.md#ux-review), [journey walk](walkthrough.md#walk) and [rendered UI review](../coding/ui-design.md#review-with-real-screenshots) where applicable. Complete their required states, modes, viewport and text-scale variants, and scans. A pass at two widths with a missing supported forced-colours state or required accessibility scan is incomplete. For a static catalog or Unicode fixture, use the localization checks below and leave rendered results unverified.
 
 ### Review a build and its visual brief
 

@@ -73,6 +73,21 @@ test('logic-only changes and a dropped or misdirected link cannot route as stand
   assert.equal(routeFromWalk(misdirected), undefined);
 });
 
+test('authenticated or mutating journeys default to staging under the existing action authority', () => {
+  const entry = procedure('Experience verification');
+  assert.ok(routeLink(guidePath, entry, browserPath, 'scope-and-inputs'));
+  const scope = section(read(browserPath), 'scope-and-inputs');
+  assertOrder(scope, [
+    /existing authorization and assigned resources/,
+    /Default authenticated or mutating journeys to staging or preview/,
+    /authorized seeded test identities/,
+    /production mutation.*specific action and the production environment/,
+    /Production login.*separate authorization.*authorized test identity/,
+    /Reuse an existing approval that covers the same action and environment/,
+    /leave the affected step untested and report the missing coverage/,
+  ]);
+});
+
 test('representative variants preserve the baseline coverage gates', () => {
   const entry = procedure('Experience verification');
   assert.ok(routeLink(guidePath, entry, browserPath, 'ux-review'));
