@@ -3,22 +3,29 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { collectAnchors, parseFrontmatter } from '../../../scripts/check-docs/markdown.mjs';
+import { collectAnchors, parseFrontmatter, section } from '../../../scripts/check-docs/markdown.mjs';
 import { run } from '../../../scripts/plan.mjs';
 import { nodeFile } from '../../../scripts/plan/store.mjs';
 
 const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const architecture = readRepo('skills/architecture/SKILL.md');
+const leafIndex = section(readRepo('workflows/AGENTS.leaf.md'), 'Leaf index')?.lines.join('\n') ?? '';
+const designRoute = /^\|\s*[^|\n]*\bdesign decisions\b[^|\n]*\|\s*`doctrine:architecture`\s*\|\s*$/m;
 
 test('the two role entrances share architecture for consequential product design decisions', () => {
   const root = readRepo('workflows/AGENTS.root.md');
-  const leaf = readRepo('workflows/AGENTS.leaf.md');
   assert.match(root, /^Shared owners: every entry in the \[leaf index\]\(AGENTS\.leaf\.md#leaf-index\)/m);
-  assert.match(leaf, /^\| Architecture, interface migrations, design decisions \| `doctrine:architecture` \|$/m);
-  assert.match(leaf, /^\| Non-code personal work; .* \| `doctrine:everyday-tasks` \|$/m);
+  assert.match(leafIndex, designRoute);
+  assert.match(leafIndex, /^\|\s*Non-code personal work\b[^|\n]*\|\s*`doctrine:everyday-tasks`\s*\|\s*$/m);
   assert.equal(parseFrontmatter(architecture)?.name, 'architecture');
   assert.match(architecture, /Role: shared\..*Load when:.*product design decision/);
   assert.ok(collectAnchors(architecture).has('product-evidence-and-scope'));
+});
+
+test('the architecture route check rejects retargeted design decisions and an unrelated architecture row', () => {
+  const wrongOwner = leafIndex.replace(designRoute, '| Design decisions | `doctrine:research` |');
+  assert.notEqual(wrongOwner, leafIndex);
+  assert.doesNotMatch(wrongOwner + '\n| Existing interface inventory | `doctrine:architecture` |', designRoute);
 });
 
 const procedures = [
