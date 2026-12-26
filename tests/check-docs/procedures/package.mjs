@@ -9,20 +9,58 @@ const read = (path) => readFileSync(new URL(path, new URL('../../../', import.me
 const guide = 'skills/ci-and-hardware/native-os-ci.md';
 const qualification = read(guide);
 
-function section(heading) {
+function section(heading, document = qualification) {
   const title = new RegExp('^#{2,3} ' + heading + '$', 'm');
-  const match = qualification.match(title);
-  assert.ok(match, 'Missing qualification section: ' + heading);
-  return qualification.slice(match.index + match[0].length).split(/\n#{2,3} /, 1)[0];
+  const match = document.match(title);
+  assert.ok(match, 'Missing section: ' + heading);
+  return document.slice(match.index + match[0].length).split(/\n#{2,3} /, 1)[0];
+}
+
+function leafCiRoutes(leaf) {
+  const index = section('Leaf index', leaf);
+  const rows = index.matchAll(/^\|([^|\n]+)\|[ \t]*`doctrine:ci-and-hardware` \(([^)\n]+)\)[ \t]*\|[ \t]*$/gm);
+  return Array.from(rows, ([row, trigger, topics]) => ({
+    row,
+    trigger: trigger.trim(),
+    topics: topics.split(';').map((topic) => topic.trim()),
+  }));
+}
+
+const requiredLeafRoutes = [
+  { trigger: /(?=.*\bbuilds\b)(?=.*\b(?:CI[- ]covered|CI covers)\b)/i, topic: 'CI-first checks' },
+  { trigger: /tests on shared hardware/i, topic: 'Shared hardware tests' },
+  { trigger: /builds writing.*(?:compiler|bundler).*output/i, topic: 'Build output' },
+];
+
+function findLeafRoute(routes, { trigger, topic }) {
+  return routes.find((route) => trigger.test(route.trigger) && route.topics.includes(topic));
 }
 
 test('package qualification is reachable from leaf CI checks and root release-train review', () => {
-  assert.match(read('workflows/AGENTS.leaf.md'), /CI covers.*\|.*doctrine:ci-and-hardware/);
-  assert.match(read('skills/ci-and-hardware/SKILL.md'), /\(native-os-ci\.md\)/);
+  const routes = leafCiRoutes(read('workflows/AGENTS.leaf.md'));
+  const ciSkill = read('skills/ci-and-hardware/SKILL.md');
+  for (const entry of requiredLeafRoutes) {
+    assert.ok(findLeafRoute(routes, entry), 'Leaf index must route ' + entry.trigger + ' to ' + entry.topic);
+    section(entry.topic, ciSkill);
+  }
+  assert.match(section('CI-first checks', ciSkill), /\(native-os-ci\.md\)/);
   assert.match(read('workflows/AGENTS.root.md'), /Feature PRs; pushes, PRs and merges.*\|.*doctrine:git-publication/);
   assert.match(read('skills/git-publication/SKILL.md'), /Train PR[\s\S]*?\(\.\.\/ci-and-hardware\/native-os-ci\.md\)/);
   assert.match(qualification, /^Role: shared\..*green to merge or release/m);
   assert.match(qualification, /\[release gates\]\(\.\.\/operations\/release\.md#release\)/);
+});
+
+test('a missing or misdirected leaf CI route cannot borrow a topic from another row', () => {
+  const leaf = read('workflows/AGENTS.leaf.md');
+  const routes = leafCiRoutes(leaf);
+  for (const entry of requiredLeafRoutes) {
+    const route = findLeafRoute(routes, entry);
+    assert.ok(route, 'Expected the original route for ' + entry.topic);
+    const wrongTopic = leaf.replace(route.row, route.row.replace(entry.topic, 'Other checks'));
+    assert.equal(findLeafRoute(leafCiRoutes(wrongTopic), entry), undefined);
+    const outsideIndex = [leaf.replace(route.row, ''), '## Examples', route.row].join('\n');
+    assert.equal(findLeafRoute(leafCiRoutes(outsideIndex), entry), undefined);
+  }
 });
 
 test('package evidence is bound to a hosted candidate and stale or missing results leave a hold', () => {
