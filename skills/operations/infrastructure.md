@@ -1,6 +1,6 @@
 # Infrastructure as code
 
-Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions, or reviewing supplied network evidence, a proposed network design or supplied device configuration for a proposed change.
+Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions, or reviewing supplied network evidence, a proposed network design or supplied device configuration for a proposed change, or rehearsing an application archive recovery.
 
 Apply the [operations shared rules](SKILL.md#shared-rules); secrets follow [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 
@@ -57,3 +57,61 @@ The following synthetic records illustrate how to apply the checks.
 | The two-zone design has supported SSID placement, owned DHCP scopes and resolvers, and a flow matrix. Its first stage packet names the stage owner and approved window and includes a current local-console management recovery record. The supplied rehearsal shows the expected local answer, allowed service and denied guest-to-management flow from the staged client, with management access retained. The operator will restore if either the client checks or management access fails. | Mark the design review-ready. Hand the stage packet to the change owner. Rollout approval remains pending. |
 | The same stage packet has the client and management evidence, but no restore criterion. | Keep design readiness pending. Ask the change owner to record the restore criterion before seeking rollout approval. |
 | The proposed switch revision introduces an overlap in one routing domain and points the guest policy to an undefined zone. A skipped device export leaves management recovery unknown. | Withhold readiness. Cite the two proposed definitions and ask the change owner for corrected inputs and scoped recovery evidence. |
+
+## Application archive recovery
+
+Use the [backup rehearsal contract](SKILL.md#backup-restore-rehearsal) for the authorized destination, recovery objectives, elapsed time, receipt and disposal. For an application export, obtain the archive digest, expected member list and minimum recoverable point from the recovery owner. Compare them before writing. Inspect every member for absolute or escaping paths, ambiguous names, collisions and links. Bound compressed and expanded sizes. Stop on an unsafe or missing member and ask for a fresh complete export if its recovery point is stale.
+
+In this synthetic workshop export, `manifest.json` declares sequence 42 and `session.json` contains the essential session record. Use Python 3.10+ with its standard library, passing the ZIP path, approved SHA-256 hex digest, canonical path of a dedicated empty directory and minimum sequence as arguments in that order. Keep the directory isolated with a sole writer. This fixture writes only its known member path and reopens it through a JSON reader. Use the intended application for native evidence.
+
+```python
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from stat import S_IFMT, S_IFREG
+import json
+import sys
+from zipfile import ZipFile
+
+
+def approved_records(source: Path, digest: str) -> tuple[int, bytes]:
+    """Read a bounded fixture ZIP, raising ValueError if validation fails."""
+    with source.open("rb") as archive:
+        data = archive.read(65537)
+    if len(data) > 65536 or sha256(data).hexdigest() != digest:
+        raise ValueError("archive size or identity mismatch")
+
+    with ZipFile(BytesIO(data)) as archive:
+        members = archive.infolist()
+        expected = {"manifest.json", "session.json"}
+        names = [member.orig_filename for member in members]
+        if any(name not in expected for name in names) or len(set(names)) != len(names):
+            raise ValueError("unsafe or duplicate member")
+        if set(names) != expected:
+            raise ValueError("missing essential member")
+        for member in members:
+            kind = S_IFMT(member.external_attr >> 16)
+            if kind not in (0, S_IFREG) or member.file_size > 4096:
+                raise ValueError("unsafe member type or size")
+        point = json.loads(archive.read("manifest.json"))["sequence"]
+        if type(point) is not int:
+            raise ValueError("invalid recovery point")
+        return point, archive.read("session.json")
+
+
+source, digest, approved, minimum = sys.argv[1:]
+target = Path(approved)
+if not target.is_absolute() or target.resolve(strict=True) != target or any(target.iterdir()):
+    raise ValueError("target must be canonical and empty")
+
+point, record = approved_records(Path(source), digest)
+if point < int(minimum):
+    raise ValueError("stale archive")
+restored = target / "session.json"
+with restored.open("xb") as destination:
+    destination.write(record)
+session = json.loads(restored.read_bytes())
+if session != {"id": "workshop-42", "title": "Clay basics"}:
+    raise ValueError("unexpected session readback")
+print(json.dumps({"sha256": digest, "target": str(target), "sequence": point, "session": session}))
+```
