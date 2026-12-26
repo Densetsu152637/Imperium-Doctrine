@@ -7,7 +7,7 @@ meta {
 import std:workflow
 import user:wf_support as host
 
-type Args = { transform: Str, ceiling?: Str, tier?: Int, agentBudget?: Int }
+type Args = { transform: Str, ceiling?: Str, tier?: Int, agentBudget?: Int, replyFormat?: Str }
 type Inventory = { sets: [[Str]], report: Str }
 type Verdict = { passed: Bool, report: Str }
 type Partition = { files: [Str], report: Str, validation: Str }
@@ -158,12 +158,30 @@ fn execute(a: Args, adapter: Host) -> Output {
   invalid("Missing, unsafe or overlapping inventory")
 }
 
+fn report_host(replay: host.StrictReplay?) -> Host {
+  {
+    inventory: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Inventory>())
+        trust(json.decode::<Inventory?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Inventory>(brief, opts: opts), because: "Validate and deduplicate the proposed paths before dispatch"))
+      }
+    },
+    verdict: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Verdict>())
+        trust(json.decode::<Verdict?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Verdict>(brief, opts: opts), because: "Record worker and validator claims without merging"))
+      }
+    },
+  }
+}
+
 /// Run the migration inside the host's worktree and permission scope.
 pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
-    inventory: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Inventory>(brief, opts: opts), because: "Validate and deduplicate the proposed paths before dispatch")),
-    verdict: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Verdict>(brief, opts: opts), because: "Record worker and validator claims without merging")),
-  }))
+  workflow.run({}, || execute(a, report_host(none)))
 }
 
 test "overlapping inventory launches no writer" {
@@ -205,6 +223,21 @@ test "all migration tiers match the script's calls and result" {
     })
     host.assert_trace_result(fixture, tier, json.encode(result))
   }
+}
+
+test "strict migration tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([("Inventory", json.schema::<Inventory>()), ("Verdict", json.schema::<Verdict>())])))
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

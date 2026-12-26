@@ -45,6 +45,13 @@ const verdict = {
 const passed = (r) => r?.passed === true && text(r.report)
 const report = (r) => text(r?.report) ? r.report : ''
 const files = { type: 'array', items: { type: 'string' } }
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Inventory: {"type":"object","properties":{"report":{"type":"string"},"sets":{"type":"array","items":{"type":"array","items":{"type":"string"}}}},"required":["report","sets"],"additionalProperties":false},
+  Verdict: {"type":"object","properties":{"passed":{"type":"boolean"},"report":{"type":"string"}},"required":["passed","report"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const replySchema = (legacy, report) => args?.replyFormat === 'ratio-strict-v1' ? STRICT_REPLIES[report] : legacy
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
 
 // doctrine:prompts:begin
@@ -71,7 +78,7 @@ const implement = (set, i) => agent(
     guidance: TEXT_RULE + ' ',
     data: JSON.stringify({ transform, files: set }),
   }),
-  { label: 'write:' + (i + 1), phase: 'Transform', isolation: 'worktree', agentType: 'doctrine:implementer', model: model, effort, schema: verdict }
+  { label: 'write:' + (i + 1), phase: 'Transform', isolation: 'worktree', agentType: 'doctrine:implementer', model: model, effort, schema: replySchema(verdict, "Verdict") }
 )
 
 if (agentBudget === 1) {
@@ -83,7 +90,7 @@ if (agentBudget === 1) {
 const inventory = await agent(
   PROMPTS.inventory({ data: JSON.stringify(transform) }),
   { label: 'inventory', phase: 'Inventory', agentType: 'doctrine:explorer', model: TIERS.economy, effort: 'low',
-    schema: { type: 'object', properties: { sets: { type: 'array', items: files }, report: { type: 'string' } }, required: ['sets', 'report'] } }
+    schema: replySchema({ type: 'object', properties: { sets: { type: 'array', items: files }, report: { type: 'string' } }, required: ['sets', 'report'] }, 'Inventory') }
 )
 if (!text(inventory?.report) || !disjoint(inventory.sets)) return { ...empty, problem: 'Missing, unsafe or overlapping inventory' }
 
@@ -92,16 +99,16 @@ const remaining = inventory.sets.slice(selected.length)
 const writers = await parallel(selected.map((set, i) => () => implement(set, i)))
 const checks = tier === 1 ? [] : await parallel(selected.map((set, i) => () => agent(
   PROMPTS.validate({ data: JSON.stringify({ transform, files: set, claim: report(writers[i]) }) }),
-  { label: 'validate:' + (i + 1), phase: 'Validate', agentType: 'doctrine:validator', model: TIERS.economy, effort: 'low', schema: verdict }
+  { label: 'validate:' + (i + 1), phase: 'Validate', agentType: 'doctrine:validator', model: TIERS.economy, effort: 'low', schema: replySchema(verdict, "Verdict") }
 )))
 const partitions = selected.map((set, i) => ({ files: set, report: report(writers[i]), validation: report(checks[i]) }))
 const residual = tier === 3 ? await agent(
   PROMPTS.residue({ data: JSON.stringify({ transform, partitions }) }),
-  { label: 'residue', phase: 'Validate', agentType: 'doctrine:explorer', model: TIERS.economy, effort: 'low', schema: verdict }
+  { label: 'residue', phase: 'Validate', agentType: 'doctrine:explorer', model: TIERS.economy, effort: 'low', schema: replySchema(verdict, "Verdict") }
 ) : null
 const critic = await agent(
   PROMPTS.integration({ data: JSON.stringify({ transform, partitions, remaining, residual: report(residual) }) }),
-  { label: 'integration', phase: 'Integration', agentType: 'doctrine:critic', model: model, effort, schema: verdict }
+  { label: 'integration', phase: 'Integration', agentType: 'doctrine:critic', model: model, effort, schema: replySchema(verdict, "Verdict") }
 )
 const verified = !remaining.length && passed(critic) && (tier !== 3 || passed(residual))
   && selected.every((_, i) => passed(writers[i]) && (tier === 1 || passed(checks[i])))

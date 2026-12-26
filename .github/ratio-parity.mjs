@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../scripts/hooks/lib/hook-io.mjs';
-import { runWorkflow } from '../scripts/orchestrations/runtime.mjs';
+import { fixtureReplies, runWorkflow } from '../scripts/orchestrations/runtime.mjs';
+import { REPLY_FORMAT, strictScript } from './ratio-strict.mjs';
 import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -117,10 +118,13 @@ const childPaths = async (run) => {
 };
 
 const scenarioFiles = async (name, source, scenario) => {
-  const validationScenario = name === 'review-changes' && scenario !== null;
-  const prefix = validationScenario ? 'validation.' : scenario ? `${scenario}.` : '';
+  const strict = scenario === 'strict' || scenario?.startsWith('strict-');
+  const variant = strict ? scenario.slice('strict-'.length) || null : scenario;
+  const validationScenario = name === 'review-changes' && variant !== null;
+  const prefix = validationScenario ? 'validation.' : variant ? `${variant}.` : '';
   const fixture = json(`orchestrations/${name}/${prefix}fixture.json`);
-  const tierArgs = validationScenario ? validationArgs(fixture.args, scenario) : {};
+  const args = strict ? { ...fixture.args, replyFormat: REPLY_FORMAT } : fixture.args;
+  const tierArgs = validationScenario ? validationArgs(args, variant) : {};
   const goldenPath = `orchestrations/${name}/${scenario ? `${scenario}.golden.json` : 'trace.golden.json'}`;
   const contract = json(`orchestrations/${name}/contract.json`);
   const traces = {};
@@ -129,7 +133,7 @@ const scenarioFiles = async (name, source, scenario) => {
   for (const tier of contract.tiers) {
     const models = new WeakMap();
     const run = await runWorkflow({
-      source, args: { ...(tierArgs[tier] ?? fixture.args), tier }, tier, fixture,
+      source, args: { ...(tierArgs[tier] ?? args), tier }, tier, fixture,
       observe: (options, event) => models.set(event, options.model),
     });
     if (run.error) throw new Error(`${name} tier ${tier}: ${run.error}`);
@@ -145,7 +149,8 @@ const scenarioFiles = async (name, source, scenario) => {
     const calls = run.trace.map((event) => {
       const path = run.branchPaths.get(event) ?? childBranches.get(event) ?? [];
       const [barrier, branch] = path[0] ?? [null, null];
-      const id = run.childEvents.has(event) ? childIdentity(event) : identity(event, models.get(event));
+      const id = run.childEvents.has(event)
+        ? childIdentity(event) : identity(event, models.get(event)) + (strict ? '|' + event.schema : '');
       return { id, label: event.label, barrier, branch, ...(path.length > 1 ? { path } : {}) };
     });
     tiers[tier] = { calls, result: run.result };
@@ -157,13 +162,13 @@ const scenarioFiles = async (name, source, scenario) => {
     }
   }
   const data = {
-    args: fixture.args, agents: fixture.agents ?? {},
+    args, agents: fixtureReplies(fixture, args),
     ...(fixture.workflowReplies ? { workflowReplies: fixture.workflowReplies } : {}),
     ...(validationScenario ? { tierArgs } : {}),
     script, tiers,
   };
   const files = [{ path: `orchestrations/${name}/fixtures/${scenario ?? 'parity'}.json`, text: `${JSON.stringify(data, null, 1)}\n` }];
-  if (scenario && !validationScenario) files.unshift({ path: goldenPath, text: formatGolden(traces) });
+  if (strict || (scenario && !validationScenario)) files.unshift({ path: goldenPath, text: formatGolden(traces) });
   return files;
 };
 
@@ -171,17 +176,24 @@ const scenarioFiles = async (name, source, scenario) => {
 export const generated = async () => {
   const files = [];
   for (const name of PARITY) {
-    let script = read(`workflows/${name}.js`);
+    const workflowPath = `workflows/${name}.js`;
+    let script = read(workflowPath);
+    const schemas = `orchestrations/${name}/golden/strict-reply-schemas.txt`;
+    const strict = existsSync(join(root, schemas));
+    if (strict) script = strictScript(script, json(schemas));
     if (existsSync(join(root, `orchestrations/${name}/prompts.json`))) {
       const prompts = json(`orchestrations/${name}/prompts.json`);
       for (const [path, block] of [[`workflows/${name}.js`, scriptBlock(prompts)], [`orchestrations/${name}/main.ratio`, ratioBlock(prompts)]]) {
-        const text = withBlock(read(path), block);
+        const text = withBlock(path === workflowPath ? script : read(path), block);
         if (text === null) throw new Error(`${path}: missing ${BEGIN} / ${END}`);
         if (path.endsWith('.js')) script = text;
         files.push({ path, text });
       }
     }
-    for (const scenario of [null, ...(SCENARIOS[name] ?? [])]) files.push(...await scenarioFiles(name, script, scenario));
+    if (strict && !files.some(({ path }) => path === workflowPath)) files.push({ path: workflowPath, text: script });
+    const variants = SCENARIOS[name] ?? [];
+    const scenarios = strict ? [null, ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant)] : [null, ...variants];
+    for (const scenario of scenarios) files.push(...await scenarioFiles(name, script, scenario));
   }
   return files;
 };
@@ -284,7 +296,10 @@ export const verifyPackage = (ratio, dir, name, withs, filter) => {
     const run = runRatio(ratio, args);
     const problems = run.status === 0 ? [] : [`${name}: ratio test failed\n${commandOutput(run)}`];
     const texts = readdirSync(tapes).filter((file) => file.endsWith('.jsonl')).map((file) => readFileSync(join(tapes, file), 'utf8'));
-    const differences = ['parity', ...(SCENARIOS[name] ?? [])].flatMap((scenario) => compareFixture(dir, name, scenario, texts));
+    const variants = SCENARIOS[name] ?? [];
+    const strict = existsSync(join(dir, 'golden', 'strict-reply-schemas.txt'));
+    const scenarios = strict ? ['parity', ...variants, 'strict', ...variants.map((variant) => 'strict-' + variant)] : ['parity', ...variants];
+    const differences = scenarios.flatMap((scenario) => compareFixture(dir, name, scenario, texts));
     return { problems: [...problems, ...differences], tapes: texts };
   } finally {
     rmSync(tapes, { recursive: true, force: true });
@@ -301,6 +316,15 @@ export const MUTANTS = {
 };
 
 const COUNTER_PROOFS = {
+  migrate: {
+    filter: 'strict migration tiers',
+    changes: {
+      'one optional reply field is added': [
+        'type Inventory = { sets: [[Str]], report: Str }',
+        'type Inventory = { sets: [[Str]], report: Str, schemaAuditMarker?: Str }',
+      ],
+    },
+  },
   innovate: {
     filter: 'every tier makes the script',
     changes: MUTANTS,

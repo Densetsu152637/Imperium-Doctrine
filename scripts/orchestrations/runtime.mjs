@@ -14,7 +14,7 @@
 // a non-literal before any script runs.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
-import { valueProblems } from './schema.mjs'
+import { isStrictReply, replyProblems } from './schema.mjs'
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
 const HOST = ['agent', 'parallel', 'pipeline', 'phase', 'log', 'workflow', 'args', 'budget', 'tiers']
@@ -146,6 +146,18 @@ function createChildReplay({ fixture, tier, currentPhase, record, missing, child
   return { workflow, children, childEvents, childSpans }
 }
 
+/** Apply label-specific v1 replies without changing any caller's default fixture. */
+export function fixtureReplies(fixture, args) {
+  const agents = fixture.agents ?? {}
+  return args?.replyFormat === 'ratio-strict-v1' ? { ...agents, ...fixture.strictAgents } : agents
+}
+
+function validateReply(value, options, origin) {
+  if (value === null || options.schema === undefined) return
+  const problems = replyProblems(options.schema, value)
+  if (problems.length) throw new Error(`${origin} for ${options.label} breaks its schema: ${problems.join('; ')}`)
+}
+
 /**
  * Run one trusted script with optional tier bindings, call observer and dispatch callbacks (default fixture replay). Returns `result` (the script's return value, or null), `trace` (events in
  * order), `logs`, `missing` (each agent label or child workflow the script asked for that the fixture does not hold),
@@ -159,7 +171,7 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
   const logs = []
   const missing = []
   const state = { phase: null }
-  const agents = fixture.agents ?? {}
+  const agents = fixtureReplies(fixture, args)
   const { trace, concurrent, branchPaths, record, barrier } = createTraceRecorder()
   const { workflow, children, childEvents, childSpans } = createChildReplay({
     fixture, tier, currentPhase: () => state.phase, record, missing, childWorkflow,
@@ -178,17 +190,18 @@ export async function runWorkflow({ source, args, tier, fixture = {}, tiers, dis
     }
     record(event)
     observe?.(options, event)
-    if (dispatch) return dispatch(prompt, options)
+    if (dispatch) {
+      const reply = await dispatch(prompt, options)
+      if (isStrictReply(options.schema)) validateReply(reply, options, 'dispatch')
+      return reply
+    }
     if (!Object.hasOwn(agents, label)) {
       missing.push(`agent ${label}`)
       return null
     }
     // A null entry is an agent that returned no result (it failed): the script gets null and no schema applies.
     const value = clone(agents[label])
-    if (value !== null && options.schema !== undefined) {
-      const problems = valueProblems(options.schema, value)
-      if (problems.length) throw new Error(`fixture for ${label} breaks its schema: ${problems.join('; ')}`)
-    }
+    validateReply(value, options, 'fixture')
     return value
   }
 
