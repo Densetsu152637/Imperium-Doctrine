@@ -169,6 +169,13 @@ describe('the end of a turn', () => {
     assert.equal(answered([]), null);
     assert.equal(answered([log.tool('Read'), log.tool('Grep')]), null);
   });
+  test('a record without a sender confirms the hook\'s item and never makes one', () => {
+    const w = world();
+    w.prompt(ask);
+    w.write(log.unnamed(ask), log.unnamed('Rename the tab'));
+    assert.equal(w.stop({ last_assistant_message: 'It saves the table as a CSV file.' }), null);
+    assert.deepEqual(states(w), ['q1 done']);
+  });
   test('it stays open after a dispatch, a promise, a question back, or for a request in question form', () => {
     assert.equal(answered([log.tool('Agent')]).decision, 'block');
     assert.equal(answered([log.tool('Bash')]).decision, 'block');

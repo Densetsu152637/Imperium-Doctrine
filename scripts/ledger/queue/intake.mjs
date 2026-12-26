@@ -102,7 +102,11 @@ function reconcile(state, input, now) {
       learn(state, event.text);
       withdraw(state, event.text);
     } else {
-      wake(state, event.text, event.at);
+      // A message without a sender confirms what the hook recorded, but is no ground for a new item.
+      const h = event.who === 'unnamed' ? digest(humanText(event.text)) : null;
+      const recorded = h && state.items.find((i) => i.hook && !i.log && i.h === h);
+      if (recorded) recorded.log = 1;
+      else wake(state, event.text, event.at);
     }
   }
   return { caught: read.caught, added };

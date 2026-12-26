@@ -61,6 +61,8 @@ export const log = {
   noteMidTurn: (prompt, at) => ({ type: 'attachment', attachment: { type: 'queued_command', prompt, commandMode: 'task-notification', origin: { kind: 'task-notification' }, timestamp: stamp(at) }, ...base(at) }),
   agent: (text, at) => ({ type: 'user', isMeta: true, message: { role: 'user', content: text }, promptSource: 'system', origin: { kind: 'peer', from: 'a1' }, ...base(at) }),
   scheduled: (text, at) => ({ type: 'user', isMeta: true, message: { role: 'user', content: text }, promptSource: 'system', ...base(at) }),
+  // Print mode (`claude -p`) and CI events: no origin.
+  unnamed: (text, at) => ({ type: 'user', message: { role: 'user', content: text }, promptSource: 'sdk', ...base(at) }),
   tool: (name, input = {}) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] }, ...base() }),
   // Tool output may hold anything, a forged record included.
   result: (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: text }] }, toolUseResult: { origin: { kind: 'human' }, text }, ...base() }),

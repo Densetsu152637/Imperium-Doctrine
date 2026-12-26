@@ -52,6 +52,10 @@ Any doubt leaves the item open, which costs one `done`. The next line names what
 
 An item that waits or stays untouched longer than `queueWaitHours` (default 2) is listed as overdue at the next prompt, a check-in included.
 
+## Verified on a real host
+
+Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-line answer "No change." was recorded, the stop was refused, the agent recorded `wait q1 owner` with the printed command and told the owner, and the next stop passed. Shapes of mid-turn, agent, scheduled and CI messages were taken from a transcript of versions 2.1.335 to 2.1.354. Codex was tested only with its documented input.
+
 ## Storage, privacy and failure
 
 - One JSON file per session in `${CLAUDE_PLUGIN_DATA}/queue/`: excerpts of at most 160 characters with obvious credentials replaced, digests and states. Nothing leaves the machine. Closed items go after 7 days or above 60, files after 90 days without use.
@@ -71,4 +75,5 @@ An item that waits or stays untouched longer than `queueWaitHours` (default 2) i
 - An interrupted turn, an API error or a closed host ends without a Stop event. The items stay open and lead the next prompt and session start.
 - The first run of a new scheduled prompt is named as an item until the turn ends.
 - An event that is reported before root writes `wait` does not wake the item; the time limit does.
+- Owner text the first source cannot separate from agent text needs the transcript, which names senders in the desktop app; other launch modes may leave the sender out.
 - A shape the host adds later is taken for owner text (one command each) until it is listed in `text.mjs`. If the host changes its transcript, the second source goes quiet and the first remains.

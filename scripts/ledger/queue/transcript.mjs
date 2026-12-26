@@ -21,10 +21,12 @@ function sender(record, holder) {
   if (kind) return 'host';
   // A scheduled prompt has no origin. Only the host sets these two fields together.
   if (record.type === 'user' && record.isMeta === true && record.promptSource === 'system') return 'scheduled';
+  // A print-mode prompt and a CI event both come without a sender.
+  if (record.type === 'user' && record.isMeta !== true && record.promptSource) return 'unnamed';
   return record.type === 'attachment' || record.promptSource ? 'host' : null;
 }
 
-/** One transcript line as an event: { who: 'human'|'host'|'scheduled', text, at } or { work: true }; null for the rest. */
+/** One transcript line as an event: { who: 'human'|'host'|'scheduled'|'unnamed', text, at } or { work: true }; null for the rest. */
 export function readRecord(line) {
   const candidate = line.includes('"tool_use"') || line.includes('"queued_command"') || line.includes('"promptSource":"') || line.includes('"origin":{');
   if (!candidate) return null;
