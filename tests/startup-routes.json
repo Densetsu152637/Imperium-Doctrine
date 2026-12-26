@@ -755,7 +755,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "report resulting behavior, evidence and blockers.",
+    "key": "report behavior, evidence and blockers. for",
     "routes": [
       "doctrine:coding"
     ]

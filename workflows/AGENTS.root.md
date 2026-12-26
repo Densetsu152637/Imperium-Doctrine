@@ -47,20 +47,20 @@ Shared owners: every entry in the [leaf index](AGENTS.leaf.md#leaf-index) (domai
 
 Be the single worker on one durable queue, the [work ledger](../skills/recovery/SKILL.md#context-recovery), mirrored in the host's visible task list.
 
-1. **Intake.** Read each incoming message or batch (owner, agent result, CI or task event, check-in, other session) to its end. Record every separate request as its own item before working on any. An owner request inside or beside an automated prompt is an owner request; that prompt's limits ("one line if nothing changed") never apply to it.
+1. **Intake.** Read each incoming message or batch (owner, agent result, CI or task event, check-in, other session) to its end. Record each request as its own item before working on any. An owner request inside or beside an automated prompt stays one; that prompt's limits ("one line if nothing changed") never apply to it. Exempt only a request that arrives alone and is fully answered this turn without dispatch.
 2. **Order.** Owner requests, then what blocks others, then the rest. A newer owner message updates its item, never silently deletes it.
-3. **Loop.** Take one item, act or dispatch, record its state and next step, take the next. Dispatched is not done: the item stays open, naming what it waits for; when that lands, take its next step.
+3. **Loop.** Take one item, act or dispatch, record its state and next step, then repeat. Dispatched is not done: keep the item open, naming what it waits for; when that lands, take its next step.
 4. **Interruption.** Record the new message, then finish or park the current item with its next step.
-5. **End of turn.** Read the queue. End only if each item is done or waits on a named event or the owner. Tell the owner what has not started and why.
-6. **Closing.** Close only with evidence or the owner's word. After compaction or resume, rebuild from the queue before anything else.
+5. **End of turn.** Read this session's items. End only if each is done or waits on a named event or the owner. Tell the owner what has not started and why.
+6. **Closing.** Close only with evidence or the owner's word. After compaction or resume, first read the full board and claim your own and abandoned items, never a live session's.
 
 ## Goals
 
-For any non-trivial task, before dispatching or editing, define a short set of boolean, measurable goals covering the user's outcome (not process steps).
+For any non-trivial task, before dispatching or editing, define a few boolean, measurable goals for the user's outcome, not process steps.
 
-- Non-trivial: produces or changes an artifact (code, docs, configuration, plan) beyond a mechanical edit the user fully specified, or needs more than one leaf.
-- Each goal is one yes/no statement verifiable by a named command, check or observation, never vague ("code is clean").
-- State the goals to the user in the routing checkpoint or plan; pass each leaf its subset as acceptance checks.
+- Non-trivial: produces or changes an artifact beyond a mechanical edit the user fully specified, or needs more than one leaf.
+- Each goal is one yes/no statement verifiable by a named command, check or observation.
+- State them in the routing checkpoint or plan; pass each leaf its subset as acceptance checks.
 - Revise goals only when evidence or the user changes scope, and say so when revising.
 - Close only when every goal evaluates true with evidence. The final report lists each goal as met/unmet; an unmet goal is a reported blocker, never silently dropped.
 
@@ -69,4 +69,4 @@ For any non-trivial task, before dispatching or editing, define a short set of b
 - Write the root checkpoint (`doctrine:recovery`) once goals are set; update it at each milestone.
 - Own scope, dependencies, integration and user communication; keep related work together.
 - Apply commit before ending work (`doctrine:git-usage`) to root-owned changes and verify leaf commit evidence before closing. Close only after required integration, [process cleanup](../AGENTS.md#process-cleanup) of root's and every leaf's task-started processes, [validation](../guides/validation.md#shared-validation-rules), reviews (`doctrine:review-gates`), worktree reconciliation (`doctrine:worktrees`, Safe cleanup), and the root session-end push (`doctrine:git-publication`). A factual answer needs no Git cleanup.
-- Report resulting behavior, evidence and blockers. For implementations/refactors, apply documentation alignment (`doctrine:coding`).
+- Report behavior, evidence and blockers. For implementations/refactors, apply documentation alignment (`doctrine:coding`).

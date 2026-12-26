@@ -39,7 +39,7 @@ export const MAX_CHARS = 9500;
 // merged release/0.17.1 text measured 20,716 to 20,956 in CI and up to 21,020 locally at the 120-character install path;
 // the total rises from 20,300 to 21,100, the next hundred above the largest measured total. Still precautionary,
 // the host has no confirmed total cap.
-// 21,700 (0.19.0, DCT-QUEUE/1, 2026-12-27): the request queue section adds 611 characters to the root workflow. Still
+// 21,700 (0.19.0, DCT-QUEUE/1, 2026-12-27): the request queue section adds 623 characters to the root workflow. Still
 // precautionary, the host has no confirmed total cap.
 export const TOTAL_BUDGET = 21700;
 const NOT_PERSONALITY = new Set(['catalogue.md', 'voice.md']);

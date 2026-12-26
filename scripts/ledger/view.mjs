@@ -3,6 +3,8 @@ import { isOpen, REQUEST } from './store.mjs';
 
 export const BOARD_ROWS = 40;
 export const NEXT_ROWS = 10;
+const NEXT_CHARS = 60;
+const REQUEST_CHARS = 160;
 export const SUMMARY_MAX = 1500;
 const RANK = { ci: 0, 'in-review': 1, queued: 2, running: 3 };
 
@@ -27,7 +29,7 @@ export function renderBoard(list, max = BOARD_ROWS) {
   if (list.length === 0) return 'no items';
   const rows = list.slice(0, max).map((i) => {
     const block = i.blockers.length ? ` [blocked: ${clip(i.blockers.join('; '), 40)}]` : '';
-    return `${clip(i.id, 22)} | ${clip(i.repo, 16)} | ${i.state} | ${i.owner} | ${clip(label(i), 60)}${block}`;
+    return `${clip(i.id, 22)} | ${clip(i.repo, 16)} | ${i.state} | ${i.owner} | ${clip(label(i), isRequest(i) ? REQUEST_CHARS : NEXT_CHARS)}${block}`;
   });
   const more = list.length > max ? `\n+${list.length - max} more (narrow with --repo or --state)` : '';
   return `id | repo | state | owner | next\n${rows.join('\n')}${more}`;

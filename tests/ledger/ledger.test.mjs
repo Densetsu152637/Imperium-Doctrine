@@ -35,7 +35,7 @@ describe('fold', () => {
     const a = fold(events).get('A');
     assert.equal(a.state, 'merged');
     assert.equal(a.branch, 'b');
-    assert.equal(a.session, 's2');
+    assert.equal(a.session, 's1');
     assert.deepEqual(a.blockers, []);
     assert.equal(a.notes[0].text, 'hello');
     assert.equal(a.closedAt, 't5');
@@ -147,6 +147,55 @@ describe('cli', () => {
     assert.match(out, /^A /m);
     assert.doesNotMatch(out, /^B /m);
     assert.equal(run(['next', '--mine'], { env: { ...env, CLAUDE_CODE_SESSION_ID: '' } }).usage, true);
+  });
+
+  test('an item stays with its session until another claims it', () => {
+    const env = fresh();
+    const other = { ...env, CLAUDE_SESSION_ID: 's2' };
+    must(run(['add', 'ASK', 'repo=r', 'title=a', 'kind=request'], { env }));
+    must(run(['note', 'ASK', 'seen by s2'], { env: other }));
+    must(run(['set', 'ASK', 'pr=1'], { env: other }));
+    const mine = (e) => must(run(['board', '--mine'], { env: e }));
+    assert.match(mine(env), /^ASK /m);
+    assert.equal(mine(other), 'no items');
+    must(run(['set', 'ASK', '--claim'], { env: other }));
+    assert.match(mine(other), /^ASK /m);
+    assert.equal(mine(env), 'no items');
+    const r = run(['set', 'ASK', '--claim'], { env: { ...env, CLAUDE_SESSION_ID: '' } });
+    assert.equal(r.usage, true);
+    assert.match(r.error, /CLAUDE_CODE_SESSION_ID/);
+  });
+
+  test('events written before claims existed still fold, and stay with the session that added the item', () => {
+    const old = [
+      { ts: '2026-01-01T00:00:00Z', ev: 'create', id: 'A', session: 's1', fields: { repo: 'r', title: 't' } },
+      { ts: '2026-01-02T00:00:00Z', ev: 'update', id: 'A', session: 's2', fields: { state: 'ci' } },
+      { ts: '2026-01-03T00:00:00Z', ev: 'note', id: 'A', text: 'x' },
+    ];
+    const items = fold(old);
+    const a = items.get('A');
+    assert.deepEqual([items.skipped, a.session, a.state, a.notes.length, a.updatedAt], [0, 's1', 'ci', 1, '2026-01-03T00:00:00Z']);
+  });
+
+  test('clearing the blockers makes a blocked or agent-owned item workable again', () => {
+    const env = fresh();
+    const ids = () => must(run(['next', '--mine'], { env })).split('\n').slice(1).map((l) => l.split(' | ')[0]);
+    must(run(['add', 'ASK', 'repo=r', 'title=a', 'kind=request', 'state=blocked', 'owner=agent', 'blockers=agent a1;CI'], { env }));
+    must(run(['set', 'ASK', 'blockers=CI'], { env }));
+    assert.deepEqual(ids(), []);
+    must(run(['set', 'ASK', 'blockers='], { env }));
+    assert.deepEqual(ids(), ['ASK']);
+    must(run(['set', 'ASK', 'blockers=', 'state=blocked', 'owner=agent'], { env }));
+    assert.deepEqual(ids(), []);
+  });
+
+  test('the board keeps more of an owner request than of other items', () => {
+    const env = fresh();
+    must(run(['add', 'ASK', 'repo=r', `title=${'x'.repeat(140)}`, 'kind=request'], { env }));
+    must(run(['add', 'N', 'repo=r', `title=${'y'.repeat(140)}`], { env }));
+    const out = must(run(['board'], { env }));
+    assert.match(out, /x{140}/);
+    assert.doesNotMatch(out, /y{61}/);
   });
 
   test('an owner request closes only with evidence; done is a closed state', () => {

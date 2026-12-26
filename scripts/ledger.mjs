@@ -2,7 +2,7 @@
 // Persistent work ledger: tasks that outlive sessions, shared by every session on the machine.
 //
 //   node scripts/ledger.mjs add <id> repo=<r> title=<t> [kind= state= owner= next= branch= worktree= pr= agents=a;b reports= blockers=]
-//   node scripts/ledger.mjs set <id> key=value...
+//   node scripts/ledger.mjs set <id> [--claim] key=value...   (--claim moves the item to this session)
 //   node scripts/ledger.mjs note <id> <text>
 //   node scripts/ledger.mjs close <id> merged|done|dropped [text]   (an owner request, kind=request, needs the text)
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
@@ -18,6 +18,7 @@ import { CLOSED, REQUEST, append, checkText, err, isOpen, loadBoard, ok, parseFi
 import { actionable, NEXT_ROWS, renderBoard, select } from './ledger/view.mjs';
 
 const USAGE = 'usage: ledger.mjs add|set|note|close|board|next|prune ... (see the header of scripts/ledger.mjs)';
+const NEEDS_SESSION = 'needs a session id (--session, CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID)';
 
 /** The ledger folder for an environment. */
 export const ledgerDir = (env = process.env) => path.join(dataDir(env), 'ledger');
@@ -31,7 +32,7 @@ export function parseArgv(argv) {
     if (a === '--repo' || a === '--state' || a === '--session') {
       if (!argv[i + 1]) return err(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
-    } else if (a === '--mine' || a === '--all' || a === '--json') flags[a.slice(2)] = true;
+    } else if (a === '--mine' || a === '--claim' || a === '--all' || a === '--json') flags[a.slice(2)] = true;
     else if (a.startsWith('--')) return err(`unknown flag ${a}`);
     else pos.push(a);
   }
@@ -63,9 +64,10 @@ export function run(argv, opts = {}) {
       const made = append(dir, { ev: 'create', id, session, fields: fields.value }, (items) => (items.has(id) && isOpen(items.get(id)) ? err(`${id} already exists and is open; use set`) : ok(null)), now);
       return made.ok ? ok(`added ${id}`) : made;
     }
-    if (Object.keys(fields.value).length === 0) return usage('set needs at least one key=value');
+    if (flags.claim && !session) return usage(`--claim ${NEEDS_SESSION}`);
+    if (Object.keys(fields.value).length === 0 && !flags.claim) return usage('set needs at least one key=value or --claim');
     if (fields.value.state && CLOSED.includes(fields.value.state)) return usage('use close to finish an item');
-    const set = append(dir, { ev: 'update', id, session, fields: fields.value }, (items) => (items.has(id) ? ok(null) : err(`no item ${id}`)), now);
+    const set = append(dir, { ev: 'update', id, session, fields: fields.value, ...(flags.claim ? { claim: true } : {}) }, (items) => (items.has(id) ? ok(null) : err(`no item ${id}`)), now);
     return set.ok ? ok(`updated ${id}`) : set;
   }
   if (cmd === 'note') {
@@ -92,7 +94,7 @@ export function run(argv, opts = {}) {
   if (cmd === 'board' || cmd === 'next') {
     const board = loadBoard(dir);
     if (!board.ok) return board;
-    if (flags.mine && !session) return usage('--mine needs a session id (--session or CLAUDE_SESSION_ID)');
+    if (flags.mine && !session) return usage(`--mine ${NEEDS_SESSION}`);
     const mine = flags.mine ? session : '';
     if (cmd === 'next') {
       const list = actionable(board.value, mine).slice(0, NEXT_ROWS);
