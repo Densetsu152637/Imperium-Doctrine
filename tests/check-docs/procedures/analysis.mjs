@@ -261,13 +261,17 @@ test('a comparison report passes only under the plan saved before measurement', 
   const [gain] = fixtureMatch(text, /at least (\d+) more correct labels/);
   const [minimum] = fixtureMatch(text, /Fewer than (\d+) kept tickets is inconclusive/);
   assert.equal(reason, 'no recorded final queue');
+  assert.match(text, /how noise or uncertainty is measured\)\. Adopt only when the gain meets the threshold and exceeds the measured noise/);
+  assert.match(text, /A gain under 4 labels, 10% of 40, would not repay a switch, and earlier reruns of A varied by at most 2 labels, so 40 tickets, or at least 36 after exclusions, keeps that gain clear of the expected variation\./);
+  assert.match(text, /Reject it if a required plan field is missing/);
+  assert.match(text, /that gain exceeds the noise, otherwise keep A/);
   const [rows] = tables(text);
-  const rejected = rows.filter(([, savedFirst, kept, excluded, missing, why, a, b, reported]) => {
+  const rejected = rows.filter(([, savedFirst, kept, excluded, missing, why, a, b, noise, reported]) => {
     const verdict = Number(kept) < Number(minimum) ? 'inconclusive'
-      : Number(b) - Number(a) >= Number(gain) ? 'adopt B' : 'keep A';
+      : Number(b) - Number(a) >= Number(gain) && Number(b) - Number(a) > Number(noise) ? 'adopt B' : 'keep A';
     return savedFirst !== 'yes' || Number(kept) + Number(excluded) + Number(missing) !== Number(planned)
       || !['none', 'no final queue'].includes(why) || reported !== verdict;
   }).map(([report]) => report.split(' ')[0]);
-  assert.deepEqual(rejected, ['r4', 'r5', 'r6', 'r7']);
+  assert.deepEqual(rejected, ['r4', 'r5', 'r6', 'r7', 'r8']);
   assert.match(read('skills/operations/performance.md'), /\(\.\.\/data-analysis\/SKILL\.md#plan-a-comparison-before-measuring\)/);
 });
