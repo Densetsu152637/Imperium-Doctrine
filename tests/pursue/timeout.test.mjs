@@ -261,6 +261,41 @@ export const CASES = [
     }
   }),
 
+  replay('goal-windows-command-length', async () => {
+    if (process.platform !== 'win32') return;
+    const directory = makeTmp();
+    const previousShell = process.env.ComSpec;
+    const options = { timeoutMs: 1000 };
+    const launch = () => assert.fail('launcher started for an unsupported command line');
+
+    try {
+      process.env.ComSpec = path.join(process.env.SystemRoot, 'System32', 'cmd.exe');
+      const longCommand = 'rem '.padEnd(8191 - process.env.ComSpec.length, 'x');
+      const result = await runWindowsCommand(longCommand, options, launch);
+      assert.match(result.startError, /exceeds 8191 UTF-16 code units including the shell wrapper/);
+      assert.equal(result.timedOut, false);
+      assert.equal(result.cleanupError, null);
+
+      const file = goalFile(directory, [{ id: 'long', cmd: longCommand }]);
+      const checked = cli(['goal', 'check', '--file', file], directory);
+      assert.equal(checked.code, 1, checked.out);
+      assert.match(checked.out, /^false long: cannot start: Windows command line exceeds 8191/m);
+      const recorded = cli(['goal', 'status', '--file', file], directory);
+      assert.equal(recorded.code, 1, recorded.out);
+      assert.match(recorded.out, /^false long: cannot start: Windows command line exceeds 8191/m);
+      const record = JSON.parse(fs.readFileSync(path.join(directory, 'pursue', 'goals', 'lifecycle', 'last-check.json')));
+      assert.equal(record.results[0].reason, 'cannot start: ' + result.startError);
+
+      process.env.ComSpec = process.execPath;
+      const native = await runWindowsCommand('x'.repeat(32766 - process.execPath.length), options, launch);
+      assert.match(native.startError, /exceeds 32766 UTF-16 code units including the shell wrapper/);
+    } finally {
+      if (previousShell === undefined) delete process.env.ComSpec;
+      else process.env.ComSpec = previousShell;
+      rmTmp(directory);
+    }
+  }),
+
   replay('goal-native-command-semantics', async () => {
     const directory = makeTmp();
     try {

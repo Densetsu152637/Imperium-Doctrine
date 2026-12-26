@@ -3,12 +3,15 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { captureOutput, releaseCommand } from './command-output.mjs';
+import { err, ok } from './result.mjs';
 import { WINDOWS_JOB_COMMAND } from './windows-job-command.mjs';
 
 const SETUP_MS = 3000;
 const CLEANUP_MS = 1000;
 const EXIT_GRACE_MS = 250;
 const STATUS_BYTES = 256;
+const CMD_LINE_LIMIT = 8191;
+const WINDOWS_LINE_LIMIT = 32766; // Leave one code unit for the CreateProcessW terminator.
 
 function quoteWindowsArgument(text) {
   if (text.length && !/[\s"]/.test(text)) return text;
@@ -17,19 +20,30 @@ function quoteWindowsArgument(text) {
 }
 
 function commandPayload(cmd, env) {
-  const shell = env.ComSpec || path.join(env.SystemRoot, 'System32', 'cmd.exe');
-  // Match Node's shell:true: cmd.exe receives a verbatim argument after /s /c.
-  const command = /^(?:.*\\)?cmd(?:\.exe)?$/i.test(shell)
-    ? quoteWindowsArgument(shell) + ' /d /s /c "' + cmd + '"'
-    : quoteWindowsArgument(shell) + ' -c ' + quoteWindowsArgument(cmd);
-  const names = Object.keys(env).sort((a, b) => {
-    const left = a.toUpperCase();
-    const right = b.toUpperCase();
-    return left === right ? 0 : left < right ? -1 : 1;
-  });
-  const environment = names.map((name) => name + '=' + env[name]).join('\0') + '\0\0';
-  return Buffer.from(command, 'utf16le').toString('base64') + '\n'
-    + Buffer.from(environment, 'utf16le').toString('base64') + '\n';
+  try {
+    const shell = env.ComSpec || path.join(env.SystemRoot, 'System32', 'cmd.exe');
+    const isCmd = /^(?:.*\\)?cmd(?:\.exe)?$/i.test(shell);
+    const limit = isCmd ? CMD_LINE_LIMIT : WINDOWS_LINE_LIMIT;
+    const limitError = 'Windows command line exceeds ' + limit + ' UTF-16 code units including the shell wrapper';
+    if (shell.length + cmd.length > limit) return err(limitError);
+    if (cmd.includes('\0')) return err('check command contains a null character');
+
+    // Match Node's shell:true: cmd.exe receives a verbatim argument after /s /c.
+    const command = isCmd ? quoteWindowsArgument(shell) + ' /d /s /c "' + cmd + '"'
+      : quoteWindowsArgument(shell) + ' -c ' + quoteWindowsArgument(cmd);
+    if (command.length > limit) return err(limitError);
+
+    const names = Object.keys(env).sort((a, b) => {
+      const left = a.toUpperCase();
+      const right = b.toUpperCase();
+      return left === right ? 0 : left < right ? -1 : 1;
+    });
+    const environment = names.map((name) => name + '=' + env[name]).join('\0') + '\0\0';
+    return ok(Buffer.from(command, 'utf16le').toString('base64') + '\n'
+      + Buffer.from(environment, 'utf16le').toString('base64') + '\n');
+  } catch {
+    return err('could not prepare Windows check command and environment');
+  }
 }
 
 function prepareLauncher(cwd) {
@@ -163,10 +177,11 @@ function runLauncher(child, command, timeoutMs) {
 
 /** Run one Windows check inside a private Job Object and return its observed outcome. */
 export function runWindowsCommand(cmd, { timeoutMs, cwd }, launch = prepareLauncher) {
-  const launcher = cmd.includes('\0') ? { startError: 'check command contains a null character' } : launch(cwd);
+  const prepared = commandPayload(cmd, process.env);
+  const launcher = prepared.ok ? launch(cwd) : { startError: prepared.error };
   if (!launcher.child) {
     return Promise.resolve({ stdout: '', stderr: '', exit: null, startError: launcher.startError,
       timedOut: false, cleanupError: null });
   }
-  return runLauncher(launcher.child, commandPayload(cmd, process.env), timeoutMs);
+  return runLauncher(launcher.child, prepared.value, timeoutMs);
 }

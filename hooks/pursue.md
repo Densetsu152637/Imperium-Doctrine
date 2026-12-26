@@ -26,7 +26,7 @@ Role: shared. Lane: claude. Mechanics of pursued goals (the root-only `skills/pu
 Run `node scripts/pursue-ledger.mjs seed --data-dir <absolute path> --file <absolute path>`
 in a portable package to import a private batch into the specified Pursue state directory.
 
-Check commands run through the system shell in the supplied working directory or the current folder. The first 64 KiB of stdout are judged. On Windows, the inbox Windows PowerShell launcher prepares a private Job Object before starting the command. Windows must allow the job and the in-process Windows API bindings. On POSIX, cleanup signals the launch-created process group while its leader is still owned by Pursue. Processes that create separate groups are outside that scope.
+Check commands run through the system shell in the supplied working directory or the current folder. The first 64 KiB of stdout are judged. On Windows, the inbox Windows PowerShell launcher prepares a private Job Object before starting the command. Windows must allow the job and the in-process Windows API bindings. Windows checks reject command lines that exceed the shell or Win32 limit, counting the shell executable, switches and quoting. On POSIX, cleanup signals the launch-created process group while its leader is still owned by Pursue. Processes that create separate groups are outside that scope.
 
 ## Data
 
