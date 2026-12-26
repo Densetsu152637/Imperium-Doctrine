@@ -29,7 +29,7 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 | `validate-queue` | `branches` (repo, ref, commands, os, label, head, worktree, rustCommands, nonRustCommands), optional `runId`, `leaseWaitMin`, `cores`, `onTimeout`, `cleanup`, `worktreeRoot`, `tier` | per-branch command exits and status (`pass`, `fail`, `unverified`), `relyOnCi`, `worktreesLeft`; `pushed: false` |
 | `roadmap-sync` | `plan`, `worktree`, optional `repo`, `repos`, `stale`, `addRows`, `rowFormat`, `changelog`, `ceiling`, `tier` | status flips with PR evidence, not-applied reasons, dangling dependencies, format drift, recounts, ready and blocked rows, and the commit once verified; `pushed: false`. Markdown tables only: a live plan uses `plan.mjs sync` |
 | `release-gates` | `packages` (name, repo, version, tag, branch, dependsOn, changelog, pins, dryRun, intended, install, smoke), optional `mode` (`pre` or `post`), `cores`, `leaseWaitMin`, `ceiling`, `tier` | one row per gate and package (`pass`, `fail`, `unverified`, each with evidence), per-package `ready`, critic advice for unverified rows, `published: false`, `pushed: false`; gate 5 and the tag push stay root |
-| `inspect-media` | `artifacts` (path, kind, optional ranges), `acceptance`, optional `revision`, `deliverable`, `capabilities`, `batch`, `ceiling`, `tier` | per-item verdicts (`pass`, `fail`, `unable`) with locators, coverage, `transcriptOnly`, `verified`, `unverified`; `pushed: false` |
+| `inspect-media` | `artifacts` (path, kind, optional ranges and `visualOnly`), `acceptance`, optional `revision`, `deliverable`, `capabilities`, `batch`, `ceiling`, `tier` | per-item verdicts (`pass`, `fail`, `unable`) with locators, coverage, `transcriptOnly`, `verified`, `unverified`; `pushed: false` |
 | `shepherd-local` | `session` or `start` (`env`, `profile`, `model`, `prompt`), optional `worktree`, `folders`, `maxTurns`, `ceiling`, `tier` | outcome, commit and `claimsVerified`, `escalated` (each with its reason; escalate-only, `answered` stays empty), `loopSuspected`; `pushed: false` |
 | `digest-links` | `links`, optional `records` (`link`, `decision`, `reason`), `roadmap`, `ceiling`, `tier` | per link: `transcript`, `verdict` (`adopt`, `watch`, `reject` or `unverified-from-title`), `fit`, `reason`, `priorRejection` and `watchEntry` when they apply, `evidence` from a research child for a real technique; `unverified` with reasons (tier 1 digests the first link, and the rest are listed); `pushed: false` |
 | `memory-prune` | `memoryDir` (absolute path, its `MEMORY.md` index lists the entries), optional `ceiling`, `tier` | per entry one disposition: `keep`, `update` (with `correction`), `delete`, each with `evidence`; `unchecked` with reasons (a failed batch, or entries beyond the tier's batches); `contradictions` (ids of entries in one batch); `verified`; `pushed: false`; `problem` on an early return. Writes nothing; root applies every change |
@@ -40,6 +40,16 @@ Role: root. Lane: claude. Load when: running, porting or adding a built-in Doctr
 | `walk-journeys` | `target`, `revision`, optional `repo`, `journeysDir`, `diff`, `journeys`, `variants`, `principles`, `accounts`, `externalEffects`, `noBuilds`, `update`, `ceiling`, `tier` | per journey: result and per-step verdicts with evidence; findings; journey text edits when `update` is set; unverified (external-effect steps are listed, not run); `pushed: false` |
 | `salvage-leaf` | `worktree`, `task`, `preserveDir`, optional `resultFile`, `goals`, `acceptance`, `expectedHead`, `leafStopped`, `ceiling`, `models`, `tier` | `preserved` (first; the diff is written outside the worktree), cause and who classified it, `writerStopped`, `replacementBrief` (null unless preserved), `safeToTransfer`; `pushed: false` |
 | `security-assess` | `mode` (`review` or `vet-tooling`), `repo` or `components` (name, path, kind, boundary), optional `scope`, `authorizedTargets`, `securityBoundary`, `ceiling`, `models`, `tier` | threat model, findings with two-lens status, a verdict and evidence locators per component, coverage, `notRun`; `pushed: false` |
+
+### Single-node handoff
+
+After the implementer returns a head, a failed critic call or a response without a findings list returns `resume-pr-review` with the branch, worktree, commit and any draft PR. Root can resume the review on that head with the same critic.
+
+An explicit empty findings list permits `bind-reviewed-pair` once the implementer has reported passing answers for every requested acceptance check. If the caller gave no checks, the implementer must report its own passing checks. A clean review with missing or failing answers returns `verify-acceptance`. Open findings go to `triage-pr-findings`.
+
+### Visual-only video inspection
+
+For `artifacts[].visualOnly`, follow the [video preflight](../skills/media-analysis/video.md#preflight-for-visual-only-inspection). Match one video, the returned revision, and any Select revision.
 
 ### Chains of nodes
 
