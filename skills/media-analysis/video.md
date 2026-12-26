@@ -1,10 +1,10 @@
 # Agent Instructions: Video Digestion Workflow
 
-Role: shared. Lane: core. Load when: the task digests moving-image content or plans or checks an edit of supplied footage.
+Role: shared. Lane: core. Load when: the task inspects moving-image content or reviews a supplied video edit or caption manifest.
 
 ## Scope and modality dispatch
 
-Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings. For supplied footage in an existing editor, use the timeline and rendition checks below when planning an authorized edit or checking an export. Use a source manifest to establish edit intent and arithmetic.
+Use this workflow for moving-image content, temporal events, or synchronized visual/audio digestion. It owns temporal coverage and synthesis; [vision](vision.md) and [audio](audio.md) own their methods and scoped ceilings. For supplied footage in an existing editor, use the timeline and rendition checks below when planning an authorized edit or checking an export. For a manifest-only review, use the supplied records to check permissions, edit intent and timeline arithmetic. Leave decoding, rendition, capture and playback criteria unverified until directly observed.
 
 Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.md).
 
@@ -30,7 +30,16 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 
 - For a capture already authorized, confirm the exact surface and tracks before start. Use the existing controls to record the actual start, stop and any disconnect or resume, then check completion and match the resulting artifact to the expected surface and tracks.
 - For an authorized UI demo, rehearse the verified journey and record the expected timed actions and resulting states. Compare the saved recording with those transitions. Keep the actual journey verdict in [browser verification](../browser-verification/SKILL.md#journey-verification).
-- Log gaps against session time. A recording covering [0, 8) s and [11, 20) s leaves [8, 11) s unverified. Recheck the affected range from an authorized source if available and retain the gap otherwise.
+- For each segment and required track, record the confirmed source identity, observed artifact timestamp range, expected session interval and shared event or clock mapping that relates them. Check the mapping at both boundaries and account for drift or rebasing if present. Build observed session coverage from the mapped ranges, then compare it with the expected coverage. Leave affected intervals unverified when the clock mapping, required track or resumed source cannot be confirmed. Recheck through an authorized source if available.
+
+If a recorder rebases output after a disconnect, use the segment's clock mapping. In this metadata example the required screen and audio tracks have the same listed bounds, each checked separately.
+
+| Segment | Confirmed source | Artifact seconds | Session seconds |
+| --- | --- | --- | --- |
+| Start | Feed A | [0, 8) | [0, 8) |
+| Resume | Feed A | [8, 17) | [11, 20) |
+
+The start has zero offset and the resume has a +3 s offset. On the session clock, [8, 11) s remains unverified despite contiguous artifact timestamps. If Resume is Feed B, or its identity is unknown, [11, 20) s also remains unverified for Feed A even with the same track names.
 
 ## Inspect and synthesize
 
@@ -48,13 +57,13 @@ Assigned inspectors use the [inspector profile](../../profiles/AGENTS.inspector.
 
 ### Verify the editable export and rendition
 
-1. Reopen the native project or supported interchange export. Check that the clips relink to the intended asset identity and revision, and compare ranges, relative order, retimes and captions with the edit manifest. If relinking substitutes a source or the export drops edits, correct the export or identify the missing capability before handoff.
+1. Reopen the native project or supported interchange export. Check that the clips relink to the intended asset identity and revision. Compare the reopened source and timeline ranges, relative order, track assignments, retimes, framing, editable captions and overlays with the edit manifest. Check each overlay's asset, track and time range. Mark editable export failed if relinking substitutes a source or the export drops, changes or flattens a required edit. Correct it and reopen it again, or record the format limitation and hold editable handoff.
 2. Compare the rendered duration, dimensions and relevant tracks with the delivery packet. Inspect rendered boundary frames at cuts and on both sides of cue starts and ends. Check the intended viewport for clipping and compare the grade, framing and cadence with the agreed reference measurements. Use the [vision workflow](vision.md#visual-inputs) for visual evidence and record each observation against the exact rendition.
 3. In the intended client, record manifest availability, start of playback and successful seeking separately. Seek across a cut or caption boundary and confirm the expected position, content and continued playback. Compare the audience context and expiry observed within scope with the approval record. Mark either check unverified when the session provides insufficient evidence. If the manifest opens while the intended player is inaccessible, leave playback and seeking unverified. For a packet with multiple renditions, record each proposed format, audience and source-backed takeaway with the associated export.
 
 ### Example timeline review
 
-This manifest-only example uses a zero-based sequence at 25 fps, 1920 × 1080, 75 frames (3 s). Ranges include the start and exclude the end. Both source revisions are approved for the review audience. Gate has 150 source frames and Path has 100.
+This manifest-only example uses a zero-based sequence at 25 fps, 1920 × 1080, 75 frames (3 s). Ranges include the start and exclude the end. The review approval lists revisions A2 and B4. Gate has 150 source frames and Path has 100.
 
 | Clip | Asset revision | Source rate | Source frames | Speed | Timeline frames |
 | --- | --- | --- | --- | --- | --- |
@@ -63,4 +72,15 @@ This manifest-only example uses a zero-based sequence at 25 fps, 1920 × 1080, 7
 
 At 2× speed, the Path source cue [1000, 1800) ms maps to [2100, 2500) ms in the sequence. With a cue active on frames whose start time is within that range, it occupies frames [53, 63). Look for 52 clear, 53 visible, 62 visible and 63 clear in the render. A cue still visible at 63 fails the boundary check. Render and playback remain unverified until inspected.
 
-Gate ending at frame 151 exceeds its source bounds by one frame. Starting Path at 51 leaves frame 50 empty and starting at 49 overlaps Gate at frame 49. Check the cut at frames 49 and 50, then compare the actual source revision and bounds after relinking. A substitute with no recorded permission stays out even if the frames match.
+Gate ending at frame 151 exceeds its source bounds by one frame. Starting Path at 51 leaves frame 50 empty and starting at 49 overlaps Gate at frame 49. Check the cut at frames 49 and 50, then compare the actual source revision and bounds after relinking. Substitute Path revision B5 while keeping its ranges the same. B5 is absent from the approval, so hold it before editing.
+
+For the editable export check, compare the planned and reopened fields in the records below. Crop is expressed as normalized `(x, y, width, height)` of the source frame.
+
+| Record | Path track | Path crop | Label overlay (asset, track, frames) |
+| --- | --- | --- | --- |
+| Edit manifest | V1 | (0.1, 0, 0.8, 1) | L1, V2, [55, 65) |
+| Matching reopen | V1 | (0.1, 0, 0.8, 1) | L1, V2, [55, 65) |
+| Changed reopen | V3 | (0.1, 0, 0.8, 1) | L1, V2, [56, 66) |
+| Dropped overlay | V1 | (0.1, 0, 0.8, 1) | absent |
+
+The matching record passes these field comparisons. The changed record fails on Path's track and the overlay's one-frame shift; the dropped overlay fails even if the rendition already contains it. These records illustrate the comparisons. An actual editable export verdict needs a reopened artifact.
