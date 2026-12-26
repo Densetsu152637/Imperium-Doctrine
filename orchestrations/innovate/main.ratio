@@ -14,7 +14,7 @@ type Candidate = { id: Str, lens: Str, title: Str, idea: Str, experiment: Str }
 enum Rating { promising, speculative, reject }
 type Assessed = { id: Str, lens: Str, title: Str, idea: Str, tier: Rating, score: Float?, reason: Str }
 type Judgment = { ideas: [Assessed], synthesis: Str, next: [Str] }
-type Args = { problem: Str, context?: Str, lenses?: [Lens], tier?: Int, ideas?: Int }
+type Args = { replyFormat?: Str, problem: Str, context?: Str, lenses?: [Lens], tier?: Int, ideas?: Int }
 type LensReply = { index: Int, answer: Ideas? }
 type Output = { problem: Str, lenses: [Str], ideas: [Assessed], synthesis: Str?, next: [Str], failedLenses: [Str] }
 type Request = { options: workflow.AgentOpts, brief: Untrusted<Str> }
@@ -117,12 +117,30 @@ fn execute(a: Args, adapter: Host) -> Output {
   { problem: a.problem, lenses: names, ideas, synthesis: none, next: [], failedLenses: failed }
 }
 
+fn report_host(replay: host.StrictReplay?) -> Host {
+  {
+    ideate: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Ideas>())
+        trust(json.decode::<Ideas?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Ideas>(brief, opts: opts), because: "Reported ideas are candidates for a read-only judge"))
+      }
+    },
+    judge: |options, brief| {
+      if let record = replay {
+        let reply = host.strict_reply(record, options, brief, json.schema::<Judgment>())
+        trust(json.decode::<Judgment?>(reply), because: "The scripted strict report")
+      } else {
+        host.ask(options, |opts| trust(agents.delegate_as::<Judgment>(brief, opts: opts), because: "Return the read-only judge report as advice"))
+      }
+    },
+  }
+}
+
 /// Run the bounded innovation panel against the host's typed agents.
 pub fn run(a: Args) -> Output {
-  workflow.run({}, || execute(a, {
-    ideate: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Ideas>(brief, opts: opts), because: "Reported ideas are candidates for a read-only judge")),
-    judge: |options, brief| host.ask(options, |opts| trust(agents.delegate_as::<Judgment>(brief, opts: opts), because: "Return the read-only judge report as advice")),
-  }))
+  workflow.run({}, || execute(a, report_host(none)))
 }
 
 test "tier one caps the panel and preserves ideas when the judge fails" {
@@ -216,4 +234,22 @@ test "run sends the lenses to the host's agents, which the testing host refuses"
   let answer = run(trust(json.decode::<Args>(parity.args), because: "The script fixture's arguments"))
   assert_eq(answer.failedLenses, answer.lenses)
   assert_eq(answer.synthesis, none)
+}
+
+test "strict innovate tiers match the script dispatch schemas" {
+  let fixture = trust(json.decode::<host.TraceFixture>(eval.fixture("strict")), because: "The strict script fixture and golden")
+  eval.script_tool("read_file", fixture.script)
+  for tier in [1, 2, 3] {
+    let _ = tools.read_file("tier:{tier}")
+    let args = trust(json.decode::<Args>(host.trace_arguments(fixture, tier)), because: "The strict script fixture's arguments")
+    let result = execute(args, report_host(|options, brief, identity| host.replay_strict(fixture.agents, options, brief, identity)))
+    host.assert_trace_result(fixture, tier, json.encode(result))
+  }
+}
+
+test "export strict reply schemas" {
+  eval.golden("strict-reply-schemas", json.stringify(host.json_object([
+    ("Ideas", json.schema::<Ideas>()),
+    ("Judgment", json.schema::<Judgment>()),
+  ])))
 }
