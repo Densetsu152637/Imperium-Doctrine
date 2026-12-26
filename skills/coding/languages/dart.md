@@ -12,8 +12,34 @@ Role: shared. Lane: core. Load when: writing or reviewing Dart or Flutter code.
 - Follow Effective Dart: `lowerCamelCase` members, `UpperCamelCase` types, `lowercase_with_underscores` files and packages.
 - Format with `dart format`; lint with `dart analyze` using `package:lints/recommended.yaml` (or `package:flutter_lints/flutter.yaml` in Flutter apps); enable strict analysis modes (`strict-casts`, `strict-inference`, `strict-raw-types`) where the project allows.
 - Sound null safety: avoid `!` without a proven invariant; prefer `late` only with guaranteed initialisation.
-- Errors: throw `Exception` subclasses for recoverable failures and `Error` for programmer errors; never catch `Error` broadly; await every `Future` (the `unawaited_futures` lint).
+- Errors: expected recoverable failures must return an explicit result or sealed outcome, including in `Future` APIs. Convert a known recoverable dependency exception into that outcome at the boundary and preserve its cause. Keep `Error` for programming defects and let unexpected failures propagate. Await every `Future` (the `unawaited_futures` lint).
 - Packages: `lib/src/` for private implementation with exports from `lib/`.
+
+For Dart 3, a sealed result can make the affected caller handle both outcomes. Use the established result type on older supported targets. For an authorized contract change, update affected consumers and their tests with the boundary.
+
+```dart
+import 'dart:async';
+
+sealed class LookupResult {}
+
+final class Found extends LookupResult {
+  Found(this.value);
+  final String value;
+}
+
+final class Unavailable extends LookupResult {
+  Unavailable(this.cause);
+  final TimeoutException cause;
+}
+
+Future<LookupResult> lookup(Future<String> Function() read) async {
+  try {
+    return Found(await read());
+  } on TimeoutException catch (cause) {
+    return Unavailable(cause);
+  }
+}
+```
 
 ## Safety
 

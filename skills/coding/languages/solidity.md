@@ -18,7 +18,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Solidity smart contrac
 
 - Reentrancy: follow checks-effects-interactions and use a reentrancy guard on functions that make external calls.
 - Never use `tx.origin` for authorisation; use `msg.sender` with explicit access control.
-- Validate external call results; low-level `call` returns `false` instead of reverting.
+- Validate external call results. A low-level `call` returns `false` instead of reverting. A token balance display must preserve a precision lookup failure and withhold the scaled amount until the scale for that chain and token has been verified.
 - Unbounded loops over growing arrays can exceed the block gas limit and lock funds.
 - Upgradeable contracts: preserve storage layout across versions; initialise implementation contracts.
 - Oracle and price manipulation, front-running and signature replay (use nonces and chain IDs) are design-level risks; review them explicitly.

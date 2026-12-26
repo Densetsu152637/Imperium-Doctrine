@@ -13,7 +13,7 @@ Role: shared. Lane: core. Load when: writing or reviewing Swift code.
 - Format with swift-format or SwiftFormat; lint with SwiftLint using a checked-in `.swiftlint.yml`.
 - Errors: `throws` with typed error enums for recoverable failures; `Result` for stored outcomes; `fatalError` and `precondition` only for programmer errors; avoid `try!` outside tests.
 - Optionals: `guard let` and `if let` over force-unwrapping (`!`); no implicitly unwrapped optionals except framework outlets.
-- Concurrency: `async`/`await`, actors for shared mutable state, `Sendable` conformance, and Swift 6 strict concurrency checking where the project enables it.
+- Concurrency: use `async`/`await`, actors for shared mutable state, and `Sendable` conformance. Swift targets must enable Swift 6 strict concurrency checking by default. Use Swift 6 language mode where the supported target allows it. When a supported target must remain in Swift 5 language mode, use complete concurrency checking where available and record target limitations.
 - Access control: `private` and `internal` by default; `final` on classes not designed for subclassing.
 
 ## Safety

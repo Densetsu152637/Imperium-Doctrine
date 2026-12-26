@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -149,37 +150,88 @@ test('the review role reaches the C++ guide through the critic profile', () => {
 
 function assetFixtures() {
   const rows = subsection(guide, 'Check failure behavior', read).split(/\r?\n/);
-  return rows.filter((line) => /^ {2}\| [AB] \|/.test(line)).map((line) => {
+  return rows.filter((line) => /^ {2}\| [A-D] \|/.test(line)).map((line) => {
     const [, chain, precision, raw, display] = line.split('|').map((cell) => cell.trim());
-    return { chain, precision: Number(precision), raw, display };
+    return { chain, precision, raw, display };
   });
 }
 
-// Evaluate the documented sample by scaling digit strings using fixture metadata.
-// The deliberately faulty modes model the two mistakes the procedure asks reviewers to seed.
-function displayFixture(fixtures, cacheKey, rawDigits) {
+// Evaluate the documented example using the stated metadata. The injected
+// controls seed cache identity, numeric coercion and fallback mistakes.
+function displayFixture(fixtures, cacheKey, rawDigits, precisionOf = (fixture) => fixture.precision) {
   const cache = new Map();
-  return fixtures.map(({ chain, precision, raw }) => {
-    const key = cacheKey(chain, 'same-offline-contract');
-    if (!cache.has(key)) cache.set(key, precision);
+  return fixtures.map((fixture) => {
+    const key = cacheKey(fixture.chain, 'same-offline-contract');
+    if (!cache.has(key)) {
+      const metadata = precisionOf(fixture);
+      const precision = Number(metadata);
+      if (!/^\d+$/.test(metadata) || !Number.isInteger(precision) || precision < 0 || precision > 255) {
+        return { display: 'withheld', failure: metadata };
+      }
+      cache.set(key, precision);
+    }
     const places = cache.get(key);
-    const digits = rawDigits(raw).padStart(places + 1, '0');
-    return digits.slice(0, -places) + '.' + digits.slice(-places);
+    const digits = rawDigits(fixture.raw).padStart(places + 1, '0');
+    const display = places === 0 ? digits : digits.slice(0, -places) + '.' + digits.slice(-places);
+    return { display };
   });
 }
+
+const byChainAndContract = (chain, contract) => chain + '/' + contract;
+const byContract = (_chain, contract) => contract;
 
 test('token display controls distinguish chain mix-ups from precision loss', () => {
-  const cases = assetFixtures();
+  const cases = assetFixtures().filter(({ chain }) => chain === 'A' || chain === 'B');
   assert.equal(cases.length, 2);
-  const byChainAndContract = (chain, contract) => chain + '/' + contract;
-  const byContract = (_chain, contract) => contract;
   for (const ordered of [cases, cases.toReversed()]) {
-    const expected = ordered.map(({ display }) => display);
+    const expected = ordered.map(({ display }) => ({ display }));
     assert.deepEqual(displayFixture(ordered, byChainAndContract, String), expected);
     const [first, second] = displayFixture(ordered, byContract, String);
-    assert.equal(first, expected[0]);
-    assert.notEqual(second, expected[1]);
+    assert.deepEqual(first, expected[0]);
+    assert.notDeepEqual(second, expected[1]);
     const [rounded] = displayFixture(ordered, byChainAndContract, (raw) => String(Number(raw)));
-    assert.notEqual(rounded, expected[0]);
+    assert.notDeepEqual(rounded, expected[0]);
   }
+});
+
+test('token display withholds scaled values for missing or invalid metadata after warming the cache', () => {
+  const cases = assetFixtures().filter(({ chain }) => chain !== 'B');
+  assert.deepEqual(cases.map(({ chain }) => chain), ['A', 'C', 'D']);
+  const [first, ...failed] = cases;
+  const outcomes = displayFixture(cases, byChainAndContract, String);
+  assert.deepEqual(outcomes, [
+    { display: first.display },
+    ...failed.map(({ display, precision }) => ({ display, failure: precision })),
+  ]);
+  const [, ...guessed] = displayFixture(cases, byChainAndContract, String, (fixture) => (
+    fixture.chain === 'A' ? fixture.precision : '18'
+  ));
+  for (const outcome of guessed) assert.notEqual(outcome.display, 'withheld');
+});
+
+const scriptGuide = 'skills/coding/languages/typescript-javascript.md';
+const failureExample = subsection(scriptGuide, 'Failure contracts', read);
+const exampleSource = failureExample.match(/\x60\x60\x60typescript\s+([\s\S]*?)\x60\x60\x60/)?.[1];
+assert.ok(exampleSource, 'missing TypeScript failure example');
+const exampleJs = stripTypeScriptTypes(exampleSource);
+const { ReportLoadError, InvalidReportId, assertReportId, loadReport } = await import(
+  'data:text/javascript;base64,' + Buffer.from(exampleJs).toString('base64')
+);
+
+test('the documented TypeScript service fulfills on success and rejects with a typed cause', async () => {
+  assert.equal(await loadReport('Q1', async (id) => 'report ' + id), 'report Q1');
+  const unknown = { kind: 'offline' };
+  await assert.rejects(loadReport('Q1', () => Promise.reject(unknown)), (error) => {
+    assert.ok(error instanceof ReportLoadError);
+    assert.equal(error.cause, unknown);
+    return true;
+  });
+  const known = new ReportLoadError('already classified');
+  await assert.rejects(loadReport('Q1', () => Promise.reject(known)), (error) => error === known);
+});
+
+test('the documented TypeScript assertion accepts valid input and throws the documented error for invalid input', () => {
+  assert.doesNotThrow(() => assertReportId('Q1'));
+  assert.throws(() => assertReportId(''), InvalidReportId);
+  assert.throws(() => assertReportId(42), InvalidReportId);
 });

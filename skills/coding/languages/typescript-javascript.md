@@ -10,9 +10,8 @@ FP is the default paradigm, per the [language defaults](../conventions.md#langua
 - Immutability by default: `const`, `readonly` properties and `ReadonlyArray`; never mutate inputs in place. Update with spread or `structuredClone`, and use `toSorted`, `toReversed`, `toSpliced` and `with` over `sort`, `reverse`, `splice` and index assignment. `let` only for a local accumulator where the pure form is clearly worse.
 - Expressions over statements: `map`, `filter`, `reduce` and `flatMap` over loops for transformations; a loop is fine on a measured hot path or for early exit. Choose values with ternaries or a `switch` in a helper that returns per case and ends with a `never` check.
 - No module-level mutable state or singletons. Pass dependencies (I/O, clock, randomness, config) as parameters or a deps object, keeping I/O at the edges so the core is testable without mocking globals.
-- Errors are values: every fallible operation, sync or async, returns a `Result<T, E>` (a discriminated union, or the project's `Result` or `Either` type) or another monadic value. Compose with `map`, `flatMap`, `andThen` and `match`, never `try`/`catch` chains. Programmer errors and invariant violations are Results too; there is no separate throw path and no throwing assert helper.
-- `throw` appears only inside async code, where it becomes a rejected Promise; the boundary that awaits it converts it with a `toResult(promise)` helper, so callers never see an exception. Synchronous code never throws; wrap third-party code that throws synchronously at the edge in a `tryCatch(() => ...)` helper that returns a Result.
-- Classes only where a framework or API requires one, or for an encapsulated resource lifecycle (a connection, a pool); never to group functions, which belong in a module.
+- Use typed results for ordinary synchronous failures and compose them with the project's result helpers. TypeScript async services and synchronous assertion helpers follow the [failure contracts](#failure-contracts). JavaScript-only helpers keep typed result values for fallible APIs, converting dependency exceptions and rejections at their boundaries.
+- Use classes only for typed errors, framework contracts, or encapsulated resource lifecycles such as connections or pools. Keep grouped functions in modules.
 - In a host whose loader refuses `$` unless it is passed a named function declaration, as hooks modules of some hosts do, dispatch stays a `switch` of one-line delegations to named function declarations ([hosted-loader exception](../design.md#hosted-loader-exception)).
 
 ## Conventions
@@ -21,9 +20,41 @@ FP is the default paradigm, per the [language defaults](../conventions.md#langua
 - Format with Prettier (or Biome); lint with ESLint flat config (`eslint.config.js`) using `@eslint/js` recommended and typescript-eslint `strictTypeChecked` plus `stylisticTypeChecked`; add the framework's lint plugin where one is used (such as `eslint-plugin-vue` or `eslint-plugin-svelte`).
 - TypeScript: `strict: true`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` where the codebase allows; `unknown` at boundaries with runtime validation (Zod, Valibot or the project's validator); `satisfies` to check a literal against a type without widening it.
 - Types: prefer type aliases and interfaces that describe data over classes; derive related types (`Pick`, `Omit`, mapped types, `typeof` a const) instead of restating them; brand primitive IDs (`string & { readonly __brand: 'UserId' }`) where mixing them up would be a defect.
-- Errors: Results per Paradigm; a typed library (neverthrow, Effect) is optional and a hand-rolled union is fine. Error values and rejections are `Error` subclasses with `cause`; type `catch` bindings as `unknown` and narrow; handle every promise (`no-floating-promises`); use `try`/`finally` or `using` (explicit resource management) for cleanup. In a codebase that throws, convert at its existing throw boundaries and return Results from new code.
+- Errors: follow the [failure contracts](#failure-contracts) at TypeScript boundaries. Use the project's existing result type or a discriminated union for result-based APIs. Narrow unknown values from `catch`, handle every promise (`no-floating-promises`), and use `try`/`finally` or `using` for cleanup.
 - Modules: ES modules, named exports, no circular imports; keep side effects out of module top level.
 - JavaScript without TypeScript: JSDoc types checked with `// @ts-check` or `checkJs` where possible.
+
+### Failure contracts
+
+A TypeScript async service must catch and narrow an unknown dependency failure and throw the documented exception type. Preserve the original cause and any cancellation contract. A `Promise<T>` type describes the successful value. Document the rejected type and test how callers distinguish it. Synchronous parsers and ordinary validation APIs can return the project's typed result. A dedicated synchronous `asserts` helper may throw on invalid input and must use the documented error type.
+
+```typescript
+export class ReportLoadError extends Error {}
+export class InvalidReportId extends Error {}
+
+export function assertReportId(value: unknown): asserts value is string {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new InvalidReportId('Expected a nonempty report ID');
+  }
+}
+
+/** @throws {ReportLoadError} If the report cannot be loaded. */
+export async function loadReport(
+  id: string,
+  readReport: (id: string) => Promise<string>,
+): Promise<string> {
+  try {
+    return await readReport(id);
+  } catch (failure: unknown) {
+    if (failure instanceof ReportLoadError) {
+      throw failure;
+    }
+    throw new ReportLoadError('Unable to load report', { cause: failure });
+  }
+}
+```
+
+Verify successful loading, an already typed failure, an unknown dependency rejection and both valid and invalid assertion inputs. Check that callers awaiting a changed service handle the documented rejection. Existing callers that branch on a result still need their current contract until the service and those callers migrate together.
 
 ## Safety
 
@@ -60,7 +91,7 @@ FP is the default paradigm, per the [language defaults](../conventions.md#langua
 ## Tooling
 
 - `prettier --check .` (or `biome check`)
-- `eslint .` with type-aware rules, `prefer-const` and `no-throw-literal`, plus `eslint-plugin-functional` (`no-throw-statements` with its async allowance, `allowToRejectPromises` or `allowInAsyncFunctions` by version; `no-let`; `immutable-data`; `no-this-expressions`; `prefer-readonly-type` or its successor `prefer-immutable-types`), tuned per project. Exempt framework-required mutation such as ref writes through the rule's ignore patterns (for example `.current`), and framework-required or lifecycle classes from `no-this-expressions` per file or with an inline justification
+- `eslint .` with type-aware rules, `prefer-const` and `no-throw-literal`. Scope any `no-throw-statements` rule so it permits documented TypeScript async service exceptions and assertion helpers. Tune the project's immutability checks for framework-required ref writes and lifecycle classes.
 - `tsc --noEmit` for type checking
 - Test runner: Vitest, Jest or `node --test`
 - `npm audit` (or the package manager's audit) for dependencies

@@ -1,4 +1,4 @@
 ---
 section: Docs
 ---
-- Add language review steps for public contracts, resource and state ownership, failure behavior and refactors, with stack-specific checks and expected diagnostics.
+- Add language review cases for contracts, ownership, failure behavior and refactors. Update Python annotations, Swift concurrency, Dart and TypeScript failure contracts, Rust formatting and token balance display guidance.
