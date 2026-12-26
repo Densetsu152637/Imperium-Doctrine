@@ -25,21 +25,37 @@ test('cost procedure: root can answer a scoped usage export, leaf returns reques
   assert.match(guide, /Only the root reports overall totals; children give local metrics only when requested/);
 });
 
-test('cost procedure: session export follows latest snapshots, rejects unsupported filters and reviews the rendered output', () => {
+test('cost procedure: same-source sessions and breakdowns keep separate counters and matching spend', () => {
   const guide = read(guidePath);
-  const example = section(guide, 'Export example');
-  const [first, second, duplicate, other] = rows(example);
-  assert.equal(first[1], second[1]);
-  assert.deepEqual(duplicate.slice(1), second.slice(1));
-  assert.notEqual(other[2], second[2]);
-  assert.ok(Number(first[4]) < Number(second[4]));
-  assert.match(example, /one row for A at 10:30 with 900 tokens/);
-  assert.match(example, /model filter is unavailable/);
-  assert.match(example, /measured spend is unknown/);
   const procedure = section(guide, 'Private usage export');
+  assert.match(procedure, /source, scope type and entity ID, and the source-defined counter dimensions/);
+  assert.match(procedure, /total and its breakdown overlap.*without summing them/);
+  assert.match(procedure, /subtract comparable snapshots for the same series at the period boundaries/);
+  assert.match(procedure, /spend only when it covers the exported population and period/);
+  assert.match(procedure, /Keep conflicting values at that checkpoint unresolved/);
+
+  const example = section(guide, 'Export example');
+  const [prior, latest, replay, modelA, modelB, other] = rows(example);
+  assert.deepEqual(latest.slice(1), replay.slice(1));
+  assert.equal(prior[1], latest[1]);
+  assert.notEqual(latest[1], other[1]);
+  assert.equal(modelA[1], latest[1]);
+  assert.equal(modelB[1], latest[1]);
+  assert.notEqual(modelA[2], modelB[2]);
+  assert.equal(Number(modelA[4]) + Number(modelB[4]), Number(latest[4]));
+  assert.equal(Number(latest[4]) - Number(prior[4]), 300);
+  assert.match(example, /retain A's 900 tokens once and B's 200 tokens/);
+  assert.match(example, /Adding them to A's total would count the same tokens again/);
+  assert.match(example, /whole-session row through 10:30 has USD 1\.20 measured spend/);
+  assert.match(example, /sample-a-only export has 650 tokens with unknown spend/);
+  assert.match(example, /B's model filter is unavailable/);
+  assert.match(example, /300 tokens from 10:00 to 10:30, with unknown period spend/);
+  assert.match(example, /model-filtered period quantity is unknown/);
+  assert.match(example, /910 instead of 900, flag A's total at that checkpoint as unresolved and keep B's result/);
   assert.match(procedure, /Check the rendered copy for session and project identifiers/);
   assert.match(procedure, /stop before any external handoff without separate authorization/);
 });
+
 
 test('cost procedure: a derived snapshot can continue only from a verified processed prefix', () => {
   const continuity = section(read(guidePath), 'Derived snapshots');
@@ -51,10 +67,13 @@ test('cost procedure: a derived snapshot can continue only from a verified proce
   assert.match(continuity, /If rebuilding exceeds the authorized scope, mark the derived result unavailable/);
 });
 
-test('cost procedure: a paid retry counts once and an unmatched bill remains unattributed', () => {
-  const example = section(read(guidePath), 'Budget incident example');
-  const [original, retry, duplicate, unmatched] = rows(example);
-  assert.deepEqual(retry.slice(1), duplicate.slice(1));
+test('cost procedure: a distinct paid retry counts once and a missing rate leaves the estimate unknown', () => {
+  const guide = read(guidePath);
+  const procedure = section(guide, 'Reconcile application budget events');
+  assert.match(procedure, /conflicting values.*unresolved and exclude them from the attributed subtotal/);
+  const example = section(guide, 'Budget incident example');
+  const [original, retry, replay, unpriced, unmatched] = rows(example);
+  assert.deepEqual(retry.slice(1), replay.slice(1));
   assert.notEqual(original[3], retry[3]);
   assert.equal(unmatched[1], 'unknown');
   const input = tokenCount(original[5]) + tokenCount(retry[5]);
@@ -64,7 +83,45 @@ test('cost procedure: a paid retry counts once and an unmatched bill remains una
   assert.equal(estimate, 0.00375);
   assert.match(example, /1,500 input tokens including 300 cached, and 300 output tokens/);
   assert.match(example, /USD 0\.00375 estimated/);
+  assert.deepEqual(unpriced.slice(4), ['sample-b', '400', '0', '60']);
+  assert.match(example, /sample-b.*ordinary input rate is 3 and the output rate is missing/);
+  assert.match(example, /B contributes 400 input and 60 output tokens\. Its estimate is unknown/);
   assert.match(example, /400 input tokens remain unattributed/);
-  assert.match(example, /measured spend is unknown/);
-  assert.match(example, /admission or reservation missing.*leave the discrepancy open/);
+  assert.match(example, /Measured spend is unknown throughout/);
+  assert.match(example, /different quantity for bill-2, mark bill-2 unresolved and exclude it/);
 });
+
+test('cost procedure: an application approval and operational controls have distinct provenance', () => {
+  const guide = read(guidePath);
+  const procedure = section(guide, 'Reconcile application budget events');
+  assert.match(procedure, /approval, scope and permitted route or fallback from the existing application owner's supplied records/);
+  assert.match(procedure, /user limits and headroom\]\(budgets\.md\) separately/);
+  assert.match(procedure, /reservation does not establish application approval/);
+  assert.match(procedure, /trigger and requested route to queue admission, reservation and each dispatched attempt/);
+
+  const example = section(guide, 'Budget incident example');
+  const [original, retry] = rows(example);
+  const controls = rows(example.split('The supplied control records')[1]);
+  const [originalControl, retryControl, , unapprovedControl] = controls;
+  assert.deepEqual(original.slice(1, 3), originalControl.slice(0, 2));
+  assert.deepEqual(retry.slice(1, 3), retryControl.slice(0, 2));
+  assert.deepEqual(retryControl.slice(2), ['approval-a', 'trigger-a', 'admit-2', 'reserve-2']);
+  assert.deepEqual(unapprovedControl.slice(2), ['missing', 'trigger-c', 'admit-4', 'reserve-4']);
+  assert.match(example, /Record the missing approval as an unresolved discrepancy and keep its existing reservation visible/);
+  assert.match(example, /lacks admit-2 or reserve-2, preserve the observed retry record but leave the admission or reservation discrepancy open/);
+});
+
+for (const [name, expected, reversed] of [
+  ['duplicate delivery', 'A duplicate delivery of the same billing record counts once.',
+    'Every duplicate delivery of the same billing record counts toward the budget.'],
+  ['unknown price', 'If a required rate or quantity is missing, keep known token counts visible and mark the corresponding amount unknown.',
+    'If a required rate or quantity is missing, count it as zero when estimating the amount.'],
+]) {
+  test(`cost procedure: reversing the ${name} rule fails the guide contract`, () => {
+    const procedure = section(read(guidePath), 'Reconcile application budget events');
+    assert.ok(procedure.includes(expected));
+    const mutated = procedure.replace(expected, reversed);
+    assert.ok(mutated.includes(reversed));
+    assert.throws(() => assert.ok(mutated.includes(expected)), { code: 'ERR_ASSERTION' });
+  });
+}
