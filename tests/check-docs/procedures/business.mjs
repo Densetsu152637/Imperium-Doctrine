@@ -109,3 +109,57 @@ test('packet links reach existing messaging, analysis, research and specialist o
   assert.ok(destinations.includes('skills/data-analysis/SKILL.md'));
   assert.ok(destinations.includes('skills/research/SKILL.md'));
 });
+
+const documented = (heading) => section(packet, heading)?.lines.join('\n') ?? '';
+const tableRows = (text) => text.split('\n').filter((line) => line.startsWith('| ')).slice(2)
+  .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+
+const assertCampaignRow = ([asset, copy, calendar]) => {
+  assert.match(copy, /exports? (?:(?:your )?board summar(?:y|ies)|its summary) as (?:a )?PDFs?/i, asset);
+  assert.doesNotMatch(copy, /50% faster/i, asset);
+  assert.match(calendar, /launch/i, asset);
+};
+
+test('the campaign pack has four draft assets and a proposed calendar with grounded copy', () => {
+  const rows = tableRows(documented('Full pack'));
+  assert.deepEqual(rows.map(([asset]) => asset), ['Landing', 'Email 1', 'Email 2', 'Social']);
+  rows.forEach(assertCampaignRow);
+  assert.match(documented('Campaign example'), /12 June release check/);
+  assert.match(documented('Campaign drafts and review'), /Keep calendar times as proposals/);
+});
+
+test('one landing draft and findings-only review stay within their selected output modes', () => {
+  const bodyLines = (heading) => section(packet, heading)?.lines.slice(1).map((line) => line.trim()).filter(Boolean) ?? [];
+  const [landing] = tableRows(documented('Full pack'));
+  assert.deepEqual(bodyLines('Single asset'), [landing?.[1]]);
+  assert.deepEqual(bodyLines('Findings only'), [
+    '- Email 1 uses “50% faster” without a benchmark. Remove the claim until measured.',
+    '- Social uses “50% faster” without a benchmark. Remove the claim until measured.',
+  ]);
+  assert.doesNotMatch(documented('Findings only'), /Export your|Launch day|Subject:/i);
+});
+
+test('contact reconciliation retains six supplied IDs and two consented draft pairs', () => {
+  const example = documented('Contact reconciliation example');
+  const rows = tableRows(example);
+  assert.deepEqual(rows.map(([id]) => id), ['C01', 'C02', 'C03', 'C04', 'C05', 'C06']);
+  assert.deepEqual(rows.map((row) => row[4]), [
+    'Keep', 'Keep', 'Add', 'Review duplicate', 'Review missing relationship', 'Add',
+  ]);
+  assert.equal(rows[0]?.[1], rows[3]?.[1], 'the reviewed duplicate shares a supplied identity key');
+  assert.match(rows[4]?.[3] ?? '', /relationship evidence missing/i);
+  const drafts = [...example.matchAll(/^- Draft (P\d) for (C\d{2}) and (C\d{2})\./gm)];
+  assert.equal(drafts.length, 2);
+  drafts.forEach(([, pair, first, second]) => {
+    assert.match(rows.find(([id]) => id === first)?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + second));
+    assert.match(rows.find(([id]) => id === second)?.[3] ?? '', new RegExp('opt-in ' + pair + ' with ' + first));
+    assert.doesNotMatch(first + second, /C04|C05/);
+  });
+  assert.match(documented('Contact inventory reconciliation'), /requested pair with recorded opt-in from both parties/);
+});
+
+test('an unsupported speed claim added to any draft fails the campaign copy check', () => {
+  tableRows(documented('Full pack')).forEach(([asset, copy, calendar]) => {
+    assert.throws(() => assertCampaignRow([asset, copy + ' 50% faster.', calendar]), { code: 'ERR_ASSERTION' });
+  });
+});

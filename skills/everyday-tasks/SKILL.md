@@ -1,6 +1,6 @@
 ---
 name: everyday-tasks
-description: "Use when the deliverable is personal non-code work or a business decision, proposal, partner communication or commercial narrative."
+description: "Use when the deliverable is personal, non-project work: letters, messages, learning, errands, life decisions."
 ---
 
 # Everyday tasks
@@ -44,6 +44,53 @@ This skill is the index and shared floor for work the user may not use Doctrine 
 
 - Maintain one fact inventory keyed by metric, with source, definition, date and status. Compare the deck, memo and model to it and return discrepancies with owners. If the deck reports £84,000 for June and the model labels that value a July forecast, flag the deck value for correction and use the June actual only when reconciled.
 - Rank prospects using dated supplied company signals and authorized connection evidence. Separate observed fit from inference, identify missing qualification evidence, and propose a channel. A dated sector thesis and an approved introduction can support a warm-intro draft. An undated rumor cannot justify prioritization or a claimed connection. In an investor draft, cite verified claims, lead with the specific ask and propose an update cadence for review.
+
+### Campaign drafts and review
+
+1. Select the requested output. A full pack contains draft landing copy, two emails, one social post and a proposed calendar. A single-asset request returns only the named draft. A cross-copy review returns only findings with the affected location, claim, evidence and required correction.
+2. Make a claim list from the supplied brief. For each claim, record the supporting source and date and where the claim appears across the requested channels. Carry supported facts into every relevant draft. Hold unsupported claims across all channels and flag each occurrence in review. Keep calendar times as proposals and use [Messages](messages.md) for the email drafts.
+
+#### Campaign example
+
+The supplied 12 June release check confirms that Weekly Board exports a board summary as a PDF. The launch brief also proposes “50% faster” without a measurement. Use the export claim from the release check across the draft pack and hold the speed claim in every channel.
+
+##### Full pack
+
+| Asset | Draft copy | Proposed calendar |
+| ----- | ---------- | ----------------- |
+| Landing | Export your board summary as a PDF. | Launch day |
+| Email 1 | Subject: Weekly Board PDF export. Export your board summary as a PDF for your next meeting. | Launch day |
+| Email 2 | Subject: Try the PDF export. Open a board and export its summary as a PDF. | Three days after launch |
+| Social | Weekly Board now exports board summaries as PDFs. | Launch day |
+
+##### Single asset
+
+Export your board summary as a PDF.
+
+##### Findings only
+
+- Email 1 uses “50% faster” without a benchmark. Remove the claim until measured.
+- Social uses “50% faster” without a benchmark. Remove the claim until measured.
+
+### Contact inventory reconciliation
+
+When requested, reconcile the supplied contact inventory privately. Use the stable contact ID and supplied identity keys to spot duplicates. Record each candidate's dated relevance evidence, relationship evidence and proposed disposition. Keep an existing record with supported relevance and relationship. Propose adding a supplied candidate only when the identity is distinct and both evidence fields are present. Put duplicate identities and missing evidence in review with the reason. A proposed add stays in the packet for review. Draft an introduction only for a requested pair with recorded opt-in from both parties. Use [Messages](messages.md) for the draft.
+
+#### Contact reconciliation example
+
+The user supplies the following six records and requests two drafts for the recorded opt-in pairs. P1 and P2 identify the only relationships for which both participants opted in.
+
+| CRM ID | Identity key | Dated relevance evidence | Dated relationship evidence | Disposition |
+| ------ | ------------ | ------------------------ | ---------------------------- | ----------- |
+| C01 | K1 | 10 June workshop on PDF accessibility | 12 June existing contact, opt-in P1 with C03 | Keep |
+| C02 | K2 | 10 June discussion of meeting summaries | 12 June existing contact, opt-in P2 with C06 | Keep |
+| C03 | K3 | 11 June portfolio on accessible documents | 12 June supplied referral and opt-in P1 with C01 | Add |
+| C04 | K1 | 10 June duplicate workshop record | 12 June record shares K1 with C01 | Review duplicate |
+| C05 | K5 | 11 June profile describes accessibility testing | Relationship evidence missing | Review missing relationship |
+| C06 | K6 | 11 June agenda on team documentation | 12 June supplied referral and opt-in P2 with C02 | Add |
+
+- Draft P1 for C01 and C03. “You both work on accessible documents. Would you like to compare how you review PDF accessibility?”
+- Draft P2 for C02 and C06. “You both work on documenting team decisions. Would you like to compare how you summarize meetings?”
 
 ### Carrier and energy comparisons
 
