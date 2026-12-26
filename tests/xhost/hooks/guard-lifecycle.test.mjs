@@ -278,11 +278,20 @@ for (const host of HOSTS) {
     mkdirSync(bin);
     copyFileSync(process.execPath, join(bin, process.platform === 'win32' ? 'git.exe' : 'git'));
     const stall = join(fixture.out, 'stall.cjs');
-    const queryStarted = join(fixture.out, 'query-started');
+    // The guard records each query it starts, with the time it allows it. A marker written by the git copy would
+    // depend on the machine starting that copy within what is left of the deadline.
+    const queries = join(fixture.out, 'queries');
     writeFileSync(stall, [
       "if (/^git(\\.exe)?$/i.test(require('node:path').basename(process.execPath))) {",
-      "  require('node:fs').writeFileSync(" + JSON.stringify(queryStarted) + ", '');",
       '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60_000);',
+      '} else {',
+      "  const childProcess = require('node:child_process');",
+      '  const { spawnSync } = childProcess;',
+      '  childProcess.spawnSync = (command, args, options) => {',
+      "    if (command === 'git') require('node:fs').appendFileSync(" + JSON.stringify(queries) + ", options.timeout + '\\n');",
+      '    return spawnSync(command, args, options);',
+      '  };',
+      "  require('node:module').syncBuiltinESMExports();",
       '}',
     ].join('\n'));
     const pathKey = Object.keys(fixture.env).find(name => name.toLowerCase() === 'path') ?? 'PATH';
@@ -293,7 +302,10 @@ for (const host of HOSTS) {
     await delay(9000);
     live.child.stdin.end(payload.slice(-1));
     const completed = await live.closed;
-    assert.equal(existsSync(queryStarted), true, 'the stalled query ran');
+    assert.equal(existsSync(queries), true, 'the stalled query ran');
+    // The late input leaves about 3 s of the shared deadline. An analysis deadline of its own would allow about 5 s.
+    const allowed = Number(readFileSync(queries, 'utf8').split('\n')[0]);
+    assert.ok(allowed > 0 && allowed < 4500, 'the query got only what the input left: ' + allowed);
     deny(host, completed, /guard-timeout: .*Retry/);
     assert.equal(completed.sentSignal, false);
     assert.ok(completed.elapsedMs < 15_000, completed.elapsedMs);
