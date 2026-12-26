@@ -29,6 +29,7 @@
   "guards": {
     "git-guard": "hook",
     "leaf-guard": "text",
+    "model-reason": "text",
     "result-gate": "hook",
     "intake-gate": "command",
     "skill-guard": "command",
@@ -37,6 +38,7 @@
     "context-output": "hook",
     "context-restore": "hook",
     "prompt-reminder": "text",
+    "request-queue": "hook",
     "lesson-capture": "text"
   },
   "package": {
@@ -67,6 +69,7 @@
       "scripts/hooks/git-guard.mjs",
       "scripts/hooks/result-gate.mjs",
       "scripts/hooks/codex-stop.mjs",
+      "scripts/hooks/request-queue.mjs",
       "scripts/hooks/owner-edit-gate.mjs",
       "scripts/hooks/writer-cap.mjs",
       "scripts/hooks/hosts/codex.mjs"

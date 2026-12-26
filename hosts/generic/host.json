@@ -29,11 +29,13 @@
   "guards": {
     "git-guard": "command",
     "leaf-guard": "text",
+    "model-reason": "text",
     "result-gate": "command",
     "intake-gate": "command",
     "skill-guard": "command",
     "output-trim": "text",
     "prompt-reminder": "text",
+    "request-queue": "text",
     "lesson-capture": "text"
   },
   "package": {

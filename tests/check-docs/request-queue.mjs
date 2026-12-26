@@ -7,18 +7,30 @@ const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const queue = read('workflows/AGENTS.root.md').split('\n## Request queue\n')[1]?.split('\n## ')[0] ?? '';
 const step = (name) => queue.split('\n').find((l) => l.includes(`**${name}.**`)) ?? '';
 
-test('request queue: every request is recorded before any is worked on, also beside an automated prompt', () => {
-  assert.match(step('Intake'), /to its end\. Record each request as its own item before working on any/);
-  assert.match(step('Intake'), /Exempt only a request that arrives alone and is fully answered this turn without dispatch\./);
+test('request queue: the hooks record, and an automated prompt never limits an owner request', () => {
+  assert.match(queue, /hooks record each owner message as an item/);
+  assert.match(queue, /Without such a hook, `add` each request yourself/);
+  assert.match(step('Intake'), /to its end\. `split` an item that holds several requests/);
   assert.match(step('Intake'), /inside or beside an automated prompt stays one; that prompt's limits .* never apply to it/);
 });
 
-test('request queue: dispatched items stay open, and the turn ends only on a read queue', () => {
-  assert.match(step('Order'), /^2\. \*\*Order\.\*\* Owner requests, then what blocks others/);
-  assert.match(step('Loop'), /Dispatched is not done: keep the item open, naming what it waits for; when that lands, take its next step/);
-  assert.match(step('Interruption'), /Record the new message, then finish or park the current item/);
-  assert.match(step('End of turn'), /Read this session's items\. End only if each is done/);
-  assert.match(step('Closing'), /evidence or the owner's word\. After compaction or resume, first read the full board and claim your own and abandoned items, never a live session's/);
+test('request queue: dispatched items stay open, and no state is given only to end a turn', () => {
+  assert.match(step('Order'), /^2\. \*\*Order\.\*\* Owner requests, due and overdue ones first, then what blocks others/);
+  assert.match(step('Loop'), /Dispatched is not done: `wait` on the agent, event or owner, and take the next step when it lands/);
+  assert.match(step('Loop'), /When a message interrupts, first note the current item's next step/);
+  assert.match(step('End of turn'), /its true state, never one only to end the turn/);
+  assert.match(step('Closing'), /evidence or the owner's word\. After compaction or resume, read `list` and the ledger board first; never claim a live session's items/);
+});
+
+test('request queue: the rule and the hook guide name commands that exist', async () => {
+  const { queueCommand } = await import('../../scripts/ledger/queue/commands.mjs');
+  const usage = queueCommand(['help', 'x'], { env: { CLAUDE_CODE_SESSION_ID: 'none', DOCTRINE_DATA_DIR: 'unused' } }).error;
+  const named = [...queue.matchAll(/`(\w+)`/g)].map((m) => m[1]);
+  assert.ok(named.length >= 7);
+  for (const name of [...named, 'claim']) {
+    assert.match(usage, new RegExp(`^  ${name} `, 'm'), name);
+    assert.match(read('hooks/request-queue.md'), new RegExp(`\\| \`${name} `), name);
+  }
 });
 
 test('request queue: the ledger and check-in guides link the rule, and recovery reads the ledger first', () => {

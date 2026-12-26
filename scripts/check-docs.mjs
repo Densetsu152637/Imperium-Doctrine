@@ -6,6 +6,8 @@
 // Repository rules (whole tree, skipped when --paths is given). In a plugin checkout (.claude-plugin/plugin.json)
 // the doc-map, the rules baseline and the SessionStart script must exist; elsewhere a rule without its input is
 // vacuous.
+//   conflicts     no tracked text file has a line starting `<<<<<<< `, `>>>>>>> ` or `||||||| `, or a bare
+//                 `=======` between them; only the exact paths in CONFIG.conflictMarkerExempt may
 //   mapping       scripts/doc-map.json names every file under guides/, workflows/ and profiles/; `done` entries are
 //                 validated; --release also fails on `planned` entries
 //   descriptions  skill descriptions: a `Role: root` skill starts "Root only." and no other does; a new or edited
@@ -39,7 +41,7 @@
 //                 fenced examples are skipped and Markdown link targets follow the link rules
 //
 // The rules live in scripts/check-docs/: config, files, markdown (helpers), file-rules (per-file rules), docmap,
-// skills, agents, budgets, rules, evals, privacy, workflow-scripts; repository.mjs runs the repository rules in report order.
+// conflicts, skills, agents, budgets, rules, evals, privacy, workflow-scripts; repository.mjs runs the repository rules in report order.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
