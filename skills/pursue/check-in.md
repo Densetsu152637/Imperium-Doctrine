@@ -1,6 +1,6 @@
 # Check-in snapshots
 
-Role: root. Lane: core. Load when collecting or reading evidence for a pursued goal.
+Role: root. Lane: core. Load when collecting or reading evidence for a pursued goal, or writing or answering a scheduled check-in prompt.
 
 Run `node scripts/pursue-checkin.mjs collect --session <id> --data-dir <absolute path>` in the
 foreground. Then run `node scripts/pursue-checkin.mjs report --session <id> --data-dir <absolute path>`.
@@ -31,6 +31,14 @@ when the list was observed. Without usable liveness evidence, old transcripts ap
 in a separate section. Their modification times alone provide no running or completion state. An
 Imperium session must be working and have a supplied last-turn time to count. An unavailable
 liveness source makes the count partial or unknown. Leaf handbacks describe returned work.
+
+## Scheduled check-in prompts
+
+A scheduled check-in is one incoming message for the [request queue](../../workflows/AGENTS.root.md#request-queue), beside whatever arrived with it. Its output limit covers its own status line and nothing else. When writing such a prompt, open it with the queue step and scope the limit:
+
+> Record every request received since the last turn in the work ledger and work the queue. For this check-in's status only: one line if nothing changed.
+
+"Nothing changed" is true only when the queue holds no item that root can act on.
 
 ## Offline inputs
 

@@ -57,7 +57,7 @@ test('fresh root startup keeps lesson and standalone checkpoint cues with their 
   assert.ok(collectAnchors(docs('skills/recovery/SKILL.md')).has('context-recovery'));
   const ownerIndex = part(root, 'Owner index');
   assert.match(ownerIndex, /standalone checkpoint comparison or approved estimate of installed context overhead[^\n]*Checkpoint evidence[^\n]*Installed context overhead/);
-  const metrics = current.find(({ file, key }) => file === root && key === 'metrics and numeric budgets');
+  const metrics = current.find(({ file, key }) => file === root && key.startsWith('metrics and numeric budgets'));
   assert.ok(metrics?.routes.includes('skills/dispatch/usage.md'));
   assert.ok(!metrics?.routes.includes('doctrine:recovery#context recovery'));
 

@@ -491,7 +491,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "this file owns overall task responsibility",
+    "key": "load owners by trigger from the",
     "routes": [
       "workflows/AGENTS.root.md#owner-index"
     ]
@@ -701,17 +701,9 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "row",
-    "key": "metrics and numeric budgets",
+    "key": "metrics and numeric budgets; close-out of substantial tasks or an explicit accounting request",
     "routes": [
       "skills/dispatch/usage.md",
-      "skills/dispatch/usage.md#root-timing-and-token-report"
-    ]
-  },
-  {
-    "file": "workflows/AGENTS.root.md",
-    "kind": "row",
-    "key": "close-out of substantial tasks or an explicit accounting request",
-    "routes": [
       "skills/dispatch/usage.md#root-timing-and-token-report"
     ]
   },
@@ -734,9 +726,17 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "for any non-trivial task, write the",
+    "key": "be the single worker on one",
     "routes": [
-      "doctrine:recovery#context recovery"
+      "skills/recovery/SKILL.md#context-recovery"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.root.md",
+    "kind": "prose",
+    "key": "write the root checkpoint (doctrine:recovery) once",
+    "routes": [
+      "doctrine:recovery"
     ]
   },
   {
@@ -755,7 +755,7 @@
   {
     "file": "workflows/AGENTS.root.md",
     "kind": "prose",
-    "key": "report resulting behavior, goal status, relevant",
+    "key": "report behavior, evidence and blockers. for",
     "routes": [
       "doctrine:coding"
     ]
