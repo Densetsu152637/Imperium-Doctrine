@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { collectAnchors, parseFrontmatter } from '../../../scripts/check-docs/markdown.mjs';
 import { run } from '../../../scripts/plan.mjs';
+import { nodeFile } from '../../../scripts/plan/store.mjs';
 
 const readRepo = (path) => readFileSync(new URL('../../../' + path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const architecture = readRepo('skills/architecture/SKILL.md');
@@ -66,7 +67,7 @@ const procedures = [
   [
     'Revision-bound plan feedback',
     'review annotation: return a pending record and reject a stale revision',
-    /artifact reference, exact revision, stable node ID and specific heading or check.*outside the plan and rendered artifact/,
+    /guard the render and every supporting read with .*--if-revision.*canonical plan.*batch ID.*exact revision.*reviewed snapshot/s,
     /On reopening r18, mark the r17 batch stale and leave it unapplied.*current revision or anchor cannot be verified, leave the annotation unresolved.*Preserve the plan and rendered artifact bytes/,
   ],
 ];
@@ -84,8 +85,9 @@ function planFixture(t) {
   const temp = mkdtempSync(join(tmpdir(), 'doctrine-plan-procedure-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const directory = join(temp, 'plan');
+  const invoke = (artifact, ...args) => run([...args, '--plan', artifact], { cwd: temp, env: {} });
   const plan = (...args) => {
-    const result = run([...args, '--plan', directory], { cwd: temp, env: {} });
+    const result = invoke(directory, ...args);
     assert.equal(result.ok, true, result.error);
     assert.equal(result.code ?? 0, 0, result.value);
     return result.value.trim();
@@ -94,7 +96,7 @@ function planFixture(t) {
   plan('add', 'STORE', '--title', 'Prepare storage', '--kind', 'pr', '--size', 'minor-set', '--group', 'next');
   plan('add', 'MIGRATE', '--title', 'Migration', '--kind', 'pr', '--size', 'minor-set', '--group', 'current',
     '--depends', 'STORE', '--accept', 'Show rollback evidence');
-  return { plan, directory, temp };
+  return { plan, directory, temp, invoke };
 }
 
 test('a timebox projection retains the canonical dependency outside its displayed group', (t) => {
@@ -108,31 +110,58 @@ test('a timebox projection retains the canonical dependency outside its displaye
   assert.equal(plan('revision'), revision);
 });
 
-test('a revision-labelled view supports a separate read-only annotation record', (t) => {
-  const { plan, directory, temp } = planFixture(t);
-  const originalRevision = plan('revision');
-  assert.match(originalRevision, /^[0-9a-f]{64}$/);
+test('guarded review rejects a revision changed before rendering and supporting reads', (t) => {
+  const { plan, directory, temp, invoke } = planFixture(t);
+  const captured = plan('revision');
+  const refusedView = join(temp, 'stale.html');
+  plan('set', 'MIGRATE', 'title', 'Migration and restart');
+
+  const render = invoke(directory, 'view', '--out', refusedView, '--made-from', captured, '--if-revision', captured);
+  assert.equal(render.ok, false);
+  assert.match(render.error, /stale revision/);
+  assert.equal(existsSync(refusedView), false);
+
+  const supportingRead = invoke(directory, 'show', 'MIGRATE', '--if-revision', captured);
+  assert.equal(supportingRead.ok, false);
+  assert.match(supportingRead.error, /stale revision/);
+});
+
+test('the review batch refers to the canonical plan and preserves a separate verified view', (t) => {
+  const { plan, directory, temp, invoke } = planFixture(t);
+  const captured = plan('revision');
+  assert.match(captured, /^[0-9a-f]{64}$/);
   const preview = join(temp, 'r17.html');
   const data = join(directory, 'plan.json');
+  const node = nodeFile(directory, 'MIGRATE');
   const originalData = readFileSync(data);
-  plan('view', '--out', preview, '--made-from', originalRevision);
+  const originalNode = readFileSync(node);
+  plan('view', '--out', preview, '--made-from', captured, '--if-revision', captured);
   const originalView = readFileSync(preview);
-  assert.match(originalView.toString(), new RegExp(originalRevision));
-  assert.match(plan('show', 'MIGRATE'), /Show rollback evidence/);
+  assert.match(originalView.toString(), new RegExp(captured));
+  assert.match(originalView.toString(), /Show rollback evidence/);
+  assert.match(plan('show', 'MIGRATE', '--if-revision', captured), /Show rollback evidence/);
 
   const annotation = join(temp, 'review.json');
   writeFileSync(annotation, JSON.stringify({
-    artifact: preview, batchId: 'receipt-review', revision: originalRevision,
+    artifact: directory, snapshot: preview, batchId: 'receipt-review', revision: captured,
     anchor: 'MIGRATE / Show rollback evidence', comment: 'Supply a rollback run result',
     delivery: 'pending',
   }));
-  const recorded = JSON.parse(readFileSync(annotation, 'utf8'));
-  assert.equal(recorded.revision, plan('revision'));
+  const batch = JSON.parse(readFileSync(annotation, 'utf8'));
+  assert.equal(batch.batchId, 'receipt-review');
+  assert.equal(batch.delivery, 'pending');
+  assert.notEqual(batch.artifact, batch.snapshot);
+  const pending = invoke(batch.artifact, 'revision');
+  assert.equal(pending.ok, true, pending.error);
+  assert.equal(pending.value.trim(), batch.revision);
   assert.deepEqual(readFileSync(data), originalData);
-  assert.deepEqual(readFileSync(preview), originalView);
+  assert.deepEqual(readFileSync(node), originalNode);
+  assert.deepEqual(readFileSync(batch.snapshot), originalView);
 
   plan('set', 'MIGRATE', 'title', 'Migration and restart');
-  assert.notEqual(recorded.revision, plan('revision'));
+  const stale = invoke(batch.artifact, 'revision');
+  assert.equal(stale.ok, true, stale.error);
+  assert.notEqual(stale.value.trim(), batch.revision);
   assert.doesNotMatch(plan('show', 'MIGRATE'), /Supply a rollback run result/);
-  assert.deepEqual(readFileSync(preview), originalView);
+  assert.deepEqual(readFileSync(batch.snapshot), originalView);
 });
