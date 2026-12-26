@@ -124,7 +124,7 @@ The user supplies the following six records and requests two drafts for the reco
 | File | Load when |
 | ---- | --------- |
 | [Safety and referral](safety-and-referral.md) | Medical, legal, financial or mental-health topics; signs of crisis or risk to someone; a request for professional advice |
-| [Messages](messages.md) | Drafting an email, chat message, letter, invitation or customer-support reply |
+| [Messages](messages.md) | Drafting an email, chat message, letter, invitation or customer-support reply, preparing a channel publication packet, or reconciling an uncertain delivery |
 
 ## Related owners
 
