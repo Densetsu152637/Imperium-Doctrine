@@ -134,7 +134,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "with agents.md, your brief, your profile",
+    "key": "load only agents.md, this entrance, your",
     "routes": [
       "AGENTS.md",
       "workflows/AGENTS.leaf.md#leaf-index"
@@ -143,7 +143,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "never spawn subagents; execute a wide",
+    "key": "message only peers listed in the",
     "routes": [
       "guides/peer-messaging.md"
     ]
@@ -159,7 +159,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "when inputs, authority or progress are",
+    "key": "if inputs, authority or progress are",
     "routes": [
       "skills/recovery/stalls.md"
     ]
@@ -167,7 +167,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "when you change files or run",
+    "key": "for edits or checks use validation.",
     "routes": [
       "guides/validation.md#shared-validation-rules"
     ]
@@ -175,15 +175,16 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "for owned repository changes, apply commit",
+    "key": "before ending work you must commit",
     "routes": [
-      "doctrine:git-usage"
+      "doctrine:git-usage",
+      "skills/git-usage/SKILL.md#pr-and-commit-text"
     ]
   },
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "return once with status ready for",
+    "key": "return only once as ready for",
     "routes": [
       "templates/subagent-result.md#compact-schema",
       "templates/subagent-result.md#pointer-hand-back"
@@ -192,7 +193,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "your brief names a plan claim",
+    "key": "plan claim named in brief",
     "routes": [
       "guides/plan-claim.md"
     ]
@@ -232,7 +233,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "architecture, interface migrations, design decisions",
+    "key": "architecture, interface migrations, design decisions, product scope or outcome tradeoffs",
     "routes": [
       "doctrine:architecture"
     ]
@@ -240,7 +241,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops",
+    "key": "upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, change readiness, lifecycle or observability",
     "routes": [
       "doctrine:operations"
     ]
@@ -248,7 +249,15 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "threats and vulnerabilities",
+    "key": "network design/review or diagnose/review supplied network config, dns/address/route/reachability",
+    "routes": [
+      "skills/operations/infrastructure.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake",
     "routes": [
       "doctrine:security-assessment"
     ]
@@ -272,7 +281,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "non-code personal work; own medical, legal or financial question",
+    "key": "non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
     "routes": [
       "doctrine:everyday-tasks"
     ]
@@ -280,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "actual images, audio or video",
+    "key": "actual images, audio or video, or supplied video timebase or edit/caption manifest review",
     "routes": [
       "doctrine:media-analysis"
     ]
@@ -296,7 +305,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "implementation or refactor deliverables; tests; finishing code work",
+    "key": "implementation or refactor deliverables; tests or locale catalog audit; finishing code work",
     "routes": [
       "doctrine:coding#documentation alignment",
       "doctrine:coding#validation and completion"
@@ -305,10 +314,17 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "docs, specs, reports; first work in a new repo",
+    "key": "docs, specs, reports, doc review, generated references or reuse provenance",
     "routes": [
-      "doctrine:coding#onboarding",
-      "doctrine:coding#writing"
+      "skills/coding/writing.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit",
+    "routes": [
+      "skills/coding/onboarding.md"
     ]
   },
   {
@@ -323,6 +339,38 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
+    "key": "framework integration test selection, fixture substitution or focused ctest reruns",
+    "routes": [
+      "skills/coding/patterns/README.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "database query plan, index/schema review or storage design",
+    "routes": [
+      "skills/coding/languages/sql.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "routine reversible schema/orm transition",
+    "routes": [
+      "skills/operations/migrations.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "application cache correctness",
+    "routes": [
+      "skills/coding/performance.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
     "key": "running checks or reporting results",
     "routes": [
       "guides/validation.md#shared-validation-rules"
@@ -331,7 +379,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "builds, tests or lints the project's ci covers",
+    "key": "ci-covered builds, tests or lints",
     "routes": [
       "doctrine:ci-and-hardware#ci-first checks",
       "doctrine:ci-and-hardware#parallel ci with parallel workers"
@@ -358,7 +406,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "working in an assigned worktree",
+    "key": "work in an assigned worktree",
     "routes": [
       "doctrine:worktrees#handoff gate and recovery",
       "doctrine:worktrees#worker boundary"
@@ -367,7 +415,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "builds writing compiler or bundler output",
+    "key": "builds writing compiler/bundler output",
     "routes": [
       "doctrine:ci-and-hardware#build output"
     ]
@@ -383,7 +431,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "github actions workflows; local rehearsal when assigned",
+    "key": "github actions workflows or assigned local rehearsal",
     "routes": [
       "doctrine:github-actions"
     ]
@@ -391,7 +439,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "application containers or compose services",
+    "key": "app containers or compose services",
     "routes": [
       "doctrine:containers"
     ]

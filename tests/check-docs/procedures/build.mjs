@@ -26,7 +26,7 @@ const buildRequests = [
 const proactiveRequests = [
   {
     name: 'Choose Bun for a repository with native dependencies',
-    matches: /^(?:architecture, interface migrations, design decisions$|(?:choose|adopt|select).*\bbun\b)/,
+    matches: /^(?:architecture, interface migrations, design decisions(?:,|$)|(?:choose|adopt|select).*\bbun\b)/,
     owner: 'architecture',
     section: 'Alternatives and decision',
   },
@@ -38,7 +38,7 @@ const proactiveRequests = [
   },
   {
     name: 'Plan a Turbopack migration before changing the current bundler',
-    matches: /^architecture, interface migrations, design decisions$|^(?=.*\bturbopack\b).*\b(?:migration|migrate|switch)\b/,
+    matches: /^architecture, interface migrations, design decisions(?:,|$)|^(?=.*\bturbopack\b).*\b(?:migration|migrate|switch)\b/,
     owner: 'architecture',
     section: 'Alternatives and decision',
   },
@@ -70,6 +70,11 @@ function owners(read, entrance, request) {
     .toSorted();
 }
 
+function checkProspectiveRoute(read, entrance, request) {
+  assert.deepEqual(owners(read, entrance, request), ['doctrine:' + request.owner]);
+  return section(read('skills/' + request.owner + '/SKILL.md'), request.section);
+}
+
 function checkBuildRoute(read, entrance, request) {
   assert.deepEqual(owners(read, entrance, request), ['doctrine:debugging']);
   const guide = read(SKILL);
@@ -95,8 +100,7 @@ for (const entrance of [LEAF, ROOT]) {
   }
   for (const request of proactiveRequests) {
     test(entrance + ' routes ' + request.name + ' to its existing owner', () => {
-      assert.deepEqual(owners(readRepo, entrance, request), ['doctrine:' + request.owner]);
-      section(readRepo('skills/' + request.owner + '/SKILL.md'), request.section);
+      checkProspectiveRoute(readRepo, entrance, request);
     });
   }
 }
@@ -134,13 +138,19 @@ for (const [name, path, mutate, request = buildRequests[0]] of buildMutations) {
   });
 }
 
-test('a competing Bun selection shortcut fails the prospective-owner check', () => {
-  const original = readRepo(LEAF);
-  const mutant = original.replace('\n| Incorrect behavior', '\n| Choose Bun | doctrine:debugging |\n| Incorrect behavior');
-  assert.notEqual(mutant, original);
-  const mutatedRead = (file) => file === LEAF ? mutant : readRepo(file);
-  assert.deepEqual(owners(mutatedRead, LEAF, proactiveRequests[0]), ['doctrine:architecture', 'doctrine:debugging']);
-});
+for (const [request, cue] of [
+  [proactiveRequests[0], 'Choose Bun'],
+  [proactiveRequests[2], 'Switch to Turbopack'],
+]) {
+  test('a competing ' + cue + ' shortcut fails the prospective-owner check', () => {
+    const original = readRepo(LEAF);
+    const mutant = original.replace('\n| Incorrect behavior', '\n| ' + cue + ' | doctrine:debugging |\n| Incorrect behavior');
+    assert.notEqual(mutant, original);
+    const mutatedRead = (file) => file === LEAF ? mutant : readRepo(file);
+    assert.deepEqual(owners(mutatedRead, LEAF, request), ['doctrine:architecture', 'doctrine:debugging']);
+    assert.throws(() => checkProspectiveRoute(mutatedRead, LEAF, request), { name: 'AssertionError' });
+  });
+}
 
 test('failed generation takes precedence over missing headers and runner setup leaves compilation open', () => {
   const { triage } = checkBuildRoute(readRepo, LEAF, buildRequests[0]);
@@ -280,6 +290,23 @@ test('a cache requirement qualified by a separate exception is rejected', () => 
   assert.throws(() => checkRustCacheAuthority(mutatedRead), { name: 'AssertionError' });
 });
 
+function checkAnalyzerCiRoute(read) {
+  const ciCue = /^(?:ci-covered builds, tests or lints|builds, tests or lints the project's ci covers)$/;
+  const matches = startupRoutes(read).filter(({ file, kind, key }) => file === LEAF && kind === 'row' && ciCue.test(key));
+  assert.equal(matches.length, 1, 'CI-covered work must have one shared check-policy row');
+  assert.ok(matches[0].routes.includes('doctrine:ci-and-hardware#ci-first checks'), 'Analyzers inherit CI-first checks');
+  return section(follow(read, CI), 'CI-first checks');
+}
+
+test('an analyzer route redirected to local PR checks misses the CI-first owner', () => {
+  const original = readRepo(LEAF);
+  const mutant = original.replace('(CI-first checks; Parallel CI with parallel workers)', '(Local PR checks; Parallel CI with parallel workers)');
+  assert.notEqual(mutant, original);
+  assert.throws(() => checkAnalyzerCiRoute((file) => file === LEAF ? mutant : readRepo(file)), {
+    message: 'Analyzers inherit CI-first checks',
+  });
+});
+
 test('the scripted code-review critic obtains authorized analyzer evidence before evaluation', () => {
   const workflow = readRepo('workflows/review-changes.js');
   const find = agentCalls(workflow).find(({ text }) => /phase:\s*'Find'.*agentType:\s*'doctrine:critic'/.test(text));
@@ -292,10 +319,8 @@ test('the scripted code-review critic obtains authorized analyzer evidence befor
   assert.match(critic, /evidence quality and validation support/);
   assert.match(critic, /each new check's demonstrated failure/);
   assert.ok(routesOf(path, critic).includes(LEAF + '#leaf-index'));
-  const checkOwner = startupRoutes(readRepo).find(({ file, key }) => file === LEAF && key.startsWith('builds, tests or lints'));
-  assert.ok(checkOwner?.routes.includes('doctrine:ci-and-hardware#ci-first checks'));
   assert.match(critic, /Treat reviewed product\/source paths as read-only/);
-  const ci = section(follow(readRepo, CI), 'CI-first checks');
+  const ci = checkAnalyzerCiRoute(readRepo);
   assert.match(ci, /Do not run builds, test suites or compiling linters locally for routine validation/);
   assert.match(ci, /Local runs are allowed only/);
 });
@@ -351,12 +376,10 @@ test('a dependency repair may install a required pinned version only within exis
 
 test('a required incompatible loader enables the Next.js 16 webpack fallback', () => {
   const request = proactiveRequests.find(({ name }) => name.includes('Turbopack'));
-  assert.deepEqual(owners(readRepo, ROOT, request), ['doctrine:architecture']);
-  const path = 'skills/architecture/SKILL.md';
-  const decision = section(readRepo(path), request.section);
+  const decision = checkProspectiveRoute(readRepo, ROOT, request);
   bundlerFallback(decision);
   const compatibility = SKILL + '#react-and-nextjs';
-  assert.ok(routesOf(path, decision).includes(compatibility));
+  assert.ok(routesOf('skills/architecture/SKILL.md', decision).includes(compatibility));
   const diagnostics = section(follow(readRepo, compatibility), 'React and Next.js');
   assert.match(diagnostics, /required option unsupported by that version blocks a switch/);
 });
