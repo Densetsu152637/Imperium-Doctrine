@@ -61,14 +61,23 @@ an orphan result. A lane or a task ID missing from the evidence stays unknown.
 
 Set a single UTC handoff time and record the freshness window used. For each task, event and
 lease observation, calculate its age in seconds from its own source observation time. Keep
-the source timestamp. Use a null age and unknown status for absent, invalid or future times.
-An old event stays stale, including when its task has a fresh observation. An unavailable
-lease remains unknown. Keep freshness and reference status in separate fields.
+any valid source timestamp, including a future one. Use a null age and unknown freshness for
+absent, invalid or future times. An old event stays stale, including when its task has a fresh
+observation. Keep freshness and reference status in separate fields.
+
+Use the ordinary snapshot's lease section only for session-scoped status and resources at
+collection. To populate a task's lease observation, require separate authorized evidence
+with the matching session and task IDs and its own valid observation time. Carry a supplied
+valid expiry as `expires_at` and compare it with the handoff time. Record freshness and
+expiry independently because a fresh observation may show an expired lease. Missing or conflicting
+task links, unavailable observation times and omitted expiry must leave the corresponding
+details unknown. A session collection time or an absent reservation does not fill those fields.
 
 For example, select both tasks from sessions `west` and `east` and the two related event
 records for a check-in at 10:05 UTC. Root supplies only the `west/A` lane mapping. The
-synthetic result below uses a 120-second window. The `west` task has a lease observation,
-the `east` task does not. Event `e18` names a task missing from the supplied evidence.
+synthetic result below uses a 120-second window. A separately supplied `west/A` lease
+observation includes an expiry. The `east` snapshot has no task-linked lease evidence.
+Event `e18` names a task missing from the supplied evidence.
 
 ```json
 {
@@ -76,8 +85,8 @@ the `east` task does not. Event `e18` names a task missing from the supplied evi
   "max_age_seconds": 120,
   "scope": { "sessions": ["west", "east"], "complete": false },
   "tasks": [
-    { "session": "west", "task": "A", "lane": "build", "lane_status": "known", "observed_at": "2030-01-15T10:04:50Z", "age_seconds": 10, "freshness": "current", "lease": { "observed_at": "2030-01-15T10:04:55Z", "age_seconds": 5, "freshness": "current" } },
-    { "session": "east", "task": "B", "lane": null, "lane_status": "unknown", "observed_at": "2030-01-15T10:04:40Z", "age_seconds": 20, "freshness": "current", "lease": { "observed_at": null, "age_seconds": null, "freshness": "unknown" } }
+    { "session": "west", "task": "A", "lane": "build", "lane_status": "known", "observed_at": "2030-01-15T10:04:50Z", "age_seconds": 10, "freshness": "current", "lease": { "observed_at": "2030-01-15T10:04:55Z", "age_seconds": 5, "freshness": "current", "expires_at": "2030-01-15T10:04:58Z", "expiry": "expired" } },
+    { "session": "east", "task": "B", "lane": null, "lane_status": "unknown", "observed_at": "2030-01-15T10:04:40Z", "age_seconds": 20, "freshness": "current", "lease": { "observed_at": null, "age_seconds": null, "freshness": "unknown", "expires_at": null, "expiry": "unknown" } }
   ],
   "events": [
     { "session": "east", "event": "e17", "task": "B", "lane": null, "reference": "matched", "observed_at": "2030-01-15T10:01:00Z", "age_seconds": 240, "freshness": "stale" },

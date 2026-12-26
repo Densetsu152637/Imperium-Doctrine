@@ -90,16 +90,21 @@ observations grant no permission to send feedback or schedule another run.
 
 Use the current root assignment record and the two relevant check-in snapshots. Start with the
 repository, worktree, task ID, assigned write paths and observation time for each task. Compare
-task and hardware lease observations against the same check-in time, using the applicable freshness
-window for each source. Keep a missing lease unknown, an expired lease expired, and an old task row
-stale. Even a current hardware lease says nothing about who owns a write path.
+task observations against the same check-in time, using the applicable freshness window.
+An ordinary check-in's hardware section gives session-scoped status and resources at the
+collection time. It carries no task key, per-lease observation time or expiry. An omitted
+row gives no evidence of expiry. Lease evidence does not confer write ownership. To annotate a
+particular task, require a separate lease record with an explicit session and task ID and its own
+observation time. Carry an explicit expiry when supplied and keep unknown details unknown. Use the
+[lane handoff rules](ledger.md#private-lane-handoff) to retain those distinctions in JSON.
 
 To check for a direct source dependency, inspect the changed consumer at the recorded revision and
 resolve its active import with the project's module rules. Compare the resolved module with the
 other task's changed paths at its recorded revision. Record the consumer task, provider task,
 source revision and file/line, and the resolved target. Keep the source observation separate from
-ownership. A comment containing an import yields no edge. If source or resolution is unavailable,
-record an unknown edge. A stale status report alone leaves the current edge unverified.
+ownership. A comment containing an import yields no edge. If either source is unavailable or the
+module cannot be resolved, record an unknown edge. A stale status report alone leaves the current
+edge unverified.
 
 For example, at fixture revisions `r20` and `r21`, task `B` edits `docs/render.mjs` and task `A`
 edits `lib/format.mjs`. Line 1 of the consumer is this illustrative source:
@@ -119,8 +124,11 @@ Immediately before the write, identify its repository, worktree and exact intend
 Resolve relative paths, dot segments, filesystem case rules and any link or junction aliases
 against the assigned worktree. For a new file, verify the existing parent and resolve the final
 name under it. Compare the canonical target with current assignments, including directory
-reservations. For a rename, check both endpoints separately. If identity cannot be established
-or the target leaves the assigned worktree, pause that write and give root the unresolved path.
+reservations. For a rename, check both endpoints separately. For a directory-wide operation,
+also check the affected subtree for reservations inside it, including on both sides of a
+directory rename. Hold the operation if its affected subtree cannot be resolved. If identity
+cannot be established or a target leaves the assigned worktree, pause that write and give root
+the unresolved path.
 
 Hold an overlap and give root the proposed path, canonical target, task IDs and current assignment
 revision. A stale assignment cannot clear a current conflict. If there is no current conflict
@@ -131,7 +139,9 @@ These are manual or dry-run decisions under existing authority.
 For example, root's current assignment adds `shared.txt` to task `A` while an older snapshot
 still lists it under `B`. Hold `B`'s proposed edit to `notes/../shared.txt` after resolving it
 to `shared.txt`. Its separately authorized edit to `notes/summary.txt` remains eligible. Give
-root the overlap for reassignment or sequencing. For a private machine-readable record, follow
+root the overlap for reassignment or sequencing. If A instead owns `notes/shared.txt`, hold B's
+rename from `notes` to `archive` even if B has both directory paths. The separately authorized
+edit to `notes/summary.txt` remains eligible. For a private machine-readable record, follow
 the [lane handoff procedure](ledger.md#private-lane-handoff).
 
 ## Ownership
