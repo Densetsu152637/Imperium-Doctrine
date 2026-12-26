@@ -4,22 +4,51 @@ import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
 const readGuide = (guide) => readFileSync(new URL(`../../../skills/${guide}/performance.md`, import.meta.url), 'utf8');
-const timingExample = readGuide('operations').match(/^```json\r?\n([\s\S]*?)^```$/m);
-assert.ok(timingExample, 'the documented timing record is available as JSON');
-const timing = JSON.parse(timingExample[1]);
+const timingRecords = Array.from(
+  readGuide('operations').matchAll(/^```json\r?\n([\s\S]*?)^```$/gm),
+  ([, record]) => JSON.parse(record),
+);
+assert.equal(timingRecords.length, 2, 'the guide contains independently persisted timing records');
 
 function buildGroup(run, mode) {
+  const group = run.groups?.[mode];
   return {
     revision: run.revision,
+    date: run.date,
     conditions: {
-      workload: timing.workload,
-      metric: timing.metric,
-      environment: timing.environment,
+      workload: run.workload,
+      metric: run.metric,
+      environment: run.environment,
       mode,
-      protocol: timing.groups[mode],
+      protocol: { reset: group?.reset, warmups: group?.warmups, repeats: group?.repeats },
     },
-    samples: run[mode],
+    samples: group?.samples,
+    failures: group?.failures,
   };
+}
+
+const requiredText = {
+  workload: ['input', 'command', 'coverage'],
+  metric: ['name', 'unit', 'boundary'],
+  environment: ['runner', 'toolchain', 'load'],
+  protocol: ['reset'],
+};
+const hasText = (value) => typeof value === 'string' && value.trim().length > 0;
+
+function invalidCondition(run) {
+  if (!hasText(run.revision)) return 'revision';
+  if (!hasText(run.date) || !Number.isFinite(Date.parse(run.date))) return 'date';
+
+  const { conditions } = run;
+  const incomplete = Object.entries(requiredText).find(
+    ([key, fields]) => fields.some((field) => !hasText(conditions[key]?.[field])),
+  );
+  if (incomplete) return incomplete[0];
+  if (!['lower', 'higher'].includes(conditions.metric.direction)) return 'metric';
+  if (!['cold', 'warm'].includes(conditions.mode)) return 'mode';
+  const { warmups, repeats } = conditions.protocol;
+  if (!Number.isInteger(warmups) || warmups < 0 || !Number.isInteger(repeats) || repeats < 5) return 'protocol';
+  return undefined;
 }
 
 function summarize(samples) {
@@ -31,27 +60,44 @@ function summarize(samples) {
   return { min, max, count, median };
 }
 
+function invalidSamples({ samples, failures, conditions }) {
+  if (!Array.isArray(failures) || failures.some((failure) => !hasText(failure?.reason))) return 'failures';
+  if (!Array.isArray(samples) || samples.length !== conditions.protocol.repeats || !samples.every(Number.isFinite)) {
+    return 'samples';
+  }
+  return undefined;
+}
+
 function compare(baseline, candidate) {
   const fields = Object.keys(baseline.conditions);
-  const mismatch = fields.find((field) => !isDeepStrictEqual(baseline.conditions[field], candidate.conditions[field]));
-  if (mismatch) return { verdict: 'incomparable', field: mismatch };
-  const repeats = baseline.conditions.protocol.repeats;
-  if ([baseline, candidate].some(({ samples }) => samples.length !== repeats || !samples.every(Number.isFinite))) {
-    return { verdict: 'incomparable', field: 'samples' };
-  }
+  const issue = invalidCondition(baseline) ?? invalidCondition(candidate) ??
+    fields.find((field) => !isDeepStrictEqual(baseline.conditions[field], candidate.conditions[field])) ??
+    invalidSamples(baseline) ?? invalidSamples(candidate);
+  if (issue) return { verdict: 'incomparable', field: issue };
+
   const before = summarize(baseline.samples);
   const after = summarize(candidate.samples);
   const noise = Math.max(before.max - before.min, after.max - after.min);
-  const delta = before.median - after.median;
-  return { verdict: delta > noise ? 'clears timing threshold' : 'no demonstrated improvement', before, after, delta, noise };
+  const lowerIsBetter = baseline.conditions.metric.direction === 'lower';
+  const delta = lowerIsBetter ? before.median - after.median : after.median - before.median;
+  return { verdict: delta > noise ? 'improvement beyond noise' : 'no demonstrated improvement', before, after, delta, noise };
 }
 
-test('performance procedure compares same-state builds a week apart', () => {
-  const [baseline, candidate] = timing.runs;
+function assessTimingBudget(comparison, { projectMaximum, reference }) {
+  if (!comparison.after) return { status: 'unverified' };
+  const measured = comparison.after.median;
+  if (projectMaximum !== undefined) {
+    return { status: measured <= projectMaximum ? 'met' : 'missed', measured, maximum: projectMaximum };
+  }
+  return { status: 'advisory', measured, reference, difference: measured - reference };
+}
+
+test('performance procedure compares independently recorded same-state builds a week apart', () => {
+  const [baseline, candidate] = timingRecords;
   assert.notEqual(baseline.revision, candidate.revision);
   assert.equal((Date.parse(candidate.date) - Date.parse(baseline.date)) / (24 * 60 * 60 * 1000), 7);
   assert.deepEqual(compare(buildGroup(baseline, 'cold'), buildGroup(candidate, 'cold')), {
-    verdict: 'clears timing threshold',
+    verdict: 'improvement beyond noise',
     before: { min: 802, max: 810, count: 5, median: 806 },
     after: { min: 772, max: 780, count: 5, median: 776 },
     delta: 30,
@@ -64,22 +110,53 @@ test('performance procedure compares same-state builds a week apart', () => {
 });
 
 test('performance procedure rejects the faster warm candidate against a cold baseline', () => {
-  const [baseline, candidate] = timing.runs;
+  const [baseline, candidate] = timingRecords;
   const cold = buildGroup(baseline, 'cold');
   const warm = buildGroup(candidate, 'warm');
   assert.ok(summarize(warm.samples).median < summarize(cold.samples).median);
   assert.deepEqual(compare(cold, warm), { verdict: 'incomparable', field: 'mode' });
 });
 
-test('performance procedure names changed input and missing samples', () => {
-  const [baseline, candidate] = timing.runs.map((run) => buildGroup(run, 'cold'));
-  const workload = { ...candidate.conditions.workload, input: 'site-600-pages/v2' };
-  const changedInput = { ...candidate, conditions: { ...candidate.conditions, workload } };
-  assert.deepEqual(compare(baseline, changedInput), { verdict: 'incomparable', field: 'workload' });
-  assert.deepEqual(compare(baseline, { ...candidate, samples: candidate.samples.slice(1) }), {
-    verdict: 'incomparable',
-    field: 'samples',
+test('performance procedure rejects changed, missing, and incomplete environment provenance', () => {
+  const [baseline, candidate] = timingRecords;
+  const changed = { ...candidate, environment: { ...candidate.environment, runner: 'Linux x64, 4 dedicated vCPUs, 4 GiB RAM' } };
+  const { environment: missingEnvironment, ...withoutEnvironment } = candidate;
+  const bothIncomplete = { ...baseline, environment: { runner: missingEnvironment.runner } };
+  const baselineWithoutEnvironment = { ...baseline, environment: undefined };
+  const mismatchedEnvironment = { verdict: 'incomparable', field: 'environment' };
+
+  assert.deepEqual(compare(buildGroup(baseline, 'cold'), buildGroup(changed, 'cold')), mismatchedEnvironment);
+  assert.deepEqual(compare(buildGroup(baseline, 'cold'), buildGroup(withoutEnvironment, 'cold')), mismatchedEnvironment);
+  assert.deepEqual(compare(buildGroup(withoutEnvironment, 'cold'), buildGroup(changed, 'cold')), mismatchedEnvironment);
+  assert.deepEqual(compare(buildGroup(baselineWithoutEnvironment, 'cold'), buildGroup(withoutEnvironment, 'cold')), mismatchedEnvironment);
+  assert.deepEqual(compare(buildGroup(bothIncomplete, 'cold'), buildGroup(bothIncomplete, 'cold')), mismatchedEnvironment);
+});
+
+test('performance procedure names changed workload and refuses incomplete samples with a recorded failure', () => {
+  const [baseline, candidate] = timingRecords;
+  const changedInput = { ...candidate, workload: { ...candidate.workload, input: 'site-600-pages/v2' } };
+  const reference = buildGroup(baseline, 'cold');
+  assert.deepEqual(compare(reference, buildGroup(changedInput, 'cold')), { verdict: 'incomparable', field: 'workload' });
+
+  const failure = { attempt: 5, reason: 'build exited before completing' };
+  const cold = { ...candidate.groups.cold, samples: candidate.groups.cold.samples.slice(0, -1), failures: [failure] };
+  const incomplete = buildGroup({ ...candidate, groups: { ...candidate.groups, cold } }, 'cold');
+  assert.deepEqual(incomplete.failures, [failure]);
+  assert.deepEqual(compare(reference, incomplete), { verdict: 'incomparable', field: 'samples' });
+});
+
+test('performance procedure distinguishes a missed project budget from an advisory reference', () => {
+  const [baseline, candidate] = timingRecords.map((record) => buildGroup(record, 'cold'));
+  const comparison = compare(baseline, candidate);
+  assert.equal(comparison.verdict, 'improvement beyond noise');
+  assert.deepEqual(assessTimingBudget(comparison, { projectMaximum: 750, reference: 780 }), {
+    status: 'missed', measured: 776, maximum: 750,
   });
+  assert.deepEqual(assessTimingBudget(comparison, { reference: 780 }), {
+    status: 'advisory', measured: 776, reference: 780, difference: -4,
+  });
+  const incomplete = compare(baseline, { ...candidate, samples: [] });
+  assert.deepEqual(assessTimingBudget(incomplete, { projectMaximum: 750 }), { status: 'unverified' });
 });
 
 const retentionExample = readGuide('coding').match(/^### Retained memory\r?\n([\s\S]*?)(?=^### )/m);
