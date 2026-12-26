@@ -135,7 +135,9 @@ const unresolvedReservation = owned.find((owner) => unresolvedPath(owner.path))
 const unresolvedCheckout = repoNames.find((repo) => unresolvedPath(rootOf(repo)))
 const reservations = (unresolvedCheckout ? [] : owned).map((owner) => {
   const path = pathIdentity(owner.path)
-  if (!/^(?:[a-z]:\/|\/)/.test(path)) return { owner, scopes: [{ repo: null, path }] }
+  if (!/^(?:[a-z]:\/|\/)/.test(path)) {
+    return { owner, scopes: [{ repo: null, path: pathIdentity(norm(owner.path)) }] }
+  }
   const scopes = repoNames.flatMap((repo) => {
     const root = repoRoot(repo)
     if (containsPath(path, root)) return [{ repo, path: '.' }]

@@ -741,6 +741,36 @@ test('review-fix resolves absolute reservations across equivalent repository roo
   assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);
 });
 
+test('review-fix normalizes relative reservation prefixes without blocking siblings', async () => {
+  const findings = [
+    { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+    { id: 'OWNED-WINDOWS', repo: 'A', location: 'src\\owned\\other.js:1', title: 'Issue' },
+    { id: 'SIBLING', repo: 'A', location: 'src/owned-sibling/file.js:1', title: 'Issue' },
+  ];
+  for (const prefix of ['src\\owned', '.\\src\\.\\owned\\', 'src/owned/']) {
+    const children = [];
+    const { result } = await dryRun('review-fix', {
+      findings, repos: { A: 'F:/work/a' }, ownedElsewhere: [prefix],
+    }, { agents: 0, children });
+    assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED', 'OWNED-WINDOWS'], prefix);
+    assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['SIBLING'], prefix);
+    assert.equal(children.length, 1, prefix);
+  }
+});
+
+test('review-fix scopes an absolute POSIX reservation to its case-sensitive checkout', async () => {
+  const { result } = await dryRun('review-fix', {
+    findings: [
+      { id: 'OWNED', repo: 'A', location: 'src/owned/file.js:1', title: 'Issue' },
+      { id: 'OTHER', repo: 'B', location: 'src/owned/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: '/work/App', B: '/work/app' },
+    ownedElsewhere: ['/work/App/src/owned'],
+  });
+  assert.deepEqual(result.skipped.map(({ id }) => id), ['OWNED']);
+  assert.deepEqual(result.nodes.flatMap(({ findings }) => findings), ['OTHER']);
+});
+
 test('review-fix starts every independent group before awaiting completion', async () => {
   const findings = Array.from({ length: 12 }, (_, index) => ({
     id: 'F-' + index, repo: 'R1', location: 'part-' + index + '/file.js:1', title: 'Issue',
