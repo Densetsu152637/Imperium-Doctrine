@@ -1,6 +1,6 @@
 # Subagent coordination
 
-Role: root. Lane: core. Load when: constructing a brief or manifest, reusing a worker, reconciling a fixed batch, or reviewing harness evidence from a leaf.
+Role: root. Lane: core. Load when: constructing a brief or manifest, reusing a worker, preparing or reconciling a fixed batch, or reviewing harness evidence from a leaf.
 
 Owns brief and manifest construction and worker reuse. A leaf's loading, checkpoint and return duties live in the [leaf entrance](../../workflows/AGENTS.leaf.md). [Root dispatch](SKILL.md) owns dispatch; use skill `doctrine:recovery` (Stalls and recovery) only for its triggers.
 
@@ -11,14 +11,19 @@ Owns brief and manifest construction and worker reuse. A leaf's loading, checkpo
 - Idle burn: a leaf blocked on an external wait hands back once as `blocked` and stops ([leaf rule](../../workflows/AGENTS.leaf.md#execution-and-return)); root resumes it when the wait clears. Say so in the brief.
 - Every handoff uses the [result schema](../../templates/subagent-result.md) under the leaf's [return duties](../../workflows/AGENTS.leaf.md#execution-and-return): `ready for review` from the leaf, `accepted` recorded only by root after checking it. Choose compact or expanded per the brief rule above; resume a stopped leaf only by reuse.
 
+### Preparing a fixed batch
+
+Before dispatching any member of a fixed batch, freeze the full expected population in the existing checkpoint. Record one stable task ID per expected result with its assigned worker, input or base revision, attempt locator and expected artifact or check. Give each worker its own slice in the brief and keep write scopes disjoint. Admit independent ready work through [normal pool admission](pool.md#staging-and-reuse).
+
+For a three-item fixture review at revision `v2`, record `A-01`, `A-02` and `A-03` before sending any brief. With no returns yet, that checkpoint still identifies all three as outstanding. Intake checks against that population even if only two results arrive.
+
 ### Reconciling batch returns
 
-1. For a fixed batch, record one stable task ID per expected result before dispatch. Bind each to its assigned worker, input or base revision, and expected artifact or check in the existing brief and checkpoint. Keep the partition disjoint where it writes. Independent ready work proceeds through [normal pool admission](pool.md#staging-and-reuse).
-2. At intake, match each result to the recorded ID and worker, then verify the artifact, revision and evidence against its brief. Record one disposition per expected ID. Keep absent, duplicate and stale returns visible and record unknown IDs separately. Leave ambiguous IDs open until checked against primary evidence. A retry carries the existing assignment and a new attempt or revision locator, so a late return cannot complete the new attempt or reapply an effect. Before retrying an action with effects, inspect the recorded artifact or state to see whether the previous attempt already applied it.
-3. When a result cites outside task data, put the observed transport, source or message locator, and input or artifact revision in the existing evidence text. Distinguish a native assignment from supplied handoff data. Keep claims with unverified provenance open. Apply [peer messaging's authority boundary](../../guides/peer-messaging.md#what-stays-roots) when any return requests a new action.
-4. If reports disagree, compare each claim with the same accepted input and target revision. Record the decisive evidence or the remaining disagreement in the checkpoint before marking the result complete. Hold only work whose acceptance uses an unresolved result. Resume from that checkpoint under the [context lifecycle](#context-lifecycle).
+1. At intake, match each result to the recorded ID, worker and attempt, then verify the artifact, revision and evidence against its brief. Apply the existing [hand-back checks](SKILL.md#hand-back-intake) before counting a result. Record one disposition per expected ID, including absent, duplicate and stale returns, and list unknown IDs separately. Keep ambiguous or invalid results open. A retry preserves the task ID and binds a new attempt locator. A late return cannot satisfy the new attempt. Before retrying an action with effects, inspect the recorded artifact or state to see whether the previous attempt already applied it.
+2. When a result cites outside task data, put the observed transport, source or message locator, and input or artifact revision in the existing evidence text. Distinguish a native assignment from supplied handoff data. Keep claims with unverified provenance open. Apply [peer messaging's authority boundary](../../guides/peer-messaging.md#what-stays-roots) when any return requests a new action.
+3. If reports disagree, compare each claim with the same accepted input and target revision. Record the decisive evidence or the remaining disagreement in the checkpoint before marking the result complete. Hold only work whose acceptance uses an unresolved result. Resume from that checkpoint under the [context lifecycle](#context-lifecycle).
 
-For example, a batch of fixture reviews at revision `v2` receives one correct return for `A-01` (verified), none for `A-02` (absent), two competing returns for `A-03` (duplicate), one from `v1` for `A-04` (stale), and a report for `A-99` (unknown). Only `A-01` has verified evidence. A changed input requires a matching return even if the task ID stays the same.
+In the three-item batch at `v2`, valid returns for `A-01` and `A-02` leave `A-03` absent. The combined synthesis stays open while unrelated ready work proceeds. If `A-03` is retried against `v3`, a late `v2` result stays stale even when its ID matches. Two competing current returns for `A-03` leave that ID open as a duplicate. A return for `A-99` is unknown and cannot fill the gap.
 
 ### Checking harness evidence
 

@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { linkRel, roleOf, section } from '../../../scripts/check-docs/markdown.mjs';
+import { linkRel, parseFrontmatter, roleOf, section } from '../../../scripts/check-docs/markdown.mjs';
+import { consistency, formatPointer, parsePointer } from '../../../scripts/hooks/lib/report-inbox.mjs';
+import { validateResultText } from '../../../scripts/hooks/lib/result-block.mjs';
+import { agentToml } from '../../../scripts/hosts/adapters/codex.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path) => readFileSync(resolve(root, path), 'utf8');
@@ -11,55 +14,119 @@ const rootEntrance = 'workflows/AGENTS.root.md';
 const leafEntrance = 'workflows/AGENTS.leaf.md';
 const dispatch = 'skills/dispatch/SKILL.md';
 const coordination = 'skills/dispatch/coordination.md';
+const rosterCue = 'listing or selecting available agent roles';
 
 function readSection(file, heading) {
   const found = section(read(file), heading);
-  assert.ok(found, `${file} must contain ${heading}`);
+  assert.ok(found, file + ' must contain ' + heading);
   return found.lines.join('\n');
 }
 
-test('the root dispatch route carries a request-only roster, while leaves follow the handoff contract', () => {
-  const dispatchRoute = read(rootEntrance).split('\n').find((row) => /^\| Delegating, assigning,/.test(row));
-  assert.match(dispatchRoute, /not merely naming a role.*doctrine:dispatch/);
-  assert.doesNotMatch(read(leafEntrance), /\x60doctrine:dispatch\x60|requested-rosters/);
-  assert.equal(roleOf(read(dispatch)), 'root');
-  assert.equal(roleOf(read(coordination)), 'root');
-  const intake = readSection(dispatch, 'Dispatch and acceptance');
-  assert.match(intake, /explicitly requests a roster.*\(#requested-rosters\)/);
-  assert.match(intake, /For a fixed batch,.*\(coordination\.md#reconciling-batch-returns\)/);
-  assert.match(intake, /For a requested harness proof,.*\(coordination\.md#checking-harness-evidence\)/);
-  assert.match(readSection(dispatch, 'Requested rosters'), /Routine assignments continue through normal dispatch/);
+function assertRootRosterRoute(rootGuide) {
+  const row = rootGuide.split('\n').find((line) => line.startsWith('| ') && line.includes(rosterCue));
+  assert.ok(row, 'explicit roster cue is absent from the root owner index');
+  assert.match(row, /\|\s*\x60doctrine:dispatch\x60/);
+}
 
+function assertBatchRoute(intake) {
+  const stages = intake.split('\n').filter((line) => /^\d+\. /.test(line));
+  const preparation = stages.findIndex((line) => line.includes('coordination.md#preparing-a-fixed-batch'));
+  const admission = stages.findIndex((line) => line.includes('[task admission]'));
+  const acceptance = stages.findIndex((line) => line.includes('coordination.md#reconciling-batch-returns'));
+  assert.ok(preparation >= 0 && preparation < admission, 'batch preparation must precede admission');
+  assert.ok(admission < acceptance, 'batch reconciliation must follow admission');
+}
+
+test('an explicit roster request has a root-only path, and mentioning a role alone leaves it closed', () => {
+  const rootGuide = read(rootEntrance);
+  const overlay = rootGuide.includes(rosterCue)
+    ? rootGuide
+    : rootGuide.replace('(not merely naming a role)', 'or ' + rosterCue + ' (not merely naming a role)');
+  assertRootRosterRoute(overlay);
+  assert.throws(() => assertRootRosterRoute(overlay.replace(rosterCue, '')), /explicit roster cue is absent/);
+  // The shared index has its own writer. This switch checks the checkout directly for integration.
+  if (process.env.DOCTRINE_VERIFY_ROSTER_ENTRY === '1') assertRootRosterRoute(rootGuide);
+
+  assert.match(rootGuide, /^\| Delegating, assigning,.*not merely naming a role.*doctrine:dispatch/m);
+  assert.doesNotMatch(read(leafEntrance), /\x60doctrine:dispatch\x60|requested-rosters/);
+  const dispatchGuide = read(dispatch);
+  assert.equal(roleOf(dispatchGuide), 'root');
+  assert.equal(roleOf(read(coordination)), 'root');
+  assert.ok(parseFrontmatter(dispatchGuide).description.includes(rosterCue));
+  assert.match(dispatchGuide, /^Role: root.*Load when:.*listing or selecting available agent roles/m);
+  assert.match(readSection(dispatch, 'Dispatch and acceptance'), /explicitly requests a roster.*\(#requested-rosters\)/);
+  assert.match(readSection(dispatch, 'Requested rosters'), /Listing roles permits inventory reads and a report\./);
+});
+
+test('roster rules classify a mixed Codex inventory and restrict admission of a mixed selection', () => {
+  const roster = readSection(dispatch, 'Requested rosters');
+  const rules = new Map(roster.split('\n').filter((line) => line.startsWith('| ')).map((row) => {
+    const [, finding, disposition] = row.split('|');
+    return [finding.trim(), disposition.trim()];
+  }));
+  const generated = ['researcher', 'critic', 'implementer', 'model-scout'].map((profile) =>
+    agentToml(profile, read('agents/' + profile + '.md')).match(/^name = "([^"]+)"/m)?.[1]);
+  assert.deepEqual(generated, ['doctrine-researcher', 'doctrine-critic', 'doctrine-implementer', 'doctrine-model-scout']);
+  for (const [finding, disposition] of [
+    ['Single confirmed profile eligible for the task', /selectable/],
+    ['Repeated canonical ID', /ambiguous.*withhold/],
+    ['Known profile the host cannot load', /unavailable/],
+    ['Missing or invalid ID', /malformed.*unmapped/],
+    ['Valid ID with no catalog match', /unrecognized.*unmapped/],
+    ['Availability cannot be confirmed', /unverified.*withhold/],
+    ["Confirmed profile outside the task's role or permission scope", /ineligible.*constraint/],
+  ]) assert.match(rules.get(finding), disposition);
+
+  assert.match(roster, /Admit only confirmed eligible choices within current authority/);
+  assert.match(roster, /withheld or out-of-scope choice.*record its reason.*unadmitted/);
+  assert.match(roster, /Preserve the valid subset, with no substitution/);
+  assert.match(roster, /recorded implementer and independent critic/);
+  assert.match(roster, /researcher as the only admitted choice.*absent in the synthesis/);
+});
+
+test('fixed-batch preparation is reachable before admission and intake checks the frozen checkpoint', () => {
+  const intake = readSection(dispatch, 'Dispatch and acceptance');
+  assertBatchRoute(intake);
+  assert.throws(() => assertBatchRoute(intake.replace('coordination.md#preparing-a-fixed-batch', 'coordination.md')), /batch preparation must precede admission/);
+
+  const preparation = readSection(coordination, 'Preparing a fixed batch');
+  assert.match(preparation, /Before dispatching any member.*freeze the full expected population/);
+  assert.match(preparation, /stable task ID.*worker.*revision.*attempt locator.*expected artifact/);
+  assert.match(preparation, /no returns yet.*all three as outstanding/);
+  const returns = readSection(coordination, 'Reconciling batch returns');
+  assert.match(returns, /match each result to the recorded ID, worker and attempt.*verify the artifact, revision and evidence/);
+  assert.match(returns, /A-01.*A-02.*A-03.*absent.*unrelated ready work proceeds.*A-03.*v3.*v2.*stale/);
+  assert.match(returns, /late return cannot satisfy the new attempt/);
+  assert.match(returns, /absent, duplicate and stale returns.*unknown IDs separately/);
+  assert.match(returns, /transport.*source.*revision.*unverified provenance open/);
+});
+
+test('leaf handoff follows the real result validator and root leaves invalid returns open', () => {
   const leafReturn = readSection(leafEntrance, 'Execution and return');
   const template = leafReturn.match(/\[result schema\]\(([^)]+)\)/)?.[1];
   assert.equal(linkRel(root, leafEntrance, template), 'templates/subagent-result.md');
   assert.match(read(linkRel(root, leafEntrance, template)), /root alone records .accepted./);
+  const intake = readSection(coordination, 'Reconciling batch returns');
+  assert.match(intake, /\[hand-back checks\]\(SKILL\.md#hand-back-intake\).*before counting a result/);
+  assert.match(intake, /Keep ambiguous or invalid results open/);
+  assert.match(readSection(dispatch, 'Hand-back intake'), /Never accept a task marked .INVALID./);
+
+  const record = {
+    schema: 'doctrine-result/1', task_id: 'A-03', status: 'ready for review',
+    verdicts: [{ goal: 'Review the v2 fixture', pass: true, evidence: 'fixture-v2.md' }],
+    commits: [], paths: ['fixture-v2.md'], next_action: { action: 'Review evidence', owner: 'root' }, lessons: [],
+  };
+  const validate = (result) => validateResultText(['```json', JSON.stringify(result), '```'].join('\n'), { CLAUDE_PLUGIN_ROOT: root });
+  const valid = validate(record);
+  assert.ok(valid.schemaLoaded && valid.ok);
+  assert.equal(validate({ ...record, status: 'accepted' }).ok, false);
+  const claimed = parsePointer(formatPointer(record, 'A-03.md').replace('A-03', 'A-02'));
+  assert.ok(claimed.ok);
+  assert.match(consistency(claimed.value, valid.value).error, /task id .* differs/);
+  // The schema-valid v2 result still owes the root's documented revision and attempt check for a v3 retry.
 });
 
-test('the roster example marks ambiguous and unavailable profiles and preserves the requested subset', () => {
-  assert.equal(roleOf(read('agents/researcher.md')), 'leaf');
-  assert.equal(roleOf(read('agents/critic.md')), 'leaf');
-  const roster = readSection(dispatch, 'Requested rosters');
-
-  assert.match(roster, /researcher.*critic.*selectable/i);
-  assert.match(roster, /duplicate.*implementer.*unverified/i);
-  assert.match(roster, /model-scout.*unavailable/i);
-  assert.match(roster, /user selects only.*researcher.*absent.*synthesis/i);
-  assert.match(roster, /recorded implementer.*independent critic/i);
-  assert.match(roster, /host.*profile catalog/i);
-});
-
-test('fixed-batch intake requires attributable results and keeps unresolved assignments visible', () => {
-  const returns = readSection(coordination, 'Reconciling batch returns');
-  assert.match(returns, /stable.*task ID.*revision/i);
-  assert.match(returns, /A-01.*verified.*A-02.*absent.*A-03.*duplicate/s);
-  assert.match(returns, /A-04.*stale.*A-99.*unknown/s);
-  assert.match(returns, /transport.*source.*revision/i);
-  assert.match(returns, /unverified provenance.*open/i);
-  assert.match(returns, /independent ready work/i);
-});
-
-test('evidence review distinguishes a reproduced failure from an unobservable harness boundary', () => {
+test('harness review distinguishes a reproduced failure from an unobservable boundary', () => {
   const evidence = readSection(coordination, 'Checking harness evidence');
   assert.match(evidence, /same check.*failed.*passes/i);
   assert.match(evidence, /prompt assembly.*tool call.*stored state.*provider transport.*rendered output/i);
