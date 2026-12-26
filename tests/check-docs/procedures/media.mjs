@@ -72,6 +72,12 @@ test('a retimed cue maps to frame starts strictly before its end', () => {
   assert.deepEqual(active, [false, true, true, false]);
   assert.match(example, /frames \[53, 63\).*52 clear, 53 visible, 62 visible and 63 clear/);
   assert.match(example, /cue still visible at 63 fails.*Render and playback remain unverified/);
+  const second = /a second cue at (\[\d+, \d+\)) ms, the sequence interval is (\[\d+, \d+\)) ms/.exec(example);
+  assert.ok(second, 'The second cue must distinguish nearest from frame-start inclusion');
+  const secondMapped = interval(second[1]).map((time) => sequenceZero + (time - sourceZero) / parseInt(speed, 10));
+  assert.deepEqual(secondMapped, interval(second[2]));
+  assert.deepEqual(secondMapped.map((time) => Math.ceil(time / 40)), [53, 63]);
+  assert.deepEqual(secondMapped.map((time) => Math.round(time / 40)), [52, 62]);
 });
 
 test('style measurement and partial edit recovery remain grounded in the original footage and revision', () => {

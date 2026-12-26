@@ -70,7 +70,7 @@ This manifest-only example uses a zero-based sequence at 25 fps, 1920 × 1080, 7
 | Gate | A2 | 50 fps | [50, 150) | 1× | [0, 50) |
 | Path | B4 | 25 fps | [20, 70) | 2× | [50, 75) |
 
-At 2× speed, the Path source cue [1000, 1800) ms maps to [2100, 2500) ms in the sequence. With a cue active on frames whose start time is within that range, it occupies frames [53, 63). Look for 52 clear, 53 visible, 62 visible and 63 clear in the render. A cue still visible at 63 fails the boundary check. Render and playback remain unverified until inspected.
+At 2× speed, the Path source cue [1000, 1800) ms maps to [2100, 2500) ms in the sequence. With a cue active on frames whose start time is within that range, it occupies frames [53, 63). Look for 52 clear, 53 visible, 62 visible and 63 clear in the render. A cue still visible at 63 fails the boundary check. For a second cue at [992, 1792) ms, the sequence interval is [2096, 2496) ms and the same frames [53, 63) are active. Rounding each boundary to the nearest frame would instead select [52, 62). Render and playback remain unverified until inspected.
 
 Gate ending at frame 151 exceeds its source bounds by one frame. Starting Path at 51 leaves frame 50 empty and starting at 49 overlaps Gate at frame 49. Check the cut at frames 49 and 50, then compare the actual source revision and bounds after relinking. Substitute Path revision B5 while keeping its ranges the same. B5 is absent from the approval, so hold it before editing.
 
