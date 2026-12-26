@@ -59,6 +59,19 @@ test('PLAY: existing verification, engine review and broken authoring routes do 
   assert.equal(creationRoute(wrongAnchor), false);
 });
 
+const freeformHeading = 'Example of freeform play';
+const relayHeading = 'Example of a short puzzle playtest';
+
+function assertStagedExamples(examples) {
+  const freeform = examples.find((example) => example.startsWith(freeformHeading + '\n'));
+  const relay = examples.find((example) => example.startsWith(relayHeading + '\n'));
+  assert.ok(freeform, 'missing freeform example');
+  assert.ok(relay, 'missing relay example');
+  assert.match(freeform, /clears the original tile and leaves play active/);
+  assert.match(freeform, /can satisfy the journey without a victory or loss screen/);
+  assert.match(relay, /staged rendered playtest, replay both relay endings and restart after each/);
+}
+
 test('PLAY: staged freeform goals need only applicable endings and the relay retains both replays', () => {
   const authoring = walk.split('\n## Create and playtest an original game\n')[1]?.split('\n## ')[0];
   assert.ok(authoring);
@@ -67,10 +80,17 @@ test('PLAY: staged freeform goals need only applicable endings and the relay ret
   assert.match(staged, /For games with endings, play each applicable ending/);
   assert.match(staged, /Exercise supported restart or reset paths/);
 
-  const [freeform, relay] = authoring.split('\n### ').slice(1);
-  assert.match(freeform, /clears the original tile and leaves play active/);
-  assert.match(freeform, /can satisfy the journey without a victory or loss screen/);
-  assert.match(relay, /staged rendered playtest, replay both relay endings and restart after each/);
+  const examples = authoring.split(/^### /m).slice(1);
+  assertStagedExamples(examples);
+  assertStagedExamples(examples.toReversed());
+  assert.throws(
+    () => assertStagedExamples(examples.filter((example) => !example.startsWith(freeformHeading + '\n'))),
+    /missing freeform example/,
+  );
+  assert.throws(
+    () => assertStagedExamples(examples.filter((example) => !example.startsWith(relayHeading + '\n'))),
+    /missing relay example/,
+  );
 });
 
 // The staged fixture exercises game state and asset resolution only. This command-line entry has no rendered UI.
