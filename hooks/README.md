@@ -85,7 +85,7 @@ Eligible large text results can also be indexed in the local session scope. The 
 
 ## Personality selection
 
-`session-start.mjs` reads the plugin option `personality` (env `CLAUDE_PLUGIN_OPTION_PERSONALITY`), else the first line of `${CLAUDE_PLUGIN_DATA}/personality.txt`. A selection is valid only if it matches `^[a-z0-9_]+\.md$`, is not `voice.md` or `catalogue.md`, and exists in `personalities/`. Without one only the candidates and inbox notes are injected.
+`session-start.mjs` reads the plugin option `personality` (env `CLAUDE_PLUGIN_OPTION_PERSONALITY`), else the first line of `${CLAUDE_PLUGIN_DATA}/personality.txt`. A selection is valid only if it matches `^[a-z0-9_]+\.md$`, is not `voice.md` or `catalogue.md`, and exists in `personalities/`. Renamed files are aliased in `lib/personality-aliases.mjs`. Without one only the candidates and inbox notes are injected.
 
 ## Debugging and tests
 

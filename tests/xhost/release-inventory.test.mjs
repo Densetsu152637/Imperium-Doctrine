@@ -29,9 +29,16 @@ const ASSET_DESIGN_PATHS = [
   'skills/asset-design/pixel-art.md',
 ];
 const ASSET_DESIGN_STUB = '.agents/skills/asset-design/SKILL.md';
+const PERSONALITY_PATHS = [
+  'ainz_ooal_gown', 'albedo', 'cocytus', 'demiurge', 'hamusuke', 'narberal_gamma', 'pandoras_actor', 'sebas_tian',
+].map((name) => `personalities/${name}.md`);
+const ALIAS_PATH = 'scripts/hooks/lib/personality-aliases.mjs';
+const REMOVED_PERSONALITY = 'personalities/sebastian_michaelis.md';
 
-function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [] }) {
-  const paths = Array.from({ length: count }, (_, index) => index === 0 ? first : `data/file-${index}.txt`).concat(added);
+function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [], removed }) {
+  const paths = Array.from({ length: count }, (_, index) =>
+    index === 0 ? first : index === 1 ? REMOVED_PERSONALITY : `data/file-${index}.txt`)
+    .filter((path) => path !== removed).concat(added);
   const lock = {
     schema: 'doctrine-pack/1',
     host,
@@ -54,6 +61,8 @@ function inventories(t, { rename = false, additions = {} } = {}) {
       hash: 'b'.repeat(64),
       first: rename && host === 'codex' ? REPLACEMENT : baselineFirst,
       added: additions[host],
+      // Additions stand for the reviewed adjustment as a whole, which also drops the old butler profile.
+      removed: additions[host] && REMOVED_PERSONALITY,
     });
   }
   return [reviewed, candidate];
@@ -165,7 +174,7 @@ function selectedAdditionsByHost() {
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
-      file === DURABLE_RECORDS_GUIDE);
+      file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH);
     return [host.id, added];
   }));
 }
@@ -174,7 +183,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 96 : runnerPack ? 93 : 90, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 105 : runnerPack ? 102 : 99, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -184,6 +193,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
     assert.ok(additions[host].includes(DURABLE_RECORDS_GUIDE), host);
+    assert.deepEqual([...PERSONALITY_PATHS, ALIAS_PATH].filter((file) => !additions[host].includes(file)), [], host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);

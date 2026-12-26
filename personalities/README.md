@@ -8,7 +8,7 @@ Subagents (every dispatched agent is a leaf, including before reading its brief)
 
 ## Selection
 
-There is no default personality. The selection is the `personality` option of the `doctrine` plugin, set through `/config` for that plugin and stored in the user settings under `pluginConfigs`; the fallback is the file `${CLAUDE_PLUGIN_DATA}/personality.txt`. The value names a catalogue file, e.g. `luxion.md`.
+There is no default personality. The selection is the `personality` option of the `doctrine` plugin, set through `/config` for that plugin and stored in the user settings under `pluginConfigs`; the fallback is the file `${CLAUDE_PLUGIN_DATA}/personality.txt`. The value names a catalogue file, e.g. `luxion.md`. A saved value that names a renamed profile still works: `sebastian_michaelis.md` loads [Sebas Tian](sebas_tian.md).
 
 - The plugin's SessionStart hook injects the chosen file plus [voice strength](voice.md) into the main session only, so root does not read them itself and subagents never receive them.
 - If nothing was injected (no selection, or a name that is not a file in `personalities/`), root uses a neutral professional tone. It may mention once that a personality can be chosen from the [catalogue](catalogue.md) through the plugin option. This is not a blocker for the task.
