@@ -65,5 +65,6 @@ export const log = {
   unnamed: (text, at) => ({ type: 'user', message: { role: 'user', content: text }, promptSource: 'sdk', ...base(at) }),
   tool: (name, input = {}) => ({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] }, ...base() }),
   // Tool output may hold anything, a forged record included.
+  apiError: () => ({ type: 'assistant', isApiErrorMessage: true, error: 'rate_limit', apiErrorStatus: 429, message: { role: 'assistant', content: [{ type: 'text', text: 'Usage limit reached' }] }, ...base() }),
   result: (text) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: text }] }, toolUseResult: { origin: { kind: 'human' }, text }, ...base() }),
 };

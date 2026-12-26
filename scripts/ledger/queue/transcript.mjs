@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 
 const FIRST_LOOK_BYTES = 1024 * 1024;
+const BACK_BYTES = 32 * 1024 * 1024;
 const CHUNK_BYTES = 4 * 1024 * 1024;
 const TIME_LIMIT_MS = 80;
 // Tools that only look something up or arrange the view. Any other tool counts as work done for a request.
@@ -27,7 +28,7 @@ function sender(record, holder) {
   return record.type === 'attachment' || record.promptSource ? 'host' : null;
 }
 
-/** One transcript line as an event: { who: 'human'|'host'|'scheduled'|'unnamed', text, at } or { work: true }; null for the rest. */
+/** One transcript line as an event: { who: 'human'|'host'|'scheduled'|'unnamed', text, session, at } or { work: true }; null for the rest. */
 export function readRecord(line) {
   const candidate = line.includes('"tool_use"') || line.includes('"queued_command"') || line.includes('"promptSource":"') || line.includes('"origin":{');
   if (!candidate) return null;
@@ -49,7 +50,38 @@ export function readRecord(line) {
   if (!who) return null;
   const content = queued ? holder.prompt : r.message?.content;
   const images = Array.isArray(content) && content.some((b) => b?.type === 'image' || b?.type === 'document');
-  return { who, text: plain(content) || (images ? '[attachment]' : ''), at: Date.parse(holder.timestamp ?? r.timestamp) || 0 };
+  return { who, text: plain(content) || (images ? '[attachment]' : ''), session: r.sessionId, at: Date.parse(holder.timestamp ?? r.timestamp) || 0 };
+}
+
+/**
+ * The sessions a fork or resumed copy continues: the one whose records stand just before this session's own, and the
+ * one that began the file. A copied transcript keeps the old records under their old session id. [] when none.
+ */
+export function earlierSessions(file, session) {
+  const found = new Set();
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const { size } = fs.fstatSync(fd);
+    const read = (from, to) => {
+      const buffer = Buffer.allocUnsafe(to - from);
+      return buffer.toString('latin1', 0, fs.readSync(fd, buffer, 0, buffer.length, from));
+    };
+    // Unescaped quotes occur only in the record itself, never inside message text.
+    const ids = (text) => [...text.matchAll(/"sessionId":"([\w-]{1,80})"/g)].map((m) => m[1]).filter((id) => id !== session);
+    for (let end = size; end > 0 && size - end < BACK_BYTES; end -= FIRST_LOOK_BYTES) {
+      const last = ids(read(Math.max(0, end - FIRST_LOOK_BYTES), Math.min(size, end + 100))).at(-1);
+      if (last) {
+        found.add(last);
+        break;
+      }
+    }
+    const [first] = ids(read(0, Math.min(size, FIRST_LOOK_BYTES)));
+    if (first) found.add(first);
+  } catch { /* no transcript yet, or not readable: nothing to continue */ } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return [...found];
 }
 
 /**

@@ -4,6 +4,13 @@
 import { createHash } from 'node:crypto';
 
 export const EXCERPT_MAX = 160;
+// User text reaches the patterns below only up to a cap where they could be slow, so no message can keep a hook busy
+// until the host kills it.
+const PASTE_CAP = 64 * 1024;
+const OWN_CAP = 8 * 1024;
+const REDACT_CAP = 2 * 1024;
+const COURTESY_CAP = 80;
+const QUESTION_CAP = 600;
 
 // Blocks that carry text from agents, tools or the network. A block ends at the LAST closing tag of its kind, so
 // text inside it cannot close it early and pose as the owner.
@@ -46,18 +53,20 @@ const SECRETS = [
 
 const clean = (value) => String(value ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
 
-/** Text with obvious credentials replaced. */
+/** Text with obvious credentials replaced. Callers cap the length: several patterns need quadratic time. */
 export const redact = (value) => SECRETS.reduce((text, re) => text.replace(re, '[redacted]'), String(value ?? ''));
 
 /** One line of at most `max` characters, credentials removed before the cut. */
 export function oneLine(value, max = EXCERPT_MAX) {
-  const text = redact(value).replace(/\s+/g, ' ').trim();
+  const flat = String(value ?? '').slice(0, OWN_CAP).replace(/\s+/g, ' ').trim();
+  const text = redact(flat.slice(0, REDACT_CAP));
   return text.length > max ? `${text.slice(0, max - 3)}...` : text;
 }
 
 /** The stored excerpt: what the owner wrote now, without reply markers, quoted text and pasted text. */
 export function excerpt(text) {
-  const own = text.replace(/<!--[\s\S]*?-->/g, '').replace(/^>.*$/gm, '').replace(/<pasted_content[\s\S]*?<\/pasted_content[^>\n]*>/g, '');
+  const unquoted = text.slice(0, PASTE_CAP).replace(/^>.*$/gm, '').trim().slice(0, OWN_CAP);
+  const own = unquoted.replace(/<!--[\s\S]*?-->/g, '').replace(/<pasted_content[\s\S]*?<\/pasted_content[^>\n]*>/g, '');
   return oneLine(own.trim() ? own : text) || '(no text)';
 }
 
@@ -73,13 +82,19 @@ function withoutBlocks(text, carriers = CARRIERS) {
   let from = 0;
   let between = false;
   let carried = false;
+  const last = new Map(); // the last closing tag of each kind, looked up once
+  const lastOf = (close) => {
+    if (!last.has(close)) last.set(close, text.lastIndexOf(close));
+    return last.get(close);
+  };
   OPENING.lastIndex = 0;
   for (let m = OPENING.exec(text); m; m = OPENING.exec(text)) {
     const [, tag] = m;
     const close = tag === 'pasted_content' ? '</pasted_content' : `</${tag}>`;
     const carrier = carriers.includes(tag);
     if (!carrier && CARRIERS.includes(tag)) continue;
-    let end = carrier ? text.lastIndexOf(close) : text.indexOf(close, m.index);
+    let end = lastOf(close);
+    if (!carrier && end >= m.index) end = text.indexOf(close, m.index);
     if (end < m.index) {
       if (m.index > 0 || !carrier) continue; // an unclosed tag inside other text is only a mention
       end = text.length;
@@ -97,7 +112,7 @@ function withoutBlocks(text, carriers = CARRIERS) {
 }
 
 function hasTextBetween(region, tag) {
-  const outside = region.replace(new RegExp(`<${tag}(?=[\\s>])[\\s\\S]*?</${tag}>`, 'g'), '\n');
+  const outside = region.slice(0, PASTE_CAP).replace(new RegExp(`<${tag}(?=[\\s>])[\\s\\S]*?</${tag}>`, 'g'), '\n');
   return withoutLines(outside).trim() !== '';
 }
 
@@ -116,8 +131,9 @@ function withoutKnown(text, known) {
 /** Remember a host prompt as digest and length. A copy the host cut at "... [+N chars]" keeps its known start. */
 export function hostPrompt(value) {
   const text = clean(value);
-  const cut = /(?:\u2026|\.\.\.) ?\[\+(\d+) chars\]$/.exec(text);
-  const head = cut ? text.slice(0, cut.index) : text;
+  const tail = text.slice(-40);
+  const cut = /(?:\u2026|\.\.\.) ?\[\+(\d+) chars\]$/.exec(tail);
+  const head = cut ? text.slice(0, text.length - tail.length + cut.index) : text;
   return { h: digest(head), n: head.length, t: head.length + Number(cut?.[1] ?? 0) };
 }
 
@@ -145,18 +161,26 @@ export function humanText(message) {
   return command && HOST_COMMANDS.has(command) ? '' : text;
 }
 
-const COURTESY = /^(?:(?:thanks?(?: you)?|thank you|ty|great|nice|cool|perfect|awesome|(?:great|good|nice|excellent) (?:job|work)|well done|hi|hello|hey|good (?:morning|evening|night)|so much|a lot|very much)[\s!.,:)]*)+$/i;
+const COURTESY = /^(?:(?:thanks?|you|ty|great|nice|cool|perfect|awesome|(?:great|good|nice|excellent) (?:job|work)|well done|hi|hello|hey|good (?:morning|evening|night)|so much|a lot|very much)(?:[\s!.,:)]+|$))+$/i;
 const ASKS_FOR_WORK = /\b(?:can|could|would|will) (?:you|u|we)\b|\b(?:please|pls|also|let's|need|want|should)\b|\b(?:add|build|change|check|continue|create|delete|deploy|fix|implement|install|investigate|look into|make|merge|push|refactor|remove|review|run|set up|ship|start|stop|test|update|write)\b/i;
 const ASKS = /^(?:and |but |so )?(?:what|why|how|when|where|who|which|is|are|was|were|do|does|did|has|have)\b/i;
 const DEFERS = /\?|\b(?:I|we)(?:'|\u2019)(?:ll|m going)\b|\b(?:will|going to|later|next|once|afterwards?|soon|shortly|pending|still|not yet|in progress|queued?|haven(?:'|\u2019)t|have not|can(?:'|\u2019)t|cannot|couldn(?:'|\u2019)t|unable|unsure|not sure|don(?:'|\u2019)t know|need to)\b/i;
 
 /** What a message is, for the automatic closing rule: 'courtesy', 'question' or 'request'. Doubt gives 'request'. */
 export function kindOf(text) {
-  if (COURTESY.test(text)) return 'courtesy';
+  if (text.length <= COURTESY_CAP && COURTESY.test(text) && !/^you\b/i.test(text)) return 'courtesy';
+  if (text.length > QUESTION_CAP) return 'request';
   const sentences = text.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim());
-  const asks = text.length <= 600 && ASKS.test(text) && sentences.every((s) => /\?["')\]]*$/.test(s.trim()));
+  const asks = ASKS.test(text) && sentences.every((s) => /\?["')\]]*$/.test(s.trim()));
   return asks && !ASKS_FOR_WORK.test(text) ? 'question' : 'request';
 }
 
-/** True when a reply answers in full: it has content, promises nothing and asks nothing back. */
-export const answersFully = (reply) => clean(reply).length > 0 && !DEFERS.test(reply);
+// What root says when it reports on work instead of answering.
+const STATUS = /\b(?:no (?:change|update|news|progress|difference)s?|nothing (?:new|changed|has changed|to (?:report|do|add))|unchanged|status|check-?in|all (?:quiet|green|good|clear)|noted|understood|recorded|on it|as before|continu(?:e|ing)|running|waiting|working on|the queue|open items?)\b/i;
+
+/** True when a reply answers in full: a sentence, not a status phrase, that promises nothing and asks nothing back. */
+export function answersFully(reply) {
+  const text = clean(reply);
+  if (text.length > PASTE_CAP || text.split(/\s+/, 4).length < 4) return false;
+  return !DEFERS.test(text) && !STATUS.test(text);
+}

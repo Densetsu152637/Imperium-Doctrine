@@ -1,5 +1,6 @@
 // The `queue` commands of scripts/ledger.mjs: root records where each owner request stands.
 import { str } from '../../hooks/lib/hook-io.mjs';
+import { parseQueueArgs } from './argv.mjs';
 import { addItem, enabled, isOpen, LIVE_MS, openItems, otherQueues, readState, update } from './state.mjs';
 import { oneLine } from './text.mjs';
 
@@ -17,21 +18,6 @@ const USAGE = `usage: ledger.mjs queue [--session <id>] [--host <host>] <command
 const ok = (value) => ({ ok: true, value });
 const err = (error) => ({ ok: false, error });
 const usage = (message) => ({ ok: false, usage: true, error: message ? `${message}\n${USAGE}` : USAGE });
-
-/** Split arguments into positionals and flags; --session, --host and --ended take a value. */
-function parse(argv) {
-  const pos = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (['--session', '--host', '--ended'].includes(a)) {
-      if (!argv[i + 1]) return usage(`${a} needs a value`);
-      flags[a.slice(2)] = argv[++i];
-    } else if (a === '--all' || a === '--json') flags[a.slice(2)] = true;
-    else pos.push(a);
-  }
-  return ok({ pos, flags });
-}
 
 const set = (item, fields, now) => {
   for (const key of ['due', 'on', 'next', 'note']) delete item[key];
@@ -92,6 +78,13 @@ function split(id, parts, change, now) {
   });
 }
 
+/** The refusal for a session that may still work on its own items, or null. */
+function liveError(session, flags, env, now) {
+  const state = readState(session, env);
+  if (!state || now - state.seen >= LIVE_MS || flags.ended) return null;
+  return err(`session ${session} was seen in the last 24 hours and may be live; its items are its own. If it has ended, say how you know: --ended "<how>"`);
+}
+
 function claim(ref, flags, session, env, now) {
   const at = ref?.lastIndexOf('/') ?? -1;
   const [from, id] = [ref?.slice(0, at), ref?.slice(at + 1)];
@@ -99,7 +92,8 @@ function claim(ref, flags, session, env, now) {
   if (from === session) return err('that item is already yours');
   const other = readState(from, env);
   if (!other) return err(`no queue for session ${from}`);
-  if (now - other.seen < LIVE_MS && !flags.ended) return err(`session ${from} was seen in the last 24 hours and may be live; its items are its own. If it has ended, say how you know: --ended "<how>"`);
+  const live = liveError(from, flags, env, now);
+  if (live) return live;
   const taken = update(from, (state) => {
     const item = state.items.find((i) => i.id === id && isOpen(i));
     if (item) set(item, { state: 'moved', note: oneLine(`to session ${session}${flags.ended ? `: ${flags.ended}` : ''}`, TEXT_MAX) }, now);
@@ -114,16 +108,19 @@ function claim(ref, flags, session, env, now) {
 
 /** Run one queue command. Returns { ok, value } or { ok: false, error, usage? }. */
 export function queueCommand(argv, { env: base = process.env, now = Date.now() } = {}) {
-  const parsed = parse(argv);
-  if (!parsed.ok) return parsed;
-  const { pos: [name, id, ...rest], flags } = parsed.value;
+  const parsed = parseQueueArgs(argv);
+  if (parsed.error) return usage(parsed.error);
+  const { pos: [name, id, ...rest], flags } = parsed;
   const env = flags.host ? { ...base, DOCTRINE_HOST: flags.host } : base;
   if (!enabled(env)) return err('the request queue is switched off (requestQueue)');
-  const session = str(flags.session) || str(env.CLAUDE_CODE_SESSION_ID) || str(env.CLAUDE_SESSION_ID) || str(env.CODEX_THREAD_ID);
+  const own = str(env.CLAUDE_CODE_SESSION_ID) || str(env.CLAUDE_SESSION_ID) || str(env.CODEX_THREAD_ID);
+  const session = str(flags.session) || own;
   if (!session && name !== 'list') return usage('no session id; pass --session <id>');
   const change = (fn) => update(session, fn, { env, now, waitMs: 3000 });
   try {
     if (name === 'list') return list(session, flags, env);
+    const foreign = own && session !== own ? liveError(session, flags, env, now) : null;
+    if (foreign) return foreign;
     if (name === 'claim') return claim(id, flags, session, env, now);
     if (name === 'add') {
       const text = oneLine([id, ...rest].filter(Boolean).join(' '), TEXT_MAX);

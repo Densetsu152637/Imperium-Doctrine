@@ -1,5 +1,5 @@
 // Request queue store: one small JSON file per session under <data>/queue/, so sessions never touch each other's items.
-// Writes are atomic renames under a lock directory with a short wait. Functions throw; callers decide what to show.
+// Writes are atomic renames under a lock file with a short wait. Functions throw; callers decide what to show.
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, safeSegment } from '../../hooks/lib/hook-io.mjs';
@@ -62,22 +62,56 @@ function pause(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** True when the process that wrote the lock is gone; a lock without a readable owner counts by age. */
+function abandoned(lock) {
+  const pid = Number(fs.readFileSync(lock, 'utf8'));
+  if (Number.isInteger(pid) && pid > 0) {
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      if (e.code === 'ESRCH') return true;
+    }
+  }
+  return Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS;
+}
+
+/** Take the lock. Returns true when its last holder died with it, so that holder's work was cut short. */
 function acquire(lock, waitMs) {
   const start = Date.now();
+  let cutShort = false;
   for (;;) {
     try {
-      fs.mkdirSync(lock);
-      return;
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+      return cutShort;
     } catch (e) {
-      if (!['EEXIST', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
       try {
         // Every holder finishes in well under a second. Two waiters may both clear a dead holder's lock (known limit).
-        if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) fs.rmdirSync(lock);
+        if (abandoned(lock)) {
+          fs.rmSync(lock);
+          cutShort = true;
+        }
       } catch { /* released meanwhile */ }
       if (Date.now() - start > waitMs) throw new Error('the queue file is busy');
       pause(5 + Math.floor(Math.random() * 15));
     }
   }
+}
+
+function release(lock) {
+  for (let left = 5; left; left--) {
+    try {
+      return fs.rmSync(lock, { force: true });
+    } catch {
+      pause(5); // Windows refuses while a waiter reads the file
+    }
+  }
+}
+
+function save(file, state) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state), 'utf8');
+  replace(tmp, file);
 }
 
 function replace(tmp, file) {
@@ -101,13 +135,14 @@ function trim(state, now) {
 
 /**
  * Change one session's queue under its lock. change(state, info) edits the state in place and returns the result.
- * A damaged file is set aside and info.damaged names the copy. Throws when the queue cannot be read or written.
+ * A damaged file is set aside and info.damaged names the copy; info.isNew tells a first use, info.cutShort how many
+ * holders in a row died before they saved. Throws when the queue cannot be read or written.
  */
 export function update(session, change, { env = process.env, now = Date.now(), waitMs = 800 } = {}) {
   const file = fileOf(session, env);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.lock`;
-  acquire(lock, waitMs);
+  const cutShort = acquire(lock, waitMs);
   try {
     const info = {};
     let state;
@@ -118,17 +153,20 @@ export function update(session, change, { env = process.env, now = Date.now(), w
       info.damaged = `${file}.damaged`;
       replace(file, info.damaged);
     }
+    info.isNew = !state;
     state ??= fresh(session, now);
+    if (cutShort) {
+      // Saved before the work, so that input which kills every hook is noticed and passed over the second time.
+      info.cutShort = state.cutShort = (state.cutShort ?? 0) + 1;
+      save(file, state);
+    }
     const result = change(state, info);
+    delete state.cutShort;
     trim(state, now);
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state), 'utf8');
-    replace(tmp, file);
+    save(file, state);
     return result;
   } finally {
-    try {
-      fs.rmdirSync(lock);
-    } catch { /* already cleared as stale */ }
+    release(lock);
   }
 }
 

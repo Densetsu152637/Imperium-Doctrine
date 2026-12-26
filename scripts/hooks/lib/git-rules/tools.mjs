@@ -1,5 +1,6 @@
 // Commands other than git (hooks/README.md rules `publish`, `infra-apply`, `leaf-pr` and `leaf-queue`). TOOLS maps
 // a command name to its handler, built once at module load.
+import { onlyLists } from '../../../ledger/queue/argv.mjs';
 import { D, infraAsk, publishAsk } from './findings.mjs';
 
 /** First positional word (lower-cased) and the words after it; options in valueFlags take the next word. */
@@ -144,7 +145,7 @@ function helm(head, args) {
 /** The owner request queue belongs to root: a subagent may only list it (`node .../ledger.mjs queue list`). */
 function node(head, args, ctx = {}) {
   const at = args.findIndex((a) => /(?:^|[\\/])ledger\.mjs$/i.test(a));
-  if (!ctx.isLeaf || at < 0 || args[at + 1] !== 'queue' || args.slice(at + 2).includes('list')) return [];
+  if (!ctx.isLeaf || at < 0 || args[at + 1] !== 'queue' || onlyLists(args.slice(at + 2))) return [];
   return [D('leaf-queue', 'Owner requests are recorded and closed by root only. Put the evidence in your report instead.')];
 }
 

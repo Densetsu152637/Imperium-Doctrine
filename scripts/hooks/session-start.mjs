@@ -140,11 +140,12 @@ function withQueue(queue, ledger) {
 }
 
 /** Collect the wanted parts as { full, mid?, pointer }; absent parts are skipped. */
-function collect(parts, source, env, sessionId, cwd) {
+function collect(parts, source, env, input) {
+  const sessionId = str(input.session_id);
   const out = {};
   let unreadable = false;
   if (parts.includes('persona')) out.persona = { full: buildContext(env, sessionId), pointer: personaPointer(env, sessionId) };
-  if (parts.includes('ledger')) out.ledger = withQueue(startText({ session_id: sessionId, cwd }, env), buildLedgerPart(env));
+  if (parts.includes('ledger')) out.ledger = withQueue(startText(input, env), buildLedgerPart(env));
   if (parts.includes('workflow')) {
     out.workflow = buildWorkflowPart(source, env);
     unreadable = !!out.workflow?.unreadable;
@@ -180,7 +181,7 @@ export function handle(input, env = process.env, opts = {}) {
   const source = SOURCES.includes(str(input.source)) ? str(input.source) : 'startup';
   // Intake must be redone after the context is cleared, compacted or resumed; done once, in the workflow part.
   if (parts.includes('workflow') && ['compact', 'clear', 'resume'].includes(source)) clearIntake(input.session_id, env);
-  const text = fit(collect(parts, source, env, str(input.session_id), str(input.cwd)), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
+  const text = fit(collect(parts, source, env, input), parts.length > 1 ? TOTAL_BUDGET : MAX_CHARS);
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } };
 }

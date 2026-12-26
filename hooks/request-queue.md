@@ -31,9 +31,21 @@ A turn is refused at most twice. Another owner message in the same turn starts t
 Two kinds of message close by themselves, so that conversation costs no command:
 
 - Thanks and greetings, unless an item waits on the owner (then "great" may be the answer).
-- A pure question: every sentence is a question that asks for no work, it was the only message of the turn, the transcript shows lookup tools at most, and the reply has content, promises nothing and asks nothing back.
+- A pure question: every sentence is a question that asks for no work, it was the only message of the turn and the only open item, the transcript shows lookup tools at most, and the reply is a sentence that reports no status ("No change."), promises nothing and asks nothing back.
 
 Any doubt leaves the item open, which costs one `done`. The next line names what closed itself, and `take` reopens it.
+
+### Print mode
+
+`claude -p` and SDK calls return the last reply to a program, so a refused stop would change that output. There the messages are still recorded, but no turn is held and nothing is added to the context. The hook knows them by `CLAUDE_CODE_ENTRYPOINT=sdk-cli`, or by `CLAUDE_CODE_SESSION_ATTENDED=0` in a session whose transcript names no human sender: a print run started from the desktop app inherits the app's entry point.
+
+## Missed and killed hooks
+
+The position in the transcript is saved with the items. If a hook did not run, or was killed before it saved, the next one goes on from the saved position, adds what it finds and says once that it caught up. An API error ends a turn without a Stop event; its requests stay open and hold the next turn that does end, a check-in's included. If two hooks in a row are killed, the text that may have stopped them is passed over and the owner sees a warning. Patterns that see user text have length caps.
+
+## Continued sessions
+
+A fork has a new session id and starts with a copy of the old records. The hook reads the old id from them and lists the open items of that session at the start and first prompt, whatever its folder, and again at later prompts once that session has been quiet for `queueWaitHours`. They are not taken over silently, because both sessions may be live: root uses `claim`.
 
 ## States and commands
 
@@ -48,18 +60,18 @@ Any doubt leaves the item open, which costs one `done`. The next line names what
 | `split <id> "<request>" "<request>"` | One `new` item per request |
 | `add "<request>"` | An owner request the intake missed |
 | `list [--all] [--json]` | Open items; `--all` adds closed ones and other sessions, read-only |
-| `claim <session>/<id> --ended "<how you know>"` | Moves an item here. The flag is required while the other session was seen in the last 24 hours |
+| `claim <session>/<id> --ended "<how you know>"` | Moves an item here. The flag is required while the other session was seen in the last 24 hours, as for any change through `--session` to a session that is not this one |
 
 An item that waits or stays untouched longer than `queueWaitHours` (default 2) is listed as overdue at the next prompt, a check-in included.
 
 ## Verified on a real host
 
-Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-line answer "No change." was recorded, the stop was refused, the agent recorded `wait q1 owner` with the printed command and told the owner, and the next stop passed. A plain question closed by itself without a command. Shapes of mid-turn, agent, scheduled and CI messages were taken from a transcript of versions 2.1.335 to 2.1.354. Codex was tested only with its documented input.
+Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that asked for the one-line answer "No change." was recorded, the stop was refused, the agent recorded `wait q1 owner` with the printed command and told the owner, and the next stop passed. A plain question closed by itself without a command. With the exemption, two print runs (started from the desktop app and with a clean environment) returned exactly the JSON they were asked for in one turn, and the message was recorded. Shapes of mid-turn, agent, scheduled and CI messages were taken from a transcript of versions 2.1.335 to 2.1.354. Codex was tested only with its documented input.
 
 ## Storage, privacy and failure
 
 - One JSON file per session in `${CLAUDE_PLUGIN_DATA}/queue/`: excerpts of at most 160 characters with obvious credentials replaced, digests and states. Nothing leaves the machine. Closed items go after 7 days or above 60, files after 90 days without use.
-- Writes are atomic renames under a lock of that session, waited for at most 0.8 seconds; a lock older than 5 seconds is cleared.
+- Writes are atomic renames under a lock of that session, waited for at most 0.8 seconds; a lock whose process has ended, or that is older than 5 seconds, is cleared.
 - A damaged file is set aside as `<session>.json.damaged` and the queue restarts. If the folder cannot be used, the session goes on without the queue. Either way the owner sees one warning.
 - Cost, measured as whole processes on a busy Windows PC (median of 25 runs, 2026-12-27): an empty Node process 63 ms, the prompt hook 89 ms (64 ms before the queue), the stop hook 80 ms, the same beside a 178 MB transcript. Only new transcript bytes are read, for at most about 80 ms per hook.
 
@@ -73,8 +85,11 @@ Claude Code 2.1.353 in print mode, 2026-12-27: a prompt that asked for the one-l
 - The queue knows that an item has a state, not that the state is true. Root can park or close a request wrongly; the evidence text is the only trace.
 - One message with several requests is one item until root splits it.
 - The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
-- An interrupted turn, an API error or a closed host ends without a Stop event. The items stay open and lead the next prompt and session start.
+- An interrupted turn, an API error or a closed host ends without a Stop event, so nothing is forced until a later turn ends normally.
+- Items of a continued session are named, not enforced, until root claims them.
+- Before the first saved position, only the last five minutes of a transcript are searched for missed messages.
 - The first run of a new scheduled prompt is named as an item until the turn ends.
 - An event that is reported before root writes `wait` does not wake the item; the time limit does.
+- An owner message batched with agent text is withdrawn if the host has not yet written it to the transcript at the stop, and recorded again by the next hook.
 - Owner text the first source cannot separate from agent text needs the transcript, which names senders in the desktop app; other launch modes may leave the sender out.
 - A shape the host adds later is taken for owner text (one command each) until it is listed in `text.mjs`. If the host changes its transcript, the second source goes quiet and the first remains.
