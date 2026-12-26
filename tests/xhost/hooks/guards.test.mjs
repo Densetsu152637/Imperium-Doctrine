@@ -33,9 +33,10 @@ for (const host of ['claude', 'codex', 'antigravity']) {
     assert.match(deny(host, await portableHook(host, request)), /^DOCTRINE-DENY:force-push:/);
     assert.equal(await portableHook(host, input(host, 'git status')).then(r => r?.decision ?? 'allow'), 'allow');
     assert.equal(await portableHook(host, { hook_event_name: 'Unknown', hookEventName: 'Unknown' }), null);
-    for (const fault of [async () => { throw Error('fault'); }, () => new Promise(() => {})]) {
-      assert.match(deny(host, await portableHook(host, request, fault, 20)), /guard-error/);
-    }
+    const fault = async () => { throw Error('fault'); };
+    const stalled = () => new Promise(() => {});
+    assert.match(deny(host, await portableHook(host, request, fault, 20)), /guard-error/);
+    assert.match(deny(host, await portableHook(host, request, stalled, 20)), /guard-timeout/);
   });
 }
 

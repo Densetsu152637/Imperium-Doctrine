@@ -9,12 +9,23 @@ const ADAPTERS = {
 };
 const WORKER_URL = new URL('./guard-worker.mjs', import.meta.url);
 const ANALYSIS_TIMEOUT_MS = 5000;
-const FAULT = { decision: 'deny', reason: 'DOCTRINE-DENY:guard-error: Shell guard failed or timed out.' };
+const ANALYSIS_ERROR = 'DOCTRINE-DENY:guard-error: Shell guard analysis failed.';
+const ANALYSIS_TIMEOUT = 'DOCTRINE-DENY:guard-timeout: Shell guard analysis exceeded its deadline.';
 
 /** Render a portable guard denial even when its host adapter is unavailable. */
-export function portableDenial(host, reason = FAULT.reason) {
-  const decision = { ...FAULT, reason };
+export function portableDenial(host, reason = ANALYSIS_ERROR) {
+  const decision = { decision: 'deny', reason };
   return host === 'antigravity' ? decision : render(decision);
+}
+
+function workerDecision(message) {
+  if (message?.decision === 'allow' && message.reason === undefined) {
+    return { status: 'decision', value: { decision: 'allow' } };
+  }
+  if (message?.decision === 'deny' && typeof message.reason === 'string' && message.reason.trim()) {
+    return { status: 'decision', value: { decision: 'deny', reason: message.reason } };
+  }
+  return { status: 'failed' };
 }
 
 // The parser runs synchronously. A timer in its own thread could never interrupt a stalled parse.
@@ -23,13 +34,13 @@ async function runGuard(event, guard, timeoutMs) {
   let worker;
   let timer;
   try {
-    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(FAULT), timeoutMs); });
+    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve({ status: 'timeout' }), timeoutMs); });
     if (!guard) worker = new Worker(WORKER_URL, { workerData: event });
     const result = worker ? new Promise(resolve => {
-      worker.once('message', resolve);
-      worker.once('error', () => resolve(FAULT));
-      worker.once('exit', () => resolve(FAULT));
-    }) : guard(event, controller.signal);
+      worker.once('message', message => resolve(workerDecision(message)));
+      worker.once('error', () => resolve({ status: 'failed' }));
+      worker.once('exit', () => resolve({ status: 'failed' }));
+    }) : Promise.resolve(guard(event, controller.signal)).then(workerDecision);
     return await Promise.race([result, deadline]);
   } finally {
     clearTimeout(timer);
@@ -53,7 +64,10 @@ export async function portableHook(host, input, guard, timeoutMs = ANALYSIS_TIME
       process.stderr.write('DOCTRINE-HOOK:missing-worker: Packaged shell guard worker is missing.\n');
       return adapter.render({ decision: 'allow' });
     }
-    return adapter.render(await runGuard(event, guard, timeoutMs));
+    const result = await runGuard(event, guard, timeoutMs);
+    if (result.status === 'decision') return adapter.render(result.value);
+    if (result.status === 'timeout') return portableDenial(host, ANALYSIS_TIMEOUT);
+    return portableDenial(host);
   } catch {
     return portableDenial(host);
   }

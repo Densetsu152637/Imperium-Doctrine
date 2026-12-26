@@ -1,12 +1,17 @@
 // Resolve the trusted plugin location inside Node so that shell quoting and variable syntax
 // do not depend on the user's Windows or Unix command processor.
-const launcher = (script, invoke) => `node -e "import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/hooks/${script}.mjs')).href).then(m=>m.${invoke})"`;
+const launcher = (script, invoke, onError) => {
+  const load = `import(require('node:url').pathToFileURL(require('node:path').join(process.env.PLUGIN_ROOT,'scripts/hooks/${script}.mjs')).href).then(m=>m.${invoke})`;
+  return `node -e "${onError ? `Promise.resolve().then(()=>${load}).catch(${onError})` : load}"`;
+};
+
+const gitStartupFailure = "() => process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'DOCTRINE-DENY:guard-startup: Packaged shell guard could not start.'}}))";
 
 /** Build the local Codex plugin hook or an Antigravity template for explicit user installation. */
 export function hookFiles(host) {
   if (!['codex', 'antigravity'].includes(host.id) || host.hooks.mode !== 'native') return [];
   const codex = host.id === 'codex';
-  const command = codex ? launcher('git-guard', "runGitGuard('codex')") : 'node "<absolute-pack-path>/scripts/hooks/git-guard.mjs" --host antigravity';
+  const command = codex ? launcher('git-guard', "runGitGuard('codex')", gitStartupFailure) : 'node "<absolute-pack-path>/scripts/hooks/git-guard.mjs" --host antigravity';
   const handler = codex ? { type: 'command', command, timeout: 20 } : { command };
   const hooks = { PreToolUse: [{ matcher: host.hooks.matcher, hooks: [handler] }] };
   if (codex) {

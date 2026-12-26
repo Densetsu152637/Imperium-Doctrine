@@ -23,17 +23,17 @@ Also fail open for leaf pushes: a repository with no `refs/remotes/<remote>/HEAD
 
 ## Hook event input
 
-Stdin is capped at 8 MiB, separate from command limits. The total read deadline is 10 seconds, or 1 second for hooks that require input. After 3 seconds without bytes, a still-open stream is accepted only if it contains a complete JSON object. Complete input at EOF proceeds immediately. New bytes reset only the idle timer.
+Stdin is capped at 8 MiB, separate from command limits. The total read deadline is 10 seconds, or 1 second for hooks that require input. Only the portable Git guard checks for a complete JSON object after 3 seconds of idle input. If incomplete, it keeps reading within the total deadline. On EOF it handles complete events immediately. Other hooks retain their existing read behavior.
 
-Overflow, interruption, incomplete input at idle and total timeout discard the event. The native Claude Git guard defers for unreadable or malformed input. Codex and Antigravity deny and identify the input failure. Empty or malformed JSON at EOF gets the generic denial. Required-input hooks apply their existing unavailable-input rule. Input trace records the failure category without event data.
+Portable overflow, interruption and total timeout discard the event and return a denial identifying the input failure. Empty or malformed JSON at EOF gets a generic portable denial. The native Claude Git guard leaves unreadable or malformed input to the host.
 
 ## Portable wrapper lifecycle
 
-The wrapper has a 5-second shell analysis deadline within the host budget. Codex registers 20 seconds. The opt-in Antigravity template uses [the host default](https://antigravity.google/docs/hooks/#timeouts-and-failure-behavior). The wrapper waits for the worker to exit before replying. Analysis timeout returns one host-shaped denial with exit status zero.
+Codex registers 20 seconds. Antigravity's opt-in template uses [the host default](https://antigravity.google/docs/hooks/#timeouts-and-failure-behavior). After input, the portable wrapper uses a 5-second analysis deadline and waits for worker exit before replying. The deadline returns one `guard-timeout` denial with status zero. Failed analysis and invalid worker replies return `guard-error`.
 
-The worker path is relative to the pack. A valid shell request with a missing worker logs `DOCTRINE-HOOK:missing-worker` to stderr and defers. Codex leaves stdout empty. Antigravity emits its allow decision and retains host permission checks. Restore the verified pack to recover. A missing adapter or broken worker still denies. Without registration, Node, a loadable entry, or time to respond before host termination, there is no Doctrine decision.
+The worker path is relative to the pack. An absent worker for a valid shell request logs `DOCTRINE-HOOK:missing-worker` and defers. Restore the verified pack. A missing adapter or broken worker denies. The runnable Codex launcher also denies on entry load failure. No Doctrine decision is possible without registration, Node, a loadable Antigravity entry, or time to respond before host termination.
 
-The worker is a thread and shares the wrapper's lifetime. Separate read-only Git queries have their own timeouts. Worker or wrapper retirement gives no guarantee that Git queries have exited.
+The worker shares the wrapper's lifetime. Invoker exit alone does not prove wrapper exit. Separate read-only Git queries have their own timeouts, and worker retirement does not prove query retirement.
 
 ## Leaf pushes and pull requests
 

@@ -15,7 +15,6 @@ const REQUIRED_STDIN_TIMEOUT_MS = 1000;
 const STDIN_MAX_BYTES = 8 * 1024 * 1024;
 const INPUT_DENIALS = {
   oversized: 'Hook input exceeded the byte limit.',
-  'idle-timeout': 'Hook input stalled before a complete event arrived.',
   timeout: 'Hook input exceeded the total read deadline.',
   interrupted: 'Hook input was interrupted.',
 };
@@ -39,8 +38,6 @@ export function readHookInput(stream, { timeoutMs = STDIN_TIMEOUT_MS, idleMs = S
       stream.off('error', onInterrupted);
       stream.off('close', onInterrupted);
       stream.pause();
-      // A host can still have the other end of the pipe open after we finish.
-      if (stream === process.stdin) stream.destroy();
       resolve(result);
     };
     const onTimeout = () => finish({ status: 'timeout' });
@@ -50,7 +47,7 @@ export function readHookInput(stream, { timeoutMs = STDIN_TIMEOUT_MS, idleMs = S
       if (performance.now() >= deadline) return onTimeout();
       const pending = text();
       const input = parseInput(pending);
-      finish(input ? { status: 'complete', text: pending, input } : { status: 'idle-timeout' });
+      if (input) finish({ status: 'complete', text: pending, input });
     };
     const armIdle = () => {
       clearTimeout(idleTimer);
@@ -73,10 +70,33 @@ export function readHookInput(stream, { timeoutMs = STDIN_TIMEOUT_MS, idleMs = S
   });
 }
 
-/** Read complete stdin text for hooks that treat unavailable input as empty. */
-export async function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
-  const result = await readHookInput(process.stdin, { timeoutMs });
-  return result.text ?? '';
+/** Read all of stdin as text. Resolves to '' on error or timeout. */
+export function readStdin(timeoutMs = STDIN_TIMEOUT_MS) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      process.stdin.pause();
+      resolve(size > STDIN_MAX_BYTES ? '' : Buffer.concat(chunks).toString('utf8'));
+    };
+    const timer = setTimeout(() => { size = Infinity; finish(); }, timeoutMs);
+    timer.unref?.();
+    try {
+      process.stdin.on('data', (c) => {
+        size += c.length;
+        if (size <= STDIN_MAX_BYTES) chunks.push(c);
+      });
+      process.stdin.on('end', finish);
+      process.stdin.on('error', finish);
+      process.stdin.on('close', finish);
+    } catch {
+      finish();
+    }
+  });
 }
 
 /**
@@ -192,18 +212,27 @@ export function preToolDecision(decision, reason) {
 /** Run a hook: read stdin, call handler(input, env), print its JSON result, always exit 0. */
 export async function runHook(name, handler, env = process.env, host = env.DOCTRINE_HOST || 'claude', opts = {}) {
   process.exitCode = 0;
+  const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
   let input = null;
   try {
-    const portable = name === 'git-guard' && !['claude', 'claude-code'].includes(host);
-    const result = await readHookInput(process.stdin, opts.requireInput ? { timeoutMs: REQUIRED_STDIN_TIMEOUT_MS } : undefined);
-    if (result.status === 'complete') input = result.input ?? parseInput(result.text);
-    else trace(name, null, { input: result.status }, env);
-    if (!input && !portable && !opts.requireInput) return;
-    const inputFailure = INPUT_DENIALS[result.status];
     let out;
-    if (!portable) out = await handler(input, env);
-    else if (inputFailure) out = portableDenial(host, 'DOCTRINE-DENY:guard-error: ' + inputFailure);
-    else out = await portableHook(host, input);
+    if (portable) {
+      const stdin = process.stdin;
+      const result = await readHookInput(stdin);
+      // Only the one-shot portable launcher owns the pipe after an early decision.
+      if (!stdin.readableEnded && !stdin.destroyed) stdin.destroy();
+      if (result.status === 'complete') {
+        input = result.input ?? parseInput(result.text);
+        out = await portableHook(host, input);
+      } else {
+        trace(name, null, { input: result.status }, env);
+        out = portableDenial(host, 'DOCTRINE-DENY:guard-error: ' + INPUT_DENIALS[result.status]);
+      }
+    } else {
+      input = parseInput(await readStdin(opts.requireInput ? REQUIRED_STDIN_TIMEOUT_MS : STDIN_TIMEOUT_MS));
+      if (!input && !opts.requireInput) return;
+      out = await handler(input, env);
+    }
     if (out && typeof out === 'object') {
       trace(name, input, { out: summarize(out) }, env);
       process.stdout.write(JSON.stringify(out) + '\n');
@@ -211,6 +240,11 @@ export async function runHook(name, handler, env = process.env, host = env.DOCTR
       trace(name, input, { out: 'none' }, env);
     }
   } catch (e) {
+    if (portable) {
+      trace(name, null, { input: 'portable-guard-fault' }, env);
+      process.stdout.write(JSON.stringify(portableDenial(host)) + '\n');
+      return;
+    }
     trace(name, input, { error: String(e?.message ?? e) }, env);
     if (opts.requireInput) {
       const reason = 'DOCTRINE-DENY:D-OWN-012: Policy hook failed. Check the Claude event and Pursue state and retry.';
