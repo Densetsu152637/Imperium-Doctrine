@@ -125,11 +125,8 @@ The user supplies the following six records and requests two drafts for the reco
 | ---- | --------- |
 | [Safety and referral](safety-and-referral.md) | Medical, legal, financial or mental-health topics; signs of crisis or risk to someone; a request for professional advice, translation certification or translation attestation |
 | [Messages](messages.md) | Drafting an email, chat message, letter, invitation or customer-support reply, preparing a channel publication packet, or reconciling an uncertain delivery |
-<<<<<<< HEAD
 | [Files](files.md) | Choosing an editable or print format, checking a workbook or export, organising or copying files |
-=======
 | [Handover and teaching](practice.md) | A shift handover; teaching a practical skill |
->>>>>>> node/practice
 
 ## Related owners
 

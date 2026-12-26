@@ -135,6 +135,8 @@ export const CONFIG = {
   evalsReadme: 'evals/README.md',
   evalsExemptHeading: 'Skill coverage exemptions',
   // Privacy scan of committed learning.
+  // Conflict markers: fixtures that must hold one, by exact path.
+  conflictMarkerExempt: [],
   privacyFiles: ['learning/failure-catalog.md', 'learning/failure-catalog-ci.md'],
   privacyMarker: '<!-- example-path -->',
 };
