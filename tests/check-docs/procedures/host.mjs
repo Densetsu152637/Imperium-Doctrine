@@ -20,7 +20,10 @@ const codex = registry.hosts.find((host) => host.id === 'codex');
 const claude = registry.hosts.find((host) => host.id === 'claude-code');
 const projected = renderPackage(codex, { root: DEFAULT_ROOT }).contents;
 const fenceStart = /^ {0,3}(~{3,}|`{3,})\s*(\S*)/;
-const shellLabels = new Set(['sh', 'bash', 'zsh', 'powershell', 'pwsh']);
+const shellLabels = new Set(['sh', 'bash']);
+// Only stand-alone printf examples with a literal format and one argument.
+// More shell syntax and dialects need a manual projection check.
+const printfExpansion = /^\s*printf[ \t]+(?:'[^']*'|"[^"$]*")[ \t]+(?:"\$(?:ARGUMENTS|\{ARGUMENTS\})"|\$(?:ARGUMENTS|\{ARGUMENTS\}))(?:[ \t]+#.*)?[ \t]*$/;
 
 function shellFindings(text, skillPath) {
   const findings = [];
@@ -32,7 +35,7 @@ function shellFindings(text, skillPath) {
       if (marker && !marker[2] && marker[1][0] === fence[0] && marker[1].length >= fence.length
         && !line.slice(marker[0].length).trim()) {
         fence = '';
-      } else if (executable && /(?<!\\)\$(?:ARGUMENTS\b|\{ARGUMENTS\})/.test(line)) {
+      } else if (executable && printfExpansion.test(line)) {
         findings.push({ projected: skillPath, origin: skillPath, line: index + 1, problem: 'unbound $ARGUMENTS in shell example' });
       }
     } else if (marker) {
@@ -84,6 +87,26 @@ test('the Codex projection retains both role routes and the host procedures', ()
   }
 });
 
+test('Antigravity renders a Git guard template and the generic host supplies only its command fallback', () => {
+  const antigravity = registry.hosts.find((host) => host.id === 'antigravity');
+  const generic = registry.hosts.find((host) => host.id === 'generic');
+  assert.deepEqual([antigravity.hooks.mode, antigravity.hooks.status, antigravity.guards['git-guard']],
+    ['native', 'offline only', 'hook']);
+  assert.deepEqual([generic.hooks.mode, generic.guards['git-guard']], ['none', 'command']);
+
+  const templatePath = 'hooks.example.json';
+  const antigravityPack = renderPackage(antigravity, { root: DEFAULT_ROOT }).contents;
+  const genericPack = renderPackage(generic, { root: DEFAULT_ROOT }).contents;
+  const template = JSON.parse(antigravityPack.get(templatePath).toString());
+  const [entry] = template['doctrine-git'].PreToolUse;
+  assert.equal(entry.matcher, antigravity.hooks.matcher);
+  assert.match(entry.hooks[0].command, /scripts\/hooks\/git-guard\.mjs.*--host antigravity/);
+  assert.ok(antigravityPack.has('scripts/hooks/git-guard.mjs'));
+  assert.ok(genericPack.has('scripts/hooks/doctrine-check.mjs'));
+  assert.equal(genericPack.has(templatePath), false);
+  assert.equal(genericPack.has('hooks/hooks.json'), false);
+});
+
 test('all generated Codex skill stubs and their packaged instructions pass the destination check', () => {
   const skillPaths = [...projected.keys()].filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file));
   assert.ok(skillPaths.includes(source));
@@ -96,16 +119,24 @@ test('all generated Codex skill stubs and their packaged instructions pass the d
 
 test('Codex link lint passes both controls while the shell check rejects the foreign substitution', () => {
   const text = projected.get(source).toString().trimEnd();
-  const prose = withText(projected, source, text + '\n\nThe source host calls its argument placeholder `$ARGUMENTS`.\n');
-  const broken = withText(prose, source, prose.get(source).toString() + '\n~~~bash\nprintf "%s\\n" "$ARGUMENTS"\n~~~\n');
-  assert.deepEqual(lintInstructions(codex, broken), []);
-  assert.deepEqual(checkCodexSkill(prose), []);
-  assert.deepEqual(checkCodexSkill(broken), [{
-    projected: source,
-    origin: source,
-    line: text.split(/\r?\n/).length + 5,
-    problem: 'unbound $ARGUMENTS in shell example',
-  }]);
+  const prose = text + '\n\nThe source host calls its argument placeholder `$ARGUMENTS`.\n';
+  const literalLines = ["# printf '%s\\n' $ARGUMENTS", "printf '%s\\n' '$ARGUMENTS'", "printf '%s\\n' \\$ARGUMENTS"];
+  const expansionExamples = [['bash', 'printf "%s\\n" "$ARGUMENTS"'], ['sh', "printf '%s\\n' ${ARGUMENTS}"]];
+  for (const [dialect, expansion] of expansionExamples) {
+    const prefix = [prose, '~~~' + dialect, ...literalLines];
+    const controlText = [...prefix, '~~~', ''].join('\n');
+    const candidateText = [...prefix, expansion, '~~~', ''].join('\n');
+    const control = withText(projected, source, controlText);
+    const broken = withText(projected, source, candidateText);
+    assert.deepEqual(lintInstructions(codex, broken), []);
+    assert.deepEqual(checkCodexSkill(control), [], dialect);
+    assert.deepEqual(checkCodexSkill(broken), [{
+      projected: source,
+      origin: source,
+      line: candidateText.split(/\r?\n/).length - 2,
+      problem: 'unbound $ARGUMENTS in shell example',
+    }], dialect);
+  }
 });
 
 test('Codex link lint passes the generated stub with a source-only key while the metadata check rejects it', () => {
@@ -122,10 +153,10 @@ test('Codex link lint passes the generated stub with a source-only key while the
   }]);
 });
 
-function reportsIn(fixture, env, rounds) {
+function reportsIn(fixture, env, rounds, taskId = 'fixture-task') {
   const report = {
     schema: 'doctrine-result/1',
-    task_id: 'fixture-task',
+    task_id: taskId,
     status: 'ready for review',
     verdicts: [{ goal: 'Read the assigned result', pass: true, evidence: 'Synthetic inbox fixture' }],
     commits: [],
@@ -157,12 +188,18 @@ test('leaf pointers and root reads are scoped to the approved state root', (t) =
   assert.equal(resolve(dataDir(genericEnv)), genericRoot);
   const codexPointer = reportsIn(fixture, codexEnv, 2);
   const genericPointer = reportsIn(fixture, genericEnv, 3);
-  assert.ok(checkPointer(fixture, codexPointer, codexEnv).ok);
+  reportsIn(fixture, codexEnv, 1, 'sibling-task');
+  const assigned = checkPointer(fixture, codexPointer, codexEnv);
+  assert.ok(assigned.ok);
+  assert.equal(assigned.value.result.task_id, 'fixture-task');
+  assert.match(assigned.value.pointer.file, /fixture-task\.r2\.md$/);
   assert.ok(checkPointer(fixture, genericPointer, genericEnv).ok);
   assert.equal(checkPointer(fixture, genericPointer, codexEnv).ok, false);
   assert.equal(checkPointer(fixture, codexPointer, genericEnv).ok, false);
-  assert.deepEqual(peek(fixture.session_id, codexEnv).tasks.map((entry) => [entry.status, entry.round]), [['ready for review', 2]]);
-  assert.deepEqual(peek(fixture.session_id, genericEnv).tasks.map((entry) => [entry.status, entry.round]), [['ready for review', 3]]);
+  const codexRollup = peek(fixture.session_id, codexEnv);
+  assert.deepEqual(codexRollup.tasks.map((entry) => [entry.task, entry.round]), [['fixture-task', 2], ['sibling-task', 1]]);
+  const genericRollup = peek(fixture.session_id, genericEnv);
+  assert.deepEqual(genericRollup.tasks.map((entry) => [entry.task, entry.round]), [['fixture-task', 3]]);
 
   // Compare before passing the inherited environment to a command that reads or writes reports.
   const inherited = { DOCTRINE_HOST: 'codex', CLAUDE_PLUGIN_DATA: genericRoot };

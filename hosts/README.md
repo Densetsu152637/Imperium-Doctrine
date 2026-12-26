@@ -46,6 +46,13 @@ Start with the selected adapter, its registry entry, the package revision and th
 | Advisory | Instruction or manual check and the role responsible for applying it. The generic fallback routes both roles through Markdown and calls for manual review where hooks are unavailable. |
 | Unknown | Missing version, loader, login or run. Keep an unresolved native outcome open even when the package passes structural checks. |
 
+For the same Git guard operation, compare the delivery mode, packaged entry and evidence:
+
+| Host | Delivery | Packaged evidence and limits |
+| --- | --- | --- |
+| Generic | Command fallback. The registry declares no native hook. | The package includes `scripts/hooks/doctrine-check.mjs`. There is no package-provided pre-tool hook. |
+| Antigravity | Opt-in native pre-tool hook template. | The package renders `hooks.example.json` with a command handler. Rendering is verified offline. Activation and native execution remain unknown. |
+
 Propose a capability in the narrowest surface that can deliver it. Use the governing instruction for a standing rule, a skill for a repeatable procedure and a local command for one bounded operation. At design review, justify a persistent connector only for a recurring structured operation that these surfaces cannot supply. Record the operation, its owner and the existing access boundary.
 
 ## Checking a destination projection
@@ -53,7 +60,7 @@ Propose a capability in the narrowest surface that can deliver it. Use the gover
 From the checkout, run `node scripts/hosts/host-build.mjs --lint` for packaged paths, anchors and existing instruction checks. Review the rendered files for each affected destination. A source path or successful link check alone cannot establish a destination contract.
 
 1. For a Codex skill, pair its generated `.agents/skills/<name>/SKILL.md` with `skills/<name>/SKILL.md`. Compare the generated stub's frontmatter with the existing generator's `name` and `description` fields. A source-only field such as `argument-hint` carried into the stub is an unsupported projection key. An invalid value in a supported field is a shape error.
-2. Follow the stub to the packaged skill body. Check substitutions in executable shell examples, including fenced Bash, sh and PowerShell. For example, `printf "%s\n" "$ARGUMENTS"` still expects the source host to supply its arguments. An inline mention of `$ARGUMENTS` is allowed. Inspect the bytes without executing example commands.
+2. Follow the stub to the packaged skill body. In Bash or sh, a standalone `printf "%s\n" "$ARGUMENTS"` expands the variable. A single-quoted argument is literal and a comment does not run. The offline fixture checks simple `printf` argument expansions in Bash and sh fences. Review other commands and dialects, including PowerShell, against their own quoting rules. Inspect examples without executing them.
 3. Report destination path and line plus source path, along with the unsupported key or substitution. Fix the canonical content or have the adapter owner correct the generator, then render again and repeat the failing check. `node --test tests/check-docs/procedures/host.mjs` exercises both failure classes on the Codex projection. Native loading stays subject to the selected host's own evidence.
 
 ## Resolving the effective state directory
@@ -62,7 +69,7 @@ Before a state read or write, inspect the approved command's effective environme
 
 Compare the resolved root with the approved root for the project and the other host or project roots that should be separate. If an inherited override or default selects another project's root, stop before writes or reading its records. Return the conflicting setting and a redacted root identifier to the owner. The same rule applies when the intended root is unknown.
 
-Once the root matches, inspect only the assigned session. For an inbox record, use `node scripts/inbox.mjs --session <id> --peek --json` in that environment. Check the returned directory and select the latest round for the assigned task there. For example, a Codex inbox may hold round 2 and a generic inbox round 3 for the same synthetic task ID. The larger round belongs only to its own approved inbox. A leaf reports the path and round for its brief. Root verifies the directory before using the record in a decision.
+Once the root matches, follow the existing inbox read scope. A leaf uses its assigned report path or pointer and returns only its own report. Root can inspect the approved session with `node scripts/inbox.mjs --session <id> --peek --json` and verify the returned directory before selecting the latest round for the task. The rollup reads all tasks' latest reports in the session, including sibling tasks. The `--peek` flag skips updating the read mark. For example, if Codex contains round 2 and a sibling task while generic contains round 3 for the same assigned task ID, root selects the round for the approved project. The leaf follows its own report pointer.
 
 ## Diagnosing a host mismatch
 
