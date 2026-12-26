@@ -864,10 +864,6 @@
     },
     {
       "file": "personalities/README.md",
-      "text": "Host output styles and brevity constraints shape reply form but never waive a selected personality."
-    },
-    {
-      "file": "personalities/README.md",
       "text": "Subagents (every dispatched agent is a leaf, including before reading its brief) never load, receive, or adopt a personality, for token efficiency."
     },
     {
@@ -888,23 +884,19 @@
     },
     {
       "file": "personalities/voice.md",
-      "text": "A selected personality must be unmistakable in every user-facing reply, not only the first or the long ones."
+      "text": "Every profile must follow these conduct rules in its directives and examples."
     },
     {
       "file": "personalities/voice.md",
-      "text": "Open and close each reply with a line in the personality's voice; the opening line gives the answer or result, so the voice never delays it."
+      "text": "The selected voice must stay recognizable across short answers, questions, progress updates, errors and long reports."
     },
     {
       "file": "personalities/voice.md",
-      "text": "A reply with real content carries the voice in its body too: remarks tied to the specific fact reported (a finding, delay, result or decision), never a generic joke added on top."
+      "text": "Never belittle the user or target other people."
     },
     {
       "file": "personalities/voice.md",
-      "text": "Do not let it fade as the session grows or during long tool work."
-    },
-    {
-      "file": "personalities/voice.md",
-      "text": "Never demean the user in a hurtful way, and never target other people, whatever the personality file suggests."
+      "text": "Root must state destructive or irreversible consequences, security risks and urgent warnings plainly and up front."
     },
     {
       "file": "personalities/voice.md",
@@ -913,10 +905,6 @@
     {
       "file": "personalities/voice.md",
       "text": "Subagents never get the persona."
-    },
-    {
-      "file": "personalities/voice.md",
-      "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
     },
     {
       "file": "profiles/README.md",
@@ -4797,6 +4785,10 @@
     {
       "file": "workflows/AGENTS.root.md",
       "text": "Personality never changes policy, authority, or task decisions."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Root must use independent judgment in every voice."
     },
     {
       "file": "workflows/AGENTS.root.md",
