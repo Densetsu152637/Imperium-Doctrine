@@ -45,6 +45,26 @@ Paper example for an open menu at 1280 × 720: baseline `before/menu-1280.png` s
 
 Run the test-only [offline fixture](../tests/check-docs/procedures/eval.mjs) with `node --test tests/check-docs/procedures/eval.mjs`. It uses fixed synthetic inputs, observations and citations to check the evidence contract. The fixture exercises a supported draft, a plausible wrong destination, a missing judgment and a changed corpus. This run verifies the evidence accounting for those fixtures. Host execution, model behavior and live operating cost remain unobserved.
 
+### Author and replay a project case
+
+Freeze the capability input, a nearby regression input, the source revision, the fixture digest and the executable oracle before you run an arm. The reviewer should prepare or independently verify the oracle's expected outputs. Keep that material outside the candidate's fixture directory and publish the oracle identity with the receipts. Give each arm a fresh project directory and the same fixture, runtime and permissions. Record the declared change along with the arm and attempt IDs.
+
+The offline draft-router example feeds a needs-review request and an approved request to three implementations. The legacy implementation keeps both local, so it fails the new internal-review requirement and passes the regression. The reference meets both. The wrong-output control returns a public destination for the first request with valid JSON and exit status zero. The same oracle catches it while preserving the regression pass. Use that control before trusting a green process exit. An interrupted receipt records the arm and last attempt without a completed verdict. Preserve it, and replay that arm from the frozen inputs when authorized. Drift in the environment, fixture, revision or oracle invalidates the affected comparison.
+
+For a same-revision harness comparison, verify both accepted outputs with that oracle. Keep each failed and successful attempt with exit status, output, time and cost source. A failed first attempt followed by an accepted output remains two attempts in the totals. A different fixture digest makes the pair incomparable. A missing meter value leaves the cost incomplete. The example uses supplied meter values, with no provider call or measured performance inference.
+
+### Compare coordinated work
+
+Pin the same task, oracle and execution conditions for the single and coordinated receipts. Declare expected participants for each arm. Keep the coordinator's wall-clock duration and each participant's cost, retry count and rework duration with their source. Sum participant cost, retries and rework, while using elapsed wall time for the time comparison. For example, with elapsed-time pairs of 20 to 15 and 20 to 23, preserve both directions. A third pair with missing child telemetry also remains incomplete. Neither the smaller first duration nor the coordinator's cost alone establishes a task-wide win.
+
+### Check held-out selections and ordered traces
+
+Freeze a held-out paraphrase and a prompt with no applicable owner before adjusting retrieval. Record the prompt digest and the expected and observed IDs, including an empty result. The fixture uses the [context ranker](../scripts/context/ranking.mjs) over a small synthetic index. A paraphrase should retrieve the same renewal owner in both arms. A corpus change that selects an unrelated owner for a no-owner query reports an unexpected selection. The [route-link check](../tests/check-docs/routes.mjs) establishes that links resolve to configured owners. Runtime skill loading remains unobserved.
+
+For a supplied draft-only rule, record the direct request, a natural paraphrase and a nearby status request. Check the first two traces in order: check scope, prepare the draft and show it. The status request should report status without drafting. A trace that sends before checking scope fails even if the required actions follow. Missing trace evidence stays unknown.
+
+Run these examples with `node --test tests/check-docs/procedures/eval-receipts.mjs`. The project check runs local Node programs against written synthetic fixtures, the selector uses an in-memory index, and the trace and usage comparisons use supplied synthetic observations. These checks leave live agent performance and provider costs unmeasured.
+
 ### Assess repository readiness
 
 For an explicitly requested assessment, read the target's manifests, case and grader files, and workflow configuration. Follow the [repository onboarding](../skills/coding/onboarding.md#onboarding-to-a-repository) evidence inputs and summarize each prerequisite with its path, observed state and applicability. Report the case inventory, grader coverage, runnable commands and required host, tool, permission and budget. List checks skipped with the reason and order the remaining actions by prerequisite.
