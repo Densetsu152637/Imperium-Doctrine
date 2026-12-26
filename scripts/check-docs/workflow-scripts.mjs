@@ -10,7 +10,7 @@ import { CONFIG } from './config.mjs';
 import { LINK_RE, body, stripFencedCode } from './markdown.mjs';
 
 const COMMAND_FILE = /^commands\/([a-z0-9-]+)\.md$/;
-const COMMAND_INVOCATION = /(?:^|[\s`"'([{>])\/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)(?![\w/-])/g;
+const COMMAND_INVOCATION = /(?:^|[\s`"'([{>])(?:\*{1,3}|_{1,3})?\/doctrine:([a-z0-9]+(?:-[a-z0-9]+)*)(?=$|[^\w/-]|_{1,3}(?![\w/-]))/g;
 
 const META_HEAD = /^export const meta = \{/;
 

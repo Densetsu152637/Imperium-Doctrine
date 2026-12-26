@@ -12,12 +12,22 @@ export function stripFencedCode(text) {
   const lines = text.split('\n');
   let fence = null;
   return lines.map((line) => {
-    const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    const quote = /^(?: {0,3}>[ \t]?)+/.exec(line)?.[0] ?? '';
+    const quoteDepth = quote.split('>').length - 1;
+    const content = line.slice(quote.length);
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(content);
+    if (fence && quoteDepth < fence.quoteDepth) fence = null;
     if (fence) {
-      if (m && m[1][0] === fence[0] && m[1].length >= fence.length && /^\s*$/.test(line.slice(m[0].length))) fence = null;
+      const closesFence = quoteDepth === fence.quoteDepth && marker
+        && marker[1][0] === fence.delimiter[0] && marker[1].length >= fence.delimiter.length
+        && /^\s*$/.test(content.slice(marker[0].length));
+      if (closesFence) fence = null;
       return '';
     }
-    if (m) { fence = m[1]; return ''; }
+    if (marker) {
+      fence = { delimiter: marker[1], quoteDepth };
+      return '';
+    }
     return line;
   });
 }

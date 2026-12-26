@@ -88,6 +88,34 @@ test('cover docs resolves inline Doctrine commands against the source inventory'
   assert.deepEqual(await findings(t, { ...files, 'commands/retired-command.md': '# Restored\n' }), []);
 });
 
+test('cover docs recognizes emphasized commands and ignores quoted fenced examples', async (t) => {
+  const file = 'commands/sample.md';
+  const command = [
+    '# Sample',
+    '',
+    '> ~~~text',
+    '> /doctrine:quoted-example',
+    '> > ~~~',
+    '> /doctrine:still-an-example',
+    '> ~~~',
+    '',
+    '> > ```text',
+    '> > /doctrine:nested-example',
+    '',
+    'Run **/doctrine:retired-command** before continuing.',
+    'Try __/doctrine:retired-command__ again.',
+    'Use `/doctrine:refresh` or _/doctrine:refresh_.',
+    'See this identifier: package_/doctrine:other-example.',
+  ].join('\n');
+  const files = { [file]: command, 'commands/refresh.md': '# Refresh\n' };
+  const msg = 'unknown Doctrine command `/doctrine:retired-command`';
+  assert.deepEqual(await findings(t, files), [
+    { level: 'error', file, line: 12, msg },
+    { level: 'error', file, line: 13, msg },
+  ]);
+  assert.deepEqual(await findings(t, { ...files, 'commands/retired-command.md': '# Restored\n' }), []);
+});
+
 test('cover docs reports the public home path location without the matched value', async (t) => {
   const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
   const files = {
@@ -105,6 +133,48 @@ test('cover docs reports the public home path location without the matched value
   }, ['README.md']), [{
     level: 'error', file: 'README.md', line: 2, msg: 'home path in public documentation: replace the account segment with a placeholder',
   }]);
+});
+
+test('cover docs redacts public Markdown home paths from every link diagnostic', async (t) => {
+  const publicFile = 'README.md';
+  const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
+  const readme = [
+    '# Sample',
+    `Open [folder](<${personalPath}>).`,
+    `See [missing](<missing.md?path=(${personalPath})>).`,
+    `See [anchor](<present.md#(${personalPath})>).`,
+    `See [escape](<../outside.md?path=(${personalPath})>).`,
+    `See [optional](<local-paths/missing.md?path=(${personalPath})>).`,
+    'Use /home/user. You can also use </home/<user>/workspace>.',
+    'See the [ordinary missing link](ordinary.md).',
+    'Read https://example.com/home/news and choose an option.',
+    `Read [encoded](present.md?path=${encodeURIComponent(personalPath)}).`,
+    `See [encoded and missing](missing.md?path=${encodeURIComponent(personalPath)}).`,
+  ].join('\n');
+  const result = await findings(t, { [publicFile]: readme, 'present.md': '# Present\n' });
+  const privacyMessage = 'home path in public documentation: replace the account segment with a placeholder';
+  assert.deepEqual(result.filter(({ msg }) => msg === privacyMessage).map(({ file, line }) => [file, line]),
+    [2, 3, 4, 5, 6, 10, 11].map((line) => [publicFile, line]));
+  assert.deepEqual(result.filter(({ msg }) => msg !== privacyMessage).map(({ file, line, level }) => [file, line, level]), [
+    [publicFile, 3, 'error'], [publicFile, 4, 'error'], [publicFile, 5, 'error'],
+    [publicFile, 6, 'warning'], [publicFile, 8, 'error'], [publicFile, 11, 'error'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-account|workspace/);
+  assert.match(result.find(({ line }) => line === 8).msg, /ordinary\.md/);
+});
+
+test('cover docs also redacts home paths in repository-wide link findings', async (t) => {
+  const file = 'AGENTS.md';
+  const personalPath = ['/home', 'fixture-account', 'workspace'].join('/');
+  const commandFile = `commands/example(${personalPath}).md`;
+  const result = await findings(t, {
+    [file]: `# Sample\n\nSee [host instructions](<${commandFile}>).\n`,
+    [commandFile]: '# Sample command\n',
+  });
+  assert.deepEqual(result, [
+    { level: 'error', file, line: 3, msg: 'home path in public documentation: replace the account segment with a placeholder' },
+    { level: 'error', file, line: 3, msg: 'diagnostic contains a home path: replace the account segment with a placeholder' },
+  ]);
 });
 
 test('cover docs rejects YAML reserved prefixes in optional plain skill values', async (t) => {

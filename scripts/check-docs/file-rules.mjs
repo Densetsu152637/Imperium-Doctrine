@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { CONFIG } from './config.mjs';
 import { toPosix } from './files.mjs';
 import { FRONTMATTER_FIELD, LINK_RE, PLUGIN_ROOT_PREFIX, parseFrontmatter, stripCode } from './markdown.mjs';
-import { checkPublicHomePaths } from './privacy.mjs';
+import { publicHomePathLines } from './privacy.mjs';
 
 const SKILL_FILE_RE = /^skills\/[^/]+\/SKILL\.md$/;
 
@@ -86,15 +86,15 @@ function linkRefs(text) {
 }
 
 /** Rule 1 (anchor): the heading anchor a link names exists in its Markdown target. */
-function checkAnchor(ctx, f, ln, raw, anchor, relClean) {
+function checkAnchor(ctx, f, ln, linkLabel, anchor, relClean) {
   let a = anchor;
   try { a = decodeURIComponent(a); } catch { /* keep */ }
   const anchors = ctx.anchorsOf(relClean);
-  if (!anchors.has(a) && !anchors.has(a.toLowerCase())) ctx.add('error', f, ln, `anchor not found: ${raw}`);
+  if (!anchors.has(a) && !anchors.has(a.toLowerCase())) ctx.add('error', f, ln, `anchor not found: ${linkLabel}`);
 }
 
 /** Rule 1: one link, resolved against the file or the plugin root; missing targets and anchors are reported. */
-function checkLink(ctx, f, ln, raw) {
+function checkLink(ctx, f, ln, raw, linkLabel) {
   if (!raw) return;
   if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) return; // http(s), mailto, D:/ etc.
   let target = raw;
@@ -109,22 +109,30 @@ function checkLink(ctx, f, ln, raw) {
   const fromRoot = raw.startsWith(PLUGIN_ROOT_PREFIX) || f.startsWith('changelog.d/');
   const base = fromRoot ? ctx.root : resolve(ctx.root, dirname(f));
   const rel = pathPart === '' ? f : toPosix(relative(ctx.root, resolve(base, pathPart)));
-  if (rel.startsWith('..')) { ctx.add('error', f, ln, `link "${raw}" escapes the repository`); return; }
+  if (rel.startsWith('..')) { ctx.add('error', f, ln, `link "${linkLabel}" escapes the repository`); return; }
   const relClean = rel.replace(/\/$/, '') || '.';
   const onDisk = existsSync(join(ctx.root, relClean)) ? statSync(join(ctx.root, relClean)) : null;
   const isFile = ctx.fileSet.has(relClean) || !!onDisk?.isFile();
   const isDir = relClean === '.' || ctx.dirSet.has(relClean) || !!onDisk?.isDirectory();
   if (!isFile && !isDir) {
     const optional = CONFIG.optionalMissingPrefixes.some((p) => relClean === p.replace(/\/$/, '') || relClean.startsWith(p));
-    ctx.add(optional ? 'warning' : 'error', f, ln, `${optional ? 'optional ' : ''}link target not found: ${raw}`);
+    ctx.add(optional ? 'warning' : 'error', f, ln, `${optional ? 'optional ' : ''}link target not found: ${linkLabel}`);
     return;
   }
-  if (anchor && isFile && relClean.endsWith('.md')) checkAnchor(ctx, f, ln, raw, anchor, relClean);
+  if (anchor && isFile && relClean.endsWith('.md')) checkAnchor(ctx, f, ln, linkLabel, anchor, relClean);
 }
 
 /** Rule 1: every link of a file. */
 function checkLinks(ctx, f, text) {
-  for (const [ln, raw] of linkRefs(text)) checkLink(ctx, f, ln, raw);
+  const links = linkRefs(text);
+  const homePathLines = publicHomePathLines(f, text, links);
+  for (const [line, target] of links) {
+    const linkLabel = homePathLines.has(line) ? '[redacted link target]' : target;
+    checkLink(ctx, f, line, target, linkLabel);
+  }
+  for (const line of [...homePathLines].sort((a, b) => a - b)) {
+    ctx.add('error', f, line, 'home path in public documentation: replace the account segment with a placeholder');
+  }
 }
 
 /** Rules 1-4 for one Markdown file, in the order the findings are reported. */
@@ -135,7 +143,6 @@ export function checkMarkdownFile(ctx, f) {
   checkRoleLine(ctx, f, text, isSkill);
   checkSkillFrontmatter(ctx, f, text, isSkill);
   checkLinks(ctx, f, text);
-  checkPublicHomePaths(ctx, f, text);
 }
 
 /** Rule 5: plugin manifests parse and carry a `name`. */

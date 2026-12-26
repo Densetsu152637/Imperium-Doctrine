@@ -50,7 +50,7 @@ import {
   collectAnchors, descriptionHash, normalizeRule, normativeSentences, parseFrontmatter, roleOf, ruleUnits, slugify,
   stripCode,
 } from './check-docs/markdown.mjs';
-import { privacyFinding } from './check-docs/privacy.mjs';
+import { privacyFinding, publicDiagnosticMessage } from './check-docs/privacy.mjs';
 import { checkRepository } from './check-docs/repository.mjs';
 import { buildRulesBaseline } from './check-docs/rules.mjs';
 import { isMain } from './hooks/lib/hook-io.mjs';
@@ -87,7 +87,7 @@ function makeContext(root, files, add) {
  */
 export async function check({ root, paths = [], release = false }) {
   const problems = [];
-  const add = (level, file, line, msg) => problems.push({ level, file, line, msg });
+  const add = (level, file, line, msg) => problems.push({ level, file, line, msg: publicDiagnosticMessage(file, msg) });
   const inScope = makeScope(paths, root);
   const files = listFiles(root).map(toPosix);
   const ctx = makeContext(root, files, add);

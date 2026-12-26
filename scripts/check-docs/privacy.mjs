@@ -3,7 +3,7 @@
 import { CONFIG } from './config.mjs';
 
 // The home-path pattern captures the user segment for the placeholder check.
-const HOME_PATH = /(?:\b[A-Za-z]:[\\/]+Users|\/mnt\/[A-Za-z]\/Users|(?:^|[\s(`'"])\/(?:Users|home))[\\/]+([^\\/\s`'")]+)/gi;
+const HOME_PATH = /(?:\b[A-Za-z]:[\\/]+Users|\/mnt\/[A-Za-z]\/Users|(?:^|[\s`'"(<\[=#{?&*_])\/(?:Users|home))[\\/]+([^\\/\s`'")>\]*?#&]+)/gi;
 const PUBLIC_ENTRY_DOCS = new Set(['README.md', ...CONFIG.entryFiles]);
 
 // [label, regex]
@@ -15,26 +15,51 @@ const PRIVACY_PATTERNS = [
 ];
 const PLACEHOLDER_USERS = new Set(['user', 'username', 'you', 'me', 'example', 'public', 'default', 'runner']);
 
-function isPlaceholderUser(user) {
-  return /^[<$%{]/.test(user) || PLACEHOLDER_USERS.has(user.toLowerCase());
+function isPlaceholderUser(match, text) {
+  const [path, user] = match;
+  const next = text[match.index + path.length] ?? '';
+  const account = next === '/' || next === '\\' ? user : user.replace(/[.,!?;:]+$/, '');
+  return /^[<$%{]/.test(account) || PLACEHOLDER_USERS.has(account.toLowerCase());
 }
 
-/** Report non-placeholder home paths in the public entry documents without quoting their contents. */
-export function checkPublicHomePaths(ctx, file, text) {
-  if (!PUBLIC_ENTRY_DOCS.has(file)) return;
+function hasHomePath(text) {
+  return Iterator.from(text.matchAll(HOME_PATH)).some((match) => !isPlaceholderUser(match, text));
+}
+
+function hasHomePathWithEscapes(text) {
+  if (hasHomePath(text)) return true;
+  try {
+    return hasHomePath(decodeURIComponent(text));
+  } catch {
+    // A malformed escape leaves only the raw text available for matching.
+    return false;
+  }
+}
+
+/** Keep a public-entry diagnostic's severity and location while withholding unsafe message text. */
+export function publicDiagnosticMessage(file, message) {
+  if (!PUBLIC_ENTRY_DOCS.has(file) || !hasHomePathWithEscapes(message)) return message;
+  return 'diagnostic contains a home path: replace the account segment with a placeholder';
+}
+
+/** Find the one-based lines that contain a home path in a public entry, including decoded Markdown destinations. */
+export function publicHomePathLines(file, text, links) {
+  if (!PUBLIC_ENTRY_DOCS.has(file)) return new Set();
+  const lines = new Set();
   text.split('\n').forEach((line, i) => {
-    const personalPath = Iterator.from(line.matchAll(HOME_PATH)).some(([, user]) => !isPlaceholderUser(user));
-    if (personalPath) {
-      ctx.add('error', file, i + 1, 'home path in public documentation: replace the account segment with a placeholder');
-    }
+    if (hasHomePath(line)) lines.add(i + 1);
   });
+  for (const [line, target] of links) {
+    if (hasHomePathWithEscapes(target)) lines.add(line);
+  }
+  return lines;
 }
 
 /** The kind of private data in one line of committed learning, or null. Placeholders and example domains pass. */
 export function privacyFinding(line) {
   for (const [what, re] of PRIVACY_PATTERNS) {
     for (const m of String(line).matchAll(re)) {
-      if (what === 'home path' && isPlaceholderUser(m[1])) continue;
+      if (what === 'home path' && isPlaceholderUser(m, line)) continue;
       // An SSH remote such as git@github.com:org/repo names a service account, not a person.
       if (what === 'email address' && /^git@/i.test(m[0]) && line[m.index + m[0].length] === ':') continue;
       if (what === 'email address' && /@(?:[A-Za-z0-9-]+\.)*(?:example\.(?:com|org|net)|example|invalid|test|localhost)$/i.test(m[0])) continue;
