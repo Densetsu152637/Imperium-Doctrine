@@ -79,7 +79,7 @@ Exercise the staged steps with synthetic values and record the observed output. 
 
 ## Advisory handoffs
 
-For a multi-step project procedure that someone else, or a later session, will carry out. A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; non-code, medical, legal or financial advice stays with `doctrine:everyday-tasks`. Run none of its steps; change or send nothing.
+For a multi-step project procedure that someone else, or a later session, will carry out. A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; personal, business, medical, legal or financial advice stays with `doctrine:everyday-tasks`. Run none of its steps; change or send nothing.
 
 Write ordered steps usable without this conversation, each with:
 
@@ -90,7 +90,7 @@ Write ordered steps usable without this conversation, each with:
 
 List each open decision with its decider, your recommendation and what would change it. Put an observable stop point before every irreversible or outward step and any step missing an input or decision.
 
-Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Delete the old bucket after copying" fails; "Delete only after object counts match and the data owner approves" passes.
+Reject the handoff if a step lacks an owner, input or done signal, a required stop is absent, or you performed a step. "Delete the old bucket after copying" fails; "Delete only once counts match and the data owner approves" passes.
 
 ## Prompt drafts
 

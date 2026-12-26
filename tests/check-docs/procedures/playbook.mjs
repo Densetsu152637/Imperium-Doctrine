@@ -26,7 +26,7 @@ test('nearby change and documentation requests keep their own routes', () => {
   assert.doesNotMatch(change, /how-to|writing\.md/);
   assert.match(section(read(guide), 'Prompt drafts').lines.join('\n'), /Keep direct implementation requests on the implementation route/);
   assert.match(body, /multi-step project procedure that someone else, or a later session, will carry out/);
-  assert.ok(body.includes('A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; non-code, medical, legal or financial advice stays with `doctrine:everyday-tasks`.'), 'exclusion sentence');
+  assert.ok(body.includes('A simple how-to question gets a direct answer; multi-component implementation planning, including planning-only work, stays with implementation planning; personal, business, medical, legal or financial advice stays with `doctrine:everyday-tasks`.'), 'exclusion sentence');
 });
 
 test('the guide rejects a handoff that omits a field or a stop, or performs a step', () => {
