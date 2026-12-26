@@ -127,7 +127,9 @@ If the release ships a native image, select the existing hosted check that runs 
 
 ### Spring Boot
 
-Use an isolated JUnit test for a pure rule, a `@WebMvcTest` slice for request binding and responses, or a `@DataJpaTest` slice for repository behavior. If failure depends on the shipped database engine, choose the project's managed fixture, such as Testcontainers. For a unique constraint, assert the failure at flush or commit and confirm that no duplicate row persisted. An in-memory substitute with different SQL semantics leaves that constraint unverified. Check the configured engine and transaction boundary before diagnosing the failure.
+Use isolated JUnit for pure rules, `@WebMvcTest` for HTTP binding and responses, and `@DataJpaTest` for persistence. Use the configured managed database fixture when engine semantics matter. For a unique constraint, test rejection at flush or commit and confirm no duplicate row persisted. If rejection is missing, check the engine and transaction boundary.
+
+Map required modules and tasks to named cases in per-test XML from the release revision and job. If `orders:test` passes and `orders:integrationTest` skips its required Testcontainers case, credit the unit pass and leave the required boundary unverified. Report optional skips separately. A green aggregate or cached XML from an earlier run cannot fill the gap. Check task execution and report provenance. Rerun the equivalent check on the same revision through the configured hosted job with task-output reuse disabled, and credit the integration case when the fresh report shows it passed.
 
 ### Swift I/O
 

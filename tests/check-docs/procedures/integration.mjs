@@ -103,3 +103,14 @@ test('a release smoke selects the artifact that will ship', () => {
   assert.match(quarkus, /configured readiness probe/);
   assert.match(quarkus, /successful JVM test leaves the native binary unverified/);
 });
+
+test('Spring release proof credits current required cases individually', () => {
+  const spring = section('Spring Boot');
+  assert.match(spring, /Map required modules and tasks to named cases in per-test XML from the release revision and job/);
+  assert.match(spring, /\x60orders:test\x60 passes and \x60orders:integrationTest\x60 skips its required Testcontainers case/);
+  assert.match(spring, /credit the unit pass and leave the required boundary unverified/);
+  assert.match(spring, /Report optional skips separately/);
+  assert.match(spring, /A green aggregate or cached XML from an earlier run cannot fill the gap/);
+  assert.match(spring, /Rerun the equivalent check on the same revision through the configured hosted job/);
+  assert.match(spring, /credit the integration case when the fresh report shows it passed/);
+});
