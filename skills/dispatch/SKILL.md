@@ -1,6 +1,6 @@
 ---
 name: dispatch
-description: "Root only. Delegating, assigning, redirecting or accepting subagent work, or listing or selecting available agent roles: ceilings, model and effort, briefs, handoff, pool, budgets, usage."
+description: "Root only. Delegating, assigning, redirecting or accepting subagent work: ceilings, model and effort, briefs, handoff, pool, budgets, usage."
 ---
 
 # Root dispatch

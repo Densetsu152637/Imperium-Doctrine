@@ -44,15 +44,19 @@ test('an explicit roster request has a root-only path, and mentioning a role alo
     : rootGuide.replace('(not merely naming a role)', 'or ' + rosterCue + ' (not merely naming a role)');
   assertRootRosterRoute(overlay);
   assert.throws(() => assertRootRosterRoute(overlay.replace(rosterCue, '')), /explicit roster cue is absent/);
-  // The shared index has its own writer. This switch checks the checkout directly for integration.
-  if (process.env.DOCTRINE_VERIFY_ROSTER_ENTRY === '1') assertRootRosterRoute(rootGuide);
 
   assert.match(rootGuide, /^\| Delegating, assigning,.*not merely naming a role.*doctrine:dispatch/m);
   assert.doesNotMatch(read(leafEntrance), /\x60doctrine:dispatch\x60|requested-rosters/);
   const dispatchGuide = read(dispatch);
   assert.equal(roleOf(dispatchGuide), 'root');
   assert.equal(roleOf(read(coordination)), 'root');
-  assert.ok(parseFrontmatter(dispatchGuide).description.includes(rosterCue));
+  const metadata = parseFrontmatter(dispatchGuide);
+  assert.equal(metadata.name, 'dispatch');
+  // The shared index has its own writer. This switch checks the checkout directly for integration.
+  if (rootGuide.includes(rosterCue) || process.env.DOCTRINE_VERIFY_ROSTER_ENTRY === '1') {
+    assertRootRosterRoute(rootGuide);
+    assert.ok(metadata.description.includes(rosterCue), 'dispatch description must advertise the integrated roster cue');
+  }
   assert.match(dispatchGuide, /^Role: root.*Load when:.*listing or selecting available agent roles/m);
   assert.match(readSection(dispatch, 'Dispatch and acceptance'), /explicitly requests a roster.*\(#requested-rosters\)/);
   assert.match(readSection(dispatch, 'Requested rosters'), /Listing roles permits inventory reads and a report\./);
