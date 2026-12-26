@@ -75,10 +75,6 @@
       "text": "A leaf loads a sub-section only when its brief names that host control."
     },
     {
-      "file": "IMPERIUM.md",
-      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority 8e95ed5a -->"
-    },
-    {
       "file": "agents/analyst.md",
       "text": "Define the question, units, and denominators first; preserve source data and write outputs only to assigned paths."
     },
@@ -976,18 +972,6 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Under release trains, node PRs run only cheap CI (lint, format, typecheck, docs checks) and the expensive suites run on the train PR only."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Each repository's CI configuration implements the split with path or base-branch filters; until it does, only the expensive jobs on a node PR are advisory and the train PR is their gate."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Security-boundary node PRs run the cheap checks only too; they keep their attack-first critic review and hand-merge, and their OS coverage runs on the train PR."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see CI speed."
     },
     {
@@ -1088,10 +1072,6 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Rerun only failed jobs (gh run rerun <id> --failed) for failures recorded as flaky or infrastructure, not after code changes."
-    },
-    {
-      "file": "skills/ci-and-hardware/SKILL.md",
       "text": "For docs-only or non-code commits, use the repository's skip mechanism (such as [skip ci]) only when its convention allows it and no required check would be left pending."
     },
     {
@@ -1156,19 +1136,7 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "The cheap checks only (lint, format, typecheck, docs checks)."
-    },
-    {
-      "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Ordinary PRs do not wait under local-proof merge evidence"
-    },
-    {
-      "file": "skills/ci-and-hardware/native-os-ci.md",
       "text": "The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge)"
-    },
-    {
-      "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "A security-boundary node PR into a release train runs only the cheap checks."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
@@ -2835,10 +2803,6 @@
       "text": "Complete unchanged authoritative text in the recipient's context counts as loaded under shared loading rules; paths and the parent's claim do not."
     },
     {
-      "file": "skills/dispatch/coordination.md",
-      "text": "Context size, compaction and idle time never change PR ownership."
-    },
-    {
       "file": "skills/dispatch/imperium.md",
       "text": "Local assignments cover read-only, low-risk Economy work such as extraction, classification and summarizing supplied text."
     },
@@ -3192,10 +3156,6 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "A node PR whose base is a release train branch runs only the cheap checks; the expensive suites run once on the train PR."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
       "text": "Only the recorded PR implementer handles a node PR CI fix."
     },
     {
@@ -3233,22 +3193,6 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "A node that must land on the integration branch directly (an urgent fix, or a repository that does not use trains) says so in its brief."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
-      "text": "A node PR into the train runs only cheap CI (lint, format, typecheck and docs checks), never the expensive suites, security-boundary PRs included (rule 6)."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
-      "text": "Each repository's CI configuration must implement the cheap and expensive split, by path or base-branch filters."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
-      "text": "Where it does not yet, root treats only the node PR's expensive jobs as advisory and gates on them at the train PR."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
-      "text": "A node PR into a train runs only the cheap checks, security-boundary PRs included, in every repository: the train cannot reach the integration branch or main until the full suites have passed on every required system on the train PR, under the security-boundary rule of the CI merge gates."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3317,10 +3261,6 @@
     {
       "file": "skills/git-publication/SKILL.md",
       "text": "\"Required checks pass on the revision being merged\" is satisfied only when the train head contains that PR's exact head (the merge is pinned to it with --match-head-commit), the train was cut from the base head that is still the base at merge time (the script stops with \"base moved\" otherwise), and every check run and workflow run on the train head is complete and green, with any --required check (for example --require \"CI gate\") present and successful."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
-      "text": "CI runs on that head: where the repository supports it, draft and ready PRs get fast PR-time CI (affected-only jobs with fast-fail, see CI speed), and the full run belongs to the merge train or the release train PR, never to a push to the base branch."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3601,10 +3541,6 @@
     {
       "file": "skills/implementation-planning/SKILL.md",
       "text": "Workers receive their node excerpt and the plan document path; they do not load this file."
-    },
-    {
-      "file": "skills/implementation-planning/SKILL.md",
-      "text": "A plan never carries one tiny change per node, and never gives a node a tiny change and then bundles it under an exception."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
@@ -4028,10 +3964,6 @@
     },
     {
       "file": "skills/recovery/stalls.md",
-      "text": "At the limit or on missing authority, root repairs scope/context/tools, then replaces the child (never a feature's implementer for context size or compaction alone, except the small-fix case in root's fix routing) with a fresh brief carrying the failed attempt's findings and other known facts, or escalates (capability in skill doctrine:dispatch); ask the user only for what root cannot supply."
-    },
-    {
-      "file": "skills/recovery/stalls.md",
       "text": "Transfer ownership only after preserving results, stopping the old writer and verifying writes ceased; block only affected dependencies and route reusable lessons."
     },
     {
@@ -4140,10 +4072,6 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every refined node is sized as exactly one of a minor set of related edits, a few (two to four) medium features or a single large feature, with one independently mergeable PR, no sub-PR slices and no root-only join rows (unrefined roadmap items are exempt until split), and groups carry no edges."
-    },
-    {
-      "file": "skills/review-gates/SKILL.md",
       "text": "Status and outcome updates, and splitting a node without changing goals, external edges or acceptance, do not retrigger the gate; changes to goals, edges or acceptance do."
     },
     {
@@ -4228,10 +4156,6 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Replace the PR critic only after irrecoverable loss and a recorded one-for-one transfer under the feature PR lifecycle."
-    },
-    {
-      "file": "skills/review-gates/SKILL.md",
       "text": "Root pushes only once the round converges, then waits for CI on the new head, or under local-proof merge evidence takes a new receipt."
     },
     {
@@ -4249,10 +4173,6 @@
     {
       "file": "skills/review-gates/SKILL.md",
       "text": "The fix brief names each accepted finding's defect class and asks the implementer to close every instance of that class in the diff and the rest of the revised artifact under review (its closure artifact, defined under triage), not only the cited line: search that artifact for the same pattern, fix each instance, and report the instances found and closed."
-    },
-    {
-      "file": "skills/review-gates/SKILL.md",
-      "text": "Replace a PR implementer only after irrecoverable loss and a recorded one-for-one transfer under the feature PR lifecycle."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -4417,10 +4337,6 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Two-lens verification batched per partition (for example correctness and reachability, plus security and exploitability on a boundary), with an arbiter only when the lenses disagree."
-    },
-    {
-      "file": "skills/swarm/SKILL.md",
-      "text": "Synthesize into nodes under the plan node rule: one node is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4941,6 +4857,142 @@
     {
       "file": "workflows/root-delegation.md",
       "text": "Past rules held only in memory are ported the same way when found: classify each as general policy, project-specific, or already in Doctrine, and port the general ones."
+    },
+    {
+      "file": "IMPERIUM.md",
+      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority eebaa0dc -->"
+    },
+    {
+      "file": "hosts/README.md",
+      "text": "Use the debugging workflow with the smallest read-only check that distinguishes the suspected causes."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "A leaf uses the structured handback for an assigned reusable lesson only when candidate capture is within scope."
+    },
+    {
+      "file": "learning/README.md",
+      "text": "Use rule capture only with separate authorization."
+    },
+    {
+      "file": "skills/asset-design/motion-and-sound.md",
+      "text": "Decode: ffmpeg -v error -xerror -i OUT -map \"0:v?\" -map \"0:a?\" -f null - decodes every video and audio stream; it must exit 0 and print nothing."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "Under release trains, hosted CI runs only for complete trains; node PRs, security-boundary ones included, run none (they keep their attack-first critic review and hand-merge)."
+    },
+    {
+      "file": "skills/coding/SKILL.md",
+      "text": "Use scoped formatting for a single-file formatting request, including the check-only mode and the choice between guarded replacement and returning a candidate."
+    },
+    {
+      "file": "skills/coding/host-handoffs.md",
+      "text": "Use when work moves to a host with no adapter that cannot load AGENTS.md or read the project files, such as a chat window that takes only pasted text, or when asked whether such a host can do a task."
+    },
+    {
+      "file": "skills/coding/languages/typescript-javascript.md",
+      "text": "Follow affected-only PR jobs, including the full train run."
+    },
+    {
+      "file": "skills/coding/onboarding.md",
+      "text": "If the host supports whole packs only, mark selective installation unsupported."
+    },
+    {
+      "file": "skills/coding/writing.md",
+      "text": "Owner: performer, else unassigned; never invent a name."
+    },
+    {
+      "file": "skills/dispatch/coordination.md",
+      "text": "Compaction and idle time do not change PR ownership; an agent at the tool-call limit passes its role to a fresh agent with its hand-over, recorded as a transfer."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The canonical roadmap has standing scoped local commit authority only."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "For one validation-only push, substitute matching preliminary clearance for pre-push final review and leave only the recorded post-push checks pending."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "For a validation-only push, the matching preliminary clearance counts as review solely for pushing that exact fix once."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Outside release trains CI runs on that head: where the repository supports it, the PR gets fast PR-time CI (affected-only jobs with fast-fail, see CI speed), and the full run belongs to the merge train or the release train PR, never to a push to the base branch."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Hosted CI runs only for complete trains: a node PR into the train runs none, security-boundary PRs included (rule 6), and a PR straight to an integration branch or main counts as a train of its own."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "hosted-ci: the owner's exception to train-only CI; the cheap checks run on the node PR and it waits for that named gate on the exact head."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "For a validation-only push, use the verified preliminary clearance SHA as --reviewed-head only for the revision comparison."
+    },
+    {
+      "file": "skills/git-usage/SKILL.md",
+      "text": "The canonical roadmap exception grants only its scoped local commits."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Start only what ready --forests lists; root runs forests in parallel, never the trees of one forest."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "Shared foundations (protocol, settings, stored formats, permission rules) come first, written by few agents; other forests do not touch those files."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "A plan never carries one tiny change per pull request."
+    },
+    {
+      "file": "skills/implementation-planning/SKILL.md",
+      "text": "For stale Markdown rows, use the read-only roadmap-sync proposal or gather the PR facts manually."
+    },
+    {
+      "file": "skills/recovery/SKILL.md",
+      "text": "Owner requests of this session live in the request queue (queue list); add one here with kind=request when it must outlive the session, set blockers=<event> while an item waits and blockers= when the event lands (add owner=root once the owner has answered an item left with them), take work with next --mine, read board --mine before ending a turn, and close <id> done <evidence> when no merge ends it."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Plan gate: after root writes or materially revises a plan document, or plans two or more dependent implementation leaves, and before dispatching implementation nodes, dispatch an independent critic, who also checks that edges are hard dependencies, the graph is acyclic, every node is checked against the code and fits one agent's tool-call limit, every refined forest is sized as exactly one of a minor set of related edits, a few (two to four) medium features or a single large feature, with one independently mergeable PR, no sub-PR slices and no root-only join rows (unrefined roadmap items are exempt until split), shared foundations come first (forest rules), and groups carry no edges."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Holes are closed before anyone builds; before a large build this pass is never skipped."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Only on the owner's explicit order for that build; the default stays one critic per forest."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "While building, no forest gets a critic, hosted CI, security check or merge evidence, and each merge needs only a compile check."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Replace the PR critic only at the tool-call limit or after irrecoverable loss, with a recorded one-for-one transfer under the feature PR lifecycle."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "See the validation-only exception."
+    },
+    {
+      "file": "skills/review-gates/SKILL.md",
+      "text": "Replace a PR implementer only at the tool-call limit or after irrecoverable loss, with a recorded one-for-one transfer under the feature PR lifecycle."
+    },
+    {
+      "file": "skills/security-assessment/SKILL.md",
+      "text": "Review inspection coverage in an existing opted-in local audit only."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Synthesize into nodes under the plan node rule: one forest is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks."
     }
   ]
 }

@@ -10,6 +10,7 @@
   "args": {
     "type": "object",
     "properties": {
+      "shareLimit": { "type": "number", "description": "how many forests may hold one file at once (default 3)" },
       "handoffOnly": { "type": "boolean" },
       "assignments": { "type": "object" },
       "plan": { "type": "string", "description": "absolute path of the plan document with the node table" },

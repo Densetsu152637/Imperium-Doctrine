@@ -31,7 +31,8 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * Tier 1 keeps the caller's maximum cap of 3 agents, with one implementer and one critic.
  *
  * args (object):
- *   id          string     optional by mode; node ID
+ *   id          string     optional by mode; node ID, or the forest name
+ *   forest      [{ id, brief, acceptance }]   optional single mode: the forest's nodes in build order; replaces acceptance, extends brief
  *   brief       string     optional by mode; goal, scope and owned paths
  *   acceptance  [string]   optional by mode; boolean checks verifiable by named observations
  *   handoffOnly boolean    optional prepare the brief before root binds the host workers
@@ -76,7 +77,12 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * }
  */
 
-const a = args || {}
+const input = args || {}
+// A forest is one unit: one implementer and one critic build its nodes, given in build order.
+const a = Array.isArray(input.forest) && input.forest.length ? { ...input,
+  brief: [input.brief, 'Forest nodes, in build order, with at least one commit per node:',
+    ...input.forest.map((node) => `Node ${node.id}: ${node.brief || ''}`)].filter(Boolean).join('\n'),
+  acceptance: input.forest.flatMap((node) => (node.acceptance || []).map((check) => `${node.id}: ${check}`)) } : input
 if (strictReplies && a.deliveryReceipt && a.chains !== undefined) throw new Error('A roadmap delivery receipt must describe one node')
 if (strictReplies && a.improve) throw new Error('ratio-strict-v1 does not cover implementation improvement review')
 const id = a.id || 'node'

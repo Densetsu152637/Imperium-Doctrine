@@ -19,11 +19,11 @@ Slow jobs multiply CI cost, and one slow or unavailable runner (often macOS) can
 | Merge kind | Must be green on the exact head being merged |
 | ---------- | -------------------------------------------- |
 | PR into the integration branch | The standardised tests (one OS) |
-| Node PR into a release train branch, security-boundary PRs included | The cheap checks only (lint, format, typecheck, docs checks). The train PR takes the row for its own target. Ordinary PRs do not wait under `local-proof` [merge evidence](../../guides/git-publication.md#merge-evidence) |
+| Node PR into a release train branch, security-boundary PRs included | No hosted CI ([merge evidence](../../guides/git-publication.md#merge-evidence) names the `hosted-ci` exception). The train PR takes the row for its own target. |
 | PR that changes a security boundary, straight into the integration branch or `main`, or a release train PR carrying one | The standardised tests on both Windows and Linux, and a hand-merge (root merges it, never a merge train or host auto-merge) |
 | Integration branch or release train into the release branch, and every release tag | The full matrix: every leg of every job, macOS included; for a tag, in a release job started by hand or by the tag |
 
-- A security-boundary node PR into a release train runs only the cheap checks. It still gets an attack-first review by a strong critic and a hand-merge once that review has converged; its two-OS tests run on the train PR, which is hand-merged too, as the release trains rule in git publication sets out.
+- A security-boundary node PR into a release train runs no hosted CI. It still gets an attack-first review by a strong critic and a hand-merge once that review has converged; its two-OS tests run on the train PR, which is hand-merged too, as the release trains rule in git publication sets out.
 - Release PR jobs never block a merge into the integration branch, whether red, unavailable or not yet run; they block the merge into the release branch.
 - Leg outcomes: a leg is **red** when its job ran and finished failing; it is **unavailable** when it was cancelled, timed out waiting for a runner, found no runner, or was skipped by configuration. Unavailable is not red. For release merges and tags a red leg blocks and an unavailable one needs a rerun.
 - Merge trains and gate jobs: a train or aggregate gate that waits for every check run on its head would wait for any release PR jobs there too. Configure it to count only the required checks for integration merges; where its script cannot yet do that, the full wait stands.

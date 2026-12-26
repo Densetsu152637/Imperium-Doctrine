@@ -47,6 +47,7 @@
       "repoKey": { "type": "string", "description": "stable owner/repository identifier for writer-cap enforcement in writer briefs" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
       "branch": { "type": "string", "description": "branch to create" },
+      "forest": { "type": "array", "description": "optional single mode: the forest's nodes in build order; replaces acceptance, extends brief", "items": { "type": "object", "properties": { "id": { "type": "string" }, "brief": { "type": "string" }, "acceptance": { "type": "array", "items": { "type": "string" } } }, "required": ["id"] } },
       "handoffOnly": { "type": "boolean", "description": "prepare root’s initial assignment without dispatch" },
       "worktree": { "type": "string", "description": "absolute path of an existing worktree" },
       "checks": { "type": "array", "items": { "type": "string" }, "description": "focused checks to run green before each commit" },
