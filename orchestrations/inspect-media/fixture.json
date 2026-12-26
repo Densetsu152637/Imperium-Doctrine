@@ -59,7 +59,7 @@
         { "id": "i4", "verdict": "pass", "evidence": "speech is clear" }
       ]
     },
-    "verify:2": { "verdicts": [{ "id": "i5", "verdict": "pass", "evidence": "the preview motion is smooth" }] }
+    "verify:2": { "verdicts": [{ "id": "i5", "verdict": "pass", "evidence": "the preview motion is smooth", "locator": "preview.mp4 0-30" }] }
   },
   "workflows": {},
   "failures": {

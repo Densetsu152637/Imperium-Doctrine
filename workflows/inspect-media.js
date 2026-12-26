@@ -131,7 +131,7 @@ const VERIFY = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { id: STR, verdict: { type: 'string', enum: ['pass', 'fail', 'unable'] }, evidence: STR },
+        properties: { id: STR, verdict: { type: 'string', enum: ['pass', 'fail', 'unable'] }, evidence: STR, locator: STR },
         required: ['id', 'verdict', 'evidence'],
       },
     },
@@ -167,37 +167,65 @@ const fromArtifacts = (list) => list.flatMap((x) => {
     : [{ path: x.path, kind: x.kind, range: 'whole' }]
 })
 
-// Select: tier 2 and up. The explorer may only describe the caller's artifacts; anything it adds is dropped.
-let units = []
-let selectedRevision = null
+// Select can split whole files. For scoped videos with explicit ranges, dispatch the caller's exact units.
+const selectUnits = (selected, exactUnits) => {
+  const eligible = selected.filter((u) => wanted.has(u.path) && wanted.get(u.path) === u.kind)
+  const reportedRanges = new Map()
+  for (const { path, range } of eligible) {
+    if (!exactUnits.has(path)) continue
+    const ranges = reportedRanges.get(path) ?? []
+    ranges.push(range)
+    reportedRanges.set(path, ranges)
+  }
+  for (const [path, ranges] of reportedRanges) {
+    const expected = exactUnits.get(path).map((u) => u.range).sort()
+    const reported = ranges.sort()
+    if (expected.length !== reported.length || expected.some((range, i) => range !== reported[i])) {
+      unverified.push(`${path}: Select ranges differed from the requested visual ranges; used the caller's ranges`)
+    }
+  }
+
+  const replaced = new Set()
+  const units = eligible.flatMap((u) => {
+    if (!exactUnits.has(u.path)) return [u]
+    if (replaced.has(u.path)) return []
+    replaced.add(u.path)
+    return exactUnits.get(u.path)
+  })
+  const listed = new Set(eligible.map((u) => u.path))
+  for (const x of artifacts) {
+    if (listed.has(x.path)) continue
+    unverified.push(`${x.path}: not listed by select; inspected from the caller's ranges`)
+    units.push(...fromArtifacts([x]))
+  }
+  return units
+}
+
+let sel = null
 if (TIER >= 2) {
   phase('Select')
   const selection = artifacts.map(({ path, kind, ranges }) => ({ path, kind, ranges }))
-  const sel = await agent(
+  sel = await agent(
     `List the media units to inspect for these artifacts: ${JSON.stringify(selection)}.${where} For each artifact list its units: one per page or screen; for audio and video one per time segment of at most 300 seconds, each overlapping the next by 10 seconds. Keep each artifact's path and kind exactly as given, and keep exactly the ranges given when any are. Name the stable revision id: a commit id when the media is in the checkout, otherwise a content hash or file version; null when you cannot name one. Read metadata only. ${RULES}`,
     { label: 'select', phase: 'Select', schema: SELECT, agentType: 'doctrine:explorer', ...stage('Select', 'economy', 'low') }
   )
-  if (sel) {
-    selectedRevision = sel.revision
-    for (const u of sel.units) if (wanted.get(u.path) === u.kind) units.push(u)
-    const listed = new Set(units.map((u) => u.path))
-    for (const x of artifacts) if (!listed.has(x.path)) { unverified.push(`${x.path}: not listed by select; inspected from the caller's ranges`); units.push(...fromArtifacts([x])) }
-  } else {
-    unverified.push('select returned nothing; units are the caller\'s artifacts')
-    units = fromArtifacts(artifacts)
-  }
-} else {
-  units = fromArtifacts(artifacts)
+  if (!sel) unverified.push('select returned nothing; units are the caller\'s artifacts')
 }
+const selectedRevision = sel?.revision ?? null
 const revision = (typeof a.revision === 'string' && a.revision) || selectedRevision || null
-units = units.map(({ path, kind, range }, i) => ({
+const probeAt = (path, kind) => tracklessProbeFor(kind, artifactsByPath.get(path), revision, selectedRevision)
+const isVisualOnly = (u) => u.tracklessProbe !== null && DELIVER !== 'transcript'
+const exactUnits = new Map(artifacts
+  .filter(({ path, kind, ranges }) => sel && Array.isArray(ranges) && ranges.length > 0 && isVisualOnly({ tracklessProbe: probeAt(path, kind) }))
+  .map((x) => [x.path, fromArtifacts([x])]))
+const selectedUnits = sel ? selectUnits(sel.units, exactUnits) : fromArtifacts(artifacts)
+const units = selectedUnits.map(({ path, kind, range }, i) => ({
   path, kind, range, id: `u${i + 1}`,
-  tracklessProbe: tracklessProbeFor(kind, artifactsByPath.get(path), revision, selectedRevision),
+  tracklessProbe: probeAt(path, kind),
 }))
 if (!units.length) unverified.push('no media units to inspect')
 if (!revision) unverified.push('no stable revision id: passes cannot be bound to one revision')
 
-const isVisualOnly = (u) => u.tracklessProbe !== null && DELIVER !== 'transcript'
 const needs = (u) => isVisualOnly(u) ? NEEDS.image : NEEDS[u.kind]
 const missing = (u) => needs(u).filter((m) => !CAP[m])
 const blockReason = (u) => {
@@ -206,7 +234,7 @@ const blockReason = (u) => {
   return unmet.length ? `the host has not verified ${unmet.join(' and ')} for ${u.kind} media` : ''
 }
 const locOf = (u) => `${u.path} ${u.range}`
-const visualScope = (u) => `At revision ${JSON.stringify(revision)}, inspect only video frames in ${JSON.stringify(locOf(u))}. Return unable for any requirement that needs audio and explain that the source contains no audio streams.`
+const visualScope = (u) => `At revision ${JSON.stringify(revision)}, inspect only video frames in ${JSON.stringify(locOf(u))}. Use the exact unit locator ${JSON.stringify(locOf(u))} in each verdict's locator. Put any finer in-range timestamps in evidence. Return unable for any requirement that needs audio and explain that the source contains no audio streams.`
 const withInventory = (evidence, probe) => [evidence, probe && `Zero audio streams (independent inventory: ${probe}).`].filter(Boolean).join(' ')
 
 // Items: one per inspector verdict, plus one unable item per unit whose modality is not verified (no agent is sent).
@@ -249,8 +277,9 @@ inspectBatches.forEach(({ batch, visual }, i) => {
   const ids = batch.map((u) => u.id).join('+')
   if (!r) { unverified.push(`${ids}: the inspector returned nothing`); return }
   // A batch that names ranges it did not reach is not inspected as a whole: its units stay out of coverage.
+  const visualLocator = visual ? locOf(visual) : null
   const visualCoverage = !visual || (
-    Array.isArray(r.inspected) && r.inspected.includes(locOf(visual)) && !r.notInspected.length
+    Array.isArray(r.inspected) && r.inspected.length === 1 && r.inspected[0] === visualLocator && !r.notInspected.length
   )
   if (!r.notInspected.length && visualCoverage) for (const u of batch) inspected.add(u.id)
   for (const s of r.notInspected) unverified.push(`${ids}: not reached: ${s}`)
@@ -258,11 +287,17 @@ inspectBatches.forEach(({ batch, visual }, i) => {
   if (!visualCoverage) unverified.push(`${ids}: ${coverageReason}`)
   if (!r.items.length) unverified.push(`${ids}: the inspector gave no verdict`)
   for (const it of r.items) {
+    const wrongScope = visual && it.locator !== visualLocator
+    const scopeReason = 'the inspector verdict locator did not match the requested visual unit'
+    if (wrongScope) unverified.push(`${ids}: ${scopeReason}`)
     const unconfirmedPass = it.verdict === 'pass' && !visualCoverage
+    const verdict = wrongScope || unconfirmedPass ? 'unable' : it.verdict
+    const correction = it.verdict === 'pass' ? '' : it.correction
     add({
-      unit: ids, visual, verdict: unconfirmedPass ? 'unable' : it.verdict, locator: it.locator,
-      severity: it.verdict === 'pass' ? 'none' : it.severity, evidence: withInventory(it.evidence, visual?.tracklessProbe),
-      correction: unconfirmedPass ? coverageReason : it.verdict === 'pass' ? '' : it.correction,
+      unit: ids, visual, verdict, locator: visualLocator ?? it.locator,
+      severity: wrongScope || it.verdict === 'pass' ? 'none' : it.severity,
+      evidence: withInventory(wrongScope ? '' : it.evidence, visual?.tracklessProbe),
+      correction: wrongScope ? scopeReason : unconfirmedPass ? coverageReason : correction,
       checked: true,
     })
   }
@@ -280,11 +315,24 @@ const vfound = await parallel(vbatches.map((b, k) => () => agent(
 )))
 vbatches.forEach((b, k) => {
   const r = vfound[k]
-  if (!r) { unverified.push(`${b.map((it) => it.id).join(', ')}: the second inspector returned nothing`); return }
+  if (!r) {
+    unverified.push(`${b.map((it) => it.id).join(', ')}: the second inspector returned nothing`)
+    for (const it of b.filter((it) => it.visual)) {
+      it.verdict = 'unable'
+      it.correction = 'the second inspector returned no scoped verdict'
+    }
+    return
+  }
   const vm = new Map(r.verdicts.map((v) => [v.id, v]))
   for (const it of b) {
     const v = vm.get(it.id)
     if (!v) { it.verdict = 'unable'; it.correction = 'the second inspector gave no verdict'; unverified.push(`${it.id}: no second verdict`); continue }
+    if (it.visual && v.locator !== it.locator) {
+      it.verdict = 'unable'
+      it.correction = 'the second inspector verdict locator did not match the requested visual unit'
+      unverified.push(`${it.id}: ${it.correction}`)
+      continue
+    }
     if (v.verdict !== it.verdict) {
       const first = it.verdict
       it.verdict = 'unable'
