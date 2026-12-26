@@ -133,7 +133,9 @@ function pursuePathsByHost() {
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
       POLICY_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' ||
-      file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' || file === WEB_IMPLEMENTATION_GUIDE);
+      file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
+      file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
+      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE);
     return [host.id, added];
   }));
 }
@@ -142,7 +144,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = pursuePathsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 82 : runnerPack ? 80 : 77, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 85 : runnerPack ? 83 : 80, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -150,6 +152,9 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
     assert.ok(additions[host].includes('workflows/security-assess.js'), host);
+    assert.ok(additions[host].includes('scripts/local-rust-cache.mjs'), host);
+    assert.ok(additions[host].includes('scripts/local-rust-cache-config.mjs'), host);
+    assert.ok(additions[host].includes('skills/ci-and-hardware/local-rust-cache.md'), host);
     assert.ok(additions[host].includes('scripts/pursue-checkin.mjs'), host);
     assert.ok(additions[host].includes('skills/pursue/check-in.md'), host);
     assert.ok(additions[host].includes('skills/pursue/pool-keeper.md'), host);

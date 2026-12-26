@@ -8,6 +8,7 @@ const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
 require('./workflows.js');
+require('./rust-cache.test.mjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const TOOL = path.join(ROOT, 'scripts/local-proof.mjs');
@@ -28,7 +29,7 @@ function repo(t) {
   git('commit', '-qm', 'a');
   const out = path.join(temp(t), 'receipt.json');
   const tool = (...args) => spawnSync(process.execPath, [TOOL, ...args], { cwd: dir, encoding: 'utf8' });
-  const run = (...commands) => tool('run', '--out', out, '--base', 'HEAD', '--affected', 'a.txt: edited', ...commands);
+  const run = (...commands) => tool('run', '--out', out, '--base', 'HEAD', '--affected', 'a.txt: edited', '--non-rust', ...commands);
   const verify = (head = git('rev-parse', 'HEAD')) => tool('verify', out, '--head', head);
   return { dir, git, out, tool, run, verify };
 }
@@ -50,8 +51,8 @@ test('a passing run verifies, and the receipt holds no output, environment or lo
   assert.strictEqual(done.status, 0, done.stderr);
   assert.strictEqual(r.verify().status, 0);
   const text = fs.readFileSync(r.out, 'utf8');
-  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands', 'digest']);
-  assert.deepStrictEqual(Object.keys(JSON.parse(text).commands[0]), ['command', 'exitCode', 'durationMs']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(text)), ['schema', 'run', 'commit', 'tree', 'base', 'folder', 'os', 'time', 'affected', 'commands', 'digest']);
+  assert.deepStrictEqual(Object.keys(JSON.parse(text).commands[0]), ['command', 'exitCode', 'durationMs', 'kind']);
   for (const leak of [r.dir, os.homedir()]) assert.ok(!text.includes(JSON.stringify(leak).slice(1, -1)));
 });
 
@@ -97,6 +98,22 @@ test('another head, or a tree that is not the commit\'s, is not accepted', (t) =
   assert.match(r.verify(head).stdout, /tree does not match/);
 });
 
+test('legacy proof needs independent non-Rust classification', (t) => {
+  const r = repo(t);
+  assert.equal(r.run(...pass).status, 0);
+  reseal(r.out, (receipt) => {
+    receipt.schema = 'local-proof/1';
+    delete receipt.run;
+    delete receipt.commands[0].kind;
+  });
+  const verify = (...args) => r.tool('verify', r.out, '--head', r.git('rev-parse', 'HEAD'), ...args);
+  assert.equal(verify().status, 1);
+  assert.equal(verify('--expect', 'rust').status, 1);
+  assert.equal(verify('--expect', 'non-rust').status, 0);
+  reseal(r.out, (receipt) => { receipt.commands[0].command = ['cargo', 'check']; });
+  assert.equal(verify('--expect', 'non-rust').status, 1);
+});
+
 test('an edited receipt is not accepted', (t) => {
   const r = repo(t);
   r.run(...pass);
@@ -138,6 +155,46 @@ test('a run without the affected list, or with a local path in it, is refused', 
   assert.ok(!fs.existsSync(r.out));
 });
 
+test('a malformed retry with aliases of one destination clears only the stale untracked receipt', (t) => {
+  const r = repo(t);
+  const aliasFor = (file) => path.dirname(file) + path.sep + '.' + path.sep + path.basename(file);
+  const duplicate = (first, second) => r.tool('run', '--out', first, '--out', second,
+    '--base', 'HEAD', '--affected', 'a.txt: edited', '--non-rust', ...pass);
+
+  assert.equal(r.run(...pass).status, 0);
+  assert.equal(duplicate(r.out, aliasFor(r.out)).status, 2);
+  assert.equal(r.verify().status, 1);
+  assert.equal(fs.existsSync(r.out), false);
+
+  assert.equal(r.run(...pass).status, 0);
+  const other = path.join(path.dirname(r.out), 'other.json');
+  const old = fs.readFileSync(r.out, 'utf8');
+  fs.writeFileSync(other, 'unrelated');
+  assert.equal(duplicate(r.out, other).status, 2);
+  assert.equal(fs.readFileSync(r.out, 'utf8'), old);
+  assert.equal(duplicate(other, aliasFor(other)).status, 2);
+  assert.equal(fs.readFileSync(other, 'utf8'), 'unrelated');
+
+  const tracked = path.join(r.dir, 'tracked.json');
+  fs.writeFileSync(tracked, old);
+  r.git('add', 'tracked.json');
+  r.git('commit', '-qm', 'track a receipt-shaped file');
+  const refused = duplicate(tracked, aliasFor(tracked));
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /tracked file/);
+  assert.equal(fs.readFileSync(tracked, 'utf8'), old);
+
+  const neighbor = repo(t);
+  const neighborTracked = path.join(neighbor.dir, 'neighbor-tracked.json');
+  fs.writeFileSync(neighborTracked, old);
+  neighbor.git('add', 'neighbor-tracked.json');
+  neighbor.git('commit', '-qm', 'track a receipt in another checkout');
+  const protectedNeighbor = duplicate(neighborTracked, aliasFor(neighborTracked));
+  assert.equal(protectedNeighbor.status, 2);
+  assert.match(protectedNeighbor.stderr, /tracked file/);
+  assert.equal(fs.readFileSync(neighborTracked, 'utf8'), old);
+});
+
 test('--out never replaces a file that is not a receipt', (t) => {
   const r = repo(t);
   fs.writeFileSync(r.out, 'keep me');
@@ -167,7 +224,7 @@ test('the receipt records the folder inside the repository, and the base must be
   r.git('commit', '-qm', 'b');
   r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   r.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
-  const args = (...base) => ['run', '--out', r.out, ...base, '--affected', 'a.txt: edited', ...pass];
+  const args = (...base) => ['run', '--out', r.out, ...base, '--affected', 'a.txt: edited', '--non-rust', ...pass];
   assert.strictEqual(spawnSync(process.execPath, [TOOL, ...args('--base', 'HEAD')], { cwd: path.join(r.dir, 'sub') }).status, 0);
   assert.strictEqual(read(r.out).folder, 'sub');
   assert.strictEqual(r.tool(...args()).status, 2);

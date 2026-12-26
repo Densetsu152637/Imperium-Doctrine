@@ -110,7 +110,13 @@ const PLAN_VIEW_PATHS = [
   'scripts/plan/view/target.mjs',
 ];
 // DCT-LOCAL-PROOF: the receipt tool and the merge evidence setting reader ship in every package.
-const LOCAL_PROOF_PATHS = ['scripts/hooks/lib/merge-evidence.mjs', 'scripts/local-proof.mjs'];
+const LOCAL_PROOF_PATHS = [
+  'scripts/hooks/lib/merge-evidence.mjs',
+  'scripts/local-proof.mjs',
+  'scripts/local-rust-cache.mjs',
+  'scripts/local-rust-cache-config.mjs',
+  'skills/ci-and-hardware/local-rust-cache.md',
+];
 // DCT-ECC/CLIENT: the UI design guide links to this companion in every host package.
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
 const REVIEWED_PATH_CHANGES = {
