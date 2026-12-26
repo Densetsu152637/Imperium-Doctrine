@@ -289,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
+    "key": "non-code personal work; shift handover; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question",
     "routes": [
       "doctrine:everyday-tasks"
     ]
@@ -305,7 +305,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "author original 3d models, 2d assets, pixel art or sprite sheets",
+    "key": "author original 3d models, 2d assets, pixel art, sprite sheets, animation, video, sound",
     "routes": [
       "doctrine:asset-design"
     ]
@@ -330,7 +330,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "docs, specs, reports, doc review, generated references or reuse provenance",
+    "key": "docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance; adapterless host",
     "routes": [
       "skills/coding/writing.md"
     ]
@@ -338,7 +338,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit",
+    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry, component list or inherited convention audit",
     "routes": [
       "skills/coding/onboarding.md"
     ]

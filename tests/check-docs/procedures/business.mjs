@@ -39,7 +39,7 @@ test('a removed commercial trigger, changed owner or missing root index link fai
 
 test('root and leaf route near-miss specifications and datasets to their existing owners', () => {
   const analysisTrigger = 'Datasets, statistical claims, numerical analysis';
-  const specsTrigger = 'Docs, specs, reports, doc review, generated references or reuse provenance';
+  const specsTrigger = 'Docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance';
   const analysisOwner = '`doctrine:data-analysis`';
   const docsOwner = '[writing](../skills/coding/writing.md)';
   assert.equal(leafRoute(leaf, analysisTrigger), analysisOwner);

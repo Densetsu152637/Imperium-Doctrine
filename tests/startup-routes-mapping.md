@@ -130,7 +130,7 @@ Root inherits these decisions through the shared index. The trigger changes belo
 | upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops | upgrades (upgrade-deps), migrations (migrate), releases, infrastructure, performance, loops, service deployment, change readiness, lifecycle or observability | doctrine:operations |
 | — | supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | skills/operations/infrastructure.md |
 | threats and vulnerabilities | threats, vulnerabilities, defensive application controls, authorization boundaries or private vulnerability intake | doctrine:security-assessment |
-| non-code personal work; own medical, legal or financial question | non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | doctrine:everyday-tasks |
+| non-code personal work; own medical, legal or financial question | non-code personal work; shift handover; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | doctrine:everyday-tasks |
 | implementation or refactor deliverables; tests; finishing code work | implementation or refactor deliverables; tests or locale catalog audit; finishing code work | doctrine:coding#documentation alignment, doctrine:coding#validation and completion |
 | docs, specs, reports; first work in a new repo | docs, specs, reports, or review of documentation, generated references or reuse provenance | skills/coding/writing.md (formerly doctrine:coding#writing) |
 | docs, specs, reports; first work in a new repo | first work in a new repo or a package manager identification request | skills/coding/onboarding.md (whole guide including baseline checks, formerly doctrine:coding#onboarding) |
@@ -182,6 +182,8 @@ The shared leaf index adds a row for authoring original 3D models, 2D assets, pi
 
 The leaf entrance shortens its loading instructions and validation link label to fit the existing startup limits. The first two intake rules and the first leaf-index rule are reworded without changing their routes. All root-only file classifications, exceptions and floor markers are retained.
 
+The same row also names animation, video and sound and sends requests to make or edit them to asset design, whose entry opens the animation, video and sound guide. Observing supplied media or records stays with media analysis.
+
 ## Request queue
 
 The root workflow gains the Request queue section and stays inside its injection cap. The two rows that opened the usage accounting owner become one, and its route set is unchanged.
@@ -194,3 +196,23 @@ The root workflow gains the Request queue section and stays inside its injection
 | (new; reworded when the hooks took over the recording) | intake. read each message or batch | skills/recovery/SKILL.md#context-recovery |
 
 Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.
+
+## Project how-to handoff
+
+The documentation row gains the handoff cue and keeps its owner.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | skills/coding/writing.md |
+
+## Host handoffs
+
+The writing row of the leaf index also names an adapterless host, for both a handoff and a fitness question. Its route is unchanged, and the writing guide links the handoff procedure.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance | docs, specs, reports, how-to handoff, doc review, generated references or reuse provenance; adapterless host | skills/coding/writing.md |
+
+## DCT-20/CATALOG leaf route
+
+The leaf onboarding row gains "component list" (listing installed and available skills, workflows, agents and hooks). Its route stays `skills/coding/onboarding.md`.
