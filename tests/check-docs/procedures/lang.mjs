@@ -49,7 +49,22 @@ function chooseLanguage(name, load = read) {
   const index = follow(guide, selection[0], load);
   const row = subsection(index, 'Index', load).split(/\r?\n/).find((line) => line.startsWith('| ' + name + ' |'));
   assert.ok(row, 'missing language: ' + name);
-  return follow(guide, links(row)[0], load);
+  return links(row).map((href) => follow(guide, href, load)).toSorted();
+}
+
+function chooseScriptGuides(file, isReact, load = read) {
+  const role = load(guide).split(/\r?\n/).find((line) => line.startsWith('Role:'));
+  const clauses = role.match(/A React file \(([^)]+)\) loads both ([^;]+); plain (.+?) loads only (.+)/);
+  assert.ok(clauses, 'React and plain script routes must both be stated');
+  const [, reactInputs, reactGuides, plainInputs, plainGuides] = clauses;
+  const extension = file.slice(file.lastIndexOf('.'));
+  const hasExtension = (inputs) => Array.from(inputs.matchAll(/\x60(\.[a-z]+)\x60/g), (match) => match[1]).includes(extension);
+  const react = hasExtension(reactInputs) && (isReact || !hasExtension(plainInputs));
+  assert.ok(react || hasExtension(plainInputs), 'script extension has no declared route: ' + extension);
+  const declared = Array.from((react ? reactGuides : plainGuides).matchAll(/[a-z0-9-]+\.md/g), (match) => follow(guide, match[0], load)).toSorted();
+  const selected = chooseLanguage(react ? 'React (JSX, TSX)' : 'TypeScript, JavaScript', load);
+  assert.deepEqual(selected, declared, 'Role line and index disagree on guide selection for ' + file);
+  return selected;
 }
 
 const sourceReview = 'Changing or reviewing code';
@@ -59,8 +74,9 @@ const leafIndex = 'workflows/AGENTS.leaf.md';
 for (const role of ['root', 'leaf']) {
   test(role + ' routes a Go contract review to Go conventions and excludes a prose edit', () => {
     assert.ok(routeTask(role, sourceReview).includes(guide));
-    assert.equal(chooseLanguage('Go'), 'skills/coding/languages/go.md');
-    assert.ok(collectAnchors(read(chooseLanguage('Go'))).has('conventions'));
+    const selected = chooseLanguage('Go');
+    assert.deepEqual(selected, ['skills/coding/languages/go.md']);
+    assert.ok(collectAnchors(read(selected[0])).has('conventions'));
     assert.ok(!routeTask(role, docsReview).includes(guide));
   });
 
@@ -71,6 +87,51 @@ for (const role of ['root', 'leaf']) {
     assert.ok(routeTask(role, docsReview, changed).includes(guide));
   });
 }
+
+const typescript = 'skills/coding/languages/typescript-javascript.md';
+const react = 'skills/coding/languages/react.md';
+const scriptReviews = [
+  ['tools/queue.ts', false, [typescript]],
+  ['tools/queue.js', false, [typescript]],
+  ['components/useQueue.ts', true, [react, typescript]],
+  ['components/useQueue.js', true, [react, typescript]],
+  ['components/Queue.tsx', false, [react, typescript]],
+  ['components/Queue.jsx', false, [react, typescript]],
+];
+
+for (const role of ['root', 'leaf']) {
+  test(role + ' selects the complete plain script and React guide sets', () => {
+    assert.ok(routeTask(role, sourceReview).includes(guide));
+    for (const [file, isReact, expected] of scriptReviews) {
+      assert.deepEqual(chooseScriptGuides(file, isReact), expected, file);
+    }
+  });
+}
+
+test('an additional live guide link in the Go row is observed as an incorrect selection', () => {
+  const changed = (path) => path === guide
+    ? read(path).replace('| Go | [go.md](go.md) |', '| Go | [go.md](go.md), [c.md](c.md) |')
+    : read(path);
+  assert.deepEqual(chooseLanguage('Go', changed), ['skills/coding/languages/c.md', 'skills/coding/languages/go.md']);
+});
+
+test('a valid React link in the plain script row violates the plain script contract', () => {
+  const changed = (path) => path === guide
+    ? read(path).replace('[typescript-javascript.md](typescript-javascript.md) |', '[typescript-javascript.md](typescript-javascript.md), [react.md](react.md) |')
+    : read(path);
+  assert.throws(() => chooseScriptGuides('tools/queue.ts', false, changed), /Role line and index disagree/);
+});
+
+test('removing either script condition breaks agreement with the declared guide set', () => {
+  const lostReactGuide = (path) => path === guide
+    ? read(path).replace('loads both react.md and typescript-javascript.md;', 'loads both typescript-javascript.md;')
+    : read(path);
+  const lostPlainRule = (path) => path === guide
+    ? read(path).replace(/; plain [^\r\n]*/, '.')
+    : read(path);
+  assert.throws(() => chooseScriptGuides('components/useQueue.ts', true, lostReactGuide), /Role line and index disagree/);
+  assert.throws(() => chooseScriptGuides('tools/queue.ts', false, lostPlainRule), /React and plain script routes must both be stated/);
+});
 
 test('an unconditional extra guide in the selector changes the review decision', () => {
   const changed = (path) => path === guide
@@ -83,7 +144,7 @@ test('the review role reaches the C++ guide through the critic profile', () => {
   const profile = 'agents/critic.md';
   const href = links(read(profile)).find((target) => target.endsWith('/languages/README.md'));
   assert.equal(follow(profile, href, read), guide);
-  assert.equal(chooseLanguage('C++'), 'skills/coding/languages/cpp.md');
+  assert.deepEqual(chooseLanguage('C++'), ['skills/coding/languages/cpp.md']);
 });
 
 function assetFixtures() {
