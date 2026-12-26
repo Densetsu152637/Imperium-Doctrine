@@ -4700,11 +4700,11 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Load only AGENTS.md, this entrance, your brief, its owners and your profile (doctrine:<profile> system prompt or pack agents/<profile>.md)."
+      "text": "Load only AGENTS.md, this entrance, your brief and its owners, and your doctrine:<profile> system prompt or pack agents/<profile>.md."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Use the leaf index for all other reads and skill triggers even if the host lists names only."
+      "text": "Use the leaf index for all other reads and skill triggers, even with names-only listings."
     },
     {
       "file": "workflows/AGENTS.leaf.md",
@@ -4784,7 +4784,7 @@
     },
     {
       "file": "workflows/AGENTS.leaf.md",
-      "text": "Read only owners the brief names or the task triggers."
+      "text": "Read only brief-named or triggered owners."
     },
     {
       "file": "workflows/AGENTS.leaf.md",

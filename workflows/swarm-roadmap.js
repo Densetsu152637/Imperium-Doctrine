@@ -12,6 +12,59 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
+// doctrine:reply-schemas:begin
+const kindOf = (value) => {
+  if (Array.isArray(value)) return 'array'
+  if (typeof value === 'number' && Number.isNaN(value)) return 'NaN'
+  return typeof value
+}
+const matches = (type, value) => {
+  switch (type) {
+    case 'object': return typeof value === 'object' && value !== null && !Array.isArray(value)
+    case 'array': return Array.isArray(value)
+    case 'string': return typeof value === 'string'
+    case 'boolean': return typeof value === 'boolean'
+    case 'number': return typeof value === 'number' && Number.isFinite(value)
+    case 'integer': return Number.isInteger(value)
+    default: return false
+  }
+}
+function checkValue(schema, value, path, strict) {
+  if (strict && Object.keys(schema).length === 0) return []
+  if (schema.enum !== undefined) {
+    return schema.enum.some((e) => e === value) ? [] : [`${path}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`]
+  }
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type]
+  if (value === null) return types.includes('null') ? [] : [`${path}: null is not allowed`]
+  const type = types.find((t) => t !== 'null' && matches(t, value))
+  if (!type) return [`${path}: expected ${types.join(' or ')}, got ${kindOf(value)}`]
+  const out = []
+  if (type === 'object') {
+    if (strict && schema.additionalProperties === false) {
+      for (const name of Object.keys(value)) {
+        if (!Object.hasOwn(schema.properties ?? {}, name)) out.push(`${path}.${name}: unknown property`)
+      }
+    }
+    for (const name of schema.required ?? []) {
+      if (value[name] === undefined) out.push(`${path}.${name}: required`)
+    }
+    for (const [name, sub] of Object.entries(schema.properties ?? {})) {
+      if (value[name] !== undefined) out.push(...checkValue(sub, value[name], `${path}.${name}`, strict))
+    }
+  }
+  if (type === 'array' && schema.items !== undefined) {
+    value.forEach((item, i) => out.push(...checkValue(schema.items, item, `${path}[${i}]`, strict)))
+  }
+  return out
+}
+const STRICT_REPLIES = {
+  Nodes: {"type":"object","properties":{"nodes":{"type":"array","items":{"type":"object","properties":{"acceptance":{"type":"array","items":{"type":"string"}},"brief":{"type":"string"},"deps":{"type":"array","items":{"type":"string"}},"gate":{"type":"string"},"gated":{"type":"boolean"},"id":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}},"repo":{"type":"string"},"root":{"type":"string"},"status":{"type":"string"},"title":{"type":"string"}},"required":["acceptance","brief","deps","gated","id","repo","status","title"],"additionalProperties":false}}},"required":["nodes"],"additionalProperties":false},
+  ChildReport: {"type":"object","properties":{"acceptance":{"type":"array","items":{"type":"object","properties":{"check":{"type":"string"},"pass":{"type":"boolean"}},"required":["check","pass"],"additionalProperties":false}},"branch":{"type":"string"},"commit":{"type":"string"},"fixedUnreviewed":{"type":"boolean"},"handoff":{},"id":{"type":"string"},"open":{"type":"array","items":{}},"pr":{"type":"string"},"pushed":{"type":"boolean"},"rounds":{"type":"array","items":{}},"status":{"type":"string"},"worktree":{"type":"string"}},"required":["acceptance","fixedUnreviewed","status"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
+
 /*
  * Imperium Doctrine built-in workflow: swarm-roadmap. Swarm size = the ready set: nodes that are pending, have every
  * Class: feature swarm (needs its trigger word). Nesting: composite, one child type (implement-node); never itself a child.
@@ -86,7 +139,7 @@ let nodes = a.nodes
 if (!nodes) {
   const read = await agent(
     `Read the plan document ${a.plan} (read-only; edit, commit and push nothing) and return every node of its node table: id, title, repo, status (done = merged; in-progress = has an owner, branch or open PR; pending = not started; blocked = marked blocked), its dependency ids, whether it is gated (needs an owner decision, review or external event first) with the gate, its boolean acceptance checks exactly as written (empty if none are written), exact repository-relative owned paths (empty if unspecified or broad), and a brief with the goal and scope.`,
-    { label: 'plan', phase: 'Plan', schema: NODES, agentType: 'doctrine:explorer', model: TIERS.economy }
+    { label: 'plan', phase: 'Plan', schema: replySchema(NODES, 'Nodes'), agentType: 'doctrine:explorer', model: TIERS.economy }
   )
   if (!read) return { size: { ready: 0, dispatched: 0, cap: 0 }, delivered: [], failed: [], readyAfterMerge: [], blocked: [], skippedByCap: [], error: 'plan read failed' }
   nodes = read.nodes
@@ -175,8 +228,22 @@ log(`tier ${TIER}: ${initial.length} ready node(s) across ${repos.length} repo(s
 // Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against implement-node's
 // agent budget.
 const planAgents = a.nodes ? 0 : 1
+const provesConvergence = (receipt, node) =>
+  !receipt.fixedUnreviewed && !!receipt.commit?.trim() && receipt.branch === branchFor(node) &&
+  (receipt.open?.length ?? 0) === 0 && receipt.acceptance.every(({ pass }) => pass === true) &&
+  node.acceptance.every((check) => receipt.acceptance.some((item) => item.check === check && item.pass === true))
+
 // The child workflow's registered name is unverified on a live host: `doctrine:implement-node` is tried first, then
 // the bare name only on a name-resolution error (logged). `implementNode` (a name or { scriptPath }) overrides both.
+const deliverNode = !strictReplies ? workflow : async (name, input) => {
+  const reply = workflow(name, input)
+  const schema = STRICT_REPLIES.ChildReport
+  if (typeof observeChildReply === 'function') observeChildReply(reply, schema)
+  const receipt = await reply
+  const problems = checkValue(schema, receipt, '$', true)
+  if (problems.length) throw new Error('Invalid strict child receipt: ' + problems.join(', '))
+  return receipt
+}
 const runNode = async (n, from) => {
   const assignment = a.assignments?.[n.id]
   const input = {
@@ -193,12 +260,13 @@ const runNode = async (n, from) => {
     noBuilds: !!a.noBuilds, tier: TIER,
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
+    ...(strictReplies ? { replyFormat: args.replyFormat, deliveryReceipt: true } : {}),
   }
-  if (a.implementNode) return workflow(a.implementNode, input)
-  try { return await workflow('doctrine:implement-node', input) } catch (e) {
+  if (a.implementNode) return deliverNode(a.implementNode, input)
+  try { return await deliverNode('doctrine:implement-node', input) } catch (e) {
     if (!/^(?:unknown workflow\b|workflow not found\b|workflow .+ is not registered$)/i.test(e?.message || '')) throw e
     log(`workflow('doctrine:implement-node') failed (${e?.message || e}); trying 'implement-node'`)
-    return workflow('implement-node', input)
+    return deliverNode('implement-node', input)
   }
 }
 
@@ -222,18 +290,29 @@ for (;;) {
     running.set(n.id, { node: n, p: runNode(n, from).then((r) => ({ id: n.id, r }), (e) => ({ id: n.id, r: null, e })) })
   }
   if (!running.size) break
-  const { id, r, e } = await Promise.race([...running.values()].map((x) => x.p))
+  const { id, r: response, e } = await Promise.race([...running.values()].map((x) => x.p))
   running.delete(id)
-  if (r?.pr || r?.handoff) reserved.push(byId[id])
-  if (r?.handoff && r.status !== 'converged') {
-    state[id] = r.status
+  // The receipt can signal an open writer even when its reported node ID cannot be trusted.
+  const handoff = strictReplies ? response?.handoff != null : Boolean(response?.handoff)
+  const open = strictReplies ? !response || response.pushed === true || Boolean(response.pr?.trim()) : Boolean(response?.pr)
+  if (open || handoff) reserved.push(byId[id])
+  const r = response?.id === id ? response : null
+  const converged = r?.status === 'converged' && (!strictReplies || provesConvergence(r, byId[id]))
+  if (response && !r) log(`${id}: rejected a child report for a different or missing node id`)
+  if (r && handoff && r.status !== 'converged') {
+    state[id] = strictReplies ? 'handoff' : r.status
     delivered.push(r)
     log(`${id}: PR work remains with root; its dependents stay blocked`)
-  } else if (r && r.status === 'converged') { state[id] = 'converged'; branches[id] = r.branch; delivered.push(r) } else {
+  } else if (converged) {
+    state[id] = 'converged'
+    branches[id] = r.branch
+    delivered.push(r)
+  } else {
     state[id] = 'failed'
     failed.push(id)
     if (r) delivered.push(r)
-    log(`${id}: ${r ? r.status : `error ${e?.message || 'unknown'}`}; its dependents stay blocked`)
+    const why = r?.status === 'converged' ? 'convergence proof is incomplete' : r?.status || `error ${e?.message || 'unknown'}`
+    log(`${id}: ${why}; its dependents stay blocked`)
   }
 }
 for (const n of nodes.filter((node) => readyBase(node))) {

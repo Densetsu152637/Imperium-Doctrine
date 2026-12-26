@@ -297,6 +297,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
+    "key": "author original 3d models, 2d assets, pixel art or sprite sheets",
+    "routes": [
+      "doctrine:asset-design"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
     "key": "changing or reviewing code, new functions or modules",
     "routes": [
       "doctrine:coding#apply these rules"

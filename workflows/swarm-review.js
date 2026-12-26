@@ -15,6 +15,17 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Scout: {"type":"object","properties":{"partitions":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"lines":{"type":"integer"},"scope":{"type":"string"},"sec":{"type":"boolean"}},"required":["id","lines","scope","sec"],"additionalProperties":false}},"skipped":{"type":"array","items":{"type":"string"}}},"required":["partitions","skipped"],"additionalProperties":false},
+  Review: {"type":"object","properties":{"coverage":{"type":"string"},"findings":{"type":"array","items":{"type":"object","properties":{"category":{"type":"string"},"evidence":{"type":"string"},"fix":{"type":"string"},"id":{"type":"string"},"impact":{"type":"string"},"location":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]},"title":{"type":"string"}},"required":["category","evidence","fix","id","impact","location","severity","title"],"additionalProperties":false}}},"required":["coverage","findings"],"additionalProperties":false},
+  Votes: {"type":"object","properties":{"verdicts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"real":{"type":"boolean"},"reason":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]}},"required":["id","real","reason","severity"],"additionalProperties":false}}},"required":["verdicts"],"additionalProperties":false},
+  Synthesis: {"type":"object","properties":{"nodes":{"type":"array","items":{"type":"object","properties":{"acceptance":{"type":"array","items":{"type":"string"}},"findings":{"type":"array","items":{"type":"string"}},"id":{"type":"string"},"repo":{"type":"string"},"security":{"type":"boolean"},"severity":{"type":"string","enum":["critical","high","medium","low"]},"title":{"type":"string"}},"required":["acceptance","findings","id","repo","security","severity","title"],"additionalProperties":false}},"summary":{"type":"string"}},"required":["nodes","summary"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
+
 /*
  * Imperium Doctrine built-in workflow: swarm-review (the REVIEW-2 pattern). Read-only; never edits, pushes or merges.
  * Class: feature swarm (a whole-repo audit, opt-in). Nesting: none (no child workflows).
@@ -115,34 +126,34 @@ const NODES = {
 
 const scout = (repo) => agent(
   `Scout for a swarm review of ${repo.name} at ${repo.root}${repo.ref ? ` @ ${repo.ref}` : ''} (read-only). Size the reviewable code (source, tests, specs; skip vendored, generated and lock files) and cut it into partitions of about ${BUDGET} lines each, one reviewer's reading budget, along module boundaries so each partition is coherent. Mark sec=true for partitions that hold a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning). Ids are ${repo.name}-01, -02, ... List anything you skipped and why. ${RULES}`,
-  { label: `scout:${repo.name}`, phase: 'Scout', schema: PARTS, model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
+  { label: `scout:${repo.name}`, phase: 'Scout', schema: replySchema(PARTS, 'Scout'), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 
 const review = (u) => agent(
   `Swarm review, partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Review every file in scope for defects that matter: security, correctness, concurrency (deadlocks, races, cancellation), data loss, reliability (swallowed errors, missing timeouts), resource leaks, tests that do not test what they claim, stale docs and paradigm violations. ${RULES}
 Prefix finding ids with ${u.id}-. Report honest coverage: what you read and what you skipped.`,
-  { label: `review:${u.id}`, phase: 'Review', schema: REVIEW, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+  { label: `review:${u.id}`, phase: 'Review', schema: replySchema(REVIEW, 'Review'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 const audit = (u) => agent(
   `Swarm review, SECURITY pass on partition ${u.id} of ${u.repo}. Checkout: ${u.root}. Scope: ${u.scope}.
 Enumerate the trust boundaries in scope, then hunt for authority widening, fail-open paths, injection (shell, path, prompt-to-tool), TOCTOU, symlink escapes, unbounded resource use a peer can trigger, unsafe defaults and secret handling. Think like an attacker who controls model output, repository content or a remote peer. ${RULES}
 Prefix ids with ${u.id}-S.`,
-  { label: `audit:${u.id}`, phase: 'Review', schema: REVIEW, model: FRONT.model, effort: FRONT.effort, agentType: 'doctrine:auditor' }
+  { label: `audit:${u.id}`, phase: 'Review', schema: replySchema(REVIEW, 'Review'), model: FRONT.model, effort: FRONT.effort, agentType: 'doctrine:auditor' }
 )
 
 const verify = (u, findings, lens) => agent(
   `Independent verifier (${lens} lens) for partition ${u.id} of ${u.repo}, checkout ${u.root} (read-only). For EACH finding, open the cited code and try to REFUTE it under the ${lens} lens: does the code really do this, is the impact real and reachable, is it handled elsewhere, is it a known in-flight defect? Default real=false when the evidence does not hold. Give a corrected severity.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
-  { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+  { label: `verify-${lens.split(' ')[0]}:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 const arbitrate = (u, disputed) => agent(
   `Arbiter for disputed findings in ${u.id} of ${u.repo} (checkout ${u.root}, read-only). Two verifiers disagreed. For each, read the code and both reasons, then decide real or not, with severity.
 ${JSON.stringify(disputed, null, 1)}`,
-  { label: `arbiter:${u.id}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+  { label: `arbiter:${u.id}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 
 // Lenses verify the whole partition batch at once (not one agent per finding). Tier 2: two lenses must agree, an
@@ -206,7 +217,7 @@ Coverage:
 ${parts.map((p) => `${p.id}: ${p.coverage}`).join('\n')}
 Already confirmed:
 ${[...confirmed, ...found.map((f) => `${f.id} ${f.severity} ${f.location} ${f.title}`)].join('\n') || '(none)'}`,
-      { label: `complete:${repo.name}:${round}`, phase: 'Complete', schema: REVIEW, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+      { label: `complete:${repo.name}:${round}`, phase: 'Complete', schema: replySchema(REVIEW, 'Review'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )
     const fresh = await decide({ id: `${repo.name}-X${round}`, repo: repo.name, root: repo.root, sec: true }, extra?.findings || [])
     found.push(...fresh)
@@ -233,7 +244,7 @@ if (TIER <= 1) {
   const synthesis = findings.length ? await agent(
     `Group these unverified swarm-review findings into fix nodes (one node = one PR, sized as a minor set, a few medium fixes or one large fix, with boolean acceptance checks); mark each finding's node and keep severities. Write no files; do not edit code, commit, push or merge.
 ${JSON.stringify(findings, null, 1)}`,
-    { label: 'synthesize', phase: 'Synthesize', schema: NODES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
+    { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
   ) : null
   return {
     coverage: { partitions: all.length, reviewed: parts.filter((p, k) => res[k]).length, failed: units.filter((u, k) => !res[k]).map((u) => u.id), skipped: [...unplaced, ...dropped.map((d) => `${d}: tier-1 cap`)] },
@@ -283,7 +294,7 @@ ${input.report ? `3. Write the full report (every confirmed finding with locatio
 Do not edit code, commit, push or merge.
 Findings:
 ${JSON.stringify(findings, null, 1)}`,
-  { label: 'synthesize', phase: 'Synthesize', schema: NODES, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
+  { label: 'synthesize', phase: 'Synthesize', schema: replySchema(NODES, 'Synthesis'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:architect' }
 ) : null
 
 return {

@@ -46,6 +46,13 @@ const PURSUE_P7_PATHS = [
   'scripts/pursue/policy.mjs',
   'skills/pursue/policy.md',
 ];
+// Goal checks and their launcher ship with the Claude package.
+const PURSUE_TIMEOUT_PATHS = [
+  'scripts/pursue/command-output.mjs',
+  'scripts/pursue/windows-job-command.mjs',
+  'scripts/pursue/windows-run.mjs',
+];
+
 const PURSUE_PATHS = [...PURSUE_P4_PATHS, ...PURSUE_P5_PATHS, ...PURSUE_P6_PATHS, ...PURSUE_P2_PATHS];
 // The Claude baseline already ships the ledger. The portable collector now needs it on every host.
 const PORTABLE_PURSUE_PATHS = [...PURSUE_PATHS, 'scripts/pursue/ledger.mjs'];
@@ -119,13 +126,23 @@ const LOCAL_PROOF_PATHS = [
 ];
 // DCT-ECC/CLIENT: the UI design guide links to this companion in every host package.
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
+// DCT-ART/ASSETS ships its canonical skill and guides on all hosts.
+const ASSET_DESIGN_PATHS = [
+  'skills/asset-design/SKILL.md',
+  'skills/asset-design/2d-assets.md',
+  'skills/asset-design/3d-models.md',
+  'skills/asset-design/pixel-art.md',
+];
+const PORTABLE_ASSET_DESIGN_PATHS = [...ASSET_DESIGN_PATHS, '.agents/skills/asset-design/SKILL.md'];
+// Claude Code already carries the connector guide in the reviewed baseline.
+const PORTABLE_CONNECTOR_GUIDE = 'guides/host-connectors.md';
 // DCT-ECC/DOCUMENT: the document production companion ships in every host package.
 const DOCUMENT_PRODUCTION_GUIDE = 'skills/coding/document-production.md';
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
-  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
-  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
-  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
+  antigravity: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
+  'claude-code': { add: [...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...ASSET_DESIGN_PATHS, DOCUMENT_PRODUCTION_GUIDE] },
+  codex: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
+  generic: { add: [...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE] },
 };
 
 function difference(left, right) {

@@ -18,6 +18,7 @@ export function run(argv) {
     const head = r.dryRun ? 'dry run' : 'installed';
     const lines = [`${head}: ${r.host}: ${r.written.length} written, ${r.unchanged.length} unchanged, ${r.backedUp.length} backed up`];
     if (r.backupDir) lines.push(`backups: ${r.backupDir}`);
+    if (r.inventory) lines.push(`install inventory: ${JSON.stringify(r.inventory)}`);
     return { code: 0, out: `${lines.join('\n')}\n` };
   } catch (err) {
     // Fail closed: any error, expected or not, is a refusal with nothing more written.

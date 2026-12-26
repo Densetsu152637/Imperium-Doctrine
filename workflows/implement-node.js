@@ -13,6 +13,15 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Head: {"type":"object","properties":{"acceptance":{"type":"array","items":{"type":"object","properties":{"check":{"type":"string"},"pass":{"type":"boolean"}},"required":["check","pass"],"additionalProperties":false}},"branch":{"type":"string"},"commit":{"type":"string"},"needsProof":{"type":"array","items":{"type":"string"}},"pr":{"type":"string"},"receipt":{"type":"string"},"summary":{"type":"string"},"worktree":{"type":"string"}},"required":["acceptance","branch","commit","summary","worktree"],"additionalProperties":false},
+  Findings: {"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"class":{"type":"string"},"evidence":{"type":"string"},"fix":{"type":"string"},"id":{"type":"string"},"location":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]},"title":{"type":"string"}},"required":["class","evidence","fix","id","location","severity","title"],"additionalProperties":false}},"withdrawn":{"type":"array","items":{"type":"string"}}},"required":["findings"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
+
 /*
  * Imperium Doctrine built-in workflow: implement-node.
  * Class: procedure. Nesting: none (no child workflows).
@@ -68,6 +77,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  */
 
 const a = args || {}
+if (strictReplies && a.deliveryReceipt && a.chains !== undefined) throw new Error('A roadmap delivery receipt must describe one node')
+if (strictReplies && a.improve) throw new Error('ratio-strict-v1 does not cover implementation improvement review')
 const id = a.id || 'node'
 const TIER = a.tier || 2
 const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
@@ -126,8 +137,26 @@ Acceptance checks:
 ${checkList(node.acceptance)}
 ${rulesFor(from, node.checks)}
 Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
+// doctrine:prompts:begin
+const PROMPTS = {
+  commit: (v) => `Implement plan node ${v.id}.\n${v.repository}${v.scope}${v.binding}\nBrief:\n${v.brief}\nAcceptance checks:\n${v.criteria}\nFollow your Doctrine implementer profile. Commit at each working milestone. Commit only: do not push and do not open a pull request, whatever your profile says; root publishes. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. The machine is CPU-bound: run no builds or test suites; CI judges them. Any independently authorized local Rust check must use the installed scripts/local-rust-cache.mjs gate (doctrine:ci-and-hardware, Local Rust CI cache), including nested Cargo. Leave unsupported routes unverified. Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.${v.checks}\nReturn the absolute worktree path, the branch, the head commit SHA, an empty PR URL, a short summary and each acceptance check with pass true or false.`,
+}
+// doctrine:prompts:end
+
+const commitBrief = (node, from) => PROMPTS.commit({
+  id: node.id,
+  repository: node.repoKey ? `repo: ${node.repoKey}\n` : '',
+  scope: whereFor(node, from),
+  binding: node.baseSha
+    ? `\nBefore writing, confirm branch ${node.branch} in ${node.worktree || ''}, repository ${node.repoKey || ''}, from ${from} at ${node.baseSha}. If any coordinate disagrees, stop and report it.`
+    : '',
+  brief: node.brief || '(no brief given: stop and report blocked)',
+  criteria: checkList(node.acceptance),
+  checks: checksLine(node.checks),
+})
 // Single-node only: chain arguments are checked before any text is built from them.
-const implementerBrief = a.chains === undefined ? briefFor({ ...a, id }, base) : ''
+const singleBrief = a.commitOnly && a.noBuilds ? commitBrief : briefFor
+const implementerBrief = a.chains === undefined ? singleBrief({ ...a, id }, base) : ''
 
 const reviewFor = (node, from, head, round, pending) => `Critic gate, round ${round}, for plan node ${node.id}: review branch ${head.branch} (head ${head.commit}) against ${from} in ${head.worktree} (read-only: do not edit, commit, push or merge; no builds). Judge it against the brief and acceptance checks and find defects that could change acceptance: correctness, security, tests that do not test the claim, docs alignment, paradigm. No style nitpicks; every finding needs path:line, evidence and the smallest fix. Prefix ids with R${round}-.${ASK_CLASS}
 Brief:
@@ -224,6 +253,7 @@ const refusal = () => {
   if (!Array.isArray(a.chains) || !a.chains.length || !a.chains.every((chain) => Array.isArray(chain) && chain.length && chain.every(object))) {
     return 'chains must be a non-empty array of chains, each a non-empty array of node objects'
   }
+  if (strictReplies) return 'ratio-strict-v1 does not cover implement-node chains'
   const dropped = unused(a, CHAIN_ARGS)
   if (dropped.length) return `chain mode does not use these arguments: ${dropped.join(', ')} (per-node fields go on the node)`
   if (a.id !== undefined && !nonblank(a.id)) return 'id must be a nonblank string'
@@ -562,6 +592,15 @@ const ownership = (head, action, findings = []) => {
   }
 }
 
+const nodeReply = (result) => {
+  if (!strictReplies || !a.deliveryReceipt) return result
+  const { id, status, branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed, handoff } = result
+  return {
+    id, status, acceptance, rounds, open, fixedUnreviewed, pushed,
+    ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}), ...(commit ? { commit } : {}),
+    ...(pr ? { pr } : {}), ...(handoff ? { handoff } : {}),
+  }
+}
 const empty = {
   id, status: 'failed', branch: a.branch || null, worktree: a.worktree || null,
   commit: null, pr: null, acceptance: [], rounds: [], open: [], fixedUnreviewed: false, pushed: false,
@@ -570,7 +609,7 @@ if (a.chains !== undefined) {
   const why = refusal()
   return why ? { ...empty, branch: null, worktree: null, why } : runChains(a.chains)
 }
-if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return empty
+if (typeof a.brief !== 'string' || !a.brief.trim() || !a.branch) return nodeReply(empty)
 // A one-shot workflow has no proof of resumable workers. A completed review is
 // reusable only when root supplies its bound pair and matching current revision.
 if (a.completion) {
@@ -584,27 +623,27 @@ if (a.completion) {
     && Array.isArray(done.acceptance) && done.acceptance.length > 0
     && done.acceptance.every((check) => check?.pass === true)
     && (a.acceptance || []).every((check) => done.acceptance.some((result) => result.check === check))
-  if (!valid) return { ...empty, status: 'handoff', handoff: ownership(null, 'verify-completion') }
-  return {
+  if (!valid) return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, 'verify-completion') })
+  return nodeReply({
     ...empty, status: 'converged', worktree: done.worktree, commit: done.head, pr: done.pr || null,
     acceptance: done.acceptance, pushed: Boolean(done.pr),
     handoff: { ...ownership({ ...done, commit: done.head }, 'record-pr-pair'), reviewedBase: done.base, reviewedHead: done.head },
-  }
+  })
 }
 if (a.owners) {
-  return { ...empty, status: 'handoff', handoff: ownership(null, bound ? 'resume-implementer' : 'bind-pr-pair') }
+  return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, bound ? 'resume-implementer' : 'bind-pr-pair') })
 }
 if (a.handoffOnly || BUDGET < 2) {
-  return { ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') }
+  return nodeReply({ ...empty, status: 'handoff', handoff: ownership(null, 'bind-pr-pair') })
 }
 
 phase('Implement')
 const head = await agent(
   implementerBrief,
-  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: DONE, agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
+  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) }
 )
 if (!head?.commit || !head.worktree || !head.branch) {
-  return { ...empty, handoff: ownership(null, 'recover-implementer') }
+  return nodeReply({ ...empty, handoff: ownership(null, 'recover-implementer') })
 }
 if (a.commitOnly) head.pr = null
 const needsProof = head.needsProof || []
@@ -627,7 +666,7 @@ let response
 try {
   response = await agent(
     `${reviewFor({ ...a, id }, base, head, round, needsProof)}${combinedOn ? ASK_IMPROVE : ''}`,
-    { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, agentType: 'doctrine:critic', model: CRITIC_MODEL }
+    { label: `critic:${id}:r${round}`, taskId: criticTask, phase: 'Review', schema: replySchema(combinedOn ? FINDINGS_IMPROVE : FINDINGS, 'Findings'), agentType: 'doctrine:critic', model: CRITIC_MODEL }
   )
 } catch {
   log('The critic call failed. Review can resume on the recorded head.')
@@ -646,7 +685,7 @@ const improvement = !IMPROVE_ON ? {} : improveSkip ? { improvements: [], outOfSc
   : { improvements: [], outOfScope: [], skipped: 'resume-same-critic' }
 const close = a.close ? { ran: false, skipped: 'root-owned', pr: null, docs: [], noImpactReason: null, lessonCandidates: [] } : null
 
-return {
+return nodeReply({
   ...empty,
   status: cleanReview ? 'handoff' : 'unconverged',
   branch: head.branch, worktree: head.worktree, commit: head.commit, pr: head.pr || null,
@@ -656,4 +695,4 @@ return {
   ...(close ? { close } : {}),
   ...improvement,
   ...(IMPROVE_ON && diffLines !== null ? { diffLines } : {}),
-}
+})

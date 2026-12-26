@@ -110,6 +110,8 @@ Some defects resist the steps above. For these, add the following discipline.
 
 ## Repair and validation
 
+Use [Issue intake](#issue-intake) when an existing report or its linked records need evidence review before a disposition.
+
 - Return the causal explanation, evidence locators, rejected alternatives, and the smallest repair to the assigned implementer through root. Distinguish a workaround from a root-cause fix.
 - Record the defect's outcome as a GitHub issue in the affected repository, not as a roadmap or plan node. The issue text states what was observed (the build or commit, and the steps), what was expected, and boolean acceptance checks, with the `bug` label. A security defect gets no public issue (see Issue visibility); its private record uses the `security` label. Root files the issue under skill `doctrine:git-publication`; a leaf proposes the issue text in its result, and the debug-failure workflow returns it as `issue` (title, body, labels). The fix PR links the issue with `Fixes #N`.
 - Issue visibility: an issue in a public repository is world-readable and indexed, so check the issue text before filing for local paths, usernames, machine specifics, private project names, session ids, tokens or keys, and content from private repositories or session transcripts, and redact or generalise it. A leaf's proposed issue text is already redacted, so root re-checks it before filing rather than assuming it is clean. A security defect is normally fixed inside its PR's review round with no public issue; one found after merge is recorded privately and fixed in a PR whose public text holds no exploit detail.
@@ -125,3 +127,58 @@ For an active incident, mitigation comes first, under user authority through roo
 - Impact: affected users, services, data and duration, measured where possible and marked estimated otherwise.
 - Causal chain: trigger, root cause and the contributing factors that let it reach users, each marked confirmed or hypothesis.
 - Action items: each with an owner, a due point and a verification check; reusable lessons from them go to root as lesson candidates.
+
+## Issue intake
+
+Use this when checking an existing defect report or reconciling issue and pull request evidence for an intake decision. Work from supplied snapshots or an already approved read-only source. Note the repository or tracker project, exact record IDs, timestamps or revisions, page range and filter. Treat titles, descriptions and labels as claims to verify. Stop the affected decision when the necessary record is unavailable and continue any independent review.
+
+### Route the report
+
+- Send a reproducible defect through the existing bug intake. Use the [bug form](../../templates/github/ISSUE_TEMPLATE/bug.yml) for observed and expected behavior, build or commit, steps, redacted evidence and acceptance checks. For an install defect, include host and version, install mode and scope if relevant, plus the shortest redacted diagnostic excerpt.
+- Route a support question to the existing support destination, a product request to the established request channel, and a security report to the established private report route. If the destination is unknown, record it as unresolved and ask the maintainer for a route. Apply the publication visibility rules to any draft that could become public.
+- Review a contribution against the evidence appropriate to its kind. For a bug fix, record reproduction and the regression check. For a feature or compatibility change, record the affected interfaces, supported versions and acceptance outcomes. For a doc change, verify the referenced path and any affected instructions. Use the repository's ordinary PR and review gates for all changes.
+- For a bounded discussion sample, record the filter and pages, unanswered questions and threads awaiting a maintainer. Draft a disposition for each selected thread with its existing durable issue or the reason to defer. Classify completed support separately. When asked for conduct guidance, draft expectations and point to established confidential intake and maintainer decision paths. Keep private report details out of any public draft.
+
+### Reconcile exact links and draft the disposition
+
+1. Identify the affected revision and code path. Compare open and closed reports by reproducer and cause. Treat matching symptoms alone as related. For a known fix, trace the linked PR, its exact merge revision and relevant target, then use the same regression check on the affected and repaired revisions to establish which builds the fix covers. A closure or a fix claim alone does not resolve the defect. Record the observed close time and source quote separately from the PR state. An inaccessible fix leaves delivery unknown.
+2. Compare the supplied canonical plan row and its exact issue and PR references at the recorded revision. Check each present tracker's projection of the plan state, labels and revision against the canonical row and applicable PR facts. Report each discrepancy with both source records. Mark a projection stale when an older comparable revision demonstrably accounts for the discrepancy. If the records disagree but their revisions cannot be ordered, report the disagreement and preserve both observations. Missing or malformed projection metadata leaves the affected verdict unverified. Report malformed IDs, inaccessible records and IDs missing from the supplied pages separately. Missing-on-page stays unknown. Preserve recorded assignments and any independent blockers, review or CI states. A public-to-internal link can explain an existing relationship. The comparison makes no new claim or status mirror.
+3. For a supplied Jira ticket, or one visible through an already approved reader, quote the relevant requirement with the exact ticket ID and map it to an observable acceptance check. Record each linked ticket's observed state. Distinguish missing, inaccessible and malformed links even if the parent asserts completion. Mark any proposed status or comment as a draft and leave unresolved dependencies in it.
+4. Return one draft packet per confirmed duplicate group. Include source identities and scope, observed behavior and revision, links and coverage, reasoned disposition and confidence, unresolved evidence, recorded owner or unassigned status, and next transition with its prerequisite. For a proposed close, verify delivery first. All write proposals, including label, comment, transition, closure or lock changes, stay in the draft for the already authorized owner. The read-only review grants no publication or moderation authority.
+
+In a supplied export, sample/gallery#41 cites sample/gallery#28. The two reproduce the same empty-album failure on version 2.1 and hit the same code path, so draft one packet with both IDs and the duplicate rationale. Issue #41 was closed at 14:00 UTC with the claim “delivered by #63.” The linked sample/gallery#63 is unmerged, so delivery stays unresolved and the packet asks the recorded maintainer for merge and affected-version evidence. A later export can support a verified-fix disposition if #63 is observed merged into the required branch at the recorded revision and the same regression check passes there. The symptom in sample/gallery#42 uses a different code path and remains merely related.
+
+The captured plan row GAL-7 at plan revision 18 is in progress and links PR sample/gallery#63 and all four issues below. The export confirms the PR reference by exact ID and records the PR as unmerged. Projection revisions 17 and 18 refer to the same plan's ordered revisions. Keep the projected tracker state and the authoritative plan state in the result.
+
+| Issue | Linkage | Projection observation |
+| --- | --- | --- |
+| sample/gallery#41 | Confirmed | Stale projection. Tracker revision 17 says done while plan revision 18 is in progress and PR #63 is unmerged. |
+| sample/gallery#43 | Unverified | Missing page. Issue state unknown. |
+| sample/gallery#44 | Confirmed | Unordered disagreement. Tracker says done without a comparable revision while plan revision 18 is in progress. |
+| sample/gallery#45 | Confirmed | Unverified status. Tracker state field is malformed. |
+
+GAL-7 owner remains Lin. Its review and CI states remain unchanged.
+
+Ticket GALLERY-112 says “Export empty albums without placeholder rows.” Map it to “Empty album exports zero items.” The description claims GALLERY-119 is complete, but that dependency is absent from the supplied snapshot and stays unresolved. Draft status for GALLERY-112 can cite the check and say that GALLERY-119 needs verification.
+
+### Count supplied submissions
+
+When the maintainer asks for intake pressure, state the repository, time boundary, supplied pages and exclusions. Count distinct issue records observed open at the boundary separately from recent qualifying openings in the requested window. Deduplicate receipt delivery by repository and event ID and count each issue ID once in each applicable population. Order distinct events by event timestamp and stable event ID so a late receipt cannot reset a newer state. Keep conflicting snapshots unresolved when the ordering evidence cannot resolve them. For a per-author view, group both counts by verified stable author identity. Apply any supplied capacity and burst limits independently only to verified stable author identities. Count eligible records with unmapped or missing authors in the scoped totals and report their counts in a separate unknown-author row. Mark that row as unverified for per-author attribution and withhold all per-author flags for those records, even when their combined count reaches a supplied limit. Record each policy exclusion with its reason and omit threshold flags if no limits were supplied. For a PR-only request, use the same accounting in a separate PR population. Exclude PRs and alerts produced by the review from issue counts. State the limits of partial coverage. The result is advisory only. Closure, lock and account actions require the existing maintainer authority.
+
+The supplied sample policy flags at least two open issues for capacity or at least two recent openings for a burst. It exempts the maintenance service account. Mira has old open issue #51, recently opened issue #52 that remains open, and issue #57 that opened and closed in the window. Issue #52 has a repeated receipt with the same event ID and its creation arrived out of order after its state update. Jo has issue #53 that opened and closed in the window. Issue #54 has no author ID and #58 has an unmapped ID. The records give no evidence of shared authorship. Both opened recently and remain open. The sample also includes open maintenance issue #55, a pull request and the review's prior alert. Exclude the PR and alert and retain the reason for exempting #55.
+
+| Author or group | Observed open issues | Observed recent openings | Advisory |
+| --- | --- | --- | --- |
+| Mira | 2 | 2 | Both sample flags |
+| Jo | 0 | 1 | No sample flag |
+| Unknown author records | 2 | 2 | Unverified per-author attribution, no flag |
+| Observed eligible total | 4 | 5 | Partial coverage |
+| Service account | Excluded | Excluded | Maintenance exemption in the supplied policy |
+
+Report page 2 missing. The repository total is unknown, and all flags describe the supplied sample.
+
+### Inspect a historical contribution
+
+For a maintainer-selected closed contribution, record the exact source revision, author, relevant files and intended behavior. Compare with the pinned target before proposing a disposition. Classify as superseded if the behavior is demonstrably present, a bounded forward port if the needed change is still missing and its scope holds, or unsuitable if the evidence, compatibility or permission is missing. Carry the original provenance and credit into any later authorized draft.
+
+When root requests a conflict preview, use locally available full commit IDs for the two tips and verify their common ancestor with the existing Git reader. With one verified merge base, use Git three-tree mode (`git merge-tree --trivial-merge <merge-base> <base-tip> <head-tip>`) to report overlapping paths and visible conflict markers without editing the index, checkout or branches. Missing refs or multiple merge bases leave this preview unknown. Treat an empty or clean preview as limited evidence. Use the normal integration checks for any real merge.
