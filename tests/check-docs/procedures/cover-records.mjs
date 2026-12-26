@@ -46,6 +46,16 @@ function walkLineage(record, matches, direction, seen = []) {
   return { records: [record, ...remaining.records], issue: remaining.issue };
 }
 
+function incomingBacklinkIssue(lineage, matches) {
+  for (const target of lineage) {
+    const conflicting = matches.find((row) =>
+      (row.next === target.revision && target.previous !== row.revision)
+      || (row.previous === target.revision && target.next !== row.revision));
+    if (conflicting) return `incoming backlink mismatch: ${conflicting.locator} to ${target.locator}`;
+  }
+  return null;
+}
+
 function search(topic, scope, rows, inventory) {
   const hits = scopedRows(scope, rows)
     .filter((row) => row.state === 'active' && row.topic === topic)
@@ -68,7 +78,8 @@ function lookup(id, scope, rows, inventory) {
   const lineage = visited.map(({ locator }) => locator);
   const integrity = visited.map((row) => row.integrity);
   const gaps = coverageGaps(inventory);
-  const issue = previous.issue ?? next.issue ?? (candidate.next === '-' ? null : 'current revision has a successor');
+  const issue = previous.issue ?? next.issue ?? incomingBacklinkIssue(visited, matches)
+    ?? (candidate.next === '-' ? null : 'current revision has a successor');
   const complete = gaps.length === 0 && issue === null && integrity.every((result) => result === 'match');
   return { scope, candidate: candidate.locator, lineage, integrity, complete, unique: complete, gaps, issue };
 }
@@ -112,6 +123,23 @@ test('durable record exact-ID lookup flags a missing successor even with a valid
   assert.deepEqual(lookup('L17', scope, dangling, fullInventory), {
     scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2'], integrity: ['match', 'match'],
     complete: false, unique: false, gaps: [], issue: 'next revision unavailable or ambiguous',
+  });
+});
+
+test('durable record exact-ID lookup reports a contradictory incoming link from outside the observed lineage', () => {
+  const older = { ...rows.find((row) => row.locator === 'p1:2'), revision: '1', locator: 'p1:8' };
+  const incomingLinks = [{ previous: '-', next: '2' }, { previous: '2', next: '-' }];
+  for (const links of incomingLinks) {
+    assert.deepEqual(lookup('L17', scope, [...rows, { ...older, ...links }], fullInventory), {
+      scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2'], integrity: ['match', 'match'],
+      complete: false, unique: false, gaps: [], issue: 'incoming backlink mismatch: p1:8 to p1:2',
+    });
+  }
+
+  const linked = rows.map((row) => row.locator === 'p1:2' ? { ...row, previous: '1' } : row);
+  assert.deepEqual(lookup('L17', scope, [...linked, { ...older, next: '2' }], fullInventory), {
+    scope, candidate: 'p1:1', lineage: ['p1:1', 'p1:2', 'p1:8'], integrity: ['match', 'match', 'match'],
+    complete: true, unique: true, gaps: [], issue: null,
   });
 });
 
