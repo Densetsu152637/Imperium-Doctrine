@@ -1,6 +1,6 @@
 import { ID_RE } from '../../plan/schema.mjs';
 import { isObject } from '../result.mjs';
-import { isId, isPathId, isTimestamp, localPath, MAX_ROWS } from './files.mjs';
+import { isId, isPathId, isTimestamp, localPath } from './files.mjs';
 
 const REPOSITORY = /^[a-z\d](?:[a-z\d-]{0,38})\/[a-z\d_.-]{1,100}$/;
 const PR_NUMBER = /^[1-9]\d{0,15}$/;
@@ -23,8 +23,9 @@ const isRelPath = (value) => typeof value === 'string' && value.length <= 240 &&
 const isCap = (value) => value === null || (Number.isSafeInteger(value) && value >= 0);
 const isBool = (value) => typeof value === 'boolean';
 
-function uniqueRows(rows, valid, key, { min = 0, max = MAX_ROWS } = {}) {
-  return Array.isArray(rows) && rows.length >= min && rows.length <= max &&
+// The pool facts and persisted snapshots already have byte limits at their read boundaries.
+function uniqueRows(rows, valid, key) {
+  return Array.isArray(rows) &&
     rows.every(valid) && new Set(rows.map(key)).size === rows.length;
 }
 

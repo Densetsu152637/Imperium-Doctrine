@@ -41,7 +41,7 @@ Assume no automatic lease. Before heavy runs, use the shared hardware fallback i
 
 ## Telemetry and usage
 
-Use only the usage data the session exposes. When telemetry is absent, apply [task admission](../skills/dispatch/pool.md) using the host's actual capacity. Give leaves a writable report location in the brief or use the inline result fallback.
+Use only the usage data the session exposes. Missing telemetry adds no dispatch limit. Give leaves a writable report location in the brief or use the inline result fallback.
 
 ## State
 

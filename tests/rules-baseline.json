@@ -420,18 +420,6 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
-      "text": "The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
-      "text": "Workflow agents that build, test or run local models take their own hardware_lock lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check hardware_lock status before launch and state the planned concurrency."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
       "text": "cited answer, confidence, claims, gaps, coverage; with blindCritic (tiers 2 and 3), a second critic's disagreements are added to gaps, never voted on; with record, a paper-research record (goal, prompt, methods, dates, sources, limitations) built in code"
     },
     {
@@ -445,10 +433,6 @@
     {
       "file": "guides/workflow-scripts.md",
       "text": "Tier 1 checks only the first bump"
-    },
-    {
-      "file": "guides/workflow-scripts.md",
-      "text": "Set writers or maxWriters only for an explicit owner limit."
     },
     {
       "file": "guides/workflow-scripts.md",
@@ -4369,6 +4353,10 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Set writers or maxWriters only for an explicit owner limit."
     },
     {
       "file": "skills/swarm/SKILL.md",

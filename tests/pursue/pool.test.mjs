@@ -164,7 +164,7 @@ export const CASES = [
 
   replay('pool-independent-writers', async (t) => {
     const fixture = setup(t);
-    const candidates = Array.from({ length: 12 }, (_, index) => {
+    const candidates = Array.from({ length: 51 }, (_, index) => {
       const id = 'PARALLEL-' + index;
       const scope = 'src/parallel-' + index;
       fixture.putNode(node(id, { paths: [scope] }));
@@ -176,10 +176,24 @@ export const CASES = [
     facts.workers = [worker()];
     const report = await fixture.collect(facts);
     assert.match(report, /no task cap reported/);
-    assert.equal((report.match(/^  dispatch /gm) ?? []).length, 12);
+    assert.equal((report.match(/^  dispatch /gm) ?? []).length, 51);
 
     facts.pool.cap = 3;
     assert.equal(((await fixture.collect(facts)).match(/^  dispatch /gm) ?? []).length, 2);
+  }),
+
+  replay('pool-many-active-workers', async (t) => {
+    const fixture = setup(t);
+    const facts = fixture.facts();
+    facts.pool.cap = null;
+    facts.pool.writerCap = null;
+    facts.workers = Array.from({ length: 51 }, (_, index) => worker({
+      id: 'writer-' + index, node: null, writes: writes('src/current-' + index),
+    }));
+    assert.match(await fixture.collect(facts), /dispatch NEXT/);
+
+    facts.workers[50].writes = writes('src/next');
+    assertNoDispatch(await fixture.collect(facts));
   }),
 
   replay('pool-ci-wait', async (t) => {

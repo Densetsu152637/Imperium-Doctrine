@@ -290,6 +290,20 @@ test('swarm-roadmap admits same-repository work up to real task capacity', async
   assert.equal(bounded.result.size.dispatched, 12);
 });
 
+test('swarm-roadmap enforces an alias limit in both dispatch orders', async () => {
+  const [template] = NODES;
+  const first = { ...template, id: 'FIRST', repo: 'first', paths: ['src/first'] };
+  const second = { ...template, id: 'SECOND', repo: 'second', paths: ['src/second'] };
+  for (const nodes of [[first, second], [second, first]]) {
+    const result = await dryRun('swarm-roadmap', {
+      nodes, handoffOnly: true, repos: { first: 'F:/first', second: 'F:/second' },
+      repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers: { first: 1 },
+    });
+    assert.equal(result.result.size.cap, 1);
+    assert.equal(result.result.size.dispatched, 2);
+  }
+});
+
 test('implement-node leaves optional close work with root without dispatching another role', async () => {
   const args = { id: 'N', brief: 'b', acceptance: ['ok'], branch: 'b', tier: 2 };
   const plain = await dryRun('implement-node', args);
@@ -651,6 +665,27 @@ test('review-fix skips ownedElsewhere findings with a reason and lists every fin
   assert.deepEqual(ids.sort(), FINDINGS.map((f) => f.id).sort());
   assert.equal(result.pushed, false);
   assert.equal(result.nodes.length, 2);
+});
+
+test('review-fix resolves absolute reservations across equivalent repository roots', async () => {
+  const children = [];
+  const args = {
+    findings: [
+      { id: 'BLOCKED', repo: 'B', location: 'src/file.js:1', title: 'Issue' },
+      { id: 'AVAILABLE', repo: 'C', location: 'src/file.js:1', title: 'Issue' },
+    ],
+    repos: { A: 'F:/work/a', B: 'F:/work/b', C: 'F:/work/c' },
+    repoKeys: { A: 'owner/repo', B: 'OWNER/REPO', C: 'owner/other' },
+    ownedElsewhere: [{ path: 'F:/WORK/A/src', owner: 'existing PR' }],
+  };
+  const { result } = await dryRun('review-fix', args, { agents: 0, children });
+  assert.deepEqual(result.skipped, [{ id: 'BLOCKED', reason: 'owned elsewhere: F:/WORK/A/src (existing PR)' }]);
+  assert.equal(children.length, 1);
+  assert.equal(children[0].repo, 'F:/work/c');
+  assert.deepEqual(result.nodes[0].findings, ['AVAILABLE']);
+
+  const ancestor = await dryRun('review-fix', { ...args, ownedElsewhere: ['F:/work'] });
+  assert.deepEqual(ancestor.result.skipped.map(({ id }) => id), ['BLOCKED', 'AVAILABLE']);
 });
 
 test('review-fix starts every independent group before awaiting completion', async () => {

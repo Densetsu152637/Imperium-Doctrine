@@ -7,9 +7,9 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 ## Running
 
 - Claude Code runs a script as `/doctrine:<name>` or through the Workflow tool by name, with `args` as a JSON value (pass objects and arrays, not a JSON-encoded string).
-- The host accepts `ultracode` or `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine’s opt-in rules. The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword.
-- A workflow agent of type `doctrine:<profile>` runs that profile. The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges.
-- Admit independent tasks under [task admission](../skills/dispatch/pool.md). Workflow agents that build, test or run local models take their own `hardware_lock` lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check `hardware_lock` `status` before launch and state the planned concurrency.
+- Claude Code recognizes `ultracode` and `/effort ultracode`. See [procedure workflows](#procedure-workflows) for Doctrine's opt-in rules.
+- Use `doctrine:<profile>` for workflow agents. Scripts state the push and draft PR rules in worker briefs as well as relying on host guards. Root handles readiness and merges.
+- Follow [task admission](../skills/dispatch/pool.md) and the swarm skill's [machine load rules](../skills/swarm/SKILL.md#machine-load).
 - A run returns a structured value and a run id; resume an interrupted run with the same script and args and `resumeFromRunId`.
 
 | Script | Main args | Returns |
@@ -40,8 +40,6 @@ The plugin registers JavaScript in [`workflows/`](../workflows) through `.claude
 | `walk-journeys` | `target`, `revision`, optional `repo`, `journeysDir`, `diff`, `journeys`, `variants`, `principles`, `accounts`, `externalEffects`, `noBuilds`, `update`, `ceiling`, `tier` | per journey: result and per-step verdicts with evidence; findings; journey text edits when `update` is set; unverified (external-effect steps are listed, not run); `pushed: false` |
 | `salvage-leaf` | `worktree`, `task`, `preserveDir`, optional `resultFile`, `goals`, `acceptance`, `expectedHead`, `leafStopped`, `ceiling`, `models`, `tier` | `preserved` (first; the diff is written outside the worktree), cause and who classified it, `writerStopped`, `replacementBrief` (null unless preserved), `safeToTransfer`; `pushed: false` |
 | `security-assess` | `mode` (`review` or `vet-tooling`), `repo` or `components` (name, path, kind, boundary), optional `scope`, `authorizedTargets`, `securityBoundary`, `ceiling`, `models`, `tier` | threat model, findings with two-lens status, a verdict and evidence locators per component, coverage, `notRun`; `pushed: false` |
-
-For `swarm-roadmap`, include exact repository-relative `paths` on nodes with disjoint write scopes, including in-progress nodes. Unspecified or broad paths reserve the whole repository. Reconcile open PRs and shared resources before running the workflow. For `review-fix`, pass open write reservations in `ownedElsewhere`. Set `writers` or `maxWriters` only for an explicit owner limit.
 
 When a repository writer cap applies, pass its stable `owner/repository` identifier as `repoKey` to `implement-node` or `fix-round`. The workflow adds it to its writer briefs.
 

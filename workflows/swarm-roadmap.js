@@ -57,7 +57,6 @@ const writers = a.writers || {}
 const low = (value) => String(value).toLowerCase()
 const named = (map, repo) => Object.entries(map || {}).filter(([key]) => low(key) === low(repo)).map(([, value]) => value)
 const one = (map, repo) => (new Set(named(map, repo)).size === 1 ? named(map, repo)[0] : undefined)
-const capFor = (repo) => (named(writers, repo).length ? Math.min(...named(writers, repo)) : writers.default ?? Infinity)
 const maxWriters = a.maxWriters ?? Infinity
 const totalCap = TIER <= 1 ? 1 : Infinity
 
@@ -100,8 +99,20 @@ const checkoutFor = (node) => one(a.repos, node.repo) ?? node.root
 const branchFor = (node) => 'node/' + low(node.id).replace(/[^a-z0-9]+/g, '-')
 const repoIdentity = (node) => low(one(a.repoKeys, node.repo) ?? node.repo)
 const checkoutIdentity = (node) => low(checkoutFor(node) ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
-const sameRepo = (left, right) => repoIdentity(left) === repoIdentity(right) ||
+const sharesIdentity = (left, right) => low(left.repo) === low(right.repo) || repoIdentity(left) === repoIdentity(right) ||
   (checkoutIdentity(left) !== '' && checkoutIdentity(left) === checkoutIdentity(right))
+const aliasRows = [...new Set(Object.keys(a.repos ?? {}).concat(Object.keys(a.repoKeys ?? {})))].map((repo) => ({ repo }))
+let repositoryGroups = []
+for (const row of [...nodes, ...aliasRows]) {
+  const matches = repositoryGroups.filter((group) => group.some((entry) => sharesIdentity(row, entry)))
+  repositoryGroups = repositoryGroups.filter((group) => !matches.includes(group)).concat([[row, ...matches.flat()]])
+}
+const repositoryGroup = new Map(repositoryGroups.flatMap((group) => group.map((row) => [row, group])))
+const sameRepo = (left, right) => repositoryGroup.get(left) === repositoryGroup.get(right)
+const capFor = (node) => {
+  const limits = repositoryGroup.get(node).flatMap(({ repo }) => named(writers, repo))
+  return limits.length ? Math.min(...limits) : writers.default ?? Infinity
+}
 const pathScopes = (node) => {
   const paths = node.paths ?? []
   const canonical = Array.isArray(paths) && paths.length && paths.every((path) => typeof path === 'string' &&
@@ -139,7 +150,7 @@ const reserved = nodes.filter((node) => node.status === 'in-progress')
 const initialWave = []
 for (const node of initial) {
   if (initialWave.length >= Math.min(totalCap, maxWriters)) break
-  if (initialWave.filter((other) => sameRepo(node, other)).length >= capFor(node.repo)) continue
+  if (initialWave.filter((other) => sameRepo(node, other)).length >= capFor(node)) continue
   if ([...reserved, ...initialWave].some((other) => conflict(node, other))) continue
   initialWave.push(node)
 }
@@ -188,7 +199,7 @@ for (;;) {
     const from = readyBase(n)
     if (!from || running.has(n.id)) continue
     if (dispatched >= totalCap) { if (!skippedByCap.includes(n.id)) skippedByCap.push(n.id); continue }
-    if (busy(n) >= capFor(n.repo) || running.size >= maxWriters) continue
+    if (busy(n) >= capFor(n) || running.size >= maxWriters) continue
     if ([...reserved, ...[...running.values()].map(({ node }) => node)].some((other) => conflict(n, other))) continue
     state[n.id] = 'running'
     dispatched++
@@ -212,7 +223,7 @@ for (;;) {
 }
 for (const n of nodes.filter((node) => readyBase(node))) {
   if (reserved.some((other) => conflict(n, other))) blocked.push({ id: n.id, reason: 'overlapping write reservation' })
-  else if ((maxWriters === 0 || capFor(n.repo) === 0) && !skippedByCap.includes(n.id)) skippedByCap.push(n.id)
+  else if ((maxWriters === 0 || capFor(n) === 0) && !skippedByCap.includes(n.id)) skippedByCap.push(n.id)
 }
 if (skippedByCap.length) log(`Ready but limited by the selected tier or owner concurrency: ${skippedByCap.join(', ')}`)
 

@@ -11,8 +11,8 @@ obligation before(agents.merge) requires critic_converged(verdicts)
 type Node = { id: Str, title: Str, repo: Str, root?: Str, status: Str, deps: [Str], paths?: [Str], gated: Bool, gate?: Str, acceptance: [Str], brief: Str }
 type Nodes = { nodes: [Node] }
 type Assignment = { owners?: Json, completion?: Json }
-type Args = { handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
-type ChildArgs = { handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, agentBudget: Int? }
+type Args = { handoffOnly?: Bool, assignments?: Map<Str, Assignment>, plan?: Str, nodes?: [Node], repos?: Map<Str, Str>, repoKeys?: Map<Str, Str>, noBuilds?: Bool, writers?: Map<Str, Int>, maxWriters?: Int, tier?: Int, only?: [Str], stack?: Bool, base?: Str }
+type ChildArgs = { handoffOnly?: Bool, owners?: Json, completion?: Json, id: Str, brief: Str, acceptance: [Str], repo: Str?, repoKey: Str, base: Str, branch: Str, tier: Int, noBuilds: Bool, agentBudget: Int? }
 type Acceptance = { check: Str, pass: Bool }
 type Child = { id: Str, status: Str, branch: Str?, commit: Str?, fixedUnreviewed: Bool, acceptance: [Acceptance], pr?: Str, handoff?: Json }
 type Dispatch = { node: Node, from: Str }
@@ -21,6 +21,8 @@ type Size = { ready: Int, dispatched: Int, cap: Int }
 type Output = { size: Size, delivered: [Child], failed: [Str], readyAfterMerge: [Str], blocked: [Blocked], skippedByCap: [Str], error?: Str }
 type Host = { discover: fn(Untrusted<Str>) -> Nodes?, child: fn(ChildArgs) -> Child? }
 type Graph = { statuses: Map<Str, Str>, branches: Map<Str, Str> }
+type Repository = { name: Str, key: Str, root: Str }
+type RepoGroups = Map<Str, [Str]>
 
 fn critic_converged(verdicts: Child) -> Bool {
   verdicts.status == "converged" and not verdicts.fixedUnreviewed and
@@ -28,16 +30,17 @@ fn critic_converged(verdicts: Child) -> Bool {
     list.all(verdicts.acceptance, |criterion| criterion.pass)
 }
 
-fn blocked(node: Node, graph: Graph) -> Str? {
+fn blocked(node: Node, graph: Graph, branch_conflicts: [Str]) -> Str? {
   if node.gated { return "gated: {node.gate ?? "decision pending"}" }
   if list.is_empty(node.acceptance) { return "no acceptance checks written" }
+  if list.contains(branch_conflicts, node.id) { return "branch name conflicts with another node" }
   let missing = list.filter(node.deps, |dep| not map.has(graph.statuses, dep))
   if not list.is_empty(missing) { return "unknown deps {text.join(missing, ", ")}" }
   none
 }
 
-fn ready_base(a: Args, node: Node, graph: Graph) -> Str? {
-  if (map.get(graph.statuses, node.id) ?? "") != "pending" or maybe.is_some(blocked(node, graph)) { return none }
+fn ready_base(a: Args, node: Node, graph: Graph, branch_conflicts: [Str]) -> Str? {
+  if (map.get(graph.statuses, node.id) ?? "") != "pending" or maybe.is_some(blocked(node, graph, branch_conflicts)) { return none }
   if let only = a.only {
     if not list.contains(only, node.id) { return none }
   }
@@ -49,9 +52,9 @@ fn ready_base(a: Args, node: Node, graph: Graph) -> Str? {
   none
 }
 
-fn candidates(a: Args, nodes: [Node], graph: Graph) -> [Dispatch] {
+fn candidates(a: Args, nodes: [Node], graph: Graph, branch_conflicts: [Str]) -> [Dispatch] {
   list.filter_map::<Node, Dispatch>(nodes, |node| {
-    if let from = ready_base(a, node, graph) { {node, from} } else { none }
+    if let from = ready_base(a, node, graph, branch_conflicts) { {node, from} } else { none }
   })
 }
 
@@ -65,18 +68,55 @@ fn scopes(node: Node) -> [Str] {
   list.map(paths, |path| text.lower(path))
 }
 
+fn binding(entries: Map<Str, Str>?, name: Str) -> Str? {
+  let values = entries ?? map.from::<Str, Str>([])
+  let matches = list.filter_map::<Str, Str>(map.keys(values), |key| {
+    if text.lower(key) == text.lower(name) { map.get(values, key) } else { none }
+  })
+  let unique = list.unique(matches)
+  if list.len(unique) == 1 { unique[0] } else { none }
+}
+
+fn checkout(path: Str) -> Str {
+  text.lower(re.replace_all("/+$", text.replace(path, "\\", "/"), ""))
+}
+
 fn repository_root(a: Args, node: Node) -> Str? {
-  map.get(a.repos ?? map.from::<Str, Str>([]), node.repo) ?? node.root
+  binding(a.repos, node.repo) ?? node.root
 }
 
-fn same_repo(a: Args, left: Node, right: Node) -> Bool {
-  if text.lower(left.repo) == text.lower(right.repo) { return true }
-  let root = repository_root(a, left) ?? ""
-  root != "" and text.lower(root) == text.lower(repository_root(a, right) ?? "")
+fn repository(a: Args, name: Str, root: Str?) -> Repository {
+  { name: text.lower(name), key: text.lower(binding(a.repoKeys, name) ?? name),
+    root: checkout(binding(a.repos, name) ?? root ?? "") }
 }
 
-fn overlaps(a: Args, left: Node, right: Node) -> Bool {
-  same_repo(a, left, right) and list.any(scopes(left), |path| {
+fn shares_identity(left: Repository, right: Repository) -> Bool {
+  left.name == right.name or left.key == right.key or (left.root != "" and left.root == right.root)
+}
+
+fn repository_groups(a: Args, nodes: [Node]) -> RepoGroups {
+  let aliases = list.unique(map.keys(a.repos ?? map.from::<Str, Str>([])) + map.keys(a.repoKeys ?? map.from::<Str, Str>([])))
+  let rows = list.map(nodes, |node| repository(a, node.repo, node.root)) + list.map(aliases, |name| repository(a, name, none))
+  var groups: [[Repository]] = []
+  for row in rows {
+    let joined = list.filter(groups, |group| list.any(group, |other| shares_identity(row, other)))
+    let separate = list.filter(groups, |group| not list.any(group, |other| shares_identity(row, other)))
+    groups = separate + [[row] + list.flatten(joined)]
+  }
+  let names = list.map(groups, |group| list.unique(list.map(group, |row| row.name)))
+  map.from(list.flatten(list.map(names, |group| list.map(group, |name| (name, group)))))
+}
+
+fn same_repo(groups: RepoGroups, left: Node, right: Node) -> Bool {
+  list.contains(map.get(groups, text.lower(left.repo)) ?? [], text.lower(right.repo))
+}
+
+fn branch_for(node: Node) -> Str {
+  "node/{re.replace_all("[^a-z0-9]+", text.lower(node.id), "-")}"
+}
+
+fn overlaps(groups: RepoGroups, left: Node, right: Node) -> Bool {
+  same_repo(groups, left, right) and list.any(scopes(left), |path| {
     list.any(scopes(right), |other| {
       path == "." or other == "." or path == other or
         text.starts_with(path, other + "/") or text.starts_with(other, path + "/")
@@ -84,16 +124,23 @@ fn overlaps(a: Args, left: Node, right: Node) -> Bool {
   })
 }
 
-fn pick_wave(a: Args, ready: [Dispatch], reserved: [Node], width: Int) -> [Dispatch] {
+fn repo_limit(writers: Map<Str, Int>, groups: RepoGroups, node: Node, width: Int) -> Int {
+  let aliases = map.get(groups, text.lower(node.repo)) ?? []
+  let limits = list.filter_map::<Str, Int>(map.keys(writers), |name| {
+    if list.contains(aliases, text.lower(name)) { map.get(writers, name) } else { none }
+  })
+  list.min(limits) ?? map.get(writers, "default") ?? width
+}
+
+fn pick_wave(a: Args, groups: RepoGroups, ready: [Dispatch], reserved: [Node], width: Int) -> [Dispatch] {
   let writers = a.writers ?? map.from::<Str, Int>([])
-  let default_writers = map.get(writers, "default") ?? width
   var selected: [Dispatch] = []
   for candidate in ready {
     if list.len(selected) == width { break }
-    let cap = map.get(writers, candidate.node.repo) ?? default_writers
-    let occupied = list.len(list.filter(selected, |item| same_repo(a, candidate.node, item.node)))
-    if occupied < cap and not list.any(reserved, |node| overlaps(a, node, candidate.node)) and
-        not list.any(selected, |item| overlaps(a, item.node, candidate.node)) {
+    let cap = repo_limit(writers, groups, candidate.node, width)
+    let occupied = list.len(list.filter(selected, |item| same_repo(groups, candidate.node, item.node)))
+    if occupied < cap and not list.any(reserved, |node| overlaps(groups, node, candidate.node)) and
+        not list.any(selected, |item| overlaps(groups, item.node, candidate.node)) {
       selected = selected + [candidate]
     }
   }
@@ -107,12 +154,13 @@ fn child_args(a: Args, tier: Int, choice: Dispatch, used_plan_agent: Bool) -> Ch
   let brief = if paths == ["."] { node.brief } else {
     node.brief + "\nOwned write paths: {text.join(node.paths ?? [], ", ")}. Return to root before writing outside them."
   }
-  let branch = "node/{re.replace_all("[^a-z0-9]+", text.lower(node.id), "-")}"
+  let branch = branch_for(node)
   let agent_budget: Int? = if tier <= 1 { if used_plan_agent { 2 } else { 3 } } else { none }
   let assignment = map.get(a.assignments ?? map.from::<Str, Assignment>([]), node.id)
   let owners = if let entry = assignment { entry.owners } else { none }
   let completion = if let entry = assignment { entry.completion } else { none }
-  {handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief, acceptance: node.acceptance, repo, repoKey: node.repo, branch, base: choice.from, tier, agentBudget: agent_budget}
+  {handoffOnly: a.handoffOnly, owners, completion, id: node.id, brief, acceptance: node.acceptance, repo, repoKey: binding(a.repoKeys, node.repo) ?? node.repo, branch, base: choice.from, tier,
+    noBuilds: a.noBuilds ?? false, agentBudget: agent_budget}
 }
 
 fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
@@ -121,26 +169,31 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   let configured_width = math.max(0, a.maxWriters ?? list.len(nodes))
   let width = if tier <= 1 { math.min(1, configured_width) } else { configured_width }
   var graph: Graph = { statuses: map.from(list.map(nodes, |node| (node.id, node.status))), branches: map.from::<Str, Str>([]) }
-  let initial = candidates(a, nodes, graph)
+  let groups = repository_groups(a, nodes)
+  let branch_conflicts = list.map(list.filter(nodes, |node| {
+    let equivalents = list.filter(nodes, |other| same_repo(groups, node, other) and branch_for(node) == branch_for(other))
+    list.len(equivalents) > 1
+  }), |node| node.id)
+  let initial = candidates(a, nodes, graph, branch_conflicts)
   var reserved = list.filter(nodes, |node| node.status == "in-progress")
-  let initial_cap = list.len(pick_wave(a, initial, reserved, width))
+  let initial_cap = list.len(pick_wave(a, groups, initial, reserved, width))
   var dispatched = 0
   var delivered: [Child] = []
   var failed: [Str] = []
   var skipped: [Str] = []
   loop {
-    let ready = candidates(a, nodes, graph)
+    let ready = candidates(a, nodes, graph, branch_conflicts)
     if tier <= 1 and dispatched != 0 {
       skipped = list.map(ready, |item| item.node.id)
       break
     }
-    let wave = pick_wave(a, ready, reserved, width)
+    let wave = pick_wave(a, groups, ready, reserved, width)
     if list.is_empty(wave) {
-      skipped = list.map(list.filter(ready, |item| not list.any(reserved, |node| overlaps(a, node, item.node))), |item| item.node.id)
+      skipped = list.map(list.filter(ready, |item| not list.any(reserved, |node| overlaps(groups, node, item.node))), |item| item.node.id)
       break
     }
     dispatched += list.len(wave)
-    let answers = workflow.parallel(list.map(wave, |item| || adapter.child(child_args(a, tier, item, maybe.is_none(a.nodes)))), limit: width)
+    let answers = workflow.parallel(list.map(wave, |item| || adapter.child(child_args(a, tier, item, maybe.is_none(a.nodes)))), limit: list.len(wave))
     for index in 0..list.len(wave) {
       let node = wave[index].node
       let answer = answers[index]
@@ -165,15 +218,15 @@ fn deliver(a: Args, adapter: Host, nodes: [Node]) -> Output {
   }
   let blocked_nodes = list.filter_map::<Node, Blocked>(nodes, |node| {
     if node.status != "pending" { return none }
-    if let reason = blocked(node, graph) { return {id: node.id, reason} }
-    if maybe.is_some(ready_base(a, node, graph)) and list.any(reserved, |other| overlaps(a, other, node)) {
+    if let reason = blocked(node, graph, branch_conflicts) { return {id: node.id, reason} }
+    if maybe.is_some(ready_base(a, node, graph, branch_conflicts)) and list.any(reserved, |other| overlaps(groups, other, node)) {
       return {id: node.id, reason: "overlapping write reservation"}
     }
     none
   })
   let waiting = list.filter(nodes, |node| {
     (map.get(graph.statuses, node.id) ?? "") == "pending" and
-      not list.any(blocked_nodes, |item| item.id == node.id) and
+      not list.any(blocked_nodes, |item| item.id == node.id) and not list.contains(skipped, node.id) and
       list.all(node.deps, |dep| list.contains(["done", "converged"], map.get(graph.statuses, dep) ?? ""))
   })
   { size: {ready: list.len(initial), dispatched, cap: initial_cap}, delivered, failed,
@@ -239,6 +292,46 @@ test "only the root can make a reported dependency done" {
   assert_eq(answer.size.dispatched, 1)
   assert_eq(answer.readyAfterMerge, ["B"])
   assert_eq(answer.blocked, [{id: "C", reason: "unknown deps X"}])
+}
+
+test "repository aliases share limits and open write reservations" {
+  let first: Node = {id: "FIRST", title: "First", repo: "one", status: "pending", deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
+  let other: Node = {id: "OTHER", title: "Other", repo: "two", status: "pending", deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
+  let overlap: Node = {id: "OVERLAP", title: "Overlap", repo: "two", status: "pending", deps: [], paths: ["src/first/file"], gated: false, acceptance: ["check"], brief: "Overlap"}
+  let answer = execute({nodes: [first, other, overlap],
+    repos: map.from([("one", "/work/one"), ("two", "/work/two")]),
+    repoKeys: map.from([("one", "owner/app"), ("two", "OWNER/APP")]),
+    writers: map.from([("one", 1)]), noBuilds: true}, {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| {
+      assert_eq(child.noBuilds, true)
+      assert_eq(text.lower(child.repoKey), "owner/app")
+      assert_eq(child.id == "FIRST" or child.id == "OTHER", true)
+      {id: child.id, status: "handoff", branch: child.branch, commit: "example",
+        fixedUnreviewed: false, acceptance: [{check: "check", pass: true}], handoff: json.encode("review")}
+    },
+  })
+  assert_eq(answer.size.cap, 1)
+  assert_eq(answer.size.dispatched, 2)
+  assert_eq(answer.blocked, [{id: "OVERLAP", reason: "overlapping write reservation"}])
+}
+
+test "equivalent checkouts cannot share a branch and zero width stays skipped" {
+  let first: Node = {id: "ABC.1", title: "First", repo: "one", status: "pending", deps: [], paths: ["src/first"], gated: false, acceptance: ["check"], brief: "First"}
+  let other: Node = {id: "ABC-1", title: "Other", repo: "two", status: "pending", deps: [], paths: ["src/other"], gated: false, acceptance: ["check"], brief: "Other"}
+  let adapter: Host = {
+    discover: |brief| raise fail("UnexpectedPlanRead", brief),
+    child: |child| raise fail("UnexpectedChild", child.id),
+  }
+  let colliding = execute({nodes: [first, other], repos: map.from([("one", "F:/work/app"), ("two", "f:\\work\\app\\")])}, adapter)
+  assert_eq(colliding.size.dispatched, 0)
+  assert_eq(colliding.blocked, [
+    {id: "ABC.1", reason: "branch name conflicts with another node"},
+    {id: "ABC-1", reason: "branch name conflicts with another node"},
+  ])
+  let capped = execute({nodes: [first], maxWriters: 0}, adapter)
+  assert_eq(capped.skippedByCap, ["ABC.1"])
+  assert_eq(capped.readyAfterMerge, [])
 }
 
 /// Accept the workflow arguments as JSON in the host task brief.

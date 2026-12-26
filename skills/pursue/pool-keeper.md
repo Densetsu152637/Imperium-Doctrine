@@ -134,7 +134,7 @@ when the ledger permits releasing a worker that waits solely on CI.
   percentage in `claudeUsagePct`. Use `other` for other providers. For local assignments provide
   `local: {"environment":"environment-id","locks":["gpu","vram"]}` with confirmed environment and
   leases. Use `local: null` for a hosted assignment.
-- The facts file is capped at 128 KiB, with at most 50 records per list. Supply a bounded plan
+- The facts file is capped at 128 KiB. Supply a bounded plan
   directory. The plan loader accepts at most 2,048 directory entries, 128 KiB per plan file, and
   16 MiB total. The plan directory and JSON files must be regular local directory entries.
 

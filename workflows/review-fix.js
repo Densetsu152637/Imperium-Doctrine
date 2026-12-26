@@ -68,10 +68,19 @@ const rootOf = (name) => (typeof repoMap[name] === 'string' ? repoMap[name] : re
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'
 const norm = (p) => String(p).replace(/\\/g, '/').replace(/^\.\//, '')
 const repoRoot = (repo) => norm(rootOf(repo)).replace(/\/+$/, '').toLowerCase()
-const sameRepo = (left, right) => repoRoot(left) === repoRoot(right) ||
-  (a.repoKeys?.[left] && String(a.repoKeys[left]).toLowerCase() === String(a.repoKeys?.[right]).toLowerCase())
+const repoNames = Object.keys(repoMap).filter((repo) => rootOf(repo))
+const repoKey = (repo) => String(a.repoKeys?.[repo] ?? '').toLowerCase()
+const sharesIdentity = (left, right) => repoRoot(left) === repoRoot(right) ||
+  (repoKey(left) !== '' && repoKey(left) === repoKey(right))
+let repositoryGroups = []
+for (const repo of repoNames) {
+  const matches = repositoryGroups.filter((group) => group.some((entry) => sharesIdentity(repo, entry)))
+  repositoryGroups = repositoryGroups.filter((group) => !matches.includes(group)).concat([[repo, ...matches.flat()]])
+}
+const repositoryGroup = new Map(repositoryGroups.flatMap((group) => group.map((repo) => [repo, group])))
+const sameRepo = (left, right) => repositoryGroup.get(left) === repositoryGroup.get(right)
 const capFor = (repo) => {
-  const caps = Object.keys(repoMap).filter((other) => sameRepo(repo, other)).flatMap((other) =>
+  const caps = repositoryGroup.get(repo).flatMap((other) =>
     Object.entries(writers).filter(([key]) => key.toLowerCase() === other.toLowerCase()).map(([, limit]) => limit))
   return caps.length ? Math.min(...caps) : writers.default ?? Infinity
 }
@@ -109,11 +118,20 @@ const skipped = []
 const handedToRoot = []
 const seen = new Set()
 const owned = (a.ownedElsewhere || []).map((o) => (typeof o === 'string' ? { path: o, owner: '' } : o)).map((o) => ({ path: norm(o.path).replace(/\/+$/, ''), owner: o.owner || '' }))
-const ownerOf = (repo, path) => {
-  const full = rootOf(repo) ? `${norm(rootOf(repo)).replace(/\/+$/, '')}/${path}` : null
-  return owned.find((o) => [path, full].some((p) => p &&
-    (p.toLowerCase() === o.path.toLowerCase() || p.toLowerCase().startsWith(`${o.path.toLowerCase()}/`))))
-}
+const containsPath = (directory, path) => directory === '.' || directory === path || path.startsWith(directory + '/')
+const reservations = owned.map((owner) => {
+  const path = owner.path.toLowerCase()
+  if (!/^(?:[a-z]:\/|\/)/.test(path)) return { owner, scopes: [{ repo: null, path }] }
+  const scopes = repoNames.flatMap((repo) => {
+    const root = repoRoot(repo)
+    if (containsPath(path, root)) return [{ repo, path: '.' }]
+    if (containsPath(root, path)) return [{ repo, path: path.slice(root.length + 1) }]
+    return []
+  })
+  return { owner, scopes }
+})
+const ownerOf = (repo, path) => reservations.find(({ scopes }) => scopes.some((scope) =>
+  (scope.repo === null || sameRepo(repo, scope.repo)) && containsPath(scope.path, path.toLowerCase())))?.owner
 
 // Ownership unit: one repo and the first path segment (a file at the repo root is its own unit). Findings in one unit
 // land in one group, so no two writers share a directory tree.
@@ -132,7 +150,7 @@ for (const f of input) {
   const o = ownerOf(f.repo, path)
   if (o) { skipped.push({ id: f.id, reason: `owned elsewhere: ${o.path}${o.owner ? ` (${o.owner})` : ''}` }); continue }
   const topLevel = path.split('/')[0].toLowerCase()
-  const canonicalRepo = Object.keys(repoMap).find((repo) => sameRepo(repo, f.repo)) ?? f.repo
+  const [canonicalRepo] = repositoryGroup.get(f.repo)
   keep.push({ ...f, path, unit: `${repoRoot(canonicalRepo)}\n${topLevel}` })
 }
 const byUnit = new Map()
