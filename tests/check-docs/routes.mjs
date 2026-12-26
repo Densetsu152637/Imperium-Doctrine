@@ -179,7 +179,7 @@ const REQUESTS = [
   },
   {
     name: "supplied video manifest review",
-    request: ["Check the timebase and caption placements in this supplied edit manifest. There is no playable footage.", "supplied timebase", "doctrine:media-analysis"],
+    request: ["Check the timebase and caption placements in this supplied edit manifest. There is no playable footage.", "supplied video timebase", "doctrine:media-analysis"],
     follow: [["[Video]", "skills/media-analysis/video.md"]],
     nearMiss: ["Summarize the transcript as text.", "non-code personal work", "doctrine:everyday-tasks"],
   },

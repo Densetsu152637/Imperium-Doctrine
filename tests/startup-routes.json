@@ -209,7 +209,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "paper or manuscript research",
+    "key": "research for papers/manuscripts",
     "routes": [
       "doctrine:research#paper documentation"
     ]
@@ -289,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "actual images/audio/video or supplied timebase or video edit/caption manifest review",
+    "key": "actual images/audio/video or supplied video timebase or edit/caption manifest review",
     "routes": [
       "doctrine:media-analysis"
     ]

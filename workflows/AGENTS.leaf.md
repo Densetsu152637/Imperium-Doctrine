@@ -36,7 +36,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | ------- | ---- |
 | Plan claim named in brief | [plan claim](../guides/plan-claim.md) |
 | External evidence; comparing external options | `doctrine:research` |
-| Paper or manuscript research | `doctrine:research` (paper documentation) |
+| Research for papers/manuscripts | `doctrine:research` (paper documentation) |
 | Incorrect behavior or incidents | `doctrine:debugging` |
 | Datasets, statistical claims, numerical analysis | `doctrine:data-analysis` |
 | Architecture, interface migrations, design decisions, product scope or outcome tradeoffs | `doctrine:architecture` |
@@ -46,7 +46,7 @@ Read only owners the brief names or the task triggers. Open only linked sections
 | Interactive journeys | `doctrine:browser-verification` |
 | UI implementation, tweak or review; journey walks | `doctrine:user-journeys` |
 | Non-code personal work; non-code business decisions, proposals, partner communications or commercial narratives; own medical, legal or financial question | `doctrine:everyday-tasks` |
-| Actual images/audio/video or supplied timebase or video edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
+| Actual images/audio/video or supplied video timebase or edit/caption manifest review | `doctrine:media-analysis`. Its capability-ceiling section is root only |
 | Changing or reviewing code, new functions or modules | `doctrine:coding` (Apply these rules) |
 | Implementation or refactor deliverables; tests or locale catalog audit; finishing code work | `doctrine:coding` (Documentation alignment; Validation and completion) |
 | Docs, specs, reports, doc review, generated references or reuse provenance | [writing](../skills/coding/writing.md) |

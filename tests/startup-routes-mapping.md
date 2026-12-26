@@ -127,9 +127,9 @@ The added task cues keep the existing owners and authority. The other reworded k
 | --- | --- | --- |
 | for edits or checks use shared | for edits or checks use validation. | guides/validation.md#shared-validation-rules |
 | your brief names a plan claim | plan claim named in brief | guides/plan-claim.md |
-| research for a paper or manuscript (manuscript scope) | paper or manuscript research | doctrine:research#paper documentation |
+| research for a paper or manuscript (manuscript scope) | research for papers/manuscripts | doctrine:research#paper documentation |
 | supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | skills/operations/infrastructure.md |
-| actual images, audio or video | actual images/audio/video or supplied timebase or video edit/caption manifest review | doctrine:media-analysis |
+| actual images, audio or video | actual images/audio/video or supplied video timebase or edit/caption manifest review | doctrine:media-analysis |
 | docs, specs, reports, or review of documentation, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance | skills/coding/writing.md |
 | first work in a new repo or a package manager identification request | first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | skills/coding/onboarding.md |
 | database query plan, index or schema review, or storage design | database query plan, index/schema review or storage design | skills/coding/languages/sql.md |
