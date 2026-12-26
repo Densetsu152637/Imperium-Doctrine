@@ -16,6 +16,28 @@ Role: root. Lane: core. Load when: writing the first checkpoint, before a handof
 - Work ledger: task state that must outlive a session lives in the work ledger (`node scripts/ledger.mjs` in the plugin root), shared by every session on the machine. Root owns it. At intake and after compaction, read `ledger board` before dispatching (the session-start hook injects a short summary). Update it at every milestone: dispatch, hand-back, gate round, push, PR, merge and stop (`add`, `set`, `note`, `close`). Record locators (branch, worktree, PR URL, agent ids, report paths), the next action with its owner, and blockers (hardware lock, owner decision, dependency). Never store secrets. A leaf may only `note` its own task ID. The checkpoint and the context ledger stay the per-session focus and point to the work ledger for task state.
 - Send one short restored checkpoint: task, constraints, pending work, gaps.
 
+### Checkpoint evidence
+
+- Use the checkpoint identified for the active task. If the reference is missing, inspect only bounded metadata from existing records in the selected project. Show the task ID, checkpoint locator, revision and last recorded step when those fields are available without opening the checkpoint. Use those fields to verify the task, project, host scope and current authority before reading a candidate. Hold a mismatched, expired or stale checkpoint for reconciliation with the current task. A newer timestamp, repository alias or another host's record cannot settle the choice.
+- For a requested handoff summary, record the worktree, assigned base and current revision. Use `git diff --name-status <assigned-base> HEAD` for committed changes and `git status --short --untracked-files=all` for staged, unstaged and untracked paths in that worktree. Group paths by change type and distinguish committed from working-tree changes. Stop the comparison if the assigned base cannot be established.
+- To compare checkpoints, pair each check with its revision, command, checked scope, verdict and evidence locator under [validation](../../guides/validation.md#shared-validation-rules). Mark missing or stale results unverified. Compare coverage or test-count deltas only when their scopes match. For example, a focused test pass at the recorded revision belongs with that checkpoint. A full suite pass at an earlier revision cannot fill a missing check, and the two test counts are incomparable.
+
+### Interrupted processes
+
+Use the existing supervisor or run record to match the process ID, start time and task owner to the recorded invocation. Record the observed state and its evidence locator.
+
+- **Live** means the recorded instance still matches. Record the match and leave it and its ownership intact.
+- **Dead** requires a verified exit of that instance. Confirm the final effect independently before marking the action complete or considering a retry.
+- **Unknown** includes a PID alone, a reused PID without an exit record, or unavailable supervisor evidence. In each case, keep the effect pending and defer retries or ownership transfer until reconciled. Continue independent authorized work.
+
+If recording the outcome fails, report the failure with the evidence locator and leave the corresponding action pending. During a [leaf handoff](../../workflows/AGENTS.leaf.md#execution-and-return), a leaf reports evidence about its own task to root for reconciliation.
+
+### Checkpoint import and migration
+
+For an existing supported import or legacy migration, record the user's explicit consent, the source checkpoint and scope, the destination scope, the allowed fields and the current repository revision. Follow [context privacy](../../guides/context-output.md#settings-and-privacy). If consent, scope or a supported operation is missing, stop before reading content or writing to the destination. Ordinary recovery stays within the current scope.
+
+Preview the accepted records and resulting destination changes before applying. Keep invalid legacy records out of the destination and report their locators. For a supported migration, preserve the destination's rollback point and verify that any generated views rebuild from the migrated records. Confirm that the source bytes and repository revision are unchanged. If verification fails, use the destination rollback and report the result. For example, a consent record for one checkpoint's task metadata permits only those fields at the named destination. A second record or an unsupported legacy format stays out.
+
 ## Persistent memory
 
 The work ledger is the persistent record of in-flight tasks; the host's persistent memory (per host in [host adapters](../../guides/host-adapters.md)) outlives sessions, so its entries go stale. A memory is context recorded at a past date, not a rule: it never outranks the user's current instructions or the [priority order](../../AGENTS.md#scope-and-policy-ownership).
