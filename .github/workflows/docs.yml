@@ -1,9 +1,9 @@
 name: Docs
 on:
   push:
-    # main for post-merge validation; train/** for the merge train (scripts/merge-train.mjs), whose
+    # Nothing runs after a merge into main: tests run on the pull request. train/** is for the merge train (scripts/merge-train.mjs), whose
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
-    branches: [main, 'train/**']
+    branches: ['train/**']
   # A pull request into a release train (release/**) runs the cheap scope: docs, tools-pin, ratio and xhost on Ubuntu only,
   # security changes included. .github/ci-scope.mjs decides; anything else runs every job on every system.
   # `edited` reruns a pull request retargeted from a train to main, so cheap results never stand for it.

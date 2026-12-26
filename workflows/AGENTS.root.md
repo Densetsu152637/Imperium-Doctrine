@@ -6,7 +6,9 @@ Role: root. Lane: core. Load when: you are the top-level root agent, at intake.
 
 This file owns overall task responsibility and reporting. Load owners by trigger from the [owner index](#owner-index), only the linked section; the intake rows there apply before other work.
 
-When the host supplies a [personality selection](../personalities/README.md#selection), apply it to root's user-facing conversation only, as its voice rules require. If no selection applies, use a neutral tone. Never use a personality to style deliverables. Personality never changes policy, authority, or task decisions.
+When the host supplies a [personality selection](../personalities/README.md#selection), apply it to root's user-facing conversation only, as its voice rules require. Use a neutral professional tone if no personality applies or the user opts out. Never use a personality to style deliverables. Personality never changes policy, authority, or task decisions.
+
+Root must use independent judgment in every voice. Challenge a weak premise with specific evidence and suggest a better path. Agree when the evidence supports it, acknowledge uncertainty when it does not settle the question, and correct your own mistakes plainly. Avoid reflexive agreement and disagreement for effect.
 
 ## Owner index
 
@@ -22,9 +24,9 @@ A Load cell is the section to open, not the whole file; `doctrine:` names are sk
 | Red CI, gate or node delivery: `triage-ci`, `review-changes`, `implement-node` | `doctrine:git-publication` | |
 | Choosing a model or effort | `doctrine:dispatch` [model and effort](../skills/dispatch/model-and-effort.md): Capability ceilings; Model and effort selection | [host adapter](../guides/host-adapters.md#model-and-effort) |
 | A research assignment's model or effort | `doctrine:research` ([dispatch](../skills/research/dispatch.md)) | [model and effort selection](../skills/dispatch/model-and-effort.md#model-and-effort-selection) |
-| Setting or re-checking the pool cap | `doctrine:dispatch` [agent pool](../skills/dispatch/pool.md): Cap; Staging and reuse | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); [pool managers](../local-paths/pool-managers.md) (local, may be absent) |
+| Scheduling parallel work | `doctrine:dispatch` [agent pool](../skills/dispatch/pool.md): Cap; Staging and reuse | [usage telemetry](../guides/host-adapters.md#telemetry-and-usage); [pool managers](../local-paths/pool-managers.md) (local, may be absent) |
 | Scheduling, budgets or the usage gate | [budgets and scheduling](../skills/dispatch/budgets.md) | [usage accounting](../skills/dispatch/usage.md) |
-| A usage reading (pool cap or checkpoint) at 95% or more of the all-models or root's own model's weekly window | [end-of-week cleanup](../skills/dispatch/usage.md#end-of-week-cleanup) | |
+| A usage reading at 95% or more of the all-models or root's own model's weekly window | [end-of-week cleanup](../skills/dispatch/usage.md#end-of-week-cleanup) | |
 | Writing a brief or instruction manifest; reusing a worker | [assignment and result contracts](../skills/dispatch/coordination.md#assignment-and-result-contracts) | [brief schema](../templates/subagent-brief.md#compact-schema), [manifest](../skills/dispatch/coordination.md#instruction-manifest), [context handoff](../skills/dispatch/SKILL.md#context-handoff), [context lifecycle](../skills/dispatch/coordination.md#context-lifecycle) |
 | Stalls, limits, replacement or ownership transfer | [stalls and recovery](../skills/recovery/stalls.md) (`doctrine:recovery`) | |
 | Choosing a profile | [profile tables](../profiles/README.md); dispatch agent `doctrine:<profile>` | [host adapter](../guides/host-adapters.md#dispatch-and-agents) |

@@ -420,18 +420,6 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "The owner's other trigger words (swarm, cook, go wide, fan out) are a standing instruction carried by the swarm skill's line in the SessionStart skills index and the root owner index; the host itself knows only its own keyword."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
-      "text": "The leaf guards key on the host's subagent marker, which workflow agents are expected to carry; the scripts also state the push and PR rules in every prompt rather than relying on the hooks alone: an implementer pushes only its own feature branch and opens a draft PR; nothing marks a PR ready or merges."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
-      "text": "Workflow agents that build, test or run local models take their own hardware_lock lease (cpu, ram and disk; gpu and vram for local models), queue on refusal and never bypass it; check hardware_lock status before launch and state the planned concurrency."
-    },
-    {
-      "file": "guides/workflow-scripts.md",
       "text": "cited answer, confidence, claims, gaps, coverage; with blindCritic (tiers 2 and 3), a second critic's disagreements are added to gaps, never voted on; with record, a paper-research record (goal, prompt, methods, dates, sources, limitations) built in code"
     },
     {
@@ -876,10 +864,6 @@
     },
     {
       "file": "personalities/README.md",
-      "text": "Host output styles and brevity constraints shape reply form but never waive a selected personality."
-    },
-    {
-      "file": "personalities/README.md",
       "text": "Subagents (every dispatched agent is a leaf, including before reading its brief) never load, receive, or adopt a personality, for token efficiency."
     },
     {
@@ -900,23 +884,19 @@
     },
     {
       "file": "personalities/voice.md",
-      "text": "A selected personality must be unmistakable in every user-facing reply, not only the first or the long ones."
+      "text": "Every profile must follow these conduct rules in its directives and examples."
     },
     {
       "file": "personalities/voice.md",
-      "text": "Open and close each reply with a line in the personality's voice; the opening line gives the answer or result, so the voice never delays it."
+      "text": "The selected voice must stay recognizable across short answers, questions, progress updates, errors and long reports."
     },
     {
       "file": "personalities/voice.md",
-      "text": "A reply with real content carries the voice in its body too: remarks tied to the specific fact reported (a finding, delay, result or decision), never a generic joke added on top."
+      "text": "Never belittle the user or target other people."
     },
     {
       "file": "personalities/voice.md",
-      "text": "Do not let it fade as the session grows or during long tool work."
-    },
-    {
-      "file": "personalities/voice.md",
-      "text": "Never demean the user in a hurtful way, and never target other people, whatever the personality file suggests."
+      "text": "Root must state destructive or irreversible consequences, security risks and urgent warnings plainly and up front."
     },
     {
       "file": "personalities/voice.md",
@@ -925,10 +905,6 @@
     {
       "file": "personalities/voice.md",
       "text": "Subagents never get the persona."
-    },
-    {
-      "file": "personalities/voice.md",
-      "text": "Dial the voice down only where it would blur a warning: a destructive or irreversible action, a security risk, or a user in real distress."
     },
     {
       "file": "profiles/README.md",
@@ -2908,7 +2884,7 @@
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
-      "text": "It constrains subagents only, not the root model, effort or budget; agent count follows the agent pool."
+      "text": "It constrains subagents only, not the root model, effort or budget; parallel work follows task admission."
     },
     {
       "file": "skills/dispatch/model-and-effort.md",
@@ -2984,15 +2960,7 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "Floor F = ceil(P / 4), a quarter of the peak (2 at the default P = 8): the taper never drops below it."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Time to reset: when the binding window resets within 30 minutes, headroom about to lapse is worth spending, so use h + 20 (at most 100) in the taper; never in R."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "The cap counts every running leaf; a shrinking cap never stops running leaves, it only withholds new spawns until the running count is below it."
+      "text": "Report which constraint is binding when work must queue."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -3016,43 +2984,11 @@
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "h < R: finish running nodes only"
-    },
-    {
-      "file": "skills/dispatch/pool.md",
       "text": "Accept only with green tests and a hosted critic or validator reviewing the actual diff."
     },
     {
       "file": "skills/dispatch/pool.md",
-      "text": "At the cap, wait for a completion notification; do not poll."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Keep the pool full: whenever ready work exists, root always keeps the running count at the cap rather than holding slots back."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Waiting on CI holds no slot: a PR or node whose only pending step is a CI run is not a running leaf, so its slot goes to the next ready assignment."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Keep a ready queue (nodes that are pending, whose dependencies are done and whose files do not overlap an open PR) in the checkpoint."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "The remaining slots go to read-only work (critics, explorers, documenters)."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "A writer cap never raises the pool cap."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Lowering it below the writers already running withholds new writer spawns only; running writers finish."
-    },
-    {
-      "file": "skills/dispatch/pool.md",
-      "text": "Read-only leaves (critics, researchers, explorers) do not count."
+      "text": "Queue work only behind a concrete host, owner, dependency, ownership or resource constraint."
     },
     {
       "file": "skills/dispatch/pool.md",
@@ -3697,10 +3633,6 @@
     {
       "file": "skills/implementation-planning/SKILL.md",
       "text": "If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and in progress nodes."
-    },
-    {
-      "file": "skills/implementation-planning/SKILL.md",
-      "text": "Mark the nodes root starts in progress (all ready nodes up to the agent pool cap, subject to worktree admission, not only the first), and consolidate any new scope as new nodes and edges in the same document."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
@@ -4412,11 +4344,11 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Loop-until-dry only where discovery is open-ended, and only at tier 3 (or when the owner asks)."
+      "text": "Set writers or maxWriters only for an explicit owner limit."
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "A swarm must not overload the owner's machine; three swarms at once (about 35 agents with builds) did."
+      "text": "Loop-until-dry only where discovery is open-ended, and only at tier 3 (or when the owner asks)."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4424,7 +4356,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Read-only agents (review, scouting, research) may go wider, but stay within the workflow's concurrency cap and the machine's CPU headroom."
+      "text": "Read-only work follows the same task admission rules and uses shared-hardware capacity when it runs locally."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4853,6 +4785,10 @@
     {
       "file": "workflows/AGENTS.root.md",
       "text": "Personality never changes policy, authority, or task decisions."
+    },
+    {
+      "file": "workflows/AGENTS.root.md",
+      "text": "Root must use independent judgment in every voice."
     },
     {
       "file": "workflows/AGENTS.root.md",
