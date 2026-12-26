@@ -64,6 +64,11 @@
         "default": 12000,
         "min": 0
       },
+      "modelCheck": {
+        "type": "boolean",
+        "title": "Model reason check",
+        "default": true
+      },
       "requestQueue": {
         "type": "boolean",
         "title": "Owner request queue",
@@ -94,7 +99,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
+      "matcher": "Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
       "commands": [
         {
           "type": "command",
