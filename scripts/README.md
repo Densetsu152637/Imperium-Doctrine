@@ -57,9 +57,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## tools-sync
 
-`plan.mjs` ([plan](plan/README.md)), `usage-report.mjs` and `changelog-assemble.mjs` ([fragments](changelog-assemble/README.md)) are a pinned copy of [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools): fix them there. `tools-sync.mjs [--verify | --version <x.y.z>]` checks and updates it. The current `0.2.0` pin covers only those scripts and their copied directories.
-
-For Imperium-Tools `0.3.0` and later, the checker also requires `retire`, `merge-train`, `publish-check`, `fresh-base` and `context` with their directories, plus `lib/` and `find-program.mjs`. Both version ranges require all roots in their scope. The offline check matches the checkout to the lock, and `--verify` also matches the lock to the release tag on upstream `main`. CI runs the base branch's verifier against the proposed lock too, so the expanded checker must land on the base before a PR can update the pin.
+[Check or update the Imperium-Tools pin](tools-sync/README.md).
 
 ## publish-check
 
