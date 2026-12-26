@@ -2720,7 +2720,19 @@
     },
     {
       "file": "skills/dispatch/SKILL.md",
-      "text": "With a live plan, take the node's claim for the writer's worktree at dispatch and name node ID and path in the brief, never the token; collect, publish and mark done as root."
+      "text": "With a live plan, root must take the node's claim for the writer's worktree at dispatch."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "The brief must name the node ID and worktree path."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Never include the claim token in the brief."
+    },
+    {
+      "file": "skills/dispatch/SKILL.md",
+      "text": "Only root collects hand-ins, records final acceptance and publishes when authorized."
     },
     {
       "file": "skills/dispatch/SKILL.md",
@@ -4412,7 +4424,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Reads the node table and each PR cell's state, moves rows forward from those facts, recounts and commits one verified edit in the roadmap worktree; never pushes"
+      "text": "The workflow never writes or publishes."
     },
     {
       "file": "skills/swarm/SKILL.md",
