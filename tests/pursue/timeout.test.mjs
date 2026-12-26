@@ -197,7 +197,7 @@ export const CASES = [
       try {
         const start = Date.now();
         const outcome = await runWindowsCommand('exit 0', { timeoutMs: 200 }, fakeWindowsLaunch(directory, mode, launched));
-        const limit = mode === 'slow-setup' ? 4500 : 2000;
+        const limit = mode === 'slow-setup' ? 16500 : 2000;
         assert.ok(Date.now() - start < limit, 'unbounded fake supervisor: ' + mode);
         assert.ok(launched.every((child) => !child.pid || gone(child.pid)), 'fake supervisor still present: ' + mode);
         assert.equal(outcome.timedOut, timedOut, mode);

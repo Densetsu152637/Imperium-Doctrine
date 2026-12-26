@@ -9,7 +9,7 @@ Apply the [operations shared rules](SKILL.md#shared-rules). A leaf prepares the 
 Release gates, each checked and recorded before publishing:
 
 1. The release commit is on a clean, up-to-date default branch (or the project's release branch).
-2. CI is green on the exact SHA that will be tagged: the full matrix, every leg of every job, not only the standardised tests that gate integration merges ([CI merge gates](../ci-and-hardware/native-os-ci.md)).
+2. CI is green on the exact SHA that will be tagged: the full matrix, every leg of every job, not only the standardised tests that gate integration merges ([CI merge gates](../ci-and-hardware/native-os-ci.md)). For a new merge commit, start this run by hand or from the tag: a release job.
 3. Version, changelog entry and tag agree: the manifest version, the changelog heading and the planned tag name carry the same version, and version-pin tests (if any) match.
 4. A dry-run publish (`npm publish --dry-run`, `cargo publish --dry-run`, `twine check`, a draft release or the ecosystem's equivalent) succeeds and lists the intended files only.
 5. The user authorizes the irreversible publish, given the version, target registry and artifact list.
@@ -105,10 +105,10 @@ A node PR based on `main` (not a train) also adds exactly one `changelog.d/<node
 The assembler is `node scripts/changelog-assemble.mjs --version <x.y.z> [--root <repo>] [--dry-run]`. It fills the entries in the fixed section order Added, Changed, Fixed, Removed, Security, Docs, then by file name, and exits 0 on success or no fragments, 1 on a bad fragment, 2 on a usage or I/O error. Run it from the project root or pass `--root`. The script is a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there.
 ## Release-train prep
 
-Run this checklist when a release train leaves. A train is the long-lived `release/<version>` branch that collects node PRs (release trains in the git publication skill). Root runs the checklist before it opens the train PR; a leaf may gather the evidence and report it. Leaving a train does not authorize a release. The version bump still needs [release autonomy](#release-autonomy) or the user's authority, and the release gates above still apply.
+Run this checklist when a release train leaves. A train is the long-lived `release/<version>` branch that collects node PRs (release trains in the git publication skill). Root runs it before opening the train PR; a leaf may gather the evidence. Leaving a train does not authorize a release. The version bump still needs [release autonomy](#release-autonomy) or the user's authority, and the release gates apply.
 
-1. **Version.** The train leaves when its nodes justify a 0.x.y bump, or when it holds 32 node PRs, whichever comes first. Pick the version from the combined change. Record the version and the reason.
-2. **Pins.** Change every file that names the version in one commit on the train branch: the manifest, plugin metadata and version-pin tests. Search for the old version to find leftovers. Each file must match the chosen version.
+1. **Version.** The train leaves when its nodes justify a 0.x.y bump, or when it holds 32 node PRs, whichever comes first. Pick it from the combined change. Record it and the reason.
+2. **Pins.** Change every file that names the version in one commit on the train branch: the manifest, plugin metadata and version-pin tests. Search for the old version. Each file must match the chosen one.
 3. **Changelog.** Reconcile the [contribution manifest](#release-notes-and-contribution-manifest) before consuming input. After [assembly](#changelog-fragments), consolidate duplicate or overlapping entries by hand. Require one entry per node, with the node ID in the entry. Hold `- Reconnect.` for node `N-41` and use `- N-41 Reconnect.`. Record the final text in the manifest and verify the complete version section after consolidation. Keep "(unreleased)" until the release commit.
 4. **Bundling conflicts.** A critic reviews every conflict resolution made while bundling the nodes, before the train PR opens.
 5. **Checks.** Run the cheap checks (docs, lint, typecheck) on the train branch head. The expensive suites run on the train PR under the [CI merge gates](../ci-and-hardware/native-os-ci.md). Confirm that every security-boundary node keeps its operating-system coverage on the train PR.

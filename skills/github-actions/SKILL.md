@@ -12,7 +12,7 @@ This guide owns workflow authoring, hosted check diagnosis, and local rehearsal.
 ## Author workflow files
 
 - Inspect existing workflows, project scripts, required checks, and runner requirements first. Use the same formatter, linter, build, and test commands locally and in CI; keep application logic in project scripts, not YAML.
-- Use `pull_request` for PR checks and restrict `push` to branches needing post-merge validation to avoid duplicate runs on feature branches. Add `merge_group` when the repository's merge queue requires it. Keep required job names stable.
+- Use `pull_request` for PR checks and restrict `push` to the temporary `train/**` branches of a merge train. Tests never run on a push to `main` or another base branch; after a merge only release jobs run ([no tests after a merge](../ci-and-hardware/native-os-ci.md#no-tests-after-merge)). Add `merge_group` when the repository's merge queue requires it. Keep required job names stable.
 - Install dependencies from the committed lockfile. Follow repository action-pinning rules; otherwise prefer reviewed full commit SHAs.
 - Start with minimal `permissions`, typically `contents: read`; grant more only to jobs that need it. Untrusted PR code must not execute with privileged tokens or deployment secrets. See [GitHub token permissions](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token).
 
@@ -23,7 +23,7 @@ name: Checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['train/**'] # merge train only; drop `push` without one
 permissions:
   contents: read
 concurrency:
@@ -69,7 +69,7 @@ Locally, run actionlint and [pre-commit](https://pre-commit.com/) hooks only as 
   ```
 
   Branch and path filters must both match; PR branch filters target the base branch. A workflow skipped by path/branch filtering can leave required checks Pending and block merging. Keep required workflows triggered for every relevant PR; filter expensive jobs inside them and provide an always-run required gate that reports failures and handles intentional skips. Do not apply this optional fragment to the required-check skeleton above. See [filter semantics and required-check warning](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore).
-- Avoid duplicate `push` and `pull_request` runs for the same commit, for example by restricting `push` to the default branch and using `pull_request` for other branches; per-stream CI under the [parallel CI](../../guides/validation.md#parallel-ci) exception then needs a PR or `workflow_dispatch`.
+- Avoid duplicate `push` and `pull_request` runs for the same commit, by restricting `push` to `train/**` and using `pull_request` for everything else; per-stream CI under the [parallel CI](../../guides/validation.md#parallel-ci) exception then needs a PR or `workflow_dispatch`.
 - Set strict, realistic job `timeout-minutes` and tighter step timeouts for potentially hanging commands.
 - Cache package-manager downloads with a supported setup action or `actions/cache`; custom keys include OS, toolchain version, and lockfile hash; still run the locked install after restoring. Never cache secrets. See [GitHub dependency caching](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 - Cancel obsolete PR runs using a group scoped to workflow, event, and PR/ref, as in the skeleton, so independent PRs/workflows cannot cancel one another. Deployment cancellation needs a separate decision. See [GitHub concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

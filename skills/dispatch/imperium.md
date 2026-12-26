@@ -2,12 +2,12 @@
 
 Role: root. Lane: claude. Load when: root starts, steers or accepts an Imperium session, or a local model might serve an assignment.
 
-The local tier needs a connected local-model harness and an approved model in the user's [local models file](../../local-paths/local-models.md). If either is missing, use the hosted tiers. For Imperium, load the environment and any model or profile preference from [imperium.md](../../local-paths/imperium.md). An environment already designated in the local models file remains valid.
+The local tier needs a connected local-model harness and an approved model in the user's [local models file](../../local-paths/local-models.md). If either is missing, use the hosted tiers and tell the user. For Imperium, load the environment and any model or profile preference from [imperium.md](../../local-paths/imperium.md). An environment already designated in the local models file remains valid.
 
 ## Eligibility
 
 - Local assignments cover read-only, low-risk Economy work such as extraction, classification and summarizing supplied text. The [mechanical fixer](pool.md#local-mechanical-fixer) is the only local editing route. Keep external effects, security judgments, critic gates and Frontier work hosted.
-- Ask for a fixed schema and verify it against source material. On an unavailable harness, failed check or poor result, redo once at hosted Economy. Do not retry the local model in a loop.
+- Ask for a fixed schema and verify it against source material. On an unavailable harness, failed check or poor result, tell the user first what failed and that the work moves to a hosted model, then redo once at hosted Economy. Never move it silently. Do not retry the local model in a loop.
 - When the user enables local-first, queue eligible jobs for a busy local runtime. Give a reason for hosted routing. Expiring hosted quota is the exception.
 - To set up a model, use the model-scout profile. Every download needs the user's approval with its size, and the chosen model is written to the local models file only when the user asks.
 

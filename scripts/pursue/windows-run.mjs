@@ -6,7 +6,8 @@ import { captureOutput, releaseCommand } from './command-output.mjs';
 import { err, ok } from './result.mjs';
 import { WINDOWS_JOB_COMMAND } from './windows-job-command.mjs';
 
-const SETUP_MS = 3000;
+// A busy PC can need many seconds to start PowerShell; the command's own deadline starts only afterwards.
+const SETUP_MS = 15000;
 const CLEANUP_MS = 1000;
 const EXIT_GRACE_MS = 250;
 const STATUS_BYTES = 256;

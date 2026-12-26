@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 const mode = process.argv[2];
-const watchdog = setTimeout(() => process.exit(1), 4500);
+const watchdog = setTimeout(() => process.exit(1), mode === 'slow-setup' ? 18000 : 4500);
 const status = (text) => fs.writeSync(3, text + '\n');
 const result = (text, code) => {
   clearTimeout(watchdog);

@@ -25,10 +25,10 @@ This release changes how the main agent (root) keeps track of your requests, add
 
 #### Changed
 
-- DCT-QUEUE/1. Root works as a single worker on the work ledger: it records every request before starting any, takes owner requests first, keeps dispatched items open and reads the queue before ending a turn. The ledger gains the `request` kind, the `done` outcome, `next --mine` and `set --claim`, and needs evidence to close an owner request.
+- DCT-QUEUE/1. Root works as a single worker on the work ledger: it records every request before starting any, takes owner requests first, keeps dispatched items open and reads the queue before ending a turn. The ledger gains the `request` kind, the `done` outcome, `next --mine` and `set --claim`, and needs evidence to close an owner request. An item now belongs to the session that added it, so `next --mine` can miss older ones: take them over with `set <id> --claim`.
 - DCT-OVERLORD. Eight Overlord personalities. A saved `sebastian_michaelis.md` selection loads Sebas Tian. If you added that file to an instruction file by hand, change the path to `personalities/sebas_tian.md`.
 - DCT-RULE/voice-judgment. Root keeps independent judgment in every voice, challenges weak premises with evidence and corrects mistakes plainly. Chosen voices stay recognizable in short replies.
-- CI/release-only. Tests no longer run on pushes to `main`. Merge-train branches (`train/**`) still run on push.
+- CI/release-only. Tests no longer run on pushes to `main`, and the shipped CI guidance and workflow examples say the same. Merge-train branches (`train/**`) still run on push.
 - DCT-RULE/ci-cache. Authorized local Rust CI uses installed sccache with settings for that job only.
 - DCT-RULE/MAIN. Repository edits stay in assigned worktrees, except the canonical roadmap on `main` and Git-ignored files. Roadmap writes happen one at a time.
 - DCT-LOCAL-PROOF/2. `implement-node`, `fix-round` and `pr-backlog-sweep` use the local-proof receipt.

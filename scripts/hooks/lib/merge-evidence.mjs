@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readOwnerOverrides } from './owner-overrides.mjs';
 
-// The `merge_evidence` setting (skill git-publication, Merge evidence): a project's line, else the user's plugin
-// option, else the user's owner-override line, else the default. Unknown or unreadable counts as the stricter value.
+// The `merge_evidence` setting (skill git-publication, Merge evidence): the strictest of the project's lines, the user's
+// plugin option and the user's owner-override line; the default when none is set. Unknown or unreadable counts as strict.
 export const VALUES = ['local-proof', 'hosted-ci'];
 const STRICT = 'hosted-ci';
 const PROJECT_FILES = ['AGENTS.md', 'CLAUDE.md'];

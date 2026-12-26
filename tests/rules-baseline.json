@@ -968,7 +968,11 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the mandatory post-merge catch are in CI merge gates."
+      "text": "Root obtains the CI result from the pull request that carries the revision, never from a push to main or an integration branch, and evaluates goals that depend on it from that result."
+    },
+    {
+      "file": "skills/ci-and-hardware/SKILL.md",
+      "text": "The checks that gate a merge or release (standardised tests only for the integration branch, OS-native legs, security-boundary and release rules) and the rule that no tests run after a merge are in CI merge gates."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -1148,14 +1152,6 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Load when: deciding which CI checks must be green to merge or release, or how root catches a failure after a merge, in a project with an integration branch or CI that builds, tests or packages an application once per operating system."
-    },
-    {
-      "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "The rule is: only the standardised tests gate a merge into the integration branch; every other job runs after the merge as information, and the post-merge catch below makes sure its failures are still found and fixed."
-    },
-    {
-      "file": "skills/ci-and-hardware/native-os-ci.md",
       "text": "Must be green on the exact head being merged"
     },
     {
@@ -1176,19 +1172,39 @@
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Post-merge jobs never block a merge into the integration branch, whether red, unavailable or not yet run."
+      "text": "Load when: deciding which CI checks must be green to merge or release, or where the slow jobs run, in a project with an integration branch or CI that builds, tests or packages an application once per operating system."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "Configure it to count only the required checks (the standardised tests) for integration merges; where its script cannot yet do that, the full wait stands and changing the script is a follow-up."
+      "text": "So only the standardised tests gate a merge into the integration branch, and every other job runs on the pull request into the release branch, normally the release train PR."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "A scheduled or push-triggered run counts as watched only when root reads its result."
+      "text": "Normal tests never run on a push to main, an integration branch or a prerelease branch."
     },
     {
       "file": "skills/ci-and-hardware/native-os-ci.md",
-      "text": "When the integration branch cannot be watched (no runs, no access to results), the standardised-tests-only rule does not apply: gate merges on the full matrix until it can be."
+      "text": "After a merge only release jobs run."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Release PR jobs never block a merge into the integration branch, whether red, unavailable or not yet run; they block the merge into the release branch."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Configure it to count only the required checks for integration merges; where its script cannot yet do that, the full wait stands."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Only for projects that already have jobs after a merge."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "Never add one: propose moving them to the PR (no tests after a merge)."
+    },
+    {
+      "file": "skills/ci-and-hardware/native-os-ci.md",
+      "text": "When a project has such jobs and root cannot read their results, the standardised-tests-only rule does not apply: gate merges on the full matrix until it can."
     },
     {
       "file": "skills/coding/SKILL.md",
@@ -2903,6 +2919,10 @@
       "text": "Count VRAM only for GPU placement."
     },
     {
+      "file": "skills/dispatch/imperium.md",
+      "text": "Never move it silently."
+    },
+    {
       "file": "skills/dispatch/model-and-effort.md",
       "text": "It constrains subagents only, not the root model, effort or budget; parallel work follows task admission."
     },
@@ -3172,10 +3192,6 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "CI runs on that head: where the repository supports it, draft and ready PRs get fast PR-time CI (affected-only jobs with fast-fail, see CI speed), and the full run belongs to the base branch and the merge train."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
       "text": "A node PR whose base is a release train branch runs only the cheap checks; the expensive suites run once on the train PR."
     },
     {
@@ -3288,10 +3304,6 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Because post-merge jobs do not gate integration merges, root watches every build and post-merge run on the integration branch, and on a failure caused by a merged change opens a fix-forward task or reverts, records it, and merges no PR touching the failing area until green again, all in the same turn; the rule is on by default and a project may override it (post-merge catch)."
-    },
-    {
-      "file": "skills/git-publication/SKILL.md",
       "text": "A single PR may merge directly under the default merge only when its last green run was a full run (not an affected-only PR run) whose merge base equals the current base head; otherwise it goes through a train of one."
     },
     {
@@ -3308,7 +3320,15 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "The train waits for every check, so it also waits for post-merge jobs; counting only the standardised tests is a follow-up for the script (CI merge gates)."
+      "text": "CI runs on that head: where the repository supports it, draft and ready PRs get fast PR-time CI (affected-only jobs with fast-fail, see CI speed), and the full run belongs to the merge train or the release train PR, never to a push to the base branch."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "Only release jobs run (no tests after a merge)."
+    },
+    {
+      "file": "skills/git-publication/SKILL.md",
+      "text": "The train waits for every check, including jobs that do not gate the merge; counting only the standardised tests is a follow-up for the script (CI merge gates)."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3503,6 +3523,10 @@
       "text": "Verify path-filter cases (source, docs-only, lockfile, workflow edits), fork permissions, cache misses/hits, timeouts, and cancellation on GitHub where local execution cannot establish behavior."
     },
     {
+      "file": "skills/github-actions/SKILL.md",
+      "text": "Tests never run on a push to main or another base branch; after a merge only release jobs run (no tests after a merge)."
+    },
+    {
       "file": "skills/github-actions/ci-speed.md",
       "text": "A first job lists changed paths (for example dorny/paths-filter, or git diff --name-only against the merge base) and maps them to affected units: packages, crates, services or doc areas."
     },
@@ -3516,15 +3540,19 @@
     },
     {
       "file": "skills/github-actions/ci-speed.md",
-      "text": "The affected-only run is a fast approximation; the train's full run is the merge evidence."
-    },
-    {
-      "file": "skills/github-actions/ci-speed.md",
       "text": "The merge train pushes train/<timestamp> branches, and a workflow without that trigger never runs on them, so the train times out with no checks."
     },
     {
       "file": "skills/github-actions/ci-speed.md",
-      "text": "Add push: branches: [main, 'train/'] and keep pull_request for PRs; do not add a path filter to the train trigger."
+      "text": "Never run tests on a push to main or another base branch (no tests after a merge)."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "The affected-only run is a fast approximation; the full run is the merge evidence."
+    },
+    {
+      "file": "skills/github-actions/ci-speed.md",
+      "text": "Add push: branches: ['train/'], without main, and keep pull_request for PRs; do not add a path filter to the train trigger."
     },
     {
       "file": "skills/github-actions/ci-speed.md",
@@ -3808,7 +3836,7 @@
     },
     {
       "file": "skills/operations/release.md",
-      "text": "Each file must match the chosen version."
+      "text": "Each file must match the chosen one."
     },
     {
       "file": "skills/operations/release.md",
