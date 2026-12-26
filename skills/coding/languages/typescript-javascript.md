@@ -1,6 +1,6 @@
 # Language guide: TypeScript and JavaScript
 
-Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it.
+Role: shared. Lane: core. Load when: writing or reviewing TypeScript or JavaScript code in any runtime or framework; framework guides add to it. For affected Angular and ArkTS build inputs, see [hosted check selection](#affected-angular-and-arkts-checks).
 
 ## Paradigm
 
@@ -97,3 +97,12 @@ Verify successful loading, an already typed failure, an unknown dependency rejec
 - `npm audit` (or the package manager's audit) for dependencies
 - Profiling: Chrome DevTools Performance panel, `node --cpu-prof`
 - Browser frontends: Lighthouse (or Lighthouse CI) and the `web-vitals` library for Core Web Vitals; a bundle analyser for size budgets
+
+### Affected Angular and ArkTS checks
+
+Use this procedure when implementing or reviewing Angular workspace edits or selecting a hosted check for ArkTS build inputs. Follow the existing [affected-only PR jobs](../../github-actions/ci-speed.md#affected-only-pr-jobs) policy, including its full train run.
+
+1. Resolve changed paths against the owning workspace and its declared project or module graph. Include dependent targets and shared build inputs according to that graph. For a rename or removal, account for the old path as well as any new path. Read the existing workflow's path conditions, commands and target matrix to confirm the selected targets are actually covered.
+2. **Angular.** Use `angular.json` and its project `root` and `sourceRoot` entries to map component source and inline templates, external templates and application dependency declarations. Include affected applications that consume an edited library. Select the configured template lint when applicable and the hosted template type-check or build that compiles those templates. Plain `tsc --noEmit` lacks Angular template checking. In an illustrative workspace, `packages/web/projects/cards/src/card.html` reaches `storefront-template-build` because `storefront` consumes `cards`. An edit to dependency inputs in `packages/web/package.json` selects `storefront-template-build` for `storefront` and the configured jobs for other targets affected by that shared input. Expect an unknown template property to be reported by the hosted template compiler at the binding.
+3. **ArkTS.** Use the declared modules, products and dependencies in the workspace build configuration to map `.ets` sources, `module.json5` and other build manifests, resources, and `oh-package.json5` or `oh-package-lock.json5` inputs. Select the configured compilation and manifest validation for each affected product on a supported SDK and runner. In an illustrative workspace, `apps/reader/library/src/main/resources/base/element/string.json` reaches `reader-release-assemble` because the `reader` product consumes `library`. A missing resource reference should surface during resource compilation for that product. An invalid module declaration should surface during manifest validation.
+4. Record the changed path, owning project or module and affected consumers. For the same revision, record the hosted job, target and result. For example, `docs/release-notes.md` outside both workspaces and their configured inputs selects neither job. An affected target with no configured job, unsupported runner or skipped target remains unverified. An older run does not establish coverage for the edit. Report the missing job, target or runner to the workflow owner.
