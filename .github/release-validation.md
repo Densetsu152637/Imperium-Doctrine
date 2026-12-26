@@ -19,3 +19,9 @@ Use the [release gates](../skills/operations/release.md#release) to record the r
 | 5. Authorization | Record the owner's authorization or the applicable release autonomy before publishing. |
 | 6. Released install | Install the published version in a clean environment using the applicable [host instructions](../README.md#setup) and record the smoke check. The hosted package checks exercise generated files and fixtures. Live Claude and Codex checks need their native tools and separate evidence. Antigravity remains offline. |
 | 7. Rollback | Record the pre-train commit, how to withdraw or supersede the chosen release, and which distributed copies cannot be recalled. |
+
+## Release run identity
+
+Use the [release evidence review](../skills/operations/release.md#release-evidence-review) for candidate artifacts, destination checks and approvals. For an existing release tag, record the tag object ID where applicable and the peeled commit SHA with the release-mode run. On a tag-only recheck, compare the original tag object and commit again. A different object at the same tag name requires investigation even when its peeled commit matches.
+
+If an applicable workflow produces sharded evidence that must be reviewed together, record each required category, conclusion, run ID and attempt. Require all those categories to have succeeded in the same run ID and attempt, on the selected commit. For example, Linux, macOS and Windows from attempt 2 of run 701 are coherent when all three succeed. A Linux success from attempt 1 with two successes from attempt 2 leaves the combined evidence unverified. Hold release and obtain a complete successful attempt rather than filling gaps from mixed attempts.
