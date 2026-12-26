@@ -93,28 +93,55 @@ test('routine verification and authorized local verification follow the CI owner
     assert.doesNotMatch(example, /\blocal\s+`(?:tsc|cargo)/);
   }
   assert.match(rust, /hosted coverage job/);
-  assert.match(rust, /authorized local Rust run.*\[build output\].*sccache without pinning cores/);
+  assert.match(rust, /local tests and coverage runs require their own existing authorization/i);
+  assert.match(rust, /\[build output\].*#build-output/);
 });
 
-test('the documented regression fails at its assertion before the compatible fix passes', () => {
+test('verification prefers a prior failing reproduction when practical and requires check sensitivity', () => {
+  assert.match(validation, /Prefer a failing reproduction before implementation when practical/);
+  assert.match(validation, /A new test, check, drill or proof counts only once it has been seen failing against a deliberately broken version/);
+  assert.match(validation, /new or changed check.*observed failure and passing repair/);
+  const witness = section(validation, '### Witness the failure and the fix');
+  assert.doesNotMatch(witness, /For new behavior, run the new test before the implementation/);
+});
+
+test('the named stock regression detects broken behavior and rejects setup failures', () => {
   const witness = section(validation, '### Witness the failure and the fix');
   const fixture = witness.match(/```js\n([\s\S]+?)\n```/)?.[1];
   assert.ok(fixture, 'missing executable regression specimen');
-  assert.match(fixture, /const count = \(value\) => value \|\| 1/);
-  const fixed = fixture.replace('value || 1', 'value ?? 1');
-
+  assert.match(fixture, /const stockCount = \(reportedCount\) => reportedCount \|\| 1/);
+  const fixed = fixture.replace('reportedCount || 1', 'reportedCount ?? 1');
   const fixtureEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'NODE_TEST_CONTEXT'));
+  const runFixture = (input) => spawnSync(process.execPath, ['--input-type=commonjs', '--test-reporter=tap'], {
+    input,
+    env: fixtureEnv,
+    encoding: 'utf8',
+    timeout: 5_000,
+  });
 
-  for (const [name, input, status, output] of [
-    ['old implementation', fixture, 1, /Expected values to be strictly equal/],
-    ['fixed implementation', fixed, 0, /ok 1 - keeps a zero count/],
-  ]) {
-    const result = spawnSync(process.execPath, ['--input-type=commonjs', '--test-reporter=tap'], { input, env: fixtureEnv, encoding: 'utf8', timeout: 5_000 });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null, name);
-    assert.equal(result.status, status, result.stdout + result.stderr);
-    assert.match(result.stdout, output, name);
-  }
+  const actualRegression = /^not ok 1 - keeps a reported stock count of zero$/m;
+  const old = runFixture(fixture);
+  assert.ifError(old.error);
+  assert.equal(old.signal, null);
+  assert.equal(old.status, 1);
+  assert.match(old.stdout, actualRegression);
+  assert.match(old.stdout, /code: 'ERR_ASSERTION'/);
+  assert.match(old.stdout, /expected: 0\s+actual: 1/);
+  assert.match(old.stdout, /^ok 2 - defaults an omitted stock count$/m);
+
+  const repaired = runFixture(fixed);
+  assert.ifError(repaired.error);
+  assert.equal(repaired.signal, null);
+  assert.equal(repaired.status, 0);
+  assert.match(repaired.stdout, /^ok 1 - keeps a reported stock count of zero$/m);
+  assert.match(repaired.stdout, /^ok 2 - defaults an omitted stock count$/m);
+
+  const setupFailure = runFixture("throw new Error('test fixture unavailable')");
+  assert.ifError(setupFailure.error);
+  assert.equal(setupFailure.signal, null);
+  assert.equal(setupFailure.status, 1);
+  assert.match(setupFailure.stderr, /test fixture unavailable/);
+  assert.doesNotMatch(setupFailure.stdout, actualRegression);
 });
 
 const runnerExamples = [
@@ -167,6 +194,8 @@ test('coverage and hotspot evidence keeps comparisons within the measured scope'
   assert.match(coverage, /repository.*threshold/);
   assert.match(coverage, /same revision|same scope/);
   assert.match(coverage, /per-package/);
+  assert.match(coverage, /link to the existing hosted coverage job/);
+  assert.match(coverage, /no configured job or package result[^\n]+leave package coverage unverified/);
   assert.match(coverage, /\[measuring maintainability\]\(maintainability\.md#measuring\)/);
   assert.match(coverage, /structural analyzer/);
   assert.match(coverage, /behavior tests/);

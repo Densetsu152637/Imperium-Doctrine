@@ -31,6 +31,7 @@ Role: shared. Lane: core. Load when: changing code or code-adjacent artifacts, o
 
 - Add/update behavior-focused tests for material behavioral changes and regressions, covering relevant edge/failure paths. No tests that mirror implementation, and no runtime tests for prose-only or reversible low-impact edits without behavioral risk.
 - A new test, check, drill or proof counts only once it has been seen failing against a deliberately broken version; report how it was broken.
+- Prefer a failing reproduction before implementation when practical. For a new or changed check, record the observed failure and passing repair through the authorized verification path.
 - Rely on PR CI for required project format/lint, type/build and focused checks: do not run them locally for routine validation ([CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks)). Cite the PR run as validation. Run locally only for the exceptions there: a CI failure its log cannot explain, a recorded hosted-CI outage, a private repository, a check that needs hardware the hosted runners lack, local PR checks that a project or the owner has switched on, or a merge evidence receipt.
 - Measure before claiming performance gains.
 
@@ -44,20 +45,24 @@ Use a compiler or type assertion for a static contract, a behavior test for stat
 
 Use [CI-first checks](../ci-and-hardware/SKILL.md#ci-first-checks) for both runs and the stack examples below. Routine checks run in PR CI. For a local run allowed by that policy, including an explicit user request, record the reason and follow the applicable scope, lease and evidence conditions.
 
-1. Name the externally observable result and its nearby passing case. For new behavior, run the new test before the implementation. For an existing check or a docs drill, break the relevant behavior in an isolated fixture. Keep production data and normal configuration outside the experiment.
-2. Run the focused case and read the named assertion and actual result. Treat a missing dependency, unrelated exception, fixture startup failure or timeout as a setup problem. Repair the fixture and repeat until the expected assertion fails. If the case unexpectedly passes, confirm it ran and strengthen the input or assertion before accepting any fix.
+1. Name the externally observable result and its nearby passing case. Use the existing defect or an isolated fixture with the relevant behavior broken. Keep production data and normal configuration outside the experiment.
+2. Run the focused case and read the named assertion and actual result. Treat a missing dependency, fixture startup failure or exception unrelated to the contract as a setup problem. Repair the fixture and repeat until the expected assertion fails. If the case unexpectedly passes, confirm it ran and strengthen the input or assertion before accepting any fix.
 3. Restore or fix only the behavior under test. Run the same case with the same fixture and filter, then the adjacent cases and the applicable CI checks. Record the failing assertion, passing rerun, command, revision and limits. Keep a reproducible failing control without committing the broken implementation.
 
-For example, the following Node fixture fails because the fallback changes a valid zero into one. Replacing `value || 1` with `value ?? 1` must make the same case pass. Add an omitted value case if the default itself is in scope.
+In this Node example, the inventory contract keeps a reported stock count of zero and defaults an omitted count to one. The first named case fails because the fallback treats zero as omitted. Replace `reportedCount || 1` with `reportedCount ?? 1` and require both cases to pass.
 
 ```js
 const assert = require('node:assert/strict')
 const test = require('node:test')
 
-const count = (value) => value || 1
+const stockCount = (reportedCount) => reportedCount || 1
 
-test('keeps a zero count', () => {
-  assert.equal(count(0), 0)
+test('keeps a reported stock count of zero', () => {
+  assert.equal(stockCount(0), 0)
+})
+
+test('defaults an omitted stock count', () => {
+  assert.equal(stockCount(undefined), 1)
 })
 ```
 
@@ -107,7 +112,7 @@ Follow the [React testing rules](languages/react.md#testing) and [configured too
 
 #### Rust
 
-Read the workspace manifests to select the owning package and targets. Run a focused regression with `cargo test -p orders --test checkout missing_order` using the actual target and case names. Match the expected error variant and relevant fields. For async cases, use a fresh fixture per test and the configured runtime, such as `#[tokio::test(start_paused = true)]` with Tokio's test time support for timer logic. With configured proptest generators, retain the minimized failure. Diagnose a timeout or shared resource collision before counting it as a regression. If the project already uses cargo llvm-cov, select the same package and targets in its hosted coverage job. For an authorized local Rust run, follow [build output](../ci-and-hardware/SKILL.md#build-output) and the owner’s requirements for sccache without pinning cores. Unit coverage leaves external I/O and unrun features unverified.
+Read the workspace manifests to select the owning package and targets. Run a focused regression with `cargo test -p orders --test checkout missing_order` using the actual target and case names. Match the expected error variant and relevant fields. For async cases, use a fresh fixture per test and the configured runtime, such as `#[tokio::test(start_paused = true)]` with Tokio's test time support for timer logic. With configured proptest generators, retain the minimized failure. Diagnose a timeout or shared resource collision before counting it as a regression. If the project already uses cargo llvm-cov, select the same package and targets in its hosted coverage job. A local build follows [build output](../ci-and-hardware/SKILL.md#build-output). Local tests and coverage runs require their own existing authorization. Unit coverage leaves external I/O and unrun features unverified.
 
 #### TypeScript public types
 
@@ -134,6 +139,6 @@ Use the [browser verification guide](../browser-verification/SKILL.md#journey-ve
 
 ### Report coverage and limits
 
-Record runner, target, filters, fixture and check output beside the tested revision. Use the repository's required threshold and denominator, with per-package results when available. Inspect whether changed branches and failure paths have assertions before relying on a percentage. Treat skipped environments, test discovery gaps and APIs backed by mocks as limitations of the run.
+Record runner, target, filters, fixture and check output beside the tested revision. Use the repository's required threshold and denominator, with per-package results when available. For a package-level claim, link to the existing hosted coverage job and record the package result for that revision. When there is no configured job or package result, leave package coverage unverified. Inspect whether changed branches and failure paths have assertions before relying on a percentage. Treat skipped environments, test discovery gaps and APIs backed by mocks as limitations of the run.
 
 Use [measuring maintainability](maintainability.md#measuring) for structural review. When a configured structural analyzer is relevant to a scoped refactor, compare the affected locations before and after using the same scope, analyzer version and rules. Pair the comparison with behavior tests and report mismatched or unavailable measurements as unverified.
