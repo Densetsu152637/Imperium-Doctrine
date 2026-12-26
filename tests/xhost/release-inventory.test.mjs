@@ -15,6 +15,7 @@ const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 const CONNECTOR_GUIDE = 'guides/host-connectors.md';
 const WEB_IMPLEMENTATION_GUIDE = 'skills/coding/web-implementation.md';
+const DURABLE_RECORDS_GUIDE = 'guides/durable-records.md';
 const SCENE_GUIDES = [
   'skills/coding/languages/godot-scene.md',
   'skills/media-analysis/blender-motion.md',
@@ -163,7 +164,8 @@ function selectedAdditionsByHost() {
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
       file === 'skills/ci-and-hardware/local-rust-cache.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE ||
-      ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file));
+      ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
+      file === DURABLE_RECORDS_GUIDE);
     return [host.id, added];
   }));
 }
@@ -172,7 +174,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, host === 'claude-code' ? 95 : runnerPack ? 92 : 89, host);
+    assert.equal(additions[host].length, host === 'claude-code' ? 96 : runnerPack ? 93 : 90, host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
@@ -181,6 +183,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
       host === 'claude-code' ? PURSUE_TIMEOUT_PATHS : [], host);
     assert.equal(additions[host].includes('orchestrations/security-assess/contract.json'), runnerPack, host);
     assert.ok(additions[host].includes(WEB_IMPLEMENTATION_GUIDE), host);
+    assert.ok(additions[host].includes(DURABLE_RECORDS_GUIDE), host);
     assert.ok(additions[host].includes(DOCUMENT_PRODUCTION_GUIDE), host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
@@ -279,4 +282,13 @@ test('release inventory rejects a missing document production guide', (t) => {
   const result = run(inventories(t, { additions }));
   assert.equal(result.code, 1);
   assert.equal(result.out, 'error: generic: missing ' + DOCUMENT_PRODUCTION_GUIDE + '\n');
+});
+
+test('the durable records guide is required across all host packages', (t) => {
+  const additions = Object.fromEntries(Object.entries(selectedAdditionsByHost()).map(([host, paths]) =>
+    [host, paths.filter((path) => path !== DURABLE_RECORDS_GUIDE)]));
+  const result = run(inventories(t, { additions }));
+  const expected = Object.keys(HOST_COUNTS).map((host) => `error: ${host}: missing ${DURABLE_RECORDS_GUIDE}\n`);
+  assert.equal(result.code, 1);
+  assert.equal(result.out, expected.join(''));
 });
