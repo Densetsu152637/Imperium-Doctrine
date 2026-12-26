@@ -1,20 +1,14 @@
-// The Windows launcher receives command and cancellation on its own stdin.
-// Its private directory reports lifecycle status separately from command output.
+// The launcher receives command and cancellation on inherited stdin. Its
+// inherited descriptor 3 is a private status channel, separate from shell I/O.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { captureOutput, releaseCommand } from './command-output.mjs';
+import { WINDOWS_JOB_COMMAND } from './windows-job-command.mjs';
 
 const SETUP_MS = 3000;
 const CLEANUP_MS = 1000;
 const EXIT_GRACE_MS = 250;
-const STATUS_POLL_MS = 20;
-const SOURCE = fileURLToPath(new URL('./windows-job.cs', import.meta.url));
-const POWERSHELL_COMMAND = '$ErrorActionPreference = "Stop"; '
-  + 'Add-Type -LiteralPath $env:DOCTRINE_PUR_JOB_SOURCE; '
-  + 'exit [PursueWindowsJob]::Run($env:DOCTRINE_PUR_JOB_STATE)';
+const STATUS_BYTES = 256;
 
 function quoteWindowsArgument(text) {
   if (text.length && !/[\s"]/.test(text)) return text;
@@ -38,135 +32,141 @@ function commandPayload(cmd, env) {
     + Buffer.from(environment, 'utf16le').toString('base64') + '\n';
 }
 
-function readStatus(dir, name) {
-  try {
-    return readFileSync(path.join(dir, name), 'utf8');
-  } catch (error) {
-    if (error.code === 'ENOENT') return '';
-    return 'read-error ' + (error.code ?? 'unknown');
-  }
-}
-
 function prepareLauncher(cwd) {
   const systemRoot = process.env.SystemRoot;
-  if (!systemRoot || !path.win32.isAbsolute(systemRoot)) {
-    return { startError: 'cannot locate Windows PowerShell' };
-  }
-  let directory;
+  if (!systemRoot || !path.win32.isAbsolute(systemRoot)) return { startError: 'cannot locate Windows PowerShell' };
+  const executable = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   try {
-    directory = mkdtempSync(path.join(tmpdir(), 'doctrine-pursue-run-'));
-    const executable = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_COMMAND], {
-      cwd,
-      env: { ...process.env, DOCTRINE_PUR_JOB_SOURCE: SOURCE, DOCTRINE_PUR_JOB_STATE: directory },
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
+    const child = spawn(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_JOB_COMMAND], {
+      cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
     });
-    return { child, directory };
+    return { child };
   } catch (error) {
-    return { directory, startError: error.code ?? 'cannot start Windows job supervisor' };
+    return { startError: error.code ?? 'cannot start Windows PowerShell' };
   }
 }
 
-function removeStatusFiles(dir) {
-  if (!dir) return;
-  // Delete only paths this invocation can create.
-  for (const name of ['ready', 'ready.tmp', 'result', 'result.tmp']) {
-    rmSync(path.join(dir, name), { force: true });
-  }
-  rmdirSync(dir);
+function observeStatus(stream, receive, fail) {
+  let tail = '';
+  let length = 0;
+  stream.on('data', (chunk) => {
+    length += chunk.length;
+    if (length > STATUS_BYTES || chunk.some((byte) => byte > 127)) {
+      fail('invalid Windows job status size or encoding');
+      stream.destroy();
+      return;
+    }
+    const lines = (tail + chunk.toString('ascii')).split('\n');
+    tail = lines.pop();
+    for (const line of lines) receive(line.replace(/\r$/, ''));
+  });
+  stream.on('end', () => { if (tail) fail('incomplete Windows job status frame'); });
+  stream.on('error', () => fail('cannot read Windows job status channel'));
 }
 
-function launcherResult(directory, commandSent, code, signal) {
-  const message = readStatus(directory, 'result');
-  if (code === 0 && /^exit -?\d+$/.test(message)) return { exit: Number(message.slice(5)) };
-  if (code === 0 && message === 'stopped') return {};
-  if (message.startsWith('error ')) return { startError: message.slice(6) };
-  const failure = 'Windows job supervisor ended before reporting the check result (exit ' + (code ?? signal ?? 'unknown') + ')';
-  if (!commandSent) return { startError: failure };
-  const cleanupError = message.startsWith('unknown ') ? message.slice(8) : 'Windows job termination was not confirmed';
-  return { startError: failure, cleanupError };
+function parseTerminal(message, started, stopping) {
+  const exit = /^exit (\d{1,10})$/.exec(message);
+  if (exit && started && Number(exit[1]) <= 0xffffffff) return { exit: Number(exit[1]) | 0 };
+  if (message === 'stopped' && started && stopping) return {};
+  if (/^error [\x20-\x7e]+$/.test(message)) return { startError: message.slice(6) };
+  if (started && /^unknown [\x20-\x7e]+$/.test(message)) return { cleanupError: message.slice(8) };
+  return null;
+}
+
+function runLauncher(child, command, timeoutMs) {
+  return new Promise((resolve) => {
+    const output = captureOutput(child);
+    const status = child.stdio[3];
+    const state = {
+      started: false, timedOut: false, exited: false, settled: false, terminal: null, failure: null, protocolError: null,
+      deadline: null, forceStop: null, cleanupDeadline: null,
+    };
+
+    function finish(result = {}) {
+      if (state.settled) return;
+      state.settled = true;
+      clearTimeout(state.deadline);
+      clearTimeout(state.forceStop);
+      clearTimeout(state.cleanupDeadline);
+      child.stdin.destroy();
+      status.destroy();
+      releaseCommand(child);
+      resolve({
+        ...output(), exit: result.exit ?? null, startError: state.failure ?? result.startError ?? null,
+        timedOut: state.timedOut, cleanupError: result.cleanupError ?? null,
+      });
+    }
+
+    function awaitRetirement(cancel) {
+      if (state.cleanupDeadline) return;
+      clearTimeout(state.deadline);
+      if (cancel && state.started) child.stdin.end('stop\n');
+      else child.stdin.end();
+      state.forceStop = setTimeout(() => { if (!state.exited) child.kill(); }, CLEANUP_MS - EXIT_GRACE_MS);
+      state.cleanupDeadline = setTimeout(() => {
+        if (state.exited && state.terminal && !state.protocolError) finish(state.terminal);
+        else if (!state.exited) finish({ cleanupError: 'Windows job supervisor exit was not observed' });
+        else if (state.started) finish({ cleanupError: state.protocolError ?? 'Windows job termination was not confirmed' });
+        else finish();
+      }, CLEANUP_MS);
+    }
+
+    function protocolFailure(reason) {
+      state.protocolError ??= reason;
+      state.failure ??= reason;
+      awaitRetirement(true);
+    }
+
+    function receive(message) {
+      if (state.protocolError) return;
+      if (message === 'ready' && !state.started && !state.cleanupDeadline && !state.terminal) {
+        state.started = true;
+        clearTimeout(state.deadline);
+        state.deadline = setTimeout(() => {
+          state.timedOut = true;
+          awaitRetirement(true);
+        }, timeoutMs);
+        child.stdin.write(command);
+        return;
+      }
+      if (message === 'ready' && !state.started && state.cleanupDeadline && !state.terminal) return;
+      const result = parseTerminal(message, state.started, state.timedOut);
+      if (!result || state.terminal) {
+        protocolFailure('invalid Windows job status frame');
+        return;
+      }
+      state.terminal = result;
+      awaitRetirement(false);
+    }
+
+    child.stdin.on('error', () => {}); // Status and process exit settle failed writes.
+    child.on('error', (error) => { state.failure ??= error.code ?? 'cannot operate Windows job supervisor'; });
+    child.once('exit', () => { state.exited = true; });
+    child.once('close', (code, signal) => {
+      if (state.protocolError) {
+        finish(state.started ? { cleanupError: state.protocolError } : {});
+      } else if (state.terminal) {
+        finish(state.terminal);
+      } else if (state.started) {
+        finish({ cleanupError: 'Windows job termination was not confirmed' });
+      } else {
+        finish({ startError: 'Windows PowerShell could not initialize the job launcher (exit ' + (code ?? signal ?? 'unknown') + ')' });
+      }
+    });
+    observeStatus(status, receive, protocolFailure);
+    state.deadline = setTimeout(() => {
+      state.failure = 'Windows job supervisor setup timed out';
+      awaitRetirement(true);
+    }, SETUP_MS);
+  });
 }
 
 /** Run one Windows check inside a private Job Object and return its observed outcome. */
 export function runWindowsCommand(cmd, { timeoutMs, cwd }, launch = prepareLauncher) {
-  if (cmd.includes('\0')) {
-    return Promise.resolve({ stdout: '', stderr: '', exit: null, startError: 'check command contains a null character',
+  const launcher = cmd.includes('\0') ? { startError: 'check command contains a null character' } : launch(cwd);
+  if (!launcher.child) {
+    return Promise.resolve({ stdout: '', stderr: '', exit: null, startError: launcher.startError,
       timedOut: false, cleanupError: null });
   }
-  const launcher = launch(cwd);
-  const { child, directory } = launcher;
-  return new Promise((resolve) => {
-    const output = child ? captureOutput(child) : () => ({ stdout: '', stderr: '' });
-    let startError = launcher.startError ?? null;
-    let setupPoll;
-    let deadline;
-    let forceStop;
-    let cleanupDeadline;
-    let commandSent = false;
-    let timedOut = false;
-    let stoppingSetup = false;
-    let settled = false;
-
-    function finish(result = {}) {
-      if (settled) return;
-      settled = true;
-      clearInterval(setupPoll);
-      clearTimeout(deadline);
-      clearTimeout(forceStop);
-      clearTimeout(cleanupDeadline);
-      child?.stdin.destroy();
-      releaseCommand(child);
-      let cleanupError = result.cleanupError ?? null;
-      try {
-        removeStatusFiles(directory);
-      } catch (error) {
-        cleanupError ??= 'could not remove Windows job status files (' + (error.code ?? 'unknown error') + ')';
-      }
-      resolve({ ...output(), exit: result.exit ?? null, startError: startError ?? result.startError ?? null, timedOut, cleanupError });
-    }
-
-    function stop(reason) {
-      clearInterval(setupPoll);
-      clearTimeout(deadline);
-      timedOut = reason === null;
-      stoppingSetup = !commandSent;
-      startError = reason;
-      if (commandSent) child.stdin.end('stop\n');
-      else child.kill();
-      forceStop = setTimeout(() => child.kill(), CLEANUP_MS - EXIT_GRACE_MS);
-      cleanupDeadline = setTimeout(() => finish({
-        cleanupError: commandSent ? 'Windows job termination was not confirmed' : 'Windows job supervisor exit was not observed',
-      }), CLEANUP_MS);
-    }
-
-    if (!child) {
-      finish();
-      return;
-    }
-    child.stdin.on('error', () => {}); // Exit or the cleanup deadline settles failed writes.
-    child.on('error', (error) => { startError ??= error.code ?? 'cannot operate Windows job supervisor'; });
-    child.once('close', (code, signal) => {
-      if (stoppingSetup) {
-        finish({ cleanupError: 'Windows job supervisor setup cleanup was not confirmed' });
-        return;
-      }
-      finish(launcherResult(directory, commandSent, code, signal));
-    });
-
-    deadline = setTimeout(() => stop('Windows job supervisor setup timed out'), SETUP_MS);
-    setupPoll = setInterval(() => {
-      const status = readStatus(directory, 'ready');
-      if (!status) return;
-      if (status !== 'ready') {
-        stop('cannot read Windows job supervisor readiness');
-        return;
-      }
-      clearTimeout(deadline);
-      clearInterval(setupPoll);
-      deadline = setTimeout(() => stop(null), timeoutMs);
-      commandSent = true;
-      child.stdin.write(commandPayload(cmd, process.env));
-    }, STATUS_POLL_MS);
-  });
+  return runLauncher(launcher.child, commandPayload(cmd, process.env), timeoutMs);
 }

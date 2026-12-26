@@ -73,8 +73,8 @@ export const hashText = (text) => createHash('sha256').update(String(text)).dige
 export function judge(check, run) {
   const cleanup = run.cleanupError ? ' (cleanup unconfirmed: ' + run.cleanupError + ')' : '';
   if (run.timedOut) return { pass: false, reason: 'timeout' + cleanup };
-  if (run.cleanupError) return { pass: false, reason: (run.startError ?? 'check failed') + cleanup };
-  if (run.startError) return { pass: false, reason: `cannot start: ${run.startError}` };
+  if (run.startError) return { pass: false, reason: 'cannot start: ' + run.startError + cleanup };
+  if (run.cleanupError) return { pass: false, reason: 'check failed' + cleanup };
   const { expect } = check;
   if (run.exit !== expect.exit) return { pass: false, reason: `exit ${run.exit ?? 'none'} (expected ${expect.exit})` };
   const out = run.stdout.trim();

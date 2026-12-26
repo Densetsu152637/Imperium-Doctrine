@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const directory = process.argv[2];
 // Every process the replay launches has an independent short watchdog.
-const shell = process.ppid;
+const shell = process.argv[3] === 'posix-background' ? Number(process.argv[4]) : process.ppid;
 const watchdog = setTimeout(() => {
   fs.writeFileSync(path.join(directory, 'watchdog-fired'), '');
 }, 4000);
