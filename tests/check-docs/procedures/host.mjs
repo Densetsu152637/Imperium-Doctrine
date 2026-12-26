@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { collectAnchors } from '../../../scripts/check-docs/markdown.mjs';
+import { collectSkills } from '../../../scripts/check-docs/skills.mjs';
 import { checkWorkflowScripts } from '../../../scripts/check-docs/workflow-scripts.mjs';
 import { dataDir } from '../../../scripts/hooks/lib/data-dir.mjs';
 import { checkPointer, formatPointer, saveReport } from '../../../scripts/hooks/lib/report-inbox.mjs';
@@ -197,10 +198,13 @@ test('offline host schema distinguishes an unexpected key from a malformed known
 
 function workflowManifestFindings(contents) {
   const findings = [];
+  const files = [...contents.keys()];
+  const read = (file) => contents.get(file).toString().replaceAll('\r\n', '\n');
   checkWorkflowScripts({
-    files: [...contents.keys()],
+    files,
+    read,
+    skills: collectSkills(files, read),
     has: (file) => contents.has(file),
-    read: (file) => contents.get(file).toString(),
     add: (...finding) => findings.push(finding),
   });
   return findings;
