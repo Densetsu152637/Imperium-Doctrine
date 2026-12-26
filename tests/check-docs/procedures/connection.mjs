@@ -111,6 +111,27 @@ test('registered host parsers classify a connector envelope and leave a nearby n
   }
 });
 
+test('the connector procedure separates operation results that share a host envelope', () => {
+  const operation = { hook_event_name: 'PostToolUse', tool_name: 'mcp__fixture__read' };
+  const maintenance = { status: 'maintenance' };
+  const wrongRecord = { status: 'ok', id: 'other-record' };
+  const envelope = parseCodex(operation);
+  assert.equal(envelope.event, 'post_tool');
+  assert.equal(envelope.tool, 'mcp');
+  assert.deepEqual(parseCodex({ ...operation, tool_response: maintenance }), envelope);
+  assert.deepEqual(parseCodex({ ...operation, tool_response: wrongRecord }), envelope);
+
+  const checks = section(read(guide), 'Operation results and unknown writes');
+  assert.ok(checks, 'review requires a distinct operation result check');
+  const evidence = checks.lines.join('\n');
+  assert.match(evidence, /maintenance response[^|\n]*\| Operation unavailable/);
+  assert.match(evidence, /wrong record ID[^|\n]*\| Field mismatch/);
+  assert.match(evidence, /invalid response shape[^|\n]*\| Schema mismatch/);
+  assert.match(evidence, /timed-out write[^|\n]*\| Outcome unknown[^|\n]*\| Read back[^|\n]*before considering a retry/);
+  assert.match(evidence, /redacted correlation label/);
+  assert.match(evidence, /Absence of a receipt leaves the outcome unknown/);
+});
+
 test('retained evidence storage loses an expired receipt while a newer failure remains readable', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'doctrine-connection-'));
   const now = Date.now();
