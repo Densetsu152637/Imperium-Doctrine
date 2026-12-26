@@ -330,7 +330,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "docs, specs, reports, doc review, generated references or reuse provenance",
+    "key": "docs, specs, reports, doc review, generated references or reuse provenance; host handoffs",
     "routes": [
       "skills/coding/writing.md"
     ]

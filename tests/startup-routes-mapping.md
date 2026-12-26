@@ -194,3 +194,11 @@ The root workflow gains the Request queue section and stays inside its injection
 | (new) | be the single worker on one durable queue | skills/recovery/SKILL.md#context-recovery |
 
 Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.
+
+## Host handoffs
+
+The writing row of the leaf index also names host handoffs. Its route is unchanged, and the writing guide links the handoff procedure.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| docs, specs, reports, doc review, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance; host handoffs | skills/coding/writing.md |
