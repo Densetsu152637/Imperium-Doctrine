@@ -6,12 +6,14 @@ import { check, collectAnchors } from '../../../scripts/check-docs.mjs';
 
 const root = new URL('../../../', import.meta.url);
 const writingPath = 'skills/coding/writing.md';
+const documentPath = 'skills/coding/document-production.md';
 const visionPath = 'skills/media-analysis/vision.md';
 const read = (path) => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n');
 const writing = read(writingPath);
+const documentGuide = read(documentPath);
 
-function section(heading) {
-  const body = writing.split('## ' + heading + '\n')[1]?.split('\n## ')[0];
+function section(heading, guide = documentGuide) {
+  const body = guide.split('## ' + heading + '\n')[1]?.split('\n## ')[0];
   assert.ok(body, 'Missing procedure: ' + heading);
   return body;
 }
@@ -31,11 +33,11 @@ test('root and leaf inherit the current doc review route while partner communica
   assert.match(leafIndex, /^.*partner communications[^\n]*doctrine:everyday-tasks/m);
   const entry = writing.split('\n\n')[1];
   for (const anchor of ['presentation-and-pdf-handoff', 'page-and-field-verification', 'held-signature-drafts']) {
-    assert.ok(entry.includes('(#' + anchor + ')'));
-    assert.ok(collectAnchors(writing).has(anchor));
+    assert.ok(entry.includes('(document-production.md#' + anchor + ')'));
+    assert.ok(collectAnchors(documentGuide).has(anchor));
   }
-  assert.match(read(visionPath), /writing\.md#presentation-and-pdf-handoff/);
-  assert.deepEqual(await check({ root: fileURLToPath(root), paths: [writingPath, visionPath] }), []);
+  assert.match(read(visionPath), /document-production\.md#presentation-and-pdf-handoff/);
+  assert.deepEqual(await check({ root: fileURLToPath(root), paths: [writingPath, documentPath, visionPath] }), []);
 });
 
 test('a clean presentation review edits the copy and checks open formats, notes, assets, reading order and overflow', () => {
@@ -95,6 +97,7 @@ test('held draft map covers both recipients and distinguishes missing, misassign
   assert.match(draft, /Save as a held draft and reopen it by ID\. Confirm it is still held/);
   assert.match(draft, /A changed viewport invalidates the prior screen measurement/);
   assert.match(draft, /Leave the envelope held/);
+  assert.match(draft, /message approval\]\(\.\.\/everyday-tasks\/messages\.md\)/);
 
   const pageSize = /(\d+) × (\d+) pt/.exec(draft);
   assert.ok(pageSize, 'The form must identify the page dimensions');
@@ -184,7 +187,7 @@ test('the page reconciliation records both corrections and rechecks the dependen
 });
 
 test('a sample phrase supplies voice evidence only for its documented audience', () => {
-  const articles = section('Long-form articles');
+  const articles = section('Long-form articles', writing);
   assert.match(articles, /approved representative samples by audience and format/);
   assert.match(articles, /record a sample locator, the observed wording or structural pattern, and where it applies/);
   assert.match(articles, /check that facts came from the article sources/);
