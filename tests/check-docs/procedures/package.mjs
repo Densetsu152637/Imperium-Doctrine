@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, new URL('../../../', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
@@ -53,7 +56,9 @@ test('Windows Python qualification measures the dependency footprint and exercis
   const procedure = section('Windows Python installer');
   assert.match(procedure, /installer scope[\s\S]*consequential ambiguity/);
   assert.match(procedure, /installer size and installed size[\s\S]*bundled dependencies/);
-  assert.match(procedure, /clean hosted Windows[\s\S]*without Python[\s\S]*launch the installed entry point/);
+  assert.match(procedure, /For every installer, use a clean hosted Windows consumer/);
+  assert.match(procedure, /only its declared prerequisites[\s\S]*without Python[\s\S]*launch the installed entry point/);
+  assert.match(procedure, /undeclared import fails/);
   assert.match(procedure, /missing DLL[\s\S]*developer PATH fails/);
 });
 
@@ -80,4 +85,80 @@ test('Vite qualification checks package exports from the tarball and catches a d
   assert.match(procedure, /externals[\s\S]*dependency or peer dependency/);
   assert.match(procedure, /clean consumer outside the workspace[\s\S]*public package name[\s\S]*typecheck/);
   assert.match(procedure, /missing declaration or an unresolved external fails even if the development app runs/);
+  assert.match(procedure, /expected external is bundled or resolves to a different instance/);
+});
+
+test('the worked evidence trace keeps device staleness distinct from target failures', () => {
+  const trace = section('Worked qualification example');
+  assert.match(trace, /leaf[\s\S]*Root/);
+  assert.match(trace, /HarmonyOS[\s\S]*same filter[\s\S]*wrong API level/);
+  assert.match(trace, /React Native[\s\S]*both physical results[\s\S]*older Android digest[\s\S]*unverified/);
+  assert.match(trace, /Windows Python[\s\S]*declared Python[\s\S]*ModuleNotFoundError/);
+  assert.match(trace, /Portable wheel[\s\S]*only its JSON resource removed[\s\S]*FileNotFoundError/);
+  assert.match(trace, /iOS icon[\s\S]*catalog[\s\S]*usage rights/);
+  assert.match(trace, /Vite library[\s\S]*same peer object[\s\S]*bundled copy/);
+});
+
+const peerName = 'fixture-ui-peer';
+const packageName = 'fixture-ui-library';
+const externalEntry = 'export { peer as libraryPeer } from "fixture-ui-peer";';
+const bundledEntry = 'export const libraryPeer = {};';
+
+function writeFixture(root, path, text) {
+  const file = join(root, path);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+function writeConsumer(root, { entry, peerPresent, typesPresent }) {
+  const libraryPath = join('node_modules', packageName);
+  const manifest = {
+    name: packageName,
+    type: 'module',
+    exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
+    peerDependencies: { [peerName]: '^1.0.0' },
+  };
+  writeFixture(root, join(libraryPath, 'package.json'), JSON.stringify(manifest));
+  writeFixture(root, join(libraryPath, 'dist/index.js'), entry);
+  if (typesPresent) {
+    writeFixture(root, join(libraryPath, 'dist/index.d.ts'), 'export declare const libraryPeer: object;');
+  }
+  if (peerPresent) {
+    const peerPath = join('node_modules', peerName);
+    writeFixture(root, join(peerPath, 'package.json'), JSON.stringify({
+      name: peerName, version: '1.0.0', type: 'module', exports: './index.js',
+    }));
+    writeFixture(root, join(peerPath, 'index.js'), 'export const peer = {};');
+  }
+  writeFixture(root, 'consumer.mjs', 'export { libraryPeer } from "fixture-ui-library";');
+}
+
+test('clean ESM package consumer distinguishes a passing import from an incorrectly bundled peer', async (t) => {
+  const cases = [
+    { label: 'external peer and declarations', entry: externalEntry, peerPresent: true, typesPresent: true, samePeer: true },
+    { label: 'bundled peer', entry: bundledEntry, peerPresent: true, typesPresent: true, samePeer: false },
+    { label: 'unresolved peer', entry: externalEntry, peerPresent: false, typesPresent: true },
+    { label: 'missing declaration', entry: externalEntry, peerPresent: true, typesPresent: false, samePeer: true },
+  ];
+  for (const fixture of cases) {
+    await t.test(fixture.label, async () => {
+      const root = mkdtempSync(join(tmpdir(), 'package-consumer-'));
+      try {
+        writeConsumer(root, fixture);
+        const manifestDir = join(root, 'node_modules', packageName);
+        const manifest = JSON.parse(readFileSync(join(manifestDir, 'package.json'), 'utf8'));
+        assert.equal(existsSync(join(manifestDir, manifest.exports['.'].types)), fixture.typesPresent);
+        const consumer = import(pathToFileURL(join(root, 'consumer.mjs')).href);
+        if (!fixture.peerPresent) {
+          await assert.rejects(consumer, { code: 'ERR_MODULE_NOT_FOUND', message: /fixture-ui-peer/ });
+          return;
+        }
+        const { libraryPeer } = await consumer;
+        const { peer } = await import(pathToFileURL(join(root, 'node_modules', peerName, 'index.js')).href);
+        assert.equal(libraryPeer === peer, fixture.samePeer);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
 });
