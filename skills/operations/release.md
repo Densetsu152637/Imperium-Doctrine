@@ -16,7 +16,7 @@ Release gates, each checked and recorded before publishing:
 6. After publishing, install the released version from the registry in a clean environment and run a smoke check.
 7. Record a rollback note: how to yank, deprecate or supersede the version, and what cannot be undone.
 
-For gates 1–4 before publishing and 6–7 after, run `workflow release-gates` ([script](../../workflows/release-gates.js)). If unavailable or disallowed, check by hand. It takes only dry-run commands and returns `published: false` and evidence per package and gate (`pass`, `fail`, `unverified`). Gate 5 (the owner's authorization) and the tag push stay with root. It never publishes, tags or pushes.
+For gates 1-4 before and 6-7 after publishing, run `workflow release-gates`. Check by hand if unavailable or denied. It returns one row per gate and package (`pass`, `fail` or `unverified`), is read-only, takes only dry-run commands and returns `published: false`. Gate 5 (the owner's authorization) and the tag push stay with root: the workflow never publishes, tags or pushes, and a row it returns is evidence, not authorization.
 
 For several packages, publish in dependency order (dependencies before their dependents) and confirm each is installable before the next.
 
@@ -65,7 +65,7 @@ Apply the project's coverage requirements. Before mobile release, require passin
 
 ## Staged release rehearsal
 
-Verify SHA-256, [reconcile paths](../coding/onboarding.md#release-file-and-origin-inventory) and verify network isolation before extraction, installation and smoke. Hold missing or unexpected paths, links and special entries. Install offline from the checked bytes in a disposable host, verify inventory, and smoke-test outside the checkout. Hold checkout fallback.
+Check SHA-256, [reconcile paths](../coding/onboarding.md#release-inventory) and verify network isolation before extraction, installation and smoke. Hold missing or unexpected paths, links and special entries. Install offline from checked bytes in a disposable host. Verify inventory and smoke-test outside checkout. Hold checkout fallback.
 
 Compare approval, fresh read-back and final copy with [release-gates](../../workflows/release-gates.js) in `evidence` mode. A match grants no authority.
 

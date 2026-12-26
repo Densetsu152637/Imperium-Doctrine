@@ -56,7 +56,7 @@ For an architecture orientation or a first change whose implementation is unfami
 For a link-validation change here, `.github/workflows/docs.yml` invokes `scripts/check-docs.mjs`, whose check calls `checkMarkdownFile` in `scripts/check-docs/file-rules.mjs` and reaches `checkLinks`. The broken-link case in `tests/check-docs/cases.mjs` exercises that CLI with a missing target and checks for exit 1 and the file-and-line diagnostic. A similarly named fixture without a production caller cannot establish the entry path.
 
 
-## Release file and origin inventory
+## Release inventory
 
 Use the candidate commit, its proposed package file list and a read-only listing of the exact staged artifact. Record the package or channel, revision, artifact digest and listing source. If the bytes or a trustworthy listing are unavailable, mark actual inclusion unverified.
 
