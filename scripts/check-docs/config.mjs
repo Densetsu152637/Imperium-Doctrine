@@ -86,8 +86,7 @@ export const CONFIG = {
   // to 5,860; leaf startup 17,706, within the 17,720 set above.
   // 2026-12-27 (0.19.0, DCT-QUEUE/1): the request queue section of the root workflow, after trimming about 600 characters
   // elsewhere in that file; rootStartup 25,450 to 26,050, root measured 26,049.
-  // DCT-20/MOTION: the asset-design leaf row also names animation, video and sound; leafStartup 17,770 to 17,777.
-  budgets: { rootStartup: 26050, leafStartup: 17777, imperiumLeafStartup: 17720, imperiumFloor: 5860, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
+  budgets: { rootStartup: 26050, leafStartup: 17770, imperiumLeafStartup: 17720, imperiumFloor: 5860, hostEntry: 1700, skillDescriptionsTotal: 3600, agentDescriptionsTotal: 2000 },
   sessionStartHook: 'scripts/hooks/session-start.mjs',
   personalitiesDir: 'personalities',
   // Plugin data directory used for the measurement (the persona part names a path in it); a typical install path.
