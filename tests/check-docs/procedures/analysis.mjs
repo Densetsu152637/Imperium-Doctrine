@@ -11,11 +11,25 @@ const section = (heading) => {
   return guide.split(marker)[1].split(/\r?\n#{2,3} /)[0];
 };
 
-const rows = (heading) => section(heading).split(/\r?\n/)
-  .filter((line) => line.startsWith('|')).slice(2)
-  .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+// Independently read the guide's fixture tables, without consuming expected decisions from them.
+const tables = (text) => text.split(/\r?\n\r?\n/)
+  .filter((block) => block.startsWith('|'))
+  .map((block) => block.trimEnd().split(/\r?\n/).slice(2)
+    .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim())));
 
-test('root and leaf route supplied quantitative analyses through the data analysis owner', () => {
+const fixtureMatch = (text, pattern) => {
+  const match = text.match(pattern);
+  assert.ok(match, `Missing fixture values matching ${pattern}`);
+  return match.slice(1);
+};
+
+const orderIds = (ranges) => ranges === 'none' ? [] : ranges.split(',').flatMap((range) => {
+  const [first, last = first] = range.split('..').map(Number);
+  return Array.from({ length: last - first + 1 }, (_, offset) => first + offset);
+});
+const sameIds = (left, right) => left.length === right.length && left.every((id) => right.includes(id));
+
+test('root and leaf route supplied quantitative analyses through the existing owner', () => {
   const entrances = read('AGENTS.md');
   assert.match(entrances, /\[root workflow\]\(workflows\/AGENTS\.root\.md\)/);
   assert.match(entrances, /\[leaf entrance\]\(workflows\/AGENTS\.leaf\.md\)/);
@@ -30,72 +44,133 @@ test('root and leaf route supplied quantitative analyses through the data analys
   assert.match(section('Benchmark variants'), /\(\.\.\/operations\/performance\.md#performance-work\)/);
 });
 
-test('align report denominators before bridging totals and retain the residual and missingness', () => {
-  const [reportA, reportB, exportOnly] = rows('Metric reconciliation');
-  const [aEligible, aGross, aAdjustment, aMissing] = reportA.slice(1).map(Number);
-  const [bEligible, bGross, bAdjustment, bMissing] = reportB.slice(1).map(Number);
-  assert.deepEqual([aEligible, aMissing], [bEligible, bMissing]);
-  assert.notEqual(Number(exportOnly[1]), aEligible);
-  assert.deepEqual([(aGross - aAdjustment) / aEligible, (aGross - aAdjustment + aMissing) / aEligible], [0.8, 98 / 120]);
-  assert.equal((aGross - aAdjustment) - (bGross - bAdjustment), 1);
-  assert.match(section('Metric reconciliation'), /1 completion exceeds the 0\.5-completion tolerance/);
-  assert.match(section('Metric reconciliation'), /export-only rate stays unverified/);
+test('join order identities before applying a deduplication bridge and residual tolerance', () => {
+  const text = section('Metric reconciliation');
+  const [reportRows] = tables(text);
+  const [source, ...candidates] = reportRows.map((row) => row.slice(1).map(orderIds));
+  const [eligible, events, unresolved] = source;
+  const [ledger] = fixtureMatch(text, /For A it contains IDs ([\d.]+),/);
+  const distinct = [...new Set(events)];
+  assert.ok(sameIds(distinct, orderIds(ledger)));
+  assert.deepEqual(events.filter((id, index) => events.indexOf(id) < index), [4, 17, 32, 64]);
+  assert.deepEqual([distinct.length / eligible.length, (distinct.length + unresolved.length) / eligible.length], [0.8, 98 / 120]);
+
+  const [tolerance] = fixtureMatch(text, /tolerance is ([\d.]+) completions/).map(Number);
+  const comparable = ([orders, , missing]) => sameIds(orders, eligible) && sameIds(missing, unresolved);
+  assert.deepEqual(candidates.map(comparable), [true, false, false]);
+  assert.deepEqual(candidates.map(([orders]) => orders.length), [120, 120, 100]);
+  const [, comparisonEvents] = candidates[0];
+  const residual = distinct.filter((id) => !comparisonEvents.includes(id));
+  assert.deepEqual(residual, [96]);
+  assert.ok(residual.length > tolerance);
+  assert.ok(distinct.length - orderIds(ledger).length <= tolerance);
 });
 
-test('the benchmark ledger rejects regressions and noise before confirming a variant', () => {
-  const [baseline, ...variants] = rows('Benchmark variants');
-  const measurements = (row) => row[1].split(', ').map(Number);
-  const samples = measurements(baseline);
-  assert.equal(samples.length, 5);
-  const noise = Math.max(...samples) - Math.min(...samples);
-  const median = (values) => [...values].sort((a, b) => a - b)[2];
-  const deltas = variants.map((row) => median(samples) - median(measurements(row)));
-  assert.deepEqual(deltas, [24, 2, 10]);
-  assert.deepEqual(variants.map((row) => row[2]), ['fail', 'pass', 'pass']);
-  assert.deepEqual(variants.map((row) => row[3]), ['reject: changed output', 'reject: within noise', 'confirm']);
-  assert.ok(deltas[1] <= noise && deltas[2] > noise);
+test('confirm the winning benchmark only after checking the repeat and output', () => {
+  const [benchmark] = tables(section('Benchmark variants'));
+  const [reference, ...attempts] = benchmark;
+  const samples = (row) => row[2].split(',').map(Number);
+  assert.ok(benchmark.every((row) => samples(row).length === 5));
+  const median = (row) => samples(row).sort((a, b) => a - b)[2];
+  const spread = Math.max(...samples(reference)) - Math.min(...samples(reference));
+  const gain = (row) => median(reference) - median(row);
+  const eligible = (row) => row[3] === 'pass' && gain(row) > spread;
+  assert.deepEqual(attempts.map(gain), [24, 2, 10, 10, 14, 2, 12, 12]);
+  const revisions = [...new Set(attempts.map(([revision]) => revision))];
+  const confirmed = revisions.filter((revision) => {
+    const runs = attempts.filter(([id]) => id === revision);
+    return ['initial', 'confirmation'].every((phase) =>
+      runs.some((row) => row[1] === phase && eligible(row)));
+  });
+  assert.deepEqual(confirmed, ['a3 add an index']);
+  assert.deepEqual(attempts.map(eligible), [false, false, true, true, true, false, true, false]);
 });
 
-test('pipeline evidence catches a dropped row despite an apparently faster load', () => {
-  const [before, after, dropped] = rows('Pipeline throughput');
-  const [baseline, candidate, invalid] = [before, after, dropped].map((row) => row.slice(1, 7).map(Number));
-  assert.deepEqual(baseline, [6, 8, 4, 1000, 1000, 998]);
-  assert.deepEqual(candidate, [6, 4, 4, 1000, 1000, 998]);
-  assert.equal(candidate[4] - candidate[5], 2);
-  assert.equal(invalid[3] - invalid[4], 1);
-  assert.equal(candidate.slice(0, 3).reduce((a, b) => a + b), 14);
-  assert.deepEqual([after[7], dropped[7]], ['10:00', '09:59']);
-  assert.match(section('Pipeline throughput'), /Reject the dropped-row result/);
+const minutes = (clock) => {
+  const [hour, minute] = clock.split(':').map(Number);
+  return hour * 60 + minute;
+};
+
+test('throughput needs preserved source bounds after phase-count reconciliation', () => {
+  const text = section('Pipeline throughput');
+  const [first, last, cutoff, duplicates] = fixtureMatch(text,
+    /window is ([\d:]+) through ([\d:]+) UTC inclusive\. Cutoff is ([\d:]+) UTC\. Deduplication drops (\d+) rows/);
+  const [pipeline] = tables(text);
+  const expectedExtracted = Number(pipeline[0][4]);
+  const totals = pipeline.map((row) => row.slice(1, 4).map(Number).reduce((sum, time) => sum + time));
+  const lag = pipeline.map((row) => minutes(cutoff) - minutes(row[8]));
+  const valid = pipeline.map((row) => {
+    const [extracted, loaded, output] = row.slice(4, 7).map(Number);
+    return extracted === expectedExtracted && extracted === loaded
+      && loaded - Number(duplicates) === output && row[7] === first && row[8] === last;
+  });
+  assert.deepEqual(totals, [18, 14, 13, 14]);
+  assert.deepEqual(lag, [5, 5, 6, 5]);
+  assert.deepEqual(valid, [true, true, false, false]);
 });
 
-test('timestamped billing evidence separates recurring discrepancies from an unexplained charge', () => {
-  const cases = rows('Billing reconciliation');
-  const priced = cases.filter((row) => row[1] === 'r7');
-  const [june, july, unpriced] = cases;
-  assert.deepEqual(priced.map((row) => Number(row[3]) - 200 * Number(row[2])), [300, 300]);
-  assert.deepEqual([june[0], july[0]], ['2026-06-01T10:00Z', '2026-07-01T10:00Z']);
-  assert.equal(unpriced[1], 'missing');
-  assert.match(section('Billing reconciliation'), /the third charge remains unverified/);
+test('as-of billing join selects the boundary revision and marks an uncovered timestamp unverified', () => {
+  const [schedule, ledger] = tables(section('Billing reconciliation'));
+  const findings = ledger.map(([time, units, charged]) => {
+    const effective = schedule.filter(([, from, until]) =>
+      Date.parse(from) <= Date.parse(time) && Date.parse(time) < Date.parse(until));
+    if (effective.length !== 1) return { time, state: 'unverified' };
+    const [[revision, , , cents]] = effective;
+    return { time, revision, variance: Number(charged) - Number(units) * Number(cents) };
+  });
+  assert.deepEqual(findings, [
+    { time: '2026-06-01T10:00Z', revision: 'r7', variance: 300 },
+    { time: '2026-07-01T10:00Z', revision: 'r7', variance: 300 },
+    { time: '2026-07-15T00:00Z', revision: 'r8', variance: 0 },
+    { time: '2026-08-01T00:00Z', state: 'unverified' },
+  ]);
 });
 
-test('stockout sales give a lower bound rather than an observed demand point', () => {
-  const [regular, event, constrained] = rows('Demand under stock constraints');
-  const lift = Number(event[3]) - Number(regular[3]);
-  assert.equal(lift, 4);
-  assert.equal(Number(constrained[3]), 6);
-  assert.equal(constrained[2], 'stockout');
-  assert.match(section('Demand under stock constraints'), /14 units for a comparable event day/);
-  assert.match(section('Demand under stock constraints'), /6 units is a lower bound/);
+test('event demand uses in-stock evidence and withholds an estimate on missing availability', () => {
+  const [[regular, event, constrained, unknown]] = tables(section('Demand under stock constraints'));
+  const baseline = Number(regular[3]);
+  const eventLift = (row) => row[2] === 'in stock' ? Number(row[3]) - baseline : null;
+  assert.equal(baseline, 10);
+  assert.equal(eventLift(event), 4);
+  assert.equal(baseline + eventLift(event), 14);
+  assert.equal(eventLift(unknown), null);
+  assert.equal(eventLift(constrained), null);
+  assert.equal(constrained[2] === 'stockout' ? Number(constrained[3]) : null, 6);
 });
 
-test('offline evidence can favor a candidate on cost while withholding parity and promotion', () => {
-  const [candidate, heuristic] = rows('Review supplied model evidence');
-  const [candidateMiss, heuristicMiss] = [candidate, heuristic].map((row) => Number(row[1]));
-  const [candidateFalse, heuristicFalse] = [candidate, heuristic].map((row) => Number(row[2]));
-  assert.deepEqual([candidateMiss * 5 + candidateFalse, heuristicMiss * 5 + heuristicFalse], [26, 34]);
-  assert.deepEqual([candidate[3], heuristic[3]], ['3/10', '2/10']);
-  assert.match(section('Review supplied model evidence'), /30% exceeds the 20% slice limit/);
-  assert.match(section('Review supplied model evidence'), /CPU logs alone leave GPU repeatability and serving parity unverified/);
-  assert.match(section('Review supplied model evidence'), /timeout or invalid input.*heuristic/);
-  assert.match(section('Review supplied model evidence'), /09:59 UTC can pass the timing check, while using a label recorded at 10:01 UTC as an input feature invalidates/);
+test('offline model review independently gates cost, mature slice, manifest, input and parity', () => {
+  const text = section('Review supplied model evidence');
+  const [dtype, batch, features] = fixtureMatch(text, /contract is (\w+), batch (\d+), features (\d+)/);
+  const [missCost, falseCost] = fixtureMatch(text, /costs (\d+) work units and a false escalation costs (\d+) work unit/).map(Number);
+  const [matureLabels, sliceCap] = fixtureMatch(text, /requires (\d+) mature labels and a miss rate at or below (\d+)%/).map(Number);
+  const [scoreLimit] = fixtureMatch(text, /score difference at most ([\d.]+)\./).map(Number);
+  const [[expected, ...manifestRows], [evaluation, ...servingRows], [heuristic, ...candidateRows]] = tables(text);
+  const manifests = new Map(manifestRows.map(([name, ...values]) => [name, values]));
+  const outputs = new Map(servingRows.map(([name, ...values]) => [name, values]));
+  const reference = expected.slice(1);
+  const [, , evaluatedId, evaluatedScore] = evaluation;
+
+  const cost = ([, missed, falseEscalations]) => Number(missed) * missCost + Number(falseEscalations) * falseCost;
+  const decision = (candidate) => {
+    const [, , , misses, mature, manifestName, outputName] = candidate;
+    if (Number(mature) < matureLabels) return 'labels pending';
+    const manifest = manifests.get(manifestName);
+    if (!manifest) return 'evaluation absent';
+    const [, , split, , , , , , inputType, inputBatch, inputFeatures] = manifest;
+    if (inputType !== dtype || inputBatch !== batch || inputFeatures !== features) return 'input mismatch';
+    if (split !== reference[2] || !manifest.every((value, index) => value === reference[index])) return 'manifest mismatch';
+    const output = outputs.get(outputName);
+    if (!output) return 'serving absent';
+    const [path, id, score] = output;
+    if (path !== 'serving' || id !== evaluatedId) return 'unpaired output';
+    if (Math.abs(Number(score) - Number(evaluatedScore)) > scoreLimit) return 'score difference';
+    if (100 * Number(misses) / Number(mature) > sliceCap) return 'slice failure';
+    return cost(candidate) < cost(heuristic) ? 'eligible for review' : 'cost failure';
+  };
+  assert.deepEqual([cost(candidateRows[0]), cost(heuristic)], [26, 34]);
+  assert.deepEqual(candidateRows.map(decision), [
+    'slice failure', 'eligible for review', 'labels pending', 'evaluation absent', 'manifest mismatch',
+    'input mismatch', 'serving absent', 'unpaired output', 'score difference',
+  ]);
+  assert.match(text, /heuristic fallback on timeout or invalid input/);
 });
