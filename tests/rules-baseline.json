@@ -964,7 +964,7 @@
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
-      "text": "Root obtains the CI result from the pull request that carries the revision, never from a push to main or an integration branch, and evaluates goals that depend on it from that result."
+      "text": "Root obtains the CI result from the pull request that carries the revision (the train PR for a node), never from a push to main or an integration branch, and evaluates goals that depend on it from that result."
     },
     {
       "file": "skills/ci-and-hardware/SKILL.md",
@@ -3180,15 +3180,15 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "A node has one feature branch and one PR, and the PR carries that node and nothing else; a PR never holds parts of two nodes."
+      "text": "A forest is the unit of publication: it has one feature branch and one PR, and the PR carries that forest and nothing else; a PR never holds nodes of two forests."
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "A node that spans several repositories has one branch and one PR per repository, all under the same node ID and cross-linked, as multi-repository changes requires; this is the only case where one node has more than one PR."
+      "text": "A forest that spans several repositories has one branch and one PR per repository, all under the same node IDs and cross-linked, as multi-repository changes requires; this is the only case where one forest has more than one PR."
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "It joins an open PR only when it is a review or CI fix for that same node's acceptance checks."
+      "text": "It joins an open PR only when it is a review or CI fix for that same forest's acceptance checks."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -3232,7 +3232,7 @@
     },
     {
       "file": "skills/git-publication/SKILL.md",
-      "text": "Write the title and body from the node's plan row (or, for an ad hoc request, its node ID and the owner's request), never from the branch's last commit message: a fix commit's subject describes the fix, not the node, and a PR merged under it misleads every later reader."
+      "text": "Write the title and body from the plan rows of the forest's nodes (or, for an ad hoc request, its node ID and the owner's request), never from the branch's last commit message: a fix commit's subject describes the fix, not the forest, and a PR merged under it misleads every later reader."
     },
     {
       "file": "skills/git-publication/SKILL.md",
@@ -4128,7 +4128,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Briefs name the closure artifact by gate and do not widen it."
+      "text": "Briefs name it, do not widen it."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -4968,11 +4968,11 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Only on the owner's explicit order for that build."
+      "text": "Only on the owner's explicit order."
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "While building, no forest gets a critic, hosted CI, security check or merge evidence, and each merge needs only a compile check."
+      "text": "Forest merges need only a compile check and go only to a build branch, never main or an integration branch."
     },
     {
       "file": "skills/review-gates/SKILL.md",
