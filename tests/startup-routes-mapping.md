@@ -118,3 +118,25 @@ Root inherits these decisions through the shared index. The trigger changes belo
 | docs, specs, reports; first work in a new repo | first work in a new repo or a package manager identification request | skills/coding/onboarding.md (whole guide including baseline checks, formerly doctrine:coding#onboarding) |
 | — | framework integration test selection, fixture substitution or focused ctest reruns | skills/coding/patterns/README.md |
 | — | database query plan, index or schema review, or storage design | skills/coding/languages/sql.md |
+
+## Shared procedure integration
+
+The added task cues keep the existing owners and authority. The other reworded keys retain their previous scope.
+
+| Before | After | Routes |
+| --- | --- | --- |
+| for edits or checks use shared | for edits or checks use validation. | guides/validation.md#shared-validation-rules |
+| your brief names a plan claim | plan claim named in brief | guides/plan-claim.md |
+| research for a paper or manuscript (manuscript scope) | paper or manuscript research | doctrine:research#paper documentation |
+| supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design | diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network | skills/operations/infrastructure.md |
+| actual images, audio or video | actual images/audio/video or supplied timebase or video edit/caption manifest review | doctrine:media-analysis |
+| docs, specs, reports, or review of documentation, generated references or reuse provenance | docs, specs, reports, doc review, generated references or reuse provenance | skills/coding/writing.md |
+| first work in a new repo or a package manager identification request | first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit | skills/coding/onboarding.md |
+| database query plan, index or schema review, or storage design | database query plan, index/schema review or storage design | skills/coding/languages/sql.md |
+| — | routine reversible schema/orm transition | skills/operations/migrations.md |
+| — | application cache correctness | skills/coding/performance.md |
+| builds, tests or lints the project's ci covers | ci-covered builds, tests or lints | doctrine:ci-and-hardware#ci-first checks, doctrine:ci-and-hardware#parallel ci with parallel workers |
+| working in an assigned worktree | work in an assigned worktree | doctrine:worktrees#handoff gate and recovery, doctrine:worktrees#worker boundary |
+| builds writing compiler or bundler output | builds writing compiler/bundler output | doctrine:ci-and-hardware#build output |
+| github actions workflows; local rehearsal when assigned | github actions workflows or assigned local rehearsal | doctrine:github-actions |
+| application containers or compose services | app containers or compose services | doctrine:containers |

@@ -167,7 +167,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
-    "key": "for edits or checks use shared",
+    "key": "for edits or checks use validation.",
     "routes": [
       "guides/validation.md#shared-validation-rules"
     ]
@@ -193,7 +193,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "your brief names a plan claim",
+    "key": "plan claim named in brief",
     "routes": [
       "guides/plan-claim.md"
     ]
@@ -209,7 +209,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "research for a paper or manuscript (manuscript scope)",
+    "key": "paper or manuscript research",
     "routes": [
       "doctrine:research#paper documentation"
     ]
@@ -249,7 +249,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "supplied dns, addressing, routing or reachability evidence for diagnosis, or a proposed network design",
+    "key": "diagnose supplied dns/address/routing/reachability, review supplied network config, or design a network",
     "routes": [
       "skills/operations/infrastructure.md"
     ]
@@ -289,7 +289,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "actual images, audio or video",
+    "key": "actual images/audio/video or supplied timebase or video edit/caption manifest review",
     "routes": [
       "doctrine:media-analysis"
     ]
@@ -314,7 +314,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "docs, specs, reports, or review of documentation, generated references or reuse provenance",
+    "key": "docs, specs, reports, doc review, generated references or reuse provenance",
     "routes": [
       "skills/coding/writing.md"
     ]
@@ -322,7 +322,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "first work in a new repo or a package manager identification request",
+    "key": "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit",
     "routes": [
       "skills/coding/onboarding.md"
     ]
@@ -347,9 +347,25 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "database query plan, index or schema review, or storage design",
+    "key": "database query plan, index/schema review or storage design",
     "routes": [
       "skills/coding/languages/sql.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "routine reversible schema/orm transition",
+    "routes": [
+      "skills/operations/migrations.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "row",
+    "key": "application cache correctness",
+    "routes": [
+      "skills/coding/performance.md"
     ]
   },
   {
@@ -363,7 +379,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "builds, tests or lints the project's ci covers",
+    "key": "ci-covered builds, tests or lints",
     "routes": [
       "doctrine:ci-and-hardware#ci-first checks",
       "doctrine:ci-and-hardware#parallel ci with parallel workers"
@@ -390,7 +406,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "working in an assigned worktree",
+    "key": "work in an assigned worktree",
     "routes": [
       "doctrine:worktrees#handoff gate and recovery",
       "doctrine:worktrees#worker boundary"
@@ -399,7 +415,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "builds writing compiler or bundler output",
+    "key": "builds writing compiler/bundler output",
     "routes": [
       "doctrine:ci-and-hardware#build output"
     ]
@@ -415,7 +431,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "github actions workflows; local rehearsal when assigned",
+    "key": "github actions workflows or assigned local rehearsal",
     "routes": [
       "doctrine:github-actions"
     ]
@@ -423,7 +439,7 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "row",
-    "key": "application containers or compose services",
+    "key": "app containers or compose services",
     "routes": [
       "doctrine:containers"
     ]

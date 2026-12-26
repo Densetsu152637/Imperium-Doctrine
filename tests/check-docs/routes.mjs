@@ -150,10 +150,15 @@ const REQUESTS = [
   },
   {
     name: "network design",
-    request: ["Review my proposed office network design and address plan.", "network design", "skills/operations/infrastructure.md"],
+    request: ["Design the proposed office network using this address plan.", "design a network", "skills/operations/infrastructure.md"],
     companions: [["design decisions", "doctrine:architecture"]],
     mutation: "drop leaf architecture row",
     nearMiss: ["Review the selection criteria for the installer UI.", "ui implementation", "doctrine:user-journeys"],
+  },
+  {
+    name: "supplied network configuration review",
+    request: ["Review the supplied switch configuration excerpts for missing references before the planned change.", "supplied network config", "skills/operations/infrastructure.md"],
+    nearMiss: ["Review the environment variable names in this application's configuration.", "configuration or secrets", "doctrine:environment-configuration"],
   },
   {
     name: "defensive review",
@@ -171,6 +176,18 @@ const REQUESTS = [
     request: ["Review the layout shift visible in these supplied initial and hydrated screenshots.", "ui implementation", "doctrine:user-journeys"],
     follow: [["They complement", "skills/coding/ui-design.md"]],
     nearMiss: ["Translate the report on layout shifts for the partner.", "partner communications", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "supplied video manifest review",
+    request: ["Check the timebase and caption placements in this supplied edit manifest. There is no playable footage.", "supplied timebase", "doctrine:media-analysis"],
+    follow: [["[Video]", "skills/media-analysis/video.md"]],
+    nearMiss: ["Summarize the transcript as text.", "non-code personal work", "doctrine:everyday-tasks"],
+  },
+  {
+    name: "actual video inspection",
+    request: ["Watch the attached video and report when the visual transition occurs.", "actual images/audio/video", "doctrine:media-analysis"],
+    follow: [["[Video]", "skills/media-analysis/video.md"]],
+    nearMiss: ["Summarize the supplied transcript without checking timing or footage.", "non-code personal work", "doctrine:everyday-tasks"],
   },
   {
     name: "business decision",
@@ -198,6 +215,16 @@ const REQUESTS = [
     nearMiss: ["Update this repository’s CI job to test on Windows.", "github actions workflows", "doctrine:github-actions"],
   },
   {
+    name: "host installed-copy inquiry",
+    request: ["Which of the two existing installs is my host currently loading?", "host installed-copy inquiry", "skills/coding/onboarding.md"],
+    nearMiss: ["Update this repository's CI job to test on Windows.", "github actions workflows", "doctrine:github-actions"],
+  },
+  {
+    name: "inherited convention audit",
+    request: ["Audit this existing repository diff against inherited naming and test conventions.", "inherited convention audit", "skills/coding/onboarding.md"],
+    nearMiss: ["Review the function's error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
+  },
+  {
     name: "framework tests",
     request: ["Choose a replacement fixture for the framework integration test.", "fixture substitution", "skills/coding/patterns/README.md"],
     nearMiss: ["Fix a typo in the test's failure message.", "changing or reviewing code", "doctrine:coding#apply these rules"],
@@ -218,6 +245,16 @@ const REQUESTS = [
     name: "database storage design",
     request: ["Design storage for this database and use the table and retention evidence I supplied.", "storage design", "skills/coding/languages/sql.md"],
     nearMiss: ["Design an archive for the project's PDF files.", "design decisions", "doctrine:architecture"],
+  },
+  {
+    name: "routine reversible schema or ORM transition",
+    request: ["Rehearse the routine reversible schema rollout for a renamed ORM field before release.", "routine reversible schema/orm transition", "skills/operations/migrations.md"],
+    nearMiss: ["Compare the compatibility tradeoffs of two API contract designs.", "design decisions", "doctrine:architecture"],
+  },
+  {
+    name: "application cache correctness",
+    request: ["Review whether this application's cache invalidates after writes.", "application cache correctness", "skills/coding/performance.md"],
+    nearMiss: ["Review the ordinary preference loader’s persistence and error handling.", "changing or reviewing code", "doctrine:coding#apply these rules"],
   },
   {
     name: "build diagnosis",
@@ -426,7 +463,7 @@ test('startup routes: onboarding loads the baseline only on its conditional entr
   const routes = startupRoutes();
   const onboarding = routes.filter(({ routes }) => routes.some((route) => route.startsWith(target)));
   assert.deepEqual(onboarding.map(({ file, kind, key, routes }) => [file, kind, key, routes]), [
-    [LEAF_ENTRY, 'row', 'first work in a new repo or a package manager identification request', [target]],
+    [LEAF_ENTRY, 'row', "first work in a new repo, package manager identification request, host installed-copy inquiry or inherited convention audit", [target]],
   ]);
   const guide = ownerGuide(target, readRepo);
   assert.match(guide.text, /^- Run the baseline checks\b/m);
