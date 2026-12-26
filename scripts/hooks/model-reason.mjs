@@ -9,8 +9,11 @@ export const HOST_FILE = new URL('../../hosts/claude-code/host.json', import.met
 const TIER_ORDER = ['economy', 'specialist', 'frontier'];
 const TRIGGERS = ['security boundary', 'public interface', 'concurrency', 'persistence', 'migration', 'irreversible operation',
   'invention', 'lower-tier attempt failed', 'owner order'];
-const TRIGGER_RE = /\b(?:security boundary|public interface|concurrency|persistence|migration|irreversible|invention|owner order|(?:attempt|tier)(?: already)? failed|failed (?:lower-tier )?attempt)\b/i;
-const REASON_RE = /^[ \t]*(?:[-*>][ \t]*)?(?:\*\*)?Model reason:(?:\*\*)?[ \t]*(\S.*)$/gim;
+const TRIGGER_RE = /\b(?:security boundar(?:y|ies)|public interfaces?|concurrency|persistence|migrations?|irreversible|invention|owner order|(?:attempts?|tier)(?: that)?(?: has| have)?(?: already)? failed|failed (?:lower-tier )?attempts?)\b/i;
+const REASON_RE = /^[ \t]*(?:(?:[-*>]|\d+[.)]|#+)[ \t]*)?(?:\*\*)?Model reason(?:\*\*)?:(?:\*\*)?[ \t]*(\S.*)$/gim;
+// Agent types that run on root's model unless one is named: Doctrine's own (floored by their `tier:` at most) and the
+// host's general ones. Any other type may pin a model in its definition.
+const NEEDS_MODEL = /^(?:|general-purpose|claude|explore|plan|doctrine[:-].*)$/i;
 const OFF = new Set(['false', 'off', 'no', '0']);
 
 /** On unless the plugin option modelCheck or DOCTRINE_MODEL_CHECK says false, off, no or 0. */
@@ -27,15 +30,17 @@ export function readTiers(file = HOST_FILE) {
 
 /** The reasons a brief states; a pasted `<placeholder>` is not one. */
 export const reasons = (brief) => [...str(brief).matchAll(REASON_RE)]
-  .map((m) => m[1].trim()).filter((text) => !text.startsWith('<'));
+  .map((m) => m[1].trim()).filter((text) => !text.startsWith('<') && !/^\*+$/.test(text));
 
 const deny = (text) => ({ deny: `DOCTRINE-DENY:model-reason: ${text}` });
 
 function dispatch(args, tiers) {
-  if (str(args.subagent_type) === 'fork') return null;
+  const type = str(args.subagent_type).trim();
+  if (type === 'fork') return null;
   const { economy, specialist } = tiers.map;
   const model = str(args.model).trim();
   if (!model || model === 'inherit') {
+    if (!NEEDS_MODEL.test(type)) return { note: `model-reason: ${type} may pin its own model, so this dispatch without one was not checked.` };
     return deny(`Name a model on this dispatch, starting at ${economy}. Above ${economy}, also add this line to the brief: Model reason: <why ${economy} cannot do it>`);
   }
   const tier = tiers.tierOf(model);

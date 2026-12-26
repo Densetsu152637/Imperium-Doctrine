@@ -33,6 +33,19 @@ describe('model reason check', () => {
     passes(dispatch('haiku'));
   });
 
+  test("a missing model is refused for Doctrine's and the host's general agents, noted for other types", () => {
+    for (const type of [undefined, '', 'general-purpose', 'claude', 'Explore', 'Plan', 'doctrine:critic']) {
+      refused(run(event({ subagent_type: type })), /Name a model/);
+    }
+    for (const type of ['plugin-dev:agent-creator', 'claude-code-guide']) {
+      const r = run(event({ subagent_type: type }));
+      assert.equal(decisionOf(r), null);
+      assert.match(context(r), new RegExp(`${type} may pin its own model`));
+      refused(run(event({ subagent_type: type, model: 'opus' })), /is Frontier/);
+      refused(run(event({ subagent_type: type, model: 'sonnet' })), /above Economy/);
+    }
+  });
+
   test('above Economy the brief holds a reason line, and the repeated call with one passes', () => {
     refused(dispatch('sonnet'), /sonnet is above Economy.*haiku.*Model reason: <why haiku cannot do it>/);
     refused(dispatch('sonnet', 'Task.\nThe model reason: is hard'), /above Economy/);
@@ -41,6 +54,8 @@ describe('model reason check', () => {
     passes(dispatch('sonnet', 'Task.\nModel reason: a hook change with many conventions'));
     passes(dispatch('sonnet', 'Task.\r\n- **Model reason:** integration across hosts\r\nMore.'));
     passes(dispatch('sonnet', 'Model reason: owner order'));
+    for (const line of ['**Model reason**: x', '1. Model reason: x', '2) Model reason: x', '## Model reason: x']) passes(dispatch('sonnet', `Task.\n${line}`));
+    refused(dispatch('sonnet', 'Task.\n**Model reason:**'), /above Economy/);
   });
 
   test('Frontier names a trigger of the closed list or owner order', () => {
@@ -49,7 +64,8 @@ describe('model reason check', () => {
       refused(dispatch(model, 'Model reason: it is important and large'), /is Frontier/);
     }
     for (const trigger of ['security boundary', 'public interface change', 'concurrency', 'persistence', 'migration',
-      'irreversible operation', 'invention', 'a lower-tier attempt already failed', 'owner order']) {
+      'irreversible operation', 'invention', 'a lower-tier attempt that already failed', 'a lower-tier attempt has failed',
+      'public interfaces', 'security boundaries', 'two migrations', 'owner order']) {
       passes(dispatch('opus', `Task.\nModel reason: ${trigger} - detail`));
     }
   });
