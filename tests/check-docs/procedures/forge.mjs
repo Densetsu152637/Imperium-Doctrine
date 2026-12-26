@@ -67,14 +67,22 @@ test('the advisory separates per-author capacity, burst flags and unresolved evi
   assert.match(evidence, /repeated receipt with the same event ID.*out of order.*pull request.*prior alert/s);
   assert.match(evidence, /page 2 missing.*repository total is unknown/s);
   assert.match(evidence, /advisory only/);
-  const results = evidence.split('\n').filter((line) => /^\| (?:Mira|Jo|Unknown author|Observed eligible total|Service account) \|/.test(line));
+  const results = evidence.split('\n').filter((line) => /^\| (?:Mira|Jo|Unknown author records|Observed eligible total|Service account) \|/.test(line));
   assert.deepEqual(results, [
     '| Mira | 2 | 2 | Both sample flags |',
     '| Jo | 0 | 1 | No sample flag |',
-    '| Unknown author | 1 | 0 | Unmapped author |',
-    '| Observed eligible total | 3 | 3 | Partial coverage |',
+    '| Unknown author records | 2 | 2 | Unverified per-author attribution, no flag |',
+    '| Observed eligible total | 4 | 5 | Partial coverage |',
     '| Service account | Excluded | Excluded | Maintenance exemption in the supplied policy |',
   ]);
+});
+
+test('unmapped submissions reach both sample limits without producing one per-author flag', () => {
+  const evidence = intake();
+  assert.match(evidence, /apply any supplied capacity and burst limits independently only to verified stable author identities/i);
+  assert.match(evidence, /#54 has no author ID and #58 has an unmapped ID.*Both opened recently and remain open/s);
+  assert.match(evidence, /^\| Unknown author records \| 2 \| 2 \| Unverified per-author attribution, no flag \|$/m);
+  assert.match(evidence, /^\| Mira \| 2 \| 2 \| Both sample flags \|$/m);
 });
 
 test('the intake packet and historical preview stay inside the read-only procedure', () => {
