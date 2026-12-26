@@ -26,21 +26,26 @@ function subsection(path, heading, load) {
   return selected.lines.join('\n');
 }
 
+function routeRow(index, trigger, load) {
+  const rows = subsection(index, 'Leaf index', load).split(/\r?\n/).filter((line) => line.startsWith('| ' + trigger));
+  assert.equal(rows.length, 1, 'expected one row for trigger: ' + trigger);
+  return rows[0];
+}
+
 function routeTask(role, trigger, load = read) {
   const direct = role === 'root' ? 'workflows/AGENTS.root.md' : 'workflows/AGENTS.leaf.md';
   const start = follow('AGENTS.md', links(load('AGENTS.md')).find((href) => href === direct), load);
   const index = role === 'root'
     ? follow(start, links(subsection(start, 'Owner index', load)).find((href) => href.endsWith('#leaf-index')), load)
     : start;
-  const rule = subsection(index, 'Leaf index', load).split(/\r?\n/).find((line) => line.startsWith('| ' + trigger));
-  assert.ok(rule, 'missing trigger: ' + trigger);
-  const routeCell = rule.split('|')[2];
+  const routeCell = routeRow(index, trigger, load).split('|')[2];
   const directLinks = links(routeCell).map((href) => follow(index, href, load));
   const coding = routeCell.match(/`doctrine:coding` \(([^)]+)\)/);
   if (!coding) return directLinks;
   const sections = coding[1].split(/;\s*/);
-  const standards = sections.filter((heading) => heading === 'Apply these rules').map((heading) => subsection(codingOwner, heading, load));
-  return [...directLinks, ...standards.flatMap((text) => links(text).map((href) => follow(codingOwner, href, load)))];
+  const standards = sections.includes('Apply these rules') ? links(subsection(codingOwner, 'Apply these rules', load)) : [];
+  const support = links(load(codingOwner)).filter((href) => sections.some((name) => href === name + '.md'));
+  return [...directLinks, ...[...standards, ...support].map((href) => follow(codingOwner, href, load))];
 }
 
 function chooseLanguage(name, load = read) {
@@ -82,10 +87,20 @@ for (const role of ['root', 'leaf']) {
   });
 
   test(role + ' route test catches a docs-only task incorrectly loading language rules', () => {
-    const changed = (path) => path === leafIndex
-      ? read(path).replace('(writing; onboarding)', '(writing; onboarding; Apply these rules)')
-      : read(path);
-    assert.ok(routeTask(role, docsReview, changed).includes(guide));
+    const writing = 'skills/coding/writing.md';
+    const original = routeTask(role, docsReview);
+    assert.ok(original.includes(writing), 'the Docs row must load writing');
+    assert.ok(!original.includes(guide), 'the Docs row must exclude the language guide');
+
+    const row = routeRow(leafIndex, docsReview, read);
+    const mutated = row.replace(/\s*\|$/, ' and [language review](../skills/coding/languages/README.md) |');
+    assert.notEqual(mutated, row, 'the intended Docs row must change');
+    const changed = (path) => path === leafIndex ? read(path).replace(row, mutated) : read(path);
+    assert.equal(routeRow(leafIndex, docsReview, changed), mutated, 'the mutation must target the loaded Docs row');
+
+    const selected = routeTask(role, docsReview, changed);
+    assert.ok(selected.includes(writing), 'the mutation must keep writing');
+    assert.ok(selected.includes(guide), 'the mutation must reveal an erroneous language load');
   });
 }
 
@@ -257,4 +272,59 @@ test('the documented TypeScript assertion accepts valid input and throws the doc
   assert.doesNotThrow(() => assertReportId('Q1'));
   assert.throws(() => assertReportId(''), InvalidReportId);
   assert.throws(() => assertReportId(42), InvalidReportId);
+});
+
+function elmishCase() {
+  const [fsharp] = chooseLanguage('F#');
+  const workload = subsection(fsharp, 'Workloads', read);
+  const procedure = subsection(fsharp, 'Fable and Elmish', read);
+  assert.ok(workload.includes(procedure), 'the Elmish path must stay within F# workloads');
+  assert.match(procedure, /when the affected project uses Fable and Elmish for its client/);
+  assert.match(procedure, /Server-only F# uses/);
+  assert.match(workload, /Giraffe, Saturn or Falco on ASP\.NET Core/);
+  const source = procedure.match(/\x60\x60\x60fsharp\s+([\s\S]*?)\x60\x60\x60/)?.[1];
+  assert.ok(source, 'missing Elmish source example');
+  return { source, procedure };
+}
+
+// These checks read the actual guide example and trace. The target project
+// owns compilation, update behavior, render spies and browser scheduling.
+function checkElmishBoundaries(source) {
+  const [update, view] = source.split(/^let view /m);
+  assert.ok(view, 'expected a view after update');
+  assert.match(update, /\| OpenDetails ->\s+let token = model\.NextTimer\s+\{ Page = Details; NextTimer = token \+ 1; PendingTimer = Some token; Ready = false \},\s+startTimer token/);
+  assert.match(update, /\| NavigateAway ->\s+\{ model with Page = Summary; PendingTimer = None; Ready = false \}, Cmd\.none/);
+  assert.match(update, /\| TimerElapsed token when model\.Page = Details && model\.PendingTimer = Some token ->/, 'late completion must match the active identity');
+  assert.match(update, /\{ model with PendingTimer = None; Ready = true \}, Cmd\.none\s+\| TimerElapsed _ ->\s+model, Cmd\.none/);
+  assert.doesNotMatch(view, /\b(?:startTimer|Cmd\.|Async\.Start)\b/, 'rendering must not start timer work');
+  assert.match(view, /render label \(fun \(\) -> dispatch NavigateAway\)\s*$/);
+  assert.equal([...view.matchAll(/\bdispatch\b/g)].length, 2, 'view may dispatch only from the registered event handler');
+}
+
+test('the F# guide opts Elmish clients into a guarded update and an effect-free view', () => {
+  const { source } = elmishCase();
+  checkElmishBoundaries(source);
+  const stale = source.replace(' && model.PendingTimer = Some token', '');
+  assert.notEqual(stale, source);
+  assert.throws(() => checkElmishBoundaries(stale), /late completion must match the active identity/);
+  const eager = source.replace('    render label', '    startTimer 1 |> ignore\n    render label');
+  assert.notEqual(eager, source);
+  assert.throws(() => checkElmishBoundaries(eager), /rendering must not start timer work/);
+  const automatic = source.replace('    render label', '    dispatch NavigateAway\n    render label');
+  assert.notEqual(automatic, source);
+  assert.throws(() => checkElmishBoundaries(automatic), /only from the registered event handler/);
+});
+
+test('the documented Elmish trace separates late completion after navigation from current completion', () => {
+  const { procedure } = elmishCase();
+  const rows = procedure.split(/\r?\n/).filter((line) => /^\| (?:OpenDetails|NavigateAway|TimerElapsed \d+) \|/.test(line));
+  const trace = rows.map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+  assert.deepEqual(trace, [
+    ['OpenDetails', 'Waiting', '1', '1'],
+    ['NavigateAway', 'Summary', 'none', 'none'],
+    ['TimerElapsed 1', 'Summary', 'none', 'none'],
+    ['OpenDetails', 'Waiting', '2', '2'],
+    ['TimerElapsed 1', 'Waiting', '2', 'none'],
+    ['TimerElapsed 2', 'Ready', 'none', 'none'],
+  ]);
 });
