@@ -12,6 +12,15 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Ideas: {"type":"object","properties":{"ideas":{"type":"array","items":{"type":"object","properties":{"experiment":{"type":"string"},"idea":{"type":"string"},"title":{"type":"string"}},"required":["experiment","idea","title"],"additionalProperties":false}}},"required":["ideas"],"additionalProperties":false},
+  Judgment: {"type":"object","properties":{"ideas":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"idea":{"type":"string"},"lens":{"type":"string"},"reason":{"type":"string"},"score":{"type":"number"},"tier":{"type":"string","enum":["promising","speculative","reject"]},"title":{"type":"string"}},"required":["id","idea","lens","reason","tier","title"],"additionalProperties":false}},"next":{"type":"array","items":{"type":"string"}},"synthesis":{"type":"string"}},"required":["ideas","next","synthesis"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
+
 // Prompt text comes from orchestrations/innovate/prompts.json (.github/ratio-parity.mjs --write).
 // doctrine:prompts:begin
 const PROMPTS = {
@@ -86,16 +95,16 @@ phase('Ideate')
 const others = (l) => lenses.filter((x) => x !== l).map((x) => x.name).join(', ')
 const raw = await parallel(lenses.map((l) => () => agent(
   PROMPTS.ideate({ name: l.name, lean: l.lean, problem: a.problem || '', context: ctx, count: PER, others: others(l) }),
-  { label: `ideate:${l.name}`, phase: 'Ideate', schema: IDEAS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:innovator' }
+  { label: `ideate:${l.name}`, phase: 'Ideate', schema: replySchema(IDEAS, 'Ideas'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:innovator' }
 )))
 const failedLenses = lenses.filter((l, i) => !raw[i]).map((l) => l.name)
 if (failedLenses.length) log(`Lenses with no ideas (agent failed): ${failedLenses.join(', ')}`)
-const pool = raw.flatMap((r, i) => (r?.ideas || []).map((x, j) => ({ id: `L${i + 1}-${j + 1}`, lens: lenses[i].name, ...x })))
+const pool = raw.flatMap((r, i) => (r?.ideas || []).map((x, j) => ({ id: `L${i + 1}-${j + 1}`, lens: lenses[i].name, ...(strictReplies ? { title: x.title, idea: x.idea, test: x.experiment } : x) })))
 
 phase('Judge')
 const judged = pool.length ? await agent(
   PROMPTS.judge({ problem: a.problem || '', context: ctx, ideas: JSON.stringify(pool, null, 1) }),
-  { label: 'judge', phase: 'Judge', schema: JUDGED, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+  { label: 'judge', phase: 'Judge', schema: replySchema(JUDGED, 'Judgment'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 ) : null
 
 return {

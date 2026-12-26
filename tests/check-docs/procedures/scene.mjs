@@ -75,6 +75,7 @@ test('the bounded video timebase entry routes accompanying Blender samples and p
 test('ArkTS hosted check selection reaches the maintained language guide', () => {
   const row = selected(languages, 'Index').split('\n').find((line) => line.startsWith('| ArkTS (hosted check selection) |'));
   assert.ok(row);
+  assert.match(row, /\(typescript-javascript\.md#affected-angular-and-arkts-checks\)/);
   assert.equal(follow(languages, row, 'typescript-javascript.md'), 'skills/coding/languages/typescript-javascript.md');
 });
 

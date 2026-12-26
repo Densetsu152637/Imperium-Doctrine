@@ -71,7 +71,7 @@ Every guide has the same six sections, kept short and checkable (a guide may add
 | -------- | ----- |
 | Python | [python.md](python.md) |
 | TypeScript, JavaScript | [typescript-javascript.md](typescript-javascript.md) |
-| ArkTS (hosted check selection) | [typescript-javascript.md](typescript-javascript.md) |
+| ArkTS (hosted check selection) | [typescript-javascript.md](typescript-javascript.md#affected-angular-and-arkts-checks) |
 | React (JSX, TSX) | [react.md](react.md), loaded with [typescript-javascript.md](typescript-javascript.md) |
 | Rust | [rust.md](rust.md) |
 | Go | [go.md](go.md) |

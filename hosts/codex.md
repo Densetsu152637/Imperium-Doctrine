@@ -66,6 +66,18 @@ Keep offline file checks and any observed skill invocation in separate records. 
 - Skills are `skills/<name>/SKILL.md` folders. The package also carries one generated stub per skill under `.agents/skills/<name>/SKILL.md`, for standalone discovery, and each stub points at the real file. The plugin manifest `.codex-plugin/plugin.json` names the `skills` folder.
 - Root's personality is opt-in: it is not loaded unless the user adds `personalities/<name>.md` to the instruction file.
 
+### Reviewing Codex settings and runner identity
+
+Use this read-only procedure for an explicit Codex configuration review or when a host compatibility report must explain conflicting runner clues. Start with the target repository, working directory and, if available, the session and Codex version under review.
+
+1. Inventory the project’s `.codex/config.toml` and relevant `.codex/agents/<name>.toml` separately from the active Codex home’s `config.toml` and `agents/<name>.toml`. Use the actual home for that session, normally `~/.codex`. Start with the project files on a project-only review. Include user-home settings only when the review scope permits reading them. Record each source path and whether it was present, missing or uninspected. Keep credential values out of the report.
+2. Cite the layer and key for each relevant declaration. Mark omitted model and effort overrides as inherited and cite the source of any resolved value if the host exposes it. Record project trust and the host-reported setting and layer for the relevant session when available. Keep a configured restriction separate from effective permissions. If the session, layer selection or applicable approval and sandbox controls cannot be established, mark the corresponding result `unknown`. For a requested write, record the write as denied if the observed session has a read-only sandbox and approval is unavailable. Cite the target path and those controls. Leave settings unchanged and use read-only session evidence to resolve conflicts.
+3. Record the runner label explicitly declared by the caller or launch configuration and cite that source. Record any host identity exposed by the session and any repository markers as separate observations. A marker can identify a candidate adapter or configuration to inspect. Preserve the declared label when markers disagree and report the mismatch. If the live host cannot be established, mark it `unknown`.
+
+For example, a project can declare `sandbox_mode = "read-only"` while its agent inherits model and effort. In a project-only review with no session evidence, report the project declaration, the inherited fields, user settings uninspected and effective permissions `unknown`. If an in-scope user file declares a different sandbox mode, cite both declarations and keep the same `unknown` result until the live controls are established.
+
+If the launch record declares `build-runner` and the checkout carries both `.codex/` and `.claude/`, report `build-runner` as declared, list both marker paths, and keep the observed host `unknown` unless the session identifies it. With no declaration, report the runner label as `unknown` even when Codex is the only repository marker.
+
 ## Dispatch and agents
 
 - Each Doctrine agent profile is generated as a Codex custom agent, `.codex/agents/doctrine-<name>.toml`, with `name`, `description` and `developer_instructions` (the profile text). The `doctrine-` prefix keeps them apart from Codex's built-in agent names.

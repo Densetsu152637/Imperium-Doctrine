@@ -1,6 +1,6 @@
 # Infrastructure as code
 
-Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions, or reviewing supplied network evidence, a proposed network design or supplied device configuration for a proposed change.
+Role: shared. Lane: core. Load when: changing or applying Terraform, Pulumi, Kubernetes manifests or similar infrastructure definitions, or reviewing supplied network evidence, a proposed network design or supplied device configuration for a proposed change, or rehearsing an application archive recovery.
 
 Apply the [operations shared rules](SKILL.md#shared-rules); secrets follow [environment configuration](../environment-configuration/SKILL.md#secret-handling).
 
@@ -57,3 +57,79 @@ The following synthetic records illustrate how to apply the checks.
 | The two-zone design has supported SSID placement, owned DHCP scopes and resolvers, and a flow matrix. Its first stage packet names the stage owner and approved window and includes a current local-console management recovery record. The supplied rehearsal shows the expected local answer, allowed service and denied guest-to-management flow from the staged client, with management access retained. The operator will restore if either the client checks or management access fails. | Mark the design review-ready. Hand the stage packet to the change owner. Rollout approval remains pending. |
 | The same stage packet has the client and management evidence, but no restore criterion. | Keep design readiness pending. Ask the change owner to record the restore criterion before seeking rollout approval. |
 | The proposed switch revision introduces an overlap in one routing domain and points the guest policy to an undefined zone. A skipped device export leaves management recovery unknown. | Withhold readiness. Cite the two proposed definitions and ask the change owner for corrected inputs and scoped recovery evidence. |
+
+## Application archive recovery
+
+Use the [backup rehearsal contract](SKILL.md#backup-restore-rehearsal) for destination authorization, objectives, timing, receipt and disposal. Obtain the expected digest, member inventory and minimum recoverable point from the recovery owner. Reject unapproved paths, collisions, links, incomplete records and stale recovery points before writing. Ask the owner for a complete current export when preflight fails. Use the intended application to establish native readback.
+
+The Node.js 24 workshop fixture is a gzip archive of JSON members with `name` and `text` fields. Its manifest records sequence 42 and its session is the essential record. Pass the export, approved digest, minimum sequence and authorized canonical directory. Use an isolated empty target with a sole writer.
+
+```javascript
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { open, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+
+const manifestName = 'manifest.json';
+const sessionName = 'session.json';
+const maxArchiveBytes = 16_384;
+const maxExpandedBytes = 32_768;
+
+/** Read to EOF within the compressed limit, or reject on the extra byte. */
+export async function readBounded(archive) {
+  const buffer = Buffer.alloc(maxArchiveBytes + 1);
+  let length = 0;
+  while (length < buffer.length) {
+    const { bytesRead } = await archive.read(buffer, length, buffer.length - length, null);
+    if (bytesRead === 0) return buffer.subarray(0, length);
+    length += bytesRead;
+  }
+  assert.fail('archive size limit exceeded');
+}
+
+async function readArchive(source, digest) {
+  const archive = await open(source, 'r');
+  try {
+    const bytes = await readBounded(archive);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), digest, 'archive identity mismatch');
+    const content = gunzipSync(bytes, { maxOutputLength: maxExpandedBytes });
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(content));
+  } finally {
+    await archive.close();
+  }
+}
+
+function selectMembers(members) {
+  assert.ok(Array.isArray(members), 'invalid archive inventory');
+  const names = members.map((member) => {
+    assert.ok(member && typeof member.text === 'string', 'invalid member');
+    assert.ok(Object.keys(member).length === 2, 'unsupported member metadata');
+    assert.ok([manifestName, sessionName].includes(member.name), 'unsafe member name');
+    return member.name;
+  });
+  assert.equal(names.length, new Set(names).size, 'duplicate member');
+  assert.equal(names.length, 2, 'missing essential member');
+  return new Map(members.map(({ name, text }) => [name, text]));
+}
+
+/** Restore the synthetic export and return its readback receipt, or reject on a failed check. */
+export async function restoreArchive({ source, digest, minimumSequence, target, approvedTarget }) {
+  const destination = await realpath(target);
+  assert.equal(destination, approvedTarget, 'unexpected restore target');
+  assert.deepEqual(await readdir(destination), [], 'restore target is occupied');
+
+  const members = selectMembers(await readArchive(source, digest));
+  const { sequence } = JSON.parse(members.get(manifestName));
+  assert.ok(Number.isSafeInteger(sequence) && sequence >= minimumSequence, 'stale or invalid archive');
+  const record = members.get(sessionName);
+  const session = JSON.parse(record);
+  assert.deepEqual(session, { id: 'workshop-42', title: 'Clay basics' }, 'invalid session record');
+
+  const restored = join(destination, sessionName);
+  await writeFile(restored, record, { flag: 'wx' });
+  const readback = JSON.parse(await readFile(restored, 'utf8'));
+  assert.deepEqual(readback, session, 'unexpected session readback');
+  return { digest, destination, sequence, session: readback };
+}
+```

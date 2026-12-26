@@ -168,3 +168,9 @@ Retain the established manuscript-scope wording expected by the shared research 
 | Before | After | Routes |
 | --- | --- | --- |
 | research for papers/manuscripts | research for a paper or manuscript (manuscript scope) | doctrine:research#paper documentation |
+
+## Original visual assets
+
+The shared leaf index adds a row for authoring original 3D models, 2D assets, pixel art and sprite sheets. Root inherits it through Shared owners. The asset-design entry opens the applicable production guide. For a mixed request, media analysis handles explicit observation of the reference and asset design handles creation. Existing inspection, UI review and business-writing routes keep their owners.
+
+The leaf entrance shortens its loading instructions and validation link label to fit the existing startup limits. The first two intake rules and the first leaf-index rule are reworded without changing their routes. All root-only file classifications, exceptions and floor markers are retained.

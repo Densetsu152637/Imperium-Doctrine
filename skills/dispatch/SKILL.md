@@ -5,7 +5,7 @@ description: "Root only. Delegating, assigning, redirecting or accepting subagen
 
 # Root dispatch
 
-Role: root. Lane: core. Load when: before dispatch, redirection or acceptance of subagent work.
+Role: root. Lane: core. Load when: before dispatch, redirection or acceptance of subagent work, or when listing or selecting available agent roles.
 Leaves do not load this. Research selection additionally requires the dispatch policy in skill `doctrine:research`; other domain eligibility and selection stay in their workflow owners. Direct root work follows [root responsibilities](../../workflows/AGENTS.root.md#root-responsibilities) and [shared execution defaults](../../AGENTS.md#execution-defaults).
 
 This file holds delegation, context handoff, dispatch and acceptance, and root's context economy. Open a supporting file when its trigger applies; the [owner index](../../workflows/AGENTS.root.md#owner-index) names the same files:
@@ -15,7 +15,7 @@ This file holds delegation, context handoff, dispatch and acceptance, and root's
 | [model and effort](model-and-effort.md) | Capability ceilings; Model and effort selection | Choosing a leaf's model or effort, passing the preset and ceiling, or a ceiling drops |
 | [agent pool](pool.md) | Cap; Staging and reuse | Scheduling parallel work, before each spawn, or a spawn is denied for usage |
 | [budgets](budgets.md) | Budgets and scheduling | Setting allowances, concurrency, scheduling or stop conditions before dispatch |
-| [coordination](coordination.md) | Assignment and result contracts; Instruction manifest; Context lifecycle | Writing a brief or instruction manifest, or reusing a worker |
+| [coordination](coordination.md) | Assignment and result contracts; Instruction manifest; Context lifecycle | Writing a brief or instruction manifest, reusing a worker, preparing a fixed batch, reconciling its returns, or reviewing harness evidence from a leaf |
 | [usage](usage.md) | Usage accounting; Root timing and token report; Close-time cost review; End-of-week cleanup | Metrics or numeric budgets, the timing and token report, close-time cost review, or a binding weekly window at 95% or more |
 
 ## Local session routing (Claude lane)
@@ -42,6 +42,7 @@ Load [Imperium sessions from Claude Code](imperium.md) to start, steer or accept
 - Size each goal to the leaf's context window as well as its capability, using the window the host or model table reports (never guessed from a model's name). A small-window leaf gets a narrow goal with few files, a tightly bounded scope and a quick return, so it finishes before its context fills; split larger work into a sequence of such goals rather than relying on its compaction. A large-window leaf can take a wide goal with more autonomy over the order of work, but still gets explicit scope, non-goals, acceptance checks and a checkpoint. Where the window is unknown, size as for a small one. The exception is a feature's implementer under the feature PR lifecycle (`doctrine:git-publication`): one implementer carries the whole node (one PR), and host compaction of its context is acceptable.
 - Root owns decomposition, dependencies, shared contracts and interfaces, node dependencies, integration, worktree records and acceptance. Before splitting, fix acceptance criteria, dependencies and shared contracts; stop at cohesive, testable goals. Work needing recurring coordination decisions is split into dependent nodes across leaves, with root deciding at integration gates. An integration point is either a node with its own deliverable and PR, which a leaf builds, or a gate checklist root runs before starting dependents (never a node row).
 - A leaf that finds a useful split, a missing decision or an out-of-scope need reports it; root splits, reassigns, or widens the goal with an updated brief (widening never lifts inherited scope or user restrictions). Duplicate work only for a deliberate comparison.
+- When parallel work raises a dependency or a reservation changes, use the [check-in recheck](../pursue/check-in.md#reconcile-parallel-assignments) to compare the current source evidence and the exact proposed write against root's assignments.
 
 ## Context handoff
 
@@ -61,18 +62,38 @@ Root puts all of these in each brief, scaled to the goal's width, so the leaf ne
 
 Where the host lacks this guard, run `node scripts/hooks/doctrine-check.mjs skill-role <skill> <role>` from the pack root before proceeding. Exit 2 indicates denial.
 
+- If the user explicitly requests a roster, follow [requested rosters](#requested-rosters).
+
 - New leaves get fresh context plus a brief, selected explicitly (a brief alone does not disable default history inheritance); inherit history only when essential and say why. Pass only the [context handoff](#context-handoff) content, not transcripts.
 
 - With a [live plan](../../guides/plan-tool.md#live-plan), take the node's claim for the writer's worktree at dispatch and name node ID and path in the brief, never the token; collect, publish and mark done as root.
 
 - Before spawning anything for a node, run `node scripts/ledger.mjs board` (the work ledger) for an existing item, branch, worktree or PR for it. If one exists, resume, reassign or close it; never start a second agent on the same node or branch, and check the remote for pushes by other sessions (cloud or local) first. Then `ledger add` or `set` it as running with its locators and agent ids.
 1. Discover context ([shared discovery](../../AGENTS.md#context-and-discovery)); for substantial vague implementation, apply the implementation plan (`doctrine:implementation-planning`) first (or resume an existing plan document (`doctrine:implementation-planning`, Pickup)) and carry its nodes into goals.
-2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](../../profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect, and so is a dispatch through a generic agent type that loads no profile); supply the [assignment contract](coordination.md#assignment-and-result-contracts) and [instruction manifest](coordination.md#instruction-manifest).
+2. Choose each goal's width under [single-layer delegation](#single-layer-delegation) and its [profile](../../profiles/README.md) (mandatory for every leaf, closest fit if none is exact; a brief with no profile tag or a tag outside the catalogue is a defect, and so is a dispatch through a generic agent type that loads no profile); supply the [assignment contract](coordination.md#assignment-and-result-contracts) and [instruction manifest](coordination.md#instruction-manifest). Before dispatching a fixed batch, follow [preparing a fixed batch](coordination.md#preparing-a-fixed-batch).
 3. Apply [failure lessons](../../learning/README.md#using-lessons), [model selection](model-and-effort.md#model-and-effort-selection), [task admission](pool.md) and the [budgets](budgets.md).
-4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate. Take in the hand-back under [hand-back intake](#hand-back-intake).
+4. At acceptance, check the work against the rules and criteria; a read alone does not prove compliance. No audit agent or acknowledgement gate. Take in the hand-back under [hand-back intake](#hand-back-intake). For a fixed batch, use [batch return intake](coordination.md#reconciling-batch-returns). For a requested harness proof, use [checking harness evidence](coordination.md#checking-harness-evidence).
 5. Coordinate path ownership before editing active leaf work; use Git integration (`doctrine:worktrees`), [documentation alignment](../coding/SKILL.md#documentation-alignment) and [validation](../../guides/validation.md#shared-validation-rules).
 6. Verify leaf commit evidence before acceptance: every file the leaf claims to have changed is in the reported commit (`git show --stat <sha>`, or `git show <sha>:<path>` for one file); a claimed change missing from the commit is not delivered. Add critique for material risk. Record acceptance in the [result contract](coordination.md#assignment-and-result-contracts); external approvals follow Git publication (`doctrine:git-publication`).
 7. Route failure candidates to [catalog maintenance](../../learning/README.md#maintaining-lessons); clean up under Git cleanup (`doctrine:worktrees`).
+
+### Requested rosters
+
+For an explicit request to list or choose roles, read the current host inventory alongside the installed [profile catalog](../../profiles/README.md). Use the active host adapter's ID mapping to match the same catalogue profile across naming conventions. For example, Codex's `doctrine-researcher` maps to the `researcher` profile the catalog names as `doctrine:researcher`. Use the advertised ID and adapter metadata to match it. A display name alone gives no identity.
+
+| Inventory finding | Disposition |
+| ---- | ---- |
+| Single confirmed profile eligible for the task | List it once as selectable with its role and scope. |
+| Repeated canonical ID | Mark it ambiguous and withhold it until the host resolves the duplicate. |
+| Known profile the host cannot load | Mark it unavailable. |
+| Missing or invalid ID | Report a malformed entry and leave it unmapped. |
+| Valid ID with no catalog match | Report an unrecognized entry and leave it unmapped. |
+| Availability cannot be confirmed | Mark the profile unverified and withhold it from selection. |
+| Confirmed profile outside the task's role or permission scope | Mark it ineligible for that assignment and record the constraint. |
+
+Listing roles permits inventory reads and a report. Before dispatch, record the chosen subset and task scopes in the existing assignment record. Admit only confirmed eligible choices within current authority through the normal steps. If a selection contains a withheld or out-of-scope choice, record its reason with the request and keep it unadmitted. Preserve the valid subset, with no substitution for unresolved choices. Preserve the recorded implementer and independent critic under [the feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Routine assignments continue through normal dispatch.
+
+For example, a Codex inventory confirms `doctrine-researcher` and `doctrine-critic`, repeats `doctrine-implementer`, reports `doctrine-model-scout` unavailable, and includes an entry with no ID. A user asks to assign the researcher to evidence collection and also selects the repeated, unavailable and unidentified entries. Record the researcher as the only admitted choice. Record the other choices as ambiguous, unavailable and malformed. A request to give the critic an implementation assignment would be ineligible. If the researcher's result never arrives, record it as absent in the synthesis under [batch return intake](coordination.md#reconciling-batch-returns).
 
 ## Context economy
 

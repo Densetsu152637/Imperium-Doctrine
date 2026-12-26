@@ -14,6 +14,16 @@ export const meta = {
 const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","specialist":"sonnet","frontier":"opus"}
 // doctrine:tiers:end
 
+// doctrine:reply-schemas:begin
+const STRICT_REPLIES = {
+  Scope: {"type":"object","properties":{"analyzerEvidence":{"type":"object","properties":{"checks":{"type":"array","items":{"type":"object","properties":{"analyzer":{"type":"string"},"evidence":{"type":"string"},"head":{"type":"string"},"scope":{"type":"string"},"status":{"type":"string","enum":["complete","pending","unavailable"]}},"required":["analyzer","evidence","head","scope","status"],"additionalProperties":false}},"noApplicable":{"type":"string"}},"required":["checks","noApplicable"],"additionalProperties":false},"dimensions":{"type":"array","items":{"type":"object","properties":{"focus":{"type":"string"},"name":{"type":"string"}},"required":["focus","name"],"additionalProperties":false}},"files":{"type":"integer"},"reviewedRange":{"type":"string"},"securityBoundary":{"type":"boolean"},"summary":{"type":"string"}},"required":["dimensions","files","securityBoundary","summary"],"additionalProperties":false},
+  Findings: {"type":"object","properties":{"analyzerEvidence":{"type":"object","properties":{"checks":{"type":"array","items":{"type":"object","properties":{"analyzer":{"type":"string"},"evidence":{"type":"string"},"head":{"type":"string"},"scope":{"type":"string"},"status":{"type":"string","enum":["complete","pending","unavailable"]}},"required":["analyzer","evidence","head","scope","status"],"additionalProperties":false}},"noApplicable":{"type":"string"}},"required":["checks","noApplicable"],"additionalProperties":false},"findings":{"type":"array","items":{"type":"object","properties":{"evidence":{"type":"string"},"fix":{"type":"string"},"id":{"type":"string"},"location":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]},"title":{"type":"string"}},"required":["evidence","fix","id","location","severity","title"],"additionalProperties":false}},"reviewedRange":{"type":"string"}},"required":["findings"],"additionalProperties":false},
+  Votes: {"type":"object","properties":{"verdicts":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"real":{"type":"boolean"},"reason":{"type":"string"},"severity":{"type":"string","enum":["critical","high","medium","low"]}},"required":["id","real","reason","severity"],"additionalProperties":false}}},"required":["verdicts"],"additionalProperties":false},
+}
+// doctrine:reply-schemas:end
+const strictReplies = args?.replyFormat === 'ratio-strict-v1'
+const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] : legacy
+
 /*
  * Imperium Doctrine built-in workflow: review-changes. Read-only; never edits, pushes or merges.
  * Class: procedure (the implementation gate). Nesting: none (no child workflows).
@@ -254,6 +264,7 @@ const GATE = input.gate === 'plan' ? 'plan' : 'implementation'
 const KIND = ['mechanical', 'docs', 'policy'].includes(input.diffKind) ? input.diffKind : 'implementation'
 const wantsImprove = Boolean(input.improve)
 const wantsSmall = Boolean(input.smallDiff) && GATE === 'implementation'
+if (strictReplies && (wantsSmall || wantsImprove)) throw new Error('ratio-strict-v1 does not cover small-diff or improvement review')
 const topThree = (list) => [...(list || [])].sort((x, y) => x.rank - y.rank).slice(0, 3)
 const uniq = (list) => [...new Set(list || [])]
 
@@ -320,7 +331,7 @@ if (TIER <= 1) {
   phase('Find')
   const one = await agent(
     `Critic gate on ${range} in ${where}${input.brief ? `. Intended behaviour: ${input.brief}` : ''}. Cover correctness, security, tests and docs alignment in one pass and find defects that could change acceptance. ${RULES} ${ANALYZER_RULE} Prefix ids with D1-.${combinedOn ? ASK_IMPROVE : ''}`,
-    { label: 'find:all', phase: 'Find', schema: withAnalyzerEvidence(combinedOn ? FINDINGS_IMPROVE : FINDINGS), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+    { label: 'find:all', phase: 'Find', schema: replySchema(withAnalyzerEvidence(combinedOn ? FINDINGS_IMPROVE : FINDINGS), 'Findings'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   )
   if (!one) return { range, dimensions: ['all'], securityBoundary: null, verdict: 'incomplete', findings: [], rejected: 0, coverage: { files: null, failedDimensions: ['all'], unverifiedBatches: 0 } }
   const reviewed = reviewEvidence(one)
@@ -329,7 +340,7 @@ if (TIER <= 1) {
   const v = one.findings.length ? await agent(
     `Independent verifier for the critic gate on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} For EACH finding, open the code and try to REFUTE it; default real=false when the evidence does not hold. Give a corrected severity.
 ${JSON.stringify(one.findings, null, 1)}`,
-    { label: 'verify', phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+    { label: 'verify', phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
   ) : null
   const vm = votesById(v)
   phase('Report')
@@ -347,7 +358,7 @@ ${JSON.stringify(one.findings, null, 1)}`,
 phase('Scope')
 const scope = await agent(
   `Map the change ${range} in ${where} (read-only). Count changed files, summarise what the change does${input.brief ? ` against this intent: ${input.brief}` : ''}, say whether it touches a security boundary (untrusted input, auth, permissions, sandbox, IPC or network surface, secrets, process spawning), and pick 3-6 review dimensions that fit this diff (for example correctness, security, tests, concurrency, docs alignment, paradigm), each with a one-line focus. ${RULES} ${ANALYZER_RULE}`,
-  { label: 'scope', phase: 'Scope', schema: withAnalyzerEvidence(SCOPE), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
+  { label: 'scope', phase: 'Scope', schema: replySchema(withAnalyzerEvidence(SCOPE), 'Scope'), model: ECON.model, effort: ECON.effort, agentType: 'doctrine:explorer' }
 )
 if (!scope) return { range, verdict: 'incomplete', findings: [], error: 'scope agent failed; the gate did not run' }
 const reviewed = reviewEvidence(scope)
@@ -361,7 +372,7 @@ const found = await parallel(dims.map((d, i) => () => agent(
   `Critic gate, dimension "${d.name}" (${d.focus}), on ${reviewed.range} in ${where}. Change summary: ${scope.summary}${input.brief ? ` Intended behaviour: ${input.brief}` : ''}
 ${reviewContext(reviewed)}
 Find defects in this dimension that could change acceptance. ${RULES} Prefix ids with D${i + 1}-.${combinedOn ? ASK_IMPROVE : ''}`,
-  { label: `find:${d.name}`, phase: 'Find', schema: combinedOn ? FINDINGS_IMPROVE : FINDINGS, model: stageOf(d.name).model, effort: stageOf(d.name).effort, agentType: /secur/i.test(d.name) ? 'doctrine:auditor' : 'doctrine:critic' }
+  { label: `find:${d.name}`, phase: 'Find', schema: replySchema(combinedOn ? FINDINGS_IMPROVE : FINDINGS, 'Findings'), model: stageOf(d.name).model, effort: stageOf(d.name).effort, agentType: /secur/i.test(d.name) ? 'doctrine:auditor' : 'doctrine:critic' }
 )))
 const pool = { improvements: found.flatMap((r) => r?.improvements || []), outOfScope: found.flatMap((r) => r?.outOfScope || []) }
 const failedDimensions = dims.filter((d, i) => !found[i]).map((d) => d.name)
@@ -381,7 +392,7 @@ for (let i = 0; i < all.length; i += BATCH) batches.push(all.slice(i, i + BATCH)
 const lens = (b, l) => agent(
   `Independent verifier (${l} lens) for the critic gate on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} For EACH finding, open the code and try to REFUTE it: is it real, reachable and in this diff's responsibility? Default real=false when the evidence does not hold. Give a corrected severity.
 ${JSON.stringify(b, null, 1)}`,
-  { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+  { label: `verify-${l.split(' ')[0]}`, phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
 )
 const judged = await pipeline(batches, async (b) => {
   const names = ['correctness and reachability', scope.securityBoundary ? 'security and exploitability' : 'impact and severity', 'does it reproduce end to end'].slice(0, TIER >= 3 ? 3 : 2)
@@ -418,7 +429,7 @@ const judged = await pipeline(batches, async (b) => {
     const arb = await agent(
       `Arbiter for disputed critic-gate findings on ${reviewed.range} in ${where} (read-only). ${reviewContext(reviewed)} Two verifiers disagreed; read the code and both reasons, then decide real or not, with severity.
 ${JSON.stringify(disputed, null, 1)}`,
-      { label: 'arbiter', phase: 'Verify', schema: VERDICTS, model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
+      { label: 'arbiter', phase: 'Verify', schema: replySchema(VERDICTS, 'Votes'), model: SPEC.model, effort: SPEC.effort, agentType: 'doctrine:critic' }
     )
     const vz = votesById(arb)
     for (const d of disputed) {

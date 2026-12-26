@@ -49,6 +49,16 @@ const resume = async (checkpoint, transition) => {
 }
 const labels = (calls, ids) => calls.filter((c) => ids.includes(c.id)).map((c) => c.label)
 
+test('strict reply opt-in refuses chains before dispatch without affecting default chain routing', async () => {
+  const args = { chains: [[node('A1')]] }
+  const strict = await chains({ ...args, replyFormat: 'ratio-strict-v1' })
+  assert.deepEqual(strict.calls, [])
+  assert.equal(strict.result.status, 'failed')
+  assert.equal(strict.result.why, 'ratio-strict-v1 does not cover implement-node chains')
+  const legacy = await chains(args)
+  assert.deepEqual(labels(legacy.calls, ['A1']), ['implement:A1', 'critic:A1:r1'])
+})
+
 test('ready nodes run in parallel, then root completion advances only its own chain', async () => {
   const wave = [[node('A1'), node('A2')], [node('B1'), node('B2')]]
   const first = await chains({ chains: wave }, () => undefined, (id) => (id === 'A1' ? 20 : 0))

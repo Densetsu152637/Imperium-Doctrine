@@ -109,6 +109,10 @@ Queue A and B while A stages and verify commit order. With A committed and B sta
 - Keep the main or UI thread free: move parsing, crypto and heavy computation to workers or background threads.
 - Animate compositor-friendly properties and avoid layout thrashing (interleaved reads and writes of layout).
 
+### Retained memory
+
+Use the [retained-memory procedure](../operations/performance.md#retained-memory) to trace live references and verify lifetime fixes.
+
 ### Databases and queries
 
 - Read the query plan (`EXPLAIN` or the engine's equivalent) for slow or new queries; add indexes that match filter and sort columns, and drop unused ones that slow writes.

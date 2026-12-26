@@ -2,6 +2,8 @@
 
 Role: shared. Lane: core. Load when: writing or reviewing documentation, specifications, module maps, generated references, source attribution, or reports, including standalone read-only documentation audits and requested prompt drafts.
 
+For document production or review, use the applicable sections on [presentation handoff](document-production.md#presentation-and-pdf-handoff), [page and field verification](document-production.md#page-and-field-verification), and [held signature drafts](document-production.md#held-signature-drafts).
+
 [Documentation alignment](SKILL.md#documentation-alignment) still applies when the text describes an implementation; this file adds the rules for the writing itself.
 
 - Name the audience and the task they will do with the text before writing; include what that task needs and leave out the rest.
@@ -65,6 +67,8 @@ For example, a retention correction from 30 to 60 days should leave the export t
 
 Start with the audience, purpose, length, supplied source facts and style samples. Agree on observable voice features such as imperative section openings or direct address without importing facts from the samples. Outline the article against the reader's task and build a claim-to-source list with a locator for each material factual assertion. Draft the complete article, then review its length, voice, claims and coherence. Run the exact example the article will publish when it promises working behavior, or compare it verbatim with the verified sample. Record the inputs and output alongside the locators of the source facts each claim uses. Remove, qualify or source an unsupported claim before handoff.
 
+When asked for a reusable voice profile, group the approved representative samples by audience and format. For each trait record a sample locator, the observed wording or structural pattern, and where it applies. Mark a trait provisional when the sample gives weak support. Test it on a short draft for the intended audience and check that facts came from the article sources. A casual phrase in a customer note supplies no evidence for using it in a policy notice.
+
 For example, an 800-word settings export article can use two samples to select direct address and action-led headings. Three verified source facts can support a defaulting example, preserved profile data and indented JSON. Claims about run time require separate evidence.
 
 ## Portable runbook drafts
@@ -83,4 +87,4 @@ For a request to rewrite “fix exported settings,” a draft can read: “Fix t
 
 Identify the authorized editable source or approved content, audience, required delivery formats, expected assets and any notes or order requirements. Confirm an available authoring tool and a clean consumer path that can reopen the editable presentation and exported PDF. Record an authorized review-copy location, the input revision and whether the output must support editing after handoff.
 
-The document producer reopens the delivered pair, makes a representative edit in the review copy and checks speaker notes, reading order, assets and overflow in the applicable consumer. Bind the editable file and PDF to the same revision. Fail the check for lost notes or a stale or unreadable PDF, and report the exact artifact to repair. Keep a format unverified when the supported consumer is unavailable.
+Use the [document handoff procedure](document-production.md#presentation-and-pdf-handoff) to check speaker notes, reading order, assets and overflow after reopening both formats. Trace both to the same revision. The procedure holds delivery for lost notes or a stale or unreadable PDF.
