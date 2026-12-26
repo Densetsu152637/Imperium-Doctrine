@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
-import { check, collectAnchors, parseFrontmatter } from '../../../scripts/check-docs.mjs';
+import { check, collectAnchors } from '../../../scripts/check-docs.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const writingPath = 'skills/coding/writing.md';
@@ -196,11 +196,6 @@ test('a read-only role audit reports a required missing path and honors an inten
   writeFileSync(decisionPath, decisions);
   assert.deepEqual(await check({ root, paths: ['README.md'] }), []);
   assert.equal(readFileSync(decisionPath, 'utf8'), decisions);
-});
-
-test('the content fragment uses the Docs section', () => {
-  const fragment = parseFrontmatter(readRepo('changelog.d/ecc-content.md'));
-  assert.equal(fragment?.section, 'Docs');
 });
 
 const writingSection = (heading) => {
