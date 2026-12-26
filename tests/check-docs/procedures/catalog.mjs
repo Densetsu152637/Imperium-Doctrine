@@ -68,3 +68,11 @@ test('the delivery check accepts the worked listing and fails overstated rows', 
   assert.equal(unsupported([first.with(4, 'enabled (file present)')]).length, 1);
   assert.equal(unsupported([first.with(5, 'recorded (3/3 pass)')]).length, 1);
 });
+
+test('Imperium components come from its workflow manifest, not a host record', () => {
+  assert.ok(body.includes('Imperium has no `host.json`; read `imperium-workflow.toml`'));
+  assert.ok(body.includes('`[ratio.packages]` registers its workflows (`wf_support` is a library)'));
+  const manifest = read('imperium-workflow.toml');
+  assert.match(manifest, /^\[ratio\.packages\]$/m);
+  assert.match(manifest, /^wf_support = /m);
+});
