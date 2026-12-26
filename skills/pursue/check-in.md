@@ -55,6 +55,37 @@ back to file modification time. Preserve the original export time when copying a
   milliseconds) and `pending_permission_count` (a nonnegative integer), those values are shown.
   An ordinary session list leaves these two observations unknown. Use counts only for permissions.
 
+## Artifact feedback at check-in
+
+Before closing an explicitly opened artifact review, compare the current revision observed in the
+authorized local artifact with the revision on each supplied review batch. Record the artifact
+reference, batch ID, revision and observed delivery state in the check-in handoff. Inspect only
+the batches for this review. For example, a batch for r17 with two undelivered comments is pending
+while r17 is current. A batch for r17 when r18 is current is stale and needs a fresh decision.
+If the current revision or delivery evidence is unavailable, record it as unknown and leave the
+batch unresolved. Keep the feedback text in its existing review record.
+
+For a user-requested retry of an existing transfer, compare the receipt with the original
+immutable snapshot ID, artifact and revision, and transfer reference. A matching, confirmed receipt
+resolves the pending batch once. Seeing the same receipt again means already reconciled. A new snapshot
+or a different revision requires a fresh decision. If the receipt is missing, unreadable or disagrees
+with the original transfer, leave delivery pending. Receipt comparison authorizes no resend.
+
+## Checking a consequential loop exit
+
+Use the [loop rules](../operations/loops.md) to bound each run. Check for the actual completion observation
+using a [goal check](goal-file.md#verdict) where the loop already uses a pursued goal. Before relying on
+the check, try a representative positive case and a negative case where the command exits successfully
+but omits that observation. For example, a review command can exit zero without reporting a verified
+revision. Keep the exit open if the checker accepts that case, or if evidence for the current run is
+unknown. Checkpoint the affected loop on a governing task, execution, ownership or safety limit or a
+[repeated failure trigger](../recovery/stalls.md#stuck-triggers). Keep independent authorized work moving.
+
+Give the independent critic the revision and evidence locators, including the negative result,
+through the existing [review brief](../review-gates/SKILL.md#critic-brief). The critic can verify the
+revision, handoff state and rejected completion claim without opening the payload. The handoff and
+observations grant no permission to send feedback or schedule another run.
+
 ## Ownership
 
 Only the foreground collector updates a snapshot. It serializes writers for the same session and
