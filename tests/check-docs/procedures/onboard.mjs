@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { collectAnchors } from '../../../scripts/check-docs.mjs';
+import { install, MANIFEST_NAME, verifyInstall } from '../../../scripts/hosts/lib/install.mjs';
+import { LOCK_NAME, sha256 } from '../../../scripts/hosts/lib/pack.mjs';
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const onboarding = read('skills/coding/onboarding.md');
@@ -83,4 +87,70 @@ test('a first change is traced through a real entry, implementation and test', (
   assert.match(witness, /assert\.equal\(r\.code, 1\)/);
   assert.match(witness, /assert\.match\(r\.out, \/README\\\.md:3: link target not found\/\)/);
   assert.ok(collectAnchors(onboarding).has('first-entry-trace'));
+});
+
+const managedInventory = {
+  'AGENTS.md': '# Shared rules\n',
+  'skills/coding/languages/go.md': '# Go guidance\n',
+  'skills/coding/languages/typescript-javascript.md': '# TypeScript guidance\n',
+};
+
+function inventoryFixture(testContext) {
+  const folder = mkdtempSync(join(tmpdir(), 'doctrine-onboard-inventory-'));
+  testContext.after(() => rmSync(folder, { recursive: true, force: true }));
+  const paths = ['installed', 'pack'].map((name) => join(folder, name));
+  const hashes = Object.fromEntries(Object.entries(managedInventory).map(([path, text]) => [path, sha256(Buffer.from(text))]));
+  paths.forEach((root) => Object.entries(managedInventory).forEach(([path, text]) => {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }));
+  const [target, pack] = paths;
+  const repository = join(folder, 'repository');
+  mkdirSync(join(repository, 'src'), { recursive: true });
+  writeFileSync(join(repository, 'package.json'), JSON.stringify({ name: 'fixture', devDependencies: { typescript: '^5.0.0' } }));
+  writeFileSync(join(repository, 'src', 'main.ts'), 'export const ready: boolean = true;\n');
+  writeFileSync(join(target, MANIFEST_NAME), JSON.stringify({ schema: 'doctrine-install/1', host: 'generic', files: hashes }));
+  writeFileSync(join(pack, LOCK_NAME), JSON.stringify({ schema: 'doctrine-pack/1', host: 'generic', files: hashes }));
+  const customHook = join(target, 'custom-hook.mjs');
+  writeFileSync(customHook, '// Supplied hook; purpose unverified.\n');
+  return { target, pack, customHook, repository };
+}
+
+test('inventory distinguishes repository fit from installed status and keeps shared rules', (t) => {
+  const inventory = section('Repository host inventory');
+  const { target, customHook, repository } = inventoryFixture(t);
+  assert.deepEqual(verifyInstall(target), []);
+  const before = JSON.parse(readFileSync(join(target, MANIFEST_NAME), 'utf8'));
+  const project = JSON.parse(readFileSync(join(repository, 'package.json'), 'utf8'));
+  assert.ok(project.devDependencies.typescript);
+  assert.match(readFileSync(join(repository, 'src', 'main.ts'), 'utf8'), /ready: boolean/);
+  assert.deepEqual(Object.keys(before.files), Object.keys(managedInventory));
+  assert.ok(!Object.hasOwn(before.files, 'custom-hook.mjs'));
+  assert.match(readFileSync(customHook, 'utf8'), /purpose unverified/);
+  assert.match(inventory, /TypeScript-only.*package manifest and source files/);
+  assert.match(inventory, /^\| Shared root rules \| .+ \| Keep \| .+required/m);
+  assert.match(inventory, /^\| TypeScript guidance \| .+ \| Discoverable \| .+on demand/m);
+  assert.match(inventory, /^\| Go guidance \| .+ \| Mismatched \| .+leave installed/m);
+  assert.match(inventory, /^\| Custom hook \| .+ \| Unknown \| .+leave untouched/im);
+  assert.match(inventory, /Verify root and leaf access to the shared rules/);
+});
+
+test('a whole-pack dry run retains the mismatched file and a changed manifest entry is unverified', (t) => {
+  const inventory = section('Repository host inventory');
+  const { target, pack, customHook } = inventoryFixture(t);
+  assert.match(inventory, /mark selective installation unsupported/);
+  assert.match(inventory, /leave native discovery unverified/);
+  const preview = install(pack, target, { host: 'generic', dryRun: true });
+  assert.deepEqual(preview.written, []);
+  assert.deepEqual(preview.unchanged.toSorted(), Object.keys(managedInventory).toSorted());
+  assert.match(readFileSync(customHook, 'utf8'), /purpose unverified/);
+
+  rmSync(join(pack, 'skills/coding/languages/go.md'));
+  assert.throws(() => install(pack, target, { host: 'generic', dryRun: true }), /does not match.*go\.md.*missing/);
+
+  const sharedPath = 'AGENTS.md';
+  writeFileSync(join(target, sharedPath), '# Changed rules\n');
+  assert.deepEqual(verifyInstall(target), [`${sharedPath}: hash differs from the manifest`]);
+  assert.match(inventory, /report absent or disagreeing evidence/);
 });

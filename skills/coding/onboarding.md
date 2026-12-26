@@ -32,6 +32,23 @@ Identify the active host and use its [host adapter](../../hosts/README.md) to fo
 
 For an authorized host setup preview, verify the active host and actual target path before previewing, then compare its existing guidance and permissions with the proposed changes. If the loaded copy or target remains unclear, report the missing evidence and defer the preview.
 
+## Repository host inventory
+
+When onboarding includes a recommendation about what the host should make available for this repository, start with the [active host copy](#active-host-copy), the repository's manifests, representative source files and CI, and the supplied host manifest or registration list. Record the repository evidence and the installed or registered location for each entry. An installed file proves presence on disk. Verify load or discovery using the host adapter where the host exposes it.
+
+Return a before/proposed table. Use **keep** for shared rules or guidance required here, **discoverable** for relevant guidance to load when its trigger applies, **mismatched** for guidance whose domain has no supporting evidence in this repository, and **unknown** when purpose, ownership or availability cannot be established. Preserve required shared rules. Leave unknown custom hooks untouched and report absent or disagreeing evidence. If the host supports [whole packs only](../../hosts/README.md#installing-packages), mark selective installation unsupported. Treat the table as recommendations for use within the repository.
+
+The example uses a TypeScript-only repository identified from its package manifest and source files.
+
+| Entry | Before | Proposed | Evidence and action |
+| --- | --- | --- | --- |
+| Shared root rules | Listed in the install manifest | Keep | The loader points to these required rules. |
+| TypeScript guidance | Present in the pack | Discoverable | The repository uses TypeScript. Load this guidance on demand. |
+| Go guidance | Listed in the same pack | Mismatched | There is no supporting Go evidence. On this whole-pack host, leave installed. |
+| Custom hook | Supplied registration, absent from the managed manifest | Unknown | Its purpose and owner are unverified. Leave untouched. |
+
+Use the adapter to compare the manifest or registration with the actual target and list any missing or changed entries. For a whole-pack host, check the full roster before an authorized preview. Verify root and leaf access to the shared rules and verify discovery of the relevant guidance using the active host's supported controls. With only offline evidence, report the file and manifest checks and leave native discovery unverified.
+
 ## First-entry trace
 
 For an architecture orientation or a first change whose implementation is unfamiliar, map the relevant entry points and follow one representative input from a real command, route or handler into the code that owns the behavior. Start from a manifest, CI invocation or runtime registration, check each call or registration, and name the existing test or observable result. If a link in the trace cannot be verified, identify the missing edge and bound the map to the verified portion.
