@@ -1,6 +1,6 @@
 # Onboarding to a repository
 
-Role: shared. Lane: core. Load when: doing first work in an unfamiliar repository, handling a package manager identification request, auditing inherited conventions, or identifying which installed copy the active host loads.
+Role: shared. Lane: core. Load when: doing first work in an unfamiliar repository, handling a package manager identification request, auditing inherited conventions, identifying which installed copy the active host loads, or listing installed and available skills, workflows, agents and hooks.
 
 ## Baseline
 
@@ -31,6 +31,25 @@ Treat the project's approved guidance as its single authoritative style-rules fi
 Identify the active host and use its [host adapter](../../hosts/README.md) to follow the active loader or registration to the pack path. When several copies exist, report the resolved path and recorded version if available. If the loader or registration does not distinguish the copies, report the evidence needed to resolve it. This inspection can answer which copy loads without a setup preview.
 
 For an authorized host setup preview, verify the active host and actual target path before previewing, then compare its existing guidance and permissions with the proposed changes. If the loaded copy or target remains unclear, report the missing evidence and defer the preview.
+
+## Installed and available components
+
+For a request to list or audit the skills, workflows, agents and hooks a host has or could have. The listing is read-only and gives no authority to install, enable, trust, load or run anything. A repository fit recommendation is [repository host inventory](#repository-host-inventory). Review before enabling is [agent tooling](../security-assessment/SKILL.md#agent-tooling). One hook's matcher and launcher are [hook declarations](../environment-configuration/SKILL.md#inspect-hook-declarations).
+
+1. Fix the host, profile or working directory, and pack revision. Name each source read: the [active host copy](#active-host-copy) for installed files, the [host's](../../hosts/README.md) own listing for what it discovers, and the marketplace or source tree for what is available.
+2. Make one row per component and origin. A Doctrine pack holds `skills/<name>/SKILL.md`, `workflows/<name>.js`, `agents/<name>.md` and the entries of the host's hook manifest. Record kind, ID, provenance (origin, revision or version, locator), presence (`available` or `installed`), enablement and evaluation.
+3. Enablement is `enabled` or `disabled` only when host state for this scope names the entry. A file on disk proves presence, so otherwise write `unknown`.
+4. Evaluation is `recorded` when a result names the component, revision, date, run condition and outcome. It is `stale` when that revision differs, `case only` when a case such as `evals/<name>-skill/` has no result, and `not found` with the places searched. `evals/results/` is not committed, so a clone without results does not show that a case never ran.
+5. Before delivering, redo the listing if any of these fails: rows per source and kind equal that source's own entry count; each `enabled` or `disabled` cites host state; each `recorded` or `stale` cites a revision; equal IDs from different origins stay separate rows; no secret values or launcher arguments appear. Report an unreadable source as a gap, never as empty.
+
+A synthetic listing:
+
+| Kind | ID | Provenance | Presence | Enablement | Evaluation |
+| --- | --- | --- | --- | --- | --- |
+| skill | draft-review | editor-tools@41 | installed | enabled (listing L1) | recorded (run R3, revision 41, 2026-11-04, plugin on, 3/3 pass) |
+| skill | draft-review | team-tools@7 | available | unknown | not found (results folder, CI runs) |
+| agent | reviewer | editor-tools@41 | installed | unknown | case only |
+| hook | shell guard | editor-tools@41 | installed | disabled (hook panel P2) | stale (run R1, revision 40) |
 
 ## Repository host inventory
 

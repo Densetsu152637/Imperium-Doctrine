@@ -194,3 +194,7 @@ The root workflow gains the Request queue section and stays inside its injection
 | (new) | be the single worker on one durable queue | skills/recovery/SKILL.md#context-recovery |
 
 Two other prose keys change only because their first words were shortened. The rule on suggesting a new chat moves to the context lifecycle in the dispatch coordination guide. The advice on compact deltas and fresh context for unrelated work was already stated there.
+
+## DCT-20/CATALOG leaf route
+
+The leaf onboarding row gains "component list" (listing installed and available skills, workflows, agents and hooks). Its route stays `skills/coding/onboarding.md`.
