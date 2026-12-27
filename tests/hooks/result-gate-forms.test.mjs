@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { REPO_ROOT, makeTmp, reasonOf, reportWith, rmTmp, validResult } from './helpers.mjs';
 import { POINTER_FORM, resultShortForm, validateResultText } from '../../scripts/hooks/lib/result-block.mjs';
 import { FILE_NAME_RULE, OPEN_MAX_CHARS, POINTER_MAX_CHARS, inboxDir } from '../../scripts/hooks/lib/report-inbox.mjs';
-import { handle as resultGate } from '../../scripts/hooks/result-gate.mjs';
-import { buildStartPart } from '../../scripts/hooks/subagent-start.mjs';
+import { POINTER_MAX_DENIALS, handle as resultGate } from '../../scripts/hooks/result-gate.mjs';
+import { buildStartPart, handle as subagentStart } from '../../scripts/hooks/subagent-start.mjs';
 
 describe('result-gate forms', () => {
   let tmp;
@@ -19,7 +19,19 @@ describe('result-gate forms', () => {
   });
   after(() => rmTmp(tmp));
 
-  const agent = () => ({ session_id: `s${++n}`, agent_id: `a${n}`, agent_type: 'doctrine:implementer' });
+  const identity = () => ({ session_id: `s${++n}`, agent_id: `a${n}`, agent_type: 'doctrine:implementer' });
+  // Start times are set apart from file times by seconds: file clocks are coarser than Date.now().
+  const STARTED_AGO_MS = 5000;
+  const agent = () => {
+    const a = identity();
+    subagentStart({ ...a, hook_event_name: 'SubagentStart' }, env);
+    const state = path.join(env.CLAUDE_PLUGIN_DATA, 'state', a.session_id, `${a.agent_id}.json`);
+    const { startedAt } = JSON.parse(fs.readFileSync(state, 'utf8'));
+    fs.writeFileSync(state, JSON.stringify({ startedAt: startedAt - STARTED_AGO_MS }));
+    return a;
+  };
+  const age = (file, ms) => fs.utimesSync(file, new Date(Date.now() - ms), new Date(Date.now() - ms));
+  const failing = (over = {}) => validResult({ verdicts: [{ goal: 'g', pass: false, evidence: 'e' }], ...over });
   const handBack = (a, message) => reasonOf({
     json: resultGate({ ...a, hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message } }, env),
   });
@@ -40,7 +52,7 @@ describe('result-gate forms', () => {
 
   test('a wrong pointer line is answered with the corrected line, which passes', () => {
     const cases = [
-      (file) => `RESULT N3 | ready for review | 3/3 pass | ${file}`,
+      (file) => `RESULT N3 | ready for review | 1/1 pass | ${file} | open: none`,
       (file) => `RESULT N3 | ready for review | 1/1 pass | ${file}\nAll done.`,
     ];
     for (const message of cases) {
@@ -49,11 +61,69 @@ describe('result-gate forms', () => {
     }
   });
 
-  test('a corrected line keeps the verdicts of the file', () => {
+  test('a missing excerpt is added from the file', () => {
     const a = agent();
-    const file = put(a, 'N3.r1.md', validResult({ verdicts: [{ goal: 'g', pass: false, evidence: 'e' }] }));
-    const line = assertSendable(a, handBack(a, `RESULT N3 | ready for review | 1/1 pass | ${file}`));
+    const file = put(a, 'N3.r1.md', failing());
+    const line = assertSendable(a, handBack(a, `RESULT N3 | ready for review | 0/1 pass | ${file}`));
     assert.match(line, /0\/1 pass .* \| open: g \(false\)$/);
+  });
+
+  test('no line changes the claimed status or counts', () => {
+    const passing = validResult({ verdicts: Array.from({ length: 5 }, () => ({ goal: 'g', pass: true, evidence: 'e' })) });
+    for (const [value, claim] of [
+      [passing, 'ready for review | 4/4 pass'],
+      [passing, 'blocked | 5/5 pass'],
+      [failing(), 'ready for review | 0/5 pass'],
+      [failing(), 'ready for review | 1/1 pass'],
+      [failing(), 'ready for review | 1/6 pass'],
+    ]) {
+      const a = agent();
+      const file = put(a, 'N3.r1.md', value);
+      noLine(a, `RESULT N3 | ${claim} | ${file} | open: ${'x'.repeat(OPEN_MAX_CHARS + 10)}`);
+    }
+  });
+
+  test('no line is offered for a file older than the agent, or when its start is unknown', () => {
+    const a = agent();
+    const old = put(a, 'N3.r1.md');
+    age(old, 60000);
+    noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${old}\nAll done.`);
+    const unknown = identity();
+    noLine(unknown, `RESULT N3 | ready for review | 1/1 pass | ${put(unknown, 'N3.r1.md')}\nAll done.`);
+  });
+
+  test('with no recorded start the transcript birth time stands for it', () => {
+    const a = identity();
+    const transcript = path.join(tmp, `${a.agent_id}.jsonl`);
+    fs.writeFileSync(transcript, '');
+    const file = put(a, 'N3.r1.md');
+    fs.utimesSync(file, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    const reason = handBack({ ...a, agent_transcript_path: transcript }, `RESULT N3 | ready for review | 1/1 pass | ${file}\nAll done.`);
+    assert.ok(suggested(reason), reason);
+  });
+
+  test('no line is offered for a cut task ID, which two tasks can share', () => {
+    const a = agent();
+    const stem = 'X'.repeat(118);
+    const file = put(a, `${'X'.repeat(117)}....r1.md`, validResult({ task_id: `${stem}-alpha` }));
+    noLine(a, `RESULT ${'X'.repeat(117)}... | ready for review | 1/1 pass | ${file}\nAll done.`);
+  });
+
+  test('a later round in another letter case still counts', () => {
+    const a = agent();
+    const file = put(a, 'N3.r1.md');
+    put(a, 'n3.r2.md', failing({ task_id: 'n3' }));
+    noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${file}\nAll done.`);
+  });
+
+  test("the agent's own INVALID stub does not hide the corrected line", () => {
+    const a = agent();
+    const file = put(a, 'N3.r1.md');
+    const wrong = `RESULT N3 | ready for review | 1/1 pass | ${file} | open: none`;
+    for (let i = 0; i < POINTER_MAX_DENIALS; i++) handBack(a, wrong);
+    const reason = handBack(a, wrong);
+    assert.match(reason, /recorded as INVALID/);
+    assertSendable(a, reason);
   });
 
   test('a line over a length cap is answered with a corrected line that passes', () => {
@@ -147,6 +217,10 @@ describe('result-gate forms', () => {
     assert.equal(stop(agent(), [call, answer({ is_error: true })])?.decision, 'block');
     assert.equal(stop(agent(), [call])?.decision, 'block');
     assert.equal(stop(agent(), [])?.decision, 'block');
+  });
+
+  test('a schema answer with a json verdict block in the final message is still gated', () => {
+    assert.equal(stop(agent(), [call, answer()], 'Done.\n\n```json\n{"verdicts": [{"pass": false}]}\n```')?.decision, 'block');
   });
 
   test('a schema answer before a new task, or a message with a broken block, is still gated', () => {

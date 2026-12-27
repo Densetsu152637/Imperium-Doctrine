@@ -37,7 +37,7 @@ A large file can be read whole, and a refused agent result says which line to co
   To clear them, delete `hook-errors.jsonl` in the plugin data folder; the hooks create it again.
 - `hook-errors.jsonl` and `gate-misses.jsonl` count a repeat of the last entry (`count`, `last_ts`) instead of adding
   a line, under a lock so that parallel hooks do not overwrite each other.
-- A whole `Read` of a large file is no longer refused (above 64 KiB a hint is given), and the result gate asks agents for one format only: the leaf start text and every refusal show the block and line to copy, a wrong pointer line is answered with the corrected one, and agents that answered through a forced output schema are not asked for a result block.
+- A whole `Read` of a large file is no longer refused (above 64 KiB a hint is given), and the result gate asks agents for one format only: the leaf start text and every refusal show the block and line to copy, a pointer line with only its form wrong is answered with the corrected one when the named file holds the claimed status and counts and was written after the agent started, and agents that answered through a forced output schema are not asked for a result block.
 
 #### Security
 

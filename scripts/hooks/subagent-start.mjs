@@ -5,10 +5,11 @@
 // bootstrap reads. The header also names the session's report inbox (from session_id), the folder the leaf writes
 // its result file to before handing back the pointer line. The agent's own body is its profile. Over MAX_CHARS the part becomes a short pointer to the file;
 // text is never cut mid-rule. Other subagents (general-purpose and the like) get nothing. Fails open.
+// It also records the agent's start time, which the result gate needs before it offers a corrected pointer line.
 import fs from 'node:fs';
 import { POINTER_FORM, resultShortForm } from './lib/result-block.mjs';
 import { isMain, runHook, str } from './lib/hook-io.mjs';
-import { FILE_NAME_RULE, inboxDir, slashed } from './lib/report-inbox.mjs';
+import { FILE_NAME_RULE, inboxDir, recordAgentStart, slashed } from './lib/report-inbox.mjs';
 import { PLUGIN_AGENT_TYPE } from './lib/result-block.mjs';
 import { section } from '../check-docs/markdown.mjs';
 import { workflowRoot } from './lib/workflow-loader.mjs';
@@ -82,6 +83,7 @@ export function handle(input, env = process.env) {
   if (str(input.hook_event_name) !== 'SubagentStart') return null;
   const agentType = str(input.agent_type);
   if (!PLUGIN_AGENT_TYPE.test(agentType)) return null;
+  recordAgentStart(input, env);
   const text = buildStartPart(agentType, env, str(input.session_id));
   if (!text) return null;
   return { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } };

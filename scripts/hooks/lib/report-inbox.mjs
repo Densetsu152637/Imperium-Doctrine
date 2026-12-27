@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, safeSegment, str } from './hook-io.mjs';
-import { resultExample, validateResultText } from './result-block.mjs';
+import { readState, resultExample, subagentTranscriptCandidates, validateResultText, writeState } from './result-block.mjs';
 
 /** Longest pointer line accepted (the path alone is often 100 to 150 characters). */
 export const POINTER_MAX_CHARS = 400;
@@ -215,17 +215,50 @@ export function retireStub(stub, validFile) {
   }
 }
 
-/** True when dir holds a later round of the same task than round `round` of the file base `stem`. */
-function hasLaterRound(dir, stem, round) {
-  return fs.readdirSync(dir).some((name) => name.startsWith(`${stem}.r`) && Number(/^(\d+)\.md$/.exec(name.slice(stem.length + 2))?.[1] ?? 0) > round);
+/**
+ * True when dir holds a later round of the same task than round `round` of the file base `stem`. Names are compared
+ * without case on every OS, as withholding a line is safe. The agent's own INVALID stub (`stub`) is not a round.
+ */
+function hasLaterRound(dir, stem, round, stub) {
+  const prefix = `${stem}.r`.toLowerCase();
+  const isOwnStub = (name) => {
+    if (!stub || name !== path.basename(stub)) return false;
+    const text = readText(path.join(dir, name));
+    return text.ok && text.value.startsWith('INVALID hand-back');
+  };
+  return fs.readdirSync(dir).some((name) => name.toLowerCase().startsWith(prefix)
+    && Number(/^(\d+)\.md$/i.exec(name.slice(prefix.length))?.[1] ?? 0) > round
+    && !isOwnStub(name));
+}
+
+/** Store when this agent started, once (a resumed agent keeps its first start). Never throws. */
+export function recordAgentStart(input, env = process.env, now = Date.now()) {
+  if (!str(input.session_id) || !str(input.agent_id)) return;
+  const state = readState(input, env);
+  if (!Number.isFinite(state.startedAt)) writeState(input, { ...state, startedAt: now }, env);
+}
+
+/** When this agent started (ms): the recorded start, else its transcript's birth time, else null. */
+function agentStartedAt(input, env) {
+  const recorded = readState(input, env).startedAt;
+  if (Number.isFinite(recorded)) return recorded;
+  for (const file of subagentTranscriptCandidates(input)) {
+    try {
+      const born = fs.statSync(file).birthtimeMs;
+      if (born > 0) return born;
+    } catch {
+      /* try the next candidate */
+    }
+  }
+  return null;
 }
 
 /**
- * The sentence giving the corrected line for a wrong pointer, or ''. It is offered only when the message's first line
- * parses as a pointer, names a result file directly in the inbox that is named for and holds the line's own task, no
- * later round of that task exists, and the file is not more favourable than the line claimed (a line that says blocked
- * or not all pass never gets a passing line). A line over the length caps is read all the same, as the offered line
- * cuts its excerpt. Writes nothing. The line is checked again when sent.
+ * The sentence giving the corrected line for a wrong pointer, or ''. Only the line's form is repaired, so it is offered
+ * only when the message's first line parses as a pointer, names a result file directly in the inbox that is named for
+ * and holds the line's own uncut task, holds the line's status and pass counts, was written after this agent started
+ * (unknown start: no line), and has no later round. A line over the length caps is read all the same, as the offered
+ * line cuts its excerpt. Writes nothing. The line is checked again when sent.
  */
 export function correction(input, message, env = process.env) {
   const first = str(message).replace(INVALID_RE, '').trim().split(/\r?\n/)[0];
@@ -242,8 +275,13 @@ export function correction(input, message, env = process.env) {
   const stem = safeSegment(id);
   const name = path.basename(file);
   const round = name.startsWith(`${stem}.r`) ? /^([1-9][0-9]*)\.md$/.exec(name.slice(stem.length + 2))?.[1] : null;
-  if (id !== claim.taskId || !round || hasLaterRound(dir, stem, Number(round))) return '';
-  if ((claim.status === 'blocked' && result.status !== 'blocked') || (claim.passed < claim.total && !countVerdicts(result).open)) return '';
+  // A cut or rewritten task ID may stand for two tasks.
+  if (id !== result.task_id || id !== claim.taskId || !round) return '';
+  const counts = countVerdicts(result);
+  if (claim.status !== result.status || claim.passed !== counts.passed || claim.total !== counts.total) return '';
+  const started = agentStartedAt(input, env);
+  if (started === null || fs.statSync(file).mtimeMs < started) return '';
+  if (hasLaterRound(dir, stem, Number(round), readState(input, env).stub)) return '';
   return ` Send exactly this line: ${formatPointer(result, file)}`;
 }
 

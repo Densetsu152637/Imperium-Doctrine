@@ -219,11 +219,12 @@ export function isWorkflowLeaf(input) {
 /**
  * True when the subagent answered through a forced output schema since its last user text message (its caller reads
  * that call, not a report): the transcript shows an accepted StructuredOutput call there. A final message that holds
- * a result block, however broken, is a report and is gated as one.
+ * a result block, however broken, or a fenced json block with verdicts, is a report and is gated as one.
  */
 export function answeredBySchema(input, message = '', env = process.env) {
   const text = str(message);
   if (text.includes('```') && text.includes(schemaId(loadSchema(env)))) return false;
+  if (/^\s*`{3,}\s*json\b[\s\S]*?"verdicts"/im.test(text)) return false;
   for (const file of subagentTranscriptCandidates(input)) {
     try {
       const calls = new Set();
