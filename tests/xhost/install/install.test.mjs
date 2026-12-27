@@ -1,5 +1,6 @@
 // The host installer: installs a built package locally, never overwrites without a backup, refuses paths outside the
 // target and fails closed. Covers path traversal, symlinks, tampered packages and overwrite refusal.
+import '../../sandbox-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs, { existsSync, fstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';

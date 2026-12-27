@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  RESULT_SCHEMA_ID, appendJsonl, candidatesPath, dataDir, readJsonFile, resultSchemaPath, safeSegment, str,
+  RESULT_SCHEMA_ID, appendCounted, appendJsonl, candidatesPath, dataDir, readJsonFile, resultSchemaPath, safeSegment, str,
 } from './hook-io.mjs';
 import { validate } from './json-schema.mjs';
 
@@ -226,7 +226,7 @@ export function writeState(input, state, env = process.env) {
 /** Record in gate-misses.jsonl that a leaf finished without a valid result block. Never throws. */
 export function logGateMiss(input, via, errors, env = process.env) {
   try {
-    appendJsonl(path.join(dataDir(env), 'gate-misses.jsonl'), {
+    appendCounted(path.join(dataDir(env), 'gate-misses.jsonl'), {
       ts: new Date().toISOString(),
       session_id: str(input.session_id),
       agent_id: str(input.agent_id),

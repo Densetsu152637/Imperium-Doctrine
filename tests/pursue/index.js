@@ -1,5 +1,6 @@
 // Scripted replays for pursued goals. `node tests/pursue/index.js` runs every case; `node tests/pursue/index.js
 // <case> [<case>...]` runs only the named ones (the plan's Verify lines) and fails on an unknown name.
+require('../sandbox-home.mjs'); // first: no test writes into the real home
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');

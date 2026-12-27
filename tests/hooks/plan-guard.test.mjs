@@ -1,4 +1,5 @@
 // The plan guard: a subagent stays on the agent's side of a live plan; root and projects without one are untouched.
+import '../sandbox-home.mjs';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

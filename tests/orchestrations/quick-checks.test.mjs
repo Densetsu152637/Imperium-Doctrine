@@ -1,4 +1,5 @@
 // Quick checks before a push: the sentence, its copies, no blanket ban, and the local-proof branch command of validate-queue.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';

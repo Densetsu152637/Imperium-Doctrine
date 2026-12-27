@@ -196,6 +196,102 @@ export function appendJsonl(file, obj) {
   fs.appendFileSync(file, JSON.stringify(obj) + '\n', 'utf8');
 }
 
+export function pause(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+const LOCK_STALE_MS = 5000;
+const LOG_WAIT_MS = 2000;
+
+/** True when the process that wrote the lock is gone; a lock without a readable owner counts by age. */
+function abandoned(lock) {
+  const pid = Number(fs.readFileSync(lock, 'utf8'));
+  if (Number.isInteger(pid) && pid > 0) {
+    try {
+      process.kill(pid, 0);
+    } catch (e) {
+      if (e.code === 'ESRCH') return true;
+    }
+  }
+  return Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS;
+}
+
+/** Take a lock file. Returns true when its last holder died with it, so that holder's work was cut short. */
+export function acquireLock(lock, waitMs, busy = 'the file is busy') {
+  const start = Date.now();
+  let cutShort = false;
+  for (;;) {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+      return cutShort;
+    } catch (e) {
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      try {
+        // Every holder finishes in well under a second. Two waiters may both clear a dead holder's lock (known limit).
+        if (abandoned(lock)) {
+          fs.rmSync(lock);
+          cutShort = true;
+        }
+      } catch { /* released meanwhile */ }
+      if (Date.now() - start > waitMs) throw new Error(busy);
+      pause(5 + Math.floor(Math.random() * 15));
+    }
+  }
+}
+
+export function releaseLock(lock) {
+  for (let left = 5; left; left--) {
+    try {
+      return fs.rmSync(lock, { force: true });
+    } catch {
+      pause(5); // Windows refuses while a waiter reads the file
+    }
+  }
+}
+
+/** Raise the last line's count when it holds the same entry. False when a new line is needed. */
+function countRepeat(file, obj) {
+  const key = ({ ts, count, last_ts, ...rest }) => JSON.stringify(rest);
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r+');
+    const { size } = fs.fstatSync(fd);
+    const tail = Buffer.alloc(Math.min(size, 65536));
+    fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+    const at = tail.lastIndexOf(10, tail.length - 2) + 1;
+    if (tail.at(-1) !== 10 || (at === 0 && tail.length !== size)) return false;
+    const last = JSON.parse(tail.toString('utf8', at));
+    if (key(last) !== key(obj)) return false;
+    const line = Buffer.from(`${JSON.stringify({ ...last, count: (last.count ?? 1) + 1, last_ts: obj.ts })}\n`);
+    fs.writeSync(fd, line, 0, line.length, size - tail.length + at);
+    return true;
+  } catch {
+    return false; // no file yet, or a last line that is not an entry
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * appendJsonl for diagnostic logs: an entry that repeats the last one, times aside, raises that line's `count` and
+ * `last_ts` instead of adding a line. A lock keeps parallel hooks from overwriting each other's entries.
+ */
+export function appendCounted(file, obj) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const lock = `${file}.lock`;
+  let held = true;
+  try {
+    acquireLock(lock, LOG_WAIT_MS);
+  } catch {
+    held = false; // then only append
+  }
+  try {
+    if (!held || !countRepeat(file, obj)) appendJsonl(file, obj);
+  } finally {
+    if (held) releaseLock(lock);
+  }
+}
+
 /** Append a trace line when DOCTRINE_HOOK_TRACE=1. Never throws. */
 export function trace(hook, input, info, env = process.env) {
   if (env.DOCTRINE_HOOK_TRACE !== '1') return;
