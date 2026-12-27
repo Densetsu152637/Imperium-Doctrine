@@ -18,6 +18,9 @@ test('Core text bounds what a local model implements and who accepts it', () => 
   assert.match(lane, /may implement only a \[mechanical fix\]/);
   assert.match(lane, /Frontier-trigger work stay hosted/);
   assert.match(lane, /40%/);
+  // The trial must be runnable: its cases are larger than a mechanical fix.
+  assert.match(lane, /trial is measurement, not lane work: its local model may implement the cases/);
+  assert.doesNotMatch(read('scripts/aedile-trial/README.md'), /pool\.md#local-mechanical-fixer/);
   assert.match(pool, /green tests and a hosted critic or validator/);
   assert.match(pool, /flagged by AUTO-NOABLIT is ineligible as an implementer lane model/);
   assert.match(pool, /Imperium MCP `start_session`/);
