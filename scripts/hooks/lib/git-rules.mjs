@@ -34,7 +34,7 @@ function analyzeString(src, ctx, shell, depth, exact = false) {
   const plainPs = () => (plain ??= exact && shell === 'powershell' && isPlainPsText(src, cmds));
   let namerefs;
   const nameref = () => (namerefs ??= mayCreateNameref(cmds));
-  const findings = cmds.flatMap(({ words, raw, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped, words, raw: exact ? raw : null, plainPs, nameref }));
+  const findings = cmds.flatMap(({ words, raw, open, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped, open, words, raw: exact ? raw : null, plainPs, nameref }));
   if (ctx.isLeaf && funsub) findings.push(limitDeny('${ command; } runs in the current shell and its end is not read surely; use $(command) (current-shell substitution)'));
   if (ctx.isLeaf && shell === 'bash' && mayNegateGlob(cmds)) findings.push(limitDeny('with extglob on, !(...) may be a command name built from file names (dynamic command)'));
   // Line continuations (backslash or backtick before a line break) are joined, then quotes and backslashes are dropped,

@@ -5,7 +5,7 @@ import { PROCESS_SUBSTITUTION } from '../shell-parse.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool, isGuardedTool } from './tools.mjs';
 import {
-  CASE_FOLDED, COMMAND_OPTIONS, EXTGLOB_WORD, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, skipOptions,
+  CASE_FOLDED, COMMAND_OPTIONS, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, endsInExtglob, skipOptions,
 } from './wrapper-options.mjs';
 
 /** Nesting limit (shells, `eval`, `$( )`, wrappers that run a command line) and unwrap-step limit; past either the guard denies. */
@@ -292,7 +292,7 @@ const isPatternHead = (w0) => w0 !== '[' && w0 !== '[[' && /[*?[]|\{[^}]*(,|\.\.
  * a glob or a brace list.
  */
 function isDynamicHead(w, shell) {
-  if (!(w[0] === '' || w[0].includes('$') || isPatternHead(w[0]) || (shell === 'bash' && EXTGLOB_WORD.test(w[0])))) return false;
+  if (!(w[0] === '' || w[0].includes('$') || isPatternHead(w[0]))) return false;
   return !(shell === 'powershell' && PS_OPERATOR.test(w[1] ?? ''));
 }
 
@@ -300,7 +300,7 @@ function isDynamicHead(w, shell) {
  * For a subagent a dynamic head is denied outright when it is a glob or brace list, or when its literal part starts
  * like a git command (`git-$S`, `gi${t}`): no ordinary command needs either, and the words after it cannot show a push.
  */
-const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || EXTGLOB_WORD.test(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
+const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
 /** Static .NET types whose members only compute, or read and write files as the file cmdlets do. */
 const PS_PLAIN_TYPES = new Set(`array bitconverter bool byte char cultureinfo collections.arraylist console convert datetime
   datetimeoffset decimal double float gc globalization.cultureinfo guid hashtable int int16 int32 int64 intptr io.directory
@@ -564,7 +564,8 @@ function createHandlers(analyzeString, analyzeWords) {
   const coproc = (w) => unwrap(w.slice(COMPOUND_STARTS.has(w[2]) ? 2 : 1));
   const jobs = (w) => {
     const i = skipOptions(w, 1, VALUE_OPTIONS.none);
-    return w.slice(1, i).some((o) => /^-\w*x/.test(o)) ? unwrap(w.slice(i)) : found([]);
+    if (w.slice(1, i).some((o) => /^-\w*x|\$/.test(o))) return unwrap(w.slice(i));
+    return w[i]?.includes('$') ? unwrap(w.slice(i + 1)) : found([]);
   };
   // fc (without -l) runs a command of the history list and history -s adds one: the text it runs is not known.
   const historyRun = (w, head, ctx, shell) => {
@@ -664,6 +665,7 @@ export function createWordAnalyzer(analyzeString) {
       // When its words would be a finding as git arguments or as a command, or include push or --no-verify, the guard
       // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
       // instead of recursing once per word.
+      if (ctx.isLeaf && shell === 'bash' && w.length === 1 && endsInExtglob(w, io.open)) return [...extra, ...dynamicCommand()];
       if (isDynamicHead(w, shell)) {
         // PowerShell: in a plain text an expression is not a command name, and `?` is Where-Object.
         const expression = shell === 'powershell' && ctx.isLeaf && isPsExpression(w[0], rawTail(w, io)?.[0]) && !!io.plainPs?.();

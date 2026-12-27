@@ -162,7 +162,7 @@ describe('git guard: carriers that run their words in the current shell', () => 
   const force = 'git push --force origin HEAD:main';
   const carried = [
     `coproc ${force}`, `coproc { ${force}; }`, `coproc N { ${force}; }`, `coproc N ( ${force} )`, `coproc N while ${force}; do :; done`,
-    `coproc N if ${force}; then :; fi`, `jobs -x ${force}`, `jobs -lx ${force}`, `builtin jobs -x ${force}`, `echo \${ ${force}; }`,
+    `coproc N if ${force}; then :; fi`, `jobs -x ${force}`, `jobs -lx ${force}`, `jobs $O ${force}`, `builtin jobs -x ${force}`, `echo \${ ${force}; }`,
     `echo "\${ ${force}; }"`, `echo \${| ${force}; }`, `echo "\${x:-\${ ${force}; }}"`, `echo \${ if a; then b; fi }; ${force}`,
     `echo "\${ { a; }; }"; ${force}`, `cat <<EOF\n\${ ${force}; }\nEOF`,
   ];
@@ -173,14 +173,15 @@ describe('git guard: carriers that run their words in the current shell', () => 
     });
   }
   refused('bash', [
-    'coproc N { gi$x pu$y; }', 'jobs -x gi$x pu$y', "history -s 'git push --force'; fc -s", 'fc -s', 'fc -e - git', 'fc', 'builtin fc -s',
+    'coproc N { gi$x pu$y; }', 'jobs -x gi$x pu$y', 'jobs -x $G push', "history -s 'git push --force'; fc -s", 'fc -s', 'fc -e - git', 'fc', 'builtin fc -s',
     "history -s 'git push'", 'history $O x', 'set -H', 'set -o history -o histexpand', 'echo "${ gi$x pu$y; }"', 'echo "${ if { a; }; then gi$x pu$y; fi }"',
     'shopt -s extglob\n+(git) push --force', 'shopt -s extglob\ngi@(t) push --force', '+(git) push --force', 'nohup +(git) push --force',
     'shopt -s extglob\n!(x) push --force', 'shopt -s extglob\ng!(x) push --force', 'shopt -s extglob\nif !(x) push; then :; fi',
   ]);
   allowed('bash', [
     'coproc N { sleep 1; }', 'coproc cat', 'jobs', 'jobs -l', 'fc -l', 'history 20', 'history -c', 'set -euo pipefail; ls',
-    'shopt -s extglob; ls !(x)', 'if ! (cd /w); then echo no; fi', '[[ $x == +(a|b) ]]', 'fc.exe a.txt b.txt', 'echo a+ b@',
+    'shopt -s extglob; ls !(x)', 'if ! (cd /w); then echo no; fi', '[[ $x == +(a|b) ]]', 'fc.exe a.txt b.txt', 'echo a+ b@', 'P=$!', "@'\ntext\n'@ | cat",
+    'if [[ $l =~ ^[a-z]+(x) ]]; then git -C "$R" log; fi',
   ]);
   test('PowerShell fc is Format-Custom', () => assert.equal(ruleOf('$x | fc', 'powershell'), null));
 });

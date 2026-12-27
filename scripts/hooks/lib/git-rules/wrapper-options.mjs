@@ -74,10 +74,10 @@ const RUNS_TEXT = new Set(['eval', 'source', '.', 'trap', 'alias', 'enable', 'ma
 const BEFORE_COMMAND = new Set(['{', '}', '!', '-', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'always', 'time', 'command', 'builtin', 'noglob', 'nocorrect']);
 const TAKES_OPTIONS = new Set(['time', 'command', 'builtin']);
 const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/s;
-/** What an extended glob (`+(git)`, `gi@(t)`) leaves before its parenthesis; a bare `!` is the negation. */
-export const EXTGLOB_WORD = /[+@]$|.!$/;
+/** Whether a parenthesis ended the command right after an extended glob operator (`+(git)`, `gi@(t)`); a bare `!` is the negation. */
+export const endsInExtglob = (words, open) => !!open && /[+@]$|.!$/.test(words.at(-1) ?? '');
 /** An expansion (the parser leaves `$` for each substitution), a glob or a brace list: the word is known at run time only. */
-const isDynamic = (word) => word === '' || EXTGLOB_WORD.test(word) || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
+const isDynamic = (word) => word === '' || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
 /** A double-quoted word with a literal slash (`"$ROOT/tool"`): one word, and a path, so it names no builtin. */
 const isQuotedPath = (raw) => raw.length < 4096 && /^"[^"\\`]*"$/.test(raw) && /\//.test(raw.replace(/\$\{[^}]*\}|\$\([^)]*\)/g, ''));
 
@@ -141,13 +141,14 @@ export const mayNegateGlob = (cmds) => cmds.some(({ words }) => words.includes('
  * option that is not plain (in any position, as `f declare -n r` may reach it through "$@"), a command name built at
  * run time, a command that runs text or arguments the guard does not follow (`coproc` in any position), or one
  * that changes what a later name means.
- * @param {{ words: string[], raw: string[] }[]} cmds the parsed commands of the script, function bodies included
+ * @param {{ words: string[], raw: string[], open?: boolean }[]} cmds the parsed commands of the script, function bodies included
  */
 export function mayCreateNameref(cmds) {
-  return cmds.some(({ words, raw }) => {
+  return cmds.some(({ words, raw, open }) => {
     const plain = words.map((w) => w.replace(/\\/g, ''));
     if (plain.some((w, i) => w === 'nameref' || w === 'coproc' || (DECLARING.has(w) && mayDeclareNameref(plain, i)))) return true;
     const at = commandPosition(plain);
+    if (endsInExtglob(plain, open) && !plain.includes('[[')) return true;
     if (changesNames(plain, raw, at)) return true;
     if (at >= plain.length) return false;
     return RUNS_TEXT.has(plain[at]) || (isDynamic(plain[at]) && !isQuotedPath(raw[at] ?? ''));
