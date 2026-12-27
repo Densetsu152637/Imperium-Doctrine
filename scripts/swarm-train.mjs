@@ -27,6 +27,8 @@
 //        --again asks once more about an unchanged node whose defect was corrected in another node; --again older about every
 //        node whose findings were recorded before findings had a kind
 //   plan-review record <file>     store the verdicts of a plan-check result; prints what blocks, by forest
+//   plan-review remarks <plan> <file>     for a plan whose tool keeps the reviews: store the remarks of a plan-check result,
+//        which that tool does not take
 //   remarks [--for a,b]     the remarks of the plan review for nodes or forests, with the builders' answers
 //   plan-review waive <plan> <node> --words <the owner's words> --reason <why>     root only
 //   admit <plan> --forests a,b    let corrected and newly reviewed forests join the running train
@@ -35,7 +37,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
-import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
+import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { joinedForests, securityOf } from './swarm-train/security.mjs';
@@ -169,8 +171,9 @@ const COMMANDS = {
   'plan-review': (state, [action, ...rest], options) => {
     if (action === 'close') return closeReview(state, rest[0], options);
     if (action === 'record') return recordReview(state, rest[0]);
+    if (action === 'remarks') return keepRemarks(state, rest[0], rest[1]);
     if (action === 'waive') return void waiveReview(state, rest[0], rest[1], options);
-    throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
+    throw new Error('plan-review close <plan> | record <file> | remarks <plan> <file> | waive <plan> <node>');
   },
   launch: (state, [source], { script, out, after, ...options }) => {
     const found = options.train ? COMMANDS.status(state, [], options) : null;

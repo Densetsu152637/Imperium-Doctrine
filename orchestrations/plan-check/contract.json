@@ -122,6 +122,7 @@
       "verified": { "type": "boolean" },
       "remaining": { "type": "array", "items": { "type": "string" } },
       "records": { "type": "array", "items": { "type": "object" } },
+      "remarks": { "type": "array", "items": { "type": "object" }, "description": "without kinds: { id, demand, findings } with the remarks the records leave out, for swarm-train.mjs plan-review remarks" },
       "unchanged": { "type": "array", "items": { "type": "string" } },
       "wrote": { "type": "boolean", "enum": [false] },
       "pushed": { "type": "boolean", "enum": [false] },

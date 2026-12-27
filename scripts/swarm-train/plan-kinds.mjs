@@ -1,6 +1,7 @@
 // What a finding of the plan review does (skill swarm, train.md): it holds its forest back, or it is a remark that travels
 // to the builder. The script decides by the closed list, never the critic's word alone.
-import { readKind } from './state.mjs';
+import { join } from 'node:path';
+import { readJson, readKind, writeJson } from './state.mjs';
 
 // swarm-train:kinds:begin (the same text in workflows/plan-check.js; swarm-roadmap.js holds what it needs of it)
 export const BLOCKS = {
@@ -30,25 +31,36 @@ export function changesOf(seen, now) {
   const gone = seen.acceptance.filter((item) => !now.acceptance.includes(item));
   return { changed, gone };
 }
-const aboutOf = (text) => {
-  const item = /^(?:acceptance )?(?:item )?#?(\d+)/i.exec(flat(text));
-  return item ? `item ${item[1]}` : flat(text).toLowerCase();
-};
-/** Whether a remark speaks of text that is as it was when a critic last read it. */
-const onOldText = (x, changes) => Boolean(changes) && !changes.changed.includes(aboutOf(x.about));
+/** The one part that `about` names, or null: a list, an unknown word or a number without an item names none. */
+function partOf(about, parts) {
+  const item = /^(?:acceptance )?(?:item )?#?(\d+)\.?$/i.exec(flat(about));
+  if (item) return parts.acceptance[item[1] - 1] === undefined ? null : { item: flat(parts.acceptance[item[1] - 1]) };
+  const key = flat(about).toLowerCase();
+  return key !== 'acceptance' && Object.hasOwn(parts, key) ? { key } : null;
+}
+/** Whether a part reads the same in `from` and `to`; an item by its text, wherever it stands. */
+const same = ({ item, key }, from, to) => (key ? JSON.stringify(from[key]) === JSON.stringify(to[key]) : to.acceptance.some((other) => flat(other) === item));
 
-export const blocksOf = (marker) => (marker?.findings || []).filter(isBlock);
+/** What still blocks a node: the blocks of earlier readings that no critic has answered, and those found since. */
+export const blocksOf = (marker) => [...marker?.before || [], ...(marker?.findings || []).filter(isBlock)];
 const remarksIn = (marker) => (marker?.findings || []).filter((x) => !isBlock(x));
-/** Remarks that still speak of present text stay when a node is reviewed again. */
-export const keptRemarks = (marker, now) => {
-  const changes = changesOf(marker?.parts, now);
-  return remarksIn(marker).filter((x) => changes && onOldText(x, changes));
-};
+/** The remarks that stay when a node is reviewed again, each with the present number of its item; those on changed text go. */
+export function keptRemarks(marker, now) {
+  const [kept, dropped] = [[], []];
+  for (const x of remarksIn(marker)) {
+    const part = marker.parts && partOf(x.about, marker.parts);
+    if (part && !same(part, marker.parts, now)) dropped.push({ text: wordsOf(x), why: 'its text was changed' });
+    else kept.push(part?.item ? { ...x, about: `item ${now.acceptance.findIndex((item) => flat(item) === part.item) + 1}` } : x);
+  }
+  return { kept, dropped };
+}
 
-/** The findings of one verdict as they are stored, and how many remarks were left out. */
-export function sorted(list, { changes, earlier }) {
-  const found = [];
-  let dropped = 0;
+/**
+ * The findings of one verdict as they are stored, and the remarks left out. `seen` is what the last full reading read. Only a
+ * remark that names one part which is still the same is left out for it; in doubt it stays.
+ */
+export function sorted(list, { seen, now, earlier } = {}) {
+  const [found, dropped] = [[], []];
   let count = 0;
   for (const x of list) {
     if (typeof x === 'string') { if (x.trim()) found.push(x); continue; }
@@ -58,13 +70,27 @@ export function sorted(list, { changes, earlier }) {
     if (isBlock(x)) { found.push({ ...(x.kind ? { kind: 'blocks' } : {}), ...more }); continue; }
     // What was a stop before and is none by the list is kept as a remark, never lost.
     const repeated = Boolean(x.earlier) && earlier;
-    if (!repeated && (onOldText(x, changes) || (x.kind === 'remark' && ++count > MOST))) { dropped++; continue; }
-    found.push({ kind: 'remark', ...more });
+    const part = seen && now && partOf(x.about, now);
+    const why = repeated ? '' : part && same(part, now, seen) ? 'new, and on text that was read before' : x.kind === 'remark' && ++count > MOST ? `more than ${MOST} of one critic` : '';
+    if (why) dropped.push({ text: wordsOf(more), why });
+    else found.push({ kind: 'remark', ...more });
   }
   return { found, dropped };
 }
-/** Two lists without a finding that both hold. */
-export const joined = (one, two) => [...new Map([...one, ...two].map((x) => [wordsOf(x), x])).values()];
+/** Two lists without a finding that both hold; where one holds it as a block, it blocks. */
+export const joined = (one, two) => {
+  const all = [...one, ...two];
+  return [...new Map([...all, ...all.filter(isBlock)].map((x) => [wordsOf(x), x])).values()];
+};
+
+const leftOutFile = (state) => join(state, 'plan-left-out.json');
+/** Every finding that was not counted, with the node and the reason, so that nothing goes unseen. */
+export const leftOut = (state) => readJson(leftOutFile(state)) || [];
+export function leaveOut(state, node, rows) {
+  if (!rows.length) return;
+  const all = [...leftOut(state), ...rows.map(({ text, why }) => ({ node, text, why }))];
+  writeJson(leftOutFile(state), [...new Map(all.map((x) => [JSON.stringify(x), x])).values()]);
+}
 
 /** The remarks of a node by the ids a builder answers. */
 const numbered = (entry) => remarksIn(entry).map((x, i) => ({ id: `${entry.id} R${i + 1}`, text: wordsOf(x) }));
@@ -72,7 +98,7 @@ const numbered = (entry) => remarksIn(entry).map((x, i) => ({ id: `${entry.id} R
 export function remarksOf(state, { for: wanted } = {}) {
   const names = String(wanted || '').split(',').map((id) => id.trim()).filter(Boolean);
   const answers = new Map(readKind(state, 'built').flatMap((mark) => (mark.remarks || []).filter((x) => x?.id && flat(x.answer)).map((x) => [flat(x.id).toLowerCase(), flat(x.answer)])));
-  return readKind(state, 'planned').filter((entry) => entry.verdict !== 'waiting' && (!names.length || names.includes(entry.id) || names.includes(entry.forest)))
+  return readKind(state, 'planned').filter((entry) => !['waiting', 'moved'].includes(entry.verdict) && (!names.length || names.includes(entry.id) || names.includes(entry.forest)))
     .flatMap((entry) => numbered(entry).map((x) => ({ forest: entry.forest, ...x, answer: answers.get(x.id.toLowerCase()) || '' })));
 }
 /** The remarks a built forest left without an answer. swarm-roadmap.js writes the same finding from the builder's reply. */
