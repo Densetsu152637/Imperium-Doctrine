@@ -29,7 +29,7 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - **A defect holds back only its own forest and what depends on it.** The rest starts. When no forest may start, the workflow starts no agent and says what is missing.
 
 1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
-2. `swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code, contradictions, missing groundwork, security marks and forest size.
+2. `swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code (a file only missing from a list is a correction, unless another forest owns it), contradictions, missing groundwork, security marks and forest size.
 3. Run `doctrine:plan-check` with `mode: "gate"` and `close:` that output. All critics work side by side. Save the result to a file and run `plan-review record <file> --state <dir>`; its `records` are the proof, its `status` proves nothing. It lists each defect by forest with the proposed correction.
 4. The [launch](launch.md#steps) carries the verdicts into the run.
 
@@ -53,6 +53,16 @@ A forest is servable when it is ready, or all its open parents are servable. The
 
 After the last built forest a run needs at most the join under way, one join of the rest, the reviews (about 35 minutes), and one repair batch (about 25 minutes) with one more full local run. More only while something real is open.
 
+## A file outside the path list
+
+A missing file is the most common fault of a plan, so it ends no builder's work. The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer is the revised ownership; it comes from the state folder at once, without root.
+
+- **Granted** when no other forest of the plan lists or was granted the file. From then on it belongs to this forest for every builder, critic and join.
+- **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules, CI, host settings, secrets, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder finishes and hands in what works without the file.
+- The open point is a finding. Once the train holds this forest, and the owner if it still comes, one repair in the owner's area makes the change. A file of root's stays open for root: change it on a `repair/` branch, `mark fixed <id>`, and resume.
+- One existing or new file at a time, never a folder. After 5 grants a forest gets no more, and the run says that its path list is wrong.
+- `askedPaths` in the result and the [record](#result-and-record) list every request. For a single forest `swarm-train.mjs asked` prints them, and root does what was refused. Root corrects the path lists of the plan by them.
+
 ## Security
 
 - Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
@@ -69,7 +79,7 @@ The steps, one complete call, limits, several runs side by side and resuming: [s
 - Every open forest ends in one state, with the reason and counts: `waiting`, `ready`, `building` (elsewhere), `built`, `merged` (into the train), `blocked` (a decision, or a defect of the plan), `deferred`, `failed`, `skipped` (because of its parent) or `abandoned` (two attempts). `done` is the plan's word for work in the base.
 - Each has three marks. `critic`: none, running, open findings, clean. `tests`: none, red, green, skipped (with who and why; never counts as green). `security`: not needed, open, clean. A mark made on an older commit counts as none.
 - The run is `finished`, `paused` or `unconverged`, and `handed over` for a run beside the lead. Never call a train finished when the result does not.
-- `swarm-train.mjs report --state <state>` writes `report.md` and `report.json` in the state folder: start, end and findings per forest and critic, how many were real, red tests by cause per join, and the number of remote runs.
+- `swarm-train.mjs report --state <state>` writes `report.md` and `report.json` in the state folder: start, end and findings per forest and critic, how many were real, files asked for outside the path lists, red tests by cause per join, and the number of remote runs.
 
 ## Publication
 

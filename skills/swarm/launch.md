@@ -14,6 +14,7 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
 | A checkout per repository name | `repos`; without it agents do not know where the repository is |
 | The suites | `trains.<repo>.checks`, named as CI names them. Without it the merger lists the suites of CI, and every later join is held to that list |
+| Files that only root changes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list) |
 | How builders compile, and the disk limits | `builds` ([disk](#limits)) |
 
 From a node's notes the reader takes two things only. `foundation: true` on a line, or the tag `[foundation]`, marks a foundation. `hooks: a, b` on a line, or the sentence "This node may add additive hook lines only (...) in: a, b;", names files outside its paths where it may add single hook lines: a declaration, re-export, table entry, enum variant, field with default, match arm or a call into its own module. Hook files are no path conflict. A larger change there is a finding.

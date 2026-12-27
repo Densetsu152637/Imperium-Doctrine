@@ -792,3 +792,64 @@ test('agents for independent forests: builders, critics and one or two joins, ha
     assert.equal(half.calls.length, repaired, `${count} forests`);
   }
 });
+
+const row = (forest, path, more = {}) => ({ id: `path-${forest}-1`, forest, path, reason: 'an export', granted: false, owner: '', why: 'not free', ...more });
+const repairs = (calls) => calls.filter((call) => /^build:repair-/.test(call.label));
+
+test('a builder asks for a file outside its paths; a granted one is its own for the critic, the join and the account', async () => {
+  const child = (input, built) => (input.id === 'a' ? { ...built, askedPaths: [row('a', 'lib/new.js', { granted: true, owner: 'a', why: '' })] } : undefined);
+  const { calls, result } = await run({ nodes: many(2, (i) => ({ id: i === 1 ? 'a' : 'b' })), plan: '/p', trains: { alpha: { rootOnly: ['deps.lock'] } } }, { child });
+  const brief = calls.find((call) => call.label === 'build:a').prompt;
+  assert.match(brief, /ask "<path>" --forest "a" .* --plan "\/p" --root-only "deps\.lock" /);
+  assert.match(brief, /never stop as blocked for it/);
+  assert.match(calls.find((call) => call.label === 'critic:a').prompt, /granted to it and count as its own: lib\/new\.js/);
+  assert.match(calls.find((call) => call.label.startsWith('merge:')).prompt, /\{"forest":"a","files":\["lib\/new\.js"\]\}/);
+  assert.equal(result.status, 'finished');
+  assert.deepEqual(result.askedPaths.map((x) => [x.forest, x.path, x.granted]), [['a', 'lib/new.js', true]]);
+});
+
+test('a refused file keeps the finished work: one repair in the owner\'s area after the join holds both', async () => {
+  const nodes = [node('a'), node('own'), node('c')];
+  const child = (input, built) => (input.id === 'a' ? { ...built, acceptance: [{ check: 'a works', pass: false }], askedPaths: [row('a', 'own/a.js', { owner: 'own' })] } : undefined);
+  const { calls, result, at } = await run({ nodes }, { child, ticks: (key) => (key === 'build:own' ? 60 : 1) });
+  const [repair, ...more] = repairs(calls);
+  assert.equal(more.length, 0, 'the check and the file are one repair');
+  assert.match(repair.prompt, /path-a-1/);
+  assert.match(repair.prompt, /acceptance check not met: a works/);
+  assert.ok(at(`start ${repair.label}`) > at('end merge:alpha:1') && at(`start ${repair.label}`) > at('end build:own'));
+  assert.equal(state(result).a, 'merged');
+  assert.equal(result.status, 'finished');
+});
+
+test('a refused file whose owner never comes is repaired after the join; one of root stays open and is named', async () => {
+  const nodes = [node('a'), node('gone'), node('c')];
+  const child = (owner) => (input, built) => (input.id === 'a' ? { ...built, askedPaths: [row('a', 'x.js', { owner })] } : input.id === 'gone' ? { ...built, status: 'failed', why: 'blocked' } : undefined);
+  const lost = await run({ nodes }, { child: child('gone') });
+  assert.equal(repairs(lost.calls).length, 1);
+  assert.deepEqual(lost.result.open, []);
+  const root = await run({ nodes: [node('a'), node('b')] }, { child: child('root') });
+  assert.equal(repairs(root.calls).length, 0);
+  assert.equal(root.result.status, 'unconverged');
+  assert.match(root.result.why, /only root can change what is left: path-a-1/);
+  assert.equal(state(root.result).a, 'merged');
+});
+
+test('a resume keeps grants and repairs the open point of a joined forest', async () => {
+  const nodes = [node('a'), node('b')];
+  const resume = { asked: [row('a', 'b/a.js', { owner: 'b' }), row('b', 'lib/new.js', { granted: true, owner: 'b' })],
+    forests: { a: { sha: 'c-a', branch: 'node/a', merged: true, reviewed: true }, b: { sha: 'c-b', branch: 'node/b', merged: true, reviewed: true } },
+    findings: [{ id: 'path-a-1', severity: 'medium', where: 'b/a.js', scenario: 'a needs a change in b/a.js', fix: 'f', test: 't', forest: 'a', needs: ['b'], repo: 'alpha', source: 'path' }],
+    trains: { alpha: provenHead('h0') } };
+  const { calls, result, labels } = await run({ nodes, resume });
+  assert.ok(!labels.includes('build:a') && !labels.includes('build:b'));
+  assert.equal(repairs(calls).length, 1);
+  assert.equal(result.askedPaths.length, 2);
+  assert.equal(result.status, 'finished');
+});
+
+test('the sixth request is told to root while the run goes on', async () => {
+  const child = (input, built) => (input.id === 'a' ? { ...built, askedPaths: [row('a', 'x.js', { limit: true })] } : undefined);
+  const { logs, result } = await run({ nodes: [node('a'), node('b')] }, { child });
+  assert.ok(logs.some((line) => /a asks for more files .* root has to correct the plan/.test(line)));
+  assert.equal(result.status, 'finished');
+});

@@ -24,7 +24,7 @@ const QUESTIONS = `Read only; change nothing. For every listed node answer:
 1. Is the requirement complete? One direction, case or half of what the title, scope or notes promise, with the other half unchecked, is a defect.
 2. Can each acceptance item be answered with yes or no, and does it say how?
 3. Is a dependency missing, wrong or superfluous?
-4. Do the named paths exist in the code as it is, or make sense as new files?
+4. Do the named paths exist in the code as it is, or make sense as new files? A file that is only missing from the list is no finding: name node and file in fixes, and let the node pass. It is a finding when another node owns that file.
 5. Does it contradict another node, or do the same work?
 6. Does it build on something that neither exists nor is made by a node it depends on?
 7. Does it touch authentication, permissions, secrets, untrusted input or a network or process boundary while security is false?
@@ -141,6 +141,7 @@ export function recordReview(state, file) {
   return {
     passed: all.filter((entry) => touched.has(entry.id) && entry.verdict === 'pass').map((entry) => entry.id),
     defects: all.filter((entry) => entry.verdict === 'findings').map(({ forest, id, findings, fixes = [] }) => ({ forest, node: id, findings, fixes })),
+    corrections: all.filter((entry) => touched.has(entry.id) && entry.verdict === 'pass' && entry.fixes?.length).map(({ forest, id, fixes }) => ({ forest, node: id, fixes })),
     unanswered: all.filter((entry) => entry.verdict === 'waiting').map((entry) => entry.id), stale: [...new Set(stale)],
   };
 }

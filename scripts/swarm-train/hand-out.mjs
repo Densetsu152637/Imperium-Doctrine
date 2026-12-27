@@ -6,6 +6,7 @@ import { existsSync, statfsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { listWorktrees, samePath } from '../retire/inspect.mjs';
 import { retireWorktree } from '../retire/retire.mjs';
+import { askedPaths } from './ask-path.mjs';
 import { admitted } from './plan-review.mjs';
 import { claim, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
@@ -83,7 +84,7 @@ export function take(state, options) {
     }
     const events = readEvents(state);
     for (const event of events.slice(result.cursor).filter((entry) => entry.runner !== runner)) {
-      if (event.kind === 'built') result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '' });
+      if (event.kind === 'built') result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }) });
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);
         if (marker) result.reviews.push({ id: marker.id, sha: marker.sha, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });

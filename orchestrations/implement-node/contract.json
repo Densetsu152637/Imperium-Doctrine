@@ -132,6 +132,7 @@
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
       "needsProof": { "type": "array", "items": { "type": "string" } },
+      "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "build-only: files outside the owned paths the implementer asked for, with the answers" },
       "commits": { "type": "array", "items": { "type": "string" }, "description": "a forest only: the reported commit lines; handoff.missing lists node ids none of them names" },
       "agents": { "type": "object", "description": "implementers and critics used, reported for a forest or after a hand-over" },
       "handoff": { "type": "object" },
