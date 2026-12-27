@@ -1,5 +1,6 @@
 // The pack builder: per-host packages from the core plus the registry, link rewriting, the lane and exclude filters,
 // the generic adapter's skill stubs and the generated.lock hashes. No packaged link may point to an absent file.
+import '../../sandbox-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -1,5 +1,6 @@
 // The Claude-visible surface of the plugin must not change when the cross-host work lands. The snapshot test compares
 // the live tree to surface.golden.json; the mutation tests prove that each kind of edit it guards is noticed.
+import '../../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

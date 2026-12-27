@@ -1,5 +1,6 @@
 // shepherd-local workflow logic with scripted agents. The script is escalate-only: it never allows, no stage prompt
 // hands an agent respond_permission, every request returns to root, and Close runs on every path.
+import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

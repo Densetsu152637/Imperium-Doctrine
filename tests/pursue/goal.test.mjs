@@ -1,4 +1,5 @@
 // P1 replays: a goal file reports done only when every check passes, otherwise "not done" naming the failing checks.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

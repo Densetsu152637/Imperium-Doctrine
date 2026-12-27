@@ -1,4 +1,5 @@
 // Run with node --test tests/orchestrations/ratio-static.test.mjs.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'

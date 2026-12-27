@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { makeTmp, rmTmp } from '../hooks/helpers.mjs';
 import { onPrompt, onStop, startText } from '../../scripts/ledger/queue/intake.mjs';
+import { queueCommand } from '../../scripts/ledger/queue/commands.mjs';
 import { readState } from '../../scripts/ledger/queue/state.mjs';
 import { log, REQUEST } from './queue-fixtures.mjs';
 
@@ -19,8 +20,8 @@ function machine() {
   const config = path.join(data, 'config');
   fs.mkdirSync(path.join(config, 'sessions'), { recursive: true });
   const register = (session, pid) => fs.writeFileSync(path.join(config, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: session, kind: 'interactive' }));
-  const open = (session) => {
-    const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CODE_SESSION_ATTENDED: '1' };
+  const open = (session, app = 'local_app') => {
+    const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_HOST_SESSION_ID: app, CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CODE_SESSION_ATTENDED: '1' };
     const transcript = path.join(data, `${session}.jsonl`);
     const common = { session_id: session, transcript_path: transcript, cwd: 'C:/work' };
     return {
@@ -41,7 +42,7 @@ const derived = (session, parent) => ({
 });
 
 /** Session "old": one request closed, one open, one said twice, one that no hook saw. Then "new" forks from it. */
-function restarted({ alive = false, messageIds = true } = {}) {
+function restarted({ alive = false, messageIds = true, app = 'local_app' } = {}) {
   const m = machine();
   const old = m.open('old');
   const t = Date.now() - 4000;
@@ -59,7 +60,7 @@ function restarted({ alive = false, messageIds = true } = {}) {
   Object.assign(state.items[1], { state: 'waiting', on: 'owner' });
   if (!messageIds) for (const i of state.items) { delete i.mid; delete i.sent; }
   fs.writeFileSync(file, JSON.stringify(state));
-  const fork = m.open('new');
+  const fork = m.open('new', app);
   m.register('new', process.pid);
   m.register('old', alive ? process.ppid : GONE);
   const missed = owner('u4', 'Also update the changelog entry', t + 3);
@@ -92,6 +93,64 @@ describe('a restarted session', () => {
     assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
     assert.match(startText({ ...fork.common, source: 'resume' }, fork.env), /old\/q3 new/);
     assert.deepEqual(texts(fork), ['Also update the changelog entry', 'Go on with it']);
+  });
+
+  for (const [name, app] of [['a side fork, which is another app session,', 'local_side'], ['a host that names no app session', '']]) {
+    test(`${name} takes nothing, though the parent does not run`, () => {
+      const { old, fork } = restarted({ app });
+      const { line } = fork.prompt('Go on with it');
+      fork.prompt('And then?');
+      assert.doesNotMatch(line, /carried over/);
+      assert.match(line, /still open in the earlier session old/);
+      assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
+    });
+  }
+
+  // A directory in the way of the new queue's temporary file, then a held lock on the old one: each stops one write.
+  for (const [write, block] of [
+    ['the new queue', (q) => fs.mkdirSync(path.join(q, `new.json.${process.pid}.tmp`))],
+    ['the old queue', (q) => fs.writeFileSync(path.join(q, 'old.json.lock'), String(process.pid))],
+  ]) {
+    test(`a move cut short at ${write} loses nothing and doubles nothing`, () => {
+      const { m, old, fork } = restarted();
+      const queue = path.join(m.data, 'queue');
+      block(queue);
+      fork.prompt('Go on with it');
+      assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
+      for (const name of fs.readdirSync(queue)) if (/\.(tmp|lock)$/.test(name)) fs.rmSync(path.join(queue, name), { recursive: true });
+      fork.prompt('And then?');
+      assert.deepEqual(states(old), ['q1 done', 'q2 moved', 'q3 moved']);
+      assert.deepEqual(fork.items().filter((i) => i.from).map((i) => i.from), ['old/q2', 'old/q3']);
+    });
+  }
+
+  test('a claim whose own queue cannot be saved leaves the item where it was', () => {
+    const { m, old, fork } = restarted({ app: 'local_side' });
+    fork.prompt('Go on with it');
+    const block = path.join(m.data, 'queue', `new.json.${process.pid}.tmp`);
+    const claim = () => queueCommand(['claim', 'old/q3', '--ended', 'its window is closed'], { env: fork.env });
+    fs.mkdirSync(block);
+    assert.equal(claim().ok, false);
+    assert.equal(states(old)[2], 'q3 new');
+    fs.rmSync(block, { recursive: true });
+    assert.equal(claim().ok, true);
+    assert.equal(states(old)[2], 'q3 moved');
+  });
+
+  test('a carried question is not closed by a reply to something else', () => {
+    const m = machine();
+    const old = m.open('old');
+    const question = owner('u1', 'Which port does the export use?');
+    old.write(question);
+    old.prompt('Which port does the export use?');
+    const fork = m.open('new');
+    m.register('new', process.pid);
+    m.register('old', GONE);
+    fork.write(derived('new', 'old'), { ...question, sessionId: 'new' });
+    fork.prompt('thanks');
+    fork.write({ ...owner('u2', 'thanks'), sessionId: 'new' });
+    onStop({ ...fork.common, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'You are welcome, glad that I could help with that.' }, fork.env);
+    assert.equal(fork.items().find((i) => i.from === 'old/q1').state, 'new');
   });
 
   test('without the register of running sessions nothing is taken', () => {

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { dataDir, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
+import { acquireLock, dataDir, pause, releaseLock, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import { continuedFrom, earlierSessions } from './transcript.mjs';
 
 export const OPEN = ['new', 'active', 'waiting'];
@@ -16,7 +16,6 @@ const MAX_KNOWN = 40;
 const CLOSED_DAYS = 7;
 const FILE_DAYS = 90;
 const DAY_MS = 86400000;
-const LOCK_STALE_MS = 5000;
 const FILE_MAX_BYTES = 1024 * 1024;
 
 export const queueDir = (env = process.env) => path.join(dataDir(env), 'queue');
@@ -62,56 +61,6 @@ export function readState(session, env = process.env) {
   return state;
 }
 
-function pause(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-/** True when the process that wrote the lock is gone; a lock without a readable owner counts by age. */
-function abandoned(lock) {
-  const pid = Number(fs.readFileSync(lock, 'utf8'));
-  if (Number.isInteger(pid) && pid > 0) {
-    try {
-      process.kill(pid, 0);
-    } catch (e) {
-      if (e.code === 'ESRCH') return true;
-    }
-  }
-  return Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS;
-}
-
-/** Take the lock. Returns true when its last holder died with it, so that holder's work was cut short. */
-function acquire(lock, waitMs) {
-  const start = Date.now();
-  let cutShort = false;
-  for (;;) {
-    try {
-      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
-      return cutShort;
-    } catch (e) {
-      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-      try {
-        // Every holder finishes in well under a second. Two waiters may both clear a dead holder's lock (known limit).
-        if (abandoned(lock)) {
-          fs.rmSync(lock);
-          cutShort = true;
-        }
-      } catch { /* released meanwhile */ }
-      if (Date.now() - start > waitMs) throw new Error('the queue file is busy');
-      pause(5 + Math.floor(Math.random() * 15));
-    }
-  }
-}
-
-function release(lock) {
-  for (let left = 5; left; left--) {
-    try {
-      return fs.rmSync(lock, { force: true });
-    } catch {
-      pause(5); // Windows refuses while a waiter reads the file
-    }
-  }
-}
-
 function save(file, state) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(state), 'utf8');
@@ -146,10 +95,10 @@ export function update(session, change, { env = process.env, now = Date.now(), w
   const file = fileOf(session, env);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.lock`;
-  const cutShort = acquire(lock, waitMs);
+  const cutShort = acquireLock(lock, waitMs, 'the queue file is busy');
   try {
-    const info = {};
     let state;
+    const info = { save: () => save(file, state) };
     try {
       state = readState(session, env);
     } catch (e) {
@@ -170,7 +119,7 @@ export function update(session, change, { env = process.env, now = Date.now(), w
     save(file, state);
     return result;
   } finally {
-    release(lock);
+    releaseLock(lock);
   }
 }
 
@@ -295,27 +244,53 @@ export function ended(parent, session, env = process.env) {
 }
 
 /**
- * Move the open items of the session this one was forked or resumed from into `state`, keeping their state, when that
- * session's process has ended. Returns the new items. A live or unproven session keeps everything.
+ * Move `items` of session `source` into `state`. The copies are saved first and only then does the source let go, so a
+ * hook that dies in between leaves an item open on both sides, never on neither; a retry finds the copy by its `from`.
+ * Returns the copies whose source item is now closed as moved.
  */
-export function carryOver(state, file, env, now) {
+export function moveOver(state, source, items, { pick, note, save: saveState, env, now, waitMs }) {
+  const pairs = items.flatMap((item) => {
+    const from = `${source}/${item.id}`;
+    const known = state.items.find((i) => i.from === from);
+    const copy = known ?? addItem(state, { ...pick(item), from, hook: 1, log: 1 }, now);
+    return copy ? [{ id: item.id, copy, added: !known }] : [];
+  });
+  if (!pairs.length) return [];
+  saveState();
+  return update(source, (old) => pairs.filter(({ id, copy, added }) => {
+    const item = old.items.find((i) => i.id === id && isOpen(i));
+    if (item) Object.assign(item, { state: 'moved', at: now, note });
+    else if (added) state.items.splice(state.items.indexOf(copy), 1); // closed or taken meanwhile
+    return Boolean(item);
+  }).map((p) => p.copy), { env, now, waitMs });
+}
+
+/**
+ * Move the open items of the session this one was forked or resumed from into `state`, keeping their state, when both
+ * ran as the same app session and the earlier process has ended. A side fork is another app session, so it only gets
+ * the hint to claim; so does a queue or host that records no app session.
+ */
+export function carryOver(state, file, env, now, saveState) {
   const from = state.parents?.[0];
-  if (!from || state.carriedFrom === from || !['claude', 'claude-code'].includes(env.DOCTRINE_HOST || 'claude')) return [];
+  if (!from || state.carriedFrom === from || !state.app || !['claude', 'claude-code'].includes(env.DOCTRINE_HOST || 'claude')) return [];
   try {
     const other = readState(from, env);
-    if (!other || !openItems(other).length || !ended(from, state.session, env)) return [];
+    const open = other ? openItems(other) : [];
+    if (!open.length || other.app !== state.app || !ended(from, state.session, env)) return [];
     // Items hold no other proof than the transcript: a launched session that copied nothing takes nothing.
     if (continuedFrom(file, state.session) !== from && !earlierSessions(file, state.session).includes(from)) return [];
-    const made = update(from, (old) => openItems(old).flatMap((item) => {
-      const { id, ...fields } = item;
-      const copy = addItem(state, { ...fields, from: `${from}/${id}`, hook: 1, log: 1 }, now);
-      if (!copy) return [];
-      Object.assign(item, { state: 'moved', at: now, note: `to session ${state.session}: carried over, its process ended` });
-      return [copy];
-    }), { env, now });
-    state.carriedFrom = from;
-    return made;
+    const moved = moveOver(state, from, open, {
+      pick: ({ id, ...fields }) => fields, note: `to session ${state.session}: carried over, its process ended`, save: saveState, env, now,
+    });
+    if (moved.length === open.length) state.carriedFrom = from;
+    return moved;
   } catch {
-    return []; // the hint to claim by hand stays
+    return []; // the next hook tries again, and the hint to claim by hand stays
   }
+}
+
+/** Remember which app session this one runs as; the desktop app keeps it when a restart changes the session id. */
+export function noteApp(state, env) {
+  const app = str(env.CLAUDE_CODE_HOST_SESSION_ID);
+  if (app) state.app = app;
 }

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import {
-  addItem, carryOver, enabled, isOpen, lineage, LIVE_MS, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
+  addItem, carryOver, enabled, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
@@ -224,9 +224,10 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
       state.full = false;
       const first = info.isNew || !state.turn.prompts; // a session start may have made the queue
       state.parents ??= parentsOf(str(input.transcript_path), session);
+      noteApp(state, env);
       const skipped = passOver(state, input, info);
       const { added: found } = reconcile(state, input, now, env);
-      const moved = printMode(state, env) ? [] : carryOver(state, str(input.transcript_path), env, now);
+      const moved = printMode(state, env) ? [] : carryOver(state, str(input.transcript_path), env, now, info.save);
       const prompt = str(input.prompt);
       const attached = !prompt.trim() && Array.isArray(input.attachments) && input.attachments.length;
       const { text, between, carried } = ownerText(attached ? '[attachment]' : prompt, state.known);
@@ -264,7 +265,8 @@ const unhandled = (item) => item.state === 'new' || (item.state === 'active' && 
  * doubt leaves the item open.
  */
 function closeAnswered(state, input, caught, now) {
-  const fresh = state.items.filter((i) => i.state === 'new');
+  // An item taken over from another session was not answered here, whatever this reply says.
+  const fresh = state.items.filter((i) => i.state === 'new' && !i.from);
   const close = (item, note) => {
     Object.assign(item, { state: 'done', at: now, note });
     (state.closedByReply ??= []).push(item.id);
@@ -355,10 +357,11 @@ export function startText(input, env = process.env, { host = 'claude', now = Dat
     let state = readState(session, env);
     if (printMode(state, env)) return '';
     if (input.source !== 'compact' && (state?.parents ?? parentsOf(file, session))?.length) {
-      state = update(session, (mine) => {
+      state = update(session, (mine, info) => {
         mine.cwd ??= str(input.cwd) || undefined;
         mine.parents ??= parentsOf(file, session);
-        carryOver(mine, file, env, now);
+        noteApp(mine, env);
+        carryOver(mine, file, env, now, info.save);
         return mine;
       }, { env, now });
     }
