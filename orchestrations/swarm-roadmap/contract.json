@@ -55,13 +55,15 @@
             "gated": { "type": "boolean", "description": "true when the node needs an owner decision, review or external event first" },
             "gate": { "type": "string", "description": "the gate text; read only when gated is true" },
             "brief": { "type": "string" },
-            "security": { "type": "boolean", "description": "true when the node touches a security boundary; every node needs true or false" },
+            "security": { "type": "boolean", "description": "true when the node touches a security boundary; every servable node needs true or false, and a train with a gap is refused" },
             "foundation": { "type": "boolean", "description": "a shared base; also assumed from five direct dependants on" },
             "forest": { "type": "string", "description": "nodes naming one forest are one unit" },
             "notes": { "type": "string", "description": "passed to the builder as data; no part of the plan review" },
+            "hooks": { "type": "array", "items": { "type": "string" }, "description": "files outside paths where the builder may add single hook lines; no path conflict" },
+            "noted": { "type": "boolean", "description": "the notes are in the state folder (written by swarm-train.mjs launch)" },
             "deferred": { "type": "boolean", "description": "the gate is a postponement" }
           },
-          "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance", "brief", "security"]
+          "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance", "brief"]
         },
         "description": "optional; when given, the plan read is skipped"
       },
@@ -103,7 +105,7 @@
       "slots": { "type": "integer", "description": "agents at once on this host, default 16" },
       "agentLimit": { "type": "integer", "description": "agents after which a run returns paused, default 900" },
       "model": { "type": "string", "description": "model of implementers and mergers, default the specialist tier" },
-      "criticModel": { "type": "string", "description": "model of critics" },
+      "criticModel": { "type": "string", "description": "model of critics, default the specialist tier" },
       "securityModel": { "type": "string", "description": "model of security reviewers" },
       "noBuilds": { "type": "boolean", "description": "builders run no builds or tests; the joins do" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
@@ -118,7 +120,7 @@
     "type": "object",
     "properties": {
       "mode": { "type": "string", "description": "single, swarm or zerg" },
-      "status": { "type": "string", "description": "finished, paused, unconverged, waiting, measured or refused" },
+      "status": { "type": "string", "description": "finished, paused, unconverged, handed over (a run beside the lead), waiting, measured or refused" },
       "why": { "type": "string" },
       "start": { "type": "string", "description": "the start line" },
       "size": {

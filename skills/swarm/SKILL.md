@@ -60,9 +60,9 @@ A mode is no tier and takes no intensifier. [Swarm trains](train.md) own what it
 
 ## Swarm sizing
 
-The size comes from the task's shape, never from a fixed number. Before launching, state the tier and the computed size with its reason in one line, for example "mega cook → tier 2: 5 ready nodes across 3 repos → 5 implementers".
+The size comes from the task's shape, never from a fixed number. Before launching, state the tier and the computed size with its reason in one line, for example "mega cook → tier 2: 9 servable forests across 3 repos → 6 implementers".
 
-- Dependency work (a roadmap or plan): width = the ready nodes (pending, every input built or done, not gated, acceptance written), up to the tier's builders. Ownership, [task admission](../dispatch/pool.md) and hardware leases still apply. Never spawn for a blocked node. Children start as their parents are built. Workflow: `swarm-roadmap`, under [swarm trains](train.md).
+- Dependency work (a roadmap or plan): size = the servable forests ([swarm trains](train.md#sizes)), not only the ready ones; width = the tier's builders. Ownership, [task admission](../dispatch/pool.md) and hardware leases still apply. Never spawn for a blocked node. Children start as their parents are built. Workflow: `swarm-roadmap` ([launch](launch.md)).
 - Exploration or innovation: a small fixed panel of N directions, each with an explicitly different lens (default 4-6; tier 1: 3), named in the pre-launch line, plus one judge or synthesis step; no duplicate lenses. Workflow: `innovate` (a related iterative pattern: [innovation loop](../review-gates/critic-rounds.md#innovation-loop)), or `research` for external evidence.
 - Review or audit: partitions = the code size divided by one reviewer's reading budget (default about 6,000 lines); specialists only on security boundaries; verification batched per partition, never per finding. Workflow: `swarm-review`, or `review-changes` for one diff. To fix the confirmed findings afterwards: run `workflow review-fix` (if no runner or not permitted, dispatch one implementer per file-ownership group under `doctrine:implement-node` by hand); root still accepts or rejects each finding first and publishes the commits.
 - Bulk transform: one agent per independent file set, each with worktree isolation.
