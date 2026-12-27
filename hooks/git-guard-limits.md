@@ -57,10 +57,8 @@ Words a subagent rule reads are read the way bash does, and a word the guard can
 
 ### Dynamic values that pass
 
-For a subagent two forms pass, as their value stays data:
-
-- **Bash path before a reading command:** `-C`, `--git-dir` or `--work-tree` with one double-quoted word of `$NAME`, `${NAME}`, `"${d%/}"` or a simple `$(command)`, such as `git -C "$R" log`. The subcommand is literal and only reads (`status`, `worktree list`, ...), without `--output` or `--ext-diff`. Unquoted values, `"$@"`, `"$a[@]"` (zsh), unknown global options, `eval`, `env`, `xargs`, `wsl`, nested shells, heredoc scripts and PowerShell stay refused.
-- **PowerShell expression:** `$x[0]`, a cast, a string or a static member of a plain .NET type (`[Math]::Min(...)`), and `?` (`Where-Object`). The script, strings included, may hold no call through a value (`& $x`, `$o.$m()`, `% $m`), no name that starts programs, runs text, defines commands or reflects (`Start-Process`, `iex`, `GetType`, ...), no other static member, no assignment the guard cannot read, and no computed argument for `git`, `gh` or a shell. Text Bash expands first does not qualify.
+- **Bash path of a read** (subagents): `-C`, `--git-dir` or `--work-tree` with one quoted word of `$NAME`, `${NAME%/}` or a simple `$(command)` (`git -C "$R" log`). The subcommand is literal and only reads (no `--output`, `--ext-diff`). Not in a script that may create a nameref (`"$R"` can then split): `declare -n`, a dynamic option or command name, `eval`, `source`, `trap`, `alias`. Unquoted values, `"$@"`, zsh `"$a[@]"`, other global options, `env`, `xargs`, nested shells, heredocs and PowerShell stay refused.
+- **PowerShell expression** (subagents): `$x[0]`, a cast, a string or a static member of a plain .NET type (`[Math]::Min(...)`), and `?` (`Where-Object`). The script, strings included, may hold no call through a value (`& $x`, `$o.$m()`, `% $m`), no name that starts programs, runs text, defines commands or reflects (`Start-Process`, `iex`, `GetType`, ...), no other static member, no assignment the guard cannot read, and no computed argument for `git`, `gh` or a shell. Text Bash expands first does not qualify.
 
 ## Allowed on purpose
 

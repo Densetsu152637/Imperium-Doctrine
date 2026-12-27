@@ -557,7 +557,7 @@ function createHandlers(analyzeString, analyzeWords) {
   // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
   const fn = (w) => unwrap(w.slice(2));
   const git = (w, head, ctx, shell, depth, io) => {
-    const raw = shell === 'bash' && ctx.isLeaf ? rawTail(w, io) : null;
+    const raw = shell === 'bash' && ctx.isLeaf && !io.nameref?.() ? rawTail(w, io) : null;
     // A wrapper that is not listed may split or rebuild the words (`wsl`, `xargs -I`).
     const direct = raw && /(^|\/)git(\.exe)?$/.test(w[0]) && io.words.slice(0, io.words.length - w.length).every((x) => PLAIN_PREFIX.test(x));
     return found(analyzeGit(w.slice(1), direct ? { ...ctx, rawArgs: raw.slice(1) } : ctx));

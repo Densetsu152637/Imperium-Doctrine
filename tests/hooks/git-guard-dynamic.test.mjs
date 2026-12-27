@@ -87,6 +87,43 @@ describe('git guard: a quoted dynamic path before a read-only git command', () =
       'bash <<EOF\ngit -C "$R" log\nEOF', 'powershell -c "git -C \\"$R\\" log"',
     ]);
   });
+  describe('a script that may create a nameref, whose quoted expansion is one argument per array element', () => {
+    const push = 'a=(/r push --force origin HEAD:main); ';
+    refused('bash', [
+      ...[
+        "declare -n r='a[@]'", "typeset -n r='a[@]'", "declare -gn r='a[@]'", "declare -xn r='a[@]'", "declare -g -n r='a[@]'",
+        "declare \"-n\" r='a[@]'", "declare -\"n\" r='a[@]'", "de\"\"clare -n r='a[@]'", "dec\\lare \\-n r='a[@]'", "$'\\x64eclare' -n r='a[@]'",
+        "declare $O r='a[@]'", "declare \"$O\" r='a[@]'", "declare -\"$O\" r='a[@]'", "declare -g $O r='a[@]'", "declare {-n,r='a[@]'}",
+        "builtin declare -n r='a[@]'", "command declare -n r='a[@]'", "X=1 declare -n r='a[@]'", ">f declare -n r='a[@]'",
+        "nameref r='a[@]'", "readonly -n r='a[@]'", "export -n r='a[@]'", "$D -n r='a[@]'", "\"$D\" -n r='a[@]'", "\"${D%/}\" -n r='a[@]'",
+        "${D}are -n r='a[@]'", "$D/x", "$(cat d) r='a[@]'", '`cat d`', "{declare,-n,r='a[@]'}", "command -p $D r='a[@]'", "builtin -- $D r='a[@]'",
+        "X=1 $D r='a[@]'", "if $D r='a[@]'; then :; fi", "! $D r='a[@]'", "for i do $D r='a[@]'; done", "[[ x ]] && $D r='a[@]'",
+        "function f { $D r='a[@]'; }; f", "f() { \"$@\"; }; f declare -gn r='a[@]'",
+        "eval \"$D r='a[@]'\"", 'source ./f', '. ./f', 'builtin . ./f', "trap \"$D\" DEBUG", "shopt -s expand_aliases; alias d=\"$D\"", 'mapfile -C "$D" x',
+      ].map((c) => `${push}${c}; git -C "$r" log`),
+      `${push}declare -n r='a[@]'; git --git-dir "$r" log`, `${push}declare -n r='a[@]'; git --git-dir="$r" log`,
+      `${push}declare -n r='a[@]'; git --work-tree "$r" status`, `${push}declare -n r='a[@]'; git --work-tree="$r" status`,
+      `${push}declare -n r='a[@]'; git -C "/w/$r" log`, `${push}declare -n r='a[@]'; git -C "\${r}" log`,
+      'f() { local -n p=$1; git -C "$p" status; }; a=(/r push origin HEAD:main); f \'a[@]\'',
+      'f() { git -C "$r" log; }; a=(/r push); declare -n r=\'a[@]\'; f',
+    ]);
+    allowed('bash', [
+      'f() { local d=$1; git -C "$d" status; }; f /w', 'declare -r R=/w; git -C "$R" log', 'declare -a list=(a b); git -C "$R" log',
+      'local -r d="$1"; git -C "$d" log', 'export LANG=C; git -C "$R" log', 'grep -n declare src/x; git -C "$R" log',
+      '"$ROOT/bin/tool" -n x; git -C "$R" log', 'for d in "$A" "$B"; do git -C "$d" log; done', '[ -n "$R" ] && git -C "$R" log',
+      'if [[ -n $R ]]; then git -C "$R" log; fi', 'bash -c "declare -n r=x"; git -C "$R" log',
+    ]);
+    test('a long script is checked for namerefs quickly', () => {
+      for (const c of ['for do '.repeat(60000), `x ${'declare -a '.repeat(40000)}`, `"${'$('.repeat(200)}/"`, `echo x${'{'.repeat(200000)}`]) {
+        const start = Date.now();
+        ruleOf(`git -C "$R" log\n${c}`, 'bash');
+        assert.ok(Date.now() - start < 2000, c.slice(0, 20));
+      }
+    });
+    test('PowerShell run from Bash keeps its own permission beside a nameref', () => {
+      assert.equal(ruleOf("declare -n r=x; powershell -c '[Math]::Abs(1)'", 'bash'), null);
+    });
+  });
   test('reassigning the variable before its use cannot add a word', () => {
     assert.equal(ruleOf('R=/w; R="x push origin HEAD:main"; git -C "$R" log', 'bash'), null);
     assert.equal(ruleOf('R=/w; R="x push origin HEAD:main"; git -C $R log', 'bash'), 'leaf-push');

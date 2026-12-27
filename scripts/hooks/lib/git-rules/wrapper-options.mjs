@@ -60,3 +60,69 @@ export function skipOptions(w, from, values, fold = false) {
   while (i < w.length && w[i].startsWith('-')) i += values.has(fold ? w[i].toLowerCase() : w[i]) ? 2 : 1;
   return i;
 }
+
+// Namerefs. In Bash `declare -n r='a[@]'` makes even a quoted "$r" expand to one argument per array element, so a
+// quoted path before a git subcommand is one argument only in a script that cannot create a nameref.
+
+/** Builtins that set variable attributes. In Bash only the first three take -n; other shells give it to more of them. */
+const DECLARING = new Set(['declare', 'typeset', 'local', 'readonly', 'export', 'private', 'integer', 'float']);
+/** Option words of those builtins that create no nameref; any other option word may. */
+const PLAIN_ATTRIBUTES = /^(?:--|[-+][aAfFgilrtuxp]+)$/;
+/** Commands that run text or a file the guard does not follow in the current shell, or that rename or load commands. */
+const RUNS_TEXT = new Set(['eval', 'source', '.', 'trap', 'alias', 'enable', 'mapfile', 'readarray', 'emulate', 'autoload', 'zmodload', 'nameref']);
+/** Words that may stand before the command the current shell runs. */
+const BEFORE_COMMAND = new Set(['{', '}', '!', '-', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'always', 'time', 'command', 'builtin', 'coproc', 'noglob', 'nocorrect']);
+const TAKES_OPTIONS = new Set(['time', 'command', 'builtin']);
+const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/s;
+/** An expansion (the parser leaves `$` for each substitution), a glob or a brace list: the word is known at run time only. */
+const isDynamic = (word) => word === '' || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
+/** A double-quoted word with a literal slash (`"$ROOT/tool"`): one word, and a path, so it names no builtin. */
+const isQuotedPath = (raw) => raw.length < 4096 && /^"[^"\\`]*"$/.test(raw) && /\//.test(raw.replace(/\$\{[^}]*\}|\$\([^)]*\)/g, ''));
+
+/** Position of the word that names the command, past assignments, keywords and prefixes that keep the current shell. */
+function commandPosition(words) {
+  let i = 0;
+  for (;;) {
+    const word = words[i];
+    if (word === undefined) return i;
+    if (word === 'function' || word === 'repeat') i += 2;
+    else if (word === 'for' || word === 'select' || word === '[[') {
+      // `for x do cmd` and zsh's `if [[ test ]] cmd` keep the command in the same list of words.
+      let end = i + 1;
+      while (end < words.length && !(word === '[[' ? words[end] === ']]' : words[end] === 'do' || words[end] === '{')) end++;
+      if (end === words.length) return i;
+      i = end + 1;
+    } else if (BEFORE_COMMAND.has(word)) {
+      i++;
+      if (TAKES_OPTIONS.has(word)) while (words[i]?.startsWith('-')) i++;
+    } else if (ASSIGNMENT.test(word) || /^\{\w+\}$/.test(word)) i++;
+    else return i;
+  }
+}
+
+/** Whether a declaring builtin at `at` may get -n: an option outside the plain ones, or one built at run time. */
+function mayDeclareNameref(words, at) {
+  for (let i = at + 1; i < words.length; i++) {
+    const word = words[i];
+    if (/^[-+]/.test(word)) {
+      if (!PLAIN_ATTRIBUTES.test(word)) return true;
+    } else return !ASSIGNMENT.test(word) && isDynamic(word);
+  }
+  return false;
+}
+
+/**
+ * Whether the script may create a nameref in the shell that runs it. Unsure counts as yes: a declaring builtin with an
+ * option that is not plain (in any position, as `f declare -n r` may reach it through "$@"), a command name built at
+ * run time, or a command that runs text the guard does not follow.
+ * @param {{ words: string[], raw: string[] }[]} cmds the parsed commands of the script, function bodies included
+ */
+export function mayCreateNameref(cmds) {
+  return cmds.some(({ words, raw }) => {
+    const plain = words.map((w) => w.replace(/\\/g, ''));
+    if (plain.some((w, i) => w === 'nameref' || (DECLARING.has(w) && mayDeclareNameref(plain, i)))) return true;
+    const at = commandPosition(plain);
+    if (at >= plain.length) return false;
+    return RUNS_TEXT.has(plain[at]) || (isDynamic(plain[at]) && !isQuotedPath(raw[at] ?? ''));
+  });
+}

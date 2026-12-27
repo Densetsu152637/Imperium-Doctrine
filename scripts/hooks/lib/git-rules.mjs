@@ -3,6 +3,7 @@
 // tools (publish and infrastructure commands) and wrappers (shells and command wrappers).
 import { limitDeny } from './git-rules/findings.mjs';
 import { parseScript } from './shell-parse.mjs';
+import { mayCreateNameref } from './git-rules/wrapper-options.mjs';
 import { createWordAnalyzer, baseName, isPlainPsText } from './git-rules/wrappers.mjs';
 
 export { headIsAncestorOf, headIsPushed, refIsTag } from './git-rules/git-state.mjs';
@@ -31,7 +32,9 @@ function analyzeString(src, ctx, shell, depth, exact = false) {
   const { cmds, data } = parseScript(src, { shell });
   let plain;
   const plainPs = () => (plain ??= exact && shell === 'powershell' && isPlainPsText(src, cmds));
-  const findings = cmds.flatMap(({ words, raw, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped, words, raw: exact ? raw : null, plainPs }));
+  let namerefs;
+  const nameref = () => (namerefs ??= mayCreateNameref(cmds));
+  const findings = cmds.flatMap(({ words, raw, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped, words, raw: exact ? raw : null, plainPs, nameref }));
   // Line continuations (backslash or backtick before a line break) are joined, then quotes and backslashes are dropped,
   // so `git \<newline>push`, `git "push"` and `git pu\sh` in data count too; prose on separate lines does not.
   const unquoted = (t) => t.replace(/[\\`]\r?\n/g, ' ').replace(/["'\\`]/g, '');
