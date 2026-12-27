@@ -13,7 +13,7 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 | Acceptance checks and exact `paths` per node | the node. A node without checks waits |
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
 | A checkout per repository name | `repos`; without it agents do not know where the repository is |
-| The suites | `trains.<repo>.checks`, named as CI names them. Without it the merger lists the suites of CI, and every later join is held to that list |
+| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `rename-suite <join id> --from <name> --to <name>` mends a wrong name |
 | Files that only root changes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list) |
 | How builders compile, and the disk limits | `builds` ([disk](#limits)) |
 
@@ -41,15 +41,23 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
 ```
 
 - A small plan can go into the call instead: `Workflow({ name: 'doctrine:swarm-roadmap', args: { nodes, planReview, repos, run, stateTool } })`.
-- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`. Start its `plan-check` by path too, and read these two files from the branch: the older skills stay loaded in that session.
+- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`. The copy of `plan-check` starts by path too. Read these two files from the branch: the older skills stay loaded in that session.
 - `plan: <path>` alone lets an explorer read a Markdown plan. Save the `nodes` of its reply to a file, have that file reviewed, and use it as the plan from then on.
 - The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push.
 - Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, disputed, next, record }`. `refused` names what is missing in `error`.
 
+## Following train
+
+The forests in `next` form the next train. It may start before the earlier one is published, once that one is `finished`. Give it a run name and state folder of its own, and write its copy with `--after <state of the earlier run>`:
+
+`node <D>/scripts/swarm-train.mjs launch <plan> --state <new state> --script <D>/workflows/swarm-roadmap.js --out <new state>/launch.js --after <state>`
+
+The copy starts from the joined head of the earlier train, counts its forests as done and keeps their plan reviews. It refuses an earlier train that is not green. Then make the call of step 5 with the new `run` and `stateDir`. The last train holds all earlier ones: publish that one alone, or merge the earlier pull request first with a merge commit. Once the earlier train is in the base and done in the plan, leave `--after` out.
+
 ## Resume
 
-1. `status --state <state> --repo <checkout> --train swarm/<run> --name <repo name>` checks every marker against Git and prints `resume`. For several repositories: `--repos <name>=<checkout>,<name>=<checkout>` in place of `--repo` and `--name`.
-2. Write the launch copy again and make the same call with `resume` added. Finished forests start no agent, started ones go on in their worktree, and a joined state without a proven test run is tested first.
+1. Write the copy again with the options that let it ask Git: `launch ... --train swarm/<run> --repo <checkout> --name <repo name>`, or `--repos <name>=<checkout>,<name>=<checkout>` for several repositories. It checks every marker and carries the `resume` argument, so nobody types it. A following train keeps its `--after`.
+2. Make the same call as before. Finished forests start no agent, started ones go on in their worktree, and a joined state without a proven test run is tested first. `status` with the same options prints what the copy carries.
 3. The plan may show the forests of this run as in progress by now: `resume.own` names them. A node that root alone marked in progress, and no builder started, has to be set back.
 4. `progressAgeSeconds` tells a stuck test run from a slow one. Never use `resumeFromRunId` for a train: the order of its calls depends on time.
 5. **A record or argument of the swarm before trains** is refused, with its open pull requests listed. Finish those by the ordinary rules, mark them in the plan, then start the rest as a new train.

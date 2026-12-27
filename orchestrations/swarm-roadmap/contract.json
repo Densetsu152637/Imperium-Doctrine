@@ -15,7 +15,7 @@
     },
     "critic": {
       "profile": "doctrine:critic",
-      "phases": ["Review", "Final"]
+      "phases": ["Join", "Review", "Final"]
     },
     "auditor": {
       "profile": "doctrine:auditor",
@@ -79,7 +79,7 @@
         "type": "object",
         "description": "{ number, of } for several runs of one zerg side by side; number 1 leads"
       },
-      "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas and rootOnly per repository; every field has a default" },
+      "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas and rootOnly per repository; every field has a default. A check is { name, command, platform, where }; only one with where remote, or a platform and no where, may stay unproven here" },
       "builds": {
         "type": "object",
         "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees }: how builders compile, and disk limits"
@@ -109,6 +109,7 @@
       "securityModel": { "type": "string", "description": "model of security reviewers" },
       "noBuilds": { "type": "boolean", "description": "builders run no builds or tests; the joins do" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
+      "bases": { "type": "object", "description": "a following train: joined head of the earlier train per repository, written by swarm-train.mjs launch --after" },
       "implementNode": {
         "type": ["string", "object"],
         "description": "child workflow name, or { scriptPath }"
@@ -164,14 +165,13 @@
         }
       },
       "counts": { "type": "object" },
-      "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason }] } of the plan review" },
+      "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason, findings }] } of the plan review" },
       "nodes": { "type": "array", "description": "the nodes the explorer read, for the plan review; only with measure or a refusal" },
-      "trains": { "type": "array" },
+      "trains": { "type": "array", "description": "per repository: branch, base, head, green, joins, unproven (suites not run here), needsRemoteRun (repairs of remote failures that no remote run has proven), security, seam" },
       "open": { "type": "array" },
       "disputed": { "type": "array" },
       "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, granted, owner, why" },
-      "remoteRuns": { "type": "integer", "description": "always 0: root starts remote runs" },
-      "record": { "type": "string", "description": "command that writes the run record" },
+      "record": { "type": "string", "description": "command that writes the run record; root starts remote runs, so only the record counts them" },
       "next": {
         "type": "array",
         "items": { "type": "string" },

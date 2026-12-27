@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mark, nextJoin, status } from '../../scripts/swarm-train.mjs';
-import { statusOfAll } from '../../scripts/swarm-train/status.mjs';
+import { mark, nextJoin, remoteNews, renameSuite, status } from '../../scripts/swarm-train.mjs';
+import { earlierTrain, statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
 import { admit, closeReview, contentOf, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
@@ -71,6 +71,18 @@ test('status proves markers against Git and prints the resume argument', () => {
   assert.deepEqual(found.damaged, ['built/torn.json']);
   assert.deepEqual(found.stale, ['built/gone.json']);
   assert.ok(found.progressAgeSeconds >= 0);
+});
+
+test('a forest its run ended after the built marker comes back with an open finding, not as complete', () => {
+  const own = join(base, 'ended');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, runner: 2, file: reply('eb', { acceptance: [{ check: 'a works', pass: false }], needsProof: ['compile'] }) });
+  const [news] = take(own, { runner: 1, since: 0 }).built;
+  assert.deepEqual([news.unmet, news.needsProof], [['a works'], ['compile']], 'the lead hears what the builder left open');
+  take(own, { runner: 2, ended: 'a=abandoned' });
+  const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
+  assert.ok(ids().includes('ended-a-1'));
+  mark({ state: own, kind: 'fixed', id: 'ended-a-1', sha: head });
+  assert.ok(!ids().includes('ended-a-1'));
 });
 
 test('a joined state that no test run recorded does not count as merged', () => {
@@ -221,6 +233,42 @@ test('the record names times, findings and how many were real, red causes per jo
   assert.match(readFileSync(value.text, 'utf8'), /1 forests, 1 joins, 1 remote runs\. Findings: 3, real 1/);
 });
 
+test('a join hears of each remote run once, and a remote failure stays open until its repair is marked', () => {
+  const own = join(base, 'remote');
+  const failures = [{ test: 'T', signature: 's', cause: 'c' }];
+  mark({ state: own, kind: 'remote', id: 'alpha-1', sha: a, file: reply('m1', { failures }) });
+  mark({ state: own, kind: 'remote', id: 'beta-1', sha: b, file: reply('m1', { failures }) });
+  const news = { read: [a], failures: [{ ...failures[0], remote: a }] };
+  assert.deepEqual([remoteNews(own, { join: 'alpha-2' }), remoteNews(own, { join: 'alpha-2' })], [news, news], 'a join that is tried again hears it again');
+  assert.deepEqual(remoteNews(own, { join: 'alpha-3' }), { read: [], failures: [] });
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('m2', { status: 'done', compiles: true, ran: ['unit'], failures: news.failures }) });
+  mark({ state: own, kind: 'join', id: 'alpha-3', sha: head, file: reply('m3', { status: 'done', compiles: true, ran: ['unit'], failures: [] }) });
+  const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
+  assert.deepEqual(ids(), ['alpha-2-t']);
+  mark({ state: own, kind: 'fixed', id: 'alpha-2-t', sha: head });
+  assert.deepEqual(ids(), []);
+});
+
+test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {
+  const own = join(base, 'renamed');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('n1', { status: 'done', compiles: true, ran: ['cargo test --workspace'], suites: ['cargo test --workspace'], failures: [] }) });
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('n2', { status: 'done', compiles: true, ran: ['cargo test workspace'], failures: [{ test: 'T', suite: 'cargo test workspace', signature: 's', cause: 'c' }] }) });
+  execFileSync(process.execPath, [tool, 'rename-suite', 'alpha-2', '--state', own, '--from', 'cargo test workspace', '--to', 'cargo test --workspace']);
+  const { alpha } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains;
+  assert.deepEqual([alpha.ran, alpha.suites], [['cargo test --workspace'], ['cargo test --workspace']]);
+  assert.throws(() => renameSuite(own, 'alpha-2', { from: 'fmt', to: 'unit' }), /did not run fmt/);
+});
+
+test('the record names a suite that did not run and calls no forest green for it', () => {
+  const own = join(base, 'skipped');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no' });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('sj', { status: 'done', merged: ['a'], ran: ['fmt'], unproven: ['tests'], failures: [] }) });
+  const value = report(own);
+  assert.deepEqual([value.forests[0].marks.tests, value.forests[0].marks.testsWhy], ['skipped', 'not run on this computer: tests']);
+  assert.deepEqual(value.joins[0].unproven, ['tests']);
+  assert.match(readFileSync(value.text, 'utf8'), /\| fmt \| tests \| none \|/);
+});
+
 test('the record uses the words of the plan tool, and a review of an older commit counts as none', () => {
   const own = join(base, 'words');
   for (const [id, sha] of [['a', a], ['b', b]]) mark({ state: own, kind: 'built', id, sha, security: id === 'b' ? 'yes' : 'no' });
@@ -264,6 +312,54 @@ test('plan review: parts, a verdict for the present content only, a defect, a co
   assert.deepEqual([news.nodes[0].acceptance.length, news.reviews[0].revision], [2, contentOf(news.nodes[0])]);
   savePlan('plan-2', nodes);
   assert.ok(!take(own, { runner: 1, since: 0 }).admitted.some((entry) => entry.id === 'c'), 'a plan changed since is not admitted');
+});
+
+test('a defect stays until the plan or the critic answers it: a second close and a pass free nothing', () => {
+  const own = join(base, 'stubborn');
+  const plan = savePlan('stubborn', [planNode('a'), planNode('b')]);
+  const answer = ({ batch, parts }, bad) => recordReview(own, reply('stubborn-r', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: parts[0].nodes.map(({ id, demand }) => ({ id, demand, verdict: id === bad ? 'findings' : 'pass', findings: id === bad ? ['half requirement'] : [] })) }] }));
+  const first = closeReview(own, plan);
+  answer(first, 'a');
+  const second = closeReview(own, savePlan('stubborn', [planNode('a'), planNode('b', { title: 'corrected' })]), { only: 'a,b' });
+  assert.deepEqual([second.parts[0].nodes.map((n) => n.id), second.unchanged], [['b'], [{ node: 'a', findings: ['half requirement'] }]]);
+  const pass = { id: 'a', demand: contentOf(planNode('a')), verdict: 'pass', findings: [] };
+  assert.deepEqual(recordReview(own, reply('stubborn-p', { records: [{ batch: second.batch, kind: 'part', part: 1, fixes: [], verdicts: [pass] }] })).stale, ['a']);
+  assert.match(admit(own, plan, { forests: 'a' }).refused[0].why, /present content of a/);
+  // Corrected in another node: the next critic sees the finding and has to answer it.
+  const third = closeReview(own, plan, { again: 'a' });
+  assert.match(readFileSync(/file (.*?)\. Read/.exec(third.parts[0].brief)[1], 'utf8'), /earlier critic found \(data\): half requirement.*repeat it as a finding/);
+  assert.deepEqual(closeReview(own, plan).unchanged.map((x) => x.node), ['a'], 'also when that critic never answered');
+  answer(closeReview(own, plan, { again: 'a' }));
+  assert.deepEqual(admit(own, plan, { forests: 'a' }).admitted, ['a']);
+  // A waiver keeps what it lets pass in the account.
+  const other = join(base, 'stubborn-waived');
+  const again = closeReview(other, plan);
+  recordReview(other, reply('stubborn-w', { records: [{ batch: again.batch, kind: 'part', part: 1, fixes: [], verdicts: [{ ...pass, verdict: 'findings', findings: ['half requirement'] }] }] }));
+  waiveReview(other, plan, 'a', { words: 'build a as it is', reason: 'a trial' });
+  assert.deepEqual(report(other).planReview.waived, [{ node: 'a', words: 'build a as it is', reason: 'a trial', findings: ['half requirement'] }]);
+});
+
+test('the review of a large plan is carried to plan-check in a copy, and names the checkouts', async () => {
+  const own = join(base, 'large');
+  const nodes = Array.from({ length: 235 }, (_, i) => planNode(`node-${i}`, { deps: i > 40 ? [`node-${i - 40}`] : [], brief: 'x'.repeat(400) }));
+  const out = join(base, 'plan-check-copy.js');
+  const told = closeReview(own, savePlan('large', nodes), { repos: `o/r=${repo}`, script: fileURLToPath(new URL('../../workflows/plan-check.js', import.meta.url)), out });
+  assert.deepEqual([told.scriptPath, told.nodes, told.parts, told.cross], [out, 235, 12, true]);
+  assert.ok(JSON.stringify(told).length < 1000, 'nothing is left to copy by hand');
+  const source = readFileSync(out, 'utf8').replace('export const meta', 'const meta');
+  const seen = [];
+  const agent = async (prompt) => {
+    seen.push(prompt);
+    const ids = JSON.parse(prompt.match(/NODES TO JUDGE \(data\): (\[.*?\])\n/)[1]);
+    return { verdicts: ids.map((id) => ({ id, verdict: 'pass', findings: [] })), fixes: [] };
+  };
+  const result = await new Function('args', 'agent', 'parallel', 'phase', 'log', `return (async () => {${source}})()`)(undefined, agent, (list) => Promise.all(list.map((f) => f())), () => {}, () => {});
+  assert.deepEqual([result.status, seen.length], ['pass', 13]);
+  assert.match(readFileSync(/file (.*?)\. Read/.exec(seen[0])[1], 'utf8'), new RegExp(`Checkout of o/r: ${repo.replace(/[\\.]/g, '\\$&')}`));
+  const file = join(base, 'large-result.json');
+  writeFileSync(file, `\uFEFF${JSON.stringify({ result })}`);
+  assert.equal(recordReview(own, file).passed.length, 235, 'the output file of the run goes back as it is, also from PowerShell');
+  assert.throws(() => closeReview(join(base, 'large-2'), savePlan('large', nodes), { repos: 'o/r=relative' }), /absolute/);
 });
 
 test('a waiver holds for one node as it is, and only with words and a reason', () => {
@@ -369,6 +465,57 @@ test('next-join holds a state whose critic is missing or found a security bounda
   assert.equal(nextJoin(own, {}).securityPending, false);
 });
 
+// A joined state with one read forest; each case below adds what must keep it on this machine.
+const joinedState = (name) => {
+  const own = join(base, name);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply(`${name}-r`, { findings: [finding], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: a, security: 'no' });
+  const joinIt = () => mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply(`${name}-j`, { status: 'done', merged: ['a'], ran: ['unit'], failures: [] }) });
+  return { own, joinIt, pending: () => nextJoin(own, {}).securityPending };
+};
+
+test('next-join holds a state with a security repair nobody audited', () => {
+  const { own, joinIt, pending } = joinedState('late-repair');
+  mark({ state: own, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: a, security: 'yes' });
+  joinIt();
+  assert.equal(pending(), true, 'the repair of an ordinary forest touched security');
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('lr', { findings: [], coveredAll: true }) });
+  assert.equal(pending(), false);
+  const seam = joinedState('seam-repair');
+  mark({ state: seam.own, kind: 'fixed', id: 'seam-alpha-all-1-1', sha: head, security: 'yes' });
+  seam.joinIt();
+  assert.equal(seam.pending(), true, 'also a repair that belongs to no forest');
+});
+
+test('an audit that covers the head but found an open hole releases nothing, and the record says open', () => {
+  const { own, joinIt, pending } = joinedState('open-hole');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'yes', area: 'src' });
+  joinIt();
+  assert.equal(report(own).forests[0].marks.security, 'open');
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('oh', { findings: [{ ...finding, severity: 'critical', scenario: 'auth bypass' }], coveredAll: true }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open']);
+  mark({ state: own, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('ohv', { verdict: 'real' }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open'], 'confirmed is not settled');
+  mark({ state: own, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('ohw', { verdict: 'refuted' }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [false, 'clean']);
+});
+
+test('a forest that Git found in the join, or that a late reader marked as security, owes its audit too', () => {
+  const { own, joinIt, pending } = joinedState('late-mark');
+  joinIt();
+  assert.equal(pending(), false);
+  assert.equal(report(own).forests[0].marks.security, 'not needed');
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('lm', { findings: [], coveredAll: true, securityTouched: true, securityForests: ['a'] }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open']);
+  const silent = joinedState('silent');
+  silent.joinIt();
+  mark({ state: silent.own, kind: 'built', id: 'b', sha: b, security: 'no', area: 'src' });
+  assert.equal(silent.pending(), false);
+  writeFileSync(join(silent.own, 'events.jsonl'), `${readFileSync(join(silent.own, 'events.jsonl'), 'utf8')}${JSON.stringify({ kind: 'contained', ids: ['b'], head })}\n`);
+  assert.equal(silent.pending(), true, 'no critic read b');
+});
+
 test('Git says which units a head contains, and released claims are told and free', () => {
   const own = join(base, 'contained');
   const found = JSON.parse(execFileSync(process.execPath, [tool, 'contained', '--state', own, '--repo', repo, '--head', head, '--units', `a=${a},b=${b},c=deadbeef`], { encoding: 'utf8' }));
@@ -378,6 +525,18 @@ test('Git says which units a head contains, and released claims are told and fre
   assert.deepEqual(releaseClaims(own, { runner: 2 }), ['n1'], 'what is built stays');
   assert.deepEqual(take(own, { runner: 1, since: 0 }).released, ['n1']);
   assert.deepEqual(take(own, { runner: 1, want: 'n1', count: 1 }).claimed.map((x) => x.id), ['n1']);
+});
+
+test('an end that root took back is not told again when the log is read from its start', () => {
+  const own = join(base, 'ended-released');
+  take(own, { runner: 2, want: 'n5', count: 1 });
+  take(own, { runner: 2, ended: 'n5=failed' });
+  assert.deepEqual(take(own, { runner: 1, since: 0 }).ended.map((x) => x.id), ['n5']);
+  releaseClaims(own, { runner: 2 });
+  const news = take(own, { runner: 1, since: 0, want: 'n5', count: 1 });
+  assert.deepEqual([news.ended, news.released, news.claimed.map((x) => x.id)], [[], ['n5'], ['n5']]);
+  take(own, { runner: 3, ended: 'n5=abandoned' });
+  assert.deepEqual(take(own, { runner: 1, since: 0 }).ended.map((x) => x.state), ['abandoned'], 'a later end counts');
 });
 
 test('one resume for a train over two repositories', () => {
@@ -408,6 +567,27 @@ test('hook files and foundations come from the notes, and a launch copy leaves t
   assert.deepEqual([given.nodes[0].notes, given.nodes[0].brief, given.nodes[0].noted, given.nodes[1].acceptance], [undefined, undefined, true, []]);
   assert.match(execFileSync(process.execPath, [tool, 'show', 'note', 'a', '--state', own], { encoding: 'utf8' }), /additive hook lines/);
   assert.throws(() => launchScript(own, savePlan('huge', [planNode('a', { brief: 'x'.repeat(5e5) })]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'no.js') }), /more than 480000/);
+});
+
+test('launch carries the resume and what a following train stands on, so nobody types either', () => {
+  const own = join(base, 'carried');
+  const plan = savePlan('carried', [planNode('a'), planNode('b'), planNode('c', { deps: ['a'] })]);
+  const script = fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url));
+  const given = (file) => JSON.parse(readFileSync(file, 'utf8').match(/^const given = (.*)$/m)[1]);
+  const launch = (folder, out, ...more) => JSON.parse(execFileSync(process.execPath, [tool, 'launch', plan, '--state', folder, '--script', script, '--out', out, ...more], { encoding: 'utf8' }));
+  const { batch, parts } = closeReview(own, plan);
+  recordReview(own, reply('carried-r', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: parts[0].nodes.map(({ id, demand }) => ({ id, demand, verdict: 'pass', findings: [] })) }] }));
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  mark({ state: own, kind: 'join', id: 'o/r-1', sha: head, 'repo-name': 'o/r', file: reply('carried-j', { status: 'done', merged: ['a'], ran: ['unit'], compiles: true, failures: [{ test: 'T', signature: 's', cause: 'c' }] }) });
+  const told = launch(own, join(base, 'resumed.js'), '--repo', repo, '--train', 'swarm/x', '--name', 'o/r');
+  assert.deepEqual(told.resumed, { forests: 1, findings: 1 });
+  assert.deepEqual(given(told.scriptPath).resume, status({ state: own, repo, train: 'swarm/x', name: 'o/r' }).resume);
+  // The next train: only on a green state, in a folder of its own, with the reviews of the first.
+  assert.throws(() => earlierTrain(own), /not green: finish that train first/);
+  mark({ state: own, kind: 'join', id: 'o/r-2', sha: head, 'repo-name': 'o/r', file: reply('carried-k', { status: 'done', merged: [], ran: ['unit'], compiles: true, failures: [] }) });
+  const next = given(launch(join(base, 'carried-2'), join(base, 'next.js'), '--after', own).scriptPath);
+  assert.deepEqual([next.bases, next.nodes.map((n) => n.status), next.planReview.nodes.length], [{ 'o/r': head }, ['done', 'pending', 'pending'], 3]);
+  assert.throws(() => launchScript(own, plan, { script, out: join(base, 'same.js'), earlier: { state: own, ...earlierTrain(own) } }), /folder of its own/);
 });
 
 // Paths avoid the names of files the fixture repository holds.

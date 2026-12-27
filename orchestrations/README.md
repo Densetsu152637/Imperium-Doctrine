@@ -114,7 +114,7 @@ Regenerate and verify the Claude fallback with `node scripts/workflows/tiers.mjs
 
 ## Ratio packages
 
-The eight `[ratio.packages]` adapters accept JSON arguments, return JSON reports, and use typed Doctrine agents through `std:workflow`. Writers report local worktree changes and require critic convergence before `agents.merge`. The `ratio` CI job builds pinned Ratio v0.9.0. `node .github/ratio-packages.mjs <ratio program>` checks each package and requires a passing test. For a single package, run:
+`swarm-roadmap` has no adapter: a host without a workflow runner follows [the swarm train](../skills/swarm/train.md#hosts-without-a-workflow-runner) by hand. The seven `[ratio.packages]` adapters accept JSON arguments, return JSON reports, and use typed Doctrine agents through `std:workflow`. Writers report local worktree changes and require critic convergence before `agents.merge`. The `ratio` CI job builds pinned Ratio v0.9.0. `node .github/ratio-packages.mjs <ratio program>` checks each package and requires a passing test. For a single package, run:
 
 ```sh
 ratio check orchestrations/migrate ratio/wf_support
@@ -127,13 +127,13 @@ Adapters use caller permissions. With `baseSha` set and `commitOnly` off, the si
 
 ### Trace parity
 
-`node .github/ratio-parity.mjs --verify <ratio program>` compares fake-host tapes across all fixture tiers of the eight packages. Tapes capture call count, order, nested concurrency, phase, label, agent, isolation, model role, and prompt hash. Child calls also compare operation name, argument hash and concurrent starts. `ratio test` checks results or shared handoff fields and the physical Ratio child target.
+`node .github/ratio-parity.mjs --verify <ratio program>` compares fake-host tapes across all fixture tiers of the seven packages. Tapes capture call count, order, nested concurrency, phase, label, agent, isolation, model role, and prompt hash. Child calls also compare operation name, argument hash and concurrent starts. `ratio test` checks results or shared handoff fields and the physical Ratio child target.
 
 Triage adds `checks.fixture.json` to reach agents. Roadmap checks JavaScript's `implement-node` selector and Ratio's `user:implement-node` target. JavaScript tests cover both fallback outcomes. Change review checks exact-head validation routing with no dispatch. Implement-node checks the shared commit-only, no-builds path, with separate checks for each host's default writer authority and root handoff. The Innovate smoke test records five native start attempts refused by the testing host. Effort and general failure fixtures are outside trace parity.
 
 ### Strict reply format
 
-Pass `replyFormat: "ratio-strict-v1"` on the mirrored routes of all eight packages. The offline fake runner supports it:
+Pass `replyFormat: "ratio-strict-v1"` on the mirrored routes of all seven packages. The offline fake runner supports it:
 
 ```sh
 node scripts/workflows/run.mjs migrate --backend fake --args '{"transform":"Rename a caller","tier":1,"replyFormat":"ratio-strict-v1"}'

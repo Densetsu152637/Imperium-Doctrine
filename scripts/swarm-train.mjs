@@ -6,6 +6,8 @@
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
+//   remote-news --join <join id>     what the remote runs that no join has heard of yet reported
+//   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
 //   take --want a,b --count n --since n [--wait s] [--ended a=state] [--min-free GB] [--max-worktrees n]
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
@@ -17,8 +19,12 @@
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
-//        long notes stay in the state folder, where the builder reads them with `show note <id>`
-//   plan-review close <plan> [--only a,b] [--max n]   the nodes without a passed review, as plan-check's `close` argument
+//        long notes stay in the state folder, where the builder reads them with `show note <id>`.
+//        With the options of `status` (--train, --repo or --repos, --name) the copy also carries `resume`; with
+//        --after <state folder of an earlier run> it is the following train, on the joined state of that run
+//   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
+//        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
+//        --again asks once more about an unchanged node whose defect was corrected in another node
 //   plan-review record <file>     store the verdicts of a plan-check result
 //   plan-review waive <plan> <node> --words <the owner's words> --reason <why>     root only
 //   admit <plan> --forests a,b    let corrected and newly reviewed forests join the running train
@@ -29,8 +35,9 @@ import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { report } from './swarm-train/report.mjs';
+import { joinedForests, securityOf } from './swarm-train/security.mjs';
 import { ageOf, gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
-import { isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
+import { earlierTrain, isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
 
 export { slug, status };
 const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote'];
@@ -59,24 +66,36 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   if (mode) writeJson(join(state, 'mode.json'), { mode });
 }
 
+/** A merger ran an owed suite but named it otherwise: from now on its join marker holds the owed name. */
+export function renameSuite(state, id, { from, to }) {
+  const path = join(state, 'join', `${slug(id || '')}.json`);
+  const marker = readJson(path);
+  if (!marker || !from || !to) throw new Error('rename-suite <join id> --from <name in the marker> --to <owed name>');
+  const same = (name) => String(name).trim().toLowerCase() === from.trim().toLowerCase();
+  if (!(marker.ran || []).some(same)) throw new Error(`join ${id} did not run ${from}`);
+  for (const key of ['ran', 'suites', 'unproven']) if (marker[key]) marker[key] = [...new Set(marker[key].map((name) => (same(name) ? to : name)))];
+  for (const x of marker.failures || []) if (x.suite && same(x.suite)) x.suite = to;
+  writeJson(path, marker);
+}
+
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /**
- * Whether a joined state holds security code nobody audited, or a forest whose critic has not finished: from the markers
- * as they are now, because a critic may find a security boundary after the join.
+ * Whether a joined state must stay on this machine: it holds a forest whose critic has not finished, security code or a
+ * security repair without an audit of this very state, or a hole an auditor found that is neither fixed nor refuted. From
+ * the markers as they are now, because a reader may find a security boundary after the join.
  */
 function owesReading(state, joined, upTo) {
-  const ids = new Set(joined.filter((entry) => numberOf(entry) <= numberOf(upTo)).flatMap((entry) => entry.merged || []));
-  const readings = readKind(state, 'finding');
-  const audits = readings.filter((entry) => entry.area && entry.coveredAll !== false && sameCommit(entry.sha, upTo.sha)).map((entry) => entry.area);
-  const named = new Set(readings.filter((entry) => entry.securityTouched).flatMap((entry) => entry.securityForests || []));
+  const { secure, areaOf, covers, openAudits, loose } = securityOf(state, upTo.at);
+  const covered = covers(upTo.sha);
   const reviews = readKind(state, 'review');
   const built = readKind(state, 'built');
-  return [...ids].some((id) => {
+  const ids = joinedForests(state, joined.filter((entry) => numberOf(entry) <= numberOf(upTo)));
+  const secureAreas = [...ids].filter((id) => secure.has(id)).map(areaOf);
+  return openAudits.length > 0 || (loose.length > 0 && !covered('changes') && !(secureAreas.length && secureAreas.every(covered))) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
     const mark = built.find((entry) => entry.id === id);
     const review = reviews.find((entry) => entry.id === id);
-    if (!mark || !review || review.coveredAll === false || review.moreFindings || !sameCommit(review.sha, mark.sha)) return true;
-    const secure = mark.security === 'yes' || review.securityTouched || named.has(id);
-    return secure && !audits.some((area) => ['changes', mark.area].includes(area));
+    if (!mark || !review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) return true;
+    return secure.has(id) && !covered(areaOf(id));
   });
 }
 /** The first joined state after `after`, for root to publish; null when none came in time. */
@@ -88,6 +107,18 @@ export function nextJoin(state, { after = 0, name = '', wait = 0 }) {
     if (found || Date.now() >= until) return found ? { number: numberOf(found), sha: found.sha, compiles: found.compiles !== false, failures: (found.failures || []).length, tested: isTested(found), securityPending: Boolean(found.securityPending) || owesReading(state, joined, found) } : null;
     pause(Math.min(5000, Math.max(50, until - Date.now())));
   }
+}
+
+/**
+ * The remote runs that no join has heard of yet, for one join: { read: [sha], failures: [{ ..., remote: sha }] }. The same
+ * join gets the same answer again, because it may be handed over or refused a lease; a later one never does.
+ */
+export function remoteNews(state, { join: id }) {
+  const repo = slug(id || '').replace(/-\d+$/, '');
+  if (!repo) throw new Error('remote-news needs --join <repository>-<n>');
+  const runs = readKind(state, 'remote').filter((entry) => slug(entry.id).replace(/-\d+$/, '') === repo && (!entry.join || entry.join === id));
+  for (const entry of runs) writeJson(join(state, 'remote', `${slug(entry.id)}.json`), { ...entry, join: id });
+  return { read: runs.map((entry) => entry.sha), failures: runs.flatMap((entry) => (entry.failures || []).map((x) => ({ ...x, remote: entry.sha }))) };
 }
 
 const COMMANDS = {
@@ -117,9 +148,9 @@ const COMMANDS = {
   clean: (state, _, options) => clean(state, { ...options, head: status({ ...options, state }).resume.trains[''].head }),
   show: (state, [kind, id]) => {
     const all = readKind(state, kind);
-    if (kind === 'remote') return all.sort((x, y) => (x.at < y.at ? -1 : 1)).at(-1)?.failures || [];
     return id ? all.find((entry) => entry.id === id) : all;
   },
+  'remote-news': (state, _, options) => remoteNews(state, options),
   notices: (state, _, options) => {
     const wanted = String(options.for || '').split(',');
     return readKind(state, 'notice').filter((entry) => wanted.includes(entry.id)).map(({ id, sha, text }) => ({ forest: id, commit: sha, text }));
@@ -130,6 +161,7 @@ const COMMANDS = {
     mkdirSync(state, { recursive: true });
     appendFileSync(join(state, 'progress.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);
   },
+  'rename-suite': (state, [id], options) => renameSuite(state, id, options),
   'next-join': (state, _, options) => nextJoin(state, options),
   'plan-review': (state, [action, ...rest], options) => {
     if (action === 'close') return closeReview(state, rest[0], options);
@@ -137,7 +169,12 @@ const COMMANDS = {
     if (action === 'waive') return void waiveReview(state, rest[0], rest[1], options);
     throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
   },
-  launch: (state, [source], options) => launchScript(state, source, options),
+  launch: (state, [source], { script, out, after, ...options }) => {
+    const found = options.train ? COMMANDS.status(state, [], options) : null;
+    const { resume, ...checked } = found || {};
+    const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after)) } } : {}) });
+    return { ...copy, ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
+  },
   admit: (state, [source], options) => admit(state, source, options),
   report: (state) => report(state),
   dir: (state) => { mkdirSync(join(state, 'logs'), { recursive: true }); return state; },

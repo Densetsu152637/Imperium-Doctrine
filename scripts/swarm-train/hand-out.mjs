@@ -83,8 +83,15 @@ export function take(state, options) {
       else if (answer.waiting) result.ended.push({ id, state: 'blocked', because: answer.waiting });
     }
     const events = readEvents(state);
-    for (const event of events.slice(result.cursor).filter((entry) => entry.runner !== runner)) {
-      if (event.kind === 'built') result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }) });
+    // After a resume the log is read from its start: an end that root took back is no news.
+    const released = new Map(events.map((event, i) => [event.kind === 'released' ? event.id : '', i]));
+    for (const [i, event] of [...events.entries()].slice(result.cursor).filter(([, entry]) => entry.runner !== runner)) {
+      if (event.kind === 'built') {
+        // The lead knows of this forest only what is told here, so what its builder left open comes with it.
+        const marker = readJson(join(state, 'built', `${slug(event.id)}.json`));
+        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }),
+          unmet: (marker?.acceptance || []).filter((item) => item?.pass === false).map((item) => String(item.check)), needsProof: (marker?.needsProof || []).map(String) });
+      }
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);
         if (marker) result.reviews.push({ id: marker.id, sha: marker.sha, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });
@@ -92,7 +99,7 @@ export function take(state, options) {
       if (event.kind === 'admitted' && !result.admitted.some((entry) => entry.id === event.id)) result.admitted.push(...admitted(state, event));
       if (event.kind === 'released') result.released.push(event.id);
       if (event.kind === 'fixed') result.fixed.push(event.id);
-      if (event.kind === 'ended') result.ended.push({ id: event.id, state: event.state, because: `run ${event.runner}` });
+      if (event.kind === 'ended' && !(released.get(event.id) > i)) result.ended.push({ id: event.id, state: event.state, because: `run ${event.runner}` });
     }
     result.cursor = events.length;
     const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed', 'admitted', 'released'].some((key) => result[key].length);

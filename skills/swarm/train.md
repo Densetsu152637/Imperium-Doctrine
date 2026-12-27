@@ -4,7 +4,7 @@ Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, 
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs as a train, by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js). Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
+Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
 
 ## Sizes
 
@@ -19,7 +19,7 @@ A forest is servable when it is ready, or all its open parents are servable. The
 
 - **The word decides.** A zerg starts only on the owner's zerg word, never by a tier or by size. It needs no further question.
 - **Threshold 24.** A tier 3 swarm with 12 builders at about 65 minutes each fills a join about every half hour, as long as one remote run takes. Two full rounds of it are 24 forests; from there on a remote run per join would queue and hold the work up. Below 24 a zerg word is never refused: it gets a swarm of the highest tier, and root says so in one line: "zerg: 9 forests, below 24, so a swarm of the highest tier".
-- A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the following train, one after the other, until none is left.
+- A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the [following train](launch.md#following-train), one after the other, until none is left.
 
 ## Plan review before the build
 
@@ -29,22 +29,22 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - **A defect holds back only its own forest and what depends on it.** The rest starts. When no forest may start, the workflow starts no agent and says what is missing.
 
 1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
-2. `swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code (a file only missing from a list is a correction, unless another forest owns it), contradictions, missing groundwork, security marks and forest size.
-3. Run `doctrine:plan-check` with `mode: "gate"` and `close:` that output. All critics work side by side. Save the result to a file and run `plan-review record <file> --state <dir>`; its `records` are the proof, its `status` proves nothing. It lists each defect by forest with the proposed correction.
+2. `swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. `<D>` and `<state>` are those of the [launch](launch.md). Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code (a file only missing from a list is a correction, unless another forest owns it), contradictions, missing groundwork, security marks and forest size.
+3. `Workflow({ scriptPath: "<state>/review.js" })`. The copy carries the batch, so nobody types it into a call. All critics work side by side. Give the output file of that run to `plan-review record <file> --state <state>`; its `records` are the proof, its `status` proves nothing. It lists each defect by forest with the proposed correction.
 4. The [launch](launch.md#steps) carries the verdicts into the run.
 
-**A defect found.** Start the run with the rest. Correct the plan, repeat steps 2 and 3 for the changed nodes, then `swarm-train.mjs admit <plan> --forests <ids>`. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
+**A defect found.** Start the run with the rest. Correct the plan, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A node with a defect that is unchanged is not sent again (`unchanged`): a second critic may not pass it by not noticing. When the correction is in another node, name it with `--again <node>`; the critic then has to answer the old finding. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
 
 **A plan tool that keeps review records** (`reviews` in the plan, 0.6.0 or later) is the source instead: use its `review close` and `review record`, with the questions of step 2 in its `--request` file. `nodes` reads the records from the plan.
 
-**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>"`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
+**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>" --state <state>`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
 
 ## Pipeline
 
 - A forest starts as soon as its parents are **built**. It does not wait for their merge, tests, critics or repairs. A slow forest holds back only its own descendants.
 - It branches from its parents' branches, or from the last train that compiles when that holds them. A forest that does not compile is not built.
 - A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario. Nobody waits for the critic.
-- One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head, or is listed as unproven. A unit the merger does not name is looked up in Git before it is called failed.
+- One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. It is then `skipped`, never green. A unit the merger does not name is looked up in Git before it is called failed.
 - What a builder could not prove goes to the join by name. What the join does not show true is a finding.
 - Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer first shows a test that fails, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
 - A repair that changes an interface writes a notice. Builders of descendants read notices before each commit, and the join that takes such a descendant checks it again.
@@ -65,7 +65,7 @@ A missing file is the most common fault of a plan, so it ends no builder's work.
 
 ## Security
 
-- Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
+- Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids, in every size. A single security forest gets an auditor as its critic. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
 - Auditors read by area, at most 8 per repository, not one per forest. Every marked diff is read; an auditor that leaves files unread is followed by one for those files.
 - Every commit that touches security files after the last audit gets an auditor again, merge resolutions, repairs and CI repairs included, in every size.
 - Security forests may join the local train before their audit, because nothing leaves the machine. Nothing is pushed until the audit covers the head.
@@ -89,7 +89,7 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 2. Push the train and open **one** pull request per repository that lists the forests and node IDs. In a repository with release trains it is the release branch, or goes into the open one.
 3. A red run: collect all failing jobs, `doctrine:triage-ci`, one repair, a delta critic, an auditor for security files, one push. A repair makes a new head and so one more run. Rerun failed jobs alone only for flakes and dead runners. Record each run with `mark remote <repo>-<n> --state <state> --sha <sha>` and report the number.
 
-**Remote CI at joins (swarm only).** Pass `remoteChecks: true`. While the run works, root repeats `next-join --state <state> --after <n> --wait 540`, pushes that commit to the train's draft pull request, cancels the superseded run, and records it: `mark remote <repo>-<n> --state <state> --sha <sha> --file <JSON { failures: [{ test, signature, cause }] }>`. The next join repairs those failures. Push no joined state that shows `securityPending`: it holds security code without an audit, or a forest whose critic has not finished.
+**Remote CI at joins (swarm only).** Pass `remoteChecks: true`. While the run works, root repeats `next-join --state <state> --after <n> --wait 540`, pushes that commit to the train's draft pull request, cancels the superseded run, and records it: `mark remote <repo>-<n> --state <state> --sha <sha> --file <JSON { failures: [{ test, signature, cause }] }>`. The next join takes each run once, and its failures are repaired. `needsRemoteRun` names repairs that only a later remote run can prove. Push no joined state that shows `securityPending`: it holds security code or a security repair without an audit, an open finding of an auditor, or a forest whose critic has not finished.
 
 **"Then ship it"** covers push, merge and release only for the project the owner said it about, under the ordinary release gates. Without it the run ends with a finished, reviewed train.
 

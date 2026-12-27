@@ -3,7 +3,8 @@
 // when a finished run of suites says so.
 import { join } from 'node:path';
 import { askedPaths } from './ask-path.mjs';
-import { ageOf, gitIn, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { joinedForests } from './security.mjs';
+import { ageOf, gitIn, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -84,6 +85,12 @@ export function status({ state, repo, train, name = '' }) {
     // A file it asked for and did not get is one open point, for a repair once the join holds the forest.
     for (const row of refused) findings.push({ ...refusedFile(row), repo: name, status: 'open', source: 'path' });
   }
+  // A run may refuse what its builder recorded as built, for example when no commit names a node. Its last word counts.
+  const words = new Map(readEvents(state).filter((event) => ['built', 'ended', 'released'].includes(event.kind)).map((event) => [event.id, event]));
+  for (const id of Object.keys(forests)) {
+    const word = words.get(id);
+    if (word?.kind === 'ended' && !done.has(`ended-${slug(id)}-1`)) findings.push({ id: `ended-${slug(id)}-1`, severity: 'high', where: forests[id].branch, scenario: `run ${word.runner} ended ${id} as ${word.state} after its builder had recorded it as built: the forest is not complete`, fix: 'compare the branch with the brief and acceptance checks of every node, and finish it', test: 'the acceptance checks of the forest', forest: id, repo: name, status: 'open', source: 'ended' });
+  }
   const audits = {};
   const readings = read('finding').filter((marker) => known('finding', marker, train, ...repairBranches));
   for (const marker of readings) {
@@ -91,8 +98,11 @@ export function status({ state, repo, train, name = '' }) {
     if (marker.securityTouched) for (const id of marker.securityForests || []) if (forests[id]) forests[id].securityTouched = true;
     add(marker.findings, marker.id, '');
   }
-  for (const x of last?.failures || []) {
-    findings.push({ ...x, key: x.test, id: `${slug(last.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
+  // A join hears of a remote failure once, so it stays open until its repair is marked, whatever later joins say.
+  const remote = new Map(joins.filter(isTested).reverse().flatMap((entry) => (entry.failures || []).filter((x) => x.remote).map((x) => [x.test, { ...x, join: entry }])));
+  for (const x of [...(last?.failures || []).filter((entry) => !entry.remote).map((entry) => ({ ...entry, join: last })), ...remote.values()]) {
+    const { join: from, ...failure } = x;
+    findings.push({ ...failure, key: x.test, id: `${slug(from.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
   }
   if (last && last.compiles === false) findings.push({ id: `${slug(last.id)}-compile`, key: 'compile', cause: 'the train does not compile', severity: 'critical', where: train, scenario: 'the train does not compile', fix: 'repair the cause', test: 'the compile', forest: '', repo: name, status: 'open', source: 'join' });
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));
@@ -126,6 +136,22 @@ export function status({ state, repo, train, name = '' }) {
     // Minutes of silence tell a stuck test run from a slow one.
     progressAgeSeconds: ageOf(join(state, 'progress.jsonl')),
   };
+}
+
+/**
+ * What a following train builds on: the last joined state per repository of an earlier run, and the forests it holds.
+ * Only a tested, green state may carry another train.
+ */
+export function earlierTrain(state) {
+  const joins = readKind(state, 'join');
+  if (!joins.length) throw new Error(`${state} holds no joined state`);
+  const bases = {};
+  for (const repo of unique(joins.map((entry) => entry.repo || ''))) {
+    const last = joinsOf(state, repo).at(-1);
+    if (!isTested(last) || last.compiles === false || last.failures?.length) throw new Error(`the last joined state of ${repo || 'the earlier run'} is not green: finish that train first`);
+    bases[repo] = last.sha;
+  }
+  return { bases, held: [...joinedForests(state, joins)] };
 }
 
 /** One `resume` for a train over several repositories: `repos` is name=checkout,name=checkout. A marker is stale only when no repository knows it. */

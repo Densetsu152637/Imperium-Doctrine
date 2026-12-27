@@ -1,7 +1,7 @@
 // The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +13,9 @@ import { contentOf, launchScript } from '../../scripts/swarm-train/plan-review.m
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { source } = loadOrchestration(root, 'swarm-roadmap');
-const script = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
-  `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
+const load = (text) => new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
+  `return (async () => {${text.replace('export const meta', 'const meta')}})()`);
+const script = load(source);
 
 const node = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [], gated: false,
   gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: [`${id}/a.js`], security: false, ...extra });
@@ -31,7 +32,7 @@ const provenHead = (head, more = {}) => ({ head, tested: true, ran: ['unit'], jo
 
 // `ticks` gives a label or child id a duration, so completion order is scripted rather than the call order.
 // Every node of a case has a passed plan review unless the case brings its own.
-async function run(given, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {} } = {}) {
+async function run(given, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {}, body = script } = {}) {
   const args = given.nodes ? { planReview: passed(given.nodes), ...given } : given;
   const calls = [];
   const events = [];
@@ -64,7 +65,7 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
     const reply = child(input, built);
     return later(`build:${input.id}`, () => { const value = reply === undefined ? built : reply; onBuilt(input, value); return value; });
   };
-  const result = await script(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
+  const result = await body(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
   return { result, calls, events, logs, labels: calls.map((call) => call.label), at: (event) => events.indexOf(event) };
 }
 const state = (result) => Object.fromEntries(result.forests.map((row) => [row.id, row.state]));
@@ -85,7 +86,8 @@ test('without special arguments a roadmap swarm is a train: one join, no push, n
   assert.equal(result.status, 'finished');
   assert.equal(merges(labels).length, 1);
   assert.equal(result.trains[0].branch, 'swarm/roadmap');
-  assert.equal(result.remoteRuns, 0);
+  assert.ok(!('remoteRuns' in result), 'only the record knows the remote runs');
+  assert.match(result.record, / report /);
   assert.ok(calls.filter((call) => call.input).every((call) => call.input.buildOnly), 'every builder only builds');
   assert.deepEqual(result.counts, { waiting: 0, ready: 0, building: 0, built: 0, merged: 3, blocked: 0, deferred: 0, failed: 0, skipped: 0, abandoned: 0, total: 3 });
 });
@@ -218,7 +220,14 @@ const sideBySide = (folder, nodes, of, hooks = {}) => Promise.all(Array.from({ l
     if (label.startsWith('critic:')) return () => { mark({ state: folder, kind: 'review', id: label.slice(7), sha: 'abcdef1', runner: i + 1 }); return reply ?? clean; };
     return reply;
   },
-  onBuilt: (input, value) => { if (value?.status === 'built' && !input.id.startsWith('repair')) mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1 }); },
+  // The builder writes its marker before its run judges the reply.
+  onBuilt: (input, value) => {
+    if (value?.status !== 'built' || input.id.startsWith('repair')) return;
+    const file = join(folder, `reply-${input.id}.json`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, JSON.stringify({ acceptance: value.acceptance, needsProof: value.needsProof }));
+    mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1, file });
+  },
 })));
 
 test('runs side by side never take the same forest, and the lead alone joins and accounts for all', async () => {
@@ -232,6 +241,35 @@ test('runs side by side never take the same forest, and the lead alone joins and
   assert.equal(all[0].result.status, 'finished');
   assert.equal(all[0].result.counts.merged, 60);
   assert.ok(all[0].result.forests.every((row) => row.state === 'merged'));
+});
+
+test('what a builder of a run beside the lead left open reaches the lead: unproven checks its join, unmet ones a repair', async () => {
+  const nodes = many(30);
+  const built = (all) => all[1].labels.filter((label) => /^build:n\d+$/.test(label)).map((label) => label.slice(6));
+  const said = (all) => all[0].calls.filter((call) => merges([call.label]).length).flatMap((call) => openChecks(call.prompt).map(({ id }) => id));
+  const unproven = await sideBySide(join(shared, 'unproven'), nodes, 2, { child: (input, reply) => (input.id.startsWith('n') ? { ...reply, needsProof: ['compile'] } : undefined) });
+  assert.ok(built(unproven).length > 5);
+  for (const id of built(unproven)) assert.ok(said(unproven).includes(`${id}#1`), `${id} is proven by the join of the lead`);
+  assert.equal(unproven[0].result.status, 'finished');
+  const failing = (input, reply) => ({ ...reply, acceptance: input.acceptance.map((check) => ({ check, pass: false })) });
+  const unmet = await sideBySide(join(shared, 'unmet'), nodes, 2, { child: failing });
+  assert.equal(unmet[0].result.status, 'unconverged');
+  const open = [...unmet[0].result.open, ...unmet[0].result.disputed].map((x) => x.scenario);
+  for (const id of built(unmet)) assert.ok(open.includes(`acceptance check not met: ${id} works`), id);
+});
+
+test('a forest that its run gave up after the marker said built is not joined as if it were complete', async () => {
+  const nodes = [node('F', { forest: 'F1' }), node('G', { forest: 'F1' }), ...many(29)];
+  const folder = join(shared, 'given-up');
+  // The other run has F1: its marker says built, then that run finds no commit for one node and ends it.
+  take(folder, { runner: 2, want: 'F1', count: 1 });
+  mark({ state: folder, kind: 'built', id: 'F1', sha: 'abcdef1', branch: 'node/f1', runner: 2 });
+  mark({ state: folder, kind: 'review', id: 'F1', sha: 'abcdef1', runner: 2 });
+  let asked = 0;
+  const { calls, result } = await run({ ...zergArgs, nodes, stateDir: folder, runner: { number: 1, of: 2 } }, {
+    agents: (prompt, { label }) => (label.startsWith('hand:') ? () => { const news = take(folder, { ...optionsOf(prompt), wait: 0 }); return { ...news, reviews: [], ended: ++asked === 1 ? [{ id: 'F1', state: 'abandoned', because: 'run 2' }] : [] }; } : undefined) });
+  assert.ok(calls.some((call) => call.input && /ended F1 as abandoned after its builder had recorded it as built/.test(call.prompt)), 'somebody has to complete it');
+  assert.equal(result.counts.total, 30);
 });
 
 test('a lead that hears nothing more of another run pauses and names what is missing', async () => {
@@ -437,6 +475,17 @@ test('security audits are bounded by area, read every marked diff, and cover the
   assert.equal(missing.result.trains[0].security, 'not run');
 });
 
+test('an auditor that never covers its area, or dies, is not started again and again while builders work', async () => {
+  const nodes = [...many(30, (i) => ({ security: true, paths: [`src/f${i}.js`] })), node('slow', { paths: ['src/slow.js'] })];
+  for (const reply of [{ findings: [], coveredAll: false }, null]) {
+    const { result, labels } = await run({ ...zergArgs, nodes }, { ticks: (key) => (key === 'build:slow' ? 400 : 1), agents: (_, { label }) => (label.startsWith('audit:') ? reply : undefined) });
+    const audits = labels.filter((label) => label.startsWith('audit:')).length;
+    assert.ok(audits >= 2 && audits <= 6, `${audits} audits`);
+    assert.equal(result.status, 'unconverged');
+    assert.equal(result.trains[0].security, 'not run');
+  }
+});
+
 test('an auditor reads the repair after its own finding, and unread files get another auditor', async () => {
   let first = true;
   const { result, calls } = await run({ nodes: many(2, () => ({ security: true })) }, {
@@ -575,6 +624,32 @@ test('the workflow and the script take the same fingerprint of a node, and a cop
   assert.match(readFileSync(scriptPath, 'utf8'), /^const given = \{"plan":.*"id":"n2"/m);
 });
 
+test('two successive trains: the second stands on the first, builds what it left, and a copy resumes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'swarm-following-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  // The last forest needs one of the first train and one of its own.
+  const nodes = [...many(29), node('last', { deps: ['n1', 'n29'] })];
+  const plan = join(folder, 'nodes.json');
+  writeFileSync(plan, JSON.stringify({ nodes }));
+  const first = await run({ nodes });
+  assert.deepEqual([first.result.status, first.result.counts.merged, first.result.next.length], ['finished', 23, 7]);
+  const held = first.result.forests.filter((row) => row.state === 'merged').map((row) => row.id);
+  const copy = (name, more) => load(readFileSync(launchScript(join(folder, name), plan, { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, `${name}.js`), ...more }).scriptPath, 'utf8'));
+  const earlier = { state: join(folder, 'one'), bases: { alpha: 'abc1234' }, held };
+  const second = await run({ run: 'two', planReview: passed(nodes) }, { body: copy('two', { earlier }) });
+  assert.deepEqual([second.result.status, second.result.counts.merged, second.result.counts.total, second.result.next], ['finished', 7, 7, []]);
+  assert.ok(second.labels.every((label) => !held.some((id) => label === `build:${id}`)), 'nothing is built twice');
+  assert.deepEqual([second.result.trains[0].branch, second.result.trains[0].base], ['swarm/two', 'abc1234']);
+  assert.equal(second.calls.find((call) => call.input).input.base, 'abc1234');
+  // One forest left over is still a train: it stands on work nobody has published.
+  const lone = await run({ run: 'three', planReview: passed(nodes) }, { body: copy('three', { earlier: { ...earlier, held: nodes.map((n) => n.id).filter((id) => id !== 'last') } }) });
+  assert.deepEqual([lone.result.mode, lone.result.counts.merged, lone.calls[0].input.buildOnly], ['swarm', 1, true]);
+
+  const forests = Object.fromEntries(many(23).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: true }]));
+  const resumed = await run({ planReview: passed(nodes) }, { body: copy('one', { resume: { mode: 'swarm', trains: { alpha: provenHead('h1') }, forests } }) });
+  assert.ok(resumed.labels.every((label) => !/^(build|critic):n([1-9]|1\d|2[0-3])$/.test(label)), 'the copy carries what is finished');
+});
+
 // ---- What the first reviews of the engine found.
 const real = (prompt) => ({ verdicts: [...prompt.matchAll(/"id":"([^"]+)"/g)].map(([, id]) => ({ id, verdict: 'real', evidence: 'a.js:3' })) });
 const mergeLabel = (label) => label.startsWith('merge:');
@@ -657,7 +732,7 @@ test('a joined head without a proven run is tested before anything counts as fin
 });
 
 test('every named suite runs or the join is unproven; a red test is over only when its suite ran', async () => {
-  const checks = [{ name: 'unit' }, { name: 'integration' }];
+  const checks = [{ name: 'unit' }, { name: 'integration', platform: 'linux' }];
   const half = await run({ nodes: many(2), trains: { alpha: { checks } } });
   assert.deepEqual([half.result.status, half.result.why], ['paused', 'the join did not run integration']);
   assert.equal(half.result.trains[0].green, false);
@@ -666,6 +741,70 @@ test('every named suite runs or the join is unproven; a red test is over only wh
     : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', suite: 'integration', signature: 's', cause: 'c' }] }) : joined(prompt, 'h2', { ran: ['unit'], unproven: ['integration'] })) });
   assert.equal(result.status, 'unconverged');
   assert.equal(result.open[0].where, 'I');
+});
+
+test('a merger that names a suite in other words does not make the run pause or test again', async () => {
+  const pairs = (list) => (prompt, { label }) => (label.startsWith('suites:') ? { same: list } : undefined);
+  const named = await run({ nodes: many(3), trains: { alpha: { checks: [{ name: 'unit' }] } } }, { agents: (prompt, options) => pairs([{ from: 'unit tests', to: 'unit' }])(prompt, options)
+    ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['unit tests'], failures: [] }) : undefined) });
+  assert.deepEqual([named.result.status, merges(named.labels).length, named.labels.filter((label) => label.startsWith('suites:')).length], ['finished', 1, 1]);
+  assert.match(named.calls.find((call) => call.label.startsWith('suites:')).prompt, /rename-suite "alpha-1" --from/);
+  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /repeat the names of the checks letter by letter/);
+  // Without a list the first join makes it, and a later spelling does not grow it.
+  let n = 0;
+  const free = await run({ nodes: [...many(7), node('late', { deps: ['n1'] })], tier: 3 }, { ticks: (key) => (key === 'build:late' ? 80 : 1), agents: (prompt, options) => pairs([{ from: 'cargo test workspace', to: 'cargo test --workspace' }])(prompt, options)
+    ?? (mergeLabel(options.label) ? joined(prompt, `h${++n}`, { ran: [n === 1 ? 'cargo test --workspace' : 'cargo test workspace'] }) : undefined) });
+  assert.deepEqual([free.result.status, merges(free.labels).length], ['finished', 2]);
+  assert.match(free.calls.filter((call) => mergeLabel(call.label))[1].prompt, /earlier joins named \["cargo test --workspace"\], so repeat those names/);
+  // Another suite is no other name for the owed one.
+  const other = await run({ nodes: many(2), trains: { alpha: { checks: [{ name: 'unit' }] } } }, { agents: (prompt, options) => pairs([])(prompt, options) ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['fmt'] }) : undefined) });
+  assert.deepEqual([other.result.status, other.result.why], ['paused', 'the join did not run unit']);
+});
+
+test('a remote failure is repaired once: neither its old report nor a run from before the repair opens it again', async () => {
+  const nodes = [...many(7), ...many(8).map((n, i) => node(`x${n.id}`, { deps: [i < 7 ? n.id : 'n1'] }))];
+  const failure = (sha) => ({ test: 'T', signature: 's', cause: 'only on linux', remote: sha });
+  // Join 2 hears of the run of h1. Join 3 holds the repair and hears of the run of h2, which was older than the repair.
+  const news = { 2: { failures: [failure('h1'), failure('h1')], remoteRead: ['h1'] }, 3: { failures: [failure('h2')], remoteRead: ['h2'] } };
+  let n = 0;
+  const { result, calls, labels } = await run({ nodes, tier: 3, remoteChecks: true }, { ticks: (key) => (/^build:xn/.test(key) ? 30 + 12 * Number(key.slice(8)) : 1),
+    agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, `h${++n}`, news[n] || {}) : undefined) });
+  assert.match(calls.find((call) => call.label === 'merge:alpha:2').prompt, /remote-news --join "alpha-2"/);
+  assert.equal(labels.filter((label) => /^build:repair/.test(label)).length, 1, labels.join());
+  assert.equal(result.status, 'finished');
+  assert.deepEqual(result.trains[0].needsRemoteRun, ['T'], 'only a later remote run can prove it');
+});
+
+test('a remote failure that the local suites do not show stays open until a repair or a green remote run', async () => {
+  const nodes = [...many(7), node('late', { deps: ['n1'] })];
+  const red = (more = {}) => async () => {
+    let n = 0;
+    return run({ nodes, tier: 3, remoteChecks: true }, { ticks: (key) => (key === 'build:late' ? 60 : 1), child: (input, built) => (input.id.startsWith('repair') ? { ...built, status: 'failed' } : undefined),
+      agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, `h${++n}`, n === 1 ? { failures: [{ test: 'T', signature: 's', cause: 'c', remote: 'h0' }], remoteRead: ['h0'] } : more) : undefined) });
+  };
+  const open = await red()();
+  assert.equal(open.result.status, 'unconverged');
+  assert.deepEqual(open.result.open.map((x) => x.key), ['T']);
+  const flake = await red({ remoteRead: ['h1'] })();
+  assert.deepEqual([flake.result.status, flake.result.trains[0].needsRemoteRun], ['finished', []]);
+});
+
+test('a suite this computer may not run is skipped, never green; any other suite left out keeps the head untested', async () => {
+  const left = (checks) => run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['fmt'], unproven: ['tests'] }) : undefined) });
+  for (const tests of [{ name: 'tests' }, { name: 'tests', platform: 'linux', where: 'container' }]) {
+    const { result, calls } = await left([{ name: 'fmt' }, tests]);
+    assert.deepEqual([result.status, result.why, result.trains[0].green], ['paused', 'the join did not run tests', false]);
+    assert.deepEqual(result.forests.map((row) => row.marks.tests), ['none', 'none']);
+    assert.match(calls.find((call) => mergeLabel(call.label)).prompt, /none may go in unproven/);
+  }
+  for (const tests of [{ name: 'tests', platform: 'macos' }, { name: 'tests', where: 'remote' }]) {
+    const { result, calls } = await left([{ name: 'fmt' }, tests]);
+    assert.equal(result.status, 'finished');
+    assert.deepEqual(result.trains[0].unproven, ['tests']);
+    assert.deepEqual(result.forests.map((row) => row.marks.tests), ['skipped', 'skipped']);
+    assert.match(result.forests[0].marks.testsWhy, /did not run tests.*remote run has to prove it/);
+    assert.match(calls.find((call) => mergeLabel(call.label)).prompt, /Only these checks may go in unproven.*: tests\./);
+  }
 });
 
 test('a check left for the join is a finding when the join does not prove it', async () => {
@@ -684,6 +823,17 @@ test('security code that a seam or delta reviewer sees in an ordinary forest get
   const delta = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
     : label.startsWith('seam') ? { findings: [fault({ forest: 'a' })], coveredAll: true } : label.startsWith('delta') ? { ...clean, securityTouched: true } : undefined) });
   assert.ok(delta.labels.some((label) => label.startsWith('audit:')), delta.labels.join());
+});
+
+test('a delta critic that could not read everything still tells what it found, and the result says what is missing', async () => {
+  const { result } = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
+    : label.startsWith('seam') ? { findings: [fault({ forest: 'a' })], coveredAll: true } : label === 'delta:alpha:1' ? { findings: [fault({ severity: 'critical', scenario: 'the repair removes the permission check' })], coveredAll: false } : undefined),
+  child: (input, built) => (input.id.startsWith('repair-final-2') || input.id.startsWith('repair-final-3') ? { ...built, status: 'failed' } : undefined) });
+  assert.equal(result.status, 'unconverged');
+  assert.deepEqual(result.open.map((x) => x.scenario), ['the repair removes the permission check']);
+  const quiet = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
+    : label.startsWith('seam') ? { findings: [fault({ forest: 'a' })], coveredAll: true } : label.startsWith('delta') ? { findings: [], coveredAll: false } : undefined) });
+  assert.deepEqual([quiet.result.status, quiet.result.why], ['unconverged', 'alpha: a seam or delta review did not read everything']);
 });
 
 test('a serious finding nobody can settle stays open and is described', async () => {
@@ -745,6 +895,17 @@ test('a clean single forest that implement-node hands to root is built, not fail
   assert.deepEqual([result.status, state(result).a], ['finished', 'built']);
   const open = await run({ nodes: [node('a')] }, { child: (input, built) => ({ ...built, status: 'unconverged', handoff: { action: 'triage-pr-findings' } }) });
   assert.equal(state(open.result).a, 'failed');
+});
+
+test('a single security forest gets an attack-first gate, and one without a security mark is refused', async () => {
+  const child = (input, built) => ({ ...built, status: 'converged' });
+  const { result, calls } = await run({ nodes: [node('a', { security: true })], securityModel: 'opus' }, { child });
+  assert.deepEqual([calls[0].input.criticType, calls[0].input.criticModel, result.forests[0].marks.security], ['auditor', 'opus', 'clean']);
+  const plain = await run({ nodes: [node('a')] }, { child });
+  assert.deepEqual([plain.calls[0].input.criticType, plain.result.forests[0].marks.security], [undefined, 'not needed']);
+  const gap = await run({ nodes: [node('a', { security: undefined })] }, { child });
+  assert.equal(gap.calls.length, 0);
+  assert.match(gap.result.error, /security true or false: a/);
 });
 
 test('a plan that says nothing about security is refused with the list, also when the workflow reads it', async () => {

@@ -85,7 +85,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  * findings, graph-problems or failed. Nothing reports a self-check: a gate always passes through a critic.
  */
 
-const a = args || {}
+// `swarm-train.mjs plan-review close` fills this in a copy of the script, for a batch too large to write into the call.
+const given = {}
+const a = { ...given, ...(args || {}) }
 const MODE = ['pickup', 'gate', 'consolidate'].includes(a.mode) ? a.mode : null
 const TIER = a.tier || 2
 const ORDER = [TIERS.economy, TIERS.specialist, TIERS.frontier]

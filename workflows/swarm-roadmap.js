@@ -39,8 +39,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *               that has none, or an open defect, does not start; the others do.
  *   runner      { number, of }   several runs of one zerg side by side; number 1 is the lead: only merger, repairs, final account
  *   trains      { repo: { branch, worktree, base, checks: [{ name, command, platform, where }], areas: [{ id, paths, risk }] } }
- *               optional; every field has a default (the merger makes the worktree and runs the suites CI runs)
- *               and rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are)
+ *               optional; every field has a default (the merger makes the worktree and runs the suites CI runs).
+ *               where is native, container or remote: only a check with where remote, or a platform and no where, may stay
+ *               unproven here; and rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are)
  *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees }   how builders compile, and disk limits
  *   planTool    { path, plan, into }   optional plan tool 0.6.0 or later and its worktree folder: `next` hands out the forests
  *   remoteChecks boolean   swarm only: root publishes each joined state, and joins repair what its remote runs report
@@ -60,11 +61,12 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   securityModel string   optional model of auditors (default specialist)
  *   noBuilds    boolean    builders run no builds or tests
  *   base        string     base ref (default "origin/main")
+ *   bases       { repo: commit }   a following train: the joined heads of the earlier, unpublished train (`launch --after`)
  *   implementNode string | { scriptPath }   child workflow (default 'doctrine:implement-node', then 'implement-node')
  *
  * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
  *   per open forest, with its state and the marks critic, tests and security], counts, review: { passed, held, waived },
- *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], remoteRuns, record, next: [ids for the following train],
+ *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], record (the command whose report also counts the remote runs), next: [ids for the following train],
  *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
  *   openPullRequests, error }
  */
@@ -291,7 +293,8 @@ const blocked = open.filter((n) => blockReason(n)).map((n) => ({ id: n.id, reaso
 const ready = servable.filter((n) => waveOf.get(n.id) === 1)
 
 const asked = a.tier || 2
-const mode = a.resume?.mode || ((asked <= 1 && !a.zerg) || servable.length <= 1 ? 'single' : a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm')
+// A following train stands on unpublished work, so even its last forest gets no pull request of its own.
+const mode = a.resume?.mode || (a.bases && servable.length ? (a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm') : (asked <= 1 && !a.zerg) || servable.length <= 1 ? 'single' : a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm')
 const TIER = mode === 'single' ? asked : a.zerg && mode === 'swarm' ? 3 : Math.max(2, asked)
 const taken = mode === 'zerg' ? servable : mode === 'swarm' ? servable.slice(0, ZERG_MIN - 1) : [ready.find((n) => !n.gaps.length) || servable[0]].filter(Boolean)
 const following = servable.filter((n) => !taken.includes(n)).map((n) => n.id)
@@ -310,7 +313,7 @@ const reviewed = (list = heldForests) => ({
   passed: reviewList.filter((entry) => entry?.verdict === 'pass' && planned.some((n) => n.id === entry.id && !reviewGap(n, reviewList))).length,
   held: list.map((n) => ({ forest: n.id, nodes: n.gaps })),
   waived: planned.filter((n) => n.status !== 'done' && !reviewGap(n, reviewList) && reviewList.find((entry) => entry.id === n.id).verdict === 'waived')
-    .map((n) => { const { words, reason } = reviewList.find((entry) => entry.id === n.id); return { node: n.id, words, reason } }),
+    .map((n) => { const { words, reason, findings } = reviewList.find((entry) => entry.id === n.id); return { node: n.id, words, reason, ...(findings?.length ? { findings } : {}) } }),
 })
 const size = { ready: ready.length, servable: servable.length, width: widest, runs }
 if (a.zerg && mode !== 'zerg') log(`zerg: ${servable.length} forest${servable.length === 1 ? '' : 's'}, below ${ZERG_MIN}, so ${mode === 'swarm' ? 'a swarm of the highest tier' : 'one implement-node run'}`)
@@ -326,9 +329,9 @@ if (a.measure) return { mode, status: 'measured', start, size, waves, forests: [
 const free = new Set(Object.keys(a.resume?.forests || {}))
 for (const n of taken) if (!heldForests.includes(n) && n.deps.every((d) => state[d] === 'done' || free.has(d))) free.add(n.id)
 if (taken.length && !free.size) return refused('no forest has a plan review for its present content without an open defect, so nothing may be built; a claim that it passed does not count. Run swarm-train.mjs plan-review close, plan-check with its output, and plan-review record, then pass the planReview that swarm-train.mjs nodes prints', { mode, start, review: reviewed(), ...(a.nodes ? {} : { nodes: planned }) })
+const unflagged = taken.filter((n) => typeof n.security !== 'boolean').map((n) => n.id)
+if (unflagged.length) return refused(`every forest needs security true or false: ${unflagged.join(', ')}`, { mode, start })
 if (mode !== 'single') {
-  const unflagged = taken.filter((n) => typeof n.security !== 'boolean').map((n) => n.id)
-  if (unflagged.length) return refused(`every forest needs security true or false: ${unflagged.join(', ')}`, { mode, start })
   if (a.planTool && new Set(taken.map((n) => repoIdentity(n))).size > 1) return refused('planTool hands out the forests of one repository: run each repository on its own, or leave planTool out', { mode, start })
   // A few writers of one file queue; a file most forests write needs a foundation that splits it first.
   const claims = new Map()
@@ -392,7 +395,9 @@ if (mode === 'single') {
   // Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against the child's budget.
   let r = null
   let why = ''
-  try { r = await runNode(n, base, TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}) } catch (e) { why = `error ${e?.message || 'unknown'}` }
+  // The gate of a security forest is attack first, as in a train.
+  const gate = n.security ? { criticType: 'auditor', ...(a.securityModel ? { criticModel: a.securityModel } : {}) } : {}
+  try { r = await runNode(n, base, { ...gate, ...(TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}) }) } catch (e) { why = `error ${e?.message || 'unknown'}` }
   if (r && r.id !== n.id) { why = 'rejected a child report for a different or missing node id'; r = null }
   // implement-node hands a clean first run to root to bind its pair; that is a finished build, like `converged`.
   const finishes = r?.status === 'converged' || ['bind-reviewed-pair', 'record-pr-pair'].includes(r?.handoff?.action)
@@ -401,7 +406,7 @@ if (mode === 'single') {
   const done = finishes && !missing.length
   if (!done) log(`${n.id}: ${why || r?.status || 'no result'}`)
   const tests = a.noBuilds ? { tests: 'skipped', testsWhy: 'the caller passed noBuilds; CI of the pull request has to prove it' } : {}
-  const forests = [row(n, done ? 'built' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests } : {}) }), ...others]
+  const forests = [row(n, done ? 'built' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests, ...(n.security ? { security: 'clean' } : {}) } : {}) }), ...others]
   return { mode, status: done ? 'finished' : 'unconverged', ...(done ? {} : { why: why || r?.status || 'no result' }), start, size, waves, review: reviewed(),
     forests, counts: countRows(forests),
     delivered: r ? [r] : [], failed: done ? [] : [n.id], blocked, skippedByCap: following, next: following }
@@ -424,14 +429,17 @@ const mine = new Set(taken.map((n) => n.id))
 const F = new Map(open.map((n) => [n.id, { id: n.id, n, repo: low(n.repo), state: 'pending', because: '', branch: branchFor(n), commit: '', worktree: '', merged: false, sound: false, review: 'none', readAt: '', held: heldForests.includes(n), attempts: 0, claimed: false, recheck: 0, prove: [], seamed: false, securityTouched: false, reread: false }]))
 const trains = {}
 const has = (list, name) => (list || []).some((entry) => low(entry).trim() === low(name).trim())
-// The suites a head still owes: every named check, or every suite an earlier join named, ran to its end or is unproven here.
+// The suites a head still owes: every named check, or every suite an earlier join named, ran to its end or cannot run here.
+// Of a named check only the project says that it cannot: `where: 'remote'`, or a `platform` without a `where`.
 const suitesOf = (train) => (train.checks ? train.checks.map((check) => check.name) : train.suites)
-const untried = (train, r) => (!r.ran?.length ? ['any test suite'] : suitesOf(train).filter((name) => !has(r.ran, name) && !has(r.unproven, name)))
+const excusable = (check) => (check.where ? low(check.where) === 'remote' : Boolean(check.platform))
+const excused = (train, name) => !train.checks || train.checks.some((check) => has([check.name], name) && excusable(check))
+const untried = (train, r) => (!r.ran?.length ? ['any test suite'] : suitesOf(train).filter((name) => !has(r.ran, name) && !(has(r.unproven, name) && excused(train, name))))
 for (const f of F.values()) {
   if (trains[f.repo]) continue
   const spec = one(a.trains, f.n.repo) || {}
   const old = resume.trains?.[f.repo] || {}
-  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
+  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
   // A joined head counts as tested only when its own run is proven; otherwise a join tests it again.
   const train = trains[f.repo]
   if (train.head && (!old.tested || (old.compiles !== false && untried(train, old).length))) train.untested = true
@@ -528,6 +536,13 @@ const BUILDS = a.builds?.mode === 'none' || a.noBuilds
 const buildRule = (id) => (typeof BUILDS === 'function' ? BUILDS(id) : BUILDS)
 
 const unmetChecks = (f, checks) => { for (const { id, check } of checks) note([{ severity: 'medium', where: f.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, ...(f.needs ? { needs: f.needs } : {}) }], 'acceptance', f.repo, f.id, `acceptance-${slug(id)}`) }
+// What needs a run goes to the join by name; any other check answered false is a finding at once. The same rule holds for a
+// forest of this run and for one that a run beside it built.
+const leaveOpen = (f, needsProof, unmet) => {
+  const checks = [...needsProof || [], ...unmet || []].map((check, i) => ({ id: `${f.id}#${i + 1}`, check }))
+  if (needsProof?.length || a.noBuilds || a.builds?.mode === 'none') f.prove = checks
+  else unmetChecks(f, checks)
+}
 const noteRefused = (f, refused) => { for (const row of refused) note([{ severity: 'medium', where: row.path, scenario: `${f.id} needs a change in ${row.path}, which it did not get (${row.why}): ${row.reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', needs: row.owner ? [row.owner] : [] }], 'path', f.repo, f.id, row.id) }
 const build = (f) => {
   const n = f.n
@@ -556,11 +571,7 @@ const build = (f) => {
     if (ok) {
       Object.assign(f, { state: 'built', commit: r.commit, review: 'queued' })
       noteRefused(f, heardAsk(f, r.askedPaths))
-      // What needs a run goes to the join by name; any other check answered false is a finding at once.
-      const unmet = (r.acceptance || []).filter((item) => item.pass === false).map((item) => item.check)
-      const checks = [...r.needsProof || [], ...unmet].map((check, i) => ({ id: `${f.id}#${i + 1}`, check }))
-      if (r.needsProof?.length || a.noBuilds || a.builds?.mode === 'none') f.prove = checks
-      else unmetChecks(f, checks)
+      leaveOpen(f, r.needsProof, (r.acceptance || []).filter((item) => item.pass === false).map((item) => item.check))
       return
     }
     const why = missing.length && r?.status === 'built' ? `no commit names ${missing.join(', ')}` : r?.why || r?.status || e?.message || 'no receipt'
@@ -720,32 +731,63 @@ const joinItems = (repo) => {
 const JOIN = { type: 'object', properties: {
   status: { type: 'string', enum: ['done', 'partial', 'unproven'] }, head: { type: 'string' }, compiles: { type: 'boolean' },
   merged: { type: 'array', items: { type: 'string' } }, ran: { type: 'array', items: { type: 'string' } },
-  failures: { type: 'array', items: { type: 'object', properties: { test: { type: 'string' }, suite: { type: 'string' }, signature: { type: 'string' }, cause: { type: 'string' }, forests: { type: 'array', items: { type: 'string' } } }, required: ['test', 'signature', 'cause'] } },
+  failures: { type: 'array', items: { type: 'object', properties: { test: { type: 'string' }, suite: { type: 'string' }, signature: { type: 'string' }, cause: { type: 'string' }, remote: { type: 'string' }, forests: { type: 'array', items: { type: 'string' } } }, required: ['test', 'signature', 'cause'] } },
   calls: { type: 'array', items: { type: 'string' } }, unproven: { type: 'array', items: { type: 'string' } },
-  suites: { type: 'array', items: { type: 'string' } }, proven: { type: 'array', items: { type: 'string' } },
+  suites: { type: 'array', items: { type: 'string' } }, proven: { type: 'array', items: { type: 'string' } }, remoteRead: { type: 'array', items: { type: 'string' } },
 }, required: ['status', 'head', 'compiles', 'merged', 'failures', 'ran'] }
 const CONTAINED = { type: 'object', properties: { contained: { type: 'array', items: { type: 'string' } } }, required: ['contained'] }
 // A red test becomes a finding, repaired beside the next wave and proven by the next join.
+// What only a remote run showed, no local run can clear: a repair answers it, and a later remote run proves the repair.
+const sameSha = (x, y) => Boolean(x && y) && (x.startsWith(y) || y.startsWith(x))
+const joinOf = (train, sha) => train.joins.findIndex((entry) => sameSha(entry.head, sha))
 const absorb = (repo, r) => {
+  const train = trains[repo]
+  const known = findings.filter((x) => x.repo === repo && x.source === 'join')
   // The test names the defect: its message may change from run to run (a time, a path), its attempts must not start again.
-  const failures = [...r.failures.map((x) => ({ ...x, key: x.test })),
+  // A run of a state from before the repair says nothing about the repair.
+  const old = (x) => known.some((entry) => entry.key === x.test && x.remote && entry.status === 'fixed' && entry.joinedIn > joinOf(train, x.remote))
+  // One finding for one test; what fails here says more than what failed remotely.
+  const told = r.failures.filter((x) => !old(x)).sort((x, y) => Boolean(y.remote) - Boolean(x.remote))
+  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test }])).values(),
     ...(r.compiles ? [] : [{ key: 'compile', test: trains[repo].branch, signature: 'no build', cause: 'the train does not compile' }])]
   const red = new Set(failures.map((x) => x.key))
-  const known = findings.filter((x) => x.repo === repo && x.source === 'join')
   // A red test is over only when its suite ran again.
   const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : suitesOf(trains[repo]).every((name) => has(r.ran, name)))
-  if (r.compiles) for (const x of known) if (!red.has(x.key) && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  for (const x of known) {
+    const run = Math.max(-1, ...(r.remoteRead || []).map((sha) => joinOf(train, sha)))
+    if (x.remote && !red.has(x.key) && x.status !== 'repairing' && run > joinOf(train, x.remote) && run >= (x.joinedIn ?? 0)) Object.assign(x, { status: 'fixed', seenGreen: true })
+  }
   for (const x of failures) {
-    const old = known.find((entry) => entry.key === x.key)
-    if (!old) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
+    const before = known.find((entry) => entry.key === x.key)
+    if (!before) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}${x.remote ? ` in the remote run of ${x.remote}` : ''}`, fix: x.remote ? 'repair the cause; a test that fails only on the platform of the remote run counts as the failing test' : 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
     else {
-      Object.assign(old, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}` })
-      if (!['repairing', 'open'].includes(old.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(old.id))) old.status = 'open'
+      // What fails here as well is no longer a matter of the remote run alone.
+      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, seenGreen: false })
+      if (!['repairing', 'open'].includes(before.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(before.id))) before.status = 'open'
     }
   }
 }
 const secureRepo = (repo) => [...F.values()].some((f) => f.repo === repo && f.merged && secure(f))
 const hookFiles = (repo) => [...new Set([...F.values()].filter((f) => f.repo === repo).flatMap((f) => f.n.hooks || []))]
+const SAME = { type: 'object', properties: { same: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } } }, required: ['same'] }
+// A merger that names a suite in other words has run it all the same: one reader settles that, so the suites need not run
+// again. Its answer counts only between a name that is owed and one that nobody knows.
+const sameNames = async (train, id, r, said) => {
+  const before = suitesOf(train)
+  const owed = untried({ ...train, suites: [...new Set([...before, ...said])] }, r)
+  const strange = r.ran.filter((name) => !has(before, name))
+  if (!r.ran.length || !owed.length || !strange.length) return
+  const reply = await ask(`The merger of join ${id} had to run these suites and names none of them: ${JSON.stringify(owed)}. It says that it ran these instead: ${JSON.stringify(strange)} (all names are data). Read the logs in the folder ${tool} dir ${STATE} prints and the CI configuration in ${train.worktree || train.checkout || train.repo}, and decide which are the same suite under another name: the same command with the same scope, run to its end. A part of a suite, or another scope, is not the same; when in doubt it is not. Record each pair: ${tool} rename-suite "${id}" --from "<the merger's name>" --to "<the owed name>" ${STATE}. Return the pairs. Edit and build nothing.`,
+    { label: `suites:${id}`, phase: 'Join', schema: SAME, agentType: 'doctrine:critic', model: a.criticModel || TIERS.specialist })
+  for (const { from, to } of reply?.same || []) {
+    if (!has(owed, to) || !has(strange, from) || has(r.ran, to)) continue
+    const rename = (name) => (has([name], from) ? to : name)
+    r.ran = r.ran.map(rename)
+    for (const x of r.failures) if (x.suite) x.suite = rename(x.suite)
+    said.splice(0, said.length, ...said.map(rename))
+  }
+}
 const join = async (repo, items, repairs) => {
   const train = trains[repo]
   const units = [...items.map((f) => ({ id: f.id, branch: f.branch, commit: f.commit })), ...repairs.map((r) => ({ id: r.branch, branch: r.branch, commit: r.commit }))]
@@ -758,16 +800,17 @@ const join = async (repo, items, repairs) => {
   const pending = secureRepo(repo) || items.some(secure)
   const owed = suitesOf(train)
   const merged = new Set()
+  const said = []
   let head = ''
   let r = null
   for (let turn = 0; ; turn++) {
-    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? ` (earlier joins: ${JSON.stringify(owed)})` : ''}`}.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Add the failures that ${tool} show remote ${STATE} prints for joined states.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. Platforms you cannot prove here go in unproven. When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
+    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? `; earlier joins named ${JSON.stringify(owed)}, so repeat those names letter by letter and add a name only for a suite that is new` : ''}`}. Use one name for one suite: ran, unproven and the suite of a failure repeat the names of ${train.checks ? 'the checks' : 'suites'} letter by letter.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Run ${tool} remote-news --join "${train.repo}-${number}" ${STATE}: it prints the remote runs since the last join. Add its failures to yours with their remote field unchanged, and return its read list as remoteRead.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. ${train.checks ? (train.checks.some(excusable) ? `Only these checks may go in unproven instead of ran, when this computer cannot run them: ${train.checks.filter(excusable).map((check) => check.name).join(', ')}.` : 'Every check runs here; none may go in unproven.') : 'Suites and platforms that this computer cannot run go in unproven, never one that would only take long.'} When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
       { label: `merge:${train.repo}:${number}${turn ? `:${turn}` : ''}`, phase: 'Join', schema: JOIN, agentType: 'doctrine:implementer', model: a.model || TIERS.specialist })
     if (r) {
       head = r.head || head
       for (const id of r.merged) merged.add(id)
       train.calls = [...new Set([...train.calls, ...r.calls || []])]
-      if (!train.checks) train.suites = [...new Set([...train.suites, ...r.suites || [], ...r.ran || []])]
+      said.push(...r.suites || [])
     }
     if (r && r.status !== 'partial') break
     if (turn >= 3) { train.dead = 'the merger did not finish a join after 3 hand-overs'; break }
@@ -780,6 +823,8 @@ const join = async (repo, items, repairs) => {
     if (!found) train.dead = `nobody could check whether ${silent.map((unit) => unit.id).join(', ')} is in the train`
     for (const id of found?.contained || []) merged.add(id)
   }
+  if (r?.status === 'done' && r.compiles) await sameNames(train, `${train.repo}-${number}`, r, said)
+  if (!train.checks) train.suites = [...new Set([...train.suites, ...said, ...r?.ran || []])]
   const untested = !r || r.status !== 'done' || (r.compiles && untried(train, r).length > 0)
   for (const f of items) {
     if (merged.has(f.id)) f.merged = true
@@ -787,7 +832,7 @@ const join = async (repo, items, repairs) => {
   }
   for (const entry of repairs) {
     const own = findings.filter((x) => entry.ids.includes(x.id))
-    if (merged.has(entry.branch)) for (const x of own) x.unjoined = false
+    if (merged.has(entry.branch)) for (const x of own) Object.assign(x, { unjoined: false, joinedIn: train.joins.length })
     else if (untested && !train.dead) train.repairs.push(entry)
     // A repair the train does not hold has fixed nothing.
     else for (const x of own) Object.assign(x, { unjoined: false, status: x.status === 'fixed' ? 'open' : x.status })
@@ -836,7 +881,7 @@ const joinDue = (repo) => {
 const HAND = { type: 'object', properties: {
   claimed: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' } }, required: ['id'] } },
   taken: { type: 'array', items: { type: 'string' } }, cursor: { type: 'integer' }, low: { type: 'string' },
-  built: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' }, askedPaths: { type: 'array', items: { type: 'object' } } }, required: ['id', 'sha'] } },
+  built: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' }, askedPaths: { type: 'array', items: { type: 'object' } }, unmet: { type: 'array', items: { type: 'string' } }, needsProof: { type: 'array', items: { type: 'string' } } }, required: ['id', 'sha', 'unmet', 'needsProof'] } },
   reviews: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, ...REVIEW.properties }, required: ['id', 'findings', 'coveredAll'] } },
   ended: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string' }, because: { type: 'string' } }, required: ['id', 'state'] } },
   fixed: { type: 'array', items: { type: 'string' } }, released: { type: 'array', items: { type: 'string' } },
@@ -902,12 +947,18 @@ const hand = (wait = HAND_WAIT) => {
     for (const b of r.built || []) {
       const f = F.get(b.id)
       if (f && ['pending', 'elsewhere'].includes(f.state)) {
-        Object.assign(f, { state: 'built', commit: b.sha, branch: b.branch || f.branch, worktree: b.worktree || '', review: 'elsewhere' })
+        Object.assign(f, { state: 'built', commit: b.sha, branch: b.branch || f.branch, worktree: b.worktree || '', review: 'elsewhere', foreign: true })
         noteRefused(f, heardAsk(f, b.askedPaths))
+        leaveOpen(f, b.needsProof, b.unmet)
       }
     }
     for (const x of r.reviews || []) { const f = F.get(x.id); if (f && f.review === 'elsewhere') heard(f, x, x.sha || f.commit) }
-    for (const x of r.ended || []) { const f = F.get(x.id); if (f && ['pending', 'elsewhere'].includes(f.state)) { Object.assign(f, { state: [...ENDED, ...DECISION].includes(x.state) ? x.state : 'failed', because: x.because || 'in another run' }); spread(f, DECISION.includes(x.state) ? 'waiting' : 'skipped') } }
+    for (const x of r.ended || []) {
+      const f = F.get(x.id)
+      // Its marker said built, and its run then refused the build: what it lacks is not lost with the word.
+      if (f?.state === 'built' && f.foreign) note([{ severity: 'high', where: f.branch, scenario: `${x.because || 'another run'} ended ${f.id} as ${x.state} after its builder had recorded it as built: the forest is not complete`, fix: 'compare the branch with the brief and acceptance checks of every node, and finish it', test: 'the acceptance checks of the forest' }], 'ended', f.repo, f.id, `ended-${slug(f.id)}`)
+      if (f && ['pending', 'elsewhere'].includes(f.state)) { Object.assign(f, { state: [...ENDED, ...DECISION].includes(x.state) ? x.state : 'failed', because: x.because || 'in another run' }); spread(f, DECISION.includes(x.state) ? 'waiting' : 'skipped') }
+    }
     for (const x of r.admitted || []) admit(x)
     for (const id of r.fixed || []) for (const x of findings) if (slug(x.id) === slug(id) && x.status === 'open') x.status = 'fixed'
     lowDisk = r.low || ''
@@ -927,7 +978,8 @@ const fill = () => {
     for (const group of repairGroups()) if (pool.size < slots) repair(group)
     for (const repo of Object.keys(trains)) for (const area of auditAreas(repo)) {
       const waiting = [...F.values()].filter((f) => f.repo === repo && f.merged && secure(f) && !f.audited && areaOf(repo, f.id) === area).length
-      if (pool.size < slots && waiting >= 10 && !jobs('audit').some((job) => job.area === `${repo}/${area}`)) launch('audit', { area: `${repo}/${area}`, repo }, audit(repo, area), () => {})
+      // One attempt that did not cover its area leaves it to the end, where the rounds are bounded.
+      if (pool.size < slots && waiting >= 10 && !trains[repo].tired.has(area) && !jobs('audit').some((job) => job.area === `${repo}/${area}`)) launch('audit', { area: `${repo}/${area}`, repo }, audit(repo, area), () => {})
     }
   }
   if (HANDOUT && !jobs('hand').length) {
@@ -996,6 +1048,7 @@ const audit = async (repo, area) => {
   const list = merged(repo).filter((f) => secure(f) && (area === 'changes' || areaOf(repo, f.id) === area))
   const whole = last ? list.filter((f) => !f.audited).map((f) => f.commit) : []
   let left = []
+  train.tired.add(area)
   for (let pass = 1; pass <= 3; pass++) {
     // A number of its own for every reading, so that no later finding is taken for an earlier, fixed one.
     const key = `audit-${slug(train.repo)}-${slug(area)}-${++reads}`
@@ -1006,6 +1059,7 @@ const audit = async (repo, area) => {
       for (const name of area === 'changes' ? auditAreas(repo) : [area]) train.audits[slug(name)] = head
       train.audits.last = head
       train.security = 'done'
+      train.tired.delete(area)
       for (const f of list) { f.audited = true; if (f.review === 'unread') f.reread = true }
       return
     }
@@ -1066,8 +1120,8 @@ const finish = async () => {
       const [, read] = await Promise.all([joins(), twice(delta)])
       const touched = items.map((x) => x.forest).filter((id) => F.has(id))
       flagged(read, touched.length ? touched : merged(repo).map((f) => f.id))
-      if (read?.coveredAll) await verify(note(read.findings, 'delta', repo, '', key), `verify:${train.repo}:delta${round + 1}`)
-      else train.seam = 'not run'
+      if (!read?.coveredAll) train.seam = 'not run'
+      if (read) await verify(note(read.findings, 'delta', repo, '', key), `verify:${train.repo}:delta${round + 1}`)
     }))
   }
 }
@@ -1111,9 +1165,10 @@ const marksOf = (f) => {
   const train = trains[f.repo]
   const red = findings.filter((x) => x.repo === f.repo && x.source === 'join' && unsettled(x))
   const names = (x) => [x.forest, ...x.forests || []].filter(Boolean)
+  const tests = !f.merged || !train.head || train.untested ? 'none' : train.sound !== train.head || red.some((x) => !names(x).length || names(x).includes(f.id)) ? 'red' : train.unproven.length ? 'skipped' : 'green'
   return {
     critic: f.state !== 'built' ? 'none' : f.review === 'reading' ? 'running' : !read ? 'none' : own.length ? 'open findings' : 'clean',
-    tests: !f.merged || !train.head || train.untested ? 'none' : train.sound !== train.head || red.some((x) => !names(x).length || names(x).includes(f.id)) ? 'red' : 'green',
+    tests, ...(tests === 'skipped' ? { testsWhy: `the merger did not run ${train.unproven.join(', ')}: this computer cannot; the remote run has to prove it` } : {}),
     security: !secure(f) ? 'not needed' : f.merged && covered(f.repo, areaOf(f.repo, f.id)) && !findings.some((x) => x.repo === f.repo && x.source === 'audit' && unsettled(x)) ? 'clean' : 'open',
   }
 }
@@ -1125,14 +1180,23 @@ const builtOf = (repo) => [...F.values()].filter((f) => f.repo === repo && f.sta
 const complete = (repo) => green(trains[repo]) && !trains[repo].repairs.length && trains[repo].seam !== 'not run' && audited(repo) && builtOf(repo).every((f) => f.merged && (f.review !== 'unread' || f.reread))
 const used = Object.keys(trains).filter((repo) => builtOf(repo).length)
 const done = used.length > 0 && used.every(complete) && !openItems().length
+// What an unconverged run lacks, when no stopping rule already says it.
+const lacks = () => [...used.flatMap((repo) => {
+  const train = trains[repo]
+  const unread = builtOf(repo).filter((f) => f.merged && f.review === 'unread' && !f.reread).map((f) => f.id)
+  const out = builtOf(repo).filter((f) => !f.merged).map((f) => f.id)
+  return [train.dead, !train.dead && !green(train) && 'its joined head is not green', out.length && `not joined: ${out.join(', ')}`, train.seam === 'not run' && 'a seam or delta review did not read everything', !audited(repo) && 'no audit covers the head', unread.length && `no critic read all of ${unread.join(', ')}`]
+    .filter(Boolean).map((why) => `${train.repo}: ${why}`)
+}), ...(openItems().length ? [`open: ${openItems().map((x) => x.id).join(', ')}`] : []), ...(used.length ? [] : ['no forest was built'])].join('; ')
+const why = paused || (!lead || (done && !stopped) ? '' : stopped || lacks())
 return {
-  mode, status: paused ? 'paused' : !lead ? 'handed over' : done && !stopped ? 'finished' : 'unconverged', ...(paused || stopped ? { why: paused || stopped } : {}), start, size, waves,
+  mode, status: paused ? 'paused' : !lead ? 'handed over' : done && !stopped ? 'finished' : 'unconverged', ...(why ? { why } : {}), start, size, waves,
   ...(runner.of > 1 ? { runner } : {}),
   forests: rows, counts, review: reviewed([...F.values()].filter((f) => f.held).map((f) => f.n)), delivered, failed: rows.filter((row) => ['failed', 'abandoned'].includes(row.state)).map((row) => row.id), blocked,
   skippedByCap: following, next: following,
-  trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
+  trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
   open: findings.filter((x) => ['open', 'repairing', 'disputed'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
-  askedPaths: [...F.values()].flatMap((f) => f.asked), remoteRuns: 0, record: `${tool} report ${STATE}`,
+  askedPaths: [...F.values()].flatMap((f) => f.asked), record: `${tool} report ${STATE}`,
   ...(lost.length ? { status: 'unconverged', error: `unaccounted: ${lost.join(', ')}` } : {}),
 }

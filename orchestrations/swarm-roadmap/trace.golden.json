@@ -11,7 +11,7 @@
     {"phase":"Deliver","label":"workflow:implement-node","profile":null,"tier":2,"isolation":null,"schema":null,"promptHash":"2c24f9c8b9099a97"},
     {"phase":"Review","label":"critic:EX/4","profile":"doctrine:critic","tier":2,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"732419d3a07f9e97"},
     {"phase":"Review","label":"critic:EX/2","profile":"doctrine:critic","tier":2,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"d5d3817347754dbe"},
-    {"phase":"Join","label":"merge:example:1","profile":"doctrine:implementer","tier":2,"isolation":null,"schema":"849feeda6ec0","promptHash":"388bc7f4e31f36c7"},
+    {"phase":"Join","label":"merge:example:1","profile":"doctrine:implementer","tier":2,"isolation":null,"schema":"c8b051892bf7","promptHash":"de304dbf418b96aa"},
     {"phase":"Final","label":"seam:example:all","profile":"doctrine:critic","tier":2,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"4d85df7d1180d5ce"},
     {"phase":"Final","label":"audit:example:other","profile":"doctrine:auditor","tier":2,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"0e4e5140213ac71b"}
   ],
@@ -23,7 +23,7 @@
     {"phase":"Deliver","label":"workflow:implement-node","profile":null,"tier":3,"isolation":null,"schema":null,"promptHash":"8878f57ae4e9a9d7"},
     {"phase":"Review","label":"critic:EX/4","profile":"doctrine:critic","tier":3,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"732419d3a07f9e97"},
     {"phase":"Review","label":"critic:EX/2","profile":"doctrine:critic","tier":3,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"d5d3817347754dbe"},
-    {"phase":"Join","label":"merge:example:1","profile":"doctrine:implementer","tier":3,"isolation":null,"schema":"849feeda6ec0","promptHash":"388bc7f4e31f36c7"},
+    {"phase":"Join","label":"merge:example:1","profile":"doctrine:implementer","tier":3,"isolation":null,"schema":"c8b051892bf7","promptHash":"de304dbf418b96aa"},
     {"phase":"Final","label":"seam:example:all","profile":"doctrine:critic","tier":3,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"4d85df7d1180d5ce"},
     {"phase":"Final","label":"audit:example:other","profile":"doctrine:auditor","tier":3,"isolation":null,"schema":"06f3ca0a0d5c","promptHash":"0e4e5140213ac71b"}
   ]
