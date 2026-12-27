@@ -4280,7 +4280,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "A swarm that builds forests is a swarm train: its implementers never push, and root publishes the finished train as one pull request per repository under doctrine:git-publication."
+      "text": "A swarm of two or more forests is a swarm train: its implementers never push, and root publishes the finished train as one pull request per repository under doctrine:git-publication."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4356,7 +4356,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only, swarm-roadmap build-only)."
+      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only, swarm-roadmap build-only for two or more forests; a single one gets its draft PR)."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -5068,7 +5068,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "In other workflows implementers push only their own feature branches and open draft PRs."
+      "text": "A single forest, and other workflows, keep the ordinary way: implementers push only their own feature branches and open draft PRs."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -5088,7 +5088,7 @@
     },
     {
       "file": "skills/swarm/train.md",
-      "text": "swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>] divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts."
+      "text": "swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>] divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts."
     },
     {
       "file": "skills/swarm/train.md",
@@ -5096,7 +5096,7 @@
     },
     {
       "file": "skills/swarm/train.md",
-      "text": "A join counts as tested only when every named suite ran on that head, or is listed as unproven."
+      "text": "A join counts as tested only when every named suite ran on that head."
     },
     {
       "file": "skills/swarm/train.md",
