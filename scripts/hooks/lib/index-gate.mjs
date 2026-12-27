@@ -83,9 +83,9 @@ function recall(file) {
   return read.ok && read.value && typeof read.value === 'object' ? read.value : {};
 }
 
-/** Best effort: without a saved answer the next command only checks again. */
+/** Best effort. False when the entry could not be saved. */
 function remember(file, folder, entry) {
-  tryCatch(() => {
+  return tryCatch(() => {
     const root = path.dirname(file);
     fs.mkdirSync(root, { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
@@ -95,7 +95,7 @@ function remember(file, folder, entry) {
       const old = path.join(root, name);
       tryCatch(() => Date.now() - fs.statSync(old).mtimeMs > KEEP_MS && fs.rmSync(old, { force: true }));
     }
-  });
+  }).ok;
 }
 
 function check(folder) {
@@ -104,14 +104,16 @@ function check(folder) {
   return status;
 }
 
-/** Remember a status for the folder as it was before the check, and return the warning when it is the first one. */
-function record(state, status, stamp) {
+/**
+ * Remember a status for the folder as it was before the check. True when its reason should be shown now: the first
+ * reason of the session, or the first lasting one after a passing one. `reason` is null when there is nothing to show.
+ */
+function record(state, status, stamp, reason = status === 'private' ? null : status) {
   const { file, folder } = state;
-  const previous = recall(file)[folder];
-  const refused = status !== 'private';
-  const warn = refused && !previous?.told;
-  remember(file, folder, { stamp, status, at: Date.now(), told: Boolean(previous?.told || refused) });
-  return warn ? warningFor(status) : undefined;
+  const told = recall(file)[folder]?.told;
+  const show = reason !== null && (!told || (LASTING.has(reason) && !LASTING.has(told)));
+  remember(file, folder, { stamp, status, at: Date.now(), told: show ? reason : told });
+  return show;
 }
 
 function stillRefused(entry, stamp) {
@@ -139,9 +141,11 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
     if (stillRefused(entry, stamp)) return { open: false };
     // A folder the index has yet to create cannot be checked; the index checks it as it creates it.
     if (stamp && entry?.status !== 'private') {
+      // Without a memory an early check is only a second run of the index's own one.
+      if (!remember(state.file, folder, entry ?? {})) return OPEN;
       const started = performance.now();
       const status = check(folder);
-      const warning = record(state, status, stamp);
+      const warning = record(state, status, stamp) ? warningFor(status) : undefined;
       if (status !== 'private' || performance.now() - started > SLOW_CHECK_MS) return { open: false, warning };
     }
     // The index's own check runs between here and `failed`.
@@ -157,11 +161,12 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
         // A second check after a timeout or a slow one could pass the host's time limit. The reason then stays unknown,
         // so the index's own warning is shown and the folder is checked again later.
         if (warning !== TIMEOUT_WARNING && performance.now() - opened > SLOW_CHECK_MS) {
-          return record(state, 'unverified', before) && warning;
+          return record(state, 'unverified', before) ? warning : undefined;
         }
         const status = warning === TIMEOUT_WARNING ? 'timeout' : check(folder);
-        const first = record(state, status, before);
-        return status === 'private' ? warning : first;
+        // A recheck that passes leaves the reason unknown, so the index's own warning stands for it.
+        if (status === 'private') return record(state, status, before, 'unverified') ? warning : undefined;
+        return record(state, status, before) ? warningFor(status) : undefined;
       },
     };
   });

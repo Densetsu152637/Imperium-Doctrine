@@ -157,3 +157,33 @@ test('nothing is checked or reported where the index would refuse without a chec
   assert.equal(run('index-gate-test', 'relative').systemMessage, undefined);
   assert.equal(checks(), 0);
 });
+
+test('a lasting refusal is still reported after a passing failure was', WINDOWS_ONLY, (context) => {
+  let now = Date.now();
+  context.mock.method(Date, 'now', () => now);
+  let outcome = { error: { code: 'ETIMEDOUT' } };
+  const { run } = setup(context, () => outcome);
+  assert.match(run().systemMessage, /timed out/);
+  now += 11 * 60 * 1000;
+  outcome = { status: 16 };
+  assert.match(run().systemMessage, /\(check: untrusted-ace\)/);
+  assert.equal(run().systemMessage, undefined);
+});
+
+test('the index\'s own warning is shown once when its check fails only in passing', WINDOWS_ONLY, (context) => {
+  let calls = 0;
+  // The first check passes; then each command's index check fails and the recheck passes.
+  const { run, checks } = setup(context, () => ({ status: (calls += 1) % 2 ? 10 : 12 }));
+  assert.match(run().systemMessage, /could not verify private index permissions/);
+  assert.equal(run().systemMessage, undefined);
+  assert.equal(run().systemMessage, undefined);
+  assert.equal(checks(), 7);
+});
+
+test('without a writable memory only the index checks the folder', WINDOWS_ONLY, (context) => {
+  const { run, checks, dir } = setup(context, () => ({ status: 10 }));
+  writeFileSync(path.join(dir, 'index-gate'), '');
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+  assert.equal(checks(), 2);
+});
