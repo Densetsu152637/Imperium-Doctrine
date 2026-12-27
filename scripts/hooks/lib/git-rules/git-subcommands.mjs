@@ -288,8 +288,8 @@ const SUBCOMMANDS = new Map([
 /**
  * Findings for one git invocation (`git <args>`): global-option checks, the subcommand's rules and the root intake gate.
  * @param {string[]} args words after `git`
- * @param {{ isLeaf?: boolean, cwd?: string, intakeMessage?: string, headIsPushed?: Function, headIsAncestorOf?: Function, refIsTag?: Function, queryBudget?: () => number }} ctx
- *   the evaluation context; the repository queries may be overridden for tests, and `queryBudget` gives the
+ * @param {{ isLeaf?: boolean, cwd?: string, intakeMessage?: string, headIsPushed?: Function, headIsAncestorOf?: Function, refIsTag?: Function, queryBudget?: () => number, rawArgs?: string[] }} ctx
+ *   the evaluation context; `rawArgs` holds `args` as written in bash, when known; the repository queries may be overridden for tests, and `queryBudget` gives the
  *   milliseconds the next query may take
  * @returns {{ level: 'deny' | 'ask', rule: string, message: string }[]}
  */
@@ -306,7 +306,7 @@ export function analyzeGit(args, ctx) {
   if (keys.includes('core.hookspath')) {
     out.push(D('hooks-path', 'Overriding core.hooksPath bypasses repository hooks. Run git without -c core.hooksPath.'));
   }
-  if (ctx.isLeaf) out.push(...leafGlobalFindings(args, parsed, keys));
+  if (ctx.isLeaf) out.push(...leafGlobalFindings(args, parsed, keys, ctx.rawArgs));
   // An alias defined on the command line and invoked (`git -c alias.f="push --force" f`) hides the real subcommand.
   if (sub && keys.includes(`alias.${sub.toLowerCase()}`)) out.push(limitDeny(`git -c alias.${sub} defines the subcommand it runs, so its rules cannot be checked (inline alias). Run the command directly`));
   if (!sub) return out;
@@ -329,18 +329,79 @@ export function analyzeGit(args, ctx) {
   out.push(...(SUBCOMMANDS.get(sub)?.(call) ?? []));
   if (ctx.isLeaf && !ctx.probe) out.push(...leafExecFindings(sub, rest));
   // git for-each-repo runs `git -C <repo> <args>` for each configured repository: its args are a git command too.
-  if (sub === 'for-each-repo') out.push(...analyzeGit(forEachRepoArgs(rest), ctx));
+  if (sub === 'for-each-repo') out.push(...analyzeGit(forEachRepoArgs(rest), { ...ctx, rawArgs: undefined }));
   // Root intake gate: ctx.intakeMessage is set only for root without the intake marker.
   if (ctx.intakeMessage && (sub === 'commit' || sub === 'push')) out.push(D('intake', ctx.intakeMessage));
   return out;
 }
 
 /**
+ * A word as written in bash that stays one argument whatever its variables hold: one double-quoted part with plain
+ * `$NAME`, `${NAME}` (also trimmed with `%` or `#`) or a simple `$(command)`, and plain path characters around it.
+ * `"$@"` and `"${a[@]}"` expand to several arguments and do not match.
+ */
+const ONE_ARGUMENT = /^[\w.\/:~-]*"(?:[^"\\$`]|\$(?:[A-Za-z_]\w*(?!\w)|\d)|\$\{(?:[A-Za-z_]\w*|\d+)(?:[%#]{1,2}[\w.\/*-]*)?\}|\$\([^()"'`\\#]*\))+"[\w.\/-]*$/;
+const PATH_OPTIONS = new Set(['-C', '--git-dir', '--work-tree']);
+const PATH_ASSIGN = /^--(?:git-dir|work-tree)=/;
+/** Global options without a value; an option outside these and PATH_OPTIONS / -c may take the next word as its value. */
+const FLAG_OPTIONS = new Set(['--no-pager', '-P', '-p', '--paginate', '--bare', '--no-optional-locks', '--literal-pathspecs', '--no-replace-objects']);
+
+/** Subcommands that only read, whatever their arguments (except the options in `writesOrRuns`). */
+const READ_ONLY = new Set(`blame annotate cat-file check-attr check-ignore cherry count-objects describe diff diff-files
+  diff-index diff-tree for-each-ref grep log ls-files ls-tree merge-base name-rev range-diff rev-list rev-parse shortlog
+  show show-branch show-ref status version whatchanged`.split(/\s+/));
+const LIST_OPTIONS = /^(-l|--list|--show-current|--contains|--no-contains|--merged|--no-merged|--points-at)(=|$)/;
+/** Only `allowed` options, up to a listing option if there is one (git then refuses to create, move or delete). */
+const lists = (allowed) => (rest) => {
+  const k = rest.findIndex((a) => LIST_OPTIONS.test(a));
+  return (k < 0 ? rest : rest.slice(0, k)).every((a) => allowed.test(a));
+};
+/** Subcommands that read only in some forms: whether these arguments are such a form. */
+const READ_FORMS = new Map([
+  ['worktree', (rest) => rest[0] === 'list'],
+  ['stash', (rest) => rest[0] === 'list' || rest[0] === 'show'],
+  ['remote', (rest) => !rest.length || REMOTE_READ.has(rest[0]) || rest.every((a) => a === '-v' || a === '--verbose')],
+  ['reflog', (rest) => !rest.length || rest[0] === 'show' || (rest[0].startsWith('-') && !rest.some((a) => /^(expire|delete|drop|write|migrate)$/.test(a) || isUncertain(a)))],
+  ['symbolic-ref', (rest) => rest.filter((a) => !/^(-q|--quiet|--short)$/.test(a)).length === 1 && !rest.some((a) => /^(-d|-m|--delete)/.test(a) || isUncertain(a))],
+  ['branch', lists(/^(-a|-r|-v|-vv|-av|-avv|-rv|--all|--remotes|--verbose|--(sort|format|column)=.*)$/)],
+  ['tag', lists(/^(-n\d*|--(sort|format|column)=.*)$/)],
+  ['config', (rest) => /^(--get|--get-all|--get-regexp|--list|-l)$/.test(rest[0] ?? '')],
+]);
+/** `--output` writes a file and `--ext-diff` runs a configured program (any abbreviation). */
+const writesOrRuns = (rest) => longKeys(rest).some((k) => longIs(k, 'output', 1) || k.startsWith('output') || longIs(k, 'ext-diff', 2));
+const WRITE_OPTION = /^(-[a-zA-Z]*[dDmMcCfutseF][a-zA-Z]*|--(delete|move|copy|force|edit|set-|unset-|track|annotate|sign|create).*)$/;
+
+/**
+ * Positions in `args` of -C, --git-dir and --work-tree values built at run time that the guard lets through: the
+ * subcommand is literal and only reads, and each value provably stays one argument, so nothing it holds can become an
+ * option or another subcommand. `raw` is `args` as written, or absent when that text is not known.
+ */
+function safePathValues(args, parsed, raw) {
+  const safe = new Set();
+  const rest = parsed.rest.map(normArg);
+  const reads = READ_ONLY.has(parsed.sub) ? !writesOrRuns(rest)
+    : !!READ_FORMS.get(parsed.sub)?.(rest) && (parsed.sub === 'config' || !rest.slice(1).some((a) => WRITE_OPTION.test(a)));
+  if (!raw || raw.length !== args.length || !reads) return safe;
+  const end = args.length - parsed.rest.length - 1;
+  for (let i = 0; i < end; i++) {
+    const a = args[i];
+    if (PATH_ASSIGN.test(a)) {
+      if (ONE_ARGUMENT.test(raw[i].replace(PATH_ASSIGN, ''))) safe.add(i);
+    } else if (PATH_OPTIONS.has(a)) {
+      i++;
+      if (ONE_ARGUMENT.test(raw[i] ?? '')) safe.add(i);
+    } else if (a === '-c') i++;
+    else if (!FLAG_OPTIONS.has(a)) return new Set();
+  }
+  return safe;
+}
+
+/**
  * Leaf findings on the words before and at the subcommand: a config key a leaf may not set with -c / --config-env
  * (an alias, a remote or url, a command key), or a word the guard cannot read (`git -C $D`, `git -$O`, `git $S`):
- * bash may expand or split it into other options or into push.
+ * bash may expand or split it into other options or into push. A path value that safePathValues proves harmless passes.
  */
-function leafGlobalFindings(args, parsed, keys) {
+function leafGlobalFindings(args, parsed, keys, raw) {
   const out = [];
   if (args.slice(0, args.length - parsed.rest.length).some((a) => normOption(a).startsWith('--exec-path='))) {
     out.push(leafPushDeny('git --exec-path= is not allowed for a subagent (like GIT_EXEC_PATH, it chooses which git programs run).'));
@@ -348,6 +409,8 @@ function leafGlobalFindings(args, parsed, keys) {
   const bad = keys.find((k) => LEAF_CONFIG_DENY.test(k));
   if (bad) out.push(leafPushDeny(`git -c / --config-env ${bad} is not allowed for a subagent (it can define an alias, retarget a remote or run a program).`));
   const head = args.slice(0, args.length - parsed.rest.length);
-  if (head.some(isUncertain)) out.push(unreadableDeny('The git subcommand or a global option'));
+  const uncertain = head.flatMap((a, i) => (isUncertain(a) ? [i] : []));
+  const safe = uncertain.length ? safePathValues(args, parsed, raw) : null;
+  if (uncertain.some((i) => !safe.has(i))) out.push(leafPushDeny('The git subcommand or a global option holds an expansion, glob, brace list or splat the guard cannot read, so it fails closed. Write the words out literally; in Bash a double-quoted path variable passes for a command that only reads (git -C "$DIR" log).'));
   return out;
 }

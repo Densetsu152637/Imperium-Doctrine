@@ -162,6 +162,9 @@ const TOOLS = new Map([
   ['helm', helm],
 ]);
 
+/** Whether a command name (lower-case base name) has publish or infrastructure rules. */
+export const isGuardedTool = (head) => TOOLS.has(head);
+
 /**
  * Findings for a publish or infrastructure command other than git.
  * @param {string} head command name (lower-case base name)

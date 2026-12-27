@@ -3,7 +3,7 @@
 // tools (publish and infrastructure commands) and wrappers (shells and command wrappers).
 import { limitDeny } from './git-rules/findings.mjs';
 import { parseScript } from './shell-parse.mjs';
-import { createWordAnalyzer, baseName } from './git-rules/wrappers.mjs';
+import { createWordAnalyzer, baseName, isPlainPsText } from './git-rules/wrappers.mjs';
 
 export { headIsAncestorOf, headIsPushed, refIsTag } from './git-rules/git-state.mjs';
 export { baseName };
@@ -11,7 +11,7 @@ export { baseName };
 const MAX_COMMAND_CHARS = 1000000;
 
 // Resolved once: the analyser holds the handler table and recurses into nested command strings through analyzeString.
-const analyzeWords = createWordAnalyzer((src, ctx, shell, depth) => analyzeString(src, ctx, shell, depth));
+const analyzeWords = createWordAnalyzer((...args) => analyzeString(...args));
 
 /**
  * A git push or --no-verify in text the parser took as data: the word `git` (not `git-guard`, `git.io`), then only
@@ -24,10 +24,14 @@ const HIDDEN_GIT = /\bgit(?:\.exe)?(?![-\w.])(?:[ \t]+-\S+(?:[ \t]+[^\s-]\S*)?)*
  * Backstop: when text the parser treated as data or arithmetic (a heredoc body or here-string not read as a script,
  * an arithmetic context) contains a git push or --no-verify, the guard cannot be sure that text does not run, so it
  * fails closed with analysis-limit.
+ * `exact` says that `src` is the text the shell reads, with nothing expanded into it before. Only then do the words
+ * keep their source text (`raw`), which the narrow permissions for dynamic values need; without it they are refused.
  */
-function analyzeString(src, ctx, shell, depth) {
+function analyzeString(src, ctx, shell, depth, exact = false) {
   const { cmds, data } = parseScript(src, { shell });
-  const findings = cmds.flatMap(({ words, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped }));
+  let plain;
+  const plainPs = () => (plain ??= exact && shell === 'powershell' && isPlainPsText(src, cmds));
+  const findings = cmds.flatMap(({ words, raw, stdin, piped }) => analyzeWords(words, ctx, shell, depth, { stdin, piped, words, raw: exact ? raw : null, plainPs }));
   // Line continuations (backslash or backtick before a line break) are joined, then quotes and backslashes are dropped,
   // so `git \<newline>push`, `git "push"` and `git pu\sh` in data count too; prose on separate lines does not.
   const unquoted = (t) => t.replace(/[\\`]\r?\n/g, ' ').replace(/["'\\`]/g, '');
@@ -46,6 +50,6 @@ export function evaluateGitCommand(command, ctx = {}) {
   const text = String(command ?? '');
   if (!text) return null;
   if (text.length > MAX_COMMAND_CHARS) return limitDeny(`the command is longer than ${MAX_COMMAND_CHARS} characters (size limit)`);
-  const findings = analyzeString(text, ctx, ctx.shell === 'powershell' ? 'powershell' : 'bash', 0);
+  const findings = analyzeString(text, ctx, ctx.shell === 'powershell' ? 'powershell' : 'bash', 0, true);
   return findings.find((f) => f.level === 'deny') ?? findings.find((f) => f.level === 'ask') ?? null;
 }

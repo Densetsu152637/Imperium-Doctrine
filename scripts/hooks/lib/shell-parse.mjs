@@ -264,9 +264,10 @@ function readHeredocDelimiter(st) {
  * what the command reads on stdin (heredoc holders are filled when their body is read); `piped` marks a command fed by
  * `|` (or by `< <(...)`, whose text is not known either). Both stay pending across empty commands (`a |\n b`,
  * `<<EOF cmd`) until a command has words. `fromFile` marks a `<` target, `afterGroup` a frame right after `)`.
+ * `from` and `to` bound the source text of the current word; `raw` keeps that text, quotes included, for each word.
  */
 const newFrame = () => ({
-  words: [], cur: null, dropNext: false, stdinNext: false, fromFile: false, stdin: [], piped: false, paren: 0, afterGroup: false,
+  words: [], raw: [], cur: null, from: -1, to: -1, dropNext: false, stdinNext: false, fromFile: false, stdin: [], piped: false, paren: 0, afterGroup: false,
 });
 
 function endWord(f) {
@@ -277,26 +278,30 @@ function endWord(f) {
     f.data.push(holder);
   }
   else if (f.dropNext && f.fromFile && f.cur === PROCESS_SUBSTITUTION) f.piped = true;
-  else if (!f.dropNext) f.words.push(f.cur);
+  else if (!f.dropNext) {
+    f.words.push(f.cur);
+    f.raw.push(f.from < 0 ? '' : f.text.slice(f.from, f.to));
+  }
   f.dropNext = false;
   f.stdinNext = false;
   f.fromFile = false;
   f.cur = null;
 }
 
-function endCmd(st, f) {
+function endCmd(st, f, open = false) {
   endWord(f);
   if (f.words.length) {
-    st.cmds.push({ words: f.words, stdin: f.stdin, piped: f.piped });
+    st.cmds.push({ words: f.words, raw: f.raw, open, stdin: f.stdin, piped: f.piped });
     f.stdin = [];
     f.piped = f.pipedAll;
   } else if (f.afterGroup && (f.stdin.length || f.piped)) {
     // `( ... ) <<EOF`: the heredoc feeds the subshell; `)` stands for the group so the body is analysed.
-    st.cmds.push({ words: [')'], stdin: f.stdin, piped: f.piped });
+    st.cmds.push({ words: [')'], raw: [')'], open: false, stdin: f.stdin, piped: f.piped });
     f.stdin = [];
     f.piped = false;
   }
   f.words = [];
+  f.raw = [];
   f.dropNext = false;
   f.stdinNext = false;
   f.fromFile = false;
@@ -390,7 +395,7 @@ function onOpenParen(st, f) {
     f.cur = null;
     return true;
   }
-  endCmd(st, f);
+  endCmd(st, f, true);
   f.paren++;
   st.i++;
   return true;
@@ -582,6 +587,7 @@ const CHAR_HANDLERS = new Map([
 function scanList(st, term, opts = {}) {
   const f = newFrame();
   f.data = st.data;
+  f.text = st.text;
   f.pipedAll = !!opts.piped;
   f.piped = f.pipedAll;
   let brackets = 0;
@@ -594,9 +600,15 @@ function scanList(st, term, opts = {}) {
     }
     // In `$[ ]` nested brackets (`$[ a[1] << 2 ]`) are balanced before the closing one.
     if (term === ']' && (c === '[' || c === ']')) brackets += c === '[' ? 1 : -1;
+    const at = st.i;
     if (!CHAR_HANDLERS.get(c)?.(st, f, c)) {
       append(f, c);
       st.i++;
+    }
+    if (f.cur === null) f.from = -1;
+    else {
+      if (f.from < 0) f.from = at;
+      f.to = st.i;
     }
   }
   endCmd(st, f);
@@ -618,8 +630,9 @@ export function parseCommands(src, opts = {}) {
  * Split a command line into simple commands, and list the text the parser treated as data or arithmetic.
  * @param {string} src the command line
  * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
- * @returns {{ cmds: { words: string[], stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[] }}
- *   the commands (see parseCommands) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
+ * @returns {{ cmds: { words: string[], raw: string[], open: boolean, stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[] }}
+ *   the commands (see parseCommands; `raw` is each word as written, quotes included, and `open` marks a command that a
+ *   `(` ended) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
  *   or here-string holder is shared with its command's `stdin`; the analyser sets `analysed` when it reads it as a script.
  */
 export function parseScript(src, opts = {}) {

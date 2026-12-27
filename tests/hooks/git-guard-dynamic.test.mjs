@@ -1,0 +1,169 @@
+// Dynamic values the git guard lets through for a subagent, and the look-alikes it must keep refusing:
+//  1. Bash: a double-quoted -C / --git-dir / --work-tree value before a literal subcommand that only reads.
+//  2. PowerShell: expressions (member access, casts, static .NET calls) that are not command names.
+// Every refused case here was refused before those permissions existed.
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateGitCommand } from '../../scripts/hooks/lib/git-rules.mjs';
+
+const leaf = {
+  isLeaf: true, cwd: '/w', protectedBranches: new Set(['main']),
+  headIsPushed: () => true, headIsAncestorOf: () => false, refIsTag: () => false,
+};
+const ruleOf = (command, shell) => evaluateGitCommand(command, { ...leaf, shell })?.rule ?? null;
+const allowed = (shell, cases) => { for (const c of cases) test(`allowed: ${c}`, () => assert.equal(ruleOf(c, shell), null)); };
+const refused = (shell, cases) => {
+  for (const c of cases) test(`refused: ${c}`, () => assert.match(String(ruleOf(c, shell)), /^(leaf-push|analysis-limit|force-push|leaf-pr)$/));
+};
+
+describe('git guard: a quoted dynamic path before a read-only git command', () => {
+  allowed('bash', [
+    'R="/w/repo"; git -C "$R" worktree list',
+    'for d in */; do git -C "$d" remote get-url origin; done',
+    'for d in */; do git -C "${d%/}" log --oneline -3; done',
+    'git -C "$T" ls-tree -r HEAD',
+    'git -C "/w/$NAME/sub" status --short',
+    'git -C "$ROOT"/sub diff --stat',
+    'git --git-dir="$DB" cat-file -t HEAD',
+    'git --git-dir "$DB" --work-tree "$W" --no-pager show HEAD',
+    'git -C "$(dirname /w/a/b)" rev-parse HEAD',
+    'echo "at $(git -C "$R" rev-parse HEAD)"',
+    'if git -C "$R" diff --quiet; then echo clean; fi',
+    'timeout 20 git -C "$R" grep -n word',
+    'show() { git -C "$1" log -1; }; show /w/a',
+    'git -C "$R" -c color.ui=never log -1',
+    'git -C "$R" branch --list "topic/*"',
+    'git -C "$R" branch -a --contains HEAD',
+    'git -C "$R" branch --show-current',
+    'git -C "$R" tag --sort=-creatordate',
+    'git -C "$R" remote -v',
+    'git -C "$R" config --get user.name',
+    'git -C "$R" symbolic-ref -q --short HEAD',
+    'git -C "$R" reflog --date=iso',
+  ]);
+
+  describe('the value may become several words', () => {
+    refused('bash', [
+      'git -C $R log', 'git -C ${R} log', 'git -C "$@" log', 'git -C "${a[@]}" log', 'git -C "${!p@}" log',
+      'git -C "$R"$S log', 'git -C $S"$R" log', 'git -C "$R"{a,b} log', 'git -C "$R"/* log', 'git -C "$R"/? log',
+      'git -C {a,"$R"} log', 'git -C $(cat dir) log', 'git -C `cat dir` log', 'git -C "`cat dir`" log',
+      'git --git-dir=$D log', 'git -C "${x:=$S}" log', 'git -C "a\\"$R" log',
+    ]);
+  });
+  describe('the subcommand is dynamic, unknown or does not only read', () => {
+    refused('bash', [
+      'git -C "$R" $S', 'git -C "$R" "$S"', 'git -C "$R" "$S" origin HEAD:main', 'git -C "$R" pu$X origin HEAD:main',
+      'git -C "$R" lo?', 'git -C "$R" push origin HEAD:main', 'git -C "$R" push origin HEAD:refs/heads/topic',
+      'git -C "$R" push --force', 'git -C "$R" commit -m m', 'git -C "$R" fetch origin', 'git -C "$R" st',
+      'git -C "$R" Log', 'git -C "$R" worktree add x', 'git -C "$R" branch -D topic', 'git -C "$R" branch -a "$X"',
+      'git -C "$R" branch topic', 'git -C "$R" branch --list -D topic', 'git -C "$R" tag v9', 'git -C "$R" tag -d v9',
+      'git -C "$R" remote set-url origin x', 'git -C "$R" remote "$V" origin x', 'git -C "$R" remote -v add o x',
+      'git -C "$R" stash drop', 'git -C "$R" reflog expire --all', 'git -C "$R" reflog -n $X',
+      'git -C "$R" symbolic-ref HEAD refs/heads/x', 'git -C "$R" config alias.log push', 'git -C "$R" log --output=f',
+      'git -C "$R" diff --outp f', 'git -C "$R" show --ext-diff', 'git -C "$R" grep -Oless x',
+    ]);
+  });
+  describe('other words change what git runs', () => {
+    refused('bash', [
+      'git -c alias.log=push -C "$R" log', 'git -C "$R" -c "alias.log=!sh" log', 'git -C "$R" -c "$K" log',
+      'git -C "$R" -c $K log', 'git -C "$R" --config-env=alias.log=X log', 'git -C "$R" -c core.fsmonitor=x status',
+      'git -C "$R" -c core.pager=x log', 'git -C "$R" --exec-path="$E" log', 'git -C "$R" --exec-path=/x log',
+      'git -C "$R" "$O" log', 'git -c -C "$R" log', 'git -C -C "$R" log', 'git --attr-source -C "$R" log',
+      'git --namespace -C "$R" log', 'git --unknown -C "$R" log', 'git -C"$R" log', 'GIT_DIR=x git -C "$R" log',
+      'GIT_SSH_COMMAND="$X" git -C "$R" log', 'X=1 git -C "$R" log', 'export GIT_CONFIG_COUNT=1; git -C "$R" log',
+      'env GIT_PAGER=x git -C "$R" log', 'GIT_DIR="$D"; git -C "$R" log',
+    ]);
+  });
+  describe('another reader expands or splits the text again', () => {
+    refused('bash', [
+      'eval git -C "$R" log', 'eval "git -C \\"$R\\" log"', 'bash -c "git -C \\"$R\\" log"', 'wsl git -C "$R" log',
+      'wsl -- git -C "$R" log', 'env git -C "$R" log', 'xargs git -C "$R" log', 'xargs -I{} git -C "{}" {}',
+      'watch git -C "$R" log', 'sudo -s git -C "$R" log', '$SUDO git -C "$R" log', 'find . -exec git -C "$R" log \\;',
+      'bash <<EOF\ngit -C "$R" log\nEOF', 'powershell -c "git -C \\"$R\\" log"',
+    ]);
+  });
+  test('reassigning the variable before its use cannot add a word', () => {
+    assert.equal(ruleOf('R=/w; R="x push origin HEAD:main"; git -C "$R" log', 'bash'), null);
+    assert.equal(ruleOf('R=/w; R="x push origin HEAD:main"; git -C $R log', 'bash'), 'leaf-push');
+  });
+  test('PowerShell keeps refusing: it can splat an array, and embedded quotes can split the argument', () => {
+    for (const c of ['git -C $d log', 'git -C "$d" log', 'git -C "$($d)" log', 'git @a log']) assert.equal(ruleOf(c, 'powershell'), 'leaf-push', c);
+  });
+  test('a long value that does not match is decided quickly', () => {
+    const c = `git -C "${'$aaaaaaaaaaaa'.repeat(400)}\\x" log`;
+    const start = Date.now();
+    assert.equal(ruleOf(c, 'bash'), 'leaf-push');
+    assert.ok(Date.now() - start < 1000);
+  });
+  test('the refusal names the form that passes', () => {
+    assert.match(evaluateGitCommand('git -C $R log', { ...leaf, shell: 'bash' }).message, /git -C "\$DIR" log/);
+  });
+  test('root is not affected', () => {
+    assert.equal(evaluateGitCommand('git -C $R log', { ...leaf, isLeaf: false, shell: 'bash' }), null);
+  });
+});
+
+describe('git guard: PowerShell expressions are not command names', () => {
+  allowed('powershell', [
+    'Get-Content a.txt | ForEach-Object { $_.Line.Substring(0,[Math]::Min(150,$_.Line.Length)) }',
+    "Get-Process | Select-Object @{n='x';e={[math]::Round($_.WS/1MB)}}, Name",
+    'Get-Process | Sort-Object @{e={$_.Modules[0].Size}}',
+    "[Environment]::GetEnvironmentVariable('TEMP','User')",
+    "$s=[IO.File]::ReadAllText('a.txt'); $s.Length",
+    "[System.IO.File]::WriteAllText('a.txt', 'text')",
+    "Get-Process | ? { $_.Name -match 'x' } | % { $_.Id }",
+    'Get-Process | ?{$_.Id -gt 5}',
+    '$a |  %  { $_[0] }',
+    '$p=[System.Diagnostics.Process]::GetCurrentProcess(); $p.Id',
+    '$r = @(1,2); $r[0]; $r[1..1]',
+    "(Select-String -Path a -Pattern 'x').Matches[0].Groups[1].Value",
+    "[int]('5')",
+    '[pscustomobject]@{ a = 1 }',
+    "'{0} [{1}]' -f $a, $b",
+    '$h[0]; & git status; Start-Sleep 1',
+  ]);
+  test('allowed through powershell -c when Bash expands nothing in the script', () => {
+    assert.equal(ruleOf(`powershell -NoProfile -c "[Environment]::GetEnvironmentVariable('TEMP')"`, 'bash'), null);
+    assert.equal(ruleOf("powershell -c 'Get-Process | ? { $_.Id -gt 5 } | % { $_.Name.Substring(0,[Math]::Min(5,$_.Name.Length)) }'", 'bash'), null);
+    assert.equal(ruleOf('powershell -c "[Math]::Abs(\\$x[0])"', 'bash'), null);
+  });
+
+  describe('a call through a value, or a member that starts a program or runs text', () => {
+    refused('powershell', [
+      '& $x push origin HEAD:main', '. $x push origin HEAD:main', '& $x[0] log', '& ("git","x")[0] $s',
+      "& ([Environment]::GetEnvironmentVariable('X')) origin main", ". ([IO.File]::ReadAllText('x'))",
+      '[Math]::Abs(1); & "$x" a', '[Math]::Abs(1); & <# c #> $x a', '[Math]::Abs(1); &\n$x a',
+      'Invoke-Expression "git push --force"', "iex ([IO.File]::ReadAllText('x'))", "[IO.File]::ReadAllText('x') | iex",
+      'Start-Process $x[0]; $x[0]', '[Math]::Abs(1); saps $x', '[Math]::Abs(1); start $x',
+      "[Diagnostics.Process]::Start('git','push')", '[System.Diagnostics.Process]::Start($i)',
+      "[Diagnostics.Process]::$m('git')", "[Diagnostics.Process]::GetCurrentProcess()::Start('git','push')",
+      "[Diagnostics.Process]::GetCurrentProcess()::$m('git','push')", "$t=[Diagnostics.Process]; $t[0]::$m('git')",
+      "$p=[Diagnostics.Process]::GetCurrentProcess(); $p.StartInfo.FileName='git'; $p.Start()", '[Diagnostics.Process]::new()',
+      '[Diagnostics.Process]::GetProcesses() | % Start', "[Math]::Abs(1); $o | % $m 'git'", '[Math]::Abs(1); $o | foreach ($m)',
+      "[Math].Assembly.GetType('System.Diagnostics.Process')", '[Math]::Abs(1).GetType().Assembly', "[Math]::Abs(1).$m('git')",
+      '[Math]::Abs(1)."Get$t"()', "[Math]::Abs(1).('Get'+'Type')()", '[Math]::Abs(1).Get`Type()', '[Math]::Abs(1).\u201cGet$t\u201d()',
+      "[scriptblock]::Create('git push').Invoke()", '[powershell]::Create().AddScript($s).Invoke()',
+      "([wmiclass]'Win32_Process').Create('git push')", '$r[0]; Invoke-CimMethod -ClassName Win32_Process -MethodName Create',
+      '$a[0]; (New-Object -ComObject WScript.Shell).Run($c)',
+      '[Management.Automation.Language.Parser]::ParseInput($s,[ref]$null,[ref]$null).GetScriptBlock() | % { $_ }',
+      '$ExecutionContext.InvokeCommand.InvokeScript($s[0]); $s[0]', "[Reflection.Assembly]::LoadFile('x')", '[Unknown.Type]::Run()',
+      "[Microsoft.VisualBasic.Interaction]::Shell('git push')",
+    ]);
+  });
+  describe('a setting, a definition or an argument that reaches git', () => {
+    refused('powershell', [
+      "[Environment]::SetEnvironmentVariable('GIT_DIR','x'); git status", '$env:GIT_DIR=[IO.Path]::GetTempPath(); git status',
+      '$a[0]; Set-Item function:f $s; f', '$a[0]; Set-Alias g git; g log', '? push origin main', '? $x origin main', 'g?t push', 'gi[t] log',
+      'git ($s[0]) origin HEAD:main', 'gh ($s[0]) merge 5', '$x = git ($s[0]) origin', 'gh "$($s[0])" merge 5', 'cmd /c ($s[0])',
+      'powershell -c ($s[0])', '$s[0] | cmd', 'tool.exe ($s[0]) x', '$s[0]; git push origin HEAD:main', "'[x]'; git push --force", '$s[0] push',
+      '[Math]::Abs(1); git -C $d log',
+    ]);
+  });
+  test('a script Bash expands before PowerShell reads it is refused', () => {
+    assert.equal(ruleOf('powershell -c "[Math]::Abs(1); $X"', 'bash'), 'analysis-limit');
+    assert.equal(ruleOf('powershell -c "[Math]::Abs($(cat x))"', 'bash'), 'analysis-limit');
+  });
+  test('Bash globs keep their meaning', () => {
+    for (const c of ['? push', '? -la', 'g?t log', '[ab]c x', '*/git log']) assert.equal(ruleOf(c, 'bash'), 'analysis-limit', c);
+  });
+});

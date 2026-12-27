@@ -3,7 +3,7 @@
 import { D, limitDeny } from './findings.mjs';
 import { PROCESS_SUBSTITUTION } from '../shell-parse.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
-import { analyzeTool } from './tools.mjs';
+import { analyzeTool, isGuardedTool } from './tools.mjs';
 import {
   CASE_FOLDED, COMMAND_OPTIONS, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, skipOptions,
 } from './wrapper-options.mjs';
@@ -217,8 +217,95 @@ function isDynamicHead(w, shell) {
  * like a git command (`git-$S`, `gi${t}`): no ordinary command needs either, and the words after it cannot show a push.
  */
 const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
+/** Static .NET types whose members only compute, or read and write files as the file cmdlets do. */
+const PS_PLAIN_TYPES = new Set(`array bitconverter bool byte char cultureinfo collections.arraylist console convert datetime
+  datetimeoffset decimal double float gc globalization.cultureinfo guid hashtable int int16 int32 int64 intptr io.directory
+  io.file io.fileinfo io.path io.streamreader long math object ordered pscustomobject ref regex sbyte security.cryptography.md5
+  security.cryptography.sha1 security.cryptography.sha256 short single string stringcomparer stringcomparison stringsplitoptions
+  switch text.encoding text.regularexpressions.regex text.stringbuilder text.utf8encoding timespan uint uint32 uint64 uint16
+  uri uint version void xml diagnostics.stopwatch`.split(/\s+/));
+/** Types of which only these static members are plain: the others start programs or set what later programs read. */
+const PS_PLAIN_MEMBERS = new Map([
+  ['environment', /^(getenvironmentvariables?|expandenvironmentvariables|getfolderpath|getcommandlineargs|specialfolder|machinename|username|userdomainname|userprofile|processorcount|osversion|newline|tickcount|tickcount64|is64bit\w+|version|currentdirectory|systemdirectory)$/i],
+  ['diagnostics.process', /^(getcurrentprocess|getprocess(es|byid|esbyname))$/i],
+  ['management.automation.language.parser', /^parse(file|input)$/i],
+]);
+const psType = (name) => name.toLowerCase().replace(/^system\./, '').replace(/(\[,*\])+$/, '');
+/**
+ * Text that calls a command or member whose name is not literal: `& $x`, `& (...)`, `. $x`, `$o.$m()`, `$o."x"()`,
+ * `$t::$m` and `% $m`. PowerShell also reads typographic quotes and dashes as the plain ones; a text with one never passes.
+ */
+const PS_DYNAMIC_CALL = [
+  /(?<![>&])&(?!&)(?!\s*(?:\{|[\w.\\/:-]+(?=[\s;|)}]|$)|'[^'*?[{]*'(?=[\s;|)}]|$)|"[^"$*?[{]*"(?=[\s;|)}]|$)))/,
+  /(?:^|[\s;{}(|&=,!])\.(?=\s*["'$(@[&<#])/,
+  /(?<!\.)\.\s*["$(]/,
+  /(?:\$[\w:.]+|[)}\]])\s*::\s*[^\w\s]/,
+  /(?:(?<![\w$.])%|foreach-object)\s+(?!\s|\{|\d|-(?:begin|process|end)\s*\{)|\bforeach\s+(?![\s{(])|\|\s*foreach\s*\(/i,
+  /[\u2013-\u2015\u2018-\u201f]/,
+];
+/**
+ * Names that start a program, run text or a script block held in a value, define commands, or reach any .NET member by
+ * reflection. Matched anywhere, strings included: a text that holds one gets no permission.
+ */
+const PS_RUNNERS = /invoke(?!-(?:webrequest|restmethod)\b)|scriptblock|\b(?:iex|icm|ii|icim|iwmi|start(?!-sleep\b)|saps|sajb|set-alias|new-alias|sal|nal|new-object|add-type|get-command|gcm|gettypes?|getmethods?|getmember|getconstructors?|getpropert(?:y|ies)|assembly|activator|createinstance|create|create(?:process|delegate)|shellexecute|startinfo|setenvironmentvariable|executioncontext|sessionstate|runspace\w*)\b|\b(?:function|alias):|\[(?:system\.)?(?:type|wmi|wmiclass|adsi|powershell|(?:management\.automation\.)?(?:powershell|psobject))\]/i;
+const PS_STATIC = /(\[(?:[^[\]]|\[[^[\]]*\])*\]|\$[\w:.]+|[)}])\s*::\s*(\w*)/g;
+/** Keywords and symbols after which `(` opens an expression or a condition, not a command argument. */
+const PS_BEFORE_PAREN = /^(?:if|elseif|foreach|for|while|until|switch|param|return|catch|in|%|\?|select|where|sort|measure|group|echo|write|\W.*|\d.*)$/i;
+const isStaticMember = (target, member) => {
+  if (!target.startsWith('[')) return false;
+  const type = psType(target.slice(1, -1));
+  return PS_PLAIN_TYPES.has(type) || !!PS_PLAIN_MEMBERS.get(type)?.test(member);
+};
+
+/**
+ * Whether PowerShell text holds nothing that could turn a value into a command: no call through a value, no name in
+ * PS_RUNNERS, no static member outside the plain ones, and no guarded program given a computed argument. Then a
+ * statement that starts with `$`, `[`, a number or a quote is an expression and runs no command.
+ * @param {string} src the PowerShell text, as PowerShell reads it
+ * @param {{ words: string[], raw: string[], open: boolean }[]} cmds its parsed commands
+ */
+export function isPlainPsText(src, cmds) {
+  const text = src.replace(/`/g, '');
+  if (PS_RUNNERS.test(text) || PS_DYNAMIC_CALL.some((re) => re.test(text))) return false;
+  for (const [, target, member] of text.matchAll(PS_STATIC)) if (!isStaticMember(target, member)) return false;
+  return cmds.every(({ words, raw, open, piped }) => {
+    const w = stripPsAssignment(words);
+    if (!w.length) return true;
+    const head = baseName(w[0]);
+    if (isGitHead(head) || POSIX_SHELLS.includes(head) || PS_PROGRAMS.has(head) || isGuardedTool(head)) return !open && !raw.some((x) => x.includes('$(')) && !(piped && PS_PROGRAMS.has(head));
+    return !open || PS_BEFORE_PAREN.test(head) || !/^[\w-]+(\.(exe|cmd|bat|com|ps1))?$/i.test(w[0]) || (head.includes('-') && !/\.\w+$/.test(w[0]));
+  });
+}
+/** Programs that run a command given in their arguments. */
+const PS_PROGRAMS = new Set(['powershell', 'pwsh', 'cmd', 'wsl', 'env', 'sudo', 'xargs', 'python', 'python3', 'py', 'runas', 'ssh']);
+
+/** A cast or static member (`[int]`, `[Math]::Min`), an index (`[0].x`), a member chain after `)` (`.Matches[0].Value`). */
+const PS_MEMBER_CHAIN = /^\.[A-Za-z_]\w*(?:\.\w+|\[[^[\]]*\])*$/;
+function isPsExpression(w0, raw0) {
+  if (/^['"]/.test(raw0 ?? '')) return true;
+  const s = w0.replace(/^(?:\d+(?:\.\d+)?,)+/, '');
+  if (s.startsWith('$') || PS_MEMBER_CHAIN.test(s)) return true;
+  const m = /^\[((?:[^[\]]|\[[^[\]]*\])*)\](::)?/.exec(s);
+  return !!m && (!!m[2] || !/^[A-Za-z]/.test(m[1]) || PS_PLAIN_TYPES.has(psType(m[1])));
+}
+/** An operator, comma or typed variable after an expression: what follows is an operand, not a command argument. */
+const isPsOperand = (w0, next) => w0.endsWith(',') || /^(?:-(?:f|and|or|xor|band|bor|shl|shr)$|[-+*/%]$|,)/i.test(next ?? '') || (/^\[.*\]$/.test(w0) && /^\$/.test(next ?? ''));
+
 const dynamicCommand = () => [limitDeny('the command name is built at run time ($..., $( ) or a backtick substitution) and its words would be a git finding or include push or --no-verify (dynamic command)')];
 const procSubScript = () => [limitDeny('a script read from a process substitution (<(...)) is not analysed (process substitution)')];
+
+/** Words that may stand before `git` and pass its arguments on unchanged. */
+const PLAIN_PREFIX = /^(?:do|then|else|elif|if|while|until|!|\{|time|command|nohup|timeout|\d+[smhd]?)$/;
+/** A word the outer shell passes on as written: it expands nothing inside it. */
+const STATIC_WORD = {
+  bash: /^(?:'[^']*'|"(?:[^"\\$`]|\\[^])*"|[\w.:\/-]+)$/,
+  powershell: /^(?:'(?:[^']|'')*'|"(?:[^"$`]|`[^]|"")*"|[\w.:\/-]+)$/,
+};
+/** The source text of `w` when `w` is the unchanged end of the parsed command, else null. */
+function rawTail(w, io) {
+  const from = io.raw ? io.words.length - w.length : -1;
+  return from >= 0 && w.every((x, i) => x === io.words[from + i]) ? io.raw.slice(from) : null;
+}
 
 /**
  * Handlers keyed by command name, built once: (w, head, ctx, shell, depth, io) => { words } | { findings }.
@@ -226,7 +313,7 @@ const procSubScript = () => [limitDeny('a script read from a process substitutio
  * a nested command given as words.
  */
 function createHandlers(analyzeString, analyzeWords) {
-  const nested = (src, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1) : depthLimit());
+  const nested = (src, ctx, shell, depth, exact = false) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1, exact) : depthLimit());
   const nestedWords = (words, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1) : depthLimit());
   // A shell that reads its script on stdin: a pipe is denied (its text is not known), heredoc and here-string bodies
   // are analysed as the script, in the shell's own dialect.
@@ -367,7 +454,7 @@ function createHandlers(analyzeString, analyzeWords) {
   };
   const powershell = (w, head, ctx, shell, depth, io) => {
     const run = powershellScript(w);
-    if (run.script !== undefined) return found(nested(run.script, ctx, 'powershell', depth));
+    if (run.script !== undefined) return found(nested(run.script, ctx, 'powershell', depth, !!rawTail(w, io)?.slice(1).every((r) => STATIC_WORD[shell].test(r))));
     return found(run.stdin ? stdinScript(io, ctx, 'powershell', depth) : []);
   };
   // eval / Invoke-Expression [-Command] 'line' (the parameter name may be any prefix of -Command, its value may be
@@ -388,7 +475,12 @@ function createHandlers(analyzeString, analyzeWords) {
   };
   // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
   const fn = (w) => unwrap(w.slice(2));
-  const git = (w, head, ctx) => found(analyzeGit(w.slice(1), ctx));
+  const git = (w, head, ctx, shell, depth, io) => {
+    const raw = shell === 'bash' && ctx.isLeaf ? rawTail(w, io) : null;
+    // A wrapper that is not listed may split or rebuild the words (`wsl`, `xargs -I`).
+    const direct = raw && /(^|\/)git(\.exe)?$/.test(w[0]) && io.words.slice(0, io.words.length - w.length).every((x) => PLAIN_PREFIX.test(x));
+    return found(analyzeGit(w.slice(1), direct ? { ...ctx, rawArgs: raw.slice(1) } : ctx));
+  };
 
   const handlers = new Map();
   for (const n of SKIP_WORDS) handlers.set(n, skip);
@@ -473,9 +565,11 @@ export function createWordAnalyzer(analyzeString) {
       // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
       // instead of recursing once per word.
       if (isDynamicHead(w, shell)) {
-        if (ctx.isLeaf && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
-        const rest = w.slice(1);
-        const named = rest.some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
+        // PowerShell: `?` is Where-Object, and in a plain text an expression is not a command name.
+        const expression = shell === 'powershell' && ctx.isLeaf && isPsExpression(w[0], rawTail(w, io)?.[0]) && !!io.plainPs?.();
+        if (ctx.isLeaf && !expression && !(shell === 'powershell' && w[0] === '?') && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
+        const rest = expression && isPsOperand(w[0], w[1]) ? [] : w.slice(1);
+        const named = w.slice(1).some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
         if (named || analyzeGit(rest, { ...ctx, probe: true }).length) return [...extra, ...dynamicCommand()];
         if (rest.length && (depth < MAX_DEPTH ? analyzeWords(rest, ctx, shell, depth + 1, io) : depthLimit()).length) return [...extra, ...dynamicCommand()];
       }
