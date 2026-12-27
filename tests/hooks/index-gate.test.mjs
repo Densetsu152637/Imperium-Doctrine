@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import path from 'node:path';
+import { test } from 'node:test';
+import { handle } from '../../scripts/hooks/output-trim.mjs';
+import { rmTmp } from './helpers.mjs';
+import { makeContextTmp } from './context-fixture.mjs';
+
+const TEXT = 'Application output with ordinary searchable evidence.\n'.repeat(310);
+const WINDOWS_ONLY = { skip: process.platform !== 'win32' };
+
+function setup(context, outcome, { folder = true } = {}) {
+  const dir = makeContextTmp('doctrine-index-gate-');
+  context.after(() => rmTmp(dir));
+  const index = path.join(dir, 'context-index', 'claude');
+  if (folder) mkdirSync(index, { recursive: true });
+  const spawn = context.mock.method(childProcess, 'spawnSync', () => outcome());
+  syncBuiltinESMExports();
+  context.after(() => {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const env = { CLAUDE_PLUGIN_DATA: dir, DOCTRINE_DATA_DIR: dir };
+  let use = 0;
+  const run = (session = 'index-gate-test', cwd = path.join(dir, 'checkout')) => handle({
+    hook_event_name: 'PostToolUse',
+    cwd,
+    session_id: session,
+    tool_use_id: `toolu-${use += 1}`,
+    tool_name: 'PowerShell',
+    tool_input: {},
+    tool_response: { stdout: TEXT, stderr: '' },
+  }, env);
+  return { dir, index, env, run, checks: () => spawn.mock.callCount() };
+}
+
+const stdoutOf = (feedback) => feedback.hookSpecificOutput.updatedToolOutput.stdout;
+
+test('a refused folder is checked and reported once per session, and output is still trimmed', WINDOWS_ONLY, (context) => {
+  const { run, checks } = setup(context, () => ({ status: 16 }));
+  const first = run();
+  assert.match(first.systemMessage, /another account or group has access.*\(check: untrusted-ace\).*IMPERIUM_CONTEXT=off/);
+  assert.doesNotMatch(first.systemMessage, /[\\]|S-1-5/);
+  for (const feedback of [run(), run()]) {
+    assert.equal(feedback.systemMessage, undefined);
+    assert.ok(stdoutOf(feedback).length < TEXT.length);
+    assert.match(stdoutOf(feedback), /\[trimmed \d+ chars; full output: /);
+  }
+  assert.equal(checks(), 1);
+  assert.ok(run('another-session').systemMessage);
+  assert.equal(checks(), 2);
+});
+
+test('a changed folder is checked again, without repeating the message', WINDOWS_ONLY, (context) => {
+  let status = 16;
+  const { run, checks, index } = setup(context, () => ({ status }));
+  run();
+  writeFileSync(path.join(index, 'changed'), '');
+  assert.equal(run().systemMessage, undefined);
+  assert.equal(checks(), 2);
+});
+
+test('a remembered private answer never replaces the check before a write', WINDOWS_ONLY, (context) => {
+  let status = 10;
+  const { run, checks, index } = setup(context, () => ({ status }));
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+  assert.equal(checks(), 3);
+  const stored = readdirSync(index).sort();
+
+  status = 16;
+  const refused = run();
+  assert.doesNotMatch(stdoutOf(refused), /Indexed tool output/);
+  assert.match(refused.systemMessage, /untrusted-ace/);
+  assert.deepEqual(readdirSync(index).sort(), stored);
+});
+
+test('a forged private memory does not open a refused folder', WINDOWS_ONLY, (context) => {
+  const { run, dir, index } = setup(context, () => ({ status: 16 }));
+  mkdirSync(path.join(dir, 'index-gate'));
+  writeFileSync(path.join(dir, 'index-gate', 'index-gate-test.json'), JSON.stringify({ [index]: { status: 'private' } }));
+  assert.doesNotMatch(stdoutOf(run()), /Indexed tool output/);
+  assert.deepEqual(readdirSync(index), []);
+});
+
+test('a folder the index creates is judged once it exists', WINDOWS_ONLY, (context) => {
+  const { run, checks, index } = setup(context, () => ({ status: 16 }), { folder: false });
+  assert.match(run().systemMessage, /untrusted-ace/);
+  const first = checks();
+  run();
+  assert.equal(checks(), first);
+  rmdirSync(index);
+  run();
+  assert.ok(checks() > first);
+});
+
+test('a check too slow to repeat skips indexing for that command only', WINDOWS_ONLY, (context) => {
+  let clock = 0;
+  context.mock.method(performance, 'now', () => clock);
+  const { run, checks } = setup(context, () => { clock += 4000; return { status: 10 }; });
+  assert.doesNotMatch(stdoutOf(run()), /Indexed tool output/);
+  assert.equal(checks(), 1);
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+  assert.equal(checks(), 2);
+});
+
+test('nothing is checked or reported where the index would refuse without a check', WINDOWS_ONLY, (context) => {
+  const { run, checks, dir } = setup(context, () => ({ status: 16 }));
+  assert.equal(run('index-gate-test', dir).systemMessage, undefined);
+  assert.equal(run('index-gate-test', 'relative').systemMessage, undefined);
+  assert.equal(checks(), 0);
+});
