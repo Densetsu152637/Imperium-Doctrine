@@ -1,5 +1,6 @@
 // The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -736,11 +737,20 @@ test('every named suite runs or the join is unproven; a red test is over only wh
   const half = await run({ nodes: many(2), trains: { alpha: { checks } } });
   assert.deepEqual([half.result.status, half.result.why], ['paused', 'the join did not run integration']);
   assert.equal(half.result.trains[0].green, false);
-  let n = 0;
-  const { result } = await run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (!mergeLabel(label) ? undefined
-    : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', suite: 'integration', signature: 's', cause: 'c' }] }) : joined(prompt, 'h2', { ran: ['unit'], unproven: ['integration'] })) });
-  assert.equal(result.status, 'unconverged');
-  assert.equal(result.open[0].where, 'I');
+  const red = (failure, second) => {
+    let n = 0;
+    return run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (!mergeLabel(label) ? undefined
+      : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', signature: 's', cause: 'c', ...failure }] }) : joined(prompt, `h${n}`, second)) });
+  };
+  for (const failure of [{ suite: 'integration' }, {}]) {
+    const { result, labels } = await red(failure, { ran: ['unit'], unproven: ['integration'] });
+    assert.equal(result.status, 'unconverged');
+    assert.equal(result.open[0].where, 'I');
+    assert.match(result.why, /did not run again: I/);
+    assert.deepEqual([result.trains[0].green, result.forests[0].marks.tests], [false, 'red']);
+    assert.equal(labels.filter((label) => label.startsWith('build:repair')).length, 1, 'one repair, not one more for each join');
+  }
+  assert.equal((await red({ suite: 'integration' }, { ran: ['unit', 'integration'] })).result.status, 'finished');
 });
 
 test('a merger that names a suite in other words does not make the run pause or test again', async () => {
@@ -856,7 +866,7 @@ test('a resumed run keeps what earlier joins could not prove and decided; a help
   const resume = { mode: 'zerg', reads: 4, trains: { alpha: provenHead('h1', { unproven: ['linux'], calls: ['kept both'], unread: ['c-fix'] }) }, forests: Object.fromEntries(many(24).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: false }])) };
   const lead = await run({ ...zergArgs, nodes: many(24), resume, runner: { number: 1, of: 2 } });
   assert.deepEqual(lead.result.trains[0].unproven, ['linux']);
-  assert.match(lead.calls.find((call) => call.label.startsWith('seam')).prompt, /kept both.*c-fix/s);
+  assert.match(lead.calls.find((call) => call.label === 'seam:alpha:between-areas').prompt, /kept both.*c-fix/s);
   assert.equal(lead.labels.filter((label) => label.startsWith('critic')).length, 24);
   const helper = await run({ ...zergArgs, nodes: many(24), resume, runner: { number: 2, of: 2 } });
   assert.equal(helper.labels.filter((label) => label.startsWith('critic')).length, 0);

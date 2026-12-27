@@ -31,24 +31,24 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *               builder as data and are no part of the plan review; deferred names a gate that is a postponement;
  *               hooks: files outside `paths` where the builder may add one-line hooks only.
  *   run         string     name of the run (default from the plan's name): state folder and train branch swarm/<run>
- *   zerg        boolean    the owner said a zerg word; takes effect from 24 servable forests
+ *   zerg        boolean    optional; the owner said a zerg word; takes effect from 24 servable forests
  *   tier        number     intensity 1-3 (default 2)
- *   measure     boolean    return size, waves, runs needed and the start line; start nothing but the plan read
- *   planReview  { nodes: [{ id, revision, verdict: pass | findings | waived, findings, fixes, words, reason }] }   the proof
+ *   measure     boolean    optional; return size, waves, runs needed and the start line; start nothing but the plan read
+ *   planReview  { nodes: [{ id, revision, verdict: pass | findings | waived, findings, fixes, words, reason }] }   optional; the proof
  *               that each node was reviewed for its present content; the same command prints it. A forest with a node
  *               that has none, or an open defect, does not start; the others do.
- *   runner      { number, of }   several runs of one zerg side by side; number 1 is the lead: only merger, repairs, final account
+ *   runner      { number, of }   optional; several runs of one zerg side by side; number 1 is the lead: only merger, repairs, final account
  *   trains      { repo: { branch, worktree, base, checks: [{ name, command, platform, where }], areas: [{ id, paths, risk }] } }
  *               optional; every field has a default (the merger makes the worktree and runs the suites CI runs).
  *               where is native, container or remote: only a check with where remote, or a platform and no where, may stay
  *               unproven here; and rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are)
- *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees }   how builders compile, and disk limits
+ *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees }   optional; how builders compile, and disk limits
  *   planTool    { path, plan, into }   optional plan tool 0.6.0 or later and its worktree folder: `next` hands out the forests
- *   remoteChecks boolean   swarm only: root publishes each joined state, and joins repair what its remote runs report
+ *   remoteChecks boolean   optional; swarm only: root publishes each joined state, and joins repair what its remote runs report
  *   stateDir    string     absolute folder for markers (default: doctrine-swarm/<run> in the Git common folder)
- *   stateTool   string     path of scripts/swarm-train.mjs for the agents
- *   resume      { ... }    `resume` printed by `swarm-train.mjs status` for an interrupted run
- *   only        [string]   ids to build in this run
+ *   stateTool   string     optional; path of scripts/swarm-train.mjs for the agents
+ *   resume      { ... }    optional; `resume` printed by `swarm-train.mjs status` for an interrupted run
+ *   only        [string]   optional; ids to build in this run
  *   repos       { name: checkout path }   optional checkout per repository name
  *   repoKeys    { name: identifier }      optional stable writer-cap identifier per repository name
  *   writers     { name: n, default: n }   optional explicit owner limit per repository
@@ -59,14 +59,16 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   model       string     optional model of implementers and mergers (default specialist)
  *   criticModel string     optional model of critics (default specialist)
  *   securityModel string   optional model of auditors (default specialist)
- *   noBuilds    boolean    builders run no builds or tests
+ *   noBuilds    boolean    optional; builders run no builds or tests
  *   base        string     base ref (default "origin/main")
- *   bases       { repo: commit }   a following train: the joined heads of the earlier, unpublished train (`launch --after`)
+ *   bases       { repo: commit }   optional; a following train: the joined heads of the earlier, unpublished train (`launch --after`)
  *   implementNode string | { scriptPath }   child workflow (default 'doctrine:implement-node', then 'implement-node')
  *
  * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
  *   per open forest, with its state and the marks critic, tests and security], counts, review: { passed, held, waived },
- *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], record (the command whose report also counts the remote runs), next: [ids for the following train],
+ *   nodes: [the nodes the explorer read; with measure or a refusal], trains, open, disputed,
+ *   askedPaths: [files outside the path lists, granted or not, for a correction of the plan],
+ *   record: (the command whose report also counts the remote runs), next: [ids for the following train],
  *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
  *   openPullRequests, error }
  */
@@ -748,12 +750,16 @@ const absorb = (repo, r) => {
   const old = (x) => known.some((entry) => entry.key === x.test && x.remote && entry.status === 'fixed' && entry.joinedIn > joinOf(train, x.remote))
   // One finding for one test; what fails here says more than what failed remotely.
   const told = r.failures.filter((x) => !old(x)).sort((x, y) => Boolean(y.remote) - Boolean(x.remote))
-  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test }])).values(),
+  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test, among: r.ran }])).values(),
     ...(r.compiles ? [] : [{ key: 'compile', test: trains[repo].branch, signature: 'no build', cause: 'the train does not compile' }])]
   const red = new Set(failures.map((x) => x.key))
-  // A red test is over only when its suite ran again.
-  const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : suitesOf(trains[repo]).every((name) => has(r.ran, name)))
-  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  // A red test is over only when its suite ran again; a failure without a suite needs every suite that ran beside it.
+  // Until then a joined repair is unproven: it stays open, and no second repair is made for it.
+  const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : (x.among?.length ? x.among : suitesOf(train)).every((name) => has(r.ran, name)))
+  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing') {
+    if (again(x)) Object.assign(x, { status: 'fixed', shown: true })
+    else if (x.status === 'fixed' && !x.shown && !x.unjoined) x.status = 'unproven'
+  }
   for (const x of known) {
     const run = Math.max(-1, ...(r.remoteRead || []).map((sha) => joinOf(train, sha)))
     if (x.remote && !red.has(x.key) && x.status !== 'repairing' && run > joinOf(train, x.remote) && run >= (x.joinedIn ?? 0)) Object.assign(x, { status: 'fixed', seenGreen: true })
@@ -763,7 +769,7 @@ const absorb = (repo, r) => {
     if (!before) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}${x.remote ? ` in the remote run of ${x.remote}` : ''}`, fix: x.remote ? 'repair the cause; a test that fails only on the platform of the remote run counts as the failing test' : 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
     else {
       // What fails here as well is no longer a matter of the remote run alone.
-      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, seenGreen: false })
+      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, suite: x.suite, among: x.among, seenGreen: false, shown: false })
       if (!['repairing', 'open'].includes(before.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(before.id))) before.status = 'open'
     }
   }
@@ -863,14 +869,15 @@ const startJoin = (repo) => {
   })
 }
 // A join runs beside the builders. Fewer than MIN_JOIN forests wait for company while something builds, and for their
-// critics and repairs once nothing does, so a small swarm needs one test run.
+// critics and repairs once nothing does, so a small swarm needs one test run. Nobody waits for a run that fell silent.
+const silence = () => quiet >= (lowDisk ? 3 : 12)
 const joinDue = (repo) => {
   const train = trains[repo]
   if (train.dead || jobs('join').some((job) => job.repo === repo)) return false
   const waiting = joinItems(repo).length + train.repairs.length
   if (train.waiting) return pool.size ? train.hold !== ticks : train.denied < 3
   if (!waiting && !train.untested) return false
-  const builders = [...F.values()].filter((f) => f.repo === repo && ['building', 'elsewhere'].includes(f.state)).length
+  const builders = [...F.values()].filter((f) => f.repo === repo && (f.state === 'building' || (f.state === 'elsewhere' && !silence()))).length
   if (train.repairs.some((entry) => entry.urgent) || waiting >= Math.max(MIN_JOIN, builders)) return true
   return !builders && (waiting >= MIN_JOIN || ![...jobs('critic'), ...jobs('repair')].some((job) => job.repo === repo) &&
     ![...F.values()].some((f) => f.repo === repo && f.review === 'queued') && !repairGroups().some((group) => group.repo === repo))
@@ -1078,7 +1085,7 @@ const auditAll = async (repo) => {
 }
 // Nobody could settle it: a serious one stays open until a second verifier or a failing test does.
 const undecided = (x) => x.status === 'unsure' && (['critical', 'high'].includes(x.severity) || x.source === 'audit')
-const openItems = () => findings.filter((x) => (serious(x) && ['open', 'repairing', 'disputed'].includes(x.status)) || undecided(x))
+const openItems = () => findings.filter((x) => (serious(x) && ['open', 'repairing', 'disputed', 'unproven'].includes(x.status)) || undecided(x))
 const toVerify = () => findings.filter((x) => x.status === 'disputed' || undecided(x))
 const finish = async () => {
   phase('Final')
@@ -1098,6 +1105,7 @@ const finish = async () => {
     const left = openItems().length
     if (!left || paused) return
     if (openItems().every(rootHas)) return void (stopped = `only root can change what is left: ${openItems().map((x) => x.id).join(', ')}`)
+    if (openItems().every((x) => x.status === 'unproven')) return void (stopped = `repaired, but the suite that was red did not run again: ${openItems().map((x) => `${x.where}${x.suite ? ` (${x.suite})` : ''}`).join(', ')}`)
     if (round >= 3 || left >= before || spent()) return void (stopped = round >= 3 ? '3 final repair rounds' : spent() ? 'the agent or token limit was reached' : 'a repair round did not lower the open items')
     before = left
     await Promise.all(live.filter((repo) => !trains[repo].dead).map(async (repo) => {
@@ -1157,7 +1165,7 @@ for (const f of F.values()) {
 }
 const wordOf = (f) => (f.state === 'built' ? (f.merged ? 'merged' : 'built') : ['busy', 'elsewhere'].includes(f.state) ? 'building'
   : f.state === 'left' ? (f.n.deps.every((d) => (F.has(d) ? F.get(d).state === 'built' : state[d] === 'done')) ? 'ready' : 'waiting') : f.state)
-const unsettled = (x) => ['open', 'repairing', 'disputed', 'unsure'].includes(x.status)
+const unsettled = (x) => ['open', 'repairing', 'disputed', 'unsure', 'unproven'].includes(x.status)
 // A mark speaks of the forest's present commit; one made on an older commit counts as none.
 const marksOf = (f) => {
   const own = findings.filter((x) => x.forest === f.id && x.source !== 'join' && unsettled(x))
@@ -1195,7 +1203,7 @@ return {
   forests: rows, counts, review: reviewed([...F.values()].filter((f) => f.held).map((f) => f.n)), delivered, failed: rows.filter((row) => ['failed', 'abandoned'].includes(row.state)).map((row) => row.id), blocked,
   skippedByCap: following, next: following,
   trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
-  open: findings.filter((x) => ['open', 'repairing', 'disputed'].includes(x.status) || undecided(x)),
+  open: findings.filter((x) => ['open', 'repairing', 'disputed', 'unproven'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
   askedPaths: [...F.values()].flatMap((f) => f.asked), record: `${tool} report ${STATE}`,
   ...(lost.length ? { status: 'unconverged', error: `unaccounted: ${lost.join(', ')}` } : {}),

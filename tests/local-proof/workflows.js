@@ -190,7 +190,7 @@ async function roadmap(given) {
   const inputs = [];
   const source = fs.readFileSync(path.join(ROOT, 'workflows', 'swarm-roadmap.js'), 'utf8').replace(/^export const meta/m, 'const meta');
   const hooks = { agent: async () => null, pipeline: async () => [], parallel: async () => [], phase: () => {}, log: () => {},
-    workflow: async (_, input) => { inputs.push(input); return { status: 'converged', branch: input.branch }; },
+    workflow: async (_, input) => { inputs.push(input); return { id: input.id, status: 'converged', branch: input.branch }; },
     budget: { total: null, spent: () => 0, remaining: () => Infinity } };
   const result = await new AsyncFunction(...Object.keys(hooks), 'args', source)(...Object.values(hooks), args);
   return { result, inputs };

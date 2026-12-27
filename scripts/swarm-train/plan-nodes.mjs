@@ -28,7 +28,7 @@ export const demandOf = ({ title, kind, security, forest, repos, paths, depends,
 
 /** The files the notes open to the node for hook lines; a sentence about later nodes gives this one nothing. */
 export const hooksOf = (notes = '') => [...notes.matchAll(/^\s*hooks:\s*(.+)$/gim), ...notes.matchAll(/this node may add additive hook lines only[^:\n]*\bin:\s*([^;\n]+)/gi)]
-  .flatMap(([, list]) => list.split(',')).map((path) => path.trim().replace(/[.`]+$|^`/g, '')).filter((path) => /^[\w.-]+(\/[\w.-]+)*$/.test(path));
+  .flatMap(([, list]) => list.split(',')).map((path) => path.trim().replace(/[.`]+$|^`/g, '')).filter((path) => /^[\w.-]+(\/[\w.-]+)*$/.test(path) && !path.split('/').some((part) => /^\.+$/.test(part)));
 
 const VERDICT = { pass: 'pass', adopted: 'pass', waived: 'waived', findings: 'findings' };
 /** What the plan's own record says of a node; nothing while a reading is still to come. */

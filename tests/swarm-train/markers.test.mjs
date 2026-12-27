@@ -1,5 +1,6 @@
 // swarm-train.mjs in a temporary repository: valid, stale and damaged markers, merged as Git says it, claims, shared
 // build folders, the plan reader, worktree removal and the run record.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -247,6 +248,21 @@ test('a join hears of each remote run once, and a remote failure stays open unti
   assert.deepEqual(ids(), ['alpha-2-t']);
   mark({ state: own, kind: 'fixed', id: 'alpha-2-t', sha: head });
   assert.deepEqual(ids(), []);
+});
+
+test('a red test of an earlier join stays open over a resume until its suite ran again', () => {
+  const own = join(base, 'red-suite');
+  const joinMark = (n, more) => mark({ state: own, kind: 'join', id: `alpha-${n}`, sha: head, file: reply(`red${n}`, { status: 'done', compiles: true, ran: ['unit'], failures: [], ...more }) });
+  const open = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => [x.id, x.status]);
+  joinMark(1, { ran: ['unit', 'linux'], failures: [{ test: 'I', suite: 'linux', signature: 's', cause: 'c' }, { test: 'U', suite: 'unit', signature: 's', cause: 'c' }] });
+  joinMark(2, { unproven: ['linux'] });
+  assert.deepEqual(open(), [['alpha-1-i', 'open']], 'the later run of unit showed U green');
+  mark({ state: own, kind: 'fixed', id: 'alpha-1-i', sha: head });
+  assert.deepEqual(open(), [['alpha-1-i', 'unproven']]);
+  assert.throws(() => earlierTrain(own), /not green/);
+  joinMark(3, { ran: ['unit', 'Linux'] });
+  assert.deepEqual(open(), []);
+  assert.doesNotThrow(() => earlierTrain(own));
 });
 
 test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {
@@ -559,6 +575,7 @@ test('hook files and foundations come from the notes, and a launch copy leaves t
   assert.deepEqual(hooksOf(hooks), ['src/lib.rs', 'src/mod.rs']);
   assert.deepEqual(hooksOf('Later nodes may add additive hook lines only (x) to: src/lib.rs; fine.'), []);
   assert.deepEqual(hooksOf('hooks: a/b.rs, ../out.rs'), ['a/b.rs']);
+  for (const bad of ['a/../../out.rs', './a.rs', 'a/./b.rs', '..', '/etc/a.rs', 'C:/a.rs', 'C:\\a.rs', '\\\\host\\a.rs', '..\\out.rs', 'a\\..\\out.rs', '.\\a.rs']) assert.deepEqual(hooksOf(`hooks: ${bad}, .github/a..b.yml`), ['.github/a..b.yml'], bad);
   const own = join(base, 'launch');
   const plan = savePlan('big', [planNode('a', { notes: hooks }), planNode('old', { status: 'done', acceptance: ['long'] })]);
   const { bytes } = launchScript(own, plan, { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'copy.js') });
