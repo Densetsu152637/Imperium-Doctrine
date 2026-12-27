@@ -498,7 +498,7 @@ test('a folder whose dep-info shows another work tree, or none, is kept without 
   s.depInfo(s.second(), s.out, 'other');
   s.kept(/built from sources outside its worktree \(.*tree2/);
   const env = built(); // a library's dep-info has relative paths, but may name the package's folder
-  write(path.join(env.out, 'debug', 'deps', 'lib-0123456789abcdef.d'), `x.rlib: src/lib.rs\n\n# env-dep:CARGO_MANIFEST_DIR=${env.second().replaceAll('\\', '\\\\')}\n`);
+  [env.tree, env.second()].forEach((tree, i) => write(path.join(env.out, 'debug', 'deps', `lib-${i}123456789abcdef.d`), `x.rlib: src/lib.rs\n\n# env-dep:CARGO_MANIFEST_DIR=${tree.replaceAll('\\', '\\\\')}\n`));
   env.kept(/built from sources outside its worktree \(.*tree2/);
   const none = built();
   write(path.join(none.out, 'debug', 'app.d'), 'debug/app.exe: src/main.rs\n');

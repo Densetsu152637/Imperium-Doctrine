@@ -114,13 +114,12 @@ export function builtElsewhere(rec, depInfo, ctx) {
   let shown = false;
   for (const file of depInfo) {
     for (const p of readDepInfo(file) ?? []) {
-      const dir = path.dirname(p);
-      if (!judged.has(dir)) {
+      if (!judged.has(p)) {
         const quick = absolute(p) ? place(plain(path.normalize(p))) : 'other';
-        judged.set(dir, quick === 'other' && absolute(p) ? place(keyOf(p)) : quick);
+        judged.set(p, quick === 'other' && absolute(p) ? place(keyOf(p)) : quick);
       }
-      if (judged.get(dir) === 'other') return `it was built from sources outside its worktree (${p}, named in ${file})`;
-      if (judged.get(dir) === 'own') shown = true;
+      if (judged.get(p) === 'other') return `it was built from sources outside its worktree (${p}, named in ${file})`;
+      if (judged.get(p) === 'own') shown = true;
     }
   }
   return shown ? null : 'no dep-info file (*.d) in it shows from which worktree it was built';
