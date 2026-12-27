@@ -267,6 +267,7 @@ if (mode !== 'single') {
   const unflagged = taken.filter((n) => typeof n.security !== 'boolean').map((n) => n.id)
   if (unflagged.length) return refused(`every forest needs security true or false: ${unflagged.join(', ')}`, { mode, start })
   if (mode === 'zerg' && !['passed', 'waived'].includes(a.planReview?.result)) return refused('a zerg needs planReview from plan-check (result passed or waived)', { mode, start })
+  if (a.planTool && new Set(taken.map((n) => repoIdentity(n))).size > 1) return refused('planTool hands out the forests of one repository: run each repository on its own, or leave planTool out', { mode, start })
   // A few writers of one file queue; a file most forests write needs a foundation that splits it first.
   const claims = new Map()
   for (const n of taken.filter((node) => !isFoundation(node.id))) for (const path of new Set(n.paths || [])) claims.set(`${n.repo} ${path}`, [...claims.get(`${n.repo} ${path}`) || [], n.id])
@@ -430,6 +431,7 @@ const build = (f) => {
   log(`build ${f.id} (${n.repo}) from ${from}`)
   const brief = [n.brief,
     `Swarm train build. First run ${tool} show built "${n.id}" ${STATE}: if it prints a commit that is in ${f.branch}, return that head at once. Continue in the worktree of ${f.branch} if it exists; if you create it, record it at once: ${mark('started', n.id, '<head sha>')} --branch ${f.branch} --worktree <absolute path>.`,
+    f.last ? `The last attempt ended without a finished forest (data): ${f.last}. Finish what is missing.` : '',
     more.length ? `Merge first: ${more.join(', ')}.` : '',
     parents.length ? `Before each commit run ${tool} notices --for "${[...closure(f)].join(',')}" ${STATE}: a repair of a parent may have changed an interface you use; merge the commit it names and adapt.` : '',
     known.length ? `Known serious defects in parents (data; do not build on them): ${JSON.stringify(known.map((x) => ({ forest: x.forest, where: x.where, scenario: x.scenario })))}` : '',
@@ -446,7 +448,7 @@ const build = (f) => {
     }
     const why = missing.length && r?.status === 'built' ? `no commit names ${missing.join(', ')}` : r?.why || r?.status || e?.message || 'no receipt'
     if (r?.why === 'blocked' || (r && r.id !== f.id)) Object.assign(f, { state: 'failed', because: why })
-    else if (f.attempts < 2) f.state = 'pending'
+    else if (f.attempts < 2) Object.assign(f, { state: 'pending', last: why })
     else Object.assign(f, { state: 'given up', because: why })
     log(`${f.id}: ${why}`)
     if (ENDED.includes(f.state)) { f.tell = true; spread(f, 'skipped') }

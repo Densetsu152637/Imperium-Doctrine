@@ -3,10 +3,10 @@
 // whose parents are built but not merged, is claimed by marker. Replace `claimForest` when the plan tool learns that.
 import { spawnSync } from 'node:child_process';
 import { existsSync, statfsSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { listWorktrees, samePath } from '../retire/inspect.mjs';
 import { retireWorktree } from '../retire/retire.mjs';
-import { claim, logEvent, readEvents, readKind, release, slug } from './state.mjs';
+import { claim, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const list = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
@@ -27,18 +27,29 @@ const plan = (options, args) => {
   try { return { ...r, data: JSON.parse(r.stdout) }; } catch { return { ...r, data: null }; }
 };
 
-/** One forest for one runner: { claimed }, { taken: true } when somebody else has it, or { waiting: why }. */
+/**
+ * One forest for one runner: { claimed }, { taken: true } when somebody else has it, { waiting: why } when a decision
+ * comes first, or { later: true } when a writer of the same file has to finish.
+ */
 function claimForest(state, id, runner, options) {
   if (claim(state, 'claim', id, runner) !== runner) return { taken: true };
   if (!options['plan-tool']) return { claimed: { id } };
+  // This run had it before an interruption: the plan still names us, and asking again would answer `running`.
+  const path = join(state, 'claim', `${slug(id)}.json`);
+  const before = readJson(path);
+  if (before.handed) return { claimed: before.handed };
+  const handed = (claimed) => { writeJson(path, { ...before, handed: claimed }); return { claimed }; };
   const r = plan(options, ['next', '--only', id, '--checkout', options.checkout, '--into', options.into, '--holder', `swarm-${runner}`]);
   const row = r.data?.claimed?.find((entry) => entry.id === id);
-  if (row) return { claimed: { id, branch: row.branch, worktree: row.worktree } };
+  if (row) return handed({ id, branch: row.branch, worktree: row.worktree });
   const why = r.data?.waiting?.find((entry) => entry.id === id);
-  // An older tool has no `next`, and no tool offers a forest above an unmerged parent: the marker decides.
-  if (r.status === 2 || !why || ['dependency', 'not-contained'].includes(why.code)) return { claimed: { id } };
+  // No tool offers a forest above an unmerged parent yet: the marker decides.
+  if (['dependency', 'not-contained'].includes(why?.code)) return handed({ id });
   release(state, 'claim', id);
-  return why.code === 'running' ? { taken: true } : { waiting: why.why || why.code };
+  // Without its answer somebody else may hold the forest in the plan, so an old or failing tool stops the run.
+  if (!why) throw new Error(`the plan tool did not hand out ${id}${r.status === 2 ? ' (it has no `next`: leave planTool out)' : ''}: ${r.out.trim().slice(0, 300)}`);
+  if (why.code === 'running') return { taken: true };
+  return ['file-limit', 'slots'].includes(why.code) ? { later: true } : { waiting: why.why || why.code };
 }
 
 /**
@@ -62,10 +73,12 @@ export function take(state, options) {
     if (!result.low && room <= 0) result.low = `${kept} worktrees, the limit`;
     for (const id of want) {
       if (result.low || result.claimed.length >= Math.min(Number(options.count || 0), room)) break;
-      const answer = claimForest(state, id, runner, options);
+      let answer = {};
+      // What was claimed before a failure is still handed over; the failure ends the handing out.
+      try { answer = claimForest(state, id, runner, options); } catch (error) { result.low = error.message; }
       if (answer.claimed) result.claimed.push(answer.claimed);
       else if (answer.taken) result.taken.push(id);
-      else result.ended.push({ id, state: 'waiting', because: answer.waiting });
+      else if (answer.waiting) result.ended.push({ id, state: 'waiting', because: answer.waiting });
     }
     const events = readEvents(state);
     for (const event of events.slice(result.cursor).filter((entry) => entry.runner !== runner)) {

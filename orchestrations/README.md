@@ -139,7 +139,7 @@ Pass `replyFormat: "ratio-strict-v1"` on the mirrored routes of all eight packag
 node scripts/workflows/run.mjs migrate --backend fake --args '{"transform":"Rename a caller","tier":1,"replyFormat":"ratio-strict-v1"}'
 ```
 
-Antigravity forwards the exact schema. Codex and Gemini CLI reject v1 before dispatch. V1 covers single-node implement-node, standard and exact-head validation-only review, and mirrored migrate, innovate, research, triage-ci, swarm-review and swarm-roadmap. Use the default for chains, improvement review and small-diff review. Both hosts refuse v1 chains before starting workers.
+Antigravity forwards the exact schema. Codex and Gemini CLI reject v1 before dispatch. V1 covers single-node implement-node, standard and exact-head validation-only review, and mirrored migrate, innovate, research, triage-ci and swarm-review. Use the default for chains, improvement review and small-diff review. Both hosts refuse v1 chains before starting workers.
 
 Strict roadmap forwards the version and requests a single-node receipt carrying revision, PR or worktree location, acceptance and root handoff. Stacking requires the assigned branch, a reviewed commit, no unresolved findings or unreviewed fixes, and a pass for each requested check. Malformed receipts and open PR, handoff or push signals retain the write reservation.
 

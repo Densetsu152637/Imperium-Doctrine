@@ -250,6 +250,10 @@ test('low disk space starts no builder; joins go on and the run pauses with the 
   assert.equal(result.why, low);
   assert.equal(labels.filter((label) => label.startsWith('build:')).length, 2);
   assert.ok(result.forests.filter((row) => row.state === 'built').every((row) => row.merged));
+  const planned = { path: '/t/plan.mjs', plan: '/p', into: '/w' };
+  const two = await run({ nodes: [node('a'), node('b', { repo: 'beta', root: '/work/beta' })], planTool: planned });
+  assert.match(two.result.error, /one repository/);
+  assert.equal(two.calls.length, 0);
 });
 
 test('builders share build folders one at a time or build nothing', async () => {
@@ -299,6 +303,7 @@ test('a forest counts as built only when a commit names every node, and its memb
   const unnamed = await run({ nodes }, { child: (given, built) => (given.id === 'F' ? { ...built, commits: ['feat: a1', 'feat: a22'] } : undefined) });
   assert.equal(state(unnamed.result).F, 'given up');
   assert.match(unnamed.result.forests.find((row) => row.id === 'F').because, /no commit names a2/);
+  assert.match(unnamed.calls.filter((call) => call.label === 'build:F')[1].prompt, /no commit names a2\. Finish what is missing/, 'the retry knows what is missing');
 });
 
 test('an unmet acceptance check is a finding, never a silent success', async () => {

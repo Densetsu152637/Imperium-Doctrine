@@ -11,9 +11,8 @@
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan folder>           the `nodes` argument from a plan folder (needs no state)
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { planNodes } from './swarm-train/plan-nodes.mjs';
@@ -25,6 +24,7 @@ const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'f
 
 export function mark({ state, kind, id, sha, file, mode, branch, worktree, runner, ...more }) {
   if (!KINDS.includes(kind)) throw new Error(`unknown kind ${kind}: ${KINDS.join(', ')}`);
+  if (!isAbsolute(state)) throw new Error('the state folder must be absolute');
   if (!id) throw new Error('mark needs an id');
   if (!SHA.test(sha || '')) throw new Error('mark needs --sha, a commit id');
   const reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};

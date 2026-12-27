@@ -10,7 +10,7 @@ import { skillStubs } from '../../scripts/hosts/adapters/skill-stubs.mjs';
 import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 
-const HOST_COUNTS = { antigravity: 481, 'claude-code': 456, codex: 485, generic: 367 };
+const HOST_COUNTS = { antigravity: 485, 'claude-code': 460, codex: 489, generic: 371 };
 const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 const CONNECTOR_GUIDE = 'guides/host-connectors.md';
@@ -216,7 +216,7 @@ function selectedAdditionsByHost() {
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' || file === 'scripts/hooks/model-reason.mjs' || file === 'hooks/model-reason.md' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
       file === 'scripts/local-rust-cache.mjs' || file === 'scripts/local-rust-cache-config.mjs' ||
-      file === 'skills/ci-and-hardware/local-rust-cache.md' || file === 'scripts/swarm-train.mjs' || file === 'skills/swarm/train.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
+      file === 'skills/ci-and-hardware/local-rust-cache.md' || file.startsWith('scripts/swarm-train') || file === 'skills/swarm/train.md' || file === WEB_IMPLEMENTATION_GUIDE || file === DOCUMENT_PRODUCTION_GUIDE || file === HOST_HANDOFFS_GUIDE ||
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
@@ -230,7 +230,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 162, codex: 151, antigravity: 150, generic: 147 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 166, codex: 155, antigravity: 154, generic: 151 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
