@@ -1,5 +1,6 @@
 // The host registry: every hosts/<id>/host.json validates against hosts/host.schema.json, the registry derives the
 // docs checker's host lists, and the per-package path filter honours the exclude list (F32).
+import '../../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

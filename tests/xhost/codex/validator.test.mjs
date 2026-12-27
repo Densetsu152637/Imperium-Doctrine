@@ -1,3 +1,4 @@
+import '../../sandbox-home.mjs';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

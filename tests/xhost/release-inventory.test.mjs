@@ -1,3 +1,4 @@
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,7 @@ import { skillStubs } from '../../scripts/hosts/adapters/skill-stubs.mjs';
 import { selectFiles } from '../../scripts/hosts/lib/pack.mjs';
 import { loadRegistry } from '../../scripts/hosts/lib/registry.mjs';
 
-const HOST_COUNTS = { antigravity: 485, 'claude-code': 460, codex: 489, generic: 371 };
+const HOST_COUNTS = { antigravity: 479, 'claude-code': 454, codex: 483, generic: 365 };
 const ORIGINAL = 'data/file-0.txt';
 const REPLACEMENT = 'data/renamed.txt';
 const CONNECTOR_GUIDE = 'guides/host-connectors.md';
@@ -205,6 +206,7 @@ function selectedAdditionsByHost() {
     const files = [...new Set([...selected, ...generated])];
     const added = files.filter((file) => file === 'scripts/hooks/lib/protected-paths.mjs' ||
       (file === 'hooks/protected-paths.md' && host.id === 'claude-code') ||
+      (file === 'hooks/guard-failure.md' && host.id === 'claude-code') ||
       file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
@@ -221,7 +223,9 @@ function selectedAdditionsByHost() {
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
-      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file));
+      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) ||
+      file === 'scripts/hooks/lib/index-gate.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
+      (['hooks/plan-review.md', 'scripts/hooks/plan-review.mjs'].includes(file) && host.id === 'claude-code'));
     return [host.id, added];
   }));
 }
@@ -230,7 +234,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 166, codex: 155, antigravity: 154, generic: 151 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 176, codex: 162, antigravity: 161, generic: 158 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);

@@ -11,6 +11,7 @@
 // through a launcher the guard does not model).
 // Guarantee: a change to a decision in these layers fails here. It does not cover messages (git-guard.test.mjs does)
 // or inputs outside the table and the sample.
+import '../sandbox-home.mjs';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';

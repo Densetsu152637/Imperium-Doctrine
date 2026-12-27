@@ -12,13 +12,13 @@
       {
         "matcher": "Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"], "timeout": 10 }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"], "timeout": 10, "onFailure": "block" }
         ]
       },
       {
         "matcher": "Bash|PowerShell|Monitor",
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"], "timeout": 15 }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"], "timeout": 15, "onFailure": "block" }
         ]
       },
       {

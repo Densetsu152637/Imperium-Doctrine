@@ -1,18 +1,21 @@
 // Request queue store: one small JSON file per session under <data>/queue/, so sessions never touch each other's items.
 // Writes are atomic renames under a lock file with a short wait. Functions throw; callers decide what to show.
+// A fork or resume goes on under a new session id with a copy of the old transcript, so this also finds the sessions
+// it continues, recognises copied messages they recorded and moves their open items over once their process ended.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { dataDir, safeSegment } from '../../hooks/lib/hook-io.mjs';
+import { acquireLock, dataDir, pause, releaseLock, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
+import { continuedFrom, earlierSessions } from './transcript.mjs';
 
 export const OPEN = ['new', 'active', 'waiting'];
 export const LIVE_MS = 24 * 3600 * 1000;
 const MAX_OPEN = 300;
 const MAX_CLOSED = 60;
 const MAX_KNOWN = 40;
-const CLOSED_DAYS = 7;
+export const CLOSED_DAYS = 7;
 const FILE_DAYS = 90;
 const DAY_MS = 86400000;
-const LOCK_STALE_MS = 5000;
 const FILE_MAX_BYTES = 1024 * 1024;
 
 export const queueDir = (env = process.env) => path.join(dataDir(env), 'queue');
@@ -31,7 +34,7 @@ export function waitLimitMs(env = process.env) {
 export const isOpen = (item) => OPEN.includes(item.state);
 export const openItems = (state) => state.items.filter(isOpen);
 
-const fresh = (session, now) => ({ v: 1, session, since: now, seen: now, seq: 0, items: [], known: [], turn: {}, scan: {} });
+const fresh = (session, now) => ({ v: 1, session, since: now, seen: now, read: 0, seq: 0, items: [], known: [], turn: {}, scan: {} });
 
 function valid(s) {
   return s && s.v === 1 && Number.isInteger(s.seq) && Array.isArray(s.items) && Array.isArray(s.known) &&
@@ -56,56 +59,6 @@ export function readState(session, env = process.env) {
   } catch { /* reported below */ }
   if (!valid(state)) throw new Error('damaged');
   return state;
-}
-
-function pause(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-/** True when the process that wrote the lock is gone; a lock without a readable owner counts by age. */
-function abandoned(lock) {
-  const pid = Number(fs.readFileSync(lock, 'utf8'));
-  if (Number.isInteger(pid) && pid > 0) {
-    try {
-      process.kill(pid, 0);
-    } catch (e) {
-      if (e.code === 'ESRCH') return true;
-    }
-  }
-  return Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS;
-}
-
-/** Take the lock. Returns true when its last holder died with it, so that holder's work was cut short. */
-function acquire(lock, waitMs) {
-  const start = Date.now();
-  let cutShort = false;
-  for (;;) {
-    try {
-      fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
-      return cutShort;
-    } catch (e) {
-      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-      try {
-        // Every holder finishes in well under a second. Two waiters may both clear a dead holder's lock (known limit).
-        if (abandoned(lock)) {
-          fs.rmSync(lock);
-          cutShort = true;
-        }
-      } catch { /* released meanwhile */ }
-      if (Date.now() - start > waitMs) throw new Error('the queue file is busy');
-      pause(5 + Math.floor(Math.random() * 15));
-    }
-  }
-}
-
-function release(lock) {
-  for (let left = 5; left; left--) {
-    try {
-      return fs.rmSync(lock, { force: true });
-    } catch {
-      pause(5); // Windows refuses while a waiter reads the file
-    }
-  }
 }
 
 function save(file, state) {
@@ -142,10 +95,10 @@ export function update(session, change, { env = process.env, now = Date.now(), w
   const file = fileOf(session, env);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.lock`;
-  const cutShort = acquire(lock, waitMs);
+  const cutShort = acquireLock(lock, waitMs, 'the queue file is busy');
   try {
-    const info = {};
     let state;
+    const info = { save: () => save(file, state) };
     try {
       state = readState(session, env);
     } catch (e) {
@@ -166,7 +119,7 @@ export function update(session, change, { env = process.env, now = Date.now(), w
     save(file, state);
     return result;
   } finally {
-    release(lock);
+    releaseLock(lock);
   }
 }
 
@@ -207,4 +160,155 @@ export function pruneFiles(env = process.env, now = Date.now()) {
       if (/\.tmp$/.test(name) ? age > DAY_MS : /\.(json|damaged)$/.test(name) && age > FILE_DAYS * DAY_MS) fs.rmSync(file);
     }
   } catch { /* the next session start tries again */ }
+}
+
+// ---- sessions a fork or resume continues: recognise what they recorded, take over what they left open ----
+
+const MAX_SESSIONS = 6;
+const CLOCK_SLACK_MS = 5000;
+const SAME_SEND_MS = 2000;
+
+/** The sessions this one continues, nearest first; undefined while there is no transcript to tell. */
+export function parentsOf(file, session) {
+  if (!fs.existsSync(file)) return undefined;
+  return [...new Set([continuedFrom(file, session), ...earlierSessions(file, session)].filter(Boolean))];
+}
+
+/** The readable queues of the sessions this one continues, whatever their folder: [{ session, state }]. */
+export function lineage(parents, env) {
+  const queues = [];
+  const seen = new Set();
+  const todo = [...(parents ?? [])];
+  while (todo.length && seen.size < MAX_SESSIONS) {
+    const session = todo.shift();
+    if (seen.has(session)) continue;
+    seen.add(session);
+    try {
+      const state = readState(session, env);
+      if (!state) continue;
+      todo.push(...(state.parents ?? []));
+      queues.push({ session, state });
+    } catch { /* a damaged queue of another session is that session's to report */ }
+  }
+  return queues;
+}
+
+/**
+ * A test for copied messages: true when an earlier session recorded this very message. The host's message id decides
+ * where both sides have one; otherwise the send time and the text, because the owner may say the same thing twice.
+ * Each old item answers for one message only.
+ */
+export function recordedBefore(parents, env, sameText, windowMs) {
+  const items = lineage(parents, env).flatMap((q) => q.state.items);
+  const used = new Set();
+  return (request, event) => {
+    const found = items.find((i) => {
+      if (used.has(i)) return false;
+      if (i.mid && event.id) return i.mid === event.id && i.h === request.h;
+      if (!sameText(i, request.h, request.text)) return false;
+      if (i.sent) return Math.abs(i.sent - event.at) <= SAME_SEND_MS;
+      return i.created >= event.at - CLOCK_SLACK_MS && i.created <= event.at + windowMs;
+    });
+    if (found) used.add(found);
+    return Boolean(found);
+  };
+}
+
+const running = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+};
+
+/** Claude Code's register of running sessions (<config>/sessions/<pid>.json). Throws when it cannot be read. */
+function registered(env) {
+  const dir = path.join(str(env.CLAUDE_CONFIG_DIR) || path.join(os.homedir(), '.claude'), 'sessions');
+  return fs.readdirSync(dir).filter((n) => /^\d+\.json$/.test(n)).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')));
+}
+
+const holds = (entries, session) => entries.some((e) => e.sessionId === session && running(e.pid));
+
+/** True when the register shows a live process that holds `session`. A missing or unreadable register shows none. */
+export function held(session, env = process.env) {
+  try {
+    return holds(registered(env), session);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True only when the register of running sessions shows that this one runs and no live process holds `parent`.
+ * A missing or unreadable register proves nothing.
+ */
+export function ended(parent, session, env = process.env) {
+  try {
+    const entries = registered(env);
+    return !holds(entries, parent) && holds(entries, session);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Move `items` of session `source` into `state`. The copies are saved first and only then does the source let go, so a
+ * hook that dies in between leaves an item open on both sides, never on neither; a retry finds the copy by its `from`.
+ * When the source cannot be written, the new copies are taken back before the error goes on.
+ * Returns the copies whose source item is now closed as moved.
+ */
+export function moveOver(state, source, items, { pick, note, save: saveState, env, now, waitMs }) {
+  const pairs = items.flatMap((item) => {
+    const from = `${source}/${item.id}`;
+    const known = state.items.find((i) => i.from === from);
+    const copy = known ?? addItem(state, { ...pick(item), from, hook: 1, log: 1 }, now);
+    return copy ? [{ id: item.id, copy, added: !known }] : [];
+  });
+  if (!pairs.length) return [];
+  const drop = (copies) => { state.items = state.items.filter((i) => !copies.includes(i)); };
+  saveState();
+  try {
+    return update(source, (old) => pairs.filter(({ id, copy, added }) => {
+      const item = old.items.find((i) => i.id === id && isOpen(i));
+      if (item) Object.assign(item, { state: 'moved', at: now, note });
+      else if (added) drop([copy]); // closed or taken meanwhile
+      return Boolean(item);
+    }).map((p) => p.copy), { env, now, waitMs });
+  } catch (e) {
+    drop(pairs.filter((p) => p.added).map((p) => p.copy));
+    saveState();
+    throw e;
+  }
+}
+
+/**
+ * Move the open items of the session this one was forked or resumed from into `state`, keeping their state, when both
+ * ran as the same app session and the earlier process has ended. A side fork is another app session, so it only gets
+ * the hint to claim; so does a queue or host that records no app session.
+ */
+export function carryOver(state, file, env, now, saveState) {
+  const from = state.parents?.[0];
+  if (!from || state.carriedFrom === from || !state.app || !['claude', 'claude-code'].includes(env.DOCTRINE_HOST || 'claude')) return [];
+  try {
+    const other = readState(from, env);
+    const open = other ? openItems(other) : [];
+    if (!open.length || other.app !== state.app || !ended(from, state.session, env)) return [];
+    // Items hold no other proof than the transcript: a launched session that copied nothing takes nothing.
+    if (continuedFrom(file, state.session) !== from && !earlierSessions(file, state.session).includes(from)) return [];
+    const moved = moveOver(state, from, open, {
+      pick: ({ id, ...fields }) => fields, note: `to session ${state.session}: carried over, its process ended`, save: saveState, env, now,
+    });
+    if (moved.length === open.length) state.carriedFrom = from;
+    return moved;
+  } catch {
+    return []; // the next hook tries again, and the hint to claim by hand stays
+  }
+}
+
+/** Remember which app session this one runs as; the desktop app keeps it when a restart changes the session id. */
+export function noteApp(state, env) {
+  const app = str(env.CLAUDE_CODE_HOST_SESSION_ID);
+  if (app) state.app = app;
 }

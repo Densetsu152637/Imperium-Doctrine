@@ -1,5 +1,6 @@
 // The pinned context tool stores under <host folder>/imperium-tools; Doctrine's hooks copy a scope in use there from
 // <host folder>/imperium-doctrine, so that what was indexed before the update stays readable.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

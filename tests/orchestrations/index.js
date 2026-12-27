@@ -1,4 +1,5 @@
 // Entry point so `node --test tests/orchestrations` works: Node resolves the directory to this file.
+import '../sandbox-home.mjs'; // first: no test writes into the real home
 import('./schema.mjs');
 import('./contracts.mjs');
 import('./trace.mjs');

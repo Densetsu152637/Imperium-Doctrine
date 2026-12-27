@@ -169,8 +169,8 @@ test('Codex leaves native output visible when the text indicates a command error
   }
 });
 
-const PERMISSION_TIMEOUT = 'Doctrine skipped output indexing because the Windows permissions check timed out.';
-const PERMISSION_UNVERIFIED = 'Doctrine skipped output indexing because Windows could not verify private index permissions.';
+const PERMISSION_TIMEOUT = 'Doctrine skipped output indexing: the Windows permissions check timed out (check: timeout). '
+  + 'Tool output is kept; only search and lookup indexing is off. It is retried after 10 minutes. To turn indexing off, set IMPERIUM_CONTEXT=off.';
 const WINDOWS_ONLY = { skip: process.platform !== 'win32' };
 
 function mockPermissionProcess(context, outcome) {
@@ -213,8 +213,9 @@ test('a timed-out Windows permission check warns once and leaves tool results vi
 
   assert.deepEqual(handleContext(codex, env), { systemMessage: PERMISSION_TIMEOUT });
   assert.deepEqual(handleContext(claude, env, 'claude'), { systemMessage: PERMISSION_TIMEOUT });
-  assert.deepEqual(handleShellTrim(claudeShell, env), { systemMessage: PERMISSION_TIMEOUT });
-  assert.equal(check.callCount(), 3);
+  // The Claude shell shares the folder the MCP read just reported.
+  assert.equal(handleShellTrim(claudeShell, env), null);
+  assert.equal(check.callCount(), 2);
   assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'codex')), []);
   assert.deepEqual(readdirSync(path.join(dir, 'context-index', 'claude')), []);
 });
@@ -276,8 +277,9 @@ test('an untrusted Windows directory is rejected even after a previous successfu
 
   assert.equal(handleContext(input, env)?.continue, false);
   status = 16;
-  assert.deepEqual(handleContext({ ...input, tool_use_id: 'toolu-second' }, env), {
-    systemMessage: PERMISSION_UNVERIFIED,
-  });
-  assert.equal(check.callCount(), 2);
+  const refused = handleContext({ ...input, tool_use_id: 'toolu-second' }, env);
+  assert.deepEqual(Object.keys(refused), ['systemMessage']);
+  assert.match(refused.systemMessage, /\(check: untrusted-ace\)/);
+  // One check before the first write, one before the second, one to name the refusal.
+  assert.equal(check.callCount(), 3);
 });

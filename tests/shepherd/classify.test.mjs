@@ -1,5 +1,6 @@
 // shepherd-local boundary checks (DCT-ORIGWF/20 B5 to B23): the classifier is the only authority on what a
 // shepherd may answer. Real-filesystem fixtures use a temp tree with links; platform forms use injected envs.
+import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

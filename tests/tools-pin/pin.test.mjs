@@ -1,4 +1,5 @@
 // The pinned copy of the tools: the offline check, and the online check against a local stand-in for Imperium-Tools.
+import '../sandbox-home.mjs';
 import '../quiet-git.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,5 +1,6 @@
 // Run with node --test tests/orchestrations/chains.test.mjs.
 // The chains mode of implement-node, against a fake backend that answers each agent call by its label.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
