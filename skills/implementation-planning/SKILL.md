@@ -81,7 +81,7 @@ When a plan grows past a handful of nodes, or several PRs would edit the same ta
 With a plan tool that has `review` and a plan that switches it on, no new or changed node starts before a plan critic has passed it ([commands](../../guides/plan-tool.md#plan-review)). An older tool changes nothing.
 
 - Review runs once per batch, at its end, never per edit: finish adding the forests, then close the batch.
-- Root dispatches the critics the close prints in that turn: `workflow plan-check` in `gate` mode with `close`, or one `doctrine:critic` per printed brief. Root records each verdict, and after the last part dispatches the cross critic the record prints.
+- Root dispatches the critics the close prints in that turn: `workflow plan-check` in `gate` mode with `close` (from round 2 also `previous`, the earlier run's records), or one `doctrine:critic` per printed brief. Root records each verdict, and after the last part dispatches the cross critic the record prints.
 - A part critic checks that each promise of the request and title has an acceptance item and that each item is one yes/no with its way to verify it; a cross pass judges edges, gaps and duplicates between parts. Every node gets an answer: a node without a verdict stays waiting. After a second round with findings the question goes to the owner.
 - Only the owner can order an unreviewed build: record it with `review record --waive <unit> --owner-words "<the owner's words>"`. Never adopt or waive on your own judgment.
 

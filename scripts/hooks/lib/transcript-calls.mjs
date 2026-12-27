@@ -15,7 +15,10 @@ function tail(file) {
   }
 }
 
-/** [{ name, input, cwd }] of the main chain's tool calls; [] when the file cannot be read. */
+/**
+ * [{ name, input, cwd, ok }] of the main chain's tool calls; [] when the file cannot be read.
+ * `ok` is true only for a call whose result is in the file and is no error.
+ */
 export function toolCalls(file, { sidechain = false } = {}) {
   let text;
   try {
@@ -24,6 +27,7 @@ export function toolCalls(file, { sidechain = false } = {}) {
     return [];
   }
   const out = [];
+  const byId = new Map();
   for (const line of text.split('\n')) {
     if (!line.includes('tool_use')) continue;
     let rec;
@@ -34,7 +38,13 @@ export function toolCalls(file, { sidechain = false } = {}) {
     }
     if ((rec?.isSidechain && !sidechain) || !Array.isArray(rec?.message?.content)) continue;
     for (const part of rec.message.content) {
-      if (part?.type === 'tool_use') out.push({ name: String(part.name), input: part.input ?? {}, cwd: rec.cwd });
+      if (part?.type === 'tool_use') {
+        const call = { name: String(part.name), input: part.input ?? {}, cwd: rec.cwd, ok: false };
+        out.push(call);
+        byId.set(part.id, call);
+      } else if (part?.type === 'tool_result' && byId.has(part.tool_use_id)) {
+        byId.get(part.tool_use_id).ok = !part.is_error;
+      }
     }
   }
   return out;

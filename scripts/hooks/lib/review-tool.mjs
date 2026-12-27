@@ -43,9 +43,13 @@ export function ownWaiting(plan, session, env, cwd) {
     .map((n) => ({ id: n.id, demand: n.demand, batch: str(n.batch) }));
 }
 
-export const closeCommand = (plan, ids) => `plan.mjs review close --plan ${plan} --nodes ${ids.join(',')} --json`;
-export const listCommand = (plan) => `plan.mjs review list --plan ${plan}`;
-export const OPEN_COMMAND = 'plan.mjs update --open "<point>"';
+// Printed commands run as they stand, in Git Bash and PowerShell: full tool path, quoted paths, forward slashes.
+const quoted = (value) => `"${path.sep === '\\' ? value.replaceAll('\\', '/') : value}"`;
+const planTool = (env) => `node ${quoted(toolPath(env))}`;
+
+export const closeCommand = (plan, ids, env) => `${planTool(env)} review close --plan ${quoted(plan)} --nodes ${ids.join(',')} --json`;
+export const listCommand = (plan, env) => `${planTool(env)} review list --plan ${quoted(plan)}`;
+export const openCommand = (env) => `${planTool(env)} update --open "<point>"`;
 
 /** True for a shell command that records an open point. */
 export const isOpenPoint = (command) => /plan\.mjs\b[\s\S]*\bupdate\b[\s\S]*\s--open[ =]/.test(command);

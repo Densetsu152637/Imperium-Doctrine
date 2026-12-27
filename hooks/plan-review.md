@@ -6,7 +6,7 @@ Both are inert with a plan tool that has no `review` command (the pinned 0.5.0).
 
 ## Reminder
 
-`scripts/hooks/plan-review.mjs`, Stop, Claude Code main session. It reads the plans named by `--plan` in the session's own `plan.mjs` commands (at most three; a value held in a shell variable is not read). Once per set of demands it names the session's nodes that are not closed, or closed with no dispatch carrying their demand. It is silent for subagents, other sessions' nodes, review switched off and on any error. Codex has no reminder.
+`scripts/hooks/plan-review.mjs`, Stop, Claude Code main session. It reads the plans named by `--plan` in the session's own `plan.mjs` commands (at most three; a value held in a shell variable is not read). Once per set of demands (a set already named is not named again when it is closed without a critic) it names the session's nodes that are not closed, or closed with no dispatch carrying their demand. It is silent for subagents, other sessions' nodes, review switched off and on any error. Codex has no reminder.
 
 ## Open points
 

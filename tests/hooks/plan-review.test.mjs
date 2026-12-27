@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -9,6 +10,15 @@ import {
 
 const call = (name, input) => JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', name, input }] } });
 const shell = (command) => call('Bash', { command });
+let calls = 0;
+// A shell call with its result, as a transcript records it.
+function ran(command, failed = false) {
+  const id = `toolu_${calls += 1}`;
+  return [
+    JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] } }),
+    JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, is_error: failed, content: '' }] } }),
+  ].join('\n');
+}
 const node = (id, over = {}) => ({ id, demand: `${id.toLowerCase().repeat(16)}`.slice(0, 16), session: 's1', batch: null, ...over });
 const list = (waiting, required = true) => JSON.stringify({ required, waiting, findings: [], waived: [] });
 
@@ -38,7 +48,7 @@ describe('plan review reminder and open points', () => {
     const first = stop();
     assert.equal(first.json.decision, 'block');
     assert.match(first.json.reason, /2 of your nodes are not closed for review: A, B\./);
-    assert.match(first.json.reason, /plan\.mjs review close --plan @roadmap --nodes A,B --json/);
+    assert.match(first.json.reason, /plan-tool-review\.mjs" review close --plan "@roadmap" --nodes A,B --json/);
     assert.equal(stop().stdout, '');
     assert.match(stop(edits, {}, { FAKE_REVIEW_LIST: list([node('A', { demand: 'f'.repeat(16) })]) }).json.reason, /: A\./);
   });
@@ -53,6 +63,29 @@ describe('plan review reminder and open points', () => {
     const closed = { FAKE_REVIEW_LIST: list([node('A', { batch: 'b1' })]) };
     assert.equal(stop([...edits, call('Workflow', { args: { demand: node('A').demand } })], {}, closed).stdout, '');
     assert.match(stop(edits, {}, closed).json.reason, /closed but no critic was started: A\./);
+  });
+
+  test('the printed command runs as it stands, with spaces in both paths', () => {
+    const tool = path.join(tmp, 'tool dir', 'plan.mjs');
+    fs.mkdirSync(path.dirname(tool), { recursive: true });
+    fs.copyFileSync(path.join(FIXTURES, 'plan-tool-review.mjs'), tool);
+    const plan = path.join(tmp, 'some folder', 'plan');
+    const out = stop([shell(`node plan.mjs show --plan "${plan}"`)], {}, { DOCTRINE_PLAN_TOOL: tool });
+    const command = /run: (node .+? --json)/.exec(out.json.reason)[1];
+    assert.ok(!command.includes('\\'), command);
+    const r = spawnSync(command, { shell: true, encoding: 'utf8', env: { ...process.env, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    const got = JSON.parse(r.stdout);
+    assert.equal(path.resolve(got[got.indexOf('--plan') + 1]), plan);
+  });
+
+  test('a Git Bash drive path names the same plan', () => {
+    const plan = path.join(tmp, 'plan');
+    const posix = plan.replaceAll('\\', '/').replace(/^([a-zA-Z]):/, (_, d) => `/${d.toLowerCase()}`);
+    const log = path.join(tmp, 'tool.log');
+    stop([shell(`node plan.mjs show --plan ${posix.includes(' ') ? `"${posix}"` : posix}`)], {}, { FAKE_REVIEW_LOG: log });
+    const asked = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).find((a) => a[1] === 'list');
+    assert.equal(asked[asked.indexOf('--plan') + 1].toLowerCase(), plan.toLowerCase());
   });
 
   const silent = [
@@ -76,10 +109,12 @@ describe('plan review reminder and open points', () => {
     assert.equal(stop(edits, { transcript_path: path.join(tmp, 'none.jsonl') }).stdout, '');
   });
 
-  function handBack({ result, commands = [], prompt = 'Role: leaf; Profile: implementer\nPlan claim: N3.\n', more = {} }) {
+  function handBack({ result, commands = [], failed = false, relayed = '', prompt = 'Role: leaf; Profile: implementer\nPlan claim: N3.\n', more = {} }) {
     const agentId = `agent${Math.random().toString(36).slice(2, 8)}`;
     const file = writeSubagentTranscript(tmp, { sessionId: 's1', agentId, prompt });
-    fs.appendFileSync(file, commands.map(shell).join('\n') + '\n');
+    // A workflow records the user's request it relays before the task.
+    if (relayed) fs.writeFileSync(file, `${JSON.stringify({ type: 'user', isSidechain: true, message: { role: 'user', content: relayed } })}\n${fs.readFileSync(file, 'utf8')}`);
+    fs.appendFileSync(file, commands.map((c) => ran(c, failed)).join('\n') + '\n');
     const input = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', session_id: 's1', agent_id: agentId, agent_type: 'doctrine:implementer', cwd: tmp, transcript_path: mainTranscriptPath(tmp, 's1'), tool_input: { message: reportWith(validResult(result)) } };
     return () => runHookScript('result-gate', input, { ...env, DOCTRINE_RESULT_SCHEMA: SCHEMA_FIXTURE, ...more });
   }
@@ -92,6 +127,18 @@ describe('plan review reminder and open points', () => {
       assert.doesNotMatch(reasonOf(send()), /Not recorded/);
     });
   }
+
+  test('a brief that follows a relayed request still counts', () => {
+    const send = handBack({ result: { gaps: ['the retry path'] }, relayed: '[Workflow harness - user request] do it now' });
+    assert.match(reasonOf(send()), /Not recorded on your plan node/);
+  });
+
+  test('another recorded point, or a refused command, does not record this one', () => {
+    for (const over of [
+      { commands: ['node plan.mjs update --open "something else" --plan @roadmap'] },
+      { commands: ['node plan.mjs update --open "the retry path" --plan @roadmap'], failed: true },
+    ]) assert.match(reasonOf(handBack({ result: { gaps: ['the retry path'] }, ...over })()), /Not recorded on your plan node: "the retry path"/);
+  });
 
   test('a recorded point, no claim in the brief, or a tool without the command is not named', () => {
     const gaps = { gaps: ['the retry path'] };

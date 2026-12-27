@@ -36,7 +36,7 @@ The first forest raises a plan to a newer schema, which older copies refuse to e
 
 Reference: `scripts/plan/README.md`, once the pinned tool has these commands. The rules are in [plan review](../skills/implementation-planning/SKILL.md#plan-review).
 
-- `review list` shows waiting nodes by unit and session, findings and waivers. `review close [--nodes <IDs>] [--request <file>] --json` closes your batch and prints the critics' briefs; `batch ... --more` keeps a batch open.
+- `review list` shows waiting nodes by unit and session, findings and waivers. `review close [--nodes <IDs>] [--request <file>] --json` closes your batch and prints the critics' briefs; `batch ... --more` keeps a batch open. From round 2, `plan-check` also takes the earlier records as `previous`, so an unchanged node is not sent again and its finding stays listed.
 - `review record <file> [--apply-fixes]` stores a critic's verdicts; `--waive <unit> --owner-words "<text>"` records the owner's order to build unreviewed.
 - `update --open "<point>"` records an open point on your own claimed node; `accept --later`, `--dropped` and `--owner-dropped` answer it, and `unchecked` lists what has no answer. An original requirement is dropped only with the owner's words.
 

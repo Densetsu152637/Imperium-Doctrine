@@ -16,6 +16,9 @@ const SHELL = /^(Bash|PowerShell|Monitor)$/;
 const DISPATCH = /^(Agent|Task|Workflow|SendMessage|mcp__imperium__(start_session|send_message))$/;
 const PLAN_ARG = /--plan(?:\s+|=)(?:"([^"]+)"|'([^']+)'|([^\s;&|"']+))/g;
 
+/** A Git Bash drive path (/f/x) as Windows reads it (f:/x). */
+const nativePath = (value) => (path.sep === '\\' ? value.replace(/^\/([a-zA-Z])(\/|$)/, '$1:/') : value);
+
 /** The plans named by plan.mjs commands, newest first. A value held in a shell variable cannot be read and is skipped. */
 function plansOf(calls, cwd) {
   const plans = new Set();
@@ -25,7 +28,7 @@ function plansOf(calls, cwd) {
     for (const m of command.matchAll(PLAN_ARG)) {
       const value = m[1] ?? m[2] ?? m[3];
       if (/[$%`]/.test(value)) continue;
-      plans.add(value.startsWith('@') ? value : path.resolve(str(call.cwd) || cwd, value));
+      plans.add(value.startsWith('@') ? value : path.resolve(str(call.cwd) || cwd, nativePath(value)));
       if (plans.size >= MAX_PLANS) return [...plans];
     }
   }
@@ -57,8 +60,8 @@ export function handle(input, env = process.env) {
       const waiting = ownWaiting(plan, session, env, cwd);
       const open = waiting.filter((n) => !n.batch);
       const idle = waiting.filter((n) => n.batch && !dispatched.includes(n.demand));
-      if (open.length) lines.push(`${open.length} of your nodes are not closed for review: ${open.map((n) => n.id).join(', ')}. When the batch is finished, run: ${closeCommand(plan, open.map((n) => n.id))}, and dispatch the printed critics in that turn.`);
-      if (idle.length) lines.push(`${idle.length} of your nodes are closed but no critic was started: ${idle.map((n) => n.id).join(', ')}. Dispatch the critics now (see: ${listCommand(plan)}).`);
+      if (open.length) lines.push(`${open.length} of your nodes are not closed for review: ${open.map((n) => n.id).join(', ')}. When the batch is finished, run: ${closeCommand(plan, open.map((n) => n.id), env)}, and dispatch the printed critics in that turn.`);
+      if (idle.length) lines.push(`${idle.length} of your nodes are closed but no critic was started: ${idle.map((n) => n.id).join(', ')}. Dispatch the critics now (see: ${listCommand(plan, env)}).`);
       demands.push(...[...open, ...idle].map((n) => `${plan} ${n.id} ${n.demand}`));
     }
     if (!lines.length) return null;

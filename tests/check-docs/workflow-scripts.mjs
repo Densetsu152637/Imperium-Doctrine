@@ -1877,6 +1877,31 @@ test('plan-check review: round 2 sends the changed nodes only', async () => {
   assert.equal(calls.length, 1);
   assert.match(calls[0].prompt, /NODES TO JUDGE \(data\): \["C"\]/);
   assert.deepEqual(result.unchanged, ['A']);
+  assert.equal(result.status, 'findings');
+  assert.deepEqual(result.findings.map((f) => [f.node, f.detail]), [['A', 'unchanged, finding still open: x']]);
+});
+
+test('plan-check review: a skipped finding is never a pass, and a node that passed and waits again is sent', async () => {
+  const previous = (await review({ close: CLOSE }, reviewer({ A: 'x' }))).result.records;
+  const again = (ids) => ({ batch: 'b2', parts: [{ ...part(1, []), nodes: ids.map((id) => ({ id, demand: `d-${id}`, round: 2 })) }] });
+  const only = await review({ close: again(['A']), previous }, reviewer({}));
+  assert.equal(only.calls.length, 0);
+  assert.equal(only.result.status, 'findings');
+  assert.equal(only.result.findings.length, 1);
+  const passed = await review({ close: again(['B']), previous }, reviewer({}));
+  assert.equal(passed.calls.length, 1);
+  assert.deepEqual(passed.result.unchanged, []);
+  const none = await review({ close: again([]), previous }, reviewer({}));
+  assert.equal(none.result.status, 'failed');
+});
+
+test('plan-check review: two entries for one node are joined, and a finding beats a pass in either order', async () => {
+  const entries = [{ id: 'A', verdict: 'pass', findings: [] }, { id: 'A', verdict: 'findings', findings: ['half a requirement'] }];
+  for (const verdicts of [entries, [...entries].reverse()]) {
+    const { result } = await review({ close: { batch: 'b', parts: [part(1, ['A'])] } }, () => ({ verdicts, fixes: [] }));
+    assert.equal(result.status, 'findings');
+    assert.deepEqual(result.records[0].verdicts, [{ id: 'A', demand: 'd-A', verdict: 'findings', findings: ['half a requirement'] }]);
+  }
 });
 
 test('plan-check review: a skipped node, a stranger or a neighbour pass is never recorded, and tier 1 names what it left', async () => {

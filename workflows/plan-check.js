@@ -49,7 +49,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   scope         string   optional the request or roadmap items to consolidate (consolidate)
  *   close         {}   optional, gate only: what `review close --json` (or `review record --json`, with the cross brief) printed;
  *                      then one critic runs per part, or one on the cross brief, and records holds the verdicts
- *   previous      []   optional records of the earlier run: from round 2 an unchanged node is not sent again
+ *   previous      []   optional records of the earlier run: from round 2 an unchanged node with a finding is not sent again
  *   recordedConflict  boolean   optional: a recorded conflict between plans; raises the architect to Frontier when the ceiling allows
  *   ceiling       string   optional capability ceiling light, balanced or heavy (default heavy): clamps every model
  *   tier          number   optional intensity 1 to 3 (default 2): tier 1 runs at most 3 agents and leaves the refuting pass undone
@@ -522,15 +522,26 @@ const RUBRIC = {
 async function critiqueReview() {
   const { batch, parts } = readClose(a.close)
   if (!parts.length) return result('failed', { reason: 'the close output holds no part and no cross brief' })
-  const judged = new Map((Array.isArray(a.previous) ? a.previous : []).flatMap((r) => (r && r.verdicts) || []).map((v) => [v.id, v.demand]))
+  // Findings of the earlier run by node and demand: from round 2 such a node is not sent again, so they stay in the result.
+  const open = new Map()
+  for (const v of (Array.isArray(a.previous) ? a.previous : []).flatMap((r) => (r && r.verdicts) || [])) {
+    if (v.verdict !== 'findings' || !(v.findings || []).length) continue
+    const key = `${v.id} ${v.demand}`
+    open.set(key, [...(open.get(key) || []), ...v.findings.map(String)])
+  }
+  const findings = []
+  const finding = (node, detail) => findings.push({ id: `F${findings.length + 1}`, node, kind: 'review', detail, fix: '' })
   const unchanged = []
   const unverified = []
   let due = parts.map((p) => ({
     ...p,
     nodes: p.nodes.filter((n) => {
-      const same = p.kind === 'part' && n.round >= 2 && judged.get(n.id) === n.demand
-      if (same) unchanged.push(n.id)
-      return !same
+      // A node that passed and waits again is sent: something other than its own demand made it wait.
+      const still = p.kind === 'part' && n.round >= 2 && open.get(`${n.id} ${n.demand}`)
+      if (!still) return true
+      unchanged.push(n.id)
+      for (const detail of still) finding(n.id, `unchanged, finding still open: ${detail}`)
+      return false
     }),
   })).filter((p) => p.nodes.length || p.kind === 'cross')
   if (TIER < 2 && due.length > 3) {
@@ -543,30 +554,38 @@ async function critiqueReview() {
     { label: `critic:${p.kind === 'cross' ? 'cross' : `part-${p.part}`}`, phase: 'Gate', schema: VERDICTS, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
   )))
   const records = []
-  const findings = []
   due.forEach((p, i) => {
     const reply = replies[i]
     const own = new Map(p.nodes.map((n) => [n.id, n]))
     const near = new Map(p.neighbours.map((n) => [n.id, n]))
     const verdicts = []
+    // A critic may answer one node in several entries: their findings are joined, and any finding beats a pass.
+    const answers = new Map()
     for (const v of (reply && reply.verdicts) || []) {
-      const node = own.get(v.id) || (v.verdict === 'findings' ? near.get(v.id) : null)
-      if (!node || verdicts.some((x) => x.id === v.id)) continue
+      const got = answers.get(v.id) || { found: [], objects: false, passes: false }
       const found = (v.findings || []).map(String).filter(Boolean)
-      const verdict = found.length ? 'findings' : v.verdict
+      got.found.push(...found)
+      got.objects = got.objects || found.length > 0 || v.verdict === 'findings'
+      got.passes = got.passes || v.verdict === 'pass'
+      answers.set(v.id, got)
+    }
+    for (const [id, got] of answers) {
+      const node = own.get(id) || (got.objects ? near.get(id) : null)
       // A findings verdict that names nothing answers nothing.
-      if (verdict === 'findings' && !found.length) continue
-      verdicts.push({ id: node.id, demand: node.demand, verdict, findings: found })
-      for (const detail of found) findings.push({ id: `F${findings.length + 1}`, node: node.id, kind: 'review', detail, fix: '' })
+      if (!node || (got.objects ? !got.found.length : !got.passes)) continue
+      verdicts.push({ id: node.id, demand: node.demand, verdict: got.objects ? 'findings' : 'pass', findings: got.found })
+      for (const detail of got.found) finding(node.id, detail)
     }
     for (const n of p.nodes) if (!verdicts.some((v) => v.id === n.id)) unverified.push({ id: n.id, reason: reply ? 'the critic gave no usable verdict' : 'the critic failed' })
     if (verdicts.length) records.push(recordOf(batch, p, verdicts, (reply.fixes || []).map(String).filter(Boolean)))
   })
   const failed = due.length > 0 && !records.length
-  return result(failed ? 'failed' : findings.length || unverified.length ? 'findings' : 'pass', {
+  // No pass without a critic.
+  const idle = !due.length && !findings.length
+  return result(failed || idle ? 'failed' : findings.length || unverified.length ? 'findings' : 'pass', {
     records, unchanged, unverified, findings, verified: false,
     remaining: ['root saves each record to a file and runs: plan.mjs review record <file>', ...(unverified.length ? ['unanswered nodes stay waiting'] : [])],
-    reason: failed ? 'no critic returned a usable verdict' : '',
+    reason: failed ? 'no critic returned a usable verdict' : idle ? 'the close output names no node to judge' : '',
   })
 }
 
