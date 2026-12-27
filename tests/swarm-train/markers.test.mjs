@@ -1431,3 +1431,17 @@ test('a question of a repairer comes back with the resume until the item is fixe
   mark({ state: own, kind: 'fixed', id, sha: a });
   assert.deepEqual(now(), []);
 });
+
+test('the compile repairs and contradictions of a merger survive its hand-over and a resume until they are read', () => {
+  const own = join(base, 'compile-fixes');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  const said = (name, more) => mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply(`compile-${name}`, { merged: ['a'], compiles: true, ran: ['unit'], failures: [], ...more }) });
+  said('1', { status: 'partial', compileFixes: [head], findings: [finding] });
+  said('2', { status: 'done', compileFixes: [], findings: [{ ...finding, scenario: 'second' }] });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().findings.map((x) => [x.id, x.source, x.scenario]), [['merge-alpha-1-1', 'merge', 'breaks'], ['merge-alpha-1-2', 'merge', 'second']]);
+  assert.deepEqual(now().trains.alpha.unread, [head]);
+  assert.deepEqual(now().trains.alpha.fixes.map((x) => [x.sha, x.security, Array.isArray(x.files)]), [[head, 'no', true]]);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('compile-seam', { findings: [], coveredAll: true }) });
+  assert.deepEqual(now().trains.alpha.unread, []);
+});

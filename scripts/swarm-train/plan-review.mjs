@@ -144,8 +144,8 @@ function writeParts(out, given) {
 
 /** `const given` in a workflow script takes what is too large to write into its call; above the size of one file, parts do. */
 function carry(script, out, given, lighter) {
-  // The description at the head of the script is for its readers; in a copy the plan needs the room.
-  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '');
+  // The head and the comment lines of the script are for its readers; in a copy the plan needs the room.
+  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '').replace(/^ *\/\/ .*\n/gm, '');
   const slot = 'const given = {}\n';
   if (!text.includes(slot)) throw new Error(`${script} takes no carried arguments`);
   const copy = text.replace(slot, () => `const given = ${JSON.stringify(given)}\n`);

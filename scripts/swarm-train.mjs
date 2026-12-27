@@ -69,7 +69,8 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   const path = join(state, kind, `${slug(id)}.json`);
   const old = readJson(path);
   // Several mergers write one join after another, and what the first merged stays merged.
-  if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven', 'cannot']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
+  if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven', 'cannot', 'compileFixes']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
+  if (kind === 'join' && old?.findings?.length) reply.findings = [...new Map([...old.findings, ...reply.findings || []].map((x) => [JSON.stringify(x), x])).values()];
   // A suite that may stay unproven and did not run is unproven, whether or not the merger says so.
   const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
   const unrun = kind === 'join' && reply.status === 'done' ? (more.unrun || []).filter((name) => ![...reply.ran || [], ...reply.unproven || []].some((other) => same(name, other))) : [];

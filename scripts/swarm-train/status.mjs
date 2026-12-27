@@ -62,7 +62,7 @@ export function historyOf({ state, repo, train }, more = []) {
   const repairTips = new Map([...tips].filter(([branch]) => branch.startsWith('repair/')));
   const built = readKind(state, 'built');
   const marks = [...built, ...['review-before', 'review', 'finding', 'fixed', 'join', 'remote'].flatMap((kind) => readKind(state, kind))];
-  const names = [train, ...repairTips.keys(), ...repairTips.values(), ...heads, ...built.map(branchOf), ...marks.flatMap((mark) => [mark.sha, ...(Array.isArray(mark.failures) ? mark.failures.map((x) => x?.remote) : [])]), ...more];
+  const names = [train, ...repairTips.keys(), ...repairTips.values(), ...heads, ...built.map(branchOf), ...marks.flatMap((mark) => [mark.sha, ...mark.compileFixes || [], ...(Array.isArray(mark.failures) ? mark.failures.map((x) => x?.remote) : [])]), ...more];
   return { ...ancestry(repo, names), worktrees, tips, repairTips };
 }
 
@@ -139,6 +139,8 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     if (marker.securityTouched) for (const id of marker.securityForests || []) if (forests[id]) forests[id].securityTouched = true;
     add(marker.findings, marker.id, '');
   }
+  // What a merger saw while it made the train compile.
+  for (const entry of joins) add(entry.findings, `merge-${slug(entry.id)}`, '');
   // A join hears of a remote failure once, so it stays open until its repair is marked, whatever later joins say.
   // The first join that heard of it names it. A later run without it, on a commit that holds the failing ones, ends it.
   const remote = new Map();
@@ -178,8 +180,10 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
   // A line the merger added for a forest is a commit of the train itself, and later forests and repairs may stand on it.
   const byMerger = ({ id, sha }) => /^path-/.test(slug(id)) && head && inRef(sha, head);
+  // The merger repairs compile errors on the train itself.
+  const compiled = saidOf(joins, 'compileFixes').filter((sha) => inRef(sha, head));
   const unread = unique(fixed.filter((value) => byMerger(value) || (repairBranches.some((branch) => inRef(value.sha, branch)) &&
-    !branches.some((branch) => inRef(value.sha, branch)))).map((value) => value.sha).filter((sha) => !readers.some((marker) => inRef(sha, marker.sha))));
+    !branches.some((branch) => inRef(value.sha, branch)))).map((value) => value.sha).concat(compiled).filter((sha) => !readers.some((marker) => inRef(sha, marker.sha))));
   // What the workflow needs to know which repairs and readings changed security code that no joined forest answers for.
   const origin = new Map(findings.map((x) => [slug(x.id), x]));
   // Its files come from Git: since the built commit on the branch of its forest, else since the joined state it was cut from.
@@ -202,6 +206,7 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     const sha = endOf(value.sha, own ? [forests[x.forest].branch] : repairBranches) || endOf(value.sha, branches) || value.sha;
     return { sha, security: value.security || 'yes', forest: x?.forest || '', where: x?.where || '', ...(x?.needs ? { needs: x.needs } : {}), ...(own ? { own } : {}), from };
   });
+  ranges.push(...compiled.map((sha) => ({ sha, security: 'no', forest: '', where: '', from: `${sha}^` })));
   const filesOf = changedIn(repo, ranges.map((x) => [x.from, x.sha]));
   const fixes = ranges.map((x) => {
     const files = filesOf(x.from, x.sha);

@@ -50,11 +50,11 @@ A forest is servable when it is ready, or all its open parents are servable. The
 ## Pipeline
 
 - A forest starts as soon as its parents are **built**. It does not wait for their merge, tests, critics or repairs. A slow forest holds back only its own descendants.
-- It branches from its parents' branches, or from the last train that compiles when that holds them. A forest that does not compile is not built.
+- It branches from its parents' branches, or from the last train that compiles when that holds them. [Only the join builds](launch.md#who-builds-and-who-waits).
 - A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario.
-- One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
+- One merger per repository joins built forests beside the builders, repairs compile errors and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
 - What a builder could not prove goes to the join by name. What the join does not show true is a finding.
-- Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer first shows a test that fails, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
+- Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer writes a failing test, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
 - A repair that changes an interface writes a notice. Builders of descendants read notices before each commit, and the join that takes such a descendant checks it again.
 - **The one case that waits:** an open critical or high finding, or a red test, in a foundation. No further descendant starts until it is repaired. A foundation is marked `foundation`, or has 5 or more direct dependants.
 - At the end come the last critics and repairs, the seam review, the security review and at most 3 repair rounds. It stops earlier when a round does not lower the open items, and pauses with its full account when an agent or child workflow ends with an error. A serious finding that two verifiers cannot settle goes to a repairer, and stays open until a test decides.
@@ -82,7 +82,7 @@ The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. T
 
 ## Launch
 
-Steps, one full call, limits, side runs, resuming and [open entries](launch.md#open-entries): [starting a swarm train](launch.md).
+Steps, call, limits, side runs, resuming, [open entries](launch.md#open-entries): [launch](launch.md).
 
 ## Result and record
 
