@@ -2,6 +2,22 @@
 
 Earlier releases appear in [CHANGELOG-0.22.md](CHANGELOG-0.22.md).
 
+### 0.23.2
+
+For users, in short:
+
+#### 1. Plans keep their forests
+
+A plan is kept as data with forests, and a plan that has them is not turned back into a table.
+
+#### 2. A short way to start or convert a plan
+
+The plan tool guide lists the commands for a new project and for an existing Markdown plan.
+
+#### Changed
+
+- A plan is kept as data with forests; the Markdown node table is only for a small plan that ends in one or two pull requests, or where the plan tool cannot run. A plan with forests is never flattened again. The plan tool guide gives the commands to start or convert a plan.
+
 ### 0.23.1
 
 For users, in short:
