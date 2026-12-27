@@ -15,6 +15,10 @@ For users, in short: a swarm train or zerg no longer spends repairs on what only
 - **A file that only root changes becomes a question.** `questions` in the result lists the file and the change, also when a repair meets it. Builders, repairers and mergers are told not to work around it, for example with an own copy of a package.
 - Folders in the call may end in a slash. The launch page says what "without exact paths" means, which keys of a check are read, and that the child script lies in the state folder.
 
+#### Fixed
+
+- **The research orchestration loads under Ratio 0.12.** That version allows `eval.script_tool` only in a test block, so the strict research tools are scripted there.
+
 ### 0.24.0
 
 For users, in short:
