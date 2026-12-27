@@ -4280,7 +4280,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Its implementers push only their own feature branches and open draft PRs; root runs the gate, readiness and the merge afterwards under doctrine:git-publication."
+      "text": "A swarm that builds forests is a swarm train: its implementers never push, and root publishes the finished train as one pull request per repository under doctrine:git-publication."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4356,7 +4356,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when swarm-roadmap or review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only)."
+      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only, swarm-roadmap build-only)."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4993,6 +4993,82 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Synthesize into nodes under the plan node rule: one forest is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The only difference: a swarm has a bounded tier, so it can afford more remote CI."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "one pull request, as always"
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A zerg starts only on the owner's zerg word, never by a tier or by size."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A slow forest holds back only its own descendants."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A finding counts only with a concrete failing scenario."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "More only while something real is open."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never name it train/...: that starts CI on push."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Each forest is claimed before it is built, so two runs never take the same one."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The train adds only the start on a parent that is built but not merged."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Disk. builds: { mode: 'pool', targets: [<folders>], minFreeGB, maxWorktrees } lends each shared build folder to one builder at a time. mode: 'none' lets only the joins compile."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never call a train finished when the result does not."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never use resumeFromRunId for a train: the order of its calls depends on time."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The workflow never pushes, publishes or merges to a protected branch."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Rerun failed jobs alone only for flakes and dead runners."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Remote CI at joins (swarm only)."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "\"Then ship it\" covers push, merge and release only for the project the owner said it about, under the ordinary release gates."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never suspended: the security review before anything leaves the machine, permissions, protected branches, publishing authority, the hardware lease, test strictness and private-data rules."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Root does the same by hand with the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest."
     }
   ]
 }

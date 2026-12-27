@@ -10,7 +10,7 @@ Role: root. Lane: claude. Load when: running, porting, adding or replaying a bui
 - Claude Code recognizes `ultracode` and `/effort ultracode`. See the [opt-in rules](#procedure-workflows).
 - Use `doctrine:<profile>`. State push and draft PR rules in worker briefs and keep host guards. Root handles readiness and merges.
 - Follow [task admission](../skills/dispatch/pool.md) and [machine load rules](../skills/swarm/SKILL.md#machine-load).
-- Runs return a structured value and ID. Resume with the same script and args and `resumeFromRunId` (never a [train](../skills/swarm/train.md#resume)).
+- Runs return a structured value and ID. Resume with the same script, args and `resumeFromRunId` (never a [train](../skills/swarm/train.md#result-record-and-resume)).
 
 | Script | Main args | Returns |
 | ------ | --------- | ------- |
@@ -18,7 +18,7 @@ Role: root. Lane: claude. Load when: running, porting, adding or replaying a bui
 | `review-changes` | `repo`, `range`, optional `brief`, `dimensions`, `tier`, `gate`, improvement and small-diff options | Verdict, confirmed findings, improvement advice and coverage. Small-diff self-checks return `mergeGate: false`. For PRs, returns a recorded-critic handoff. |
 | `implement-node` | Node or [chains](#chains-of-nodes) | Implementation, review and root handoff |
 | `review-fix` | `findings` or `reportPaths`, `repos`, optional `writers`, `maxWriters`, `ownedElsewhere`, `branchPrefix`, `notes`, `noBuilds`, `ceiling`, `tier` | nodes (finding ids, commit, status), skipped with reasons, handed to root; `pushed: false` |
-| `swarm-roadmap` | `plan` or `nodes`; [`trains`](../skills/swarm/train.md), `writers`, `stack`, `tier` | size, delivered, failed, ready, blocked, forest states |
+| `swarm-roadmap` | `plan` or `nodes`, `zerg`, `tier` ([swarm trains](../skills/swarm/train.md#launch)) | status, forest states, counts, trains, open, next |
 | `research` | `question`, optional `context`, `modalities`, `depth`, `report`, `tier`, `blindCritic`, `record` | cited answer, confidence, claims, gaps, coverage; with `blindCritic` (tiers 2 and 3), a second critic's disagreements are added to gaps, never voted on; with `record`, a paper-research record (goal, prompt, methods, dates, sources, limitations) built in code |
 | `innovate` | `problem`, optional `context`, `lenses`, `ideas`, `tier` | lenses, tiered ideas, synthesis, next steps |
 | `debug-failure` | `symptom`, optional `expected`, `repro`, `repo`, `oldRev`, `newRev`, `incident`, `hypotheses`, `ceiling`, `models`, `tier` | cause, confidence, causal chain, evidence, rejected hypotheses, repair proposal, regression (fails on old, passes on new), incident record draft, unresolved; `pushed: false` |
@@ -68,7 +68,7 @@ Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `
 
 For `review-changes`, supply the PR, exact base and head SHAs, three-dot range and any `currentHead`. Root verifies both revisions first.
 
-One-shot reviews wait for recorded `owners` and verified `completion` (branch, worktree, revisions) from root. `handoffOnly` or `owners` enable root dispatch and composites forward them. Resume by run ID. See the [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
+One-shot reviews wait for recorded `owners` and verified `completion` (branch, worktree, revisions) from root. `handoffOnly` or `owners` enable root dispatch and composites forward them. Resume by run ID. See [PR lifecycle](../skills/git-publication/SKILL.md#feature-pr-lifecycle).
 
 Triage uses PR, failed SHA and head branch. Triage every failing `release/` head. The recorded pair and distinct train-wide fixer handle the aggregate. Keep each `checkId` or exact name, OS and log locator from diagnosis to confirmation. Duplicate identities stay unresolved. Backlog keys are `owner/repo#PR`. For independent implementation and review outside a PR, set `standalone: true` in `fix-round`.
 

@@ -43,18 +43,24 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   stateTool   string     path of scripts/swarm-train.mjs for the agents
  *   resume      { ... }    `resume` printed by `swarm-train.mjs status` for an interrupted run
  *   only        [string]   ids to build in this run
- *   repos, repoKeys        { name: checkout path }, { name: stable identifier }
- *   writers, maxWriters    explicit owner limits per repository ({ name: n, default: n }) and in total
+ *   repos       { name: checkout path }   optional checkout per repository name
+ *   repoKeys    { name: identifier }      optional stable writer-cap identifier per repository name
+ *   writers     { name: n, default: n }   optional explicit owner limit per repository
+ *   maxWriters  number     optional explicit owner limit in total
  *   shareLimit  number     how many forests may write one file at once (default 3)
- *   slots, agentLimit      agents at once on this host (default 16); agents after which the run pauses (default 900)
- *   model, criticModel, securityModel   models (implementers and auditors default specialist, critics economy)
+ *   slots       number     agents at once on this host (default 16)
+ *   agentLimit  number     agents after which the run pauses (default 900)
+ *   model       string     optional model of implementers and mergers (default specialist)
+ *   criticModel string     optional model of critics (default economy)
+ *   securityModel string   optional model of auditors (default specialist)
  *   noBuilds    boolean    builders run no builds or tests
  *   base        string     base ref (default "origin/main")
  *   implementNode string | { scriptPath }   child workflow (default 'doctrine:implement-node', then 'implement-node')
  *
- * returns { mode: single, swarm or zerg, status: finished, paused, unconverged, waiting or measured, why, start, size,
- *   waves, forests: one row per open forest, counts, trains, open, disputed, next: [id] for the following train,
- *   delivered: [implement-node result] of a single forest, failed, blocked, skippedByCap, needsFoundation, record, error }
+ * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
+ *   per open forest], counts, trains, open, disputed, remoteRuns, record, next: [ids for the following train],
+ *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
+ *   openPullRequests, error }
  */
 
 const a = typeof args === 'string' ? { plan: args } : (args || {})
@@ -99,19 +105,18 @@ if (runner.number > runner.of) return refused('runner.number is above runner.of'
 if (a.zerg && a.remoteChecks) return refused('a zerg runs remote CI once, at the end: leave remoteChecks out')
 const lead = runner.number === 1
 
-const NODE = {
+const NODES = {
   type: 'object',
-  properties: {
+  properties: { nodes: { type: 'array', items: { type: 'object', properties: {
     id: { type: 'string' }, title: { type: 'string' }, repo: { type: 'string' },
     status: { type: 'string', enum: ['done', 'in-progress', 'pending', 'blocked'] },
     deps: { type: 'array', items: { type: 'string' } },
     paths: { type: 'array', items: { type: 'string' } }, gated: { type: 'boolean' }, gate: { type: 'string' },
     acceptance: { type: 'array', items: { type: 'string' } }, brief: { type: 'string' },
     forest: { type: 'string' }, security: { type: 'boolean' }, foundation: { type: 'boolean' },
-  },
-  required: ['id', 'title', 'repo', 'status', 'deps', 'gated', 'gate', 'acceptance', 'brief', 'security'],
+  }, required: ['id', 'title', 'repo', 'status', 'deps', 'gated', 'gate', 'acceptance', 'brief', 'security'] } } },
+  required: ['nodes'],
 }
-const NODES = { type: 'object', properties: { nodes: { type: 'array', items: NODE } }, required: ['nodes'] }
 
 phase('Plan')
 let nodes = a.nodes

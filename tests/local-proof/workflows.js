@@ -183,7 +183,7 @@ test('a record that matches no listed pull request is reported', async () => {
   assert.strictEqual(result.verified, false);
 });
 
-const node = (id, repo, over = {}) => ({ id, title: id, repo, status: 'pending', deps: [], gated: false, gate: '', acceptance: ['a'], brief: 'b', ...over });
+const node = (id, repo, over = {}) => ({ id, title: id, repo, status: 'pending', deps: [], gated: false, gate: '', acceptance: ['a'], brief: 'b', security: false, ...over });
 async function roadmap(args) {
   const inputs = [];
   const source = fs.readFileSync(path.join(ROOT, 'workflows', 'swarm-roadmap.js'), 'utf8').replace(/^export const meta/m, 'const meta');
@@ -196,8 +196,9 @@ async function roadmap(args) {
 
 test('swarm-roadmap reads repository names without case and refuses one name for two checkouts', async () => {
   const { result, inputs } = await roadmap({ nodes: [node('A', 'Own/R'), node('B', 'own/r')], writers: { 'own/r': 1, 'OWN/R': 2 }, repos: { 'OWN/r': '/x' }, repoKeys: { 'own/R': 'own/r' } });
-  assert.strictEqual(result.size.cap, 1);
-  assert.deepStrictEqual(inputs.map((input) => [input.repo, input.repoKey]), [['/x', 'own/r'], ['/x', 'own/r']]);
+  assert.strictEqual(result.size.servable, 2);
+  assert.ok(inputs.length >= 2 && inputs.every((input) => input.repo === '/x' && input.repoKey === 'own/r'));
+  assert.deepStrictEqual(inputs.slice(0, 2).map((input) => input.id), ['A', 'A'], 'one writer: the retry of A runs before B');
   const twins = await roadmap({ nodes: [node('A', 'r', { root: '/1' }), node('B', 'R', { root: '/2' })] });
   assert.strictEqual(twins.inputs.length, 0);
   assert.match(twins.result.blocked[0].reason, /more than one checkout/);

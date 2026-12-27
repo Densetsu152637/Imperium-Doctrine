@@ -184,9 +184,9 @@ async function dryRun(name, args, counter = { agents: 0 }, { respond = null, cal
 }
 
 const NODES = [
-  { id: 'N1', title: 'a', repo: 'R1', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
-  { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
-  { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
+  { id: 'N1', title: 'a', repo: 'R1', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
+  { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
+  { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
 ];
 const FINDINGS = [
   { id: 'F1', repo: 'R1', location: 'src/a.js:3', title: 't1' },
@@ -277,29 +277,12 @@ test('tiers 2 and 3 run to a result and never use fewer agents than tier 1', asy
   }
 });
 
-test('swarm-roadmap dispatches only ready nodes and passes the tier to implement-node', async () => {
-  const seen = [];
-  const counter = { agents: 0 };
-  const src = await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 5 }, tier: 2 }, counter);
-  for (const d of src.result.delivered) seen.push(d.id);
-  assert.deepEqual(seen.sort(), ['N1', 'N2']);
-  assert.equal(src.result.size.ready, 2);
-});
-
-test('swarm-roadmap admits same-repository work up to real task capacity', async () => {
-  const [template] = NODES;
-  const nodes = Array.from({ length: 12 }, (_, index) => ({
-    ...template, id: 'TASK-' + index, paths: ['src/task-' + index],
-  }));
-  nodes.push({ ...template, id: 'OVERLAP', paths: ['src/task-0/child'] });
-  const full = await dryRun('swarm-roadmap', { nodes, handoffOnly: true });
-  assert.equal(full.result.size.cap, 12);
-  assert.equal(full.result.size.dispatched, 12);
-  assert.deepEqual(full.result.blocked, [{ id: 'OVERLAP', reason: 'overlapping write reservation' }]);
-
-  const bounded = await dryRun('swarm-roadmap', { nodes, maxWriters: 2, handoffOnly: true });
-  assert.equal(bounded.result.size.cap, 2);
-  assert.equal(bounded.result.size.dispatched, 12);
+test('swarm-roadmap builds what the plan can serve and passes the tier to implement-node', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 5 }, tier: 2 }, counter);
+  assert.deepEqual(result.waves, [2, 1]);
+  assert.deepEqual(result.size, { ready: 2, servable: 3, width: 2, runs: 1 });
+  assert.ok(counter.children.length && counter.children.every((child) => child.tier === 2 && child.buildOnly));
 });
 
 test('swarm-roadmap enforces an alias limit in both dispatch orders', async () => {
@@ -320,13 +303,11 @@ test('swarm-roadmap enforces an alias limit in both dispatch orders', async () =
           return null;
         },
       };
-      const { result } = await dryRun('swarm-roadmap', {
+      await dryRun('swarm-roadmap', {
         nodes, repos: { first: 'F:/first', second: 'F:/second' },
         repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers,
       }, counter);
       assert.deepEqual(firstWave, nodes.slice(0, width).map(({ id }) => id));
-      assert.equal(result.size.cap, width);
-      assert.equal(result.size.dispatched, nodes.length);
     }
   }
 });
@@ -336,17 +317,16 @@ test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent 
   const first = { ...template, id: 'FIRST', repo: 'app', root: 'F:/work/one', paths: ['src/first'] };
   const other = { ...template, id: 'OTHER', repo: 'APP', root: 'F:/work/two', paths: ['src/other'] };
   const blocked = await dryRun('swarm-roadmap', { nodes: [first, other] });
-  assert.equal(blocked.result.size.dispatched, 0);
+  assert.equal(blocked.result.size.servable, 0);
   assert.deepEqual(blocked.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
 
   const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
-  assert.equal(clear.result.size.cap, 2);
-  assert.equal(clear.result.size.dispatched, 2);
+  assert.equal(clear.result.size.servable, 2);
 
   const posix = await dryRun('swarm-roadmap', { nodes: [
     { ...first, root: '/work/App' }, { ...other, root: '/work/app' },
   ] });
-  assert.equal(posix.result.size.dispatched, 0);
+  assert.equal(posix.result.size.servable, 0);
   assert.deepEqual(posix.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
 });
 
@@ -631,15 +611,12 @@ test('one-shot clean review remains pending; prebound and current completed reco
   }
 });
 
-test('swarm hands off prebound nodes and leaves dependents blocked while the initial review is pending', async () => {
+test('swarm-roadmap refuses prebound nodes: a pull request bound by root belongs to implement-node', async () => {
   const counter = { agents: 0, children: [] };
-  const { result } = await dryRun('swarm-roadmap', {
-    nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } },
-  }, counter);
-  assert.deepEqual(counter.children.map((node) => node.id).sort(), ['N1', 'N2']);
-  assert.ok(counter.children.every((node) => node.handoffOnly));
-  assert.deepEqual(counter.children.find((node) => node.id === 'N1').owners, PR_OWNERS);
-  assert.equal(result.delivered.find((node) => node.id === 'N1').handoff.action, 'resume-implementer');
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } } }, counter);
+  assert.equal(result.status, 'refused');
+  assert.match(result.error, /stack, handoffOnly, assignments/);
+  assert.deepEqual(counter.children, []);
 });
 
 test('review-changes only hands off an exact PR range and rejects a moving or mismatched head', async () => {
@@ -1780,8 +1757,10 @@ const PLAN_ACCEPT = [{ id: 'N1', checks: ['ok'] }, { id: 'N2', checks: ['ok'] },
 
 test('plan-check pickup: the ready set equals swarm-roadmap on the same nodes, and the table parser agrees (B1, B5)', async () => {
   const swarm = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, tier: 2, measure: true }, swarm);
+  assert.equal(result.size.ready, 2);
   await dryRun('swarm-roadmap', { nodes: NODES, tier: 2 }, swarm);
-  const dispatched = swarm.children.map((c) => c.id).sort();
+  const dispatched = [...new Set(swarm.children.filter((c) => c.base === 'origin/main').map((c) => c.id))].sort();
   const fromNodes = (await dryRun('plan-check', { mode: 'pickup', nodes: NODES, tier: 2 })).result;
   assert.deepEqual([...fromNodes.ready].sort(), dispatched);
   assert.deepEqual(fromNodes.ready, ['N1', 'N2']);

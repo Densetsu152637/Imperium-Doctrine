@@ -76,10 +76,11 @@ test('tier 1 roadmap spends at most three agents and reports a ready node left b
     assert.deepEqual(run.trace.filter((event) => !run.childEvents.has(event)).map(({ label }) => label), directLabels);
     const dispatched = run.children.filter(({ resolved }) => resolved);
     assert.deepEqual(dispatched.map(({ input }) => [input.id, input.tier, input.agentBudget]), [['EX/1', 1, allowance]]);
-    assert.deepEqual(run.result.size, { ready: 2, dispatched: 1, cap: 1 });
-    assert.deepEqual(run.result.skippedByCap, ['EX/4']);
+    assert.equal(run.result.mode, 'single');
+    assert.deepEqual(run.result.size, { ready: 2, servable: 3, width: 1, runs: 1 });
+    assert.deepEqual(run.result.skippedByCap, ['EX/2', 'EX/4']);
     assert.deepEqual(run.result.blocked.map(({ id }) => id), ['EX/3']);
-    assert.ok(run.result.readyAfterMerge.includes('EX/2'), 'the dependent still needs its input merged');
+    assert.deepEqual(run.result.forests.map(({ id, state }) => [id, state]), [['EX/1', 'built'], ['EX/2', 'not started'], ['EX/3', 'waiting'], ['EX/4', 'not started']]);
 
     await observeChildren(root, contract, run, 1);
     assert.deepEqual(traceProblems(contract, { 1: run }), []);
@@ -97,84 +98,6 @@ test('tier 1 innovation runs two requested lenses and one judge and reports the 
   ]);
   assert.ok(run.result.synthesis);
   assert.ok(run.logs.some((line) => /lenses not run: inversion, minimal viable/.test(line)));
-});
-
-const forestNode = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [],
-  gated: false, gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: ['src/shared.js'], ...extra });
-// handoffOnly: the child inputs show what each unit got, with no agent run.
-async function roadmapUnits(args) {
-  const { source } = loadOrchestration(root, 'swarm-roadmap');
-  const inputs = [];
-  const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
-    `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
-  const result = await run({ handoffOnly: true, ...args }, null, null, null, () => {}, () => {}, {}, async (_, input) => {
-    inputs.push(input);
-    return { id: input.id, status: 'handoff', handoff: {} };
-  });
-  return { inputs, result };
-}
-
-test('swarm-roadmap runs the nodes of one forest as one unit in build order', async () => {
-  const nodes = [
-    forestNode('a2', { forest: 'F', deps: ['a1'] }), forestNode('a1', { forest: 'F' }),
-    forestNode('b', { deps: ['a2'], paths: ['src/b.js'] }),
-  ];
-  const { inputs, result } = await roadmapUnits({ nodes });
-  assert.deepEqual(inputs.map(({ id }) => id), ['F']);
-  assert.deepEqual(inputs[0].forest.map(({ id }) => id), ['a1', 'a2']);
-  assert.deepEqual(inputs[0].acceptance, ['a1: a1 works', 'a2: a2 works']);
-  assert.equal(result.size.ready, 1);
-});
-
-test('forests share a file up to shareLimit; lone nodes do not share', async () => {
-  const forests = ['A', 'B', 'C', 'D'].map((name) => forestNode(name.toLowerCase(), { forest: name }));
-  assert.equal((await roadmapUnits({ nodes: forests })).inputs.length, 3);
-  assert.equal((await roadmapUnits({ nodes: forests, shareLimit: 1 })).inputs.length, 1);
-  assert.equal((await roadmapUnits({ nodes: [forestNode('x'), forestNode('y')] })).inputs.length, 1);
-});
-
-// Runs swarm-roadmap over one forest whose child claims done with the given commit lines, one list per child run.
-async function roadmapForest(replies, args = {}) {
-  const { source } = loadOrchestration(root, 'swarm-roadmap');
-  const inputs = [];
-  const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
-    `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
-  const nodes = [forestNode('a1', { forest: 'F' }), forestNode('a2', { forest: 'F' })];
-  const result = await run({ nodes, ...args }, null, null, null, () => {}, () => {}, {}, async (_, input) => {
-    inputs.push(input);
-    const reply = replies[inputs.length - 1];
-    return { id: input.id, status: 'converged', worktree: '/w/F', commit: 'c'.repeat(40), acceptance: input.forest.flatMap(({ id, acceptance }) => acceptance.map((check) => ({ check: `${id}: ${check}`, pass: true }))), ...reply };
-  });
-  return { inputs, result };
-}
-
-test('swarm-roadmap sends a successor with the missing ids and accepts the forest only when all are named', async () => {
-  const { inputs, result } = await roadmapForest([{ commits: ['x a1: one'] }, { commits: ['y a2: two'] }]);
-  assert.equal(inputs.length, 2);
-  assert.deepEqual(inputs[1].forest.map(({ id }) => id), ['a2']);
-  assert.equal(inputs[1].worktree, '/w/F');
-  assert.match(inputs[1].brief, /No commit names a2:/);
-  const [done] = result.delivered;
-  assert.equal(done.status, 'converged');
-  assert.deepEqual(done.commits, ['x a1: one', 'y a2: two']);
-  assert.deepEqual(done.acceptance.map(({ check }) => check), ['a1: a1 works', 'a2: a2 works']);
-  assert.deepEqual(result.failed, []);
-});
-
-test('swarm-roadmap does not accept a forest that stays unnamed', async () => {
-  const some = { commits: ['x a1: one'] };
-  const { inputs, result } = await roadmapForest([some, some, some, some]);
-  assert.equal(inputs.length, 4);
-  assert.equal(result.delivered[0].status, 'unconverged');
-  assert.deepEqual(result.delivered[0].handoff.missing, ['a2']);
-  const tight = await roadmapForest([some], { tier: 1 });
-  assert.equal(tight.inputs.length, 1);
-  assert.deepEqual(tight.result.delivered[0].handoff.missing, ['a2']);
-});
-
-test('swarm-roadmap sends no successor when the child did not claim the forest done', async () => {
-  const { inputs } = await roadmapForest([{ status: 'unconverged', handoff: { action: 'recover-implementer' } }]);
-  assert.equal(inputs.length, 1);
 });
 
 test('implement-node starts one implementer for a whole forest', async () => {

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { SUPPORT, checkPackages, packagesOf } from '../../.github/ratio-packages.mjs'
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
-const LIBRARY = ['implement-node', 'innovate', 'migrate', 'research', 'review-changes', 'swarm-review', 'swarm-roadmap', 'triage-ci']
+const LIBRARY = ['implement-node', 'innovate', 'migrate', 'research', 'review-changes', 'swarm-review', 'triage-ci']
 
 test('the manifest lists every library package', () => {
   const rows = packagesOf(read('imperium-workflow.toml'))
@@ -15,7 +15,7 @@ test('the manifest lists every library package', () => {
 })
 
 test('the merging packages declare the critic obligation', () => {
-  for (const name of ['implement-node', 'swarm-roadmap']) {
+  for (const name of ['implement-node']) {
     assert.match(read('orchestrations/' + name + '/main.ratio'),
       /^obligation before\(agents\.merge\) requires critic_converged\(verdicts\)\r?$/m, name)
   }
