@@ -24,7 +24,7 @@ export const namedStates = (named, reports) => {
     if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && judge(x.id, [...seen, x.id]).state === 'passed')) return says('replaced');
     const later = reports.slice(from).filter((x) => x.compiles);
     const told = later.flatMap((x) => x.tests.filter((y) => y?.id === id).map((y) => ({ ...y, head: x.head, away: (x.away || []).some((name) => plain(name) === plain(y.suite)) })));
-    if (!told.length) return says('open', 'has no result of a join');
+    if (!told.length) return says('open', 'did not run in any join');
     const now = told.filter((x) => sameHead(x.head, told.at(-1).head));
     const ran = later.filter((x) => sameHead(x.head, told.at(-1).head)).flatMap((x) => x.ran.map(plain));
     if (now.some((x) => x.result === 'failed')) return says('failed', 'fails');

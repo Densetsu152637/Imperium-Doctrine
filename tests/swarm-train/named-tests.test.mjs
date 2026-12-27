@@ -115,7 +115,6 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     const reply = { status: own ? own.status : kind < 0.8 ? 'done' : kind < 0.92 ? 'partial' : 'unproven', compiles: !w.chance(0.1), ran: w.chance(0.93) ? ['unit'] : [],
       failures: w.chance(0.06) ? [{ test: 'T', suite: 'unit', signature: 's', cause: 'c' }] : [], proven: [] };
     const taken = units.filter(() => reply.status === 'done' || w.chance(0.6));
-    reply.merged = taken.map((x) => x.id);
     const inside = ({ id }) => log.mentions.some((x) => x.id === id && (w.holds(x.at, known) || taken.some((unit) => w.holds(x.at, unit.commit))));
     reply.tests = asked.filter(inside).flatMap(({ id }) => {
       const luck = w.random();
@@ -125,6 +124,8 @@ async function drive(w, state, nodes, { resume, agentLimit = 400, play = () => u
     Object.assign(reply, own);
     reply.head = taken.some((x) => !w.holds(x.commit, known)) || w.chance(0.2) ? w.make(known, ...taken.map((x) => x.commit)) : known;
     w.tips.set(TRAIN, reply.head);
+    // A merger names every unit its head holds, also one that came with another.
+    reply.merged = units.filter((x) => w.holds(x.commit, reply.head)).map((x) => x.id);
     log.rows.push(...reply.tests.map((x) => ({ ...x, head: reply.head, compiles: reply.compiles })));
     log.ran.push({ head: reply.head, ran: reply.ran });
     record('join', prompt.match(/mark join "([^"]+)"/)[1], reply.head, reply, { 'repo-name': 'alpha' });

@@ -197,7 +197,7 @@ const namedStates = (named, reports) => {
     if (named.some((x) => x.replaces === id && x.from >= from && !seen.includes(x.id) && judge(x.id, [...seen, x.id]).state === 'passed')) return says('replaced')
     const later = reports.slice(from).filter((x) => x.compiles)
     const told = later.flatMap((x) => x.tests.filter((y) => y?.id === id).map((y) => ({ ...y, head: x.head, away: (x.away || []).some((name) => plain(name) === plain(y.suite)) })))
-    if (!told.length) return says('open', 'has no result of a join')
+    if (!told.length) return says('open', 'did not run in any join')
     const now = told.filter((x) => sameHead(x.head, told.at(-1).head))
     const ran = later.filter((x) => sameHead(x.head, told.at(-1).head)).flatMap((x) => x.ran.map(plain))
     if (now.some((x) => x.result === 'failed')) return says('failed', 'fails')
@@ -1013,7 +1013,8 @@ const repairNode = async (repo, label, branch, from, items, own) => {
     const row = x.status === 'fixed' ? null : (r?.askedPaths || []).find((entry) => entry?.item === x.id && entry.path && rootAlone(sample.repo, entry.path))
     if (row) Object.assign(x, { status: 'open', needs: ['root'], question: { path: row.path, reason: String(row.reason || x.scenario) } })
   }
-  if (r?.status !== 'built' || !r.commit) return null
+  // A repair that fixed no item leaves no mark, so nothing of it joins.
+  if (r?.status !== 'built' || !r.commit || !items.some((x) => x.status === 'fixed')) return null
   trains[repo].unread.push(r.commit)
   // Without a clear answer the change counts as security code.
   r.tests = namedRows('fix', r.tests, r.commit, security)
