@@ -205,7 +205,8 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   // A finished repair that no join holds yet joins next.
   const repairs = repairBranches.flatMap((branch) => {
     const own = fixed.filter((value) => inRef(value.sha, branch) && !(head && inRef(value.sha, head)) && !branches.some((other) => inRef(value.sha, other)));
-    return own.length ? [{ branch, commit: repairTips.get(branch), ids: own.map((value) => value.id), tests: own.flatMap((value) => rowsOf('fix', value.tests, value.security !== 'no')) }] : [];
+    const tests = own.flatMap((value) => rowsOf('fix', value.tests, value.security !== 'no'));
+    return own.length ? [{ branch, commit: repairTips.get(branch), ids: own.map((value) => value.id), ...(tests.length ? { tests } : {}) }] : [];
   });
   // Repairs on a repair branch that no reading of whole repairs has seen.
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
