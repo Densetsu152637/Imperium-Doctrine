@@ -13,6 +13,7 @@ import { withoutGitLocation } from './hooks/lib/hook-io.mjs';
 
 /** AUTO-NOABLIT's patterns: a model matching one is never an implementer lane model. */
 const FLAGGED = /abliterated|abliteration|uncensored|heretic|refusal[ _-]removed|no[ _-]refusal|unfiltered/i;
+const TEST_SIDE = /(^|\/)(tests?|__tests__|fixtures|testdata)\/|\.(test|spec)\.[^/]+$/;
 const SETS = { pr: { maxLines: 99, label: 'merged PR under 100 lines' }, fix: { maxLines: 10, label: 'fix of 10 lines or fewer' } };
 /** Cases and first-try passes (as a share) the merged-PR set needs before the owner may widen the lane. */
 const PR_CASES = 5;
@@ -45,6 +46,24 @@ function changedFiles(dir, base) {
   return [...list(['diff', '--name-only', '--no-renames', '-z', base]), ...list(['ls-files', '--others', '--exclude-standard', '-z'])];
 }
 
+/** Files the merged change added or edited on the test side. One left out of testPaths stays absent from the base tree. */
+function uncopiedTests(c) {
+  return git(c.repo, ['diff', '--name-only', '--no-renames', '--diff-filter=AM', '-z', c.base, c.head]).toString().split('\0')
+    .filter((path) => TEST_SIDE.test(path) && !c.testPaths.includes(path));
+}
+
+/** A tree of `rev` in `dir` as a repository of one commit, so nothing of the history is readable there. */
+function materialise(c, rev, dir, scratch) {
+  const env = { GIT_INDEX_FILE: join(scratch, 'index') };
+  mkdirSync(dir, { recursive: true });
+  git(c.repo, ['read-tree', rev], env);
+  git(c.repo, ['checkout-index', '-a', `--prefix=${dir.replaceAll('\\', '/')}/`], env);
+  writeTests(c, dir);
+  git(dir, ['init', '-q']);
+  git(dir, ['add', '-A']);
+  git(dir, ['-c', 'user.name=trial', '-c', 'user.email=trial@invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base']);
+}
+
 /** The base tree without any history, so the model cannot read the merged fix, plus the head's test files. */
 function prepareCase(c, out) {
   const set = SETS[c.set];
@@ -54,19 +73,19 @@ function prepareCase(c, out) {
   if (lines > set.maxLines) throw new Error(`${lines} changed lines: not a ${set.label}`);
   const dir = join(out, c.id);
   if (existsSync(dir)) throw new Error(`${dir} exists`);
-  const scratch = mkdtempSync(join(tmpdir(), 'aedile-index-'));
+  const omitted = uncopiedTests(c);
+  if (omitted.length) throw new Error(`testPaths omits test files of the merged change: ${omitted.join(', ')}`);
+  const scratch = mkdtempSync(join(tmpdir(), 'aedile-case-'));
   try {
-    const env = { GIT_INDEX_FILE: join(scratch, 'index') };
-    mkdirSync(dir, { recursive: true });
-    git(c.repo, ['read-tree', c.base], env);
-    git(c.repo, ['checkout-index', '-a', `--prefix=${dir.replaceAll('\\', '/')}/`], env);
+    // A case whose tests cannot pass even with the merged fix would score "fail" whatever the model wrote.
+    const merged = join(scratch, 'head');
+    materialise(c, c.head, merged, scratch);
+    if (c.setup && !run(merged, c.setup)) throw new Error('setup failed on the merged tree');
+    if (!run(merged, c.test)) throw new Error('the tests fail on the merged tree, so the case or this machine is broken');
+    materialise(c, c.base, dir, scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-  writeTests(c, dir);
-  git(dir, ['init', '-q']);
-  git(dir, ['add', '-A']);
-  git(dir, ['-c', 'user.name=trial', '-c', 'user.email=trial@invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base']);
   writeFileSync(join(out, `${c.id}.base`), git(dir, ['rev-parse', 'HEAD']));
   if (c.setup && !run(dir, c.setup)) throw new Error('setup failed');
   if (run(dir, c.test)) throw new Error('the tests pass before any change, so a pass would prove nothing');

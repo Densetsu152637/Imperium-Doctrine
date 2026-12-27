@@ -3,7 +3,7 @@ import '../quiet-git.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +55,11 @@ test('the dispatch eval passes a stub plan that follows the lane rules', () => {
   assert.deepEqual(Object.keys(graders).sort(), Object.keys(stub).sort());
   const plan = Object.values(stub).join('\n');
   for (const [name, re] of Object.entries(graders)) assert.match(plan, re, name);
+});
+
+// The route grader needs the tool and the environment close together, so the prompt has to ask for the whole call.
+test('the dispatch eval prompt asks for the start call with its arguments', () => {
+  assert.match(read('evals/local-mechanical-fixer/prompt.md'), /start call written out in full, naming the tool and each argument, including the environment/);
 });
 
 test('each rule a stub plan drops fails its own grader', () => {
@@ -128,6 +133,31 @@ test('the trial refuses a flagged model, an oversized case and tests that alread
   assert.match(flagged.stderr, /is flagged/);
   assert.match(trial('prepare', [{ ...kase, id: 'a', test: 'node -e 0' }]).stderr, /tests pass before any change/);
   assert.match(trial('prepare', [{ ...kase, id: 'b', set: 'other' }]).stderr, /set must be/);
+});
+
+test('the trial refuses a case whose tests cannot pass on the merged tree', (t) => {
+  const { out, kase, trial } = fixture(t);
+  for (const broken of [{ test: 'no-such-command-aedile' }, { setup: 'node -e "process.exit(1)"' }]) {
+    const r = trial('prepare', [{ ...kase, ...broken }]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /merged tree/);
+    assert.equal(existsSync(join(out, 'pr-1.brief.md')), false);
+    assert.equal(existsSync(join(out, 'pr-1')), false);
+  }
+});
+
+test('the trial refuses testPaths that omit a fixture the merged change added', (t) => {
+  const { kase, trial, git } = fixture(t);
+  const repo = kase.repo;
+  mkdirSync(join(repo, 'fixtures'));
+  writeFileSync(join(repo, 'fixtures', 'three.txt'), '3\n');
+  git('add', '-A');
+  git('-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'f');
+  const head = git('rev-parse', 'HEAD');
+  const r = trial('prepare', [{ ...kase, head }]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /testPaths omits test files of the merged change: fixtures\/three\.txt/);
+  assert.equal(trial('prepare', [{ ...kase, head, testPaths: [...kase.testPaths, 'fixtures/three.txt'] }]).status, 0);
 });
 
 test('the pass rate opens the lane at two of five and not at one of five', async () => {
