@@ -45,7 +45,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 - Each forest gets its own branch, draft PR, gate and merge under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Forests run in parallel when their edges and [shared files](#forests) allow; dependents start from the integration branch once the upstream PR has merged.
 - Open PRs first: before starting new feature work, root updates and lands the open PRs (resolves conflicts, fixes CI, runs their gates and merges), so new feature nodes wait while an open PR still needs root's work. Work that unblocks an open PR counts as landing it, not as new work.
 - Review before new writers: when the user or the plan sets a stabilization review (for example a full code review of the repositories against the current rules, after the open PRs settle), no new feature writers start until it reports. Fix PRs that come from its findings count as review work, not features. Tell running workers about any changed rules.
-- Keep the plan current: when a node's PR merges, update its row (status and outcome with the PR number) in the same session; reconcile every status against merged PRs when picking a plan up.
+- Keep the plan current: when a node's PR merges, record its status, outcome and PR number in the same session (with the [plan tool](#plans-as-data); in a small Markdown plan, its row); reconcile every status against merged PRs when picking a plan up.
 - When slots are scarce, prefer nodes on the critical path (longest dependency chain to the goals, by node count unless nodes carry estimates), then nodes that unblock the most dependents.
 - Failure: dependents of a `blocked` node are not ready. A stopped or failed `in progress` node returns to `pending` (with handoff notes) or becomes `blocked` (with reason); independent branches continue.
 - Make integration points explicit as either (a) a real node with its own deliverable and PR (an integration PR that depends on the streams it combines), or (b) a gate: a checklist of cross-stream checks root runs before starting the dependent nodes, recorded on the group or on the next node, never as a node with its own row. A root-only integration step is not a node.
@@ -83,7 +83,7 @@ The data is a plan directory with `plan.json` and one `nodes/<id-slug>.json` per
 
 Before writing, search existing plan documents and related project docs (architecture or decision records, roadmap/TODO, `docs/`).
 
-Run `workflow plan-check` in `consolidate` mode (script: [plan-check](../../workflows/plan-check.js)): it drafts one merged plan, lints and gates the draft, and writes nothing, so root writes the returned draft. If no runner or not permitted, follow the steps above.
+Run `workflow plan-check` in `consolidate` mode (script: [plan-check](../../workflows/plan-check.js)): it drafts one merged plan, lints and gates the draft, and writes nothing, so root writes the returned draft, then converts it to data with forests (`import-md`, `forest group`: [command sequence](../../guides/plan-tool.md#starting-or-converting-a-plan)) unless the [small-plan exception](#plans-as-data) applies. If no runner or not permitted, follow the steps above.
 
 - If a plan already covers the scope, update it instead of creating another. Merge overlapping plans into one and replace or remove the redundant ones.
 - Roadmap/TODO items become nodes with edges under the same hard-dependency rule; carry their order only as edges, not numbering.
@@ -92,13 +92,15 @@ Run `workflow plan-check` in `consolidate` mode (script: [plan-check](../../work
 
 ## Migrating existing plans
 
+A plan kept as data is edited with the plan tool (`merge`, `dep`), never by hand. A converted Markdown plan is retired (deleted, or left as a pointer to the data), so it does not become a second source.
+
 Consolidate sub-PR slices into PR nodes: merge slices that share files or would not merge alone, and keep the old IDs as aliases in the merged node's body (`Aliases: N3a, N3b`) so history and links resolve. Never drop acceptance criteria when merging: carry every check into the merged node's checklist. Rewire edges to the merged node, drop any that became internal, and regroup under feature or epic headings.
 
 ## Pickup
 
 Run `workflow plan-check` in `pickup` mode (script: [plan-check](../../workflows/plan-check.js)): the ready set, the critical path and the stale in-progress rows come from code and read-only explorers, and nothing is edited. If no runner or not permitted, follow the steps below.
 
-At intake for implementation work in a project, check the plan location for a plan covering the request. If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and `in progress` nodes. Mark the nodes root starts `in progress` (all ready nodes that pass task and worktree admission), and consolidate any new scope as new nodes and edges in the same document. Script: [`swarm-roadmap`](../../workflows/swarm-roadmap.js) computes the ready set and runs [`implement-node`](../../workflows/implement-node.js) for each ready node that passes task and write-scope admission. It is a feature swarm, so run it only when the owner opts in; otherwise start the ready nodes by hand, as above.
+At intake for implementation work in a project, check the plan location for a plan covering the request. If found, resume instead of re-planning: re-verify the recorded state against the repo, read it (`ready --forests` and `show <ID>` for data, the node table of a small Markdown plan) and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and `in progress` nodes. Mark the nodes root starts `in progress` (all ready nodes that pass task and worktree admission), and consolidate any new scope as new nodes and edges in the same plan. Script: [`swarm-roadmap`](../../workflows/swarm-roadmap.js) computes the ready set and runs [`implement-node`](../../workflows/implement-node.js) for each ready node that passes task and write-scope admission. It is a feature swarm, so run it only when the owner opts in; otherwise start the ready nodes by hand, as above.
 
 ## Completion
 

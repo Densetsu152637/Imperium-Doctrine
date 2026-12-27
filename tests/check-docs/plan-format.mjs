@@ -20,9 +20,19 @@ test('the owner keeps a plan as data with forests and never flattens one', () =>
   assert.doesNotMatch(owner, /or a plan without forests|When a plan grows past a handful of nodes/);
 });
 
+test('consolidation, migration and pickup keep a data plan as data', () => {
+  const owner = read(OWNER);
+  const section = (name) => new RegExp(`\\n## ${name}\\n([\\s\\S]*?)\\n## `).exec(owner)?.[1] ?? '';
+  assert.match(section('Consolidation'), /converts it to data with forests \(`import-md`, `forest group`/);
+  assert.match(section('Migrating existing plans'), /plan tool[\s\S]*does not become a second source/);
+  assert.match(section('Pickup'), /`ready --forests`/);
+  assert.doesNotMatch(owner, /update its row \(/);
+  assert.ok(read('workflows/plan-check.js').includes('converts it to data with forests (import-md, then forest group)'));
+});
+
 test('the template and the guide point to the owner, and the command sequence ends with forests', () => {
   assert.ok(read('skills/implementation-planning/plan-template.md').includes('(SKILL.md#plans-as-data)'));
   const guide = read('guides/plan-tool.md');
   const sequence = /## Starting or converting a plan\n[\s\S]*?```\n([\s\S]*?)```/.exec(guide)?.[1] ?? '';
-  assert.match(sequence, /^init [\s\S]*^import-md [\s\S]*^forest group\nrevision\nforest group --apply --if-revision <revision>\ncheck\n$/m);
+  assert.match(sequence, /^init [\s\S]*^import-md [\s\S]*^set <ID> repos <owner\/repo>[\s\S]*^forest group\nrevision\nforest group --apply --if-revision <revision>\ncheck\n$/m);
 });

@@ -58,6 +58,7 @@ init --title <title>
 add <ID> --title <title> --kind pr --repo <owner/repo> --size <size> --path <path> --accept <check>
 # existing Markdown plan, instead of the two above
 import-md <plan.md>
+set <ID> repos <owner/repo>   # every imported node
 # then, for both
 forest group
 revision
@@ -65,7 +66,7 @@ forest group --apply --if-revision <revision>
 check
 ```
 
-`forest group` alone only proposes: read the proposal before `--apply`. In a repository's primary checkout, commit the plan before `--apply`. An imported node has no size or repository, and `check` warns about a missing size: `set <ID> size <size>`. Run the three `forest group` and `revision` lines again after adding nodes (only nodes without a forest are placed), or use `forest add <F> <ID> --if-revision <revision>`. Reference: `scripts/plan/README.md`, migrating a plan.
+`forest group` alone only proposes: read the proposal before `--apply`. In a repository's primary checkout, commit the plan before `--apply`. An imported node has no size or repository: without the repository, `forest group` can put two repositories in one forest. `<size>` is `minor-set`, `few-medium` or `large` ([forest sizes](../skills/implementation-planning/SKILL.md#forests)); `set <ID> size <size>` answers the `check` warning. Run the three `forest group` and `revision` lines again after adding nodes (only nodes without a forest are placed), or use `forest add <F> <ID> --if-revision <revision>`. Reference: `scripts/plan/README.md`, migrating a plan.
 
 ## Live plan
 
