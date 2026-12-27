@@ -171,8 +171,7 @@
       "open": { "type": "array" },
       "disputed": { "type": "array" },
       "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, granted, owner, why" },
-      "remoteRuns": { "type": "integer", "description": "always 0: root starts remote runs" },
-      "record": { "type": "string", "description": "command that writes the run record" },
+      "record": { "type": "string", "description": "command that writes the run record; root starts remote runs, so only the record counts them" },
       "next": {
         "type": "array",
         "items": { "type": "string" },

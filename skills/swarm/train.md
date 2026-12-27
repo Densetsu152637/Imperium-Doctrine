@@ -4,7 +4,7 @@ Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, 
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs as a train, by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js). Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
+Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
 
 ## Sizes
 
@@ -65,7 +65,7 @@ A missing file is the most common fault of a plan, so it ends no builder's work.
 
 ## Security
 
-- Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
+- Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids, in every size. A single security forest gets an auditor as its critic. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
 - Auditors read by area, at most 8 per repository, not one per forest. Every marked diff is read; an auditor that leaves files unread is followed by one for those files.
 - Every commit that touches security files after the last audit gets an auditor again, merge resolutions, repairs and CI repairs included, in every size.
 - Security forests may join the local train before their audit, because nothing leaves the machine. Nothing is pushed until the audit covers the head.

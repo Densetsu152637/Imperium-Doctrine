@@ -66,7 +66,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *
  * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
  *   per open forest, with its state and the marks critic, tests and security], counts, review: { passed, held, waived },
- *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], remoteRuns, record, next: [ids for the following train],
+ *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], record (the command whose report also counts the remote runs), next: [ids for the following train],
  *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
  *   openPullRequests, error }
  */
@@ -329,9 +329,9 @@ if (a.measure) return { mode, status: 'measured', start, size, waves, forests: [
 const free = new Set(Object.keys(a.resume?.forests || {}))
 for (const n of taken) if (!heldForests.includes(n) && n.deps.every((d) => state[d] === 'done' || free.has(d))) free.add(n.id)
 if (taken.length && !free.size) return refused('no forest has a plan review for its present content without an open defect, so nothing may be built; a claim that it passed does not count. Run swarm-train.mjs plan-review close, plan-check with its output, and plan-review record, then pass the planReview that swarm-train.mjs nodes prints', { mode, start, review: reviewed(), ...(a.nodes ? {} : { nodes: planned }) })
+const unflagged = taken.filter((n) => typeof n.security !== 'boolean').map((n) => n.id)
+if (unflagged.length) return refused(`every forest needs security true or false: ${unflagged.join(', ')}`, { mode, start })
 if (mode !== 'single') {
-  const unflagged = taken.filter((n) => typeof n.security !== 'boolean').map((n) => n.id)
-  if (unflagged.length) return refused(`every forest needs security true or false: ${unflagged.join(', ')}`, { mode, start })
   if (a.planTool && new Set(taken.map((n) => repoIdentity(n))).size > 1) return refused('planTool hands out the forests of one repository: run each repository on its own, or leave planTool out', { mode, start })
   // A few writers of one file queue; a file most forests write needs a foundation that splits it first.
   const claims = new Map()
@@ -395,7 +395,9 @@ if (mode === 'single') {
   // Tier 1 caps the whole run at 3 agents: the plan read (when no `nodes` were given) counts against the child's budget.
   let r = null
   let why = ''
-  try { r = await runNode(n, base, TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}) } catch (e) { why = `error ${e?.message || 'unknown'}` }
+  // The gate of a security forest is attack first, as in a train.
+  const gate = n.security ? { criticType: 'auditor', ...(a.securityModel ? { criticModel: a.securityModel } : {}) } : {}
+  try { r = await runNode(n, base, { ...gate, ...(TIER <= 1 ? { agentBudget: a.nodes ? 3 : 2 } : {}) }) } catch (e) { why = `error ${e?.message || 'unknown'}` }
   if (r && r.id !== n.id) { why = 'rejected a child report for a different or missing node id'; r = null }
   // implement-node hands a clean first run to root to bind its pair; that is a finished build, like `converged`.
   const finishes = r?.status === 'converged' || ['bind-reviewed-pair', 'record-pr-pair'].includes(r?.handoff?.action)
@@ -404,7 +406,7 @@ if (mode === 'single') {
   const done = finishes && !missing.length
   if (!done) log(`${n.id}: ${why || r?.status || 'no result'}`)
   const tests = a.noBuilds ? { tests: 'skipped', testsWhy: 'the caller passed noBuilds; CI of the pull request has to prove it' } : {}
-  const forests = [row(n, done ? 'built' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests } : {}) }), ...others]
+  const forests = [row(n, done ? 'built' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests, ...(n.security ? { security: 'clean' } : {}) } : {}) }), ...others]
   return { mode, status: done ? 'finished' : 'unconverged', ...(done ? {} : { why: why || r?.status || 'no result' }), start, size, waves, review: reviewed(),
     forests, counts: countRows(forests),
     delivered: r ? [r] : [], failed: done ? [] : [n.id], blocked, skippedByCap: following, next: following }
@@ -1195,6 +1197,6 @@ return {
   trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
   open: findings.filter((x) => ['open', 'repairing', 'disputed'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
-  askedPaths: [...F.values()].flatMap((f) => f.asked), remoteRuns: 0, record: `${tool} report ${STATE}`,
+  askedPaths: [...F.values()].flatMap((f) => f.asked), record: `${tool} report ${STATE}`,
   ...(lost.length ? { status: 'unconverged', error: `unaccounted: ${lost.join(', ')}` } : {}),
 }

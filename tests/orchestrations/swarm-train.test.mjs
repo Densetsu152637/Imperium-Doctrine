@@ -86,7 +86,8 @@ test('without special arguments a roadmap swarm is a train: one join, no push, n
   assert.equal(result.status, 'finished');
   assert.equal(merges(labels).length, 1);
   assert.equal(result.trains[0].branch, 'swarm/roadmap');
-  assert.equal(result.remoteRuns, 0);
+  assert.ok(!('remoteRuns' in result), 'only the record knows the remote runs');
+  assert.match(result.record, / report /);
   assert.ok(calls.filter((call) => call.input).every((call) => call.input.buildOnly), 'every builder only builds');
   assert.deepEqual(result.counts, { waiting: 0, ready: 0, building: 0, built: 0, merged: 3, blocked: 0, deferred: 0, failed: 0, skipped: 0, abandoned: 0, total: 3 });
 });
@@ -894,6 +895,17 @@ test('a clean single forest that implement-node hands to root is built, not fail
   assert.deepEqual([result.status, state(result).a], ['finished', 'built']);
   const open = await run({ nodes: [node('a')] }, { child: (input, built) => ({ ...built, status: 'unconverged', handoff: { action: 'triage-pr-findings' } }) });
   assert.equal(state(open.result).a, 'failed');
+});
+
+test('a single security forest gets an attack-first gate, and one without a security mark is refused', async () => {
+  const child = (input, built) => ({ ...built, status: 'converged' });
+  const { result, calls } = await run({ nodes: [node('a', { security: true })], securityModel: 'opus' }, { child });
+  assert.deepEqual([calls[0].input.criticType, calls[0].input.criticModel, result.forests[0].marks.security], ['auditor', 'opus', 'clean']);
+  const plain = await run({ nodes: [node('a')] }, { child });
+  assert.deepEqual([plain.calls[0].input.criticType, plain.result.forests[0].marks.security], [undefined, 'not needed']);
+  const gap = await run({ nodes: [node('a', { security: undefined })] }, { child });
+  assert.equal(gap.calls.length, 0);
+  assert.match(gap.result.error, /security true or false: a/);
 });
 
 test('a plan that says nothing about security is refused with the list, also when the workflow reads it', async () => {

@@ -527,6 +527,18 @@ test('Git says which units a head contains, and released claims are told and fre
   assert.deepEqual(take(own, { runner: 1, want: 'n1', count: 1 }).claimed.map((x) => x.id), ['n1']);
 });
 
+test('an end that root took back is not told again when the log is read from its start', () => {
+  const own = join(base, 'ended-released');
+  take(own, { runner: 2, want: 'n5', count: 1 });
+  take(own, { runner: 2, ended: 'n5=failed' });
+  assert.deepEqual(take(own, { runner: 1, since: 0 }).ended.map((x) => x.id), ['n5']);
+  releaseClaims(own, { runner: 2 });
+  const news = take(own, { runner: 1, since: 0, want: 'n5', count: 1 });
+  assert.deepEqual([news.ended, news.released, news.claimed.map((x) => x.id)], [[], ['n5'], ['n5']]);
+  take(own, { runner: 3, ended: 'n5=abandoned' });
+  assert.deepEqual(take(own, { runner: 1, since: 0 }).ended.map((x) => x.state), ['abandoned'], 'a later end counts');
+});
+
 test('one resume for a train over two repositories', () => {
   const own = join(base, 'two');
   const other = join(base, 'other');
