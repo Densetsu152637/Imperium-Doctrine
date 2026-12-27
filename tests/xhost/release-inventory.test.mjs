@@ -221,7 +221,8 @@ function selectedAdditionsByHost() {
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
-      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file));
+      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) ||
+      file === 'scripts/hooks/lib/index-gate.mjs');
     return [host.id, added];
   }));
 }
@@ -230,7 +231,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 160, codex: 149, antigravity: 148, generic: 145 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 161, codex: 150, antigravity: 149, generic: 146 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
