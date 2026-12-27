@@ -11,7 +11,7 @@ const hook = (command, cwd) => runHookScript('context-hint', { hook_event_name: 
 
 describe('command warnings', () => {
   test('a write to a fixed name directly in /tmp warns through the shell hook', () => {
-    for (const command of ['ls > /tmp/out.txt', 'make 2>/tmp/err.log', 'echo a >> "/tmp/notes"', 'ls | tee -a /tmp/out', 'curl -s x -o /tmp/page.html', 'cp a.txt /tmp/a.txt && ls']) {
+    for (const command of ['ls > /tmp/out.txt', 'make 2>/tmp/err.log', 'echo a >> "/tmp/notes"', 'ls | tee -a /tmp/out', 'curl -s x -o /tmp/page.html', 'cp a.txt /tmp/a.txt && ls', 'echo "$a" > /tmp/x && cat "$b"', "echo 'a b' >/tmp/x", '[[ -n $a ]] > /tmp/x']) {
       assert.ok(fixedTmpWrite(command), command);
     }
     const dir = makeTmp();
@@ -21,7 +21,7 @@ describe('command warnings', () => {
 
   test('mktemp, reads, variable and scratch paths and quoted text stay silent', () => {
     for (const command of ['f=$(mktemp /tmp/x.XXXXXX)', 'cat /tmp/out.txt', 'sort < /tmp/in', 'cp /tmp/a.txt .', 'ls > /tmp/run-$$.log',
-      'ls > /tmp/claude/s/scratchpad/out', 'ls > "$SCRATCH/out"', 'echo "run ls > /tmp/out.txt"', 'cat > notes <<EOF\nls > /tmp/out\nEOF\n', 'grep -o /tmp/x log']) {
+      'ls > /tmp/claude/s/scratchpad/out', 'ls > "$SCRATCH/out"', 'echo "run ls > /tmp/out.txt"', 'cat > notes <<EOF\nls > /tmp/out\nEOF\n', 'grep -o /tmp/x log', 'grep ">/tmp/x" f', '[[ a > /tmp/b ]]', 'if [[ -n x && a > /tmp/b ]]; then :; fi', '(( a > /tmp/b ))', 'ls > /tmp/$(date +%s)']) {
       assert.equal(fixedTmpWrite(command), '', command);
     }
     const dir = makeTmp();
@@ -47,6 +47,38 @@ describe('command warnings', () => {
     git('add', 'a.txt');
     assert.match(hook(`git -C "${dir.replace(/\\/g, '/')}" commit -m x`, path.dirname(dir)), /a\.txt/);
     assert.equal(warned('git status'), '');
+    rmTmp(dir);
+  });
+
+  test('only files this commit takes, and no quoted markers in a document code block', () => {
+    const dir = makeTmp();
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+    const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+    const marks = '<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n';
+    const warned = (command) => commandWarnings({ tool_name: 'Bash', cwd: dir, tool_input: { command } }).join('');
+    git('init', '-q');
+    for (const name of ['a.txt', 'other.txt', 'doc.md']) write(name, 'a\n');
+    git('add', '.');
+    git('commit', '-qm', 'a');
+    write('other.txt', marks);
+    write('a.txt', 'b\n');
+    assert.equal(warned('git add a.txt && git commit -m x'), '', 'unrelated unstaged file');
+    assert.equal(warned('git commit -m x a.txt'), '');
+    assert.equal(warned('git add -n . && git commit -m x'), '');
+    assert.match(warned('git add . && git commit -m x'), /other\.txt/);
+    write('new.js', marks);
+    assert.match(warned('git add new.js && git commit -m "-a new"'), /committed: new\.js\./);
+    write('doc.md', `# Conflicts\n\n\`\`\`text\n${marks}\`\`\`\n`);
+    git('add', 'doc.md');
+    assert.equal(warned('git commit -m doc'), '', 'quoted in a code block');
+    assert.equal(warned('git add doc.md && git commit -m doc'), '');
+    write('guide.md', `~~~\n${marks}~~~\n`);
+    assert.equal(warned('git add guide.md && git commit -m doc'), '', 'untracked document');
+    write('doc.md', `# Conflicts\n\n${marks}`);
+    git('add', 'doc.md');
+    assert.match(warned('git commit -m doc'), /doc\.md/);
+    write('doc.md', 'fixed\n');
+    assert.equal(warned('git add doc.md && git commit -m doc'), '', 're-added after the fix');
     rmTmp(dir);
   });
 });
