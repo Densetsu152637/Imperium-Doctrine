@@ -216,3 +216,7 @@ The writing row of the leaf index also names an adapterless host, for both a han
 ## DCT-20/CATALOG leaf route
 
 The leaf onboarding row gains "component list" (listing installed and available skills, workflows, agents and hooks). Its route stays `skills/coding/onboarding.md`.
+
+## DCT-ZERG swarm row
+
+The root swarm row gains the word "zerg", and "like slang" becomes "slang". Its route stays `doctrine:swarm`.
