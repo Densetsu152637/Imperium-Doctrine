@@ -8,7 +8,7 @@ A successor re-reads what you do not write down. Put the fenced `handover` objec
 
 Required: `schema`, `task`, `profile`, `stop`, `state`, `done`, `open`, `next`, `unchecked`, and your [part](#parts). Arrays may be empty. Every word is read again: facts only, no chat text, no secrets.
 
-- `stop`: `reason` `limit | blocked | interrupted | error`, `detail`; `blocked` needs `resume_when`, the condition without which continuing only repeats the stop.
+- `stop`: `reason` `limit | blocked | interrupted | error`, `detail`; `blocked` needs `resume_when`, the condition without which continuing only repeats the stop. A tool-call limit is reason `limit`, even though the result status is `blocked`; use reason `blocked` only when a fresh agent would hit the same stop.
 - `state`: `uncommitted` files (`[]` when clean), `branch`, `worktree`, full 40-hex `sha`, `compiles` `yes | no | unrun`, `pushed`, `pr`.
 - `done`: `{item, ref}`, one line each, the evidence as a SHA, `path:line` or command.
 - `open`: `{item, do, at}` in order. `next`: the very next step, a file or command.

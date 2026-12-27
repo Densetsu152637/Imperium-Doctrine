@@ -83,6 +83,10 @@ describe('hand-over schema', () => {
     assert.match(notes(big).join(), /keep it under/);
   });
 
+  test('the template separates the limit stop from a block', () => {
+    assert.match(read('templates/handover.md'), /A tool-call limit is reason `limit`, even though the result status is `blocked`/);
+  });
+
   test('only a blocked result needs one, and odd values never throw', () => {
     assert.deepEqual(handoverNotes({ status: 'ready for review' }, env), []);
     assert.equal(handoverNotes({ status: 'blocked' }, env).length, 1);

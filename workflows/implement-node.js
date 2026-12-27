@@ -40,7 +40,8 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *   acceptance  [string]   optional by mode; boolean checks verifiable by named observations
  *   handoffOnly boolean    optional prepare the brief before root binds the host workers
  *   owners      { ... }     optional root-recorded implementer and critic host locators
- *   completion  { ... }     optional reviewed and current head/base, worktree and resolved evidence from root
+ *   completion  { ... }     optional reviewed and current head/base, worktree and resolved evidence from root; a forest's completion also
+ *                          carries commits, the "<sha> <subject>" lines of the branch since the base
  *   branch      string     optional by mode; feature branch
  *   repo        string     optional absolute repository path
  *   repoKey     string     optional stable owner/repository for writer-cap enforcement
@@ -85,7 +86,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
 const input = args || {}
 // A forest is one unit: one implementer and one critic build its nodes, given in build order.
 const a = Array.isArray(input.forest) && input.forest.length ? { ...input,
-  brief: [input.brief, 'Forest nodes, in build order, with at least one commit per node, its subject naming the node id:',
+  brief: [input.brief, `Forest nodes, in build order, with at least one commit per node, its subject naming the node id${strictReplies ? '' : ' (return every commit of the branch since the base in commits as "<sha> <subject>")'}:`,
     ...input.forest.map((node) => `Node ${node.id}: ${node.brief || ''}`)].filter(Boolean).join('\n'),
   acceptance: input.forest.flatMap((node) => (node.acceptance || []).map((check) => `${node.id}: ${check}`)) } : input
 if (strictReplies && a.deliveryReceipt && a.chains !== undefined) throw new Error('A roadmap delivery receipt must describe one node')
@@ -125,8 +126,8 @@ const rulesFor = (base, checks) => `Follow your Doctrine implementer profile. Co
 const DONE = {
   type: 'object',
   properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, pr: { type: 'string' }, summary: { type: 'string' }, commits: { type: 'array', items: { type: 'string' }, description: 'for a forest: "<sha> <subject>" of every commit of the branch since the base (git log --format="%h %s" <base>..HEAD); each node id is named in a subject' }, receipt: { type: 'string', description: 'path of the local-proof receipt, where merge evidence applies' }, needsProof: { type: 'array', items: { type: 'string' }, description: 'commands a refused lease left unrun, for root to queue' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } },
-    handover: { type: 'object', description: 'only when you near 128 tool calls or are blocked with work left: commit, push where allowed and return the whole doctrine-handover/1 object, part implementer (templates/handover.md); a fresh agent continues from it in your worktree. Omit when done.', properties: { open: { type: 'array' }, next: { type: 'string' } }, required: ['open', 'next'] } },
-  required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance'],
+    handover: { type: 'object', description: 'only when you near 128 tool calls or are blocked with work left: commit, push where allowed and return the whole doctrine-handover/1 object, part implementer (templates/handover.md); a fresh agent continues from it in your worktree. A tool-call limit is reason limit, even though the result status is blocked; use reason blocked only when a fresh agent would hit the same stop. Omit when done.', properties: { open: { type: 'array' }, next: { type: 'string' } }, required: ['open', 'next'] } },
+  required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance', ...(UNIT.length ? ['commits'] : [])],
 }
 const FINDINGS = {
   type: 'object',

@@ -272,6 +272,30 @@ describe('report inbox suite', () => {
 });
 
 describe('report inbox: hand-over of unfinished work', () => {
+  test('a hand-over that is not an object is asked about once and never blocks the result', () => {
+    for (const handover of ['done: parser, next: wire it', null]) {
+      const tmp = makeTmp('doctrine-handover-');
+      try {
+        // The shipped schema, not a fixture copy: it must accept any hand-over value.
+        const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data') };
+        const a = { session_id: 'sess-s', agent_id: 'agent-s', agent_type: 'doctrine:implementer', cwd: tmp };
+        const dir = path.join(env.CLAUDE_PLUGIN_DATA, 'inbox', a.session_id);
+        fs.mkdirSync(dir, { recursive: true });
+        for (const schema of [undefined, SCHEMA_FIXTURE]) {
+          const result = validResult({ handover });
+          const file = path.join(dir, `${result.task_id}.r1.md`);
+          fs.writeFileSync(file, reportWith(result, 'Finished.'));
+          const session = { ...a, agent_id: schema ? 'agent-f' : 'agent-s' };
+          const handback = () => runHookScript('result-gate', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message: formatPointer(result, file) }, ...session }, { ...env, ...(schema ? { DOCTRINE_RESULT_SCHEMA: schema } : {}) });
+          assert.match(reasonOf(handback()), /resend it unchanged.*handover/);
+          assert.equal(handback().stdout, '');
+        }
+      } finally {
+        rmTmp(tmp);
+      }
+    }
+  });
+
   test('a blocked pointer without a hand-over is asked for it once, then passes, and the rollup lists bad fields', () => {
     const tmp = makeTmp('doctrine-handover-');
     try {

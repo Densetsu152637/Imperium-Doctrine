@@ -51,6 +51,6 @@
     "gaps": { "type": "array", "items": { "type": "string" } },
     "processes": { "type": "array", "items": { "type": "string" } },
     "details": { "type": "string", "minLength": 1 },
-    "handover": { "type": "object" }
+    "handover": {}
   }
 }

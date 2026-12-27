@@ -172,6 +172,26 @@ test('a forest reports its agent counts without any hand-over', async () => {
 const forestArgs = { acceptance: [], forest: ['N1', 'N2'].map((id) => ({ id, brief: `build ${id}`, acceptance: ['ok'] })) };
 const forestHead = (...commits) => ({ ...writer, commits, acceptance: ['N1: ok', 'N2: ok'].map((check) => ({ check, pass: true })) });
 
+test('a forest writer is required and told to report its commits', async () => {
+  const writerCalls = async (args) => {
+    const calls = [];
+    await runWorkflow({
+      source, args: { ...fixture.args, commitOnly: false, acceptance: ['ok'], ...args, tier: 2 }, tier: 2,
+      dispatch: (prompt, { label, schema }) => {
+        calls.push({ label, prompt, schema });
+        return label === criticLabel ? { findings: [] } : forestHead('a1 N1', 'a2 N2');
+      },
+    });
+    return calls[0];
+  };
+  const forest = await writerCalls(forestArgs);
+  assert.ok(forest.schema.required.includes('commits'));
+  assert.match(forest.prompt, /return every commit of the branch since the base in commits as "<sha> <subject>"/);
+  assert.match(forest.schema.properties.handover.description, /A tool-call limit is reason limit/);
+  assert.ok(!(await writerCalls({})).schema.required.includes('commits'));
+  assert.match(source.toString(), /completion[\s\S]{0,200}carries commits/);
+});
+
 test('a forest with a node no commit names gets a successor with the missing ids', async () => {
   const { result, prompts, labels } = await runHandover([forestHead('a1 N1: first'), forestHead('a2 N2: second')], forestArgs);
   assert.deepEqual(labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
