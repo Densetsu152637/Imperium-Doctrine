@@ -31,7 +31,7 @@ const world = () => {
 };
 
 describe('what asks for the overview', () => {
-  for (const text of ['status', 'Status?', 'status please', 'status update', 'overview', 'show me the status', 'where are we?', '/doctrine:status']) {
+  for (const text of ['status', 'Status?', 'status please', 'status update', 'overview', 'show me the status', 'where are we?', '/doctrine:status', 'Status:', 'status pls', "what's the status?", 'what is the status', 'whats the status', 'what’s the status']) {
     test(`yes: ${text}`, () => assert.ok(isStatusAsk(text)));
   }
   for (const text of ['what is the status of the export?', 'add a status column', 'status of the build', 'fix the status bar', 'the status', 'status: it is broken', '/status now', '']) {
@@ -106,6 +106,31 @@ describe('what the overview holds', () => {
     assert.match(later, /Stuck: 9\n(- .*no update since \(3 days ago\).*\n){6}- and 3 more not shown/);
     assert.match(later, /1 open request\(s\) of yours belong to 1 other session/);
     assert.match(later, /Could not read the roadmap task reservations/);
+  });
+  test('each section shows the newest first, and --all shows every row', () => {
+    const w = world();
+    const day = 86400000;
+    const now = Date.now();
+    const at = (n) => ({ env: w.env, now: new Date(now - (10 - n) * 3600000) });
+    for (let n = 0; n < 9; n++) {
+      assert.ok(run(['add', `u${n}`, 'repo=app', `title=Owner decision ${n}`, 'owner=user'], at(n)).ok);
+      assert.ok(run(['add', `c${n}`, 'repo=app', `title=Closed task ${n}`], at(0)).ok);
+      assert.ok(run(['close', `c${n}`, 'done', 'seen'], at(n)).ok);
+    }
+    const short = overview('s1', w.env, now + day / 48);
+    for (const n of [8, 3]) assert.match(short, new RegExp(`Owner decision ${n}[^]*`));
+    assert.doesNotMatch(short, /(Owner decision|Closed task) [012]\b/);
+    assert.ok(short.indexOf('Closed task 8') < short.indexOf('Closed task 3'));
+    assert.match(short, /- and 3 more not shown/);
+    const full = run(['status', '--all'], { env: w.env }).value;
+    for (let n = 0; n < 9; n++) for (const what of ['Owner decision', 'Closed task']) assert.match(full, new RegExp(`${what} ${n}\\b`));
+    assert.doesNotMatch(full, /more not shown/);
+    assert.match(w.say('status'), /ledger\.mjs" status --all --session s1/);
+  });
+  test('a work ledger that cannot be read is named', () => {
+    const w = world();
+    fs.mkdirSync(path.join(w.data, 'ledger', 'events.jsonl'), { recursive: true });
+    assert.match(overview('s1', w.env), /Could not read the work ledger/);
   });
   test('an empty world still answers, and the ledger command prints the same', () => {
     const w = world();

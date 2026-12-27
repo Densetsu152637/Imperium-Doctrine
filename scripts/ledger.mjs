@@ -8,7 +8,7 @@
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
 //   node scripts/ledger.mjs next [--mine]
 //   node scripts/ledger.mjs prune
-//   node scripts/ledger.mjs status   (the owner's overview, see ledger/overview.mjs)
+//   node scripts/ledger.mjs status [--all]   (the owner's overview, see ledger/overview.mjs; --all shows every row)
 //   node scripts/ledger.mjs queue list|take|wait|done|drop|split|add|claim ...   (owner requests, see ledger/queue/commands.mjs)
 //
 // Data: ${CLAUDE_PLUGIN_DATA}/ledger/ (events.jsonl is the truth, board.json a cache). Session id: --session or
@@ -96,7 +96,7 @@ export function run(argv, opts = {}) {
     }, now);
     return closed.ok ? ok(`closed ${id} as ${rest[0]}`) : closed;
   }
-  if (cmd === 'status') return ok(overview(session, env, now.getTime()));
+  if (cmd === 'status') return ok(overview(session, env, now.getTime(), { all: flags.all }));
   if (cmd === 'board' || cmd === 'next') {
     const board = loadBoard(dir);
     if (!board.ok) return board;

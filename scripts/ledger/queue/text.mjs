@@ -71,7 +71,7 @@ export function excerpt(text) {
 }
 
 // A status word typed alone (or the command) asks for the overview; inside a longer sentence it does not.
-const STATUS_ASK = /^(?:\/doctrine:status|(?:(?:show (?:me )?)?(?:the )?(?:status|overview|progress)(?: (?:update|report|overview))?|where (?:are we|do we stand))(?:,? please)?)[\s?!.]*$/i;
+const STATUS_ASK = /^(?:\/doctrine:status|(?:(?:show (?:me )?|what(?:['’]?s| is) )?(?:the )?(?:status|overview|progress)(?: (?:update|report|overview))?|where (?:are we|do we stand))(?:,? (?:please|pls))?)[\s?!.:]*$/i;
 export const isStatusAsk = (text) => String(text ?? '').length <= 60 && STATUS_ASK.test(String(text ?? '').trim());
 
 /** A short digest that identifies a text without holding it. */
