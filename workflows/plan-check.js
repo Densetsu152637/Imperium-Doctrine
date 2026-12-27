@@ -73,6 +73,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   conflicts: [{ locator, detail }],
  *   verified: boolean,
  *   remaining: [string],
+ *   records: [{}],
+ *   unchanged: [string],
  *   wrote: false,
  *   pushed: false,
  *   reason: string,
