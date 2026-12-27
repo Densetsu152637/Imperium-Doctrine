@@ -42,7 +42,7 @@ test('an unrelated dependency advisory request has no GitHub Actions trigger in 
   assert.doesNotMatch(entry + row, /dependency|advisory/i);
 });
 
-test('a docs-only train PR traces the fixed Linux jobs, xhost scope and missing gate dependency', () => {
+test('a docs-only PR traces its trigger, jobs, xhost scope and missing gate dependency', () => {
   const workflow = read('.github/workflows/docs.yml');
   const events = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:'));
   const trigger = /\n  pull_request:\n((?: {4}[^\n]*\n)+)/.exec(events)?.[1] ?? '';
@@ -50,7 +50,8 @@ test('a docs-only train PR traces the fixed Linux jobs, xhost scope and missing 
   assert.ok(actions.includes('synchronize'));
   assert.ok(actions.includes('edited'));
   assert.ok(!actions.includes('closed'));
-  assert.doesNotMatch(trigger, /(?:paths|branches)(?:-ignore)?:/);
+  assert.doesNotMatch(trigger, /paths(?:-ignore)?:|branches:/);
+  assert.match(trigger, /^ {4}branches-ignore: \['release\/\*\*'\]$/m);
 
   // Normalize only these workflow fields. Run scope and gate decisions through the production script.
   const entries = [...workflow.split('\njobs:\n')[1].matchAll(/^  ([\w-]+):\n((?: {4}[^\n]*\n|\n)*)/gm)];
@@ -66,7 +67,7 @@ test('a docs-only train PR traces the fixed Linux jobs, xhost scope and missing 
   assert.match(jobs.get('scope'), /id: decide\n +env:\n +EVENT_NAME: \$\{\{ github\.event_name \}\}\n +BASE_REF: \$\{\{ github\.base_ref \}\}\n +run: node \.github\/ci-scope\.mjs scope/);
   assert.match(jobs.get('xhost'), /os: \$\{\{ fromJSON\(needs\.scope\.outputs\.os\) \}\}/);
 
-  // With no path filter, the docs edit reaches scope and only its event and base affect xhost.
+  // The workflow ignores a release base, so scope runs only after a retarget; the script decision stays covered for both bases.
   const scope = decideScope({ eventName: 'pull_request', baseRef: 'release/0.19.0' });
   assert.deepEqual(SYSTEMS[scope], ['ubuntu-latest']);
   const retargeted = decideScope({ eventName: 'pull_request', baseRef: 'main' });

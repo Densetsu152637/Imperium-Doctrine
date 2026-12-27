@@ -448,7 +448,7 @@
     },
     {
       "file": "guides/workflow-scripts.md",
-      "text": "Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. swarm-roadmap calls implement-node, so no workflow calls swarm-roadmap; a workflow that needs a composite has root run it afterwards."
+      "text": "Under the Imperium runtime a workflow may nest up to 5 levels, as script nesting only: each level is still a script stage, never a manager agent that decides scope. swarm-roadmap calls implement-node, so no workflow calls it; root runs a needed composite afterwards."
     },
     {
       "file": "guides/workflow-scripts.md",
@@ -4128,7 +4128,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "A replacement can start only after the previous critic has stopped and root has recorded the transfer."
+      "text": "A replacement starts only after the previous critic stopped and root recorded the transfer."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -4288,7 +4288,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "Its implementers push only their own feature branches and open draft PRs; root runs the gate, readiness and the merge afterwards under doctrine:git-publication."
+      "text": "A swarm of two or more forests is a swarm train: its implementers never push, and root publishes the finished train as one pull request per repository under doctrine:git-publication."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4364,7 +4364,7 @@
     },
     {
       "file": "skills/swarm/SKILL.md",
-      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when swarm-roadmap or review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only)."
+      "text": "All of them return structured results, use Doctrine agent types, and never merge or mark a PR ready; only implement-node pushes, also when review-fix runs it, and only each implementer's own feature branch as a draft PR (capture-rule runs it commit-only, swarm-roadmap build-only for two or more forests; a single one gets its draft PR)."
     },
     {
       "file": "skills/swarm/SKILL.md",
@@ -4980,7 +4980,7 @@
     },
     {
       "file": "skills/review-gates/SKILL.md",
-      "text": "Only on the owner's explicit order."
+      "text": "Only on the owner's explicit order, outside swarm trains."
     },
     {
       "file": "skills/review-gates/SKILL.md",
@@ -5005,6 +5005,114 @@
     {
       "file": "skills/swarm/SKILL.md",
       "text": "Synthesize into nodes under the plan node rule: one forest is one PR, sized as a minor set of related fixes, a few medium features or one large feature (collate small findings into one minor set, never one node per finding), with boolean acceptance checks."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The only difference: a swarm has a bounded tier, so it can afford more remote CI."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "one pull request, as always"
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A zerg starts only on the owner's zerg word, never by a tier or by size."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A slow forest holds back only its own descendants."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A finding counts only with a concrete failing scenario."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "More only while something real is open."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never name it train/...: that starts CI on push."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Each forest is claimed before it is built, so two runs never take the same one."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The train adds only the start on a parent that is built but not merged."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never call a train finished when the result does not."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never use resumeFromRunId for a train: the order of its calls depends on time."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "The workflow never pushes, publishes or merges to a protected branch."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Rerun failed jobs alone only for flakes and dead runners."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Remote CI at joins (swarm only)."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "\"Then ship it\" covers push, merge and release only for the project the owner said it about, under the ordinary release gates."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Never suspended: the security review before anything leaves the machine, permissions, protected branches, publishing authority, the hardware lease, test strictness and private-data rules."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Root does the same by hand with the same tables: build-only briefs as soon as the parents are built, a critic at each hand-back, repairs in batches, one merger at a time, the marker script, the seam and security reviews, and the account of every forest."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "A single forest, and other workflows, keep the ordinary way: implementers push only their own feature branches and open draft PRs."
+    },
+    {
+      "file": "skills/swarm/SKILL.md",
+      "text": "Dependency work (a roadmap or plan): size = the servable forests (swarm trains), not only the ready ones; width = the tier's builders; a zerg has no limit of its own."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Below 24 a zerg word is never refused: it gets a swarm of the highest tier, and root says so in one line: \"zerg: 9 forests, below 24, so a swarm of the highest tier\"."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A node changed after its review, or a caller that only says \"passed\", counts as not reviewed."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Only a finding that blocks holds a forest back, its own and what depends on it."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>] divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Only root records it, never on its own judgement and never as a default."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "A join counts as tested only when every named suite ran on that head."
+    },
+    {
+      "file": "skills/swarm/train.md",
+      "text": "Each has three marks. critic: none, running, open findings, clean. tests: none, red, green, skipped (with who and why; never counts as green). security: not needed, open, clean."
     }
   ]
 }

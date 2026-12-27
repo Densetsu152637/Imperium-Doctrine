@@ -20,7 +20,7 @@ import { formatGolden } from '../scripts/orchestrations/trace.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The packages whose `ratio test` compares with the script's golden trace and result. */
-export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research', 'swarm-review', 'swarm-roadmap', 'review-changes', 'implement-node'];
+export const PARITY = ['innovate', 'triage-ci', 'migrate', 'research', 'swarm-review', 'review-changes', 'implement-node'];
 
 const BEGIN = '// doctrine:prompts:begin';
 const END = '// doctrine:prompts:end';
@@ -339,13 +339,6 @@ const COUNTER_PROOFS = {
         'list.map(workflow.parallel(tasks), |reply| host.settled(reply))',
         'list.map(tasks, |task| task())',
       ],
-    },
-  },
-  'swarm-roadmap': {
-    filter: 'all swarm roadmap tiers',
-    changes: {
-      'the child receives another brief': ['("brief", json.encode(input.brief))', '("brief", json.encode("Different scope. " + input.brief))'],
-      'the child uses another Ratio target': ['package: "user:implement-node"', 'package: "user:other"'],
     },
   },
 };

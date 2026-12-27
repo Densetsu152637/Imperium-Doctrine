@@ -85,7 +85,7 @@ describe('plugin wiring', () => {
       ['Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
       ['Bash|PowerShell|Monitor', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
-      ['SubagentHandback', 'result-gate.mjs'],
+      ['SubagentHandback|StructuredOutput', 'result-gate.mjs'],
       ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'],
       ['^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$', 'intake-gate.mjs'],
       ['Skill', 'skill-guard.mjs'],
@@ -115,7 +115,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.23.3');
+    assert.equal(plugin.version, '0.24.0');
     assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');

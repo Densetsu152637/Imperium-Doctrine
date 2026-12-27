@@ -25,15 +25,6 @@ export function assertStrictBindings(name, native, schemas) {
     if (type !== dispatched || type !== decoded) throw new Error(name + ' has inconsistent strict reply types at ' + type);
     return type;
   });
-  if (name === 'swarm-roadmap') {
-    const snapshot = native.match(/host\.schema_identity\(identity, json\.schema::<(\w+)>/);
-    const decode = native.match(/json\.decode::<(\w+)\?>\(host\.trace_reply\(children/);
-    const actual = native.match(/agents\.delegate_as::<(\w+)>\(request\.brief, package:/);
-    if (!snapshot || snapshot[1] !== decode?.[1] || snapshot[1] !== actual?.[1]) {
-      throw new Error(name + ' has inconsistent strict child reply types');
-    }
-    boundCalls.push(snapshot[1]);
-  }
   const keys = Object.keys(schemas).sort().join(',');
   if (keys !== typedCalls.sort().join(',') || keys !== boundCalls.sort().join(',')) {
     throw new Error(name + ' must bind and export every typed dispatch');
