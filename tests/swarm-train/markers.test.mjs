@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mark, nextJoin, renameSuite, status } from '../../scripts/swarm-train.mjs';
+import { mark, nextJoin, remoteNews, renameSuite, status } from '../../scripts/swarm-train.mjs';
 import { earlierTrain, statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
@@ -231,6 +231,22 @@ test('the record names times, findings and how many were real, red causes per jo
   assert.deepEqual(value.joins[0].causes, { 'one cause': 2 });
   assert.equal(value.remoteRuns, 1);
   assert.match(readFileSync(value.text, 'utf8'), /1 forests, 1 joins, 1 remote runs\. Findings: 3, real 1/);
+});
+
+test('a join hears of each remote run once, and a remote failure stays open until its repair is marked', () => {
+  const own = join(base, 'remote');
+  const failures = [{ test: 'T', signature: 's', cause: 'c' }];
+  mark({ state: own, kind: 'remote', id: 'alpha-1', sha: a, file: reply('m1', { failures }) });
+  mark({ state: own, kind: 'remote', id: 'beta-1', sha: b, file: reply('m1', { failures }) });
+  const news = { read: [a], failures: [{ ...failures[0], remote: a }] };
+  assert.deepEqual([remoteNews(own, { join: 'alpha-2' }), remoteNews(own, { join: 'alpha-2' })], [news, news], 'a join that is tried again hears it again');
+  assert.deepEqual(remoteNews(own, { join: 'alpha-3' }), { read: [], failures: [] });
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('m2', { status: 'done', compiles: true, ran: ['unit'], failures: news.failures }) });
+  mark({ state: own, kind: 'join', id: 'alpha-3', sha: head, file: reply('m3', { status: 'done', compiles: true, ran: ['unit'], failures: [] }) });
+  const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
+  assert.deepEqual(ids(), ['alpha-2-t']);
+  mark({ state: own, kind: 'fixed', id: 'alpha-2-t', sha: head });
+  assert.deepEqual(ids(), []);
 });
 
 test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {

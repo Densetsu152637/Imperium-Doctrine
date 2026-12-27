@@ -6,6 +6,7 @@
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
+//   remote-news --join <join id>     what the remote runs that no join has heard of yet reported
 //   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
 //   take --want a,b --count n --since n [--wait s] [--ended a=state] [--min-free GB] [--max-worktrees n]
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
@@ -108,6 +109,18 @@ export function nextJoin(state, { after = 0, name = '', wait = 0 }) {
   }
 }
 
+/**
+ * The remote runs that no join has heard of yet, for one join: { read: [sha], failures: [{ ..., remote: sha }] }. The same
+ * join gets the same answer again, because it may be handed over or refused a lease; a later one never does.
+ */
+export function remoteNews(state, { join: id }) {
+  const repo = slug(id || '').replace(/-\d+$/, '');
+  if (!repo) throw new Error('remote-news needs --join <repository>-<n>');
+  const runs = readKind(state, 'remote').filter((entry) => slug(entry.id).replace(/-\d+$/, '') === repo && (!entry.join || entry.join === id));
+  for (const entry of runs) writeJson(join(state, 'remote', `${slug(entry.id)}.json`), { ...entry, join: id });
+  return { read: runs.map((entry) => entry.sha), failures: runs.flatMap((entry) => (entry.failures || []).map((x) => ({ ...x, remote: entry.sha }))) };
+}
+
 const COMMANDS = {
   mark: (state, words, options) => mark({ ...options, state, kind: words[0], id: words[1] }),
   status: (state, _, options) => {
@@ -135,9 +148,9 @@ const COMMANDS = {
   clean: (state, _, options) => clean(state, { ...options, head: status({ ...options, state }).resume.trains[''].head }),
   show: (state, [kind, id]) => {
     const all = readKind(state, kind);
-    if (kind === 'remote') return all.sort((x, y) => (x.at < y.at ? -1 : 1)).at(-1)?.failures || [];
     return id ? all.find((entry) => entry.id === id) : all;
   },
+  'remote-news': (state, _, options) => remoteNews(state, options),
   notices: (state, _, options) => {
     const wanted = String(options.for || '').split(',');
     return readKind(state, 'notice').filter((entry) => wanted.includes(entry.id)).map(({ id, sha, text }) => ({ forest: id, commit: sha, text }));

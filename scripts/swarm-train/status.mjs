@@ -98,8 +98,11 @@ export function status({ state, repo, train, name = '' }) {
     if (marker.securityTouched) for (const id of marker.securityForests || []) if (forests[id]) forests[id].securityTouched = true;
     add(marker.findings, marker.id, '');
   }
-  for (const x of last?.failures || []) {
-    findings.push({ ...x, key: x.test, id: `${slug(last.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
+  // A join hears of a remote failure once, so it stays open until its repair is marked, whatever later joins say.
+  const remote = new Map(joins.filter(isTested).reverse().flatMap((entry) => (entry.failures || []).filter((x) => x.remote).map((x) => [x.test, { ...x, join: entry }])));
+  for (const x of [...(last?.failures || []).filter((entry) => !entry.remote).map((entry) => ({ ...entry, join: last })), ...remote.values()]) {
+    const { join: from, ...failure } = x;
+    findings.push({ ...failure, key: x.test, id: `${slug(from.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
   }
   if (last && last.compiles === false) findings.push({ id: `${slug(last.id)}-compile`, key: 'compile', cause: 'the train does not compile', severity: 'critical', where: train, scenario: 'the train does not compile', fix: 'repair the cause', test: 'the compile', forest: '', repo: name, status: 'open', source: 'join' });
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));

@@ -729,27 +729,38 @@ const joinItems = (repo) => {
 const JOIN = { type: 'object', properties: {
   status: { type: 'string', enum: ['done', 'partial', 'unproven'] }, head: { type: 'string' }, compiles: { type: 'boolean' },
   merged: { type: 'array', items: { type: 'string' } }, ran: { type: 'array', items: { type: 'string' } },
-  failures: { type: 'array', items: { type: 'object', properties: { test: { type: 'string' }, suite: { type: 'string' }, signature: { type: 'string' }, cause: { type: 'string' }, forests: { type: 'array', items: { type: 'string' } } }, required: ['test', 'signature', 'cause'] } },
+  failures: { type: 'array', items: { type: 'object', properties: { test: { type: 'string' }, suite: { type: 'string' }, signature: { type: 'string' }, cause: { type: 'string' }, remote: { type: 'string' }, forests: { type: 'array', items: { type: 'string' } } }, required: ['test', 'signature', 'cause'] } },
   calls: { type: 'array', items: { type: 'string' } }, unproven: { type: 'array', items: { type: 'string' } },
-  suites: { type: 'array', items: { type: 'string' } }, proven: { type: 'array', items: { type: 'string' } },
+  suites: { type: 'array', items: { type: 'string' } }, proven: { type: 'array', items: { type: 'string' } }, remoteRead: { type: 'array', items: { type: 'string' } },
 }, required: ['status', 'head', 'compiles', 'merged', 'failures', 'ran'] }
 const CONTAINED = { type: 'object', properties: { contained: { type: 'array', items: { type: 'string' } } }, required: ['contained'] }
 // A red test becomes a finding, repaired beside the next wave and proven by the next join.
+// What only a remote run showed, no local run can clear: a repair answers it, and a later remote run proves the repair.
+const sameSha = (x, y) => Boolean(x && y) && (x.startsWith(y) || y.startsWith(x))
+const joinOf = (train, sha) => train.joins.findIndex((entry) => sameSha(entry.head, sha))
 const absorb = (repo, r) => {
+  const train = trains[repo]
+  const known = findings.filter((x) => x.repo === repo && x.source === 'join')
   // The test names the defect: its message may change from run to run (a time, a path), its attempts must not start again.
-  const failures = [...r.failures.map((x) => ({ ...x, key: x.test })),
+  // A run of a state from before the repair says nothing about the repair.
+  const old = (x) => known.some((entry) => entry.key === x.test && x.remote && entry.status === 'fixed' && entry.joinedIn > joinOf(train, x.remote))
+  const failures = [...r.failures.filter((x) => !old(x)).map((x) => ({ ...x, key: x.test })),
     ...(r.compiles ? [] : [{ key: 'compile', test: trains[repo].branch, signature: 'no build', cause: 'the train does not compile' }])]
   const red = new Set(failures.map((x) => x.key))
-  const known = findings.filter((x) => x.repo === repo && x.source === 'join')
   // A red test is over only when its suite ran again.
   const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : suitesOf(trains[repo]).every((name) => has(r.ran, name)))
-  if (r.compiles) for (const x of known) if (!red.has(x.key) && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  for (const x of known) {
+    const run = Math.max(-1, ...(r.remoteRead || []).map((sha) => joinOf(train, sha)))
+    if (x.remote && !red.has(x.key) && x.status !== 'repairing' && run > joinOf(train, x.remote) && run >= (x.joinedIn ?? 0)) Object.assign(x, { status: 'fixed', seenGreen: true })
+  }
   for (const x of failures) {
-    const old = known.find((entry) => entry.key === x.key)
-    if (!old) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
+    const before = known.find((entry) => entry.key === x.key)
+    if (!before) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}${x.remote ? ` in the remote run of ${x.remote}` : ''}`, fix: x.remote ? 'repair the cause; a test that fails only on the platform of the remote run counts as the failing test' : 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
     else {
-      Object.assign(old, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}` })
-      if (!['repairing', 'open'].includes(old.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(old.id))) old.status = 'open'
+      // What fails here as well is no longer a matter of the remote run alone.
+      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, seenGreen: false })
+      if (!['repairing', 'open'].includes(before.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(before.id))) before.status = 'open'
     }
   }
 }
@@ -789,7 +800,7 @@ const join = async (repo, items, repairs) => {
   let head = ''
   let r = null
   for (let turn = 0; ; turn++) {
-    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? `; earlier joins named ${JSON.stringify(owed)}, so repeat those names letter by letter and add a name only for a suite that is new` : ''}`}. Use one name for one suite: ran, unproven and the suite of a failure repeat the names of ${train.checks ? 'the checks' : 'suites'} letter by letter.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Add the failures that ${tool} show remote ${STATE} prints for joined states.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. ${train.checks ? (train.checks.some(excusable) ? `Only these checks may go in unproven instead of ran, when this computer cannot run them: ${train.checks.filter(excusable).map((check) => check.name).join(', ')}.` : 'Every check runs here; none may go in unproven.') : 'Suites and platforms that this computer cannot run go in unproven, never one that would only take long.'} When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
+    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? `; earlier joins named ${JSON.stringify(owed)}, so repeat those names letter by letter and add a name only for a suite that is new` : ''}`}. Use one name for one suite: ran, unproven and the suite of a failure repeat the names of ${train.checks ? 'the checks' : 'suites'} letter by letter.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Run ${tool} remote-news --join "${train.repo}-${number}" ${STATE}: it prints the remote runs since the last join. Add its failures to yours with their remote field unchanged, and return its read list as remoteRead.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. ${train.checks ? (train.checks.some(excusable) ? `Only these checks may go in unproven instead of ran, when this computer cannot run them: ${train.checks.filter(excusable).map((check) => check.name).join(', ')}.` : 'Every check runs here; none may go in unproven.') : 'Suites and platforms that this computer cannot run go in unproven, never one that would only take long.'} When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
       { label: `merge:${train.repo}:${number}${turn ? `:${turn}` : ''}`, phase: 'Join', schema: JOIN, agentType: 'doctrine:implementer', model: a.model || TIERS.specialist })
     if (r) {
       head = r.head || head
@@ -817,7 +828,7 @@ const join = async (repo, items, repairs) => {
   }
   for (const entry of repairs) {
     const own = findings.filter((x) => entry.ids.includes(x.id))
-    if (merged.has(entry.branch)) for (const x of own) x.unjoined = false
+    if (merged.has(entry.branch)) for (const x of own) Object.assign(x, { unjoined: false, joinedIn: train.joins.length })
     else if (untested && !train.dead) train.repairs.push(entry)
     // A repair the train does not hold has fixed nothing.
     else for (const x of own) Object.assign(x, { unjoined: false, status: x.status === 'fixed' ? 'open' : x.status })
@@ -1179,7 +1190,7 @@ return {
   ...(runner.of > 1 ? { runner } : {}),
   forests: rows, counts, review: reviewed([...F.values()].filter((f) => f.held).map((f) => f.n)), delivered, failed: rows.filter((row) => ['failed', 'abandoned'].includes(row.state)).map((row) => row.id), blocked,
   skippedByCap: following, next: following,
-  trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
+  trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
   open: findings.filter((x) => ['open', 'repairing', 'disputed'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
   askedPaths: [...F.values()].flatMap((f) => f.asked), remoteRuns: 0, record: `${tool} report ${STATE}`,

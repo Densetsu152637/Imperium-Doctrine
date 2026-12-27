@@ -760,6 +760,34 @@ test('a merger that names a suite in other words does not make the run pause or 
   assert.deepEqual([other.result.status, other.result.why], ['paused', 'the join did not run unit']);
 });
 
+test('a remote failure is repaired once: neither its old report nor a run from before the repair opens it again', async () => {
+  const nodes = [...many(7), ...many(8).map((n, i) => node(`x${n.id}`, { deps: [i < 7 ? n.id : 'n1'] }))];
+  const failure = (sha) => ({ test: 'T', signature: 's', cause: 'only on linux', remote: sha });
+  // Join 2 hears of the run of h1. Join 3 holds the repair and hears of the run of h2, which was older than the repair.
+  const news = { 2: { failures: [failure('h1')], remoteRead: ['h1'] }, 3: { failures: [failure('h2')], remoteRead: ['h2'] } };
+  let n = 0;
+  const { result, calls, labels } = await run({ nodes, tier: 3, remoteChecks: true }, { ticks: (key) => (/^build:xn/.test(key) ? 30 + 12 * Number(key.slice(8)) : 1),
+    agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, `h${++n}`, news[n] || {}) : undefined) });
+  assert.match(calls.find((call) => call.label === 'merge:alpha:2').prompt, /remote-news --join "alpha-2"/);
+  assert.equal(labels.filter((label) => /^build:repair/.test(label)).length, 1, labels.join());
+  assert.equal(result.status, 'finished');
+  assert.deepEqual(result.trains[0].needsRemoteRun, ['T'], 'only a later remote run can prove it');
+});
+
+test('a remote failure that the local suites do not show stays open until a repair or a green remote run', async () => {
+  const nodes = [...many(7), node('late', { deps: ['n1'] })];
+  const red = (more = {}) => async () => {
+    let n = 0;
+    return run({ nodes, tier: 3, remoteChecks: true }, { ticks: (key) => (key === 'build:late' ? 60 : 1), child: (input, built) => (input.id.startsWith('repair') ? { ...built, status: 'failed' } : undefined),
+      agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, `h${++n}`, n === 1 ? { failures: [{ test: 'T', signature: 's', cause: 'c', remote: 'h0' }], remoteRead: ['h0'] } : more) : undefined) });
+  };
+  const open = await red()();
+  assert.equal(open.result.status, 'unconverged');
+  assert.deepEqual(open.result.open.map((x) => x.key), ['T']);
+  const flake = await red({ remoteRead: ['h1'] })();
+  assert.deepEqual([flake.result.status, flake.result.trains[0].needsRemoteRun], ['finished', []]);
+});
+
 test('a suite this computer may not run is skipped, never green; any other suite left out keeps the head untested', async () => {
   const left = (checks) => run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['fmt'], unproven: ['tests'] }) : undefined) });
   for (const tests of [{ name: 'tests' }, { name: 'tests', platform: 'linux', where: 'container' }]) {

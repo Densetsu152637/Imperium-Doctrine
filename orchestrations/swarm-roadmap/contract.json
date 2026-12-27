@@ -167,7 +167,7 @@
       "counts": { "type": "object" },
       "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason, findings }] } of the plan review" },
       "nodes": { "type": "array", "description": "the nodes the explorer read, for the plan review; only with measure or a refusal" },
-      "trains": { "type": "array" },
+      "trains": { "type": "array", "description": "per repository: branch, base, head, green, joins, unproven (suites not run here), needsRemoteRun (repairs of remote failures that no remote run has proven), security, seam" },
       "open": { "type": "array" },
       "disputed": { "type": "array" },
       "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, granted, owner, why" },
