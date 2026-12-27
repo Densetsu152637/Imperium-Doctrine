@@ -145,8 +145,6 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   for (const mark of marks) {
     const forest = forests[mark.id];
     Object.assign(forest, { tests: namedRows(mark.id, mark.tests, mark.sha, mark.security === 'yes'), ...(mark.noTests ? { noTests: mark.noTests } : {}) });
-    // A marker without the key is older than this rule.
-    if (Array.isArray(mark.tests) && !forest.tests.length && !mark.noTests) findings.push({ id: `test-${slug(mark.id)}`, severity: 'medium', where: forest.branch, scenario: `${mark.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves', forest: mark.id, repo: name, status: 'open', source: 'test' });
     hold(forest.tests);
   }
   for (const { sha, rows } of repaired) {
@@ -155,6 +153,8 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     if (own) forests[own.id].tests.push(...rows);
   }
   if (reports.some((report) => report.compiles)) for (const x of lackingOf(namedStates(named, reports))) findings.push({ ...namedFinding(x), forest: Object.keys(forests).find((id) => x.id === `${id}/${x.name}`) || '', repo: name, status: 'open', source: 'test' });
+  // A marker without the key is older than this rule.
+  for (const mark of marks) if (Array.isArray(mark.tests) && !forests[mark.id].tests.length && !mark.noTests) findings.push({ id: `test-${slug(mark.id)}`, severity: 'medium', where: forests[mark.id].branch, scenario: `${mark.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves', forest: mark.id, repo: name, status: 'open', source: 'test' });
   const audits = {};
   const readings = read('finding').filter((marker) => known('finding', marker, train, ...repairBranches));
   for (const marker of readings) {
