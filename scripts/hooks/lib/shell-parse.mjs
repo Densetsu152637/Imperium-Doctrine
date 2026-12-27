@@ -286,10 +286,34 @@ function readHeredocDelimiter(st) {
  * `|` (or by `< <(...)`, whose text is not known either). Both stay pending across empty commands (`a |\n b`,
  * `<<EOF cmd`) until a command has words. `fromFile` marks a `<` target, `afterGroup` a frame right after `)`.
  * `from` and `to` bound the source text of the current word; `raw` keeps that text, quotes included, for each word.
+ * `redirected` marks a command with a redirection so far; `cases` holds the open `case` commands (see trackCase).
  */
 const newFrame = () => ({
   words: [], raw: [], cur: null, from: -1, to: -1, dropNext: false, stdinNext: false, fromFile: false, stdin: [], piped: false, paren: 0, afterGroup: false,
+  redirected: false, cases: null,
 });
+
+/** Reserved words that may stand before `case` in the same list of words. */
+const BEFORE_CASE = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '{', '!']);
+/** The innermost open `case` of a frame: `pattern` while a pattern list is read (up to its closing `)`), else a body. */
+const openCase = (f) => f.cases?.at(-1);
+
+/**
+ * Follow `case WORD in` and `esac` after a word was read. Only a `case` that Bash surely reads as the reserved word
+ * counts (unquoted, no redirection or other word before it), because a pattern is exempt from rules on command names;
+ * a missed one keeps those rules.
+ */
+function trackCase(f) {
+  if (!f.cases) return;
+  const { raw } = f;
+  const n = raw.length;
+  const top = openCase(f);
+  if (raw[n - 1] === 'esac') {
+    if (top && n - 1 === (top.pattern ? top.start : 0)) f.cases.pop();
+  } else if (raw[n - 1] === 'in' && raw[n - 3] === 'case' && n < 12 && !f.redirected && !top?.pattern && raw.slice(0, n - 3).every((x) => BEFORE_CASE.has(x))) {
+    f.cases.push({ pattern: true, depth: 0, start: n });
+  }
+}
 
 function endWord(f) {
   if (f.cur === null) return;
@@ -302,6 +326,7 @@ function endWord(f) {
   else if (!f.dropNext) {
     f.words.push(f.cur);
     f.raw.push(f.from < 0 ? '' : f.text.slice(f.from, f.to));
+    trackCase(f);
   }
   f.dropNext = false;
   f.stdinNext = false;
@@ -310,9 +335,12 @@ function endWord(f) {
 }
 
 function endCmd(st, f, open = false) {
+  const glued = open && f.cur !== null;
   endWord(f);
+  const top = openCase(f);
+  if (top?.pattern) top.start = 0;
   if (f.words.length) {
-    st.cmds.push({ words: f.words, raw: f.raw, open, stdin: f.stdin, piped: f.piped });
+    st.cmds.push({ words: f.words, raw: f.raw, open, glued, pattern: !!top?.pattern, stdin: f.stdin, piped: f.piped });
     f.stdin = [];
     f.piped = f.pipedAll;
   } else if (f.afterGroup && (f.stdin.length || f.piped)) {
@@ -327,6 +355,7 @@ function endCmd(st, f, open = false) {
   f.stdinNext = false;
   f.fromFile = false;
   f.afterGroup = false;
+  f.redirected = false;
 }
 
 const append = (f, s) => { f.cur = (f.cur ?? '') + s; };
@@ -350,6 +379,9 @@ function onNewline(st, f) {
 
 function onSemicolon(st, f) {
   endCmd(st, f);
+  // `;;`, `;&` and `;;&` end the body of a case branch: a pattern or `esac` follows.
+  const top = openCase(f);
+  if (top && !top.pattern && /[;&]/.test(st.text[st.i + 1] ?? '')) Object.assign(top, { pattern: true, depth: 0, start: 0 });
   st.i++;
   return true;
 }
@@ -361,6 +393,7 @@ function onAmpersand(st, f) {
     endWord(f);
     st.i += text[st.i + 2] === '>' ? 3 : 2;
     f.dropNext = true;
+    f.redirected = true;
   } else {
     endCmd(st, f);
     st.i += text[st.i + 1] === '&' ? 2 : 1;
@@ -416,6 +449,12 @@ function onOpenParen(st, f) {
     f.cur = null;
     return true;
   }
+  // In a case pattern the first `(` may be the optional one before the list; any other belongs to an extended glob.
+  const top = openCase(f);
+  if (top?.pattern) {
+    if (f.cur === null && f.words.length === top.start) top.start = -1;
+    else top.depth++;
+  }
   endCmd(st, f, true);
   f.paren++;
   st.i++;
@@ -424,6 +463,11 @@ function onOpenParen(st, f) {
 
 function onCloseParen(st, f) {
   endCmd(st, f);
+  const top = openCase(f);
+  if (top?.pattern) {
+    if (top.depth > 0) top.depth--;
+    else top.pattern = false;
+  }
   if (f.paren > 0) f.paren--;
   st.i++;
   f.afterGroup = true;
@@ -436,6 +480,7 @@ function onCloseParen(st, f) {
  */
 function onRedirect(st, f, c) {
   const { text } = st;
+  f.redirected = true;
   if (st.ps && c === '<' && text[st.i + 1] === '#') {
     endWord(f);
     const end = text.indexOf('#>', st.i + 2);
@@ -615,6 +660,7 @@ function scanList(st, term, opts = {}) {
   const f = newFrame();
   f.data = st.data;
   f.text = st.text;
+  if (!st.ps) f.cases = [];
   f.pipedAll = !!opts.piped;
   f.piped = f.pipedAll;
   let brackets = 0;
@@ -666,9 +712,9 @@ export function parseCommands(src, opts = {}) {
  * Split a command line into simple commands, and list the text the parser treated as data or arithmetic.
  * @param {string} src the command line
  * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
- * @returns {{ cmds: { words: string[], raw: string[], open: boolean, stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[], funsub: boolean }}
+ * @returns {{ cmds: { words: string[], raw: string[], open: boolean, glued: boolean, pattern: boolean, stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[], funsub: boolean }}
  *   the commands (see parseCommands; `raw` is each word as written, quotes included, and `open` marks a command that a
- *   `(` ended) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
+ *   `(` ended, `glued` one whose last word touches that `(`, `pattern` words of a `case` pattern) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
  *   or here-string holder is shared with its command's `stdin`; the analyser sets `analysed` when it reads it as a script.
  *   `funsub` tells that a substitution runs in the current shell (Bash 5.3 `${ list; }`).
  */

@@ -74,12 +74,28 @@ const RUNS_TEXT = new Set(['eval', 'source', '.', 'trap', 'alias', 'enable', 'ma
 const BEFORE_COMMAND = new Set(['{', '}', '!', '-', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'always', 'time', 'command', 'builtin', 'noglob', 'nocorrect']);
 const TAKES_OPTIONS = new Set(['time', 'command', 'builtin']);
 const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/s;
-/** Whether a parenthesis ended the command right after an extended glob operator (`+(git)`, `gi@(t)`); a bare `!` is the negation. */
-export const endsInExtglob = (words, open) => !!open && /[+@]$|.!$/.test(words.at(-1) ?? '');
+/**
+ * Whether a parenthesis touches an extended glob operator at the end of the command (`+(git)`, `gi@(t)`, `!(x)`). With
+ * extglob off `!(cmd)` is a negated subshell, but the option may be set where the guard cannot see it (`bash -O`,
+ * `shopt -s $E`, BASHOPTS), so only `! (cmd)` counts as the negation.
+ */
+export const endsInExtglob = (words, glued) => !!glued && /[+@!]$/.test(words.at(-1) ?? '');
 /** An expansion (the parser leaves `$` for each substitution), a glob or a brace list: the word is known at run time only. */
 const isDynamic = (word) => word === '' || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
 /** A double-quoted word with a literal slash (`"$ROOT/tool"`): one word, and a path, so it names no builtin. */
 const isQuotedPath = (raw) => raw.length < 4096 && /^"[^"\\`]*"$/.test(raw) && /\//.test(raw.replace(/\$\{[^}]*\}|\$\([^)]*\)/g, ''));
+
+/**
+ * Index of the first body word of a `for` or `select` at `at` whose body stands in the same list of words
+ * (`for x do cmd`, `for ((;;)) { cmd`), or -1. After `in` the words are values (`for x in do; do`).
+ */
+export function loopBody(words, at) {
+  for (let i = at + 1; i < words.length; i++) {
+    if (words[i] === 'do' || words[i] === '{') return i + 1;
+    if (words[i] === 'in' && i > at + 1) return -1;
+  }
+  return -1;
+}
 
 /** Position of the word that names the command, past assignments, keywords and prefixes that keep the current shell. */
 function commandPosition(words) {
@@ -90,10 +106,9 @@ function commandPosition(words) {
     if (word === 'function' || word === 'repeat') i += 2;
     else if (word === 'for' || word === 'select' || word === '[[') {
       // `for x do cmd` and zsh's `if [[ test ]] cmd` keep the command in the same list of words.
-      let end = i + 1;
-      while (end < words.length && !(word === '[[' ? words[end] === ']]' : words[end] === 'do' || words[end] === '{')) end++;
-      if (end === words.length) return i;
-      i = end + 1;
+      const next = word === '[[' ? words.indexOf(']]', i) + 1 : loopBody(words, i);
+      if (next <= 0) return i;
+      i = next;
     } else if (BEFORE_COMMAND.has(word)) {
       i++;
       if (TAKES_OPTIONS.has(word)) while (words[i]?.startsWith('-')) i++;
@@ -130,26 +145,20 @@ function changesNames(plain, raw, at) {
 }
 
 /**
- * Whether the script may start a command whose name is the extended glob `!(...)`, which the parser reads as a negation.
- * @param {{ words: string[] }[]} cmds the parsed commands of the script
- */
-export const mayNegateGlob = (cmds) => cmds.some(({ words }) => words.includes('extglob'))
-  && cmds.some(({ words }) => words.at(-1) === '!' && commandPosition(words) === words.length);
-
-/**
  * Whether the script may create a nameref in the shell that runs it. Unsure counts as yes: a declaring builtin with an
  * option that is not plain (in any position, as `f declare -n r` may reach it through "$@"), a command name built at
  * run time, a command that runs text or arguments the guard does not follow (`coproc` in any position), or one
  * that changes what a later name means.
- * @param {{ words: string[], raw: string[], open?: boolean }[]} cmds the parsed commands of the script, function bodies included
+ * @param {{ words: string[], raw: string[], glued?: boolean, pattern?: boolean }[]} cmds the parsed commands of the script, function bodies included
  */
 export function mayCreateNameref(cmds) {
-  return cmds.some(({ words, raw, open }) => {
+  return cmds.some(({ words, raw, glued, pattern }) => {
     const plain = words.map((w) => w.replace(/\\/g, ''));
     if (plain.some((w, i) => w === 'nameref' || w === 'coproc' || (DECLARING.has(w) && mayDeclareNameref(plain, i)))) return true;
     const at = commandPosition(plain);
-    if (endsInExtglob(plain, open) && !plain.includes('[[')) return true;
     if (changesNames(plain, raw, at)) return true;
+    if (pattern) return false;
+    if (endsInExtglob(plain, glued) && !plain.includes('[[')) return true;
     if (at >= plain.length) return false;
     return RUNS_TEXT.has(plain[at]) || (isDynamic(plain[at]) && !isQuotedPath(raw[at] ?? ''));
   });

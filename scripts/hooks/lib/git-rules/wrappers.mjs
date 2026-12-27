@@ -5,7 +5,7 @@ import { PROCESS_SUBSTITUTION } from '../shell-parse.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool, isGuardedTool } from './tools.mjs';
 import {
-  CASE_FOLDED, COMMAND_OPTIONS, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, endsInExtglob, skipOptions,
+  CASE_FOLDED, COMMAND_OPTIONS, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, endsInExtglob, loopBody, skipOptions,
 } from './wrapper-options.mjs';
 
 /** Nesting limit (shells, `eval`, `$( )`, wrappers that run a command line) and unwrap-step limit; past either the guard denies. */
@@ -284,8 +284,10 @@ function withoutCommonParameters(args) {
 /** PowerShell operators: `$x -eq 'push'` is a comparison, not a command (a bare `$var args` does not invoke). */
 const PS_OPERATOR = /^-[ci]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split|join|is|isnot|as)$/i;
 
+/** Whether a `}` closes text with a `{` and a later `,` or `..` (one scan per part, so a long run of `{` stays cheap). */
+const hasBraceList = (word) => word.split('}').slice(0, -1).some((part) => part.includes('{') && /,|\.\./.test(part.slice(part.indexOf('{'))));
 /** A glob or brace list in a command name (`g?t`, `{git,} push`): bash expands it, so the name is not known. */
-const isPatternHead = (w0) => w0 !== '[' && w0 !== '[[' && /[*?[]|\{[^}]*(,|\.\.)[^}]*\}/.test(w0);
+const isPatternHead = (w0) => w0 !== '[' && w0 !== '[[' && (/[*?[]/.test(w0) || hasBraceList(w0));
 
 /**
  * A command head built at run time: it holds an expansion (`$`; the parser leaves one for each command substitution),
@@ -381,6 +383,8 @@ const procSubScript = () => [limitDeny('a script read from a process substitutio
 
 /** Words that may stand before `git` and pass its arguments on unchanged. */
 const PLAIN_PREFIX = /^(?:do|then|else|elif|if|while|until|!|\{|time|command|nohup|timeout|\d+[smhd]?)$/;
+/** A word that is nothing but expansions (`$O`, `${a}$b`): it may be an option, or no word at all. */
+const ONLY_EXPANSIONS = /^(?:\$(?:\w+|\{[^{}]*\})?)+$/;
 /** A word the outer shell passes on as written: it expands nothing inside it. */
 const STATIC_WORD = {
   bash: /^(?:'[^']*'|"(?:[^"\\$`]|\\[^])*"|[\w.:\/-]+)$/,
@@ -399,7 +403,7 @@ function rawTail(w, io) {
  */
 function createHandlers(analyzeString, analyzeWords) {
   const nested = (src, ctx, shell, depth, exact = false) => (depth < MAX_DEPTH ? analyzeString(src, ctx, shell, depth + 1, exact) : depthLimit());
-  const nestedWords = (words, ctx, shell, depth) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1) : depthLimit());
+  const nestedWords = (words, ctx, shell, depth, io) => (depth < MAX_DEPTH ? analyzeWords(words, ctx, shell, depth + 1, io) : depthLimit());
   // A shell that reads its script on stdin: a pipe is denied (its text is not known), heredoc and here-string bodies
   // are analysed as the script, in the shell's own dialect.
   const stdinScript = (io, ctx, dialect, depth) => (io.piped ? pipedShell() : io.stdin.flatMap((h) => {
@@ -526,13 +530,13 @@ function createHandlers(analyzeString, analyzeWords) {
     return found(k > 0 ? nested(w.slice(k).join(' '), ctx, 'bash', depth) : []);
   };
   // find ... -exec command args ; (or +): each command is analysed as its own command.
-  const find = (w, head, ctx, shell, depth) => {
+  const find = (w, head, ctx, shell, depth, io) => {
     const out = [];
     for (let k = 1; k < w.length; k++) {
       if (!FIND_EXEC.has(w[k])) continue;
       let e = k + 1;
       while (e < w.length && w[e] !== ';' && w[e] !== '+') e++;
-      out.push(...nestedWords(w.slice(k + 1, e), ctx, shell, depth));
+      out.push(...nestedWords(w.slice(k + 1, e), ctx, shell, depth, { ...NO_IO, glued: io.glued && e === w.length }));
       k = e;
     }
     return found(out);
@@ -560,6 +564,27 @@ function createHandlers(analyzeString, analyzeWords) {
   };
   // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
   const fn = (w) => unwrap(w.slice(2));
+  // for NAME do command, for ((...)) { command: the body starts in the same words (otherwise it is a command of its own).
+  const loop = (w) => {
+    const body = loopBody(w, 0);
+    return body < 0 ? found([]) : unwrap(w.slice(body));
+  };
+  // trap [-lpP] [--] 'command line' SIGNAL...: the shell runs the line later. Words that are only expansions may be
+  // options or empty, so the line may also be the word after them.
+  const trap = (w, head, ctx, shell, depth) => {
+    if (shell !== 'bash') return found([]);
+    const out = [];
+    let options = true;
+    for (const word of w.slice(1)) {
+      if (options && word.startsWith('-')) {
+        options = word !== '--';
+        continue;
+      }
+      out.push(...nested(word, ctx, 'bash', depth));
+      if (!ONLY_EXPANSIONS.test(word)) break;
+    }
+    return found(out);
+  };
   // coproc [NAME] command: a NAME may stand only before a compound command. jobs -x runs the words after it.
   const coproc = (w) => unwrap(w.slice(COMPOUND_STARTS.has(w[2]) ? 2 : 1));
   const jobs = (w) => {
@@ -575,7 +600,9 @@ function createHandlers(analyzeString, analyzeWords) {
   const git = (w, head, ctx, shell, depth, io) => {
     const raw = shell === 'bash' && ctx.isLeaf && !io.nameref?.() ? rawTail(w, io) : null;
     // A wrapper that is not listed may split or rebuild the words (`wsl`, `xargs -I`).
-    const direct = raw && /(^|\/)git(\.exe)?$/.test(w[0]) && io.words.slice(0, io.words.length - w.length).every((x) => PLAIN_PREFIX.test(x));
+    const before = raw ? io.words.slice(0, io.words.length - w.length) : [];
+    const prefix = /^(?:for|select)$/.test(before[0]) ? before.slice(loopBody(before, 0)) : before;
+    const direct = raw && /(^|\/)git(\.exe)?$/.test(w[0]) && prefix.every((x) => PLAIN_PREFIX.test(x));
     return found(analyzeGit(w.slice(1), direct ? { ...ctx, rawArgs: raw.slice(1) } : ctx));
   };
 
@@ -598,6 +625,8 @@ function createHandlers(analyzeString, analyzeWords) {
   handlers.set('find', find);
   handlers.set('cmd', cmd);
   handlers.set('function', fn);
+  for (const n of ['for', 'select']) handlers.set(n, loop);
+  handlers.set('trap', trap);
   handlers.set('coproc', coproc);
   handlers.set('jobs', jobs);
   for (const n of ['fc', 'history']) handlers.set(n, historyRun);
@@ -664,12 +693,13 @@ export function createWordAnalyzer(analyzeString) {
       // A command name built at run time (`$GIT`, `${g}t`, `$(which git)`, a backtick substitution) is not known.
       // When its words would be a finding as git arguments or as a command, or include push or --no-verify, the guard
       // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
-      // instead of recursing once per word.
-      if (ctx.isLeaf && shell === 'bash' && w.length === 1 && endsInExtglob(w, io.open)) return [...extra, ...dynamicCommand()];
+      // instead of recursing once per word. The one word of a `case` pattern (`*)`, `+([0-9]))`) names no command.
+      const inPattern = io.pattern && w.length === 1;
+      if (ctx.isLeaf && shell === 'bash' && w.length === 1 && !inPattern && endsInExtglob(w, io.glued)) return [...extra, ...dynamicCommand()];
       if (isDynamicHead(w, shell)) {
         // PowerShell: in a plain text an expression is not a command name, and `?` is Where-Object.
         const expression = shell === 'powershell' && ctx.isLeaf && isPsExpression(w[0], rawTail(w, io)?.[0]) && !!io.plainPs?.();
-        if (ctx.isLeaf && !expression && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
+        if (ctx.isLeaf && !expression && !inPattern && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
         const rest = expression && isPsOperand(w[0], w[1]) ? [] : w.slice(1);
         const named = w.slice(1).some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
         if (named || analyzeGit(rest, { ...ctx, probe: true }).length) return [...extra, ...dynamicCommand()];

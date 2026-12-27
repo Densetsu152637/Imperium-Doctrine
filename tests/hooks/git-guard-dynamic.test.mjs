@@ -165,6 +165,9 @@ describe('git guard: carriers that run their words in the current shell', () => 
     `coproc N if ${force}; then :; fi`, `jobs -x ${force}`, `jobs -lx ${force}`, `jobs $O ${force}`, `builtin jobs -x ${force}`, `echo \${ ${force}; }`,
     `echo "\${ ${force}; }"`, `echo \${| ${force}; }`, `echo "\${x:-\${ ${force}; }}"`, `echo \${ if a; then b; fi }; ${force}`,
     `echo "\${ { a; }; }"; ${force}`, `cat <<EOF\n\${ ${force}; }\nEOF`,
+    `set -- a; for x do ${force}; done`, `set -- a; coproc N for x do ${force}; done`, `select x do ${force}; done`,
+    `for ((i=0;i<1;i++)) do ${force}; done`, `for ((i=0;i<1;i++)) { ${force}; }`, `for in do ${force}; done`,
+    `trap '${force}' EXIT`, `trap -- '${force}' EXIT`, `trap -- '-x; ${force}' EXIT`, `trap $O '${force}' EXIT`,
   ];
   for (const c of carried) {
     test(`refused for root and subagent: ${c}`, () => {
@@ -184,6 +187,35 @@ describe('git guard: carriers that run their words in the current shell', () => 
     'if [[ $l =~ ^[a-z]+(x) ]]; then git -C "$R" log; fi',
   ]);
   test('PowerShell fc is Format-Custom', () => assert.equal(ruleOf('$x | fc', 'powershell'), null));
+});
+
+describe('git guard: extended globs, and case patterns that only look like them', () => {
+  refused('bash', [
+    "bash -O extglob -c '!(x) push --force origin main'", 'shopt -s $E\n!(x) push --force', 'shopt -s extglo\\b\n!(x) push --force',
+    'nohup !(x) push --force', 'find . -exec !(x) push --force \\;', 'for x do !(x) push --force; done', 'for x do @(git) push --force; done',
+    'case x in a) +(git) push --force;; esac', 'case x in (a) +(git) push --force;; esac', 'case x in @(a|b)) +(git) push --force;; esac',
+    'case x in a) :;; b) @(git) push --force;; esac', 'case x in a) ;& @(b)) :;;& +(c)) +(git) push --force;; esac',
+    'case x in a) ;; esac; +(git) push --force', 'case x in esac; +(git) push --force', 'case x in a) { :; } esac\n+(git) push --force',
+    'case x in a) case y in b) :;; esac;; c) :;; esac\n+(git) push --force', 'case x in ((a)|b)) +(git) push --force;; esac',
+    'case x in *) g?t push;; esac', 'case x in +(a)) $x -n r; git -C "$R" log;; esac',
+  ]);
+  // Bash runs a program named case or if here, so the next line is a command and not a pattern.
+  refused('bash', ['>f case x in\n+(git) push --force', '"if" case x in\n+(git) push --force', 'echo case x in\n+(git) push --force', 'a | time case x in\n+(git) push --force']);
+  allowed('bash', [
+    'shopt -s extglob\ncase $1 in a) echo a;; +([0-9])) echo n;; esac',
+    'shopt -s extglob\ncase $1 in\n  +([0-9])) echo n;;\n  @(a|b)) echo l;;\n  (!(c)) echo o;;\n  +([a-z])-@(x|y)*|z) echo m;;\nesac',
+    'case $1 in a) echo a;; *.txt|[0-9]*) echo t;; *) echo n;; esac', 'if case $1 in +(a)) true;; esac; then echo a; fi',
+    'case $1 in a) :;; *) git -C "$R" log;; esac', 'shopt -s extglob; if ! (cd /w); then echo; fi', 'find . -name !(x)',
+    'for x do git status; done', 'for x do git -C "$R" log; done', 'for x in do git push --force; do echo "$x"; done',
+    "trap 'rm -rf \"$t\"' EXIT", 'trap "rm -f $t; exit 1" {INT,TERM}', 'trap - EXIT; ls', "trap '' INT", 'trap -p', "trap 'git status' EXIT",
+  ]);
+  test('a long run of braces as a command name is decided quickly', () => {
+    for (const c of ['{'.repeat(200000), '{a,'.repeat(60000), '{}'.repeat(100000)]) {
+      const start = Date.now();
+      assert.equal(ruleOf(`git push --force origin HEAD:main\n${c}`, 'bash'), 'force-push');
+      assert.ok(Date.now() - start < 2000, c.slice(0, 10));
+    }
+  });
 });
 
 describe('git guard: PowerShell expressions are not command names', () => {
