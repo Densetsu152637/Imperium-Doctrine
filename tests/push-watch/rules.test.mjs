@@ -34,7 +34,7 @@ describe('strict rules', () => {
     ['a name that only starts like main', { ref: 'refs/heads/main-menu', history: 'fast-forward' }, ['fast-forward', 'pass', 'ordinary-branch']],
     ['a branch folder named main', { ref: 'refs/heads/topic/main', history: 'fast-forward' }, ['fast-forward', 'pass', 'ordinary-branch']],
     ['an existing branch, default unknown', { ref: 'refs/heads/topic', history: 'fast-forward', branches: UNKNOWN }, ['fast-forward', 'refuse', 'default-branch-unknown']],
-    ['the followed branch, default unknown', { ref: 'refs/heads/followed', history: 'fast-forward', branches: UNKNOWN }, ['fast-forward', 'pass', 'ordinary-branch']],
+    ['the followed branch, default unknown', { ref: 'refs/heads/followed', history: 'fast-forward', branches: UNKNOWN }, ['fast-forward', 'pass', 'followed-branch-default-unknown']],
     ['a new branch, default unknown', { ref: 'refs/heads/topic', oldId: NONE, branches: UNKNOWN }, ['create', 'pass', 'ordinary-branch']],
   ];
   for (const [name, facts, verdict] of cases) test(name, () => assert.deepEqual(judge(facts), verdict));

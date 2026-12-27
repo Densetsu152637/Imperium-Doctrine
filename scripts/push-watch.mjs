@@ -23,13 +23,12 @@ function show(folder) {
   return [
     found.installed ? `Installed: ${found.configFile} already holds the entry.` : `install adds these lines to the end of ${found.configFile}:`,
     indent(found.entry),
-    `The entry names this file, ${found.at.hookConfig}, which install writes:`,
-    indent(found.hookConfig),
-    'and it writes these files:',
+    'install writes these files:',
     ...found.fileNames.map((name) => `    ${name}`),
     `The log goes to ${found.at.log}. No push is refused, and nothing happens for programs that Claude did not start.`,
     found.versionFits ? `This Git, ${found.version}, can run it.` : `This Git, ${found.version}, cannot run it: ${NEEDED_GIT} or newer is needed.`,
     `Undo: ${undoCommand()}`,
+    ...found.others,
   ];
 }
 
@@ -37,7 +36,7 @@ function status(folder) {
   const found = survey(folder);
   const { records } = readRecords(found.at.log);
   const elsewhere = !found.installed && found.record && found.record.configFile !== found.configFile;
-  return [
+  const lines = [
     `installed: ${found.installed ? 'yes' : 'no'} (${found.configFile})`,
     ...(elsewhere ? [`note: it was installed in ${found.record.configFile}, which Git does not use now`] : []),
     ...(found.installed ? [
@@ -47,7 +46,9 @@ function status(folder) {
     `Git: ${found.version}${found.versionFits ? '' : ` (too old: ${NEEDED_GIT} or newer is needed)`}`,
     'mode: watch only, no push is refused',
     `log: ${records.length} pushes${records.length ? `, last ${records.at(-1).time}` : ''} (${found.at.log})`,
+    ...found.others,
   ];
+  return { lines, failed: found.others.length > 0 };
 }
 
 function runInstall(folder) {
@@ -57,15 +58,27 @@ function runInstall(folder) {
 }
 
 function runUndo(folder) {
-  const { configFile, changedConfig, log } = undo(folder);
-  return [changedConfig ? `Done: the entry is out of ${configFile}.` : `${configFile} holds no entry of the push watch.`, `The log stays in ${log}.`];
+  const { configFile, changedConfig, stillDefined, leftFiles, log } = undo(folder);
+  const nothing = stillDefined.length ? 'no entry of this data folder' : 'no entry of the push watch';
+  return {
+    lines: [
+      changedConfig ? `Done: the entry is out of ${configFile}.` : `${configFile} holds ${nothing}.`,
+      ...stillDefined,
+      ...leftFiles.map((place) => `${place} could not be removed. Nothing uses it any more; delete it yourself.`),
+      `The log stays in ${log}.`,
+    ],
+    failed: stillDefined.length > 0 || leftFiles.length > 0,
+  };
 }
 
+const succeeded = (lines) => ({ lines, failed: false });
+
+/** Each command returns its text and whether it failed. */
 const COMMANDS = Object.freeze({
-  show,
-  install: runInstall,
+  show: (folder) => succeeded(show(folder)),
+  install: (folder) => succeeded(runInstall(folder)),
   status,
-  report: (folder, options) => [renderReport(readRecords(places(folder).log), options.includes('--all'))],
+  report: (folder, options) => succeeded([renderReport(readRecords(places(folder).log), options.includes('--all'))]),
   undo: runUndo,
 });
 
@@ -77,8 +90,9 @@ function main([name = 'show', ...options]) {
     return 2;
   }
   try {
-    process.stdout.write(`${command(dataDir(), options).join('\n')}\n`);
-    return 0;
+    const { lines, failed } = command(dataDir(), options);
+    process.stdout.write(`${lines.join('\n')}\n`);
+    return failed ? 1 : 0;
   } catch (error) {
     if (!(error instanceof SetupError)) throw error;
     process.stderr.write(`${error.message}\nThe Git configuration was not changed.\n`);

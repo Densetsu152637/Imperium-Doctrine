@@ -5,7 +5,7 @@ import { branchFacts, compareHistory, gitReader, repositoryName } from './facts.
 import { useGrants } from './grants.mjs';
 import { appendRecord } from './log.mjs';
 import { cleanRemote } from './remote.mjs';
-import { judgeUpdate, parseUpdates, plainKind } from './rules.mjs';
+import { FOLLOWED_DEFAULT_UNKNOWN, judgeUpdate, parseUpdates, plainKind } from './rules.mjs';
 
 /** Total time for the Git queries; launch.sh ends the whole process two seconds later. */
 const QUERY_TIME_MS = 4000;
@@ -53,7 +53,10 @@ async function main([name = '', url = name], stream) {
   const refused = verdicts.filter(isRefused);
   const root = path.dirname(import.meta.dirname);
   const push = { session: process.env.CLAUDE_CODE_SESSION_ID, url, now, updates: updates.filter((_, i) => isRefused(verdicts[i])) };
-  const refs = [...refused, ...verdicts.filter((verdict) => !isRefused(verdict))];
+  // The refs worth a look come first, so that the limit cuts the ordinary ones.
+  const isUncertain = ({ reason }) => reason === FOLLOWED_DEFAULT_UNKNOWN;
+  const passed = verdicts.filter((verdict) => !isRefused(verdict));
+  const refs = [...refused, ...passed.filter(isUncertain), ...passed.filter((verdict) => !isUncertain(verdict))];
   appendRecord(path.join(root, 'log'), {
     schema: 'doctrine-push/1',
     time: new Date(now).toISOString(),

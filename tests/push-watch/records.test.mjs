@@ -100,6 +100,17 @@ describe('the report', () => {
     assert.doesNotMatch(text, / t1 {2}project|\u001b/);
   });
 
+  test('counts and lists the passes that may have gone to the default branch', () => {
+    const uncertain = { ref: 'refs/heads/trunk', kind: 'fast-forward', strict: 'pass', reason: 'followed-branch-default-unknown' };
+    const text = renderReport({ records: [push('t1', [pass]), push('t2', [uncertain, pass], 'not-needed'), push('t3', [uncertain], 'not-needed'), push('t4', [refuse, uncertain])], unreadable: 0 }, false);
+    assert.match(text, /\n2 pushes passed although they may go to the default branch, which was not known there\.\n/);
+    const [refused, passed] = text.split('Pushes that passed but may have gone to the default branch:');
+    assert.match(passed, /t2 {2}project -> local:r\.git\n {4}refs\/heads\/trunk: fast-forward, [^\n]*\n {2}t3 /);
+    assert.doesNotMatch(passed, /refs\/heads\/a|t4/);
+    assert.match(refused, / t4 {2}/);
+    assert.doesNotMatch(renderReport({ records: [push('t1', [pass])], unreadable: 0 }, false), /default branch/);
+  });
+
   test('lists the newest hundred unless all are asked for', () => {
     const records = Array.from({ length: 101 }, (_, i) => push(`time-${i}.`, [refuse]));
     assert.doesNotMatch(renderReport({ records, unreadable: 0 }, false), / {2}time-0\. {2}/);

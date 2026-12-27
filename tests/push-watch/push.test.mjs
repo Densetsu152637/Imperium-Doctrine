@@ -62,10 +62,16 @@ describe('pushes of a process that Claude started', { skip: tooOld }, () => {
     box.git(project, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
     next();
     assert.deepEqual(summary(pushed(box, project, [url, 'work:trunk'])), ['refuse', 'refs/heads/trunk fast-forward protected-branch']);
-    box.git(project, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
-    box.git(project, 'branch', '-q', '--set-upstream-to=origin/trunk', 'work');
-    next();
-    assert.deepEqual(summary(pushed(box, project, ['origin', 'work:trunk'])), ['pass', 'refs/heads/trunk fast-forward ordinary-branch']);
+  });
+
+  test('a followed branch passes, but is not called ordinary while the default branch is unknown', (t) => {
+    const { box, project } = installed(t);
+    box.git(project, 'config', 'init.defaultBranch', 'start');
+    box.git(project, 'branch', '-q', '-m', 'trunk');
+    pushed(box, project, ['-u', 'origin', 'trunk']);
+    box.git(project, 'commit', '-q', '--allow-empty', '-m', 'next');
+    assert.deepEqual(summary(pushed(box, project, ['origin', 'trunk'])), ['pass', 'refs/heads/trunk fast-forward followed-branch-default-unknown']);
+    assert.match(box.cli('report').stdout, /would have refused 0,[^]*\n1 push passed although it may go to the default branch/);
   });
 
   test('an integration branch named by the session and the first-branch setting are protected', (t) => {

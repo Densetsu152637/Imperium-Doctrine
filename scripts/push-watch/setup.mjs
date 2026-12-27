@@ -2,15 +2,14 @@
 // that path stays the same when the plugin is updated, and an update never changes the hook until install is run again.
 import fs from 'node:fs';
 import path from 'node:path';
-import { addEntry, quoteValue, removeEntry, renderEntry } from './config-entry.mjs';
+import { HOOK_NAME, addEntry, entrySettings, launcherOf, removeEntry, renderEntry } from './config-entry.mjs';
 import {
   NEEDED_GIT, SetupError, changeConfig, git, gitVersion, globalConfigFile, listSettings, readText, replaceFile, runsConfiguredHooks,
 } from './git-config.mjs';
 
-export const HOOK_NAME = 'doctrine-push-watch';
 const SOURCE = path.join(import.meta.dirname, 'hook');
 const slashes = (file) => file.replace(/\\/g, '/');
-const latin1 = (text) => Buffer.from(text, 'utf8').toString('latin1');
+const LAUNCHER = path.join('hook', 'launch.sh');
 
 /** Every place the push watch uses, below the plugin's data folder. */
 export function places(dataFolder) {
@@ -18,32 +17,17 @@ export function places(dataFolder) {
   return {
     root,
     hook: path.join(root, 'hook'),
-    hookConfig: path.join(root, 'hook.gitconfig'),
     record: path.join(root, 'install.json'),
     log: path.join(root, 'log'),
-    includePath: slashes(path.join(root, 'hook.gitconfig')),
+    launcher: slashes(path.join(root, LAUNCHER)),
   };
 }
-
-/** The command Git runs: nothing unless Claude started the process, nothing when the launcher is gone, and never a failure. */
-function hookCommand(launcher) {
-  const quoted = `'${slashes(launcher).replace(/'/g, `'\\''`)}'`;
-  return `f() { if [ -n "$CLAUDECODE" ] && [ -f ${quoted} ]; then sh ${quoted} "$@" >/dev/null 2>&1; fi; :; }; f`;
-}
-
-const renderHookConfig = ({ hook }) => [
-  '# Written by the push watch of Imperium Doctrine. It only writes a log and never refuses a push.',
-  `[hook "${HOOK_NAME}"]`,
-  `\tcommand = ${quoteValue(hookCommand(path.join(hook, 'launch.sh')))}`,
-  '\tevent = pre-push',
-  '',
-].join('\n');
 
 /** The files install writes, as `[target, content]`. A checkout may have given them Windows line ends, which sh cannot read. */
 function hookFiles(at) {
   const copies = fs.readdirSync(SOURCE).sort()
     .map((name) => [path.join(at.hook, name), fs.readFileSync(path.join(SOURCE, name), 'utf8').replace(/\r\n/g, '\n')]);
-  return [...copies, [path.join(at.hook, 'node-path'), `${slashes(process.execPath)}\n`], [at.hookConfig, renderHookConfig(at)]];
+  return [...copies, [path.join(at.hook, 'node-path'), `${slashes(process.execPath)}\n`]];
 }
 
 function writeWhole(file, content) {
@@ -65,52 +49,113 @@ function readRecord(at) {
   }
 }
 
-const isEntry = (at) => (setting) => setting === `include.path\n${latin1(at.includePath)}`;
-const hasEntry = (file, at) => listSettings(file).some(isEntry(at));
+/** False also for a file that may not be read. */
+function isCurrent([file, content]) {
+  try {
+    return fs.readFileSync(file, 'utf8') === content;
+  } catch {
+    return false;
+  }
+}
+
+const hasEntry = (file, at) => {
+  const settings = listSettings(file);
+  return entrySettings(at.launcher).every((setting) => settings.includes(setting));
+};
+
+/**
+ * Every definition of the hook that Git reads, from whatever file and for whatever data folder; the last one counts.
+ * @returns {{file: string, starts: string, folder: string|null}[]} `folder` is the data folder of a push watch
+ */
+function hookDefinitions() {
+  const listed = Buffer.from(git('config', '--includes', '--show-origin', '-z', '--get-all', `hook.${HOOK_NAME}.command`).out, 'latin1');
+  const fields = listed.toString('utf8').split('\0').slice(0, -1);
+  return Array.from({ length: fields.length / 2 }, (_, i) => {
+    const command = fields[2 * i + 1];
+    const launcher = launcherOf(command);
+    const isOurs = launcher?.endsWith('/push-watch/hook/launch.sh') ?? false;
+    return { file: fields[2 * i].replace(/^file:/, ''), starts: launcher ?? command, folder: isOurs ? path.posix.join(launcher, '../../..') : null };
+  });
+}
+
+const isSwitchedOff = () => [HOOK_NAME, 'pre-push']
+  .some((name) => git('config', '--includes', '--type=bool', '--get', `hook.${name}.enabled`).out.trim() === 'false');
+
+/** Definitions that another data folder or a hand left behind, as text that says how to take them out. */
+function describeDefinitions(definitions) {
+  const state = isSwitchedOff() ? 'still there, but switched off' : 'still active';
+  return definitions.flatMap(({ file, starts, folder }) => [
+    `The hook ${HOOK_NAME} is ${state}: ${file} defines it, and it starts ${starts}`,
+    folder ? `To take it out, run undo with DOCTRINE_DATA_DIR set to ${folder}` : 'It is not an entry that install wrote; take it out of that file by hand.',
+  ]);
+}
 
 /** What install would do, or has done, without changing anything. */
 export function survey(dataFolder) {
   const at = places(dataFolder);
-  const record = readRecord(at);
   const configFile = globalConfigFile();
   const files = hookFiles(at);
-  const isCurrent = ([file, content]) => fs.existsSync(file) && fs.readFileSync(file, 'utf8') === content;
   const version = gitVersion();
-  const active = git('config', '--global', '--includes', '--get-all', `hook.${HOOK_NAME}.command`);
-  const switchedOff = [HOOK_NAME, 'pre-push']
-    .some((name) => git('config', '--global', '--includes', '--type=bool', '--get', `hook.${name}.enabled`).out.trim() === 'false');
+  const definitions = hookDefinitions();
   return {
     at,
-    record,
+    record: readRecord(at),
     configFile,
-    entry: renderEntry(at.includePath),
-    hookConfig: renderHookConfig(at),
+    entry: renderEntry(at.launcher),
     fileNames: files.map(([file]) => file),
     installed: hasEntry(configFile, at),
     filesCurrent: files.every(isCurrent),
-    active: active.ok && !switchedOff,
+    active: definitions.at(-1)?.starts === at.launcher && !isSwitchedOff(),
+    others: describeDefinitions(definitions.filter(({ starts }) => starts !== at.launcher)),
     version,
     versionFits: runsConfiguredHooks(version),
   };
 }
 
 export function install(dataFolder) {
-  const { at, record, configFile, installed, version, versionFits } = survey(dataFolder);
+  const { at, record, configFile, installed, others, version, versionFits } = survey(dataFolder);
   if (!versionFits) throw new SetupError(`Git ${NEEDED_GIT} or newer is needed for hooks from the configuration; this is Git ${version}.`);
   if (/[\r\n]/.test(at.root)) throw new SetupError('The data folder has a line break in its name.');
+  if (others.length) throw new SetupError(others.join('\n'));
   if (record && record.configFile !== configFile && hasEntry(record.configFile, at)) {
     throw new SetupError(`The push watch is installed in ${record.configFile}, but Git now uses ${configFile}. Run undo first.`);
   }
   // The entry comes last: an interruption before it leaves files that nothing uses.
   for (const [file, content] of hookFiles(at)) writeWhole(file, content);
-  if (listSettings(at.hookConfig).length !== 2) throw new SetupError(`Git does not read ${at.hookConfig} as expected.`);
   if (installed) return { configFile, changedConfig: false };
   const before = readText(configFile);
   writeWhole(at.record, `${JSON.stringify({
-    configFile, created: !fs.existsSync(configFile), addedNewline: addEntry(before, at.includePath).addedNewline,
+    configFile, created: !fs.existsSync(configFile), addedNewline: addEntry(before, at.launcher).addedNewline,
   }, null, 2)}\n`);
-  changeConfig(configFile, (text) => addEntry(text, at.includePath).text, (settings) => [...settings, `include.path\n${latin1(at.includePath)}`]);
+  changeConfig(configFile, (text) => addEntry(text, at.launcher).text, (settings) => [...settings, ...entrySettings(at.launcher)]);
   return { configFile, changedConfig: true };
+}
+
+function takeOutEntry(configFile, at, record) {
+  const ours = entrySettings(at.launcher);
+  const byHand = `Take the hook out yourself: git config --global --remove-section hook.${HOOK_NAME}`;
+  // Git stops with an error at a hook that has an event and no command, so no such line may stay behind.
+  const isDefinition = (setting) => ['command', 'event'].some((key) => setting.startsWith(`hook.${HOOK_NAME}.${key}\n`));
+  if (listSettings(configFile).filter(isDefinition).length !== ours.length) {
+    throw new SetupError(`${configFile} holds further command or event lines for the hook ${HOOK_NAME}. ${byHand}`);
+  }
+  changeConfig(configFile, (text) => {
+    const rest = removeEntry(text, at.launcher, record?.addedNewline ?? false);
+    if (rest === null) throw new SetupError(`The entry in ${configFile} was rewritten by hand. ${byHand}`);
+    return rest === '' && record?.created ? null : rest;
+  }, (settings) => settings.filter((setting) => !ours.includes(setting)));
+}
+
+/** Remove the hook files and return those that could not be removed. */
+function removeFiles(at) {
+  return [at.hook, at.record].filter((place) => {
+    try {
+      fs.rmSync(place, { recursive: true, force: true, maxRetries: 5 });
+      return false;
+    } catch {
+      return true;
+    }
+  });
 }
 
 /** Take the entry out of the configuration first, then remove the hook files. The log stays. */
@@ -119,15 +164,8 @@ export function undo(dataFolder) {
   const record = readRecord(at);
   const configFile = record?.configFile ?? globalConfigFile();
   const present = hasEntry(configFile, at);
-  if (present) {
-    changeConfig(configFile, (text) => {
-      const rest = removeEntry(text, at.includePath, record?.addedNewline ?? false);
-      if (rest === null) throw new SetupError(`The entry in ${configFile} was rewritten by hand; remove its line yourself: ${at.includePath}`);
-      return rest === '' && record?.created ? null : rest;
-    }, (settings) => settings.filter((setting) => !isEntry(at)(setting)));
-  }
-  fs.rmSync(at.hookConfig, { force: true });
-  fs.rmSync(at.hook, { recursive: true, force: true, maxRetries: 5 });
-  fs.rmSync(at.record, { force: true });
-  return { configFile, changedConfig: present, log: at.log };
+  if (present) takeOutEntry(configFile, at, record);
+  const remaining = hookDefinitions();
+  const usesOurFiles = remaining.some(({ starts }) => starts === at.launcher);
+  return { configFile, changedConfig: present, stillDefined: describeDefinitions(remaining), leftFiles: usesOurFiles ? [] : removeFiles(at), log: at.log };
 }

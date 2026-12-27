@@ -7,7 +7,14 @@ import { runsConfiguredHooks } from '../../scripts/push-watch/git-config.mjs';
 import { USER_CONFIG, makeSandbox, tooOld } from './sandbox.mjs';
 
 const toLatin1 = (text) => Buffer.from(text, 'utf8').toString('latin1');
-const entryOf = (box) => toLatin1(`[include]\n\tpath = "${box.data}/push-watch/hook.gitconfig"\n`);
+
+/** The hook definition, written out by hand: a second opinion on what install renders. */
+function entryOf(box) {
+  const launcher = `'${`${box.data}/push-watch/hook/launch.sh`.replaceAll("'", "'\\''")}'`;
+  const command = `f() { if [ -n "$CLAUDECODE" ] && [ -f ${launcher} ]; then sh ${launcher} "$@" >/dev/null 2>&1; fi; :; }; f`;
+  const quoted = command.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  return toLatin1(`[hook "doctrine-push-watch"]\n\tcommand = "${quoted}"\n\tevent = pre-push\n`);
+}
 
 describe('install and undo', { skip: tooOld }, () => {
   test('show changes nothing and prints exactly the lines install adds', (t) => {
@@ -19,8 +26,7 @@ describe('install and undo', { skip: tooOld }, () => {
     box.install();
     const added = box.readConfig().slice(USER_CONFIG.length);
     assert.equal(added, entryOf(box));
-    const hookLines = fs.readFileSync(path.join(box.data, 'push-watch', 'hook.gitconfig'), 'utf8').trimEnd().split('\n');
-    for (const line of [...Buffer.from(added, 'latin1').toString('utf8').trimEnd().split('\n'), ...hookLines]) {
+    for (const line of Buffer.from(added, 'latin1').toString('utf8').trimEnd().split('\n')) {
       assert.ok(shown.stdout.includes(`    ${line}\n`), line);
     }
   });
@@ -56,7 +62,9 @@ describe('install and undo', { skip: tooOld }, () => {
 
   const others = [
     ['a new section', ['config', '--global', 'alias.st', 'status'], `${USER_CONFIG}[alias]\n\tst = status\n`],
-    ['another include, which Git puts into the same section', ['config', '--global', '--add', 'include.path', 'theirs'], `${USER_CONFIG}[include]\n\tpath = theirs\n`],
+    ['a setting that Git puts into the same section', ['config', '--global', 'hook.doctrine-push-watch.enabled', 'false'],
+      `${USER_CONFIG}[hook "doctrine-push-watch"]\n\tenabled = false\n`],
+    ['another hook', ['config', '--global', 'hook.theirs.command', 'true'], `${USER_CONFIG}[hook "theirs"]\n\tcommand = true\n`],
     ['a change above', ['config', '--global', 'user.name', 'New'], USER_CONFIG.replace('Tester', 'New')],
   ];
   for (const [name, args, expected] of others) {
@@ -119,6 +127,48 @@ describe('install and undo', { skip: tooOld }, () => {
     assert.equal(box.cli('undo').status, 0, 'undo goes to the file that install changed');
     assert.equal(box.readConfig(), USER_CONFIG);
     assert.equal(fs.readFileSync(second, 'utf8'), USER_CONFIG);
+  });
+
+  test('an entry of another data folder is named as still active, and install does not add a second one', (t) => {
+    const box = makeSandbox(t);
+    box.install();
+    const config = box.readConfig();
+    const env = { DOCTRINE_DATA_DIR: box.at('other data') };
+    for (const command of ['undo', 'status', 'install']) {
+      const done = box.cliWith(env, command);
+      assert.equal(done.status, 1, command);
+      const said = done.stdout + done.stderr;
+      assert.ok(said.includes(box.configFile.replaceAll('/', path.sep)) || said.includes(box.configFile), `${command} names the file: ${said}`);
+      assert.ok(said.includes(`${box.data}/push-watch/hook/launch.sh`), `${command} names the path: ${said}`);
+      assert.match(said, /still active/);
+      assert.doesNotMatch(said, /holds no entry of the push watch/);
+      assert.equal(box.readConfig(), config);
+    }
+    assert.equal(box.cli('undo').status, 0);
+    assert.equal(box.readConfig(), USER_CONFIG);
+    assert.equal(box.cliWith(env, 'undo').status, 0);
+  });
+
+  test('a definition in a file that the configuration includes is found too', (t) => {
+    const box = makeSandbox(t, { config: `${USER_CONFIG}[include]\n\tpath = more.gitconfig\n` });
+    fs.writeFileSync(box.at('home', 'more.gitconfig'), '[hook "doctrine-push-watch"]\n\tcommand = my-own\n\tevent = pre-push\n');
+    const done = box.cli('undo');
+    assert.equal(done.status, 1);
+    assert.match(done.stdout, /still active[^]*more\.gitconfig[^]*my-own/);
+  });
+
+  test('undo leaves no hook without a command, which would stop Git', (t) => {
+    const box = makeSandbox(t);
+    box.install();
+    box.git(box.root, 'config', '--global', '--add', 'hook.doctrine-push-watch.event', 'pre-commit');
+    const config = box.readConfig();
+    const done = box.cli('undo');
+    assert.equal(done.status, 1);
+    assert.match(done.stderr, /--remove-section hook\.doctrine-push-watch/);
+    assert.equal(box.readConfig(), config);
+    box.git(box.root, 'config', '--global', '--remove-section', 'hook.doctrine-push-watch');
+    assert.equal(box.readConfig(), USER_CONFIG, 'the named way out works');
+    assert.equal(box.cli('undo').status, 0);
   });
 
   test('the log survives undo, and status says when nothing is installed', (t) => {

@@ -38,6 +38,10 @@ const HISTORY_KINDS = Object.freeze({
   unknown: { kind: 'unknown', refusal: 'history-not-compared' },
 });
 
+/** The branch this checkout follows was updated, and it may be the remote's default branch: nobody here knows. */
+export const FOLLOWED_DEFAULT_UNKNOWN = 'followed-branch-default-unknown';
+const PASSES = Object.freeze(['ordinary-branch', FOLLOWED_DEFAULT_UNKNOWN]);
+
 /**
  * Judge one update.
  * @param {{ref: string, newId: string, oldId: string}} update
@@ -50,11 +54,11 @@ export function judgeUpdate(update, history, branches) {
   const plain = plainKind(update);
   const compared = HISTORY_KINDS[history] ?? HISTORY_KINDS.unknown;
   const kind = plain ?? compared.kind;
-  const reason = refusalReason({ ref, kind, historyRefusal: plain ? undefined : compared.refusal, branches });
-  return { ref, kind, strict: reason ? 'refuse' : 'pass', reason: reason ?? 'ordinary-branch' };
+  const reason = reasonFor({ ref, kind, historyRefusal: plain ? undefined : compared.refusal, branches });
+  return { ref, kind, strict: PASSES.includes(reason) ? 'pass' : 'refuse', reason };
 }
 
-function refusalReason({ ref, kind, historyRefusal, branches }) {
+function reasonFor({ ref, kind, historyRefusal, branches }) {
   if (kind === 'delete') return 'deletes-a-ref';
   if (kind === 'tag') return 'tag';
   const branch = branchName(ref);
@@ -62,6 +66,7 @@ function refusalReason({ ref, kind, historyRefusal, branches }) {
   const isProtected = [...ALWAYS_PROTECTED, ...branches.names].some((name) => name.toLowerCase() === branch.toLowerCase());
   if (isProtected) return 'protected-branch';
   if (historyRefusal) return historyRefusal;
-  const mayBeDefault = kind === 'fast-forward' && !branches.defaultKnown && branches.ownUpstream !== ref;
-  return mayBeDefault ? 'default-branch-unknown' : null;
+  const mayBeDefault = kind === 'fast-forward' && !branches.defaultKnown;
+  if (!mayBeDefault) return 'ordinary-branch';
+  return branches.ownUpstream === ref ? FOLLOWED_DEFAULT_UNKNOWN : 'default-branch-unknown';
 }

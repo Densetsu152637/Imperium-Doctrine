@@ -43,6 +43,7 @@ export function makeSandbox(t, { config = USER_CONFIG } = {}) {
   return {
     root, at, data, configFile, env, claude, run, git, logFolder,
     cli: (...args) => run(process.execPath, [CLI, ...args]),
+    cliWith: (extra, ...args) => run(process.execPath, [CLI, ...args], { extra }),
     install() {
       const done = this.cli('install');
       assert.equal(done.status, 0, done.stderr);

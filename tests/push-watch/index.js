@@ -5,3 +5,4 @@ import('./records.test.mjs');
 import('./setup.test.mjs');
 import('./push.test.mjs');
 import('./failures.test.mjs');
+import('./damage.test.mjs');
