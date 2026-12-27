@@ -21,6 +21,13 @@ Local builds, test suites and compiling linters (for example `cargo build`, `car
 - Under [release trains](../../guides/git-publication.md#release-trains), hosted CI runs only for complete trains; node PRs, security-boundary ones included, run none (they keep their attack-first critic review and hand-merge).
 - When many PRs run in parallel, design CI so PR-time runs are affected-only with fast-fail and the full run happens once per merge train; see [CI speed](../github-actions/ci-speed.md). A cargo target directory shared across worktrees is mtime-based: touch the crate sources before the first build in a worktree ([FAIL-005](../../learning/failure-catalog-ci.md#fail-005-shared-cargo-target-dir-reuses-stale-artifacts)).
 
+## Reuse for unchanged inputs
+
+- Reuse a result only when its key covers everything that can change it: the content of the inputs, the toolchain, the flags and the environment. A key that omits one serves a stale result as current, so a check can pass on code it never ran. A reused result never replaces a required run or its receipt.
+- Make generated interface files deterministic (no paths, times or source positions), so that what depends on them is not rebuilt.
+- Check that the cache really hits: read the hit rate after setting it up and after each toolchain change. A configured cache that nobody measures can miss in every job.
+- Never share a cache with jobs that run untrusted code ([cache trust boundaries](../github-actions/SKILL.md#review-workflow-trust)).
+
 ## Scoped formatting
 
 Use this procedure when an assigned writer is asked to format one authorized file. Choose the project's approved formatter and options and retain the [CI-first checks](#ci-first-checks). Rust changes still follow the [Rust commit and lint rules](../coding/languages/rust.md#conventions).
