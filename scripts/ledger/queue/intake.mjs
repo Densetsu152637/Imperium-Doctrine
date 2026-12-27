@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import {
-  addItem, carryOver, CLOSED_DAYS, enabled, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
+  addItem, carryOver, CLOSED_DAYS, enabled, held, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
@@ -107,25 +107,34 @@ export function wake(state, text, at = Infinity) {
   }
 }
 
+const otherApp = (a, b) => Boolean(a.app && b.app && a.app !== b.app);
+
 /**
- * The queue this session goes on from: the nearest earlier one that has read a transcript. Null when there is none,
- * and for a fork that is another app session, whose original goes on and records its own messages.
+ * What this session goes on from: { until }, the time up to which the hooks of the earlier sessions are known to have
+ * read their transcript. Each queue keeps that as `read`, 0 until a read reaches the end; an older queue has only the
+ * time of its last hook. A queue that never got that far is passed over for the one before it, and when none did,
+ * the start of the earliest stands in. Null when no earlier queue has a transcript, and for a side fork, whose
+ * original goes on and records its own messages: another app session, or one still running and not proven the same.
  */
 function predecessor(state, env) {
-  const found = lineage(state.parents, env).find((q) => q.state.scan.file)?.state;
-  return found && !(found.app && state.app && found.app !== state.app) ? found : null;
+  const queues = lineage(state.parents, env).map((q) => q.state).filter((q) => q.scan.file);
+  const [near] = queues;
+  if (!near || otherApp(near, state) || (!(near.app && near.app === state.app) && held(near.session, env))) return null;
+  const line = queues.filter((q) => !otherApp(q, near));
+  const done = line.find((q) => q.read ?? q.seen);
+  return { until: done ? done.read ?? done.seen : line.at(-1).since };
 }
 
 /**
- * The oldest send time a message may have to be recorded from the transcript. The hooks of the session this one goes
- * on from cannot have recorded what was sent after their last run, however long ago. After the days a closed item is
- * kept, only what was sent after that run is taken, so that a pruned request does not come back.
+ * The oldest send time a message may have to be recorded from the transcript. The hooks of the sessions this one goes
+ * on from cannot have recorded what was sent after their last complete read, however long ago. After the days a closed
+ * item is kept, only what was sent after that read is taken, so that a pruned request does not come back.
  */
 function oldest(state, earlier, now) {
   const own = state.since - FIRST_LOOK_MS;
   if (!earlier) return own;
-  const slack = now - earlier.seen < CLOSED_DAYS * 86400000 ? FIRST_LOOK_MS : 0;
-  return Math.min(own, earlier.seen - slack);
+  const slack = now - earlier.until < CLOSED_DAYS * 86400000 ? FIRST_LOOK_MS : 0;
+  return Math.min(own, earlier.until - slack);
 }
 
 /** Apply the transcript's news. Returns { caught, added }: whether it was read to its end, and new items. */
@@ -167,6 +176,7 @@ function reconcile(state, input, now, env) {
       if (!confirmed) wake(state, event.text, event.at);
     }
   }
+  if (read.caught) state.read = now;
   return { caught: read.caught, added };
 }
 
@@ -243,6 +253,7 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
     const seen = update(session, (state, info) => {
       // The first folder stays: a session is found again where it began, also after work in a worktree.
       state.cwd ??= str(input.cwd) || undefined;
+      state.read ??= state.seen;
       state.seen = now;
       state.full = false;
       const first = info.isNew || !state.turn.prompts; // a session start may have made the queue
@@ -328,6 +339,7 @@ export function onStop(input, env = process.env, { host = 'claude', now = Date.n
   if (!session || !enabled(env)) return null;
   try {
     return update(session, (state, info) => {
+      state.read ??= state.seen;
       state.seen = now;
       if (info.cutShort) state.cutNote = 1;
       const skipped = passOver(state, input, info);

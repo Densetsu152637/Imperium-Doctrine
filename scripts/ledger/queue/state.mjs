@@ -34,7 +34,7 @@ export function waitLimitMs(env = process.env) {
 export const isOpen = (item) => OPEN.includes(item.state);
 export const openItems = (state) => state.items.filter(isOpen);
 
-const fresh = (session, now) => ({ v: 1, session, since: now, seen: now, seq: 0, items: [], known: [], turn: {}, scan: {} });
+const fresh = (session, now) => ({ v: 1, session, since: now, seen: now, read: 0, seq: 0, items: [], known: [], turn: {}, scan: {} });
 
 function valid(s) {
   return s && s.v === 1 && Number.isInteger(s.seq) && Array.isArray(s.items) && Array.isArray(s.known) &&
@@ -223,21 +223,31 @@ const running = (pid) => {
   }
 };
 
+/** Claude Code's register of running sessions (<config>/sessions/<pid>.json). Throws when it cannot be read. */
+function registered(env) {
+  const dir = path.join(str(env.CLAUDE_CONFIG_DIR) || path.join(os.homedir(), '.claude'), 'sessions');
+  return fs.readdirSync(dir).filter((n) => /^\d+\.json$/.test(n)).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')));
+}
+
+const holds = (entries, session) => entries.some((e) => e.sessionId === session && running(e.pid));
+
+/** True when the register shows a live process that holds `session`. A missing or unreadable register shows none. */
+export function held(session, env = process.env) {
+  try {
+    return holds(registered(env), session);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * True only when Claude Code's register of running sessions (<config>/sessions/<pid>.json) shows that this one runs
- * and no live process holds `parent`. A missing or unreadable register proves nothing.
+ * True only when the register of running sessions shows that this one runs and no live process holds `parent`.
+ * A missing or unreadable register proves nothing.
  */
 export function ended(parent, session, env = process.env) {
-  const dir = path.join(str(env.CLAUDE_CONFIG_DIR) || path.join(os.homedir(), '.claude'), 'sessions');
   try {
-    let own = false;
-    for (const name of fs.readdirSync(dir)) {
-      if (!/^\d+\.json$/.test(name)) continue;
-      const entry = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-      if (entry.sessionId === parent && running(entry.pid)) return false;
-      own ||= entry.sessionId === session && running(entry.pid);
-    }
-    return own;
+    const entries = registered(env);
+    return !holds(entries, parent) && holds(entries, session);
   } catch {
     return false;
   }

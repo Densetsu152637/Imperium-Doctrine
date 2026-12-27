@@ -60,6 +60,8 @@ function restarted({ alive = false, messageIds = true, app = 'local_app', ago = 
   Object.assign(state.items[1], { state: 'waiting', on: 'owner' });
   if (!messageIds) for (const i of state.items) { delete i.mid; delete i.sent; }
   state.seen = t + 2; // the last hook of the old session
+  state.read = t + 2; // which read its transcript to the end
+  if (!messageIds) delete state.read; // a queue written by an older version
   for (const i of state.items) { i.created = i.sent ?? t; i.at = i.created; }
   fs.writeFileSync(file, JSON.stringify(state));
   const fork = m.open('new', app);
@@ -104,6 +106,39 @@ describe('a restarted session', () => {
     const { fork } = restarted({ app: 'local_side', ago: 3600000 });
     fork.prompt('Go on with it');
     assert.deepEqual(texts(fork), ['Go on with it']);
+  });
+
+  test('a terminal side fork takes no older message while the original runs', () => {
+    const { fork } = restarted({ app: '', alive: true, ago: 1800000 });
+    fork.prompt('Go on with it');
+    assert.deepEqual(texts(fork), ['Go on with it']);
+  });
+
+  /** A hook whose time limit ends the transcript read before its first line. */
+  const cutShort = (t, hook) => {
+    let clock = 0;
+    const stub = t.mock.method(performance, 'now', () => (clock += 1000));
+    try { return hook(); } finally { stub.mock.restore(); }
+  };
+
+  test('a message survives a second restart before the first one caught up', (t) => {
+    const { m, fork } = restarted({ ago: 20 * 60000 });
+    cutShort(t, () => fork.prompt('Go on with it'));
+    const next = m.open('third');
+    m.register('third', process.pid);
+    m.register('new', GONE);
+    next.write(derived('third', 'new'), ...fs.readFileSync(fork.common.transcript_path, 'utf8').trim().split('\n')
+      .map((line) => ({ ...JSON.parse(line), sessionId: 'third' })).filter((r) => r.type === 'user'));
+    next.prompt('And then?');
+    assert.equal(texts(next).filter((x) => x === 'Also update the changelog entry').length, 1);
+  });
+
+  test('a message is not lost when the last hook of the old session was cut short', (t) => {
+    const { old, fork, t: sent } = restarted({ ago: 20 * 60000 });
+    old.write(owner('u1', REQUEST, sent));
+    cutShort(t, () => old.stop());
+    fork.prompt('Go on with it');
+    assert.equal(texts(fork).filter((x) => x === 'Also update the changelog entry').length, 1);
   });
 
   test('a request closed and since pruned does not come back after more than a week', () => {
