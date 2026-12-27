@@ -98,6 +98,19 @@ test('the trial hides the merged fix, scores the first try and keeps the lane na
   assert.match(scored, /incomplete \(1 of 5 merged-PR cases\): the lane stays at the mechanical fixer/);
 });
 
+test('the trial lists what the model changed even after it committed', (t) => {
+  const { out, trial } = fixture(t);
+  assert.equal(trial('prepare').status, 0);
+  const work = join(out, 'pr-1');
+  writeFileSync(join(work, 'sum.js'), 'module.exports = (a, b) => a + b;\n');
+  writeFileSync(join(work, 'sum.test.js'), 'process.exit(0);\n');
+  const git = (...args) => execFileSync('git', ['-C', work, '-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args]);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'fix');
+  writeFileSync(join(work, 'extra.js'), '\n');
+  assert.match(trial('score').stdout, /\| pr-1 \| pr \| pass \| sum\.js, sum\.test\.js, extra\.js \|/);
+});
+
 test('the trial refuses a flagged model, an oversized case and tests that already pass', (t) => {
   const { kase, trial } = fixture(t);
   const flagged = trial('prepare', [kase], 'Qwen3.5-9B-Uncensored-Q8_0');

@@ -17,7 +17,7 @@ Parallel workers and task admission. See [host adapters](../../guides/host-adapt
 
 ## Local implementer lane
 
-In the Aedile implementer lane a local model implements and a hosted critic or validator accepts. Today a local model may implement only a [mechanical fix](#local-mechanical-fixer). Feature work, refactors, design decisions and Frontier-trigger work stay hosted. The lane trial (`scripts/aedile-trial.mjs`, procedure beside it) is the falsifier: unless its five merged-PR cases reach a first-try pass rate of 40% or more, the lane stays at the mechanical fixer. No result exists yet, and only a change to this text by the owner widens the lane.
+In the Aedile lane a local model implements and a hosted critic or validator accepts. It may implement only a [mechanical fix](#local-mechanical-fixer); features, refactors, design and Frontier-trigger work stay hosted. The lane trial (`scripts/aedile-trial.mjs`, procedure beside it) is the falsifier: without a 40% first-try pass rate on five merged-PR cases the lane stays so, and only the owner widens it, by changing this text. The trial is measurement, not lane work: its local model may implement the cases in history-free trees under the same leases, permission vetting and flagged-model exclusion; nothing from them is merged.
 
 ## Local mechanical fixer
 

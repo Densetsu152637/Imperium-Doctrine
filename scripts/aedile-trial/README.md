@@ -27,7 +27,7 @@ The cases file stays outside the repository, because it names local checkouts:
 ## Procedure
 
 1. `node scripts/aedile-trial.mjs prepare cases.json <dir>`. A case is refused when it is over its size limit or its tests pass before any change.
-2. For each case, one at a time: take the leases, then start one [local session](../../skills/dispatch/pool.md#local-mechanical-fixer) on `<dir>/<id>` with `<dir>/<id>.brief.md` as the only prompt. Vet its requests. Send no follow-up: the first try is what is measured. Stop the session and release the leases.
+2. For each case, one at a time: take the leases, then start one local session under the [trial rule](../../skills/dispatch/pool.md#local-implementer-lane) and the [local-agent controls](../../skills/dispatch/pool.md#local-agents) on `<dir>/<id>` with `<dir>/<id>.brief.md` as the only prompt. Vet its requests. Send no follow-up: the first try is what is measured. Stop the session and release the leases.
 3. `node scripts/aedile-trial.mjs score cases.json <dir>`. It restores the test files, runs each test command and writes `<dir>/results.md`.
 4. Put the table in the pull request that records the result.
 

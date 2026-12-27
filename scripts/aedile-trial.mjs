@@ -39,6 +39,12 @@ function writeTests(c, dir) {
   }
 }
 
+/** Every path that differs from the prepared commit, whether or not the model committed it. */
+function changedFiles(dir, base) {
+  const list = (args) => git(dir, args).toString().split('\0').filter(Boolean);
+  return [...list(['diff', '--name-only', '--no-renames', '-z', base]), ...list(['ls-files', '--others', '--exclude-standard', '-z'])];
+}
+
 /** The base tree without any history, so the model cannot read the merged fix, plus the head's test files. */
 function prepareCase(c, out) {
   const set = SETS[c.set];
@@ -61,6 +67,7 @@ function prepareCase(c, out) {
   git(dir, ['init', '-q']);
   git(dir, ['add', '-A']);
   git(dir, ['-c', 'user.name=trial', '-c', 'user.email=trial@invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'base']);
+  writeFileSync(join(out, `${c.id}.base`), git(dir, ['rev-parse', 'HEAD']));
   if (c.setup && !run(dir, c.setup)) throw new Error('setup failed');
   if (run(dir, c.test)) throw new Error('the tests pass before any change, so a pass would prove nothing');
   writeFileSync(join(out, `${c.id}.brief.md`), `${c.brief}\n\nWork only in this folder. Do not edit these test files: ${c.testPaths.join(', ')}.\nDone means this command passes: ${c.test}\n`);
@@ -69,9 +76,9 @@ function prepareCase(c, out) {
 function scoreCase(c, out) {
   const dir = join(out, c.id);
   if (!existsSync(join(out, `${c.id}.brief.md`))) throw new Error('not prepared');
+  const files = changedFiles(dir, readFileSync(join(out, `${c.id}.base`), 'utf8').trim()); // before the tests are restored
   writeTests(c, dir); // an edited test never counts as a pass
   const passed = run(dir, c.test);
-  const files = git(dir, ['status', '--porcelain', '--untracked-files=all']).toString().split('\n').filter(Boolean).map((l) => l.slice(3));
   return { id: c.id, set: c.set, passed, files };
 }
 
