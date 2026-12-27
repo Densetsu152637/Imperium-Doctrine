@@ -338,9 +338,9 @@ export function analyzeGit(args, ctx) {
 /**
  * A word as written in bash that stays one argument whatever its variables hold: one double-quoted part with plain
  * `$NAME`, `${NAME}` (also trimmed with `%` or `#`) or a simple `$(command)`, and plain path characters around it.
- * `"$@"` and `"${a[@]}"` expand to several arguments and do not match.
+ * `"$@"` and `"${a[@]}"` expand to several arguments and do not match, nor does `"$a[@]"`, which zsh reads the same way.
  */
-const ONE_ARGUMENT = /^[\w.\/:~-]*"(?:[^"\\$`]|\$(?:[A-Za-z_]\w*(?!\w)|\d)|\$\{(?:[A-Za-z_]\w*|\d+)(?:[%#]{1,2}[\w.\/*-]*)?\}|\$\([^()"'`\\#]*\))+"[\w.\/-]*$/;
+const ONE_ARGUMENT = /^[\w.\/:~-]*"(?:[^"\\$`]|(?:\$(?:[A-Za-z_]\w*(?!\w)|\d)|\$\{(?:[A-Za-z_]\w*|\d+)(?:[%#]{1,2}[\w.\/*-]*)?\}|\$\([^()"'`\\#]*\))(?!\[))+"[\w.\/-]*$/;
 const PATH_OPTIONS = new Set(['-C', '--git-dir', '--work-tree']);
 const PATH_ASSIGN = /^--(?:git-dir|work-tree)=/;
 /** Global options without a value; an option outside these and PATH_OPTIONS / -c may take the next word as its value. */

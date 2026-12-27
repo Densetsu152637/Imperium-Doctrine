@@ -132,7 +132,8 @@ function powershellScript(w) {
   return { stdin: true };
 }
 
-const PS_ASSIGN = /^([^=]*?)(?:[-+*/%]|\?\?)?=(.*)$/s;
+/** What stands before the `=` of a compound assignment operator (`+=`, `??=`). */
+const PS_OPERATOR_PART = /(?:[-+*/%]|\?\?)$/;
 
 /** `s` after its leading type literals (`[int]`, `[List[string]]`, `[int[]]`, nested brackets balanced), or null when a bracket is unbalanced. */
 function afterTypes(s) {
@@ -157,21 +158,91 @@ function isPsTarget(word) {
 }
 
 /**
- * The command words of a PowerShell assignment statement (`$x = git push`, `$r=git push`, `[int]$n += cmd`,
- * `[string] $x = cmd`, `$a, $b = cmd`, chained `$a = $b = cmd`): the words after the last assignment operator, or
- * `w` itself when it is not an assignment.
+ * Brackets of `s`, read on from `depth`: the depth after it, the first `=` (`at`, -1: none), whether that one stands
+ * inside brackets (`inner`), and whether a `]` before it closes none (`stray`).
  */
-function stripPsAssignment(w) {
-  if (!isPsTarget(w[0])) return w;
-  for (let k = 0; k < w.length; k++) {
-    const m = PS_ASSIGN.exec(w[k]);
-    if (m && (m[1] === '' || isPsTarget(m[1]))) {
-      const rest = [m[2], ...w.slice(k + 1)].filter((x) => x !== '');
-      return rest.length < w.length || rest[0] !== w[0] ? stripPsAssignment(rest) : rest;
-    }
-    if (k > 0 && !isPsTarget(w[k]) && !w[k].endsWith(',')) return w;
+function scanBrackets(s, depth) {
+  const at = s.indexOf('=');
+  let inner = false;
+  let stray = false;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '[') depth++;
+    else if (s[i] === ']' && depth) depth--;
+    else if (s[i] === ']') stray ||= at < 0 || i < at;
+    else if (i === at) inner = depth > 0;
   }
-  return w;
+  return { depth, at, inner, stray };
+}
+
+/** The words after the `=` at position `at` of word `k`. */
+const afterAssign = (w, k, at) => [w[k].slice(at + 1), ...w.slice(k + 1)].filter((x) => x !== '');
+
+/**
+ * The command words of a PowerShell assignment statement (`$x = git push`, `$r=git push`, `[int]$n += cmd`,
+ * `[string] $x = cmd`, `$a, $b = cmd`, `$r[$i + 1] = cmd`, chained `$a = $b = cmd`): the words after the last
+ * assignment operator, or `w` itself when it is not an assignment. An index may hold spaces. Brackets that never close or
+ * hold a `=` come from quoted text (`$h['[']`): then the words are read again without them.
+ */
+function stripPsAssignment(w, brackets = true) {
+  if (!isPsTarget(w[0])) return w;
+  let depth = 0;
+  for (let k = 0; k < w.length; k++) {
+    const inside = depth > 0;
+    const s = brackets ? scanBrackets(w[k], depth) : { depth: 0, at: w[k].indexOf('=') };
+    if (s.inner) return stripPsAssignment(w, false);
+    depth = s.depth;
+    if (s.at >= 0) {
+      const target = w[k].slice(0, s.at).replace(PS_OPERATOR_PART, '');
+      if (inside || target === '' || isPsTarget(target)) return stripPsAssignment(afterAssign(w, k, s.at));
+    }
+    if (!inside && k > 0 && !isPsTarget(w[k]) && !w[k].endsWith(',')) return w;
+  }
+  return depth ? stripPsAssignment(w, false) : w;
+}
+
+/**
+ * The value of an assignment whose target is not one readable word list: a hashtable entry (`@{ a = git push }`), or the
+ * end of a target the parser split at a parenthesis or brace (`$r[($i)] = cmd`, `(...).Name = cmd`). Returns
+ * { value, entry } or null. The value is analysed besides `w`, never instead: a program may take a word with `=`.
+ */
+function splitTargetValue(w) {
+  let stray = false;
+  for (let k = 0, depth = 0; k < w.length; k++) {
+    const s = scanBrackets(w[k], depth);
+    depth = s.depth;
+    stray ||= s.stray;
+    if (s.at < 0) continue;
+    const entry = !stray && /^['\w][^[]*$/.test(w[0]) && (k === 0 || (k === 1 && ASSIGN_OP.test(w[1])));
+    const program = !stray && /^(?:[\w~\\/]|\.{1,2}[\\/])[^[]*$/.test(w[0]);
+    return program && !entry ? null : { value: afterAssign(w, k, s.at), entry };
+  }
+  return null;
+}
+
+/** Findings for the first such value that can be a command; one that starts with an expression runs nothing itself. */
+function splitTargetFindings(w, shell, analyze) {
+  let value = w;
+  for (let k = 0; k <= MAX_UNWRAP_STEPS; k++) {
+    const v = value.length ? splitTargetValue(value) : null;
+    if (!v) return [];
+    value = stripPsAssignment(v.value);
+    if (value.length && !isDynamicHead(value, shell)) return analyze(value);
+  }
+  return stepLimit();
+}
+
+/** A PowerShell word as written, with its quoted text emptied; unchanged when quotes cannot be paired with certainty. */
+const withoutQuotedText = (raw) => (/@['"]|\$\(/.test(raw) ? raw : raw.replace(/`([^])|'[^']*'|"(?:[^"`]|`[^])*"/g, (m, c) => c ?? "''"));
+
+/** Whether an assignment in the statement is not fully read, so a command may follow words taken for an expression. */
+function hidesAssignment(raw) {
+  let w = stripPsAssignment(raw.map(withoutQuotedText));
+  let v = w.length ? splitTargetValue(w) : null;
+  if (v?.entry) {
+    w = stripPsAssignment(v.value);
+    v = w.length ? splitTargetValue(w) : null;
+  }
+  return !!v;
 }
 
 const unwrap = (words) => ({ words });
@@ -269,6 +340,7 @@ export function isPlainPsText(src, cmds) {
   if (PS_RUNNERS.test(text) || PS_DYNAMIC_CALL.some((re) => re.test(text))) return false;
   for (const [, target, member] of text.matchAll(PS_STATIC)) if (!isStaticMember(target, member)) return false;
   return cmds.every(({ words, raw, open, piped }) => {
+    if (hidesAssignment(raw)) return false;
     const w = stripPsAssignment(words);
     if (!w.length) return true;
     const head = baseName(w[0]);
@@ -539,7 +611,8 @@ export function createWordAnalyzer(analyzeString) {
     const psEnv = ctx.isLeaf && shell === 'powershell' ? leafExportFinding(words, '') : null;
     if (psEnv) return psEnv;
     let w = shell === 'powershell' ? stripPsAssignment(words) : [...words];
-    const extra = [];
+    const extra = shell === 'powershell'
+      ? splitTargetFindings(w, shell, (value) => (depth < MAX_DEPTH ? analyzeWords(value, ctx, shell, depth + 1, io) : depthLimit())) : [];
     // Whether an environment assignment (`VAR=x git`, `env VAR=x git`, `sudo VAR=x git`) precedes the command.
     let assigned = false;
     for (let guard = 0; guard < MAX_UNWRAP_STEPS && w.length; guard++) {

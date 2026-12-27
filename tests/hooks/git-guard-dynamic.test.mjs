@@ -49,6 +49,11 @@ describe('git guard: a quoted dynamic path before a read-only git command', () =
       'git -C {a,"$R"} log', 'git -C $(cat dir) log', 'git -C `cat dir` log', 'git -C "`cat dir`" log',
       'git --git-dir=$D log', 'git -C "${x:=$S}" log', 'git -C "a\\"$R" log',
     ]);
+    // zsh, the shell of many macOS hosts, reads a subscript after an unbraced name: one argument per element.
+    refused('bash', [
+      'git -C "$a[@]" log', 'git -C "$a[(@)1,2]" log', 'git -C "/w/$a[@]" log', 'git -C "$1[@]" log', 'git -C "${a}[@]" log',
+      'git --git-dir "$a[@]" log', 'git --git-dir="$a[@]" log', 'git --work-tree="$a[@]" log',
+    ]);
   });
   describe('the subcommand is dynamic, unknown or does not only read', () => {
     refused('bash', [
@@ -157,6 +162,45 @@ describe('git guard: PowerShell expressions are not command names', () => {
       'git ($s[0]) origin HEAD:main', 'gh ($s[0]) merge 5', '$x = git ($s[0]) origin', 'gh "$($s[0])" merge 5', 'cmd /c ($s[0])',
       'powershell -c ($s[0])', '$s[0] | cmd', 'tool.exe ($s[0]) x', '$s[0]; git push origin HEAD:main', "'[x]'; git push --force", '$s[0] push',
       '[Math]::Abs(1); git -C $d log',
+    ]);
+  });
+  describe('a command assigned to a target that is more than one word', () => {
+    const targets = [
+      '$r[$i + 1]', '$x[0, 1]', '$x[ 0 ]', '$x[$i - 1]', '$x[$i % 2]', '$x[$i -band 1]', '$x[$i -eq 1]', '[string] $x[$i + 1]',
+      '$a[0], $b[$i + 1]', '$b[$i + 1], $a', '$a = $r[$i + 1]', '$x[ [int]$y[0] + 1]', '($x)[$i + 1]', '($x)[0].y',
+      '$r[(1)]', '$r[(1) + 1]', '$r[(1)+1]', '$r[$x.IndexOf(1)]', '$r[[Math]::Min(1,2)]', '$x[1..(2)]', '$x[(1)..2]',
+      '$x[@{a=1}.a]', '$x[0].y(1).z', "$h['[' + 1]", "$h[']' + 1]", "$h['a=b' + 1]", "$h[']=' + 1]", "$h['=[' + 1]",
+      '$h["$(1)=" + 1]', '$h["$(\'[\')" + 1]', "$h[@'\n'\n'@.Length + 1]", '$x[\n0]', '$x[$i +\n1]', '$x[$i `\n+ 1]',
+    ];
+    const commands = [
+      'git $s --force origin HEAD:main', 'git push --force origin main', 'git commit -n -m x', 'git commit --amend',
+      'git remote set-url origin x', 'git -c alias.z=push z origin HEAD:main', 'gh pr merge 5', 'npm publish',
+      'cmd /c "git push --force origin main"', 'bash -c "git push --force"', 'powershell -c "git push --force"',
+      "git $s 'a]=b'",
+    ];
+    for (const target of targets) {
+      test(`refused: ${target} = ...`, () => {
+        for (const c of commands) for (const op of [' = ', '=', ' += ']) assert.notEqual(ruleOf(target + op + c, 'powershell'), null, target + op + c);
+      });
+    }
+    const root = (c) => evaluateGitCommand(c, { ...leaf, isLeaf: false, shell: 'powershell' })?.level;
+    test('root: a hook skip behind such a target is seen', () => {
+      for (const t of ['$r[$i + 1]', '$r[(1) + 1]', '$x[0].y(1).z', '($x).y', '$h["a=b"]']) assert.equal(root(`${t} = git commit -n -m x`), 'deny', t);
+    });
+    test('a command as the value of a hashtable entry is seen', () => {
+      for (const c of ['@{ a = git push --force }', '@{a=git commit -n -m x}', "@{ 'a b' = git push --force }"]) {
+        assert.equal(root(c), 'deny', c);
+        assert.notEqual(ruleOf(c, 'powershell'), null, c);
+      }
+    });
+    test('a long run of assignment signs is decided quickly', () => {
+      const start = Date.now();
+      assert.notEqual(ruleOf(`$r[(1)] ${'= '.repeat(20000)}git push`, 'powershell'), null);
+      assert.ok(Date.now() - start < 2000);
+    });
+    allowed('powershell', [
+      '$r[$i + 1] = git status', '$r[$i + 1] = 5', '$x[$i % 2] += [Math]::Abs($y)', '$a[0], $b[$i + 1] = 1, 2',
+      "$h['a=b'] = $r[0]", "@{ n = '[x]'; e = { $_.Items[0] } }", '$r[$i + 1] + $r[0]', 'tool.exe a=b [x]=y',
     ]);
   });
   test('a script Bash expands before PowerShell reads it is refused', () => {
