@@ -14,9 +14,9 @@ A repository can list paths in `.doctrine/protected-paths` that implementer suba
 
 A local model may implement only the mechanical fix. A hosted critic or validator must accept that fix, and a flagged (abliterated or uncensored) model is never used. The lane may widen only after a trial script measures it; the trial has not been run.
 
-#### 3. Context, merge-train and related tools from Imperium-Tools 0.5.0
+#### 3. Context, merge-train, plan and related tools from Imperium-Tools 0.5.0
 
-The context index, merge train, worktree retirement, fresh-base and publish check now come from the pinned Imperium-Tools 0.5.0 copy. The context index is in `imperium-tools` under the host folder, and scopes in use are copied there from `imperium-doctrine`. A merging train needs `--require <check>` or `--any-check` and stops on cancelled or timed-out checks. `retire --merged-head` alone keeps the branch, and a retire sweep removes only worktrees shown as merged.
+The pinned Imperium-Tools copy moves from 0.2.1 to 0.5.0. The context index, merge train, worktree retirement, fresh-base, publish check and plan tool now come from it. New in the plan tool: `plan status` (what is left, merged, released and waiting on the owner), external references (`plan external`), forests (`forest group`, `forest promote`, `ready --forests`, one claim per forest, `complete --forest`), `migrate` to plan format 2 with declared inputs for checks, `update --check` (a claim holder ticks off items with evidence) and `live register-primary` (a live plan moves into the primary checkout on `main`). Existing plans work as before. **Update every host first:** a shared plan that one computer or host has migrated or given forests is refused by hosts with an older tool. The context index is in `imperium-tools` under the host folder, and scopes in use are copied there from `imperium-doctrine`. A merging train needs `--require <check>` or `--any-check` and stops on cancelled or timed-out checks. `retire --merged-head` alone keeps the branch, and a retire sweep removes only worktrees shown as merged.
 
 #### Added
 
@@ -26,5 +26,5 @@ The context index, merge train, worktree retirement, fresh-base and publish chec
 
 #### Changed
 
-- The context index, merge train, worktree retirement, fresh-base and publish check now come from the pinned Imperium-Tools 0.5.0 copy. A merging train needs `--require <check>` or `--any-check` and stops on cancelled or timed-out checks; `retire --merged-head` alone keeps the branch; a retire sweep removes only worktrees shown as merged and lists pushed-only ones (the worktree retirement rule now says the same); run the publish check through `scripts/publish-check-doctrine.mjs`; the context index is in `imperium-tools` under the host folder, and scopes in use are copied there from `imperium-doctrine`.
+- The context index, merge train, worktree retirement, fresh-base, publish check and plan tool now come from the pinned Imperium-Tools 0.5.0 copy (from 0.2.1). The plan additions are those of section 3 of the user part; a plan migrated or given forests is refused by hosts on an older tool, so update every host first. A merging train needs `--require <check>` or `--any-check` and stops on cancelled or timed-out checks; `retire --merged-head` alone keeps the branch; a retire sweep removes only worktrees shown as merged and lists pushed-only ones (the worktree retirement rule now says the same); run the publish check through `scripts/publish-check-doctrine.mjs`; the context index is in `imperium-tools` under the host folder, and scopes in use are copied there from `imperium-doctrine`.
 - The release inventory ships `scripts/aedile-trial.mjs`, `scripts/aedile-trial/README.md` and `scripts/merge-train/README.md` in the Claude Code package.

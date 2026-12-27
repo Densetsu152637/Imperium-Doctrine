@@ -18,4 +18,4 @@ The repository is the nearest folder above the target that holds `.git`, so a wo
 
 ## Hosts
 
-Claude Code runs the check inside `intake-gate.mjs --mode pre`; Codex inside `owner-edit-gate.mjs` for `apply_patch`. Hosts without an edit hook have the list as a written rule only. The check is in `scripts/hooks/lib/protected-paths.mjs`.
+Claude Code runs the check inside `intake-gate.mjs --mode pre`; Codex inside `owner-edit-gate.mjs` for `apply_patch`. Hosts without an edit hook have the list as a written rule only. The guard sees only Claude Code implementer subagents and Codex implementer subagents' patches. A local fixer running in an Imperium session is not seen: its edits do not pass through these hooks. The check is in `scripts/hooks/lib/protected-paths.mjs`.
