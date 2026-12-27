@@ -1,7 +1,7 @@
 {
   "name": "swarm-roadmap",
   "source": "workflows/swarm-roadmap.js",
-  "description": "Works a dependency-graph plan: computes the ready set in code, runs one implement-node child per ready node with a clear write scope, and recomputes readiness as nodes converge; never pushes or merges.",
+  "description": "Works a dependency-graph plan: computes the ready set in code, runs one implement-node child per ready node with a clear write scope, and recomputes readiness as nodes converge; never pushes or merges. With trains, two or more forests are built into one tested and reviewed train per repository.",
   "tiers": [1, 2, 3],
   "phases": ["Plan", "Deliver", "Join", "Review", "Final"],
   "roles": {

@@ -57,6 +57,10 @@ export function status({ state, repo, train, name }) {
     if (line.startsWith('branch refs/heads/')) worktrees.set(line.slice(18), folder);
   }
   const repairs = git('for-each-ref', '--format=%(refname:short)', 'refs/heads/repair').split('\n').filter(Boolean);
+  // Only a commit of the last tested head counts as merged: a merger may have died before its test run.
+  const green = read('green').find((value) => !name || slug(value.id) === slug(name));
+  const head = green && inRef(green.sha, train) ? green.sha : '';
+  if (green && !head) stale.push(`green/${slug(green.id)}.json`);
   const known = (kind, value, ...refs) => {
     if (refs.some((ref) => inRef(value.sha, ref))) return true;
     stale.push(`${kind}/${slug(value.id)}.json`);
@@ -67,7 +71,7 @@ export function status({ state, repo, train, name }) {
   for (const built of read('built')) {
     const branch = `node/${slug(built.id)}`;
     if (!known('built', built, branch, train)) continue;
-    forests[built.id] = { sha: built.sha, branch, worktree: worktrees.get(branch) || '', merged: inRef(built.sha, train), reviewed: false };
+    forests[built.id] = { sha: built.sha, branch, worktree: worktrees.get(branch) || '', merged: Boolean(head) && inRef(built.sha, head), reviewed: false };
   }
   const findings = [];
   const add = (list, key, forest) => (list || []).filter((x) => x?.scenario?.trim() && x.where)
@@ -85,14 +89,12 @@ export function status({ state, repo, train, name }) {
     if (marker.id.startsWith('audit-') && marker.coveredAll !== false) audited = marker.sha;
     add(marker.findings, marker.id, '');
   }
-  const fixed = new Set(read('fixed').filter((value) => known('fixed', value, train, ...repairs, ...Object.values(forests).map((f) => f.branch))).map((value) => slug(value.id)));
+  const fixed = new Set(read('fixed').filter((value) => known('fixed', value, train, ...Object.values(forests).map((f) => f.branch))).map((value) => slug(value.id)));
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));
   for (const x of findings) {
     if (fixed.has(slug(x.id))) x.status = 'fixed';
     else if (verdicts.get(slug(x.id)) === 'refuted') x.status = 'refuted';
   }
-  const green = read('green').find((value) => !name || slug(value.id) === slug(name));
-  const head = green && known('green', green, train) ? green.sha : '';
   const carried = head ? (green.failures || []) : [];
 
   let mode;

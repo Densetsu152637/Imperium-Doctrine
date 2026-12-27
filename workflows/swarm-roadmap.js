@@ -1,6 +1,6 @@
 export const meta = {
   name: 'swarm-roadmap',
-  description: 'Doctrine roadmap swarm: read the plan node table, compute the ready set, run implement-node per ready node with a clear write scope, re-plan as nodes finish; each implementer opens its own draft PR, nothing is marked ready or merged',
+  description: 'Doctrine roadmap swarm: read the plan node table, compute the ready set, run implement-node per ready node with a clear write scope, re-plan as nodes finish; each implementer opens its own draft PR, or with trains one reviewed and tested train per repository; nothing is marked ready or merged',
   whenToUse: 'Work a dependency-graph plan or roadmap: deliver every node that is ready now, as reviewed commits on draft PRs for root to mark ready and merge.',
   phases: [
     { title: 'Plan', detail: 'one explorer reads the node table; the ready set is computed in code' },
@@ -434,7 +434,7 @@ async function runTrain(mode, forests, waived) {
   for (const [id, old] of Object.entries(resume.forests || {})) {
     const f = F.get(id)
     if (!f || !old.sha) continue
-    Object.assign(f, { state: 'built', because: '', commit: old.sha, branch: old.branch || f.branch, worktree: old.worktree || '', merged: Boolean(old.merged), review: old.reviewed ? 'clean' : 'none' })
+    Object.assign(f, { state: 'built', because: '', commit: old.sha, branch: old.branch || f.branch, worktree: old.worktree || '', merged: Boolean(old.merged && trains[f.repo].head), review: old.reviewed ? 'clean' : 'none' })
   }
   for (const old of resume.findings || []) {
     if (!F.has(old.forest) && !trains[low(old.repo || '')]) continue
@@ -491,7 +491,8 @@ async function runTrain(mode, forests, waived) {
       buildOnly: true,
       ...(zerg ? { model: a.model || TIERS.specialist, effort: 'medium' } : {}),
       ...(f.worktree ? { worktree: f.worktree } : {}),
-      ...(jobs('join').length ? { noBuilds: true } : {}),
+      // While a join waits for a lease, new builders take none.
+      ...(Object.values(trains).some((t) => t.waiting) ? { noBuilds: true } : {}),
     }), (r, e) => {
       const ok = r?.id === f.id && r.status === 'built' && r.commit && r.branch === f.branch
       if (r?.id === f.id) { delivered.push(r); f.worktree = r.worktree || f.worktree; agents += Math.max((r.agents?.implementers || 1) - 1, 0) }
@@ -631,9 +632,11 @@ async function runTrain(mode, forests, waived) {
         continue
       }
       if (r.status === 'unproven') {
+        train.waiting = true
         if (++refused > 2) return void (paused = 'no hardware lease for the join')
         continue
       }
+      train.waiting = false
       train.calls.push(...r.calls || [])
       train.unproven = [...new Set([...train.unproven, ...r.unproven || []])]
       const known = new Set(train.carried.map(failureKey))
