@@ -2,6 +2,7 @@
 // PreToolUse: advisory for likely large outputs, plus a narrow Claude Read deny for oversized blind text reads.
 import fs from 'node:fs';
 import path from 'node:path';
+import { adoptContext } from './lib/context-adopt.mjs';
 import { isMain, pluginRoot, runHook, str } from './lib/hook-io.mjs';
 
 const MCP_TOOLS = new Set([
@@ -111,6 +112,7 @@ function mcpLooksUnbounded(tool, input) {
 /** Return an advisory for likely oversized read-only calls, or null. */
 export function handleHint(input, env = process.env, host = 'codex') {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  adoptContext(input, env, host);
   if (/^(?:off|0)$/i.test(str(env.DOCTRINE_CONTEXT).trim()) || str(env.CLAUDE_PLUGIN_OPTION_TRIMCHARS).trim() === '0') return null;
   if (str(input.hook_event_name) && input.hook_event_name !== 'PreToolUse') return null;
   const tool = str(input.tool_name);

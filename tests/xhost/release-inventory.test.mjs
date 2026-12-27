@@ -123,6 +123,37 @@ const PURSUE_TIMEOUT_PATHS = [
 ];
 
 const TOOLS_COPY_PATHS = [
+  'scripts/context/README.md',
+  'scripts/find-program.mjs',
+  'scripts/hooks/lib/context-adopt.mjs',
+  'scripts/lib/helpers.mjs',
+  'scripts/lib/real-path.mjs',
+  'scripts/publish-check-doctrine.mjs',
+  'scripts/publish-check/base.mjs',
+  'scripts/publish-check/status.mjs',
+  'scripts/retire/README.md',
+  'scripts/plan/primary.md',
+  'scripts/plan/corrections.mjs',
+  'scripts/plan/external-ref.mjs',
+  'scripts/plan/external.mjs',
+  'scripts/plan/forest-cli.mjs',
+  'scripts/plan/forest-group.mjs',
+  'scripts/plan/forest-ops.mjs',
+  'scripts/plan/forest-work.mjs',
+  'scripts/plan/forest.mjs',
+  'scripts/plan/live-primary.mjs',
+  'scripts/plan/primary-adopt.mjs',
+  'scripts/plan/primary-audit.mjs',
+  'scripts/plan/primary-checkpoint.mjs',
+  'scripts/plan/primary-commit.mjs',
+  'scripts/plan/primary-files.mjs',
+  'scripts/plan/primary-git.mjs',
+  'scripts/plan/primary-repair.mjs',
+  'scripts/plan/requirements.mjs',
+  'scripts/plan/schedule-cycles.mjs',
+  'scripts/plan/schedule-edit.mjs',
+  'scripts/plan/schedule.mjs',
+  'scripts/plan/status.mjs',
   'scripts/imperium-tools.lock.json',
   'scripts/tools-sync.mjs',
   'scripts/plan/FORMATS.md',
@@ -178,7 +209,7 @@ function selectedAdditionsByHost() {
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
       file.startsWith('orchestrations/security-assess/') || (file === 'scripts/pursue/ledger.mjs' && host.id !== 'claude-code') ||
       file.startsWith('scripts/plan/view/') || file === 'scripts/plan/reach.mjs' || file === 'scripts/plan/repos.mjs' ||
-      POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' ||
+      POLICY_PATHS.includes(file) || PURSUE_TIMEOUT_PATHS.includes(file) || TOOLS_COPY_PATHS.includes(file) || file === 'scripts/tools-sync/README.md' || file === 'scripts/merge-train/README.md' ||
       (file === CONNECTOR_GUIDE && host.id !== 'claude-code') ||
       file === 'guides/plan-claim.md' || file === 'scripts/hooks/plan-guard.mjs' || file === 'scripts/hooks/model-reason.mjs' || file === 'hooks/model-reason.md' ||
       file === 'scripts/hooks/lib/merge-evidence.mjs' || file === 'scripts/local-proof.mjs' ||
@@ -197,10 +228,11 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 125, codex: 116, antigravity: 115, generic: 112 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 157, codex: 147, antigravity: 146, generic: 143 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
+    assert.equal(additions[host].includes('scripts/merge-train/README.md'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/plan-guard.mjs'), host === 'claude-code', host);
     assert.equal(additions[host].includes('scripts/hooks/model-reason.mjs'), host === 'claude-code', host);
     assert.deepEqual(POLICY_PATHS.filter((file) => additions[host].includes(file)),
