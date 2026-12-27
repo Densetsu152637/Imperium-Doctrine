@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { capture } from '../context/core.mjs';
+import { adoptContext } from './lib/context-adopt.mjs';
 import { isMain, runHook } from './lib/hook-io.mjs';
 
 const EVENT = 'PostToolUse';
@@ -104,6 +105,7 @@ export function handleContext(input, env = process.env, host = 'codex') {
   const text = shell ? evidence?.text : mcpText(response, host);
   if (!text) return null;
 
+  adoptContext(input, env, host);
   let systemMessage;
   const result = capture(input, text, env, host, {
     reportPermissionFailure: (warning) => { systemMessage = warning; },
