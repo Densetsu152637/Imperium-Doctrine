@@ -685,7 +685,7 @@
     },
     "implementation-planning": {
       "name": "implementation-planning",
-      "description": "Root only. Plan pickup at intake, dependency-graph plan documents, plans kept as data with forests, consolidation and completion."
+      "description": "Root only. Plan pickup at intake, plans kept as data with forests, consolidation and completion."
     },
     "media-analysis": {
       "name": "media-analysis",
