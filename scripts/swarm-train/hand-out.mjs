@@ -32,10 +32,12 @@ const plan = (options, args) => {
 
 /**
  * One forest for one runner: { claimed }, { taken: true } when somebody else has it, { waiting: why } when a decision
- * comes first, or { later: true } when a writer of the same file has to finish.
+ * comes first, { later: true } when a writer of the same file has to finish, or { full: true } when `over()` finds the limit
+ * passed by a claim that another run made meanwhile. Each run counts after its own marker lies there, so the last one sees all.
  */
-function claimForest(state, id, runner, options) {
+function claimForest(state, id, runner, options, over) {
   if (claim(state, 'claim', id, runner) !== runner) return { taken: true };
+  if (over()) { release(state, 'claim', id); return { full: true }; }
   if (!options['plan-tool']) return { claimed: { id } };
   // This run had it before an interruption: the plan still names us, and asking again would answer `running`.
   const path = join(state, 'claim', `${slug(id)}.json`);
@@ -82,23 +84,28 @@ export function take(state, options) {
     const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], admitted: [], released: [], low: '', cursor: Number(options.since || 0) };
     if (options['min-free'] && freeGB(state) < Number(options['min-free'])) result.low = `less than ${options['min-free']} GB free (${freeGB(state)} GB)`;
     let full = '';
-    let room = Infinity;
-    if (options['max-worktrees']) {
+    const roomNow = () => {
+      if (!options['max-worktrees']) return Infinity;
       const { kept, starts } = worktreesOf(state);
-      room = Number(options['max-worktrees']) - kept.length - starts.length;
       full = `${kept.length} worktrees${starts.length ? ` and ${starts.length} handed out without one yet (${starts.slice(0, NAMED).join(', ')})` : ''}, the limit is ${options['max-worktrees']}${kept.length ? `; there are: ${kept.slice(0, NAMED).map((tree) => `${tree.name} ${tree.path}`).join(', ')}${kept.length > NAMED ? ` and ${kept.length - NAMED} more` : ''}` : ''}`;
-    }
+      return Number(options['max-worktrees']) - kept.length - starts.length;
+    };
     // What this run holds already is counted: it gets that again after an interruption, also at the limit.
     const held = new Set(readKind(state, 'claim').filter((entry) => entry.holder === runner).map((entry) => entry.id));
     const short = result.low;
-    if (!short && room <= 0) result.low = full;
-    for (const id of want) {
+    if (!short && roomNow() <= 0) result.low = full;
+    let refused = 0;
+    for (let i = 0; i < want.length; i++) {
+      const id = want[i];
       if (short || result.claimed.length >= Number(options.count || 0)) break;
-      if (room <= 0 && !held.has(id)) continue;
+      // Making a worktree takes time in which other runs claim, so the places are counted again for each forest.
+      if (!held.has(id) && (refused > 3 || roomNow() <= 0)) { result.low = result.low || full; continue; }
       let answer = {};
       // What was claimed before a failure is still handed over; the failure ends the handing out.
-      try { answer = claimForest(state, id, runner, options); } catch (error) { result.low = error.message; break; }
-      if (answer.claimed) { result.claimed.push(answer.claimed); if (!held.has(id)) room--; }
+      try { answer = claimForest(state, id, runner, options, () => !held.has(id) && roomNow() < 0); } catch (error) { result.low = error.message; break; }
+      if (answer.claimed) { result.claimed.push(answer.claimed); }
+      // Two runs that saw each other's marker both step back; after an uneven pause one of them gets the place.
+      else if (answer.full) { refused++; i--; pause(20 + Math.random() * 200); }
       else if (answer.taken) result.taken.push(id);
       else if (answer.waiting) result.ended.push({ id, state: 'blocked', because: answer.waiting });
     }

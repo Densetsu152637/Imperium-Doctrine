@@ -15,7 +15,8 @@ export const gitIn = (repo) => (...args) => execFileSync('git', ['-C', repo, ...
 /** A path of the plan as every comparison reads it: without "./" before or a slash after it, in small letters; '' when it cannot be read. */
 export const planPath = (path) => {
   const plain = typeof path === 'string' ? path.replace(/^(\.\/)+/, '').replace(/\/+$/, '').toLowerCase() : '';
-  return plain.split('/').every((part) => /^[a-z\d._-]+$/.test(part) && !part.endsWith('.')) ? plain : '';
+  // Brackets, @, +, $ and an inner space are in the real names of routes and packages; "$(" would run in a shell.
+  return plain.split('/').every((part) => /^[a-z\d._()[\]@+$-]+( +[a-z\d._()[\]@+$-]+)*$/.test(part) && !part.endsWith('.') && !part.includes('$(')) ? plain : '';
 };
 /** Paths the plan names and no comparison can use: a backslash, a wildcard, an absolute path, "..". */
 export const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths: (n.paths || []).filter((path) => !planPath(path)) })).filter((row) => row.paths.length);

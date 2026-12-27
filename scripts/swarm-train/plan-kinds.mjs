@@ -15,8 +15,12 @@ export const BLOCKS = {
 /** A finding without a kind is of the older form, where each one was a stop. */
 export const isBlock = (x) => typeof x === 'string' || !x?.kind || (x.kind === 'blocks' && Object.hasOwn(BLOCKS, x.line) && Boolean(x.failure?.trim()));
 export const wordsOf = (x) => (typeof x === 'string' ? x : [x.text, x.failure && x.failure !== x.text ? `(${x.line ? `${x.line}: ` : ''}${x.failure})` : ''].filter(Boolean).join(' '));
-/** A collision that does not name its thing blocks nothing. Asked of each new finding only: a block recorded before stays until it is answered. */
-export const exact = (x) => (x?.kind === 'blocks' && x.line === 'collision' && !x.thing?.trim() ? { ...x, kind: 'remark' } : x);
+/** What a critic called a block blocks nothing without its line, failure or thing; `missing` says which. Asked of each new finding only: a block recorded before stays until it is answered. */
+export const exact = (x) => {
+  if (x?.kind !== 'blocks') return x;
+  const missing = !Object.hasOwn(BLOCKS, x.line ?? '') ? 'line' : !x.failure?.trim() ? 'failure' : x.line === 'collision' && !x.thing?.trim() ? 'thing' : '';
+  return missing ? { ...x, kind: 'remark', missing } : x;
+};
 // swarm-train:kinds:end
 
 /** New remarks of one critic on one node; more are left out. */
@@ -59,10 +63,11 @@ export function keptRemarks(marker, now) {
 
 /**
  * The findings of one verdict as they are stored, and the remarks left out. `seen` is what the last full reading read. Only a
- * remark that names one part which is still the same is left out for it; in doubt it stays.
+ * remark that names one part which is still the same is left out for it; in doubt it stays. `downgraded` are those a critic
+ * called blocks and that lack what makes one: they are always kept as remarks, and root hears of them.
  */
 export function sorted(list, { seen, now, earlier } = {}) {
-  const [found, dropped] = [[], []];
+  const [found, dropped, downgraded] = [[], [], []];
   let count = 0;
   for (const x of list.map(exact)) {
     if (typeof x === 'string') { if (x.trim()) found.push(x); continue; }
@@ -70,6 +75,7 @@ export function sorted(list, { seen, now, earlier } = {}) {
     if (!text) continue;
     const more = { ...(flat(x.line) ? { line: flat(x.line) } : {}), ...(flat(x.failure) ? { failure: flat(x.failure) } : {}), ...(flat(x.thing) ? { thing: flat(x.thing) } : {}), ...(flat(x.about) ? { about: flat(x.about) } : {}), text };
     if (isBlock(x)) { found.push({ ...(x.kind ? { kind: 'blocks' } : {}), ...more }); continue; }
+    if (x.missing) { found.push({ kind: 'remark', ...more }); downgraded.push({ text: wordsOf(more), missing: x.missing }); continue; }
     // What was a stop before and is none by the list is kept as a remark, never lost.
     const repeated = Boolean(x.earlier) && earlier;
     const part = seen && now && partOf(x.about, now);
@@ -77,7 +83,7 @@ export function sorted(list, { seen, now, earlier } = {}) {
     if (why) dropped.push({ text: wordsOf(more), why });
     else found.push({ kind: 'remark', ...more });
   }
-  return { found, dropped };
+  return { found, dropped, downgraded };
 }
 /** Two lists without a finding that both hold; where one holds it as a block, it blocks. */
 export const joined = (one, two) => {

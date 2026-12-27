@@ -197,9 +197,16 @@ const handsOver = (head) => Boolean(head?.handover?.open?.length || head?.handov
 const isBlocked = (head) => head?.handover?.stop?.reason === 'blocked'
 const CONTINUE = 'Trust its facts; check state.sha with git rev-parse HEAD and the uncommitted files with git status, then start at next without surveying again. If you stop too, add to this hand-over (raise round, shrink finished items to one line of done) and return it whole.'
 // Runs one implementer and, while it hands over or returns nothing, a fresh one in the same worktree.
+// An error after an agent answered is a failed attempt and comes back as a result; only a run in which none did throws.
+let answered = 0
+const asked = async (brief, options) => {
+  const reply = await agent(brief, options)
+  answered++
+  return reply
+}
 const implement = async (brief, options, place, take) => {
   const { isolation, ...again } = options
-  let head = await agent(brief, options)
+  let head = await asked(brief, options)
   let last = null
   let writers = 1
   const commits = [...head?.commits ?? []]
@@ -214,7 +221,7 @@ const implement = async (brief, options, place, take) => {
       : handsOver(head)
       ? given
       : `It returned nothing: take the state from the branch (git log, git status, uncommitted changes) and finish what is missing.${given ? ` An earlier one left this. ${given}` : ''}`
-    head = await agent(`${brief}\n\nHand-over ${writers}: an earlier implementer of this work stopped before finishing. Continue on branch ${place.branch}${where ? ` in ${where}` : ' in the worktree that has it (git worktree list)'}; do not create another worktree or branch. ${note}`,
+    head = await asked(`${brief}\n\nHand-over ${writers}: an earlier implementer of this work stopped before finishing. Continue on branch ${place.branch}${where ? ` in ${where}` : ' in the worktree that has it (git worktree list)'}; do not create another worktree or branch. ${note}`,
       { ...again, label: `${options.label}:h${writers}` })
     commits.push(...head?.commits ?? [])
     writers++
@@ -734,12 +741,19 @@ if (a.handoffOnly || BUDGET < 2) {
 
 phase('Implement')
 let writerAgents = 1
-const run = await implement(
+const survived = async (start) => {
+  try { return await start() } catch (error) {
+    if (!answered) throw error
+    return { error: `implementer error after ${answered} agent(s): ${error?.message || error}` }
+  }
+}
+const run = await survived(() => implement(
   implementerBrief,
   { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: MODEL, ...(a.effort ? { effort: a.effort } : {}), ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) },
   { branch: a.branch, worktree: a.worktree },
   () => writerAgents + 2 <= BUDGET && ++writerAgents > 0
-)
+))
+if (run.error) return nodeReply({ ...empty, why: run.error, agents: { implementers: answered, critics: 0 } })
 const head = run.head
 const unit = UNIT.length ? { commits: run.commits } : {}
 // Agent counts are reported for a forest, and for any node that needed a fresh implementer.

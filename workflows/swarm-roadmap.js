@@ -44,7 +44,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *               unproven here; rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are);
  *               and generated: [file], files a tool writes, which belong to no forest (default: the known lock files)
  *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees, rule }   optional; how builders compile, and disk
- *               limits; rule: one line of at most 500 characters for every builder, repairer and merger, such as a job limit or how to
+ *               limits; rule: text of at most 2,000 characters, also on several lines, for every builder, repairer and merger, such as a job limit or how to
  *               point a build at the lent folder; it adds limits and lifts none
  *   planTool    { path, plan, into }   optional plan tool 0.6.0 or later and its worktree folder: `next` hands out the forests
  *   remoteChecks boolean   optional; swarm only: root publishes each joined state, and joins repair what its remote runs report
@@ -75,7 +75,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   askedPaths: [files outside the path lists, granted or not, for a correction of the plan],
  *   record: (the command whose report also counts the remote runs), next: [ids for the following train],
  *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
- *   openPullRequests, error }
+ *   untold: [forests given up whose end the log does not hold], openPullRequests, error }
  */
 
 // `swarm-train.mjs launch` fills this in a copy of the script, for a plan too large to write into the call.
@@ -135,12 +135,19 @@ const refused = (error, more = {}) => ({ status: 'refused', size: { ready: 0, se
 /** A path of the plan as every comparison reads it: without "./" before or a slash after it, in small letters; '' when it cannot be read. */
 const planPath = (path) => {
   const plain = typeof path === 'string' ? path.replace(/^(\.\/)+/, '').replace(/\/+$/, '').toLowerCase() : ''
-  return plain.split('/').every((part) => /^[a-z\d._-]+$/.test(part) && !part.endsWith('.')) ? plain : ''
+  // Brackets, @, +, $ and an inner space are in the real names of routes and packages; "$(" would run in a shell.
+  return plain.split('/').every((part) => /^[a-z\d._()[\]@+$-]+( +[a-z\d._()[\]@+$-]+)*$/.test(part) && !part.endsWith('.') && !part.includes('$(')) ? plain : ''
 }
 /** Paths the plan names and no comparison can use: a backslash, a wildcard, an absolute path, "..". */
 const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths: (n.paths || []).filter((path) => !planPath(path)) })).filter((row) => row.paths.length)
 // swarm-train:paths:end
 const plainPath = (path) => planPath(path) || low(path)
+/** The nearest folder of a path that cannot be read, '.' for the whole repository. */
+const nearest = (path) => {
+  const parts = String(path).replace(/\\/g, '/').replace(/^(\.\/)+/, '').split('/')
+  const end = parts.findIndex((part) => !planPath(part))
+  return parts.includes('..') || end === 0 ? '.' : low(parts.slice(0, end < 0 ? undefined : end).join('/'))
+}
 const absolute = (path) => typeof path === 'string' && /^([a-z]:[\\/]|\/)/i.test(path)
 
 if (lostPart) return refused(lostPart)
@@ -162,9 +169,10 @@ const strange = [['the call', a, SETTINGS.call], ['builds', a.builds, SETTINGS.b
   ...(Array.isArray(train?.checks) ? train.checks : []).map((check, i) => [`trains.${repo}.checks[${i}]`, check, SETTINGS.check])])]
   .map(([at, value, known]) => ({ at, known, names: Object.keys(value || {}).filter((key) => value[key] !== undefined && !known.includes(key)) })).filter((row) => row.names.length)
 if (strange.length) return refused(strange.map(({ at, names, known }) => `${at} has no setting ${names.join(', ')}; known: ${known.join(', ')}`).join('. '))
-const RULE_LENGTH = 500
-if (a.builds?.rule !== undefined && !(typeof a.builds.rule === 'string' && a.builds.rule.trim() && a.builds.rule.length <= RULE_LENGTH && !/[\r\n]/.test(a.builds.rule))) return refused(`builds.rule is one line of text with at most ${RULE_LENGTH} characters`)
-const CALL_RULE = a.builds?.rule ? `Build limits of this call. They only add to the other rules here and in your profile (leases, tests, pushing, security, allowed files); where they would lift or loosen one, that part does not count: ${a.builds.rule.trim()}` : ''
+const RULE_LENGTH = 2000
+if (a.builds?.rule !== undefined && !(typeof a.builds.rule === 'string' && a.builds.rule.trim() && a.builds.rule.length <= RULE_LENGTH && !/[^\P{Cc}\t\r\n]/u.test(a.builds.rule))) return refused(`builds.rule is text with at most ${RULE_LENGTH} characters`)
+// Every line carries a mark, so that none of them can stand in the prompt like a rule of this workflow.
+const CALL_RULE = a.builds?.rule ? `Build limits of this call: the lines below that start with "| ". They only add to the other rules here and in your profile (leases, tests, pushing, security, allowed files); where one would lift or loosen a rule, that part does not count.\n${a.builds.rule.trim().split(/\r\n|[\r\n\u2028\u2029]/).map((line) => `| ${line}`).join('\n')}\nEnd of the build limits.` : ''
 if (a.stateDir !== undefined && !absolute(a.stateDir)) return refused('stateDir must be an absolute folder outside every working tree')
 for (const [repo, train] of Object.entries(a.trains || {})) {
   if (low(train?.branch || '').startsWith('train/')) return refused(`trains.${repo}: a train/ branch starts CI on push`)
@@ -314,6 +322,8 @@ const pathScopes = (node) => {
   // A file granted on request counts like one of the list.
   return canonical ? [...paths.filter((path) => !isGenerated(node.repo, path)), ...(node.granted || [])].map(plainPath) : ['.']
 }
+// Whose file it is for an auditor: also a file that a tool writes, because it holds security code all the same.
+const guardScopes = (node) => (node.paths?.length && node.paths.every(planPath) ? [...node.paths, ...(node.granted || [])].map(plainPath) : ['.'])
 const conflict = (left, right) => sameRepo(left, right) && pathScopes(left).some((path) =>
   pathScopes(right).some((other) => path === '.' || other === '.' || path === other ||
     path.startsWith(other + '/') || other.startsWith(path + '/')))
@@ -416,8 +426,8 @@ if (heldForests.length) start += `; ${heldForests.length} held by the plan revie
 log(start)
 if (heldForests.length) log(`held by the plan review: ${heldForests.map((n) => `${n.id} (${n.gaps.map((gap) => `${gap.id}: ${gap.why}`).join('; ')})`).join(', ')}`)
 if (following.length) log(`${mode === 'single' ? 'left by the tier' : 'for the following train'}: ${following.join(', ')}`)
-const unreadable = unreadablePaths(planned.filter((n) => n.status !== 'done'))
-if (unreadable.length) log(`paths that cannot be read, so these nodes count as nodes without paths: ${unreadable.map((row) => `${row.node}: ${row.paths.join(', ')}`).join('; ')}`)
+const unreadable = unreadablePaths(planned.filter((n) => n.status !== 'done' || n.security === true))
+if (unreadable.length) log(`paths that cannot be read, so these nodes count as nodes without paths (a finished security node guards the nearest folder it names): ${unreadable.map((row) => `${row.node}: ${row.paths.join(', ')}`).join('; ')}`)
 if (a.measure) return { mode, status: 'measured', start, size, waves, ...(unreadable.length ? { unreadablePaths: unreadable } : {}), forests: [], delivered: [], failed: [], blocked, skippedByCap: following, next: following, review: reviewed(), ...(a.nodes ? {} : { nodes: planned }) }
 
 const free = new Set(Object.keys(a.resume?.forests || {}))
@@ -462,8 +472,8 @@ const runNode = async (n, from, more = {}) => {
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...more,
   }
-  // A child reports the failure of its agents as a result, so a call that throws says that no child could run, and nothing
-  // about the forest.
+  // A child in which an agent ran reports every later error as a result, which is an ordinary failed attempt. So a call that
+  // throws says that no agent of it ran, and nothing about the forest.
   try {
     if (a.implementNode) return await workflow(a.implementNode, input)
     try { return await workflow('doctrine:implement-node', input) } catch (e) {
@@ -506,6 +516,7 @@ if (mode === 'single') {
   const missing = finishes ? unnamed(n, r.commits) : []
   if (missing.length) why = `no commit names ${missing.join(', ')}`
   const done = finishes && !missing.length
+  if (!done && !why) why = r?.why || ''
   if (!done) log(`${n.id}: ${why || r?.status || 'no result'}`)
   const tests = a.noBuilds ? { tests: 'skipped', testsWhy: 'the caller passed noBuilds; CI of the pull request has to prove it' } : {}
   const forests = [row(n, done ? 'built' : unstarted ? 'ready' : 'failed', done ? '' : why || r?.status || 'no result', { ...none, ...(done ? { critic: 'clean', ...tests, ...(n.security ? { security: 'clean' } : {}) } : {}) }), ...others]
@@ -562,6 +573,8 @@ let reads = resume.reads || 0
 let numbered = resume.repairs || 0
 let cursor = 0
 let quiet = 0
+// Hand-outs without an answer that had only to tell or to listen: no silence of the other runs.
+let deaf = 0
 let lowDisk = ''
 const spent = () => agents >= agentLimit || Boolean(typeof budget !== 'undefined' && budget?.total && budget.remaining?.() <= 0)
 // While builders run, an error ends one job. In the final phase nothing stands above an agent, so an error counts there like
@@ -718,9 +731,10 @@ const twice = async (run) => await run() || await run()
 // One agent for one command. Where the command writes, the profile has to be one that may. A refusal, or a reply that the
 // command did not print, is no answer: it is asked once more, and `refusal` keeps the reason.
 let refusal = ''
+const STATE_ONLY = 'into the state folder of this run'
 const command = async (line, writes, { schema, label, phase: phaseName, first = '' }) => {
   for (let i = 0; i < 2; i++) {
-    const r = await ask(`Run this one command${first} and return its JSON output unchanged; do nothing else: ${line}\n${writes ? `It writes ${writes} into the state folder of this run and nowhere else, as this workflow intends; no commit, branch or pull request belongs to this task.` : 'It only reads.'} ran is true only when the command itself printed it. When you do not run it, return ran false and the reason in refusal.`,
+    const r = await ask(`Run this one command${first} and return its JSON output unchanged; do nothing else: ${line}\n${writes ? `It writes ${writes} and nowhere else, as this workflow intends; no commit, ${/worktree/.test(writes) ? 'push' : 'branch'} or pull request belongs to this task.` : 'It only reads.'} ran is true only when the command itself printed it. When you do not run it, return ran false and the reason in refusal.`,
       { label, phase: phaseName, schema: { ...schema, properties: { ran: { type: 'boolean' }, refusal: { type: 'string' }, ...schema.properties }, required: ['ran', ...schema.required] }, agentType: writes ? 'doctrine:implementer' : 'doctrine:explorer', model: TIERS.economy })
     if (r?.ran === true) return r
     refusal = String(r?.refusal || '').trim() || 'no reply'
@@ -765,8 +779,16 @@ const flagged = (r, repo, change) => {
 // Security forests the train does not hold own their files all the same: blocked, failed, held or still to come. A repair
 // that changes one gets an auditor, who reads the change by its commit, because the file belongs to no audited forest.
 const absent = (repo) => [...F.values()].filter((f) => f.repo === repo && secure(f) && !f.merged)
+// A path as it stands in a text, with brackets and spaces in it; a longer name around it is another file.
+const mentions = (where, path) => {
+  const text = low(where).replace(/\\/g, '/').replace(/(^|[^\w./])(\.\/)+/g, '$1')
+  for (let at = text.indexOf(path); at >= 0; at = text.indexOf(path, at + 1)) {
+    if (!/[\w./@+$-]$/.test(text.slice(0, at)) && !/^(?:[\w@+$-]|\.\w)/.test(text.slice(at + path.length))) return true
+  }
+  return false
+}
 const guarded = (x) => absent(x.repo).some((f) => f.id !== x.forest && (x.needs?.includes(f.id) ||
-  pathScopes(f.n).some((path) => path === '.' || low(x.where).replace(/\\/g, '/').split(/[\s,;:()`"']+/).some((word) => plainPath(word) === path || plainPath(word).startsWith(`${path}/`)))) ||
+  guardScopes(f.n).some((path) => path === '.' || mentions(x.where, path) || low(x.where).replace(/\\/g, '/').split(/[\s,;:()`"']+/).some((word) => plainPath(word) === path || plainPath(word).startsWith(`${path}/`)))) ||
   (f.id === x.forest && f.state !== 'built'))
 const answerFor = (x, change, own) => {
   const f = F.get(x.forest)
@@ -777,10 +799,10 @@ const answerFor = (x, change, own) => {
 // The files of a repair come from Git (`swarm-train.mjs changed`), and every security forest of the plan is asked, also one that
 // is done. Without a list every one of them counts as changed. True when an auditor has to read the change by itself.
 const guards = (repo) => [...[...F.values()].filter((f) => f.repo === repo && secure(f)).map((f) => f.n),
-  ...nodes.filter((n) => n.status === 'done' && n.security === true && low(n.repo) === repo).map((n) => ({ ...n, paths: (n.paths || []).filter(planPath) })).filter((n) => n.paths.length)]
+  ...nodes.filter((n) => n.status === 'done' && n.security === true && low(n.repo) === repo).map((n) => ({ ...n, paths: (n.paths || []).map((path) => planPath(path) || nearest(path)) })).filter((n) => n.paths.length)]
 const foundIn = (repo, files, change, items, own) => {
   const read = files?.map(plainPath)
-  const hits = guards(repo).filter((n) => !(own?.n === n && own.state === 'built') && (!read || pathScopes(n).some((path) => (path === '.' ? read.length : read.some((file) => file === path || file.startsWith(`${path}/`))))))
+  const hits = guards(repo).filter((n) => !(own?.n === n && own.state === 'built') && (!read || guardScopes(n).some((path) => (path === '.' ? read.length : read.some((file) => file === path || file.startsWith(`${path}/`))))))
   for (const n of hits) { const f = F.get(n.id); if (f?.merged) f.outside = union(f.outside, [change]) }
   // The audit of a forest in the train reads its files at the new head; a file of any other one needs an audit of the change.
   const alone = hits.some((n) => !F.get(n.id)?.merged)
@@ -887,8 +909,10 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   const change = `git diff ${from}...${r.commit}`
   for (const x of quietly ? known : items) answerFor(x, change, own)
   // Its word can only add: when it says that it touched nothing, Git is asked, and its marks are corrected for a later resume.
-  if (quietly && guards(repo).length && foundIn(repo, await changedFiles(repo, label, before, r.commit), change, items, own)) {
-    await command(`${tool} security-fixed --for "${items.map((x) => x.id).join(',')}" ${STATE}`, 'the security mark of these repairs', { label: `security:${label}`, phase: 'Review', schema: { type: 'object', properties: { corrected: { type: 'array', items: { type: 'string' } } }, required: ['corrected'] } })
+  // The repair is done and committed: an error of these two commands is no list, and never loses the repair.
+  const after = async (run) => { try { return await run() } catch (e) { paused = paused || e?.message || 'unknown error'; return null } }
+  if (quietly && guards(repo).length && foundIn(repo, await after(() => changedFiles(repo, label, before, r.commit)), change, items, own)) {
+    await after(() => command(`${tool} security-fixed --for "${items.map((x) => x.id).join(',')}" ${STATE}`, `the security mark of these repairs ${STATE_ONLY}`, { label: `security:${label}`, phase: 'Review', schema: { type: 'object', properties: { corrected: { type: 'array', items: { type: 'string' } } }, required: ['corrected'] } }))
   }
   return r
 }
@@ -1028,7 +1052,7 @@ const join = async (repo, items, repairs) => {
   let head = ''
   let r = null
   for (let turn = 0; ; turn++) {
-    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${generated}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? `; earlier joins named ${JSON.stringify(owed)}, so repeat those names letter by letter and add a name only for a suite that is new` : ''}`}. Use one name for one suite: ran, unproven and the suite of a failure repeat the names of ${train.checks ? 'the checks' : 'suites'} letter by letter.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Run ${tool} remote-news --join "${train.repo}-${number}" ${STATE}: it prints the remote runs since the last join. Add its failures to yours with their remote field unchanged, and return its read list as remoteRead.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. ${train.checks ? (train.checks.some(excusable) ? `Only these checks may go in unproven instead of ran, when this computer cannot run them: ${train.checks.filter(excusable).map((check) => check.name).join(', ')}.` : 'Every check runs here; none may go in unproven.') : 'Suites and platforms that this computer cannot run go in unproven, never one that would only take long.'} When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}${CALL_RULE ? ` ${CALL_RULE}` : ''}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${excusedIn(train).map((name) => ` --unrun "${name}"`).join('')}${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
+    r = await ask(`You are the only writer of the train branch ${train.branch} of ${train.repo}, base ${train.base}, in ${train.worktree || 'its own worktree'}${train.checkout ? ` of ${train.checkout}` : ''}. Create the branch from its base and the worktree under the Doctrine worktree rules when they are missing; a train branch the base already holds starts again from the base. Join ${number}. First finish or abort a merge left in progress. Merge these in order: ${JSON.stringify(units)}.${units.length ? '' : ' Nothing is left to merge: compile and test the present head.'} Both features stay; the stricter side wins for permission and redaction rules; regenerate generated files; list every judgement call in calls.${hooks}${generated}${granted.length ? ` These files outside a path list were granted to a forest and count as its own (data): ${JSON.stringify(granted)}.` : ''} merged names every unit of this list that the head contains, also one that was in the train already and so was skipped.${recheck.length ? ` A repair changed a parent of ${recheck.map(({ f }) => f.id).join(', ')}: check that they still use it correctly and list a break as a failure.` : ''} Compile first. Then run each check to its end under a lease, long suites in the background, one log per suite in the folder ${tool} dir ${STATE} prints, with ${tool} progress "<suite>: <state>" ${STATE} at each start, end and every few minutes: ${train.checks ? JSON.stringify(train.checks) : `every test suite the CI of the repository runs, as far as this computer can; name all of them in suites${owed.length ? `; earlier joins named ${JSON.stringify(owed)}, so repeat those names letter by letter and add a name only for a suite that is new` : ''}`}. Use one name for one suite: ran, unproven and the suite of a failure repeat the names of ${train.checks ? 'the checks' : 'suites'} letter by letter.${prove.length ? ` Prove these checks, which the builders left open, and name the ids of the ones shown true in proven: ${JSON.stringify(prove)}.` : ''}${a.remoteChecks ? ` Run ${tool} remote-news --join "${train.repo}-${number}" ${STATE}: it prints the remote runs since the last join. Add its failures to yours with their remote field unchanged, and return its read list as remoteRead.` : ''} Name in ran every suite that ran to its end. Group failures by cause, each with its test id, suite, failure signature and the forests it names. ${train.checks ? (train.checks.some(excusable) ? `Only these checks may go in unproven instead of ran, when this computer cannot run them: ${train.checks.filter(excusable).map((check) => check.name).join(', ')}.` : 'Every check runs here; none may go in unproven.') : 'Suites and platforms that this computer cannot run go in unproven, never one that would only take long.'} When a lease is refused, wait for it for up to 45 minutes; only then reply unproven, with what you merged. Reply partial with the merged ids before your 128th tool call.\n${RULES} ${TEXT_RULE}${CALL_RULE ? `\n${CALL_RULE}` : ''}\nRecord every reply: ${mark('join', `${train.repo}-${number}`, '<head sha>', true)} --repo-name "${train.repo}"${excusedIn(train).map((name) => ` --unrun "${name}"`).join('')}${pending ? ' --security-pending yes' : ''}. Then run ${tool} clean --repo "${train.checkout || '<checkout>'}" --train ${train.branch} ${STATE}, which removes only worktrees this run made whose forest is merged.`,
       { label: `merge:${train.repo}:${number}${turn ? `:${turn}` : ''}`, phase: 'Join', schema: JOIN, agentType: 'doctrine:implementer', model: a.model || TIERS.specialist })
     if (r) {
       head = r.head || head
@@ -1042,7 +1066,7 @@ const join = async (repo, items, repairs) => {
   // Nothing is called unmerged on silence: Git decides about a unit the merger did not name.
   const silent = units.filter((unit) => !merged.has(unit.id))
   if (head && silent.length) {
-    const found = await command(`${tool} contained --repo "${train.checkout || train.repo}" --head ${head} --units "${silent.map((unit) => `${unit.id}=${unit.commit}`).join(',')}" ${STATE}`, 'one line of the event log',
+    const found = await command(`${tool} contained --repo "${train.checkout || train.repo}" --head ${head} --units "${silent.map((unit) => `${unit.id}=${unit.commit}`).join(',')}" ${STATE}`, `one line of the event log ${STATE_ONLY}`,
       { label: `contained:${train.repo}:${number}`, phase: 'Join', schema: CONTAINED })
     if (!found) train.dead = `nobody could check whether ${silent.map((unit) => unit.id).join(', ')} is in the train (${refusal})`
     for (const id of found?.contained || []) merged.add(id)
@@ -1167,13 +1191,16 @@ const hand = (wait = HAND_WAIT) => {
     told.length ? `--ended "${told.map((f) => `${f.id}=${f.state}`).join(',')}"` : '',
     a.builds?.minFreeGB ? `--min-free ${a.builds.minFreeGB}` : '', a.builds?.maxWorktrees ? `--max-worktrees ${a.builds.maxWorktrees}` : '',
     a.planTool ? `--plan-tool "${a.planTool.path}" --plan "${a.planTool.plan}" --checkout "${trains[order[0].repo].checkout}" --into "${a.planTool.into}"` : ''].filter(Boolean).join(' ')
-  launch('hand', {}, command(`${tool} take ${STATE} ${list}`, 'claims and events', { first: ' with a timeout of 10 minutes', label: `hand:${runner.number}`, phase: 'Deliver', schema: HAND }), (r) => {
+  // With a plan tool the command claims in the plan and makes worktrees, so its writes are named as they are.
+  const writes = `claims and events ${STATE_ONLY}${a.planTool ? `, the claims and returns of these forests in the plan "${a.planTool.plan}" through its plan tool, and the branches and worktrees that tool hands out under "${a.planTool.into}"` : ''}`
+  launch('hand', {}, command(`${tool} take ${STATE} ${list}`, writes, { first: ' with a timeout of 10 minutes', label: `hand:${runner.number}`, phase: 'Deliver', schema: HAND }), (r) => {
     if (!r) {
       // Without the hand-out nothing can start, or the news of the other runs is missing; one that only listens may end.
       if (!closing && (want.length || elsewhere().length || unheard())) paused = paused || `the hand-out gave no answer twice: ${refusal}`
-      else quiet = 12
+      else { deaf++; quiet++ }
       return
     }
+    deaf = 0
     for (const f of told) f.tell = false
     for (const c of r.claimed) { const f = F.get(c.id); if (f?.state === 'pending') Object.assign(f, { claimed: true, branch: c.branch || f.branch, worktree: c.worktree || f.worktree }) }
     for (const id of r.taken) { const f = F.get(id); if (f?.state === 'pending' && !f.claimed) f.state = 'elsewhere' }
@@ -1223,9 +1250,10 @@ const fill = () => {
   // Before the hand-out is asked again, so that it never waits for forests that this run holds already.
   for (const f of order) if (pool.size < slots && startable(f) && (!HANDOUT || f.claimed) && roomy(f)) build(f)
   // Without claims nobody else listens, but a resume has to know what this run gave up.
-  if (!HANDOUT && quiet < 3 && pool.size < slots && !jobs('hand').length && [...F.values()].some((f) => f.tell)) hand(0)
+  // One that gave no answer is asked once more at the end, or takes the word along with the next hand-out.
+  if (!HANDOUT && !deaf && pool.size < slots && !jobs('hand').length && [...F.values()].some((f) => f.tell)) hand(0)
   if (HANDOUT && !jobs('hand').length) {
-    const waits = wanted().length || order.some((f) => f.tell) || (lead && elsewhere().length) || (hopeful() && !pool.size)
+    const waits = wanted().length || (!deaf && order.some((f) => f.tell)) || (lead && elsewhere().length) || (hopeful() && !pool.size)
     if (waits || unheard()) {
       if (dry && alone()) paused = lowDisk || 'nothing builds, and the hand-out gave no forest to start'
       else if (pool.size || quiet < (lowDisk || !waits ? 3 : 12)) hand()
@@ -1233,7 +1261,7 @@ const fill = () => {
     }
   }
   // While something builds, one cheap agent listens for corrected forests.
-  if (onHold().length && jobs('build').length && pool.size < slots && !jobs('hand').length && quiet < 12) hand()
+  if (onHold().length && jobs('build').length && pool.size < slots && !jobs('hand').length && quiet < 12 && deaf < 3) hand()
   const refused = Object.values(trains).find((train) => train.waiting && train.denied >= 3)
   if (refused && !pool.size) paused = refused.refusal
 }
@@ -1382,7 +1410,7 @@ for (let pass = 0; pass < 5; pass++) {
   if (paused || stopped || trouble || !order.some(startable)) break
 }
 // The last word of a forest given up after its marker said built has to be in the log before the run ends.
-if (quiet < 12 && [...F.values()].some((f) => f.tell)) {
+if ([...F.values()].some((f) => f.tell)) {
   closing = true
   hand(0)
   const [[key, job]] = pool
@@ -1390,6 +1418,8 @@ if (quiet < 12 && [...F.values()].some((f) => f.tell)) {
   pool.delete(key)
   job.done(v, e)
 }
+const untold = [...F.values()].filter((f) => f.tell).map((f) => f.id)
+if (untold.length) log(`the log does not hold the end of ${untold.join(', ')}: a resume would take a built marker of them for a finished forest`)
 
 // ---- Accounting: every open forest ends in a named state, with its marks. ----
 for (const f of F.values()) {
@@ -1446,6 +1476,8 @@ const lacks = () => [...used.flatMap((repo) => {
   return [train.dead, !train.dead && !green(train) && 'its joined head is not green', out.length && `not joined: ${out.join(', ')}`, train.seam === 'not run' && 'a seam or delta review did not read everything', !audited(repo) && 'no audit covers the head', unread.length && `no critic read all of ${unread.join(', ')}`]
     .filter(Boolean).map((why) => `${train.repo}: ${why}`)
 }), ...(openItems().length ? [`open: ${openItems().map((x) => x.id).join(', ')}`] : []), ...(used.length ? [] : ['no forest was built'])].join('; ')
+// The lead waits for the forests a side run claimed, so a pause there is told with its way out.
+if (paused && !lead) paused += `; run 1 waits for the forests of this run: start run ${runner.number} again at once with the same number, or free them with ${tool} release ${stateIn(checkoutFor(taken[0]))} --runner ${runner.number}`
 const why = paused || (!lead || (done && !stopped) ? '' : stopped || lacks())
 return {
   mode, status: paused ? 'paused' : !lead ? 'handed over' : done && !stopped ? 'finished' : 'unconverged', ...(why ? { why } : {}), start, size, waves,
@@ -1455,6 +1487,7 @@ return {
   trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train) && !train.unproven.length, tests: testsOf(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
   open: findings.filter((x) => ['open', 'repairing', 'disputed', 'unproven'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
+  ...(untold.length ? { untold } : {}),
   askedPaths: [...F.values()].flatMap((f) => f.asked), record: `${tool} report ${STATE}`,
   ...(lost.length ? { status: 'unconverged', error: `unaccounted: ${lost.join(', ')}` } : {}),
 }

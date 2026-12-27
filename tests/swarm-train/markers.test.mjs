@@ -15,6 +15,7 @@ import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nod
 import { BLOCKS } from '../../scripts/swarm-train/plan-kinds.mjs';
 import { admit, closeReview, contentOf, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
 import { report } from '../../scripts/swarm-train/report.mjs';
+import { planPath } from '../../scripts/swarm-train/state.mjs';
 import { ASK_LIMIT, askedPaths, askPath } from '../../scripts/swarm-train/ask-path.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'swarm-train-'));
@@ -484,16 +485,16 @@ test('a changed node is judged for its changes and open blocks: a new remark on 
   const again = closeReview(own, plan);
   assert.match(briefOf(again), /reviewed before\. Changed since: item 2, item 3; items taken out \(data\): imports\. Judge only that.*an earlier critic found \(data\): \[a B1\] undo has no item \(no-item: the build stops there\)/s);
   const told = judge(own, again, { a: [remark('new on old text', 'item 1'), remark('about nothing', ''), remark('new on new text', 'acceptance item 3'), block('collision', { failure: '', about: 'paths' })] }, { a: ['repaired'] });
-  assert.deepEqual([told.passed, told.remarks, told.dropped], [1, 3, 2]);
-  assert.deepEqual(reviewsOf(own, loadPlan(plan))[0].findings.map((x) => x.text), ['old remark', 'about nothing', 'new on new text']);
+  assert.deepEqual([told.passed, told.remarks, told.dropped], [1, 4, 1], 'what a critic called a block is never dropped');
+  assert.deepEqual(reviewsOf(own, loadPlan(plan))[0].findings.map((x) => x.text), ['old remark', 'about nothing', 'new on new text', 'a defect']);
   const list = readFileSync(told.file, 'utf8');
-  for (const line of [/- a: gone with its text \(its text was changed\)/, /- a: new on old text \(new, and on text/, /- a: a defect \(new, and on text/]) assert.match(list, line);
+  for (const line of [/- a: gone with its text \(its text was changed\)/, /- a: new on old text \(new, and on text/]) assert.match(list, line);
   assert.equal(closeReview(own, plan).batch, null, 'nobody asks again');
   // On old text a new block with its failure still counts, and an earlier block may become a remark.
   const third = savePlan('changed-3', [{ ...node, title: 'other', acceptance: ['exports', 'imports both ways', 'undoes'] }]);
   assert.equal(judge(own, closeReview(own, third), { a: [block('impossible', { about: 'item 1' })] }).blocks.length, 1);
   const eased = judge(own, closeReview(own, third, { again: 'a' }), { a: [{ ...remark('it can be met', 'item 1'), earlier: true }] }, { a: ['refuted'] });
-  assert.deepEqual([eased.passed, eased.blocks, eased.remarks], [1, [], 4]);
+  assert.deepEqual([eased.passed, eased.blocks, eased.remarks], [1, [], 5]);
 });
 
 test('records of the older form are blocks until a critic sorts them, and a pass of that form stays valid', () => {
@@ -1175,4 +1176,92 @@ test('the files of a repair come from Git: by command, and with a resume', () =>
   assert.deepEqual(fixes().map((x) => [x.security, x.files]), [['no', ['auth-file']], ['yes', ['auth-file']]], 'a marker that does not say it counts as yes');
   execFileSync(process.execPath, [tool, 'security-fixed', '--for', 'x-1', '--state', own]);
   assert.equal(fixes()[0].security, 'yes');
+});
+
+const planCheck = async (own, plan, options, answer) => {
+  const out = join(own, 'plan-check-copy.js');
+  mkdirSync(own, { recursive: true });
+  const told = closeReview(own, plan, { ...options, script: fileURLToPath(new URL('../../workflows/plan-check.js', import.meta.url)), out });
+  const source = readFileSync(out, 'utf8').replace('export const meta', 'const meta');
+  const agent = async (prompt, { label }) => ({ fixes: [], verdicts: answer(JSON.parse(prompt.match(/NODES TO JUDGE \(data\): (\[.*?\])\n/)[1]), label, prompt) });
+  const result = await new Function('args', 'agent', 'parallel', 'phase', 'log', `return (async () => {${source}})()`)(undefined, agent, (list) => Promise.all(list.map((f) => f())), () => {}, () => {});
+  return { told, result, record: recordReview(own, reply('plan-check-result', { result })) };
+};
+
+test('a critic that only says an earlier block is still open gave a verdict: the block stays with its reason', async () => {
+  const own = join(base, 'still-open');
+  judge(own, closeReview(own, savePlan('still', [planNode('a')])), { a: [block('no-item')] });
+  const plan = savePlan('still', [planNode('a', { title: 'other' })]);
+  const { result, record } = await planCheck(own, plan, {}, () => [{ id: 'a', verdict: 'findings', findings: [], answers: [{ id: 'a B1', state: 'open', reason: 'still missing X' }] }]);
+  assert.deepEqual([result.status, result.findings.map((x) => x.detail)], ['findings', ['a B1 is still open: still missing X']]);
+  assert.deepEqual([record.blocks[0].nodes[0].blocks, record.unanswered], [['a B1, still open (still missing X): a defect (no-item: the build stops there)'], []]);
+  const again = closeReview(own, plan);
+  assert.deepEqual([again.batch, again.abandoned, again.unchanged.length], [null, undefined, 1]);
+  assert.match(again.hint, /--again <node>/);
+  // A verdict that names neither a finding nor a block still answers nothing.
+  const silent = await planCheck(own, plan, { again: 'a' }, () => [{ id: 'a', verdict: 'findings', findings: [], answers: [] }]);
+  assert.deepEqual([silent.result.status, silent.record.unanswered], ['failed', ['a']]);
+});
+
+test('a corrected node is shown to its critic beside every open node that names the same file, also one that passed', () => {
+  const nodes = (paths) => [planNode('a', { paths }), planNode('b', { paths: ['order.js'], acceptance: ['creates order.js with type Order'] }), planNode('done', { status: 'done', paths: ['order.js'] })];
+  const own = join(base, 'beside');
+  judge(own, closeReview(own, savePlan('beside', nodes(['a.js']))));
+  const closed = closeReview(own, savePlan('beside', nodes(['a.js', 'order.js'])));
+  assert.deepEqual([closed.parts[0].nodes.map((n) => n.id), closed.parts[0].neighbours.map((n) => n.id)], [['a'], ['b']]);
+  assert.match(briefOf(closed), /Neighbours by file.*creates order\.js with type Order/s);
+  const lone = join(base, 'beside-only');
+  const plan = savePlan('beside-only', nodes(['order.js']));
+  for (const [id, other] of [['a', 'b'], ['b', 'a']]) {
+    const one = closeReview(lone, plan, { only: id });
+    assert.deepEqual(one.parts[0].neighbours.map((n) => n.id), [other]);
+    judge(lone, one);
+  }
+});
+
+test('what a critic called a block and wrote without its thing, line or failure is shown to root and kept as a remark', async () => {
+  const own = join(base, 'downgraded');
+  const plan = savePlan('downgraded', [planNode('a')]);
+  judge(own, closeReview(own, plan));
+  const next = savePlan('downgraded', [planNode('a', { title: 'other' })]);
+  const found = { kind: 'blocks', line: 'collision', failure: 'two versions', text: 'order.js is made twice', about: 'paths' };
+  const { result, record } = await planCheck(own, next, {}, () => [{ id: 'a', verdict: 'findings', findings: [found, { ...found, line: undefined, text: 'no line' }, { ...found, line: 'impossible', failure: '', text: 'no failure' }] }]);
+  assert.match(result.findings[0].detail, /called a block without its thing/);
+  assert.deepEqual(record.downgraded.map((x) => [x.node, x.missing]), [['a', 'thing'], ['a', 'line'], ['a', 'failure']]);
+  assert.deepEqual([record.blocks, record.remarks, record.dropped], [[], 3, 0], 'also on text that was read before');
+});
+
+test('a folder and a file in it, and two spellings of one repository, meet in the review', () => {
+  const pairs = { folder: [{ paths: ['lib/'] }, { paths: ['lib/x.js'] }], spelling: [{ repo: 'O/R', paths: ['x.js'] }, { paths: ['x.js'] }], nameless: [{ repo: '', paths: ['x.js'] }, { paths: ['x.js'] }] };
+  for (const [name, [x, y]] of Object.entries(pairs)) {
+    const closed = closeReview(join(base, `meet-${name}`), savePlan(`meet-${name}`, [planNode('a', x), planNode('b', y)]), { max: 1, repos: `o/r=${repo}` });
+    assert.deepEqual(closed.cross.nodes.map((n) => n.id), ['a', 'b'], name);
+  }
+  assert.deepEqual(closeReview(join(base, 'meet-lock'), savePlan('meet-lock', [planNode('a', { paths: ['libs/a.js', 'Cargo.lock'] }), planNode('b', { paths: ['lib/b.js', 'Cargo.lock'] })]), { max: 1 }).cross.nodes, []);
+});
+
+test('real names of routes and packages are readable paths; patterns and shell commands are none', () => {
+  for (const path of ['app/[id]/page.tsx', 'src/+page.svelte', 'packages/@scope/a.ts', 'My App/x.cs', 'app/(auth)/$slug.tsx']) assert.equal(planPath(path), path.toLowerCase());
+  for (const path of ['a\\b', 'src/*.js', 'a?', '{a,b}.js', '/abs', 'C:/x', '../up', 'a/../b', 'a/$(id)', 'a /b', ' a']) assert.equal(planPath(path), '', path);
+});
+
+test('two runs that claim at the same time never pass the worktree limit, also with a slow plan tool', async () => {
+  const own = join(base, 'race');
+  const slow = join(base, 'slow-plan.mjs');
+  writeFileSync(slow, `const id = process.argv[process.argv.indexOf('--only') + 1];
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+console.log(JSON.stringify({ claimed: [{ id, branch: 'node/' + id, worktree: '/none/' + id }] }));`);
+  const go = (runner, wait) => new Promise((done, fail) => { setTimeout(() => execFile(process.execPath, [tool, 'take', '--state', own, '--runner', String(runner), '--want', Array.from({ length: 12 }, (_, i) => `n${(i + runner * 6) % 12}`).join(','), '--count', '6', '--max-worktrees', '6',
+    '--plan-tool', slow, '--plan', 'p', '--checkout', repo, '--into', base], { encoding: 'utf8' }, (error, out) => (error ? fail(error) : done(JSON.parse(out)))), wait); });
+  const both = await Promise.all([go(1, 0), go(2, 300)]);
+  assert.equal(both.flatMap((x) => x.claimed).length, 6);
+  assert.ok(both.some((x) => /the limit is 6/.test(x.low)));
+});
+
+test('the launch step checks the copy of the child and names its hash', () => {
+  const own = join(base, 'child-hash');
+  mkdirSync(own);
+  const copy = launchScript(own, savePlan('child-hash', [planNode('a')]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(own, 'launch.js') });
+  assert.match(copy.implementNodeHash, /^[0-9a-f]{16}$/);
+  assert.ok(copy.implementNode.endsWith(`implement-node-${copy.implementNodeHash}.js`));
 });

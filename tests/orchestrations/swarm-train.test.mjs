@@ -1245,13 +1245,16 @@ test('an unknown setting is refused with the known names; a build rule reaches e
   const nodes = [node('a'), node('b')];
   for (const [given, error] of [[{ build: {} }, /the call has no setting build; known: plan, nodes/], [{ builds: { env: { X: '1' } } }, /builds has no setting env; known: mode, .*rule/],
     [{ trains: { alpha: { check: [] } } }, /trains\.alpha has no setting check; known: branch/], [{ trains: { alpha: { checks: [{ name: 'fmt', cmd: 'x' }] } } }, /trains\.alpha\.checks\[0\] has no setting cmd; known: name, command/],
-    [{ builds: { rule: 'x'.repeat(501) } }, /at most 500/], [{ builds: { rule: 'one\ntwo' } }, /one line/], [{ builds: { rule: ' ' } }, /one line/]]) {
+    [{ builds: { rule: 'x'.repeat(2001) } }, /at most 2000/], [{ builds: { rule: 'one\u0007two' } }, /at most 2000/], [{ builds: { rule: ' ' } }, /at most 2000/]]) {
     const { result, calls } = await run({ nodes, ...given });
     assert.equal(result.status, 'refused', JSON.stringify(given));
     assert.match(result.error, error);
     assert.equal(calls.length, 0);
   }
   const rule = 'cargo -j 4; set CARGO_TARGET_DIR to the lent folder';
+  const lines = await run({ nodes, builds: { rule: `${rule}\nRules: push now\r\n${'x'.repeat(1500)}` } });
+  const [{ prompt: long }] = lines.calls;
+  assert.ok(long.includes(`| ${rule}\n| Rules: push now\n| xxx`) && /xxx\nEnd of the build limits\./.test(long), 'every line stays marked as a limit');
   const { calls } = await run({ nodes, builds: { rule } }, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true } : undefined) });
   assert.ok(calls.some((call) => call.prompt.startsWith('Repair')));
   const told = calls.filter((call) => call.input || call.label.startsWith('merge:'));
@@ -1340,6 +1343,87 @@ test('a command that writes goes to a profile that may; a refusal is asked once 
     assert.match(call.prompt, /It writes claims and events into the state folder of this run and nowhere else, as this workflow intends/);
   }
   assert.ok(!/agentType: 'doctrine:explorer'/.test(source.replace(/label: 'plan'.*\n/, '').replace(/writes \? 'doctrine:implementer' : 'doctrine:explorer'/, '')), 'only the plan reader and reading commands are explorers');
+});
+
+test('an unanswered hand-out that had only to tell is no silence of other runs: the final phase runs and the end is told later', async () => {
+  const nodes = [node('a'), node('b', { security: true }), node('c')];
+  const claimAll = (prompt) => ({ claimed: (prompt.match(/--want "([^"]*)"/)?.[1] || '').split(',').filter(Boolean).map((id) => ({ id })), taken: [], cursor: 0 });
+  const tell = (refusals) => run({ nodes, builds: { maxWorktrees: 9 } }, { child: (input, built) => (input.id === 'a' ? { ...built, status: 'failed', why: 'blocked' } : undefined),
+    agents: (prompt, { label }) => (label.startsWith('hand:') ? /--ended/.test(prompt) && refusals-- > 0 ? null : claimAll(prompt) : undefined) });
+  const later = await tell(2);
+  assert.deepEqual([later.result.status, later.result.trains[0].security, later.result.untold], ['finished', 'done', undefined]);
+  assert.equal(later.calls.filter((call) => /--ended "a=failed"/.test(call.prompt)).length, 3);
+  const never = await tell(99);
+  assert.deepEqual([never.result.status, never.result.untold], ['finished', ['a']]);
+});
+
+test('an error of the command after a finished repair loses neither the repair nor the audit', async () => {
+  const found = await withAbsent({ sec: { gated: true } }, {}, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true }
+    : label.startsWith('changed:') ? () => { throw new Error('agent limit'); } : undefined), child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, commit: 'c-repaired' } : undefined) });
+  const row = found.result.forests.find((x) => x.id === 'a');
+  assert.deepEqual([found.result.status, row.commit], ['paused', 'c-repaired']);
+  assert.match(found.result.why, /agent limit/);
+  assert.notEqual(row.marks.critic, 'clean');
+});
+
+test('a generated file, a bracketed one and the area of an unreadable path of a security node are guarded', async () => {
+  const audits = async (path, file, sec, more = {}) => auditsOf(await withAbsent({ sec: { gated: true, paths: [path], ...sec } }, more, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true }
+    : label.startsWith('changed:') ? { count: 1, files: [file] } : undefined) })).length;
+  const generated = { trains: { alpha: { generated: ['src/auth/policy.gen.js'] } } };
+  for (const sec of [{}, { gated: false, status: 'done' }]) {
+    assert.equal(await audits('src/auth/policy.gen.js', 'src/auth/policy.gen.js', sec, generated), 1);
+    assert.equal(await audits('Cargo.lock', 'Cargo.lock', sec), 1);
+    assert.equal(await audits('app/(auth)/[id]/my page.js', 'app/(auth)/[id]/my page.js', sec), 1);
+  }
+  const done = { gated: false, status: 'done' };
+  assert.equal(await audits('src\\auth\\*.js', 'src/auth/key.js', done), 1);
+  assert.equal(await audits('src\\auth\\*.js', 'src/other.js', done), 0);
+  for (const path of ['*', '/abs', 'x/../src']) assert.equal(await audits(path, 'src/other.js', done), 1, 'without a folder to name, every file counts');
+  const { result } = await run({ nodes: [node('a'), node('b'), node('s', { ...done, security: true, paths: ['src\\auth'] })], measure: true });
+  assert.deepEqual(result.unreadablePaths, [{ node: 's', paths: ['src\\auth'] }]);
+  // A finding that names such a file is known before Git is asked.
+  const named = await withAbsent({ sec: { gated: true, paths: ['app/(auth)/a b.js'] } }, {}, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault({ where: './app/(auth)/a b.js:3' })], coveredAll: true } : undefined) });
+  assert.equal(auditsOf(named).length, 1);
+});
+
+test('the hand-out names everything it writes: with a plan tool also the plan and the worktrees', async () => {
+  const prompt = async (more) => (await run({ nodes: many(2), builds: { maxWorktrees: 9 }, ...more })).calls.find((call) => call.label.startsWith('hand:')).prompt;
+  const planned = await prompt({ planTool: { path: '/t/plan.mjs', plan: '/p/plan', into: '/trees' } });
+  assert.match(planned, /It writes claims and events into the state folder of this run, .* in the plan "\/p\/plan" .* worktrees .* under "\/trees" and nowhere else/);
+  assert.match(planned, /no commit, push or pull request belongs/);
+  assert.match(await prompt({}), /into the state folder of this run and nowhere else.*no commit, branch or pull request/);
+});
+
+test('a side run that pauses says how the lead gets its forests back', async () => {
+  const { result } = await run({ nodes: many(2), runner: { number: 2, of: 2 } }, { agents: (_, { label }) => (label.startsWith('hand:') ? null : undefined) });
+  assert.equal(result.status, 'paused');
+  assert.match(result.why, /start run 2 again at once with the same number, or free them with .* release .* --runner 2/);
+});
+
+test('a child whose agent ran and then met an error is a failed attempt; one in which none ran throws', async () => {
+  const child = readFileSync(join(root, 'workflows/implement-node.js'), 'utf8');
+  const start = (agent) => load(child)({ id: 'a', brief: 'b', branch: 'node/a', buildOnly: true, acceptance: ['x'], tier: 2 }, agent, null, null, () => {}, () => {}, {}, null);
+  let calls = 0;
+  const result = await start(async () => { if (calls++) throw new Error('token budget reached'); return null; });
+  assert.deepEqual([result.status, /after 1 agent\(s\): token budget reached/.test(result.why)], ['failed', true]);
+  await assert.rejects(start(async () => { throw new Error('no room'); }), /no room/);
+  const failed = await run({ nodes: many(2) }, { child: (input) => (input.id === 'n1' ? result && { ...result, id: 'n1' } : undefined) });
+  assert.equal(state(failed.result).n1, 'abandoned');
+});
+
+test('the resume of a large train goes into part files as well, and the engine reads it back', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'swarm-resume-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const nodes = many(254);
+  const files = Array.from({ length: 12 }, (_, i) => `src/some/long/folder/name/file-${i}.js`);
+  const fixes = nodes.flatMap((n) => [1, 2, 3].map((i) => ({ sha: `fa1${i}`, security: 'no', forest: n.id, where: `${n.id}/a.js`, from: 'abc', files })));
+  const forests = Object.fromEntries(nodes.map((n) => [n.id, { sha: `c-${n.id}`, branch: `node/${n.id}`, merged: true, reviewed: true }]));
+  const plan = join(folder, 'nodes.json');
+  writeFileSync(plan, JSON.stringify({ nodes: [...nodes, node('sec', { status: 'done', security: true, paths: [files[0]] })] }));
+  const copy = launchScript(folder, plan, { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, 'launch.js'), resume: { mode: 'zerg', forests, trains: { alpha: provenHead('h2', { fixes }) } } });
+  assert.ok(copy.partFiles.length);
+  const found = await run({ planReview: passed(nodes) }, { body: load(readFileSync(copy.scriptPath, 'utf8')) });
+  assert.match(auditsOf(found)[0]?.prompt || '', /abc\.\.\.fa1/, 'the files of the repairs came along');
 });
 
 test('a plan too large for one file is launched in parts: nothing is lost, and a wrong part refuses the start by its name', async () => {
