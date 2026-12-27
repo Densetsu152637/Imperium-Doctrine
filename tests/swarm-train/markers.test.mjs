@@ -1366,15 +1366,18 @@ test('a findings verdict that only calls the earlier blocks repaired adds no def
 });
 
 test('a line asked for in a file of another forest travels to the resume, and a line the merger added is read before the train counts as finished', () => {
-  const { own, ask } = askState('ask-line', [{ id: 'a', paths: ['src/a'] }, { id: 'b', paths: ['src/b'] }]);
-  assert.equal(ask('b', 'src/a/x.md', { line: '  See b. ' }).granted, false, 'a line gives no right to the file');
-  assert.throws(() => ask('b', 'src/a/x.md', { line: 'one\ntwo' }), /one line/);
+  const { own, ask } = askState('ask-line', [{ id: 'a', paths: ['src/a', 'docs'] }, { id: 'b', paths: ['src/b'] }]);
+  assert.equal(ask('b', 'docs/x.md', { line: '  See b. ' }).granted, false, 'a line gives no right to the file');
+  assert.throws(() => ask('b', 'docs/x.md', { line: 'one\ntwo' }), /one line/);
   assert.equal(askedPaths(own)[0].line, 'See b.');
+  assert.match(ask('b', 'src/a/x.toml', { line: 'version = "1.0"' }).why, /belongs to a.*only for a line of documentation/);
+  assert.equal(askedPaths(own)[1].line, undefined);
   mark({ state: own, kind: 'built', id: 'b', sha: b });
   const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
-  assert.deepEqual(now().findings.map((x) => [x.id, x.line, x.needs]), [['path-b-1', 'See b.', ['a']]]);
+  assert.deepEqual(now().findings.map((x) => [x.id, x.line, x.needs]), [['path-b-1', 'See b.', ['a']], ['path-b-2', undefined, ['a']]]);
   mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('ask-line-j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [] }) });
   mark({ state: own, kind: 'fixed', id: 'path-b-1', sha: head, security: 'no' });
+  mark({ state: own, kind: 'fixed', id: 'path-b-2', sha: head, security: 'no' });
   assert.deepEqual([now().findings, now().trains.alpha.unread], [[], [head]]);
   mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('ask-line-s', { findings: [], coveredAll: true }) });
   assert.deepEqual(now().trains.alpha.unread, []);
@@ -1389,4 +1392,42 @@ test('an item that only hosted CI can show holds no following train back, by the
   assert.deepEqual(earlierTrain(own, plan(['CI green'])).held, ['a']);
   assert.throws(() => earlierTrain(own, plan(['the parser works'])), /open findings: acceptance-a-1/);
   assert.throws(() => earlierTrain(own, { repo }), /open findings: acceptance-a-1/);
+});
+
+test('a line the merger added stays unread when a later forest and a repair branch both hold it', () => {
+  const place = join(base, 'line-kept');
+  const own = join(place, 'state');
+  mkdirSync(join(place, 'repo'), { recursive: true });
+  const run = (...args) => execFileSync('git', ['-C', join(place, 'repo'), '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const add = (file) => { writeFileSync(join(place, 'repo', file), file); run('add', file); run('commit', '-qm', file); return run('rev-parse', 'HEAD'); };
+  run('init', '-q', '-b', 'main');
+  add('base');
+  run('checkout', '-qb', 'node/a');
+  mark({ state: own, kind: 'built', id: 'a', sha: add('a') });
+  run('checkout', '-qb', 'swarm/x', 'main');
+  run('merge', '-q', '--no-ff', '-m', 'join a', 'node/a');
+  const line = add('x.md');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: line, file: reply('line-kept-j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'fixed', id: 'path-a-1', sha: line, security: 'no' });
+  const unread = () => status({ state: own, repo: join(place, 'repo'), train: 'swarm/x', name: 'alpha' }).resume.trains.alpha.unread;
+  assert.deepEqual(unread(), [line]);
+  run('checkout', '-qb', 'node/c');
+  mark({ state: own, kind: 'built', id: 'c', sha: add('c') });
+  run('checkout', '-qb', 'repair/swarm-x-1', 'swarm/x');
+  add('r');
+  assert.deepEqual(unread(), [line]);
+});
+
+test('a question of a repairer comes back with the resume until the item is fixed', () => {
+  const own = join(base, 'question');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('question-r', { findings: [{ ...finding, question: { path: 'x', reason: 'said by a critic' } }], coveredAll: true }) });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => [x.id, x.question]);
+  const id = `critic-a-${a.slice(0, 7)}-1`;
+  assert.deepEqual(now(), [[id, undefined]]);
+  assert.throws(() => mark({ state: own, kind: 'question', id, sha: a, file: reply('question-bad', { reason: 'r' }) }), /mark question needs/);
+  mark({ state: own, kind: 'question', id, sha: a, file: reply('question-q', { path: 'deny.toml', reason: 'the licence of x' }) });
+  assert.deepEqual(now(), [[id, { path: 'deny.toml', reason: 'the licence of x' }]]);
+  mark({ state: own, kind: 'fixed', id, sha: a });
+  assert.deepEqual(now(), []);
 });

@@ -18,7 +18,8 @@
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
 //   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b] [--line <text>]
-//        a builder needs one file outside its paths: grants it at once, or names the owner; --line is the one line it needs there
+//        a builder needs one file outside its paths: grants it at once, or names the owner; --line is the one line it needs in a
+//        Markdown file of the documentation, a changelog or a README
 //   asked [--for a,b]     every such request with its answer
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
@@ -50,7 +51,7 @@ import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind
 import { earlierTrain, historyOf, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
 
 export { slug, status };
-const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote'];
+const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote', 'question'];
 
 export function mark({ state, kind, id, sha, file, mode, branch, worktree, runner, ...more }) {
   if (!KINDS.includes(kind)) throw new Error(`unknown kind ${kind}: ${KINDS.join(', ')}`);
@@ -63,6 +64,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   if (kind === 'built' && !(Array.isArray(reply.acceptance) && reply.acceptance.length && reply.acceptance.every((item) => item?.check && typeof item.pass === 'boolean'))) {
     throw new Error('mark built needs --file <JSON {"acceptance": [{"check", "pass"}], "needsProof": []}> with an answer, true or false, for every acceptance check');
   }
+  if (kind === 'question' && ![reply.path, reply.reason].every((text) => typeof text === 'string' && text.trim())) throw new Error('mark question needs --file <JSON {"path", "reason"}>: the file only root changes, and why');
   mkdirSync(join(state, kind), { recursive: true });
   const path = join(state, kind, `${slug(id)}.json`);
   const old = readJson(path);

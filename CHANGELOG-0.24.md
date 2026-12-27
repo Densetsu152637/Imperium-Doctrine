@@ -10,9 +10,9 @@ For users, in short: a swarm train or zerg no longer spends repairs on what only
 
 - **What a run cannot show no longer keeps it from ending.** An acceptance item that begins with `remote:` or `manual:`, or is only "CI green", is listed for every built forest, starts no repair and does not count as open work. Only the text of the plan makes it such an item. A finding of a critic about the code behind it is repaired like any other.
 - **Each entry of `open` has a `standing`:** `unrepaired`, `repaired` (no later run has shown it), `root`, `remote` or `manual`.
-- **One line for a file of another forest needs no repair of its own.** A builder asks with `ask --line`, and the join adds all such lines in one commit, when each is documentation, a version or one entry of a list. A critic reads the commit, and an auditor does when a security forest owns the file. Any other line stays refused as before, and files that only root changes are never included.
+- **One line of documentation for a file of another forest needs no repair of its own.** A builder asks with `ask --line`, and the join adds all such lines in one commit. The path decides: Markdown files of the documentation, changelogs and READMEs, never one that may instruct an agent. A critic reads the commit, and an auditor does when a security forest owns the file. Every other line, versions and list entries too, stays refused and is repaired as before.
 - **A join takes in the integration branch when it has moved,** before its suites run, and names the commit in `baseMerged`. A following train stands on a fixed commit and does not.
-- **A file that only root changes becomes a question.** `questions` in the result lists the file and the change, also when a repair meets it. Builders, repairers and mergers are told not to work around it, for example with an own copy of a package.
+- **A file that only root changes becomes a question.** `questions` in the result lists the file and the change, also when a repair meets it and after a resume. Builders, repairers and mergers are told not to work around it, for example with an own copy of a package.
 - Folders in the call may end in a slash. The launch page says what "without exact paths" means, which keys of a check are read, and that the child script lies in the state folder.
 
 #### Fixed

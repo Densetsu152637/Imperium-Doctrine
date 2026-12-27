@@ -4,7 +4,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { loadPlan } from './plan-review.mjs';
-import { gitIn, logEvent, planPath, readEvents, readKind, ROOT_ONLY, slug } from './state.mjs';
+import { gitIn, isDocument, logEvent, planPath, readEvents, readKind, ROOT_ONLY, slug } from './state.mjs';
 
 /** Files a forest may ask for before root has to look at its path list. */
 export const ASK_LIMIT = 5;
@@ -93,7 +93,7 @@ export function askPath(state, { path: asked, forest, reason, line, checkout, pl
   const { own, ...found } = ownerOf(state, { plan, forest, path, rootOnly, generated });
   if (own) return { granted: true, path, why: found.why };
   // Appended whole and read back: a request that stands before this one has the file.
-  logEvent(state, { kind: 'ask', id: forest, path, reason: String(reason).trim().slice(0, 400), ...(wanted ? { line: wanted } : {}), ...found, runner: String(runner || 1) });
+  logEvent(state, { kind: 'ask', id: forest, path, reason: String(reason).trim().slice(0, 400), ...(wanted && isDocument(path) ? { line: wanted } : {}), ...found, runner: String(runner || 1) });
   const { id, ...answer } = askedPaths(state, { for: forest }).find((row) => low(row.path) === low(path));
-  return answer;
+  return wanted && !answer.granted && !answer.line ? { ...answer, why: `${answer.why}; --line is only for a line of documentation (a Markdown file of the documentation, a changelog or a README)` } : answer;
 }

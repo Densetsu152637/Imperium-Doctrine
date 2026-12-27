@@ -38,6 +38,10 @@ export const ROOT_ONLY = [/^\.(git[^/]*|claude|codex|circleci|buildkite)(\/|$)/,
   /(^|\/)(jenkinsfile[^/]*|(azure|bitbucket)-pipelines\.ya?ml|\.travis\.yml|appveyor\.yml)$/, /(^|\/)(\.mcp\.json|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.netrc|\.cargo\/[^/]+)$/,
   /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]+\.(pem|key|p12|pfx|jks|keystore|crt|cer))$/];
 // swarm-train:root-only:end
+// swarm-train:document:begin (the same text in workflows/swarm-roadmap.js)
+/** A Markdown file of the documentation, a changelog or a README, and none that may instruct an agent. */
+export const isDocument = (path) => /(^|\/)((readme|changelog)[^/]*|(docs?|documentation|changelog\.d)\/.+)\.md$/.test(planPath(path)) && !/(^|\/)\.|agent|claude|codex|gemini|copilot|cursor|skill|rule|hook|workflow|command|prompt|instruction|memory/.test(planPath(path));
+// swarm-train:document:end
 
 /** What a range changed by its names in Git; a moved file counts with its old and its new name. */
 export const changedFiles = (repo, from, to) => gitIn(repo)('diff', '--name-only', '--no-renames', '-z', `${from}...${to}`, '--').split('\0').filter(Boolean);

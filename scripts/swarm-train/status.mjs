@@ -156,7 +156,11 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   }
   if (last && last.compiles === false) findings.push({ id: `${slug(last.id)}-compile`, key: 'compile', cause: 'the train does not compile', severity: 'critical', where: train, scenario: 'the train does not compile', fix: 'repair the cause', test: 'the compile', forest: '', repo: name, status: 'open', source: 'join' });
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));
+  const questions = new Map(readKind(state, 'question').map((value) => [slug(value.id), value]));
   for (const x of findings) {
+    // A repairer met a file that only root changes; the workflow asks the path again.
+    const asks = questions.get(slug(x.id));
+    if (asks) x.question = { path: asks.path, reason: asks.reason };
     let fix = done.get(slug(x.id));
     // A remote run that already held the repair and failed again shows that it repaired nothing.
     if (fix && x.remote && (failedAt.get(x.id) || []).some((sha) => inRef(fix.sha, sha))) fix = undefined;
@@ -172,8 +176,8 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   });
   // Repairs on a repair branch that no reading of whole repairs has seen.
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
-  // A line the merger added for a forest is a commit of the train itself, and later forests may stand on it.
-  const byMerger = ({ id, sha }) => /^path-/.test(slug(id)) && head && inRef(sha, head) && !repairBranches.some((branch) => inRef(sha, branch));
+  // A line the merger added for a forest is a commit of the train itself, and later forests and repairs may stand on it.
+  const byMerger = ({ id, sha }) => /^path-/.test(slug(id)) && head && inRef(sha, head);
   const unread = unique(fixed.filter((value) => byMerger(value) || (repairBranches.some((branch) => inRef(value.sha, branch)) &&
     !branches.some((branch) => inRef(value.sha, branch)))).map((value) => value.sha).filter((sha) => !readers.some((marker) => inRef(sha, marker.sha))));
   // What the workflow needs to know which repairs and readings changed security code that no joined forest answers for.

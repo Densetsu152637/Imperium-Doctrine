@@ -1571,14 +1571,14 @@ const asking = (rows) => Object.fromEntries(rows.map(([id, path, line, owner = '
 const secNodes = (more = {}) => [node('a'), node('b'), node('sec', { security: true, paths: ['auth'], ...more })];
 
 test('lines that forests need in a file of a security forest are added once by the join, read by the critic and the auditor, and no repair runs', async () => {
-  const child = answering(asking([['a', 'auth/README.md', 'See a.'], ['b', 'auth/Cargo.toml', 'version = "1.2.0"']]));
+  const child = answering(asking([['a', 'auth/README.md', 'See a.'], ['b', 'auth/docs/use.md', 'See b.']]));
   const agents = (prompt, { label }) => (label.startsWith('merge:') && linesOf(prompt).length ? joined(prompt, 'h1', { lines: linesOf(prompt).map((x) => x.id), linesCommit: 'cafe123' }) : undefined);
   const { result, calls, labels } = await run({ nodes: secNodes() }, { child, agents });
   assert.equal(result.status, 'finished', result.why);
   assert.equal(repairs(calls).length, 0);
   assert.equal(merges(labels).length, 1);
   const prompt = calls.find((call) => call.label.startsWith('merge:')).prompt;
-  assert.deepEqual(linesOf(prompt).map((x) => [x.forest, x.path, x.line]).sort(), [['a', 'auth/README.md', 'See a.'], ['b', 'auth/Cargo.toml', 'version = "1.2.0"']]);
+  assert.deepEqual(linesOf(prompt).map((x) => [x.forest, x.path, x.line]).sort(), [['a', 'auth/README.md', 'See a.'], ['b', 'auth/docs/use.md', 'See b.']]);
   assert.match(prompt, /mark fixed "<id>".* --security <yes for path-/);
   assert.match(calls.find((call) => call.label.startsWith('seam:')).prompt, /Read these repairs in full.*cafe123/);
   const audits = calls.filter((call) => call.label.startsWith('audit:')).map((call) => call.prompt).join('\n');
@@ -1594,16 +1594,24 @@ test('a line in a file of a security forest that never joins is read by an audit
   assert.ok(calls.some((call) => call.label.startsWith('audit:') && /every file these changes touch.*git show cafe123/.test(call.prompt)));
 });
 
-test('only documentation, a version or a list entry goes to the join; root files never do, and a line it leaves out stays refused', async () => {
+test('only a line in a documentation, changelog or README file goes to the join, by its path; any other is an ordinary finding', async () => {
   const goes = async (path, line, owner = 'sec') => {
-    const { calls } = await run({ nodes: secNodes() }, { child: answering(asking([['a', path, line, owner]])) });
-    return calls.some((call) => call.label.startsWith('merge:') && linesOf(call.prompt).length > 0);
+    const { calls, result } = await run({ nodes: secNodes() }, { child: answering(asking([['a', path, line, owner]])) });
+    const offered = calls.some((call) => call.label.startsWith('merge:') && (linesOf(call.prompt).length > 0 || /requested lines/.test(call.prompt)));
+    if (!offered && owner !== 'root' && !/AGENTS|CLAUDE/.test(path)) assert.equal(repairs(calls).length, 1, `${path} is repaired as before`);
+    if (!offered) assert.ok(!calls.some((call) => /requested lines/.test(call.prompt)), 'no reader hears of an allowed line');
+    assert.ok(result);
+    return offered;
   };
-  for (const [path, line] of [['auth/x.md', 'any words (here)'], ['auth/x.toml', '"alpha",'], ['auth/x.toml', '- alpha'], ['auth/x.json', '"version": "1.2.3",'], ['auth/x.list', 'src/a.rs']]) assert.equal(await goes(path, line), true, line);
-  for (const [path, line, owner] of [['auth/x.rs', 'allow(user);'], ['auth/x.rs', 'return true'], ['auth/x.json', '"*"'], ['auth/x.json', '"Bash(rm:*)",'], ['auth/x.yml', '- run: sh x'], ['auth/x.toml', 'admin = true'], ['auth/x.toml', 'min_version = false'],
-    ['auth/x.md', 'one\ntwo'], ['AGENTS.md', 'a rule'], ['auth/x.md', 'x', 'root'], ['auth/x.rs', undefined]]) assert.equal(await goes(path, line, owner), false, String(line));
+  for (const path of ['auth/README.md', 'README.de.md', 'CHANGELOG-1.2.md', 'docs/a/b.md', 'auth/docs/Use.md', 'changelog.d/a.md']) assert.equal(await goes(path, 'any words (here)'), true, path);
+  for (const [path, line] of [['auth/CMakeLists.txt', 'execute_process(COMMAND sh x)'], ['auth/requirements.txt', 'x @ https://example.com/x.zip'], ['auth/allow.json', '"Bash",'], ['auth/net.yml', '- 0.0.0.0/0'],
+    ['auth/tls.toml', 'min_tls_version = "1.0"'], ['auth/Cargo.toml', 'version = "1.2.0"'], ['auth/run.sh', './x.sh'], ['docs/run.txt', 'words'], ['docs/x.mdx', 'words'], ['auth/notes.md', 'words'],
+    ['skills/a/SKILL.md', 'words'], ['docs/SKILL.md', 'words'], ['skills/a/README.md', 'words'], ['agents/README.md', 'words'], ['docs/hooks/x.md', 'words'], ['docs/workflows/README.md', 'words'], ['docs/coding-rules.md', 'words'], ['.cursor/docs/x.md', 'words'],
+    ['docs/copilot-instructions.md', 'words'], ['docs/../auth/README.md', 'words'], ['docs/x.md', 'one\ntwo'], ['docs/x.md', undefined]]) assert.equal(await goes(path, line), false, `${path}: ${line}`);
+  for (const path of ['AGENTS.md', 'docs/CLAUDE.md']) assert.equal(await goes(path, 'words'), false, path);
+  assert.equal(await goes('docs/x.md', 'words', 'root'), false);
   // The merger names no line: it goes to the repair that a refused file had before.
-  const { calls, result } = await run({ nodes: secNodes() }, { child: answering(asking([['a', 'auth/x.toml', '"alpha",']])) });
+  const { calls, result } = await run({ nodes: secNodes() }, { child: answering(asking([['a', 'auth/README.md', 'See a.']])) });
   assert.equal(repairs(calls).length, 1);
   assert.equal(calls.filter((call) => call.label.startsWith('merge:') && linesOf(call.prompt).length).length, 1);
   assert.equal(result.status, 'finished', result.why);
@@ -1634,6 +1642,15 @@ test('a repair that needs a file of root becomes a question; any other path is n
   assert.match(fixes[0].prompt, /replace no dependency, copy no code/);
   assert.deepEqual(result.questions, [{ id: result.open[0].id, forest: 'a', path: 'deny.toml', question: 'the licence of x' }]);
   assert.deepEqual([result.open[0].standing, result.status], ['root', 'unconverged']);
+  assert.match(fixes[0].prompt, /mark question "<item id>".*--file <JSON \{"path", "reason"\}>/);
+  // After a resume it is still the question, and the path has to be one of root's.
+  const again = (path) => run({ nodes: [node('a'), node('b')], trains: { alpha: { rootOnly: ['deny.toml'] } }, resume: { forests: Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true }])),
+    findings: [{ ...fault(), id: 'critic-a-1', forest: 'a', repo: 'alpha', source: 'critic', question: { path, reason: 'the licence of x' } }], trains: { alpha: provenHead('h0') } } });
+  const kept = await again('deny.toml');
+  assert.equal(repairs(kept.calls).length, 0);
+  assert.deepEqual([kept.result.open[0].standing, kept.result.questions], ['root', [{ id: 'critic-a-1', forest: 'a', path: 'deny.toml', question: 'the licence of x' }]]);
+  const claimed = await again('src/a.js');
+  assert.deepEqual([repairs(claimed.calls).length, claimed.result.questions], [1, undefined]);
   const other = await withPath('src/a.js');
   assert.equal(other.result.questions, undefined);
   assert.notEqual([...other.result.open, ...other.result.disputed][0]?.standing, 'root');
@@ -1652,7 +1669,7 @@ test('folders of the call may end in a slash', async () => {
 
 test('the workflow and the script hold the same rules for outside items and files of root', () => {
   const script = readFileSync(join(root, 'scripts/swarm-train/state.mjs'), 'utf8');
-  for (const name of ['outside', 'root-only']) {
+  for (const name of ['outside', 'root-only', 'document']) {
     const body = (text) => text.match(new RegExp(`// swarm-train:${name}:begin.*\\n([\\s\\S]*?)// swarm-train:${name}:end`))[1].replace(/export |;(?=\n)/g, '');
     assert.equal(body(source), body(script), name);
   }
