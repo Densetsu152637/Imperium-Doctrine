@@ -8,6 +8,7 @@ Needs a live plan and a compatible plan tool. The tool is `scripts/plan.mjs` in 
 2. An implementer may advance the assigned node's status and tick checks when evidence and applicable gates support each change. With a compatible tool, use `update --check <number> --evidence '<number>=<evidence>' --if-node <current>`. If the installed tool only reports evidence, send the requested ticks to root and leave them pending in the handoff.
 3. Hand in with `update --status "in review" --if-node <current>`. Stop hand-in if this fails. On success, use the new revision returned by the update, or renew the claim for a fresh read. With a tool that supports guarded hand-in, run `claim end --pr <owner/repo#N> --if-node <current>`. If hand-in is stale or rejected, retain the claim, reread and reassess before trying again. If the tool lacks guarded hand-in, send the PR and evidence to root for the canonical write slot.
 
+- What you leave undone or did not check (your result's `gaps` and hand-over `open`): record each with `update --open "<point>"` before handing back, if the tool has it. Root answers each; you never drop one.
 - Exit 7: not allowed, or the claim ended; the message says which. Only if it ended, stop and push nothing.
 - Never edit plan files. Use the claim operation for graph updates.
 - Never claim to be the coordinating session: what is done is its decision. Root applies the normal acceptance gates.

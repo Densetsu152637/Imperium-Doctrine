@@ -39,8 +39,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
 | `context-hint.mjs` | PreToolUse reads | none: large-read hint; may deny a blind `Read` ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
-| `request-queue.mjs` | Stop | [request queue](request-queue.md): no owner request without a state | main session |
-| `plan-review.mjs` | Stop (Claude Code) | none: once per set of demands, at the end of a turn, reminds root of its own plan nodes not closed for review, or closed with no critic started; silent for subagents, other sessions' nodes, review off, a plan tool without `review`, and on any error | main session |
+| `request-queue.mjs`, [`plan-review.mjs`](plan-review.md) | Stop | [request queue](request-queue.md): no owner request without a state | main session |
 | `writer-cap.mjs` | SubagentStart, PermissionDenied, PostToolUse | [writer cap](owner-overrides.md) slots | worker dispatches |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
@@ -54,7 +53,6 @@ Quoting, separators, script blocks, heredocs and wrappers: see [git guard comman
 - The schema is `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json` (override: `DOCTRINE_RESULT_SCHEMA`); without it only the presence of a `doctrine-result/1` block is checked.
 - Pointer hand-backs and result files: see [Claude Code results](../hosts/claude-code.md#results).
 - Prose cap: text outside the block (fences excluded, trimmed) holds at most 1,200 characters in an inline report (`PROSE_CAP_CHARS` in `scripts/hooks/lib/result-block.mjs`), 6,000 in a result file; over it fails like an invalid block, even without the schema. On the fallback path a valid block's lessons are captured even when only the cap failed.
-- Open points: an implementer under a plan claim whose `gaps` or handover `open` entries were not recorded with `update --open` is told once which; silent with a plan tool without `review`.
 - Primary path, inline report: an invalid one is denied once per agent with the error list, then allowed; a valid one is saved to the inbox and denied once with the pointer to resend. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses go to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`, per-agent counters to `${CLAUDE_PLUGIN_DATA}/state/`.
 - Lessons go to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one line per lesson: `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}`, deduplicated by `agent_id` + `task_id`.
 

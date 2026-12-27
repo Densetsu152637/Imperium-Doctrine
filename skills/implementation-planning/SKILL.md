@@ -76,6 +76,15 @@ When a plan grows past a handful of nodes, or several PRs would edit the same ta
 - For the [canonical roadmap](../../guides/plan-tool.md#canonical-roadmap), root dispatches claims, schedules serial writes, collects hand-ins, and marks nodes done under the acceptance gates. The standalone [live-plan procedure](../../guides/plan-tool.md#live-plan) applies to other live plans. Use `roadmap-sync` only for Markdown tables.
 - Start from an existing Markdown plan with `import-md <plan.md>`; the node table of the [plan template](plan-template.md) imports as is.
 
+## Plan review
+
+With a plan tool that has `review` and a plan that switches it on, no new or changed node starts before a plan critic has passed it ([commands](../../guides/plan-tool.md#plan-review)). An older tool changes nothing.
+
+- Review runs once per batch, at its end, never per edit: finish adding the forests, then close the batch.
+- Root dispatches the critics the close prints in that turn: `workflow plan-check` in `gate` mode with `close`, or one `doctrine:critic` per printed brief. Root records each verdict, and after the last part dispatches the cross critic the record prints.
+- A part critic checks that each promise of the request and title has an acceptance item and that each item is one yes/no with its way to verify it; a cross pass judges edges, gaps and duplicates between parts. Every node gets an answer: a node without a verdict stays waiting. After a second round with findings the question goes to the owner.
+- Only the owner can order an unreviewed build: record it with `review record --waive <unit> --owner-words "<the owner's words>"`. Never adopt or waive on your own judgment.
+
 ## Consolidation
 
 Before writing, search existing plan documents and related project docs (architecture or decision records, roadmap/TODO, `docs/`).

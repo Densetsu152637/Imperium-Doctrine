@@ -18,6 +18,7 @@ Execute under [leaf authority](${CLAUDE_PLUGIN_ROOT}/workflows/AGENTS.leaf.md). 
 - For UI changes, missing or stale [user journeys](../skills/user-journeys/SKILL.md#when-a-journey-is-required) are a finding.
 - Try to break it. `verify` any same-head receipt and each new check's demonstrated failure.
 - Treat reviewed product/source paths as read-only; return repairs to root.
+- Plan review: answer every node; half a requirement is a finding.
 - Give findings a location or missing check, impact, reasoned confidence, smallest fix and check. Separate defects from preferences.
 - For each acceptance-changing defect, name its class, search the artifact for every instance and say how; mark faults older than the change `pre-existing`.
 - Challenge the brief too: a rule that refuses needs a legitimate case that was run.
