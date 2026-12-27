@@ -9,6 +9,7 @@ import {
 
 const SOURCE = path.join(import.meta.dirname, 'hook');
 const slashes = (file) => file.replace(/\\/g, '/');
+const REMOVE_BY_HAND = `git config --global --remove-section hook.${HOOK_NAME}`;
 const LAUNCHER = path.join('hook', 'launch.sh');
 
 /** Every place the push watch uses, below the plugin's data folder. */
@@ -58,10 +59,10 @@ function isCurrent([file, content]) {
   }
 }
 
-const hasEntry = (file, at) => {
+function hasEntry(file, at) {
   const settings = listSettings(file);
   return entrySettings(at.launcher).every((setting) => settings.includes(setting));
-};
+}
 
 /**
  * Every definition of the hook that Git reads, from whatever file and for whatever data folder; the last one counts.
@@ -86,7 +87,7 @@ function describeDefinitions(definitions) {
   const state = isSwitchedOff() ? 'still there, but switched off' : 'still active';
   return definitions.flatMap(({ file, starts, folder }) => [
     `The hook ${HOOK_NAME} is ${state}: ${file} defines it, and it starts ${starts}`,
-    folder ? `To take it out, run undo with DOCTRINE_DATA_DIR set to ${folder}` : 'It is not an entry that install wrote; take it out of that file by hand.',
+    folder ? `To take it out, run undo with DOCTRINE_DATA_DIR set to ${folder}, or: ${REMOVE_BY_HAND}` : 'It is not an entry that install wrote; take it out of that file by hand.',
   ]);
 }
 
@@ -133,15 +134,14 @@ export function install(dataFolder) {
 
 function takeOutEntry(configFile, at, record) {
   const ours = entrySettings(at.launcher);
-  const byHand = `Take the hook out yourself: git config --global --remove-section hook.${HOOK_NAME}`;
   // Git stops with an error at a hook that has an event and no command, so no such line may stay behind.
   const isDefinition = (setting) => ['command', 'event'].some((key) => setting.startsWith(`hook.${HOOK_NAME}.${key}\n`));
   if (listSettings(configFile).filter(isDefinition).length !== ours.length) {
-    throw new SetupError(`${configFile} holds further command or event lines for the hook ${HOOK_NAME}. ${byHand}`);
+    throw new SetupError(`${configFile} holds further command or event lines for the hook ${HOOK_NAME}. Take the hook out yourself: ${REMOVE_BY_HAND}`);
   }
   changeConfig(configFile, (text) => {
     const rest = removeEntry(text, at.launcher, record?.addedNewline ?? false);
-    if (rest === null) throw new SetupError(`The entry in ${configFile} was rewritten by hand. ${byHand}`);
+    if (rest === null) throw new SetupError(`The entry in ${configFile} was rewritten by hand. Take the hook out yourself: ${REMOVE_BY_HAND}`);
     return rest === '' && record?.created ? null : rest;
   }, (settings) => settings.filter((setting) => !ours.includes(setting)));
 }
