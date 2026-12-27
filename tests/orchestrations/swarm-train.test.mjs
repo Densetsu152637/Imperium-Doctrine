@@ -865,7 +865,7 @@ test('a resumed run keeps what earlier joins could not prove and decided; a help
   const resume = { mode: 'zerg', reads: 4, trains: { alpha: provenHead('h1', { unproven: ['linux'], calls: ['kept both'], unread: ['c-fix'] }) }, forests: Object.fromEntries(many(24).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: false }])) };
   const lead = await run({ ...zergArgs, nodes: many(24), resume, runner: { number: 1, of: 2 } });
   assert.deepEqual(lead.result.trains[0].unproven, ['linux']);
-  assert.match(lead.calls.find((call) => call.label.startsWith('seam')).prompt, /kept both.*c-fix/s);
+  assert.match(lead.calls.find((call) => call.label === 'seam:alpha:between-areas').prompt, /kept both.*c-fix/s);
   assert.equal(lead.labels.filter((label) => label.startsWith('critic')).length, 24);
   const helper = await run({ ...zergArgs, nodes: many(24), resume, runner: { number: 2, of: 2 } });
   assert.equal(helper.labels.filter((label) => label.startsWith('critic')).length, 0);
