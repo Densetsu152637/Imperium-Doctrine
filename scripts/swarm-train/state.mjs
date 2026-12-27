@@ -7,6 +7,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 // The same names as the workflow's, so ids and branches match.
 export const slug = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 export const SHA = /^[0-9a-f]{7,64}$/i;
+/** Two ids of one commit, whether short or long. */
+export const sameCommit = (x, y) => SHA.test(x || '') && SHA.test(y || '') && (x.startsWith(y) || y.startsWith(x));
 export const gitIn = (repo) => (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 /** The folder: --state, or doctrine-swarm/<run> in the Git common folder of a checkout, which every worktree shares. */

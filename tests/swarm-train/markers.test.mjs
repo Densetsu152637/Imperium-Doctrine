@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mark, nextJoin, status } from '../../scripts/swarm-train.mjs';
-import { clean, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
-import { demandOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
-import { admit, closeReview, contentOf, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
+import { statusOfAll } from '../../scripts/swarm-train/status.mjs';
+import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
+import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
+import { admit, closeReview, contentOf, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
 import { report } from '../../scripts/swarm-train/report.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'swarm-train-'));
@@ -49,10 +50,10 @@ test('status proves markers against Git and prints the resume argument', () => {
   mark({ state, kind: 'built', id: 'gone', sha: 'deadbeef' });
   mark({ state, kind: 'review', id: 'a', sha: a, file: reply('ra', { findings: [finding, { ...finding, scenario: 'second' }, { ...finding, scenario: '' }], coveredAll: true }) });
   mark({ state, kind: 'review', id: 'b', sha: b, file: reply('rb', { findings: [], coveredAll: false }) });
-  mark({ state, kind: 'fixed', id: 'critic-a-1', sha: head });
-  mark({ state, kind: 'join', id: 'alpha-1', sha: head, file: reply('j', { merged: ['a'], compiles: true, ran: ['unit'], failures: [{ test: 'T', signature: 'boom', cause: 'c', forests: ['a'] }] }) });
-  mark({ state, kind: 'finding', id: 'audit-alpha-src', sha: head, area: 'src', file: reply('au', { findings: [finding], coveredAll: true }) });
-  mark({ state, kind: 'verdict', id: 'audit-alpha-src-1', sha: head, file: reply('v', { verdict: 'refuted' }) });
+  mark({ state, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: head });
+  mark({ state, kind: 'join', id: 'alpha-1', sha: head, file: reply('j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [{ test: 'T', signature: 'boom', cause: 'c', forests: ['a'] }] }) });
+  mark({ state, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('au', { findings: [finding], coveredAll: true }) });
+  mark({ state, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('v', { verdict: 'refuted' }) });
   writeFileSync(join(state, 'built', 'torn.json'), '{"id":');
   writeFileSync(join(state, 'progress.jsonl'), '{}\n');
 
@@ -63,7 +64,7 @@ test('status proves markers against Git and prints the resume argument', () => {
   assert.equal(found.resume.forests.a.reviewed, true);
   assert.equal(found.resume.forests.b.merged, false);
   assert.equal(found.resume.forests.b.reviewed, false, 'a partial review is read again');
-  assert.deepEqual(found.resume.findings.map((x) => x.id), ['critic-a-2', 'alpha-1-t-boom'], 'fixed and refuted ones are closed, a red test stays');
+  assert.deepEqual(found.resume.findings.map((x) => x.id), [`critic-a-${a.slice(0, 7)}-2`, 'alpha-1-t'], 'fixed and refuted ones are closed, a red test stays');
   const { audits, joins, compiles } = found.resume.trains.alpha;
   assert.deepEqual({ audits, joins, compiles, head: found.resume.trains.alpha.head }, { audits: { src: head }, joins: 1, compiles: true, head });
   assert.deepEqual(found.damaged, ['built/torn.json']);
@@ -135,7 +136,7 @@ console.log(JSON.stringify(codes[id] ? { claimed: [], waiting: [{ id, code: code
   const found = take(own, { ...options, want: 'free,above,busy,gate,shared' });
   assert.deepEqual(found.claimed, [{ id: 'free', branch: 'node/free', worktree: '/w/free' }, { id: 'above' }]);
   assert.deepEqual(found.taken, ['busy']);
-  assert.deepEqual(found.ended, [{ id: 'gate', state: 'waiting', because: 'because of gate' }], 'a file limit is asked again later');
+  assert.deepEqual(found.ended, [{ id: 'gate', state: 'blocked', because: 'because of gate' }], 'a file limit is asked again later');
   assert.deepEqual(take(own, { ...options, want: 'free' }).claimed[0].worktree, '/w/free', 'after an interruption without asking again');
   assert.equal(readFileSync(asked, 'utf8').match(/--only free/g).length, 1);
   const failed = take(own, { ...options, want: 'next1,broken,next2' });
@@ -175,9 +176,9 @@ test('clean removes only worktrees this run made whose forest is in the train', 
 test('next-join gives root each joined state once and says when an audit is still owed', () => {
   const own = join(base, 'joins');
   assert.equal(nextJoin(own, {}), null);
-  mark({ state: own, kind: 'join', id: 'alpha-1', sha: a, file: reply('j1', { compiles: true, failures: [] }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: a, file: reply('j1', { status: 'done', ran: ['unit'], compiles: true, failures: [] }) });
   mark({ state: own, kind: 'join', id: 'alpha-2', sha: b, 'security-pending': 'yes' });
-  assert.deepEqual(nextJoin(own, {}), { number: 1, sha: a, compiles: true, failures: 0, securityPending: false });
+  assert.deepEqual(nextJoin(own, {}), { number: 1, sha: a, compiles: true, failures: 0, tested: true, securityPending: false });
   assert.equal(nextJoin(own, { after: 1 }).securityPending, true);
   assert.equal(nextJoin(own, { after: 2 }), null);
 });
@@ -206,9 +207,9 @@ test('the record names times, findings and how many were real, red causes per jo
   mark({ state: own, kind: 'built', id: 'a', sha: a });
   mark({ state: own, kind: 'reading', id: 'a', sha: a });
   mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('rr', { findings: [finding, finding, finding] }) });
-  mark({ state: own, kind: 'fixed', id: 'critic-a-1', sha: a });
-  mark({ state: own, kind: 'verdict', id: 'critic-a-2', sha: a, file: reply('rv', { verdict: 'refuted' }) });
-  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('rj', { merged: ['a'], ran: ['unit'], failures: [1, 2].map((n) => ({ test: `T${n}`, signature: 's', cause: 'one cause' })) }) });
+  mark({ state: own, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: a });
+  mark({ state: own, kind: 'verdict', id: `critic-a-${a.slice(0, 7)}-2`, sha: a, file: reply('rv', { verdict: 'refuted' }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('rj', { status: 'done', merged: ['a'], ran: ['unit'], failures: [1, 2].map((n) => ({ test: `T${n}`, signature: 's', cause: 'one cause' })) }) });
   mark({ state: own, kind: 'remote', id: 'alpha-1', sha: head });
   const value = report(own);
   const [{ start, end, critic }] = value.forests;
@@ -225,7 +226,7 @@ test('the record uses the words of the plan tool, and a review of an older commi
   mark({ state: own, kind: 'started', id: 'c', sha: a });
   mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('wa', { findings: [], coveredAll: true }) });
   mark({ state: own, kind: 'review', id: 'b', sha: a, file: reply('wb', { findings: [], coveredAll: true }) });
-  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('wj', { merged: ['a'], ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('wj', { status: 'done', merged: ['a'], ran: ['unit'], failures: [] }) });
   const rows = report(own).forests.map(({ id, state: word, marks }) => [id, word, marks.critic, marks.tests, marks.security]);
   assert.deepEqual(rows.sort(), [['a', 'merged', 'clean', 'green', 'not needed'], ['b', 'built', 'none', 'none', 'open'], ['c', 'building', 'none', 'none', 'open']]);
 });
@@ -289,4 +290,121 @@ test('review records of the plan are read from there, each for the demand it spe
   assert.deepEqual(plan.records.map((entry) => [entry.id, entry.verdict, entry.revision === contentOf(plan.nodes.find((n) => n.id === entry.id))]), [['a', 'pass', true], ['b', 'pass', false], ['d', 'waived', true]]);
   assert.equal(plan.records[2].words, 'the owner: go');
   assert.throws(() => closeReview(join(base, 'kept-state'), folder), /keeps its reviews itself/);
+});
+
+test('a join that ran no suite, was refused a lease or handed over leaves its head untested', () => {
+  for (const [name, value] of [['unproven', { status: 'unproven', ran: [] }], ['partial', { status: 'partial', ran: [] }], ['empty', { status: 'done', compiles: true, ran: [] }]]) {
+    const own = join(base, `untested-${name}`);
+    mark({ state: own, kind: 'built', id: 'a', sha: a });
+    mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply(name, { merged: ['a'], failures: [], ...value }) });
+    const { trains, forests } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+    assert.deepEqual([trains.alpha.head, trains.alpha.tested, forests.a.merged], [head, false, true]);
+  }
+});
+
+test('the mergers of one join add up, and what a join said comes back with the resume', () => {
+  const own = join(base, 'adds-up');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: a, file: reply('m1', { status: 'partial', merged: ['a'], calls: ['kept both'], failures: [] }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('m2', { status: 'done', merged: ['b'], ran: ['unit'], suites: ['unit', 'e2e'], unproven: ['linux', 'e2e'], failures: [] }) });
+  const { alpha } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains;
+  assert.deepEqual([alpha.tested, alpha.calls, alpha.unproven, alpha.suites, alpha.joins], [true, ['kept both'], ['linux', 'e2e'], ['unit', 'e2e'], 1]);
+  assert.deepEqual(report(own).joins[0].merged, ['a', 'b']);
+});
+
+test('a repair on the branch of a forest is what comes back, unread, and a check left open is kept', () => {
+  const own = join(base, 'own-repair');
+  git('checkout', '-qb', 'node/r', 'main');
+  const first = commit('r');
+  const mended = commit('r-fix');
+  git('checkout', '-q', 'swarm/x');
+  mark({ state: own, kind: 'started', id: 'r', sha: first });
+  mark({ state: own, kind: 'started', id: 'half', sha: first });
+  mark({ state: own, kind: 'started', id: 'repair-1', sha: first });
+  mark({ state: own, kind: 'built', id: 'r', sha: first, file: reply('br', { acceptance: [{ check: 'works', pass: true }, { check: 'fast', pass: false }], needsProof: ['compile'] }) });
+  mark({ state: own, kind: 'review', id: 'r', sha: first, file: reply('rev', { findings: [finding], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: `critic-r-${first.slice(0, 7)}-1`, sha: mended, security: 'yes' });
+  const { resume } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' });
+  assert.deepEqual([resume.forests.r.sha, resume.forests.r.reviewed, resume.forests.r.securityTouched], [mended, false, true]);
+  assert.deepEqual(resume.forests.r.prove, [{ id: 'r#1', check: 'compile' }, { id: 'r#2', check: 'fast' }]);
+  assert.deepEqual([resume.findings, resume.own.sort()], [[], ['half', 'r']]);
+  // A second reading numbers its findings anew, and the first ones stay in the record.
+  mark({ state: own, kind: 'review', id: 'r', sha: mended, file: reply('rev2', { findings: [{ ...finding, scenario: 'worse' }], coveredAll: true }) });
+  assert.deepEqual(status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.scenario), ['worse']);
+  assert.equal(report(own).forests.find((row) => row.id === 'r').critic.findings, 2);
+  // Without a run to wait for, an unmet check is an open finding.
+  mark({ state: own, kind: 'built', id: 'r', sha: first, file: reply('br2', { acceptance: [{ check: 'fast', pass: false }] }) });
+  assert.ok(status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.some((x) => x.id === 'acceptance-r-1'));
+});
+
+test('a second audit of an area keeps its finding open though the first one of that place was fixed', () => {
+  const own = join(base, 'audits');
+  for (const [n, scenario] of [[1, 'first'], [2, 'auth bypass']]) mark({ state: own, kind: 'finding', id: `audit-alpha-src-${n}`, sha: head, area: 'src', file: reply(`a${n}`, { findings: [{ ...finding, scenario }], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: 'audit-alpha-src-1-1', sha: head });
+  const { findings, reads } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual([findings.map((x) => x.scenario), reads], [['auth bypass'], 2]);
+});
+
+test('a joined repair nobody read is named, a read one is not', () => {
+  const own = join(base, 'unread');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head });
+  const sha = git('rev-parse', 'repair/swarm-x-1');
+  mark({ state: own, kind: 'fixed', id: 'x-1', sha });
+  const read = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains.alpha.unread;
+  assert.deepEqual(read(), [sha]);
+  mark({ state: own, kind: 'finding', id: 'delta-alpha-3', sha, file: reply('d', { findings: [], coveredAll: true }) });
+  assert.deepEqual(read(), []);
+});
+
+test('next-join holds a state whose critic is missing or found a security boundary after the join', () => {
+  const own = join(base, 'holds');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('h1', { status: 'done', merged: ['a'], ran: ['unit'], failures: [] }) });
+  assert.equal(nextJoin(own, {}).securityPending, true, 'no critic yet');
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('h2', { findings: [], coveredAll: true }) });
+  assert.equal(nextJoin(own, {}).securityPending, false);
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('h3', { findings: [], coveredAll: true, securityTouched: true }) });
+  assert.equal(nextJoin(own, {}).securityPending, true);
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('h4', { findings: [], coveredAll: true }) });
+  assert.equal(nextJoin(own, {}).securityPending, false);
+});
+
+test('Git says which units a head contains, and released claims are told and free', () => {
+  const own = join(base, 'contained');
+  const found = JSON.parse(execFileSync(process.execPath, [tool, 'contained', '--state', own, '--repo', repo, '--head', head, '--units', `a=${a},b=${b},c=deadbeef`], { encoding: 'utf8' }));
+  assert.deepEqual(found, { contained: ['a'] });
+  take(own, { runner: 2, want: 'n1,n2', count: 2 });
+  mark({ state: own, kind: 'built', id: 'n2', sha: a, runner: 2 });
+  assert.deepEqual(releaseClaims(own, { runner: 2 }), ['n1'], 'what is built stays');
+  assert.deepEqual(take(own, { runner: 1, since: 0 }).released, ['n1']);
+  assert.deepEqual(take(own, { runner: 1, want: 'n1', count: 1 }).claimed.map((x) => x.id), ['n1']);
+});
+
+test('one resume for a train over two repositories', () => {
+  const own = join(base, 'two');
+  const other = join(base, 'other');
+  execFileSync('git', ['clone', '-q', '--branch', 'main', repo, other], { stdio: 'ignore' });
+  const there = (...args) => execFileSync('git', ['-C', other, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  there('checkout', '-qb', 'node/z');
+  there('commit', '-qm', 'z', '--allow-empty');
+  const z = there('rev-parse', 'HEAD');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  mark({ state: own, kind: 'built', id: 'z', sha: z });
+  mark({ state: own, kind: 'built', id: 'gone', sha: 'deadbeef' });
+  const { resume, stale } = statusOfAll({ state: own, repos: `alpha=${repo},beta=${other}`, train: 'swarm/x' });
+  assert.deepEqual([Object.keys(resume.forests).sort(), Object.keys(resume.trains), stale], [['a', 'z'], ['alpha', 'beta'], ['built/gone.json']]);
+});
+
+test('hook files and foundations come from the notes, and a launch copy leaves the notes in the state folder', () => {
+  const hooks = 'Closes x. This node may add additive hook lines only (module declaration, re-export), and no other change, in: src/lib.rs, src/mod.rs; these are not path conflicts.';
+  assert.deepEqual(hooksOf(hooks), ['src/lib.rs', 'src/mod.rs']);
+  assert.deepEqual(hooksOf('Later nodes may add additive hook lines only (x) to: src/lib.rs; fine.'), []);
+  assert.deepEqual(hooksOf('hooks: a/b.rs, ../out.rs'), ['a/b.rs']);
+  const own = join(base, 'launch');
+  const plan = savePlan('big', [planNode('a', { notes: hooks }), planNode('old', { status: 'done', acceptance: ['long'] })]);
+  const { bytes } = launchScript(own, plan, { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'copy.js') });
+  const given = JSON.parse(readFileSync(join(base, 'copy.js'), 'utf8').match(/^const given = (.*)$/m)[1]);
+  assert.ok(bytes > 1000);
+  assert.deepEqual([given.nodes[0].notes, given.nodes[0].brief, given.nodes[0].noted, given.nodes[1].acceptance], [undefined, undefined, true, []]);
+  assert.match(execFileSync(process.execPath, [tool, 'show', 'note', 'a', '--state', own], { encoding: 'utf8' }), /additive hook lines/);
+  assert.throws(() => launchScript(own, savePlan('huge', [planNode('a', { brief: 'x'.repeat(5e5) })]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'no.js') }), /more than 480000/);
 });

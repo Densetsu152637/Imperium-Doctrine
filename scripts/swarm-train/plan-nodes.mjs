@@ -1,6 +1,8 @@
 // The `nodes` argument of swarm-roadmap from a plan folder of schema 1 to 3, read as it is stored. Which field gives what:
 //   security      the node field `security`; a node where it is neither true nor false is listed in `unflagged`
-//   foundation    a line `foundation: true` in the node's `notes` (the plan has no field for it)
+//   foundation    a line `foundation: true`, or the tag `[foundation]`, in the node's `notes` (the plan has no field for it)
+//   hooks         files outside the node's paths where it may add single hook lines: a line `hooks: a, b` in its notes, or
+//                 the sentence "This node may add additive hook lines only (...) in: a, b;"
 //   blocked       status `blocked` or `owner-deferred`, an open gate, or a kind other than `pr`: a decision comes first
 //   deferred      status `owner-deferred`
 //   records       the plan's own review records (`reviews`, plan tool 0.6.0 or later), each for the content it speaks of
@@ -23,6 +25,10 @@ export const demandOf = ({ title, kind, security, forest, repos, paths, depends,
   title: spaced(title), kind, security, forest, repos: uniqSorted(repos || []), paths: uniqSorted(paths || []), depends: uniqSorted(depends || []),
   acceptance: (acceptance || []).filter((item) => item.found === undefined).map(({ text, requires }) => ({ text: spaced(text), requires: Array.isArray(requires) ? uniqSorted(requires.map(canonical)) : requires })),
 }));
+
+/** The files the notes open to the node for hook lines; a sentence about later nodes gives this one nothing. */
+export const hooksOf = (notes = '') => [...notes.matchAll(/^\s*hooks:\s*(.+)$/gim), ...notes.matchAll(/this node may add additive hook lines only[^:\n]*\bin:\s*([^;\n]+)/gi)]
+  .flatMap(([, list]) => list.split(',')).map((path) => path.trim().replace(/[.`]+$|^`/g, '')).filter((path) => /^[\w.-]+(\/[\w.-]+)*$/.test(path));
 
 const VERDICT = { pass: 'pass', adopted: 'pass', waived: 'waived', findings: 'findings' };
 /** What the plan's own record says of a node; nothing while a reading is still to come. */
@@ -52,7 +58,8 @@ export function planNodes(folder, contentOf) {
       ...(node.status === 'owner-deferred' ? { deferred: true } : {}),
       ...(node.forest ? { forest: node.forest } : {}),
       ...(typeof node.security === 'boolean' ? { security: node.security } : {}),
-      foundation: /^\s*foundation:\s*true\s*$/im.test(node.notes || ''),
+      foundation: /^\s*foundation:\s*true\s*$|\[foundation\]/im.test(node.notes || ''),
+      ...(hooksOf(node.notes).length ? { hooks: uniqSorted(hooksOf(node.notes)) } : {}),
     };
   });
   const own = plan.reviews || readJson(join(folder, 'policy.json'))?.review;

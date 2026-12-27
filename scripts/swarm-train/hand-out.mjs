@@ -67,7 +67,7 @@ export function take(state, options) {
   }
   const until = Date.now() + Number(options.wait || 0) * 1000;
   for (;;) {
-    const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], admitted: [], low: '', cursor: Number(options.since || 0) };
+    const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], admitted: [], released: [], low: '', cursor: Number(options.since || 0) };
     if (options['min-free'] && freeGB(state) < Number(options['min-free'])) result.low = `less than ${options['min-free']} GB free (${freeGB(state)} GB)`;
     const kept = readKind(state, 'started').filter((entry) => entry.worktree && existsSync(entry.worktree)).length;
     const room = options['max-worktrees'] ? Number(options['max-worktrees']) - kept : Infinity;
@@ -89,14 +89,27 @@ export function take(state, options) {
         if (marker) result.reviews.push({ id: marker.id, sha: marker.sha, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });
       }
       if (event.kind === 'admitted' && !result.admitted.some((entry) => entry.id === event.id)) result.admitted.push(...admitted(state, event));
+      if (event.kind === 'released') result.released.push(event.id);
       if (event.kind === 'fixed') result.fixed.push(event.id);
       if (event.kind === 'ended') result.ended.push({ id: event.id, state: event.state, because: `run ${event.runner}` });
     }
     result.cursor = events.length;
-    const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed', 'admitted'].some((key) => result[key].length);
+    const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed', 'admitted', 'released'].some((key) => result[key].length);
     if (news || Date.now() >= until) return result;
     pause(Math.min(5000, Math.max(50, until - Date.now())));
   }
+}
+
+/** Give back what a run that is gone had claimed and not built, and tell the runs that go on. */
+export function releaseClaims(state, options) {
+  const built = readKind(state, 'built').map((entry) => entry.id);
+  const mine = readKind(state, 'claim').filter((entry) => entry.holder === String(options.runner) && !built.includes(entry.id));
+  for (const entry of mine) {
+    if (options['plan-tool'] && entry.handed) plan(options, ['requeue', entry.id, '--note', 'swarm train: its run is gone']);
+    release(state, 'claim', entry.id);
+    logEvent(state, { kind: 'released', id: entry.id, runner: 'root' });
+  }
+  return mine.map((entry) => entry.id);
 }
 
 /** A shared build folder for one holder at a time; the holder gets its own again. Returns { folder } or { folder: '' }. */

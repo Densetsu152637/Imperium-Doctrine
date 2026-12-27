@@ -184,9 +184,12 @@ export function admitted(state, event) {
   }
 }
 
+// A host may refuse a very long script, so a copy stays well below half a megabyte or is not written.
+const LARGEST = 480_000;
 /**
  * A copy of the workflow script that carries `nodes` and `planReview`: a large plan is too long to write into the call.
- * What the caller passes as arguments goes before what the copy holds.
+ * It holds what the engine decides from. Notes stay in the state folder, a scope that repeats the title is left out, and
+ * finished nodes keep only their id. What the caller passes as arguments goes before what the copy holds.
  */
 export function launchScript(state, source, { script, out }) {
   if (!script || !out) throw new Error('launch needs --script <swarm-roadmap.js> and --out <file>');
@@ -194,7 +197,15 @@ export function launchScript(state, source, { script, out }) {
   const text = readFileSync(script, 'utf8');
   const slot = 'const given = {}\n';
   if (!text.includes(slot)) throw new Error(`${script} takes no carried arguments`);
-  const given = JSON.stringify({ plan: resolve(source), nodes: plan.nodes, planReview: { nodes: reviewsOf(state, plan) } });
-  writeFileSync(out, text.replace(slot, () => `const given = ${given}\n`));
-  return { scriptPath: resolve(out), nodes: plan.nodes.length, unflagged: plan.unflagged };
+  const nodes = plan.nodes.map(({ notes, ...n }) => {
+    if (n.status === 'done') return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [] };
+    if (notes) { mkdirSync(join(state, 'note'), { recursive: true }); writeJson(join(state, 'note', `${slug(n.id)}.json`), { id: n.id, text: notes }); }
+    const { brief, ...rest } = n;
+    return { ...rest, ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
+  });
+  const given = JSON.stringify({ plan: resolve(source), nodes, planReview: { nodes: reviewsOf(state, plan).map(({ by, round, ...entry }) => entry) } });
+  const copy = text.replace(slot, () => `const given = ${given}\n`);
+  if (Buffer.byteLength(copy) > LARGEST) throw new Error(`the copy would hold ${Buffer.byteLength(copy)} bytes, more than ${LARGEST}: run the plan in parts with a file of nodes for each`);
+  writeFileSync(out, copy);
+  return { scriptPath: resolve(out), bytes: Buffer.byteLength(copy), nodes: nodes.length, reviewed: reviewsOf(state, plan).length, unflagged: plan.unflagged };
 }

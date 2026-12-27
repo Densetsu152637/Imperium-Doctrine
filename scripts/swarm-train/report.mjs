@@ -3,7 +3,8 @@
 // use the words of the plan tool; a mark made on an older commit counts as none.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readEvents, readKind, slug, writeJson } from './state.mjs';
+import { readEvents, readKind, sameCommit, slug, writeJson } from './state.mjs';
+import { isTested } from './status.mjs';
 
 export function report(state) {
   const events = readEvents(state);
@@ -20,32 +21,37 @@ export function report(state) {
     return { findings: ids.length, real, refuted, undecided: ids.length - real - refuted };
   };
   const reviews = readKind(state, 'review');
+  const before = readKind(state, 'review-before');
+  const keyOf = (review) => `critic-${slug(review.id)}-${slug(review.sha.slice(0, 7))}`;
+  const countAll = (id) => [...before, ...reviews].filter((entry) => entry.id === id).map((entry) => count(entry, keyOf(entry)))
+    .reduce((sum, x) => Object.fromEntries(Object.keys(sum).map((key) => [key, sum[key] + x[key]])), { findings: 0, real: 0, refuted: 0, undecided: 0 });
   const built = readKind(state, 'built');
   const joined = readKind(state, 'join').sort((x, y) => (x.at < y.at ? -1 : 1));
   const last = joined.at(-1);
+  const isIn = (id) => joined.some((entry) => entry.merged?.includes(id)) || events.some((event) => event.kind === 'contained' && event.ids?.includes(id));
   const audits = readKind(state, 'finding').filter((entry) => entry.area);
   const planned = readKind(state, 'planned');
   const stateOf = (id, mark) => {
     const ended = events.filter((event) => event.kind === 'ended' && event.id === id).at(-1);
-    return joined.some((entry) => entry.merged?.includes(id)) ? 'merged' : mark ? 'built' : ended?.state || 'building';
+    return isIn(id) ? 'merged' : mark ? 'built' : ended?.state || 'building';
   };
   const marksOf = (id, mark, review, counted) => {
-    const open = counted.findings - counted.real - counted.refuted + (review?.findings || []).filter((_, i) => verdicts.get(slug(`critic-${slug(id)}-${i + 1}`)) === 'real' && !fixed.has(slug(`critic-${slug(id)}-${i + 1}`))).length;
+    const open = counted.findings - counted.real - counted.refuted + (review?.findings || []).filter((_, i) => verdicts.get(slug(`${keyOf(review)}-${i + 1}`)) === 'real' && !fixed.has(slug(`${keyOf(review)}-${i + 1}`))).length;
     const reading = !review && events.some((event) => event.kind === 'reading' && event.id === id);
-    const merged = joined.some((entry) => entry.merged?.includes(id));
+    const merged = isIn(id);
     const names = (x) => !x.forests?.length || x.forests.includes(id);
     const secure = mark?.security === 'yes' || review?.securityTouched;
     return {
-      critic: reading ? 'running' : !review || review.sha !== mark?.sha || review.coveredAll === false || review.moreFindings ? 'none' : open ? 'open findings' : 'clean',
-      tests: !merged ? 'none' : last.compiles === false || (last.failures || []).some(names) ? 'red' : 'green',
-      security: mark && !secure ? 'not needed' : audits.length && merged && audits.every((entry) => entry.sha === last.sha && entry.coveredAll !== false && !count(entry, entry.id).undecided) ? 'clean' : 'open',
+      critic: reading ? 'running' : !review || !sameCommit(review.sha, mark?.sha) || review.coveredAll === false || review.moreFindings ? 'none' : open ? 'open findings' : 'clean',
+      tests: !merged || !last || !isTested(last) ? 'none' : last.compiles === false || (last.failures || []).some(names) ? 'red' : 'green',
+      security: mark && !secure ? 'not needed' : audits.length && merged && last && audits.every((entry) => entry.sha === last.sha && entry.coveredAll !== false && !count(entry, entry.id).undecided) ? 'clean' : 'open',
     };
   };
   const ids = [...new Set([...readKind(state, 'started').map((entry) => entry.id), ...built.map((entry) => entry.id)])];
   const forests = ids.filter((id) => !/^repair-/.test(id)).map((id) => {
     const review = reviews.find((entry) => entry.id === id);
     const mark = built.find((entry) => entry.id === id);
-    const counted = count(review, `critic-${slug(id)}`);
+    const counted = countAll(id);
     return { id, state: stateOf(id, mark), marks: marksOf(id, mark, review, counted), start: at('started', id), end: at('built', id, 'last'), runner: mark?.runner || null,
       critic: { start: at('reading', id), end: at('review', id, 'last'), ...counted } };
   });
