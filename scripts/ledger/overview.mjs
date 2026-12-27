@@ -8,7 +8,7 @@ import { dataDir } from '../hooks/lib/data-dir.mjs';
 import { str } from '../hooks/lib/hook-io.mjs';
 import { activeClaims, SUSPECT_MS } from '../plan/claims.mjs';
 import { enabled, isOpen, otherQueues, readState, waitLimitMs } from './queue/state.mjs';
-import { isStatusAsk, oneLine, ownerText } from './queue/text.mjs';
+import { oneLine, overviewAnswers, ownerText } from './queue/text.mjs';
 import { isOpen as ledgerOpen, loadBoard } from './store.mjs';
 
 const ROWS = 6;
@@ -159,11 +159,12 @@ export function overview(session, env = process.env, now = Date.now(), { all = f
 }
 
 /** For UserPromptSubmit: the instruction and overview when the owner typed only a status word or the command, else ''. */
-export function statusAnswer(input, env = process.env, now = Date.now()) {
+export function statusAnswer(input, env = process.env, now = Date.now(), host = 'claude') {
   const session = str(input?.session_id);
   if (env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return '';
-  const owner = ownerText(input?.prompt);
-  if (owner.carried || owner.between || !isStatusAsk(owner.text)) return '';
-  const full = `node "${fileURLToPath(new URL('../ledger.mjs', import.meta.url))}" status --all --session ${session}`;
-  return `The owner asked for the status. Reply with this overview as it is (translate if they write in another language); add nothing from memory and run nothing. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n\n${overview(session, env, now)}`;
+  if (!overviewAnswers(ownerText(input?.prompt))) return '';
+  // Another host keeps its records elsewhere, and its shell does not say which host it is.
+  const other = ['claude', 'claude-code'].includes(host) ? '' : ` --host ${host}`;
+  const full = `node "${fileURLToPath(new URL('../ledger.mjs', import.meta.url))}" status --all${other} --session ${session}`;
+  return `The owner asked for the status. Reply with this overview as it is (translate if they write in another language); add nothing from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n\n${overview(session, env, now)}`;
 }

@@ -8,7 +8,7 @@ import {
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
-import { answersFully, hostPrompt, humanText, isStatusAsk, oneLine, ownerText } from './text.mjs';
+import { answersFully, hostPrompt, humanText, isStatusAsk, oneLine, overviewAnswers, ownerText } from './text.mjs';
 import { readNew } from './transcript.mjs';
 
 export const MAX_REFUSALS = 2;
@@ -51,7 +51,6 @@ const same = (item, h, text) => item.h === h || (item.text.length > 20 && start(
 /** Record a message seen by `via` ('hook' or 'log'); the same message seen by the other one is matched, not doubled. */
 function record(state, request, via, now, at = now, extra = {}) {
   const { h, text: short, kind } = request;
-  if (isStatusAsk(short)) return null; // answered by the overview, and no message the other items are waiting for
   const other = via === 'hook' ? 'log' : 'hook';
   const twin = state.items.find((i) => i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
     (via === 'log' || i.state === 'new'));
@@ -162,7 +161,8 @@ function reconcile(state, input, now, env) {
       state.named = true;
       const text = humanText(event.text);
       if (!text || event.at < since) continue;
-      for (const request of requestsOf(text)) {
+      // A status word alone is no request. The whole text decides, before an excerpt drops what was pasted.
+      for (const request of requestsOf(isStatusAsk(text) ? '' : text)) {
         before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
         if (before(request, event) || confirm(state, request, sent)) continue;
         const item = record(state, request, 'log', now, event.at, sent);
@@ -265,10 +265,12 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
       const moved = printMode(state, env) ? [] : carryOver(state, str(input.transcript_path), env, now, info.save);
       const prompt = str(input.prompt);
       const attached = !prompt.trim() && Array.isArray(input.attachments) && input.attachments.length;
-      const { text, between, carried } = ownerText(attached ? '[attachment]' : prompt, state.known);
+      const owner = ownerText(attached ? '[attachment]' : prompt, state.known);
+      const { text, between, carried } = owner;
       if (state.turn.ended !== false) state.turn = { ended: false, prompts: 0, refusals: 0 };
       state.turn.prompts += 1;
-      const added = requestsOf(text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
+      // Answered by the overview: no request, and no message the other items are waiting for.
+      const added = requestsOf(overviewAnswers(owner) ? '' : text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
       // A fork's transcript already holds the prompt being submitted: the hook recorded that one, it was not missed.
       added.unshift(...found.filter((i) => i.hook));
       const missed = found.filter((i) => !i.hook);

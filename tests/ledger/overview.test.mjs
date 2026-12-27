@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { handle } from '../../scripts/hooks/prompt-reminder.mjs';
 import { handle as codex } from '../../scripts/hooks/request-queue.mjs';
@@ -52,6 +53,43 @@ describe('what asks for the overview', () => {
     const { items } = readState('s1', w.env);
     assert.equal(items.length, 1);
     assert.equal(items[0].due, undefined);
+  });
+  test('a status word below pasted text is not answered, so it is recorded', () => {
+    const w = world();
+    w.say('Fix the export dialog');
+    w.queue('wait', 'q1', 'owner', 'which format?');
+    assert.doesNotMatch(w.say('<pasted_content file="log.txt">\nTypeError: x is undefined\n</pasted_content>\nstatus?'), /asked for the status/);
+    const { items } = readState('s1', w.env);
+    assert.equal(items.length, 2);
+    assert.ok(items[0].due);
+  });
+  test('a status word beside an agent message is not answered, so it is recorded', () => {
+    const w = world();
+    assert.doesNotMatch(w.say('<agent-message from="a1">\ndone\n</agent-message>\nstatus'), /asked for the status/);
+    assert.equal(readState('s1', w.env).items.length, 1);
+  });
+  test('the full-list command of another host reads that host records, from a clean shell', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'overview-home-'));
+    made.push(home);
+    // Only what a tool shell has: no data folder, host or plugin variables.
+    const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home, USERPROFILE: home, IMPERIUM_PLAN_STATE_DIR: path.join(home, 'plans') };
+    // Child processes throughout: the home folder of this process is the real one.
+    const node = (args, extra = {}) => spawnSync(process.execPath, args, { env: { ...env, ...extra.env }, input: extra.input, encoding: 'utf8' });
+    const launch = `import { runRequestQueue } from ${JSON.stringify(pathToFileURL(path.join(root, 'scripts', 'hooks', 'request-queue.mjs')).href)}; await runRequestQueue('codex');`;
+    const say = (prompt) => {
+      const got = node(['--input-type=module', '-e', launch], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt }) });
+      return JSON.parse(got.stdout).hookSpecificOutput.additionalContext;
+    };
+    say('Fix the export dialog');
+    const [, script, rest] = /run: node "([^"]+)" (status .+)/.exec(say('status'));
+    const got = node([script, ...rest.split(' ')]);
+    assert.equal(got.status, 0, got.stderr);
+    assert.match(got.stdout, /Fix the export dialog/);
+  });
+  test('asking does not stop work under way', () => {
+    const w = world();
+    assert.match(w.say('status'), /Run nothing to build this answer; then carry on with any work already under way\./);
+    assert.match(fs.readFileSync(path.join(root, 'commands', 'status.md'), 'utf8'), /then carry on with any work already under way\./);
   });
   test('the Codex entry answers too', () => {
     const w = world();

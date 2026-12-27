@@ -4,4 +4,4 @@ description: Short overview of what is done, running, stuck and waiting for you,
 
 The owner asked for the status. If the prompt hook added a status overview to this turn, reply with it as it is. Otherwise run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ledger.mjs" status --session ${CLAUDE_SESSION_ID}` and reply with its output as it is. If the owner asks for the full list, run the same command with `--all` added.
 
-Add nothing from memory and do no other work. Only background work of yours that the overview does not list: add one line each in the same form.
+Add nothing from memory. Run nothing else to build this answer; then carry on with any work already under way. Only background work of yours that the overview does not list: add one line each in the same form.

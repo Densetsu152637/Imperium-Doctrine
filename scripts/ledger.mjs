@@ -8,7 +8,7 @@
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
 //   node scripts/ledger.mjs next [--mine]
 //   node scripts/ledger.mjs prune
-//   node scripts/ledger.mjs status [--all]   (the owner's overview, see ledger/overview.mjs; --all shows every row)
+//   node scripts/ledger.mjs status [--all] [--host h]   (the owner's overview, see ledger/overview.mjs; --all: every row)
 //   node scripts/ledger.mjs queue list|take|wait|done|drop|split|add|claim ...   (owner requests, see ledger/queue/commands.mjs)
 //
 // Data: ${CLAUDE_PLUGIN_DATA}/ledger/ (events.jsonl is the truth, board.json a cache). Session id: --session or
@@ -27,13 +27,13 @@ const NEEDS_SESSION = 'needs a session id (--session, CLAUDE_SESSION_ID or CLAUD
 /** The ledger folder for an environment. */
 export const ledgerDir = (env = process.env) => path.join(dataDir(env), 'ledger');
 
-/** Split argv into positionals and --flags (a flag takes a value when it is --repo, --state or --session). */
+/** Split argv into positionals and --flags (a flag takes a value when it is --repo, --state, --session or --host). */
 export function parseArgv(argv) {
   const pos = [];
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--repo' || a === '--state' || a === '--session') {
+    if (a === '--repo' || a === '--state' || a === '--session' || a === '--host') {
       if (!argv[i + 1]) return err(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
     } else if (a === '--mine' || a === '--claim' || a === '--all' || a === '--json') flags[a.slice(2)] = true;
@@ -54,6 +54,7 @@ export function run(argv, opts = {}) {
   if (!parsed.ok) return parsed;
   const { pos, flags } = parsed.value;
   const [cmd, id, ...rest] = pos;
+  if (flags.host && cmd !== 'status') return { ok: false, error: 'unknown flag --host', usage: true };
   const dir = ledgerDir(env);
   const session = str(flags.session) || str(env.CLAUDE_SESSION_ID) || str(env.CLAUDE_CODE_SESSION_ID);
   const usage = (m) => ({ ok: false, error: m ?? USAGE, usage: true });
@@ -96,7 +97,10 @@ export function run(argv, opts = {}) {
     }, now);
     return closed.ok ? ok(`closed ${id} as ${rest[0]}`) : closed;
   }
-  if (cmd === 'status') return ok(overview(session, env, now.getTime(), { all: flags.all }));
+  if (cmd === 'status') {
+    const own = flags.host ? { ...env, DOCTRINE_HOST: flags.host } : env;
+    return ok(overview(session, own, now.getTime(), { all: flags.all }));
+  }
   if (cmd === 'board' || cmd === 'next') {
     const board = loadBoard(dir);
     if (!board.ok) return board;

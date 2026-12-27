@@ -15,7 +15,7 @@ export function handle(input, env = process.env, host = 'claude') {
   if (event === 'Stop') return onStop(input, env, { host });
   if (event === 'UserPromptSubmit') {
     const { line, warning } = onPrompt(input, env, { host });
-    const text = [warning, line, statusAnswer(input, env)].filter(Boolean).join('\n');
+    const text = [warning, line, statusAnswer(input, env, undefined, host)].filter(Boolean).join('\n');
     if (!text) return null;
     return { ...(warning ? { systemMessage: warning } : {}), ...context(event, text) };
   }
