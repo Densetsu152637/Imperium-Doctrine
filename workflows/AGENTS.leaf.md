@@ -13,12 +13,13 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, a
 - Send output over about 100 lines to scratch, read its tail and large files by range.
 - Coordinate heavy runs with root under [hardware rules](../guides/validation.md#shared-hardware-tests). Before returning, release leases and stop your processes.
 
+<a id="tool-call-limit"></a>Stop at 128 tool calls: commit, then return `blocked` with a hand-over (done, open, next).
+
 ## Loading
 
 - Load profile and manifest owners first, new ones before acting. Report missing instructions and stop affected work.
 - Give one checkpoint (basis, exceptions, reads, gaps). Acknowledge only when blocked.
 - On reuse read only new or changed sections. After compaction/resume reread entrance, profile and manifest owners. Stop affected work and ask root if goal, checks or owned writes are incomplete.
-- For long, wide work, log task ID, goal, acceptance checks, owned writes, manifest and progress in the assigned record or task-ID scratch; update at milestones, delete at return.
 
 ## Execution and return
 

@@ -60,6 +60,8 @@ Independent chains run in parallel.
   [{"id":"A","brief":"Add a check.","branch":"node/a","worktree":"/t/a"}]]}
 ```
 
+A fix round's new implementer is a `handover` transition.
+
 Root binds canonical targets and actual `owners`. Resubmit each `checkpoint` with its triage or verified `transition`. Three accepted reviews in one defect class stop its chain. Mark unstarted successors `start` on replay.
 
 Under a writer cap, pass `repoKey` (`owner/repository`) to `implement-node` or `fix-round`.

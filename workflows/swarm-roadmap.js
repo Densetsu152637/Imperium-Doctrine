@@ -72,11 +72,14 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * scopes within explicit owner concurrency limits and the selected workflow scope.
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a
  * dynamic wave, not one blast). A dependency counts as done only when merged, unless `stack` lets a dependent start
- * on the branch of a single converged input. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
+ * on the branch of a single converged input. implement-node starts a fresh implementer on a hand-over (at most 3) and
+ * reports `agents` { implementers, critics } on the delivered entry of a forest. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
  *
  * args (object; a string is read as the plan path):
  *   plan        string     absolute path of the plan document with the node table (optional when `nodes` is given)
- *   nodes       [{ id, title, repo, root, status, deps, paths, gated, acceptance, brief }]   optional: skip the Plan read
+ *   nodes       [{ id, title, repo, root, status, deps, paths, gated, acceptance, brief, forest }]   optional: skip the Plan read;
+ *               nodes naming one `forest` run as one unit under that name (one implementer, one critic, one pull request)
+ *   shareLimit  number     optional: how many forests may hold one file at once (default 3)
  *   repoKeys    { name: stable owner/repository identifier }   optional map for writer-cap enforcement
  *   repos       { name: absolute checkout path }    optional map from the table's repo names to checkouts
  *   writers     { name: n, default: n }             explicit owner concurrency limits by repo, with an optional default
@@ -145,6 +148,29 @@ if (!nodes) {
   nodes = read.nodes
 }
 
+// Nodes naming one forest become one unit; a node without a forest is a forest of one. Done members are left out.
+const unitOf = new Map(nodes.filter((n) => n.forest && n.status !== 'done').map((n) => [n.id, n.forest]))
+const unit = (name) => {
+  const rest = nodes.filter((n) => unitOf.get(n.id) === name)
+  const members = []
+  while (rest.length) {
+    const next = rest.findIndex((n) => !n.deps.some((d) => rest.some((other) => other.id === d)))
+    members.push(...rest.splice(Math.max(next, 0), 1))
+  }
+  const oneRepo = members.every((n) => n.repo === members[0].repo)
+  return { ...members[0], id: name, forest: name, members,
+    status: ['in-progress', 'blocked', 'pending'].find((status) => members.some((n) => n.status === status)),
+    deps: [...new Set(members.flatMap((n) => n.deps).filter((d) => unitOf.get(d) !== name).map((d) => unitOf.get(d) ?? d))],
+    paths: members.every((n) => n.paths?.length) ? [...new Set(members.flatMap((n) => n.paths))] : [],
+    gated: members.some((n) => n.gated), gate: members.find((n) => n.gated)?.gate,
+    acceptance: oneRepo && members.every((n) => n.acceptance.length)
+      ? members.flatMap((n) => n.acceptance.map((check) => `${n.id}: ${check}`)) : [] }
+}
+nodes = [
+  ...[...new Set(unitOf.values())].map(unit),
+  ...nodes.filter((n) => !unitOf.has(n.id)).map(({ forest, ...n }) => ({ ...n, deps: n.deps.map((d) => unitOf.get(d) ?? d) })),
+]
+
 const byId = Object.fromEntries(nodes.map((n) => [n.id, n]))
 const state = Object.fromEntries(nodes.map((n) => [n.id, n.status]))
 const branches = {}
@@ -189,6 +215,13 @@ const pathScopes = (node) => {
 const conflict = (left, right) => sameRepo(left, right) && pathScopes(left).some((path) =>
   pathScopes(right).some((other) => path === '.' || other === '.' || path === other ||
     path.startsWith(other + '/') || other.startsWith(path + '/')))
+const shareLimit = a.shareLimit ?? 3
+// Forests may share files up to the limit, each in its own worktree; unknown paths and lone nodes never share.
+const overlaps = (node, held) => {
+  const others = held.filter((other) => conflict(node, other))
+  const shareable = [node, ...others].every((n) => n.forest && pathScopes(n)[0] !== '.')
+  return shareable ? others.length >= shareLimit : others.length > 0
+}
 const blockReason = (n) => {
   if (n.gated) return `gated: ${n.gate || 'decision pending'}`
   if (!n.acceptance.length) return 'no acceptance checks written'
@@ -219,7 +252,7 @@ const initialWave = []
 for (const node of initial) {
   if (initialWave.length >= Math.min(totalCap, maxWriters)) break
   if (initialWave.filter((other) => sameRepo(node, other)).length >= capFor(node)) continue
-  if ([...reserved, ...initialWave].some((other) => conflict(node, other))) continue
+  if (overlaps(node, [...reserved, ...initialWave])) continue
   initialWave.push(node)
 }
 const cap = initialWave.length
@@ -251,6 +284,7 @@ const runNode = async (n, from) => {
     brief: pathScopes(n)[0] === '.' ? n.brief :
       n.brief + '\nOwned write paths: ' + n.paths.join(', ') + '. Return to root before writing outside them.',
     acceptance: n.acceptance, base: from,
+    ...(n.members ? { forest: n.members.map(({ id, brief, acceptance }) => ({ id, brief, acceptance })) } : {}),
     ...(a.handoffOnly ? { handoffOnly: true } : {}),
     ...(assignment?.owners ? { owners: assignment.owners } : {}),
     ...(assignment?.completion ? { completion: assignment.completion } : {}),
@@ -283,7 +317,7 @@ for (;;) {
     if (!from || running.has(n.id)) continue
     if (dispatched >= totalCap) { if (!skippedByCap.includes(n.id)) skippedByCap.push(n.id); continue }
     if (busy(n) >= capFor(n) || running.size >= maxWriters) continue
-    if ([...reserved, ...[...running.values()].map(({ node }) => node)].some((other) => conflict(n, other))) continue
+    if (overlaps(n, [...reserved, ...[...running.values()].map(({ node }) => node)])) continue
     state[n.id] = 'running'
     dispatched++
     log(`dispatch ${n.id} (${n.repo}) from ${from}`)
@@ -316,7 +350,7 @@ for (;;) {
   }
 }
 for (const n of nodes.filter((node) => readyBase(node))) {
-  if (reserved.some((other) => conflict(n, other))) blocked.push({ id: n.id, reason: 'overlapping write reservation' })
+  if (overlaps(n, reserved)) blocked.push({ id: n.id, reason: 'overlapping write reservation' })
   else if ((maxWriters === 0 || capFor(n) === 0) && !skippedByCap.includes(n.id)) skippedByCap.push(n.id)
 }
 if (skippedByCap.length) log(`Ready but limited by the selected tier or owner concurrency: ${skippedByCap.join(', ')}`)

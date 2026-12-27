@@ -98,3 +98,49 @@ test('tier 1 innovation runs two requested lenses and one judge and reports the 
   assert.ok(run.result.synthesis);
   assert.ok(run.logs.some((line) => /lenses not run: inversion, minimal viable/.test(line)));
 });
+
+const forestNode = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [],
+  gated: false, gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: ['src/shared.js'], ...extra });
+// handoffOnly: the child inputs show what each unit got, with no agent run.
+async function roadmapUnits(args) {
+  const { source } = loadOrchestration(root, 'swarm-roadmap');
+  const inputs = [];
+  const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
+    `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
+  const result = await run({ handoffOnly: true, ...args }, null, null, null, () => {}, () => {}, {}, async (_, input) => {
+    inputs.push(input);
+    return { id: input.id, status: 'handoff', handoff: {} };
+  });
+  return { inputs, result };
+}
+
+test('swarm-roadmap runs the nodes of one forest as one unit in build order', async () => {
+  const nodes = [
+    forestNode('a2', { forest: 'F', deps: ['a1'] }), forestNode('a1', { forest: 'F' }),
+    forestNode('b', { deps: ['a2'], paths: ['src/b.js'] }),
+  ];
+  const { inputs, result } = await roadmapUnits({ nodes });
+  assert.deepEqual(inputs.map(({ id }) => id), ['F']);
+  assert.deepEqual(inputs[0].forest.map(({ id }) => id), ['a1', 'a2']);
+  assert.deepEqual(inputs[0].acceptance, ['a1: a1 works', 'a2: a2 works']);
+  assert.equal(result.size.ready, 1);
+});
+
+test('forests share a file up to shareLimit; lone nodes do not share', async () => {
+  const forests = ['A', 'B', 'C', 'D'].map((name) => forestNode(name.toLowerCase(), { forest: name }));
+  assert.equal((await roadmapUnits({ nodes: forests })).inputs.length, 3);
+  assert.equal((await roadmapUnits({ nodes: forests, shareLimit: 1 })).inputs.length, 1);
+  assert.equal((await roadmapUnits({ nodes: [forestNode('x'), forestNode('y')] })).inputs.length, 1);
+});
+
+test('implement-node starts one implementer for a whole forest', async () => {
+  const { source } = loadOrchestration(root, 'implement-node');
+  const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
+    `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
+  const forest = [{ id: 'a1', brief: 'First.', acceptance: ['one'] }, { id: 'a2', brief: 'Second.', acceptance: ['two'] }];
+  const prompts = [];
+  await run({ id: 'F', forest, branch: 'node/f' }, async (prompt) => { prompts.push(prompt); return {}; }, null, null, () => {}, () => {}, {}, null);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /Node a1: First\./);
+  assert.match(prompts[0], /a2: two/);
+});

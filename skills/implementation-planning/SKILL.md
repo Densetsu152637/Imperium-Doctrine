@@ -10,19 +10,25 @@ Workers receive their node excerpt and the plan document path; they do not load 
 
 ## Node rule
 
-A node is one pull request: one independently mergeable unit with one branch, one implementer, one critic gate and one PR, and boolean acceptance checks verifiable in that PR's CI. Every node, and so every PR, is exactly one of three sizes, judged by the features it delivers:
+<a id="forests"></a>A plan is a graph of forests. A **forest** is one pull request: plan nodes of one repository that have the same dependencies, with one branch, one implementer, one critic gate and one PR. A **node** is one part of it, with boolean acceptance checks and sized for one agent at up to [128 tool calls](../../workflows/AGENTS.leaf.md#tool-call-limit). Elsewhere "node PR" means a forest's pull request.
 
-- **Minor set**: a collated set of related minor features or edits, delivered as one node.
-- **Few medium**: about two to four medium features, delivered as one node.
-- **Single large**: one large feature, delivered as one node.
+- Forests need plan tool 0.5.0 or later ([commands](../../guides/plan-tool.md#forests)). With an older tool, or a plan without forests, each node counts as a forest of one. Start only what `ready --forests` lists; root runs forests in parallel, never the trees of one forest.
+- At most one tree of a forest connects to a child forest; the tool joins trees when a child needs more.
+- The implementer builds the nodes in the order the tool gives, with at least one commit per node. The critic reviews the whole forest once, after every node has evidence for its checks. Root accepts each node on its own checks.
+- Forests may share a file up to the plan's `shareLimit` (default 3), each in its own worktree. Work that many trees need in the same files moves into a parent forest.
+- Shared foundations (protocol, settings, stored formats, permission rules) come first, written by few agents; other forests do not touch those files.
 
-Line counts are a signal to check, not a criterion; the feature count decides the size. Size it so one implementer can deliver it and a reviewer can read it.
+Every forest, and so every PR, is exactly one of three sizes, judged by the features it delivers:
 
-- Collate at planning time. Small changes are gathered into one minor-set node, or into a medium node when they belong to it. A plan never carries one tiny change per node, and never gives a node a tiny change and then bundles it under an exception.
-- A node that grows past one large feature, past four medium features, or mixes unrelated work into one minor set splits into several nodes joined by hard edges. The plan gate flags such nodes ([review gates](../review-gates/SKILL.md)).
-- Sub-steps inside a PR are a checklist in the node body, not separate nodes.
+- **Minor set**: a collated set of related minor features or edits, delivered as one forest.
+- **Few medium**: about two to four medium features, delivered as one forest.
+- **Single large**: one large feature, delivered as one forest.
+
+Line counts are a signal to check, not a criterion; the feature count decides the size. Size it so one critic can review it.
+
+- Collate at planning time. Small changes are gathered into one minor set, or into a medium forest when they belong to it. A plan never carries one tiny change per pull request.
+- A forest that grows past one large feature, past four medium features, or mixes unrelated work splits into several forests joined by hard edges; a node too big for one agent splits into nodes. The plan gate flags both ([review gates](../review-gates/SKILL.md)).
 - Defects are not plan nodes. A bug found during work is filed as a GitHub issue in the affected repository (skill `doctrine:debugging`, Repair and validation). A node may reference that issue when its fix is planned work, and the fix PR says `Fixes #N`.
-- Work too big for one node splits into several nodes joined by hard edges.
 - Optional **feature or epic** groups collect nodes for orchestration and status rollups. A group is not a node: it has no PR, carries no edges (edges stay between nodes) and is `done` when all its nodes are `done`.
 
 ## Implementation planning
@@ -36,7 +42,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 - `done` means the node's PR is merged into the branch that dependents start from, so a dependent's base includes it. That is the integration branch, or the open release train branch when the node PR targets a train, as the release trains rule in git publication sets out. A node that is only in review is not `done`.
 - Ready is derived, not stored: a `pending` node whose dependencies are all `done`, within the current request's goal nodes and their ancestors. Other nodes (for example consolidated roadmap items) stay `pending` until the user authorizes them.
 - Root dispatches the whole ready set in parallel within the [agent pool](../dispatch/pool.md) cap and, whenever a node finishes, recomputes the ready set and starts newly ready nodes immediately, with no wave barriers. Dispatch remains subject to [worktree admission](../worktrees/SKILL.md#parallel-work-and-worktrees) and exclusive-resource serialization under [budgets and scheduling](../dispatch/budgets.md): a node deferred for overlap stays ready, queued behind the node it conflicts with, and each running node needs its worktree record entry.
-- One implementer per node, and the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle) maps one-to-one onto nodes: each node gets its own branch, draft PR, gate and merge. Nodes of one group run in parallel when their edges allow; dependents start from the integration branch once the upstream PR has merged.
+- Each forest gets its own branch, draft PR, gate and merge under the [feature PR lifecycle](../git-publication/SKILL.md#feature-pr-lifecycle). Forests run in parallel when their edges and [shared files](#forests) allow; dependents start from the integration branch once the upstream PR has merged.
 - Open PRs first: before starting new feature work, root updates and lands the open PRs (resolves conflicts, fixes CI, runs their gates and merges), so new feature nodes wait while an open PR still needs root's work. Work that unblocks an open PR counts as landing it, not as new work.
 - Review before new writers: when the user or the plan sets a stabilization review (for example a full code review of the repositories against the current rules, after the open PRs settle), no new feature writers start until it reports. Fix PRs that come from its findings count as review work, not features. Tell running workers about any changed rules.
 - Keep the plan current: when a node's PR merges, update its row (status and outcome with the PR number) in the same session; reconcile every status against merged PRs when picking a plan up.

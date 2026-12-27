@@ -240,7 +240,7 @@ test('a child whose run stops, or that was never run, is a problem rather than a
   const run = await runWorkflow({ source, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
   const library = copyLibrary();
   try {
-    editCopy(library, 'workflows/implement-node.js', 'const a = args || {}', "const a = args || {}\nthrow new Error('child boom')");
+    editCopy(library, 'workflows/implement-node.js', 'const input = args || {}', "const input = args || {}\nthrow new Error('child boom')");
     await observeChildren(library, contract, run, 1);
     const problems = traceProblems(contract, { 1: run });
     assert.ok(problems.some((p) => /child implement-node: the child run stopped with an error: child boom/.test(p)), problems.join('\n'));

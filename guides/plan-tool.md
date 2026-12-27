@@ -22,6 +22,16 @@ Read it when a field, status or node ID is in question. Reference: `scripts/plan
 
 Every command takes the plan folder, and an edit either changes the plan or changes nothing. Reference: `scripts/plan/README.md`, commands.
 
+## Forests
+
+A forest is a named set of open `pr` nodes of one repository built as one unit: one implementer, one critic, one branch and one pull request ([when to group](../skills/implementation-planning/SKILL.md#forests)). It needs Imperium-Tools 0.5.0 or later (`--version`), whose `plan/README.md` (Forests) is the reference; the pinned copy under `scripts/plan/` is older. With an older tool, each node is a forest of one: use `ready` and `claim take <ID>`.
+
+- Group: `forest group` proposes forests and writes them only with `--apply --if-revision <r>`. `forest promote` moves work that many nodes need in one file into a parent forest; `forest join` makes two trees of a forest one.
+- Start: `ready --forests` lists what can start now; `claim take --forest <F> --worktree <worktree>` claims every open member, or none. A fresh agent takes over with `claim takeover --forest <F> --note <why>`.
+- Hand in: `complete --forest <F> --prs <refs>` records the pull request on every open member; `accept` stays one node at a time.
+
+The first forest raises a plan to a newer schema, which older copies refuse to edit: update every copy first.
+
 ## Repository names
 
 Use it when one repository goes by several names. Reference: `scripts/plan/README.md`, repository names.
@@ -49,8 +59,8 @@ Optional, and only with plan tool 0.2.0 or later (`--version`): one live copy of
 Root's commands all take `--plan @<name> --as root`, left out below:
 
 1. Once: `live init --plan <dir> --name <name> --dir <folder> --base <branch>` (it creates `@<name>`, so it takes neither flag), then `claim reconcile`.
-2. At dispatch: `claim take <ID> --worktree <worktree>`, and name the node ID and that absolute path in the brief's plan claim. The claim's token stays in the worktree's private Git folder and never goes into a brief.
-3. Collect: after the hand-in, `sync --apply` and `complete <ID> --prs <refs>`; after the merge, `sync` and `accept`. Root marks work done itself; an agent's report never does.
+2. At dispatch: `claim take <ID> --worktree <worktree>` (or [`--forest <F>`](#forests)), and name the node ID and that absolute path in the brief's plan claim. The claim's token stays in the worktree's private Git folder and never goes into a brief.
+3. Collect: after the hand-in, `sync --apply` and `complete <ID> --prs <refs>` (or `--forest <F>`); after the merge, `sync` and `accept`. Root marks work done itself; an agent's report never does.
 4. Publish in batches: `publish` opens a pull request with the plan's changes. Give it a cheap review and merge it yourself. If somebody else changed the plan on the target branch since the last publish, `publish` changes nothing and exits 5 with the changes and a `--digest`: a script or worker stops and hands this to root, which looks at each change and answers `--take main` or `--take live` with that digest.
 
 The agent's side is [plan claim](plan-claim.md).

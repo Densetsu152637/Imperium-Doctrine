@@ -34,7 +34,7 @@
             "criticType": {"type":"string","enum":["critic","auditor"],"description":"Chain reviewer profile."},
             "branchCase": {"type":"string","enum":["sensitive","insensitive"]},
             "checkpoint": {"type":"object","description":"Opaque result checkpoint for this node with bound target, current and reviewed heads, owners, validation and review history."},
-            "transition": {"type":"object","description":"Root reports one stage against the exact checkpoint head: implement/fix with recorded writer and written head; review with recorded critic, base, findings with unique IDs and withdrawals; triage with accepted IDs; acceptance with verified answers; proof with verified receipt and covered commands."},
+            "transition": {"type":"object","description":"A fix round or first build moved to a fresh implementer is kind handover, with the recorded worker and its successor (at most 3). Root reports one stage against the exact checkpoint head: implement/fix with recorded writer and written head; review with recorded critic, base, findings with unique IDs and withdrawals; triage with accepted IDs; acceptance with verified answers; proof with verified receipt and covered commands."},
             "start": {"type":"boolean","description":"Allow an unstarted node to begin in a resumed wave."},
             "owners": {"type":"object"},
             "completion": {"type":"object"}
@@ -47,6 +47,7 @@
       "repoKey": { "type": "string", "description": "stable owner/repository identifier for writer-cap enforcement in writer briefs" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
       "branch": { "type": "string", "description": "branch to create" },
+      "forest": { "type": "array", "description": "optional single mode: the forest's nodes in build order; replaces acceptance, extends brief", "items": { "type": "object", "properties": { "id": { "type": "string" }, "brief": { "type": "string" }, "acceptance": { "type": "array", "items": { "type": "string" } } }, "required": ["id"] } },
       "handoffOnly": { "type": "boolean", "description": "prepare root’s initial assignment without dispatch" },
       "worktree": { "type": "string", "description": "absolute path of an existing worktree" },
       "checks": { "type": "array", "items": { "type": "string" }, "description": "focused checks to run green before each commit" },
@@ -129,6 +130,7 @@
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
       "needsProof": { "type": "array", "items": { "type": "string" } },
+      "agents": { "type": "object", "description": "implementers and critics used, reported for a forest or after a hand-over" },
       "handoff": { "type": "object" },
       "close": { "type": "object" },
       "improvements": {
