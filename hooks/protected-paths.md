@@ -1,6 +1,6 @@
 # Protected paths
 
-Role: shared. Lane: core. Load when: adding or changing a repository's `.doctrine/protected-paths`, or a `protected-path` refusal is unclear.
+Role: shared. Lane: claude. Load when: adding or changing a repository's `.doctrine/protected-paths`, or a `protected-path` refusal is unclear.
 
 A repository lists what implementers may not change, such as proof harnesses, policy tests and gate scripts, in `.doctrine/protected-paths` at its root. The hooks refuse an `Edit`, `Write`, `NotebookEdit` or `apply_patch` by an implementer subagent (`agent_type` `doctrine:implementer` or `doctrine-implementer`) that targets a listed file, with `DOCTRINE-DENY:protected-path:`. Root and every other role are not affected. An implementer reports the needed change to root.
 
