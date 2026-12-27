@@ -249,6 +249,21 @@ test('a join hears of each remote run once, and a remote failure stays open unti
   assert.deepEqual(ids(), []);
 });
 
+test('a red test of an earlier join stays open over a resume until its suite ran again', () => {
+  const own = join(base, 'red-suite');
+  const joinMark = (n, more) => mark({ state: own, kind: 'join', id: `alpha-${n}`, sha: head, file: reply(`red${n}`, { status: 'done', compiles: true, ran: ['unit'], failures: [], ...more }) });
+  const open = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => [x.id, x.status]);
+  joinMark(1, { ran: ['unit', 'linux'], failures: [{ test: 'I', suite: 'linux', signature: 's', cause: 'c' }, { test: 'U', suite: 'unit', signature: 's', cause: 'c' }] });
+  joinMark(2, { unproven: ['linux'] });
+  assert.deepEqual(open(), [['alpha-1-i', 'open']], 'the later run of unit showed U green');
+  mark({ state: own, kind: 'fixed', id: 'alpha-1-i', sha: head });
+  assert.deepEqual(open(), [['alpha-1-i', 'unproven']]);
+  assert.throws(() => earlierTrain(own), /not green/);
+  joinMark(3, { ran: ['unit', 'Linux'] });
+  assert.deepEqual(open(), []);
+  assert.doesNotThrow(() => earlierTrain(own));
+});
+
 test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {
   const own = join(base, 'renamed');
   mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('n1', { status: 'done', compiles: true, ran: ['cargo test --workspace'], suites: ['cargo test --workspace'], failures: [] }) });

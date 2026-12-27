@@ -13,6 +13,21 @@ export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged
 export const isTested = (entry) => entry.status === 'done' && (entry.compiles === false || Boolean(entry.ran?.length));
 
 const unique = (list) => [...new Set(list)];
+
+/**
+ * The red tests of this computer that no later run showed green, each with its last red join: its suite, or without one
+ * every suite that ran beside it, has to run again. The engine keeps the same rule while it runs. `joins` is one repository's, in order.
+ */
+export const redTests = (joins) => {
+  const red = new Map();
+  const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
+  for (const entry of joins.filter(isTested)) {
+    const ran = entry.ran || [];
+    if (entry.compiles !== false) for (const [test, x] of red) if ((x.suite ? [x.suite] : x.among).every((name) => ran.some((other) => same(name, other)))) red.delete(test);
+    for (const x of entry.failures || []) if (!x.remote) red.set(x.test, { ...x, among: ran, join: entry });
+  }
+  return [...red.values()];
+};
 const saidOf = (joins, key) => unique(joins.flatMap((entry) => entry[key] || []));
 
 /** The finding of a refused file; swarm-roadmap.js writes the same one from the builder's reply. */
@@ -100,7 +115,7 @@ export function status({ state, repo, train, name = '' }) {
   }
   // A join hears of a remote failure once, so it stays open until its repair is marked, whatever later joins say.
   const remote = new Map(joins.filter(isTested).reverse().flatMap((entry) => (entry.failures || []).filter((x) => x.remote).map((x) => [x.test, { ...x, join: entry }])));
-  for (const x of [...(last?.failures || []).filter((entry) => !entry.remote).map((entry) => ({ ...entry, join: last })), ...remote.values()]) {
+  for (const x of [...redTests(joins), ...remote.values()]) {
     const { join: from, ...failure } = x;
     findings.push({ ...failure, key: x.test, id: `${slug(from.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
   }
@@ -108,7 +123,8 @@ export function status({ state, repo, train, name = '' }) {
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));
   for (const x of findings) {
     const fix = done.get(slug(x.id));
-    if (fix) x.status = 'fixed';
+    // A joined repair of a red test is unproven until the suite runs again.
+    if (fix) x.status = x.source === 'join' && !x.remote && x.key !== 'compile' && head && inRef(fix.sha, head) ? 'unproven' : 'fixed';
     else if (verdicts.get(slug(x.id)) === 'refuted' && x.source !== 'join') x.status = 'refuted';
     if (fix?.security === 'yes' && forests[x.forest]) forests[x.forest].securityTouched = true;
   }
@@ -126,7 +142,7 @@ export function status({ state, repo, train, name = '' }) {
   const ran = last?.ran || [];
   return {
     resume: {
-      ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => x.status === 'open'), repairs: repairBranches.length,
+      ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
       trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
@@ -147,8 +163,9 @@ export function earlierTrain(state) {
   if (!joins.length) throw new Error(`${state} holds no joined state`);
   const bases = {};
   for (const repo of unique(joins.map((entry) => entry.repo || ''))) {
-    const last = joinsOf(state, repo).at(-1);
-    if (!isTested(last) || last.compiles === false || last.failures?.length) throw new Error(`the last joined state of ${repo || 'the earlier run'} is not green: finish that train first`);
+    const all = joinsOf(state, repo);
+    const last = all.at(-1);
+    if (!isTested(last) || last.compiles === false || last.failures?.length || redTests(all).length) throw new Error(`the last joined state of ${repo || 'the earlier run'} is not green: finish that train first`);
     bases[repo] = last.sha;
   }
   return { bases, held: [...joinedForests(state, joins)] };
