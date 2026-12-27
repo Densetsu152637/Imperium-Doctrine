@@ -28,7 +28,8 @@ A merge-on-green watcher (a script that waits for green CI and a converged revie
 
 - The sweep catches anything the eager step missed: a crashed session, a merge done elsewhere, or a worktree whose remote branch is gone.
 - Run it at session start and at milestones in each repository with worktrees: list them, fetch with prune, and judge each by the eligibility rules above.
-- Retire every eligible worktree without asking. Its branch is merged, or its head is a merged PR head or pushed, and it holds only build output, so nothing is lost.
+- A sweep retires only worktrees shown as merged: a merged PR head, or commits that reached the integration branch through a merge. Retire every eligible one of these without asking; it holds only build output, so nothing is lost.
+- A clean worktree that is only pushed, or that looks freshly cut (a fast-forward or rebase merge without `gh` looks the same), is listed with the script's reason and kept, because it may still be in use. Do not add `--include-unmerged` by default: use it only when the user approves removing the listed worktrees. Naming one with `--path` stays the way to retire a worktree this task accepted without a PR.
 - "Without asking" waives only Doctrine's own approval, never the host's. If the host's permission system or classifier blocks or prompts on a removal, a deletion sweep or a recursive delete, stop, report the worktrees and their evidence, and get the user's explicit approval. Never work around the block.
 - Report every other worktree with its reason (dirty, untracked or ignored non-build files, unpushed commits, locked, current directory inside). Never delete it.
 - A worktree with uncommitted or unpushed work is never removed by any rule here, whoever created it. It goes to the user, listed once with its evidence, under the stale sweep in safe cleanup.

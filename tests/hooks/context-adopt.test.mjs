@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,28 @@ test('a capture after the update keeps the earlier sources of the scope', () => 
     tool_response: [{ type: 'text', text: `second\n${TEXT}` }],
   };
   assert.ok(handleContext(input, f.env, 'claude').hookSpecificOutput);
+  assert.match(listed(f, f.stored.key), new RegExp(f.stored.id));
+}));
+
+test('a copy that is interrupted leaves no database under the final name and is tried again', () => using('claude', (f) => {
+  const target = f.file('imperium-tools', f.stored.key);
+  const { copyFileSync, renameSync } = fs;
+  // Whichever call would publish the file stops half-way, as a full disk or a stopped hook does.
+  fs.copyFileSync = (from, to) => {
+    fs.writeFileSync(to, fs.readFileSync(from).subarray(0, 100));
+    throw new Error('interrupted');
+  };
+  fs.renameSync = () => { throw new Error('interrupted'); };
+  syncBuiltinESMExports();
+  try {
+    assert.equal(adoptContext(f.input, f.env, f.host), 0);
+  } finally {
+    Object.assign(fs, { copyFileSync, renameSync });
+    syncBuiltinESMExports();
+  }
+  assert.equal(fs.existsSync(target), false);
+  assert.deepEqual(fs.readdirSync(path.dirname(target)).filter((n) => n.endsWith('.tmp')), []);
+  assert.equal(adoptContext(f.input, f.env, f.host), 1);
   assert.match(listed(f, f.stored.key), new RegExp(f.stored.id));
 }));
 

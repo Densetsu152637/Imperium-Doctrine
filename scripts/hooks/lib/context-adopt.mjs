@@ -2,7 +2,7 @@
 // <host folder>/imperium-tools. A scope that is in use is copied across once, so its lookups keep working. The old
 // file is only read: a session on an older Doctrine keeps it, and nothing is moved or deleted.
 import { createHash } from 'node:crypto';
-import { constants, copyFileSync, existsSync, rmSync } from 'node:fs';
+import { existsSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { openScope, resolveScope } from '../../context/policy.mjs';
@@ -23,14 +23,19 @@ function ownKey(input, host) {
   return createHash('sha256').update(JSON.stringify([host, session, agent ?? '', resolve(cwd)])).digest('hex');
 }
 
-/** A consistent copy of a database that another process may be writing. An existing target is left as it is. */
+/**
+ * A consistent copy of a database that another process may be writing. It is built beside the target and renamed into
+ * place, so the final name never holds part of a database, even when the hook is killed. An existing target is left as
+ * it is (the rename keeps one link, which the context tool requires of its files).
+ */
 function copyDatabase(from, to) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   const temporary = `${to}.${process.pid}.tmp`;
   const db = new DatabaseSync(from, { readOnly: true });
   try {
+    rmSync(temporary, { force: true });
     db.prepare('VACUUM INTO ?').run(temporary);
-    copyFileSync(temporary, to, constants.COPYFILE_EXCL);
+    if (!existsSync(to)) renameSync(temporary, to);
   } finally {
     db.close();
     rmSync(temporary, { force: true });
