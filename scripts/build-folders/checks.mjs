@@ -5,14 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataDir } from '../hooks/lib/data-dir.mjs';
-import { isOwn, keyOf, within } from '../hooks/lib/build-record.mjs';
+import { ended, isOwn, keyOf, near, plain, within } from '../hooks/lib/build-record.mjs';
 import { shownMerged } from '../retire/inspect.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** Files that Cargo, CMake or `--record` write; a folder with none of them is not known to be build output. */
 const SIGNS = ['CACHEDIR.TAG', '.rustc_info.json', 'CMakeCache.txt'];
 const CACHE_VARIABLES = [
-  'CARGO_HOME', 'RUSTUP_HOME', 'SCCACHE_DIR', 'CCACHE_DIR', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR', 'GOCACHE',
+  'CARGO_HOME', 'RUSTUP_HOME', 'SCCACHE_DIR', 'CCACHE_DIR', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR',
+  'CARGO_BUILD_BUILD_DIR', 'GOCACHE',
   'GOMODCACHE', 'GRADLE_USER_HOME', 'NUGET_PACKAGES', 'npm_config_cache', 'PIP_CACHE_DIR', 'UV_CACHE_DIR', 'HF_HOME',
   'XDG_CACHE_HOME', 'VCPKG_DEFAULT_BINARY_CACHE',
 ];
@@ -20,20 +21,34 @@ const CACHE_NAME = /\/(?:\.cargo|\.rustup|\.?sccache|\.?ccache|\.npm|\.pnpm-stor
 
 const text = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 
-/** The target folder a Cargo configuration beside `dir` names, if any. */
-function configured(dir) {
-  return ['config.toml', 'config'].map((name) => /^[^\n]*\btarget-dir\s*=\s*["']([^"'\n]+)["']/m.exec(text(path.join(dir, '.cargo', name)))?.[1])
-    .filter(Boolean).map((p) => keyOf(path.resolve(dir, p)));
-}
+/** The output folders the Cargo configuration beside `dir` names. */
+const configured = (dir, cargo = path.join(dir, '.cargo')) => ['config.toml', 'config']
+  .flatMap((name) => [...text(path.join(cargo, name)).matchAll(/\b(?:target|build)-dir["']?\s*=\s*["']([^"'\n]+)["']/g)])
+  .map((m) => keyOf(path.resolve(dir, m[1])));
 const upwards = (dir) => (path.dirname(dir) === dir ? [dir] : [dir, ...upwards(path.dirname(dir))]);
 
-/** What this computer's storage.md and environment say: folders several checkouts use, and the build root. */
-export function sharedFolders(env = process.env, storage = path.join(ROOT, 'local-paths', 'storage.md')) {
-  const cargoHome = env.CARGO_HOME || path.join(os.homedir(), '.cargo');
-  const home = /^\s*target-dir\s*=\s*["']([^"']+)["']/m.exec(text(path.join(cargoHome, 'config.toml')))?.[1];
-  const listed = (label) => [...text(storage).matchAll(new RegExp(`^${label}:\\s*\`([^\`]+)\``, 'gim'))].map((m) => m[1]);
+/** The `Shared cache:` and `Build root:` lines of storage.md. `stop`: why nothing may be deleted on this reading. */
+export function readStorage(file = path.join(ROOT, 'local-paths', 'storage.md')) {
+  const lists = { 'shared cache': [], 'build root': [] };
+  if (file === 'none') return { lists, state: 'none, as --storage says' };
+  if (!fs.existsSync(file)) return { lists, state: `not read: ${file} does not exist`, stop: `${file} does not exist, so the shared caches are not known; give --storage <file>, or --storage none when this computer has no such list` };
+  const unread = [];
+  for (const line of text(file).split(/\r?\n/).filter((l) => /shared cache|build root/i.test(l))) {
+    const m = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(shared cache|build root):\s*`/i.exec(line);
+    const paths = [...line.matchAll(/`([^`]+)`/g)].map((p) => p[1]);
+    if (m && paths.length && paths.every((p) => path.isAbsolute(p))) lists[m[1].toLowerCase()].push(...paths);
+    else unread.push(line.trim());
+  }
+  const meant = unread.find((l) => /(?:shared cache|build root)s?\W*:/i.test(l));
+  const state = `read: ${lists['shared cache'].length} shared caches, ${lists['build root'].length} build roots${unread.map((l) => `; not understood: ${l}`).join('')}`;
+  return { lists, state, stop: meant && `${file} has a line that cannot be read as a label and absolute paths in backticks: ${meant}` };
+}
+
+/** What storage.md and the environment say: folders several checkouts use, and the build root. */
+export function sharedFolders(env, lists) {
+  const cargoHome = path.resolve(env.CARGO_HOME || path.join(os.homedir(), '.cargo'));
   const keys = (list) => list.filter((p) => p && path.isAbsolute(p)).map(keyOf);
-  return { caches: keys([...CACHE_VARIABLES.map((name) => env[name]), home, ...listed('Shared cache')]), buildRoots: keys(listed('Build root')) };
+  return { caches: [...keys([...CACHE_VARIABLES.map((name) => env[name]), ...lists['shared cache']]), ...configured(path.dirname(cargoHome), cargoHome)], buildRoots: keys(lists['build root']) };
 }
 
 /**
@@ -42,16 +57,15 @@ export function sharedFolders(env = process.env, storage = path.join(ROOT, 'loca
  */
 function sharedWith(rec, records, ctx) {
   const owner = (r) => r.worktree ?? r.session;
-  const near = (key) => within(key, rec.key) || within(rec.key, key);
-  const other = records.find((r) => !r.unknown && owner(r) !== owner(rec) && near(r.key));
+  const other = records.find((r) => !r.unknown && owner(r) !== owner(rec) && near(r.key, rec.key));
   if (other) return `also named by another worktree or session (${other.worktree ?? 'worktree not known'})`;
   if (rec.branches) return 'its worktree used it on more than one branch';
   const live = (r) => r.worktree && r.worktree !== rec.worktree && fs.existsSync(r.worktree);
-  const unknown = records.find((r) => r.unknown && r.repo === rec.repo && r.at >= rec.at && live(r));
-  if (unknown) return `${unknown.worktree} built into a folder that could not be read from its command, maybe this one (${unknown.file})`;
+  const unknown = records.find((r) => r.unknown && !ended(r) && (!r.worktree || (r.repo === rec.repo && live(r))) && r.at >= rec.at);
+  if (unknown) return `${unknown.worktree ?? 'a work tree that is not known'} built into a folder that could not be read from its command, maybe this one (${unknown.file})`;
   const trees = new Set([...ctx.worktrees.map((w) => w.path), ...records.filter(live).map((r) => r.worktree)].filter((p) => !rec.worktree || keyOf(p) !== keyOf(rec.worktree)).flatMap(upwards));
   if (rec.worktree) upwards(path.dirname(rec.worktree)).forEach((p) => trees.add(p));
-  const by = [...trees].find((p) => configured(p).some(near));
+  const by = [...trees].find((p) => configured(p).some((key) => near(key, rec.key)));
   return by ? `the Cargo configuration in ${by} names it` : null;
 }
 
@@ -76,21 +90,31 @@ function placeReason(rec, ctx) {
 
 const CARGO_FILES = new Set(['cachedir.tag', '.rustc_info.json', '.rustdoc_fingerprint.json', '.future-incompat-report.json', '.doctrine-owner']);
 const CARGO_FOLDERS = new Set(['debug', 'release', 'doc', 'package', 'tmp', 'build', 'cargo-timings', 'criterion', 'nextest']);
-/** At the top of a CMake or `--record` folder, whose other names are not known beforehand. */
+const CMAKE_FOLDERS = /^(?:cmakefiles|_deps|\.cmake|testing|vcpkg_installed|bin|lib|debug|release|relwithdebinfo|minsizerel|x64|win32|arm64|.*_autogen|.*\.dir)$/i;
 const PROJECT_FILE = /^(?:cargo\.toml|cmakelists\.txt|package\.json|pyproject\.toml|go\.mod|readme.*|notes.*)$|\.(?:rs|c|cc|cpp|cxx|cs|go|py|ts|md|ipynb)$/i;
 
-/** The first entry at the top of the folder that the build tool did not make, or undefined. */
+const MANIFESTS = ['cargo.toml', 'cmakelists.txt', 'package.json', 'pyproject.toml', 'go.mod'];
+/** Where the build tools themselves unpack or copy sources: downloaded packages and what build scripts write. */
+const UNPACKED = /^package\/|(?:^|\/)(?:_deps|CMakeFiles|vcpkg_installed)\/|(?:^|\/)build\/(?:[^/]+\/){1,2}out\//;
+
+/** The first entry at the top of the folder, or one level down, that the build tool did not make, or undefined. */
 function foreign(rec, entries) {
   const list = (dir) => fs.readdirSync(dir, { withFileTypes: true });
-  const own = (dir) => list(dir).some((e) => ['.fingerprint', '.cargo-lock'].includes(e.name));
   const cargo = !rec.by && !entries.some((e) => e.name === 'CMakeCache.txt');
+  const signs = cargo ? ['.fingerprint', '.cargo-lock'] : ['CMakeFiles', '.fingerprint', '.cargo-lock'];
+  const made = (dir) => list(dir).some((e) => signs.includes(e.name));
+  const source = (e) => (e.isDirectory() ? /^(?:src|sources?)$/i : PROJECT_FILE).test(e.name);
   return entries.find((e) => {
     const dir = path.join(rec.dir, e.name);
     if (e.isSymbolicLink()) return false; // judged by where it leads
-    if (!cargo) return e.isDirectory() ? /^(?:src|sources?)$/i.test(e.name) && !fs.existsSync(path.join(dir, 'CMakeFiles')) : PROJECT_FILE.test(e.name);
-    if (!e.isDirectory()) return !CARGO_FILES.has(e.name.toLowerCase());
+    if (!e.isDirectory()) return cargo ? !CARGO_FILES.has(e.name.toLowerCase()) : PROJECT_FILE.test(e.name);
     if (['.rustc_info.json', 'CMakeCache.txt'].some((n) => fs.existsSync(path.join(dir, n)))) return true; // a build of its own
-    return !CARGO_FOLDERS.has(e.name) && !own(dir) && !list(dir).some((sub) => sub.isDirectory() && own(path.join(dir, sub.name)));
+    const known = (cargo || rec.by ? CARGO_FOLDERS.has(e.name) : false) || (!cargo && CMAKE_FOLDERS.test(e.name));
+    const own = made(dir);
+    if (!known && !own && !list(dir).some((sub) => sub.isDirectory() && made(path.join(dir, sub.name)))) return true;
+    // Folders the tool fills with any file name: a test's own files, a CMake output folder.
+    const loose = cargo ? e.name === 'tmp' : !own && !/^(?:cmakefiles|_deps|vcpkg_installed|package|doc|.*_autogen)$/i.test(e.name);
+    return loose && list(dir).some((sub) => source(sub) && !(sub.isDirectory() && made(path.join(dir, sub.name))));
   })?.name;
 }
 
@@ -109,6 +133,9 @@ export function scan(rec) {
       const at = stack.pop();
       const entries = fs.readdirSync(at, { withFileTypes: true });
       const has = new Set(entries.map((e) => e.name.toLowerCase()));
+      const inside = `${path.relative(rec.dir, at).replace(/\\/g, '/')}/`;
+      const manifest = !UNPACKED.test(inside) && MANIFESTS.find((n) => has.has(n));
+      if (manifest && !rec.partial) return { reason: `it holds a project (${path.join(at, manifest)})` };
       if (has.has('.git') || (has.has('head') && has.has('objects') && has.has('refs'))) return { reason: `it holds a Git repository (${at})` };
       for (const e of entries) {
         const p = path.join(at, e.name);
@@ -159,8 +186,7 @@ function mergeReason(rec, ctx) {
   return `${rec.branch} is not shown as merged into ${ctx.integration}`;
 }
 
-const plain = (t) => t.replace(/\\+/g, '/').replace(/(^|[\s"'=])\/([a-z])\//gim, '$1$2:/');
-const names = (t, key) => (process.platform === 'linux' ? plain(t) : plain(t).toLowerCase()).includes(key);
+const names = (t, key) => plain(t).includes(key);
 
 /** Command lines, and where the system tells it the open files and current folders, of the other processes. */
 export function processText(run) {
@@ -210,8 +236,7 @@ function leaseReason(rec, file) {
   try { lease = JSON.parse(file); } catch { return null; }
   const users = (rec.users ?? []).map((u) => u.split('/'));
   if (users.some(([session, agent]) => session && lease?.sessionId === session && (lease.shared || (lease.agentId ?? '') === agent))) return 'a session that built into it holds or waits for a hardware lease';
-  const said = plain(String(lease?.reason ?? ''));
-  const end = process.platform === 'linux' ? said : said.toLowerCase();
+  const end = plain(String(lease?.reason ?? ''));
   for (let n = rec.key.length - 1; n > 3; n -= 1) if (end.endsWith(rec.key.slice(0, n))) return 'a hardware lease whose text is cut short may name it';
   return null;
 }

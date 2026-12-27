@@ -3,7 +3,8 @@
 //   node build-folders.mjs --checkout <any checkout> [--worktree <path being retired> ...] [--delete]
 //   node build-folders.mjs --record <new folder> --checkout <worktree> --session <id>
 // Options: --integration <ref> (default <remote>/HEAD, else <remote>/main), --remote <name> (default origin),
-//          --hardware-root <dir> (default ~/.claude/hardware-lock).
+//          --hardware-root <dir> (default ~/.claude/hardware-lock), --storage <file> (default local-paths/storage.md, the
+//          list of shared caches and the build root; `none` when this computer has no such list).
 // Prints one JSON record per folder with the reason a folder is kept. Exit 0: done; 1: a deletion stopped part way;
 // 2: usage, Git or record error, before the first folder. A folder that cannot be judged is kept with the error.
 // Rules: skills/worktrees/SKILL.md, Safe cleanup, step 7.
@@ -11,8 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { judge, leaseText, processText, sharedFolders } from './build-folders/checks.mjs';
-import { confirm, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
+import { judge, leaseText, processText, readStorage, sharedFolders } from './build-folders/checks.mjs';
+import { confirm, ended, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
 import { runCommand } from './retire.mjs';
 import { listWorktrees } from './retire/inspect.mjs';
@@ -20,7 +21,7 @@ import { listWorktrees } from './retire/inspect.mjs';
 const OPTIONS = {
   checkout: { type: 'string' }, worktree: { type: 'string', multiple: true }, delete: { type: 'boolean' },
   integration: { type: 'string' }, remote: { type: 'string' }, 'hardware-root': { type: 'string' },
-  record: { type: 'string' }, session: { type: 'string' },
+  storage: { type: 'string' }, record: { type: 'string' }, session: { type: 'string' },
 };
 const CACHE_TAG = 'Signature: 8a477f597d28d172789f06886806bc55\n# Build output made by an agent; Doctrine deletes it after the branch is merged.\n';
 
@@ -89,6 +90,8 @@ function recordNew(v, env) {
 }
 
 function context(v, env, run, storage) {
+  const listed = readStorage(v.storage ?? storage);
+  if (listed.stop && (v.delete || (v.storage && !fs.existsSync(v.storage)))) return { ok: false, error: listed.stop };
   const list = listWorktrees(run, v.checkout);
   if (!list.ok) return list;
   const repo = list.value.find((w) => w.primary).path;
@@ -98,7 +101,7 @@ function context(v, env, run, storage) {
   const hardware = v['hardware-root'] ?? path.join(os.homedir(), '.claude', 'hardware-lock');
   if (v['hardware-root'] && !fs.existsSync(hardware)) return { ok: false, error: `--hardware-root ${hardware} does not exist` };
   return { ok: true, value: {
-    env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env, storage),
+    env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env, listed.lists), storage: listed.state,
     fresh: !integration.startsWith(`${remote}/`) || run('git', ['fetch', remote], { cwd: repo }).ok,
     retiring: new Set((v.worktree ?? []).map(keyOf)),
     hardware, leases: () => leaseText(hardware), processes: once(() => processText(run)),
@@ -119,19 +122,19 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     const asked = (r) => (ctx.retiring.size ? r.worktree && ctx.retiring.has(keyOf(r.worktree)) : !r.repo || keyOf(r.repo) === repo);
     const seen = new Set();
     const folders = [];
-    const gone = (rec) => {
-      if (!v.delete || !rec.worktree || fs.existsSync(rec.worktree)) return;
+    const drop = (rec) => {
+      if (!v.delete) return;
       try { fs.rmSync(rec.file, { force: true }); } catch { /* locked: the next run drops it */ }
     };
     const one = (rec) => {
       // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
-      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { gone(rec); return { status: 'gone' }; }
+      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { if (rec.worktree && !fs.existsSync(rec.worktree)) drop(rec); return { status: 'gone' }; }
       const verdict = judge(rec, all, ctx);
       if (verdict.reason) return { status: 'kept', reason: verdict.reason };
       return v.delete ? remove(rec, verdict.bytes, env) : { status: 'would delete', bytes: verdict.bytes };
     };
-    for (const found of all.filter(asked)) {
-      if (found.unknown) { gone(found); continue; }
+    all.filter((r) => ended(r)).forEach(drop);
+    for (const found of all.filter((r) => !r.unknown && asked(r))) {
       if (seen.has(found.key)) continue;
       seen.add(found.key);
       let rec = found;
@@ -147,7 +150,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     }
     const leases = fs.existsSync(ctx.hardware) ? 'checked' : `not checked: ${ctx.hardware} does not exist`;
     const bytesFreed = folders.filter((f) => f.status === 'deleted').reduce((n, f) => n + f.bytes, 0);
-    return { code: folders.some((f) => f.status === 'partly deleted') ? 1 : 0, out: JSON.stringify({ integration: ctx.integration, leases, folders, bytesFreed }, null, 2) };
+    return { code: folders.some((f) => f.status === 'partly deleted') ? 1 : 0, out: JSON.stringify({ integration: ctx.integration, storage: ctx.storage, leases, folders, bytesFreed }, null, 2) };
   } catch (e) {
     return { code: 2, out: `error: ${e.message}` };
   }

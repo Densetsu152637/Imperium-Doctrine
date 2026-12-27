@@ -81,7 +81,7 @@ Build-cache cap: `20 GB`
 Shared cache: `F:/Shared-Cache`
 ```
 
-`Shared cache:` may appear on several lines; the build folder clean-up never deletes these folders or anything in or around them.
+`Shared cache:` may appear on several lines; the build folder clean-up never deletes these folders or anything in or around them, and deletes nothing when this file is missing.
 
 Local models, for example `local-models.md` (proposed by `doctrine:model-scout` after benchmarking; one item per line):
 

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { main } from '../../scripts/build-folders.mjs';
-import { confirm, keyOf, namedFolders, record, recordsDir } from '../../scripts/hooks/lib/build-record.mjs';
+import { confirm, keyOf, readCommand, readRecords, record, recordsDir, saveRecord } from '../../scripts/hooks/lib/build-record.mjs';
 import { runCommand } from '../../scripts/retire.mjs';
 import { makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 
@@ -40,15 +40,16 @@ function setup({ merged = true } = {}) {
   for (const name of ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR']) delete env[name];
   const s = { at, main: main_, tree, env, out: path.join(at, 'out', 'build'), locks: path.join(at, 'locks'), pulls: [] };
   fs.mkdirSync(s.locks);
+  write(path.join(at, 'storage.md'), '# Storage\n');
   s.note = (over = {}) => record({ dir: s.out, source: tree, session: 'A', ...over }, env);
   s.seen = () => confirm({ dir: s.out, source: tree, session: 'A' }, env);
   /** What the build writes, without the hook that runs after it. */
   s.files = (dir = s.out) => { write(path.join(dir, 'CACHEDIR.TAG')); write(path.join(dir, 'debug', 'app.bin'), '12345'); };
   s.fill = (dir) => { s.files(dir); s.seen(); };
-  s.hook = (event, command, { cwd = tree, ...extra } = {}) => {
-    const r = runHookScript(event === 'PreToolUse' ? 'git-guard' : 'output-trim', { hook_event_name: event, tool_name: 'Bash', tool_input: { command, ...extra }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', agent_id: 'a1', agent_type: 'doctrine:implementer', cwd }, env);
+  s.hook = (event, command, { cwd = tree, tool = 'Bash', ...extra } = {}) => {
+    const r = runHookScript(event === 'PreToolUse' ? 'git-guard' : 'output-trim', { hook_event_name: event, tool_name: tool, tool_input: { command, ...extra }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', agent_id: 'a1', agent_type: 'doctrine:implementer', cwd }, env);
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, '');
+    assert.equal(r.stdout, '', command);
   };
   s.second = () => { const at2 = path.join(at, 'tree2'); git(main_, 'worktree', 'add', '-b', 'second', at2); return at2; };
   s.run = (cmd, args, opts) => {
@@ -165,7 +166,7 @@ test('a folder another worktree named, or one inside it, is kept; a later sessio
 });
 
 test('a folder another worktree uses through its Cargo configuration is kept', () => {
-  for (const [name, line] of [['config.toml', (d) => `[build]\ntarget-dir = '${d}'\n`], ['config', () => 'build = { target-dir = "../out/build" }\n']]) {
+  for (const [name, line] of [['config.toml', (d) => `[build]\ntarget-dir = '${d}'\n`], ['config.toml', (d) => `[build]\nbuild-dir = '${d}'\n`], ['config', () => 'build = { target-dir = "../out/build" }\n']]) {
     const s = built();
     write(path.join(s.second(), '.cargo', name), line(s.out));
     s.kept(/Cargo configuration in .*tree2 names it/);
@@ -178,10 +179,82 @@ test('a folder another worktree uses through its Cargo configuration is kept', (
 test('a folder another worktree named in a way that cannot be read keeps the older ones while that worktree exists', () => {
   const s = built();
   const tree2 = s.second();
-  s.hook('PreToolUse', `D="$(dirname '${s.out.replaceAll('\\', '/')}')"; CARGO_TARGET_DIR="$D/build" cargo build`, { cwd: tree2 });
+  s.hook('PreToolUse', 'CARGO_TARGET_DIR="$D/build" cargo build', { cwd: tree2 });
   s.kept(/tree2 built into a folder that could not be read/);
   git(s.main, 'worktree', 'remove', tree2);
   assert.equal(s.retire().folders[0].status, 'deleted');
+});
+
+test('whatever form a command in another worktree has, the folder it names is kept', () => {
+  const s = built();
+  const tree2 = s.second();
+  const x = s.out.replaceAll('\\', '/');
+  const wrapped = [
+    `timeout 600 cargo build --target-dir ${x}`, `time cargo build --target-dir ${x}`, `nice -n 5 cargo build --target-dir=${x}`, `sccache cargo build --target-dir ${x}`,
+    `for i in 1 2; do cargo test --target-dir ${x}; done`, `if true; then cargo build --target-dir ${x}; fi`, `{ cargo build --target-dir ${x}; }`, `! cargo build --target-dir ${x}`,
+    `env -u FOO CARGO_TARGET_DIR=${x} cargo build`, `declare -x CARGO_TARGET_DIR=${x}; cargo build`, `npx tauri build -- --target-dir ${x}`, `cargo-nextest run --target-dir ${x}`,
+    `cmake -S . \\\n -B ${x}`, `cmake --build ${x}`, `cd ../out/build && cmake --build .`, `cd ${x} && cmake ../../tree2`, `(cd ../out/build && make)`, `cd ../out && ninja -C build`,
+    `bash -c "cargo build --target-dir ${x}"`, `cargo build --config 'build.target-dir="${x}"'`, `cat > b.sh <<EOF\ncargo build --target-dir ${x}\nEOF\nbash b.sh`, `CARGO_BUILD_BUILD_DIR=${x} cargo build`,
+    'timeout 600 cargo build --target-dir "$Q"', `cd ../out && timeout 600 npx cargo build --target-dir build`,
+  ].map((c) => ['Bash', c]);
+  const power = [
+    `$r = cargo build --target-dir ${x}`, `\${env:CARGO_TARGET_DIR} = "${x}"; cargo build`, `Set-Item env:CARGO_TARGET_DIR ${x}; cargo build`,
+    `$env:CARGO_TARGET_DIR = Join-Path ../out build; cargo build`,
+    `$env:CARGO_TARGET_DIR = (Join-Path ../out build); cargo build`, `$d = Join-Path ../out build; cargo build --target-dir $d`,
+  ].map((c) => ['PowerShell', c]);
+  for (const [tool, command] of [...wrapped, ...power]) {
+    const before = new Set(fs.readdirSync(recordsDir(s.env)));
+    s.hook('PreToolUse', command, { cwd: tree2, tool });
+    const [f] = s.retire().folders;
+    assert.equal(f.status, 'kept', command);
+    assert.match(f.reason, command.includes(x) ? /also named by another/ : /also named by another|could not be read from its command/, command);
+    for (const n of fs.readdirSync(recordsDir(s.env))) if (!before.has(n)) fs.unlinkSync(path.join(recordsDir(s.env), n));
+  }
+  // Text that builds nothing marks nothing, and neither does a folder whose name only starts the same.
+  for (const command of [`git commit -m "cargo --target-dir ${x}"`, `rg -- --target-dir ${x}`, `echo CARGO_TARGET_DIR=${x}`, `timeout 9 cargo build --target-dir ${x}-2`, 'unset CARGO_TARGET_DIR', 'ls "$CARGO_TARGET_DIR"']) s.hook('PreToolUse', command, { cwd: tree2 });
+  assert.equal(s.retire().folders[0].status, 'deleted');
+});
+
+test('a build into an unknown folder from an unknown work tree keeps every older folder, for a time', () => {
+  const s = built();
+  s.hook('PreToolUse', 'cd "$W" && cargo build --target-dir "$Q"', { cwd: root });
+  s.kept(/a work tree that is not known built into a folder that could not be read/);
+  const old = (days) => {
+    const rec = readRecords(s.env).find((r) => r.unknown);
+    saveRecord({ ...rec, at: Date.now() - days * 86_400_000 });
+    const mine = readRecords(s.env).find((r) => !r.unknown);
+    saveRecord({ ...mine, at: Date.now() - 20 * 86_400_000 });
+  };
+  old(13);
+  s.kept(/not known built/);
+  old(15);
+  assert.equal(s.retire().folders[0].status, 'deleted');
+  assert.deepEqual(readRecords(s.env), [], 'the ended record is dropped');
+  // From inside another checkout the build is not charged to that checkout.
+  const other = built();
+  other.hook('PreToolUse', 'cd "$W" && cargo build --target-dir "$Q"');
+  other.kept(/not known built/);
+});
+
+test('without the list of shared caches, or with a line of it that cannot be read, nothing is deleted', () => {
+  const s = built();
+  const file = path.join(s.at, 'storage.md');
+  const dry = () => JSON.parse(s.cli('--worktree', s.tree).out);
+  fs.unlinkSync(file);
+  assert.match(dry().storage, /not read: .* does not exist/);
+  const refused = s.retire();
+  assert.equal(refused.code, 2);
+  assert.match(refused.out, /--storage none/);
+  assert.equal(s.cli('--storage', file).code, 2);
+  write(file, 'Keep the build root small.\n**Shared cache:** `x`\n');
+  assert.match(dry().storage, /0 shared caches, 0 build roots; not understood: Keep.*; not understood: \*\*Shared/);
+  assert.equal(s.retire().code, 2);
+  assert.ok(fs.existsSync(s.out));
+  write(file, `- Shared cache: \`${path.join(s.at, 'c')}\`, \`${s.out}\`\n1. Build root: \`${path.dirname(s.out)}\`\n`);
+  assert.match(dry().storage, /read: 2 shared caches, 1 build roots$/);
+  s.kept(/shared cache/);
+  fs.unlinkSync(file);
+  assert.equal(s.cli('--worktree', s.tree, '--delete', '--storage', 'none').folders[0].status, 'deleted');
 });
 
 test('the record of another session for its own worktree is not touched', () => {
@@ -317,8 +390,20 @@ test('a build folder that also holds source, notes or another build is kept', ()
     return s;
   };
   cmake('src/main.c').kept(/did not make \(src\)/);
+  for (const name of ['tool/src/main.rs', 'results/run.csv', 'other/.rustc_info.json', 'bin/main.rs']) cmake(name).kept(new RegExp(`did not make \\(${name.split('/')[0]}\\)`));
+  cmake('bin/tools/one/Cargo.toml').kept(/holds a project/);
   cmake('CMakeLists.txt').kept(/did not make/);
-  assert.equal(cmake('src/CMakeFiles/a.o').retire().folders[0].status, 'deleted');
+  const real = cmake('src/CMakeFiles/a.o');
+  for (const name of ['CMakeFiles/3.30/CompilerIdC/CMakeCCompilerId.c', 'bin/app', '_deps/z-src/CMakeLists.txt', 'app_autogen/mocs_compilation.cpp', 'libs/a/CMakeFiles/a.o']) write(path.join(real.out, name));
+  assert.equal(real.retire().folders[0].status, 'deleted');
+  for (const [name, reason] of [['tmp/Cargo.toml', /did not make \(tmp\)/], ['tmp/src/main.rs', /did not make \(tmp\)/], ['tmp/a/b/Cargo.toml', /holds a project/], ['debug/tool/Cargo.toml', /holds a project/]]) {
+    const s = built();
+    write(path.join(s.out, name));
+    s.kept(reason);
+  }
+  const unpacked = built();
+  for (const name of ['package/app-1.0.0/Cargo.toml', 'debug/build/ssl-1a/out/ssl/CMakeLists.txt', 'doc/src/app/lib.rs.html', 'tmp/run.txt']) write(path.join(unpacked.out, name));
+  assert.equal(unpacked.retire().folders[0].status, 'deleted');
 });
 
 test('only the folder the command itself made is deleted', () => {
@@ -344,6 +429,26 @@ test('only the folder the command itself made is deleted', () => {
   background.hook('PostToolUse', command(background), { run_in_background: true });
   background.files();
   assert.equal(background.retire().folders[0].status, 'deleted');
+});
+
+test('a folder moved into the named place was not made by the command; one it made again was', async () => {
+  const s = setup();
+  const theirs = path.join(s.at, 'theirs');
+  s.files(theirs);
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  const moved = `mv "${theirs}" "${s.out}" && cargo build --target-dir "${s.out}"`;
+  s.hook('PreToolUse', moved);
+  fs.mkdirSync(path.dirname(s.out), { recursive: true });
+  fs.renameSync(theirs, s.out);
+  s.hook('PostToolUse', moved);
+  s.kept(/not known to be the folder/);
+  const again = built();
+  const command = `rm -rf "${again.out}"; cargo build --target-dir "${again.out}"`;
+  again.hook('PreToolUse', command);
+  fs.renameSync(again.out, path.join(again.at, 'old')); // keeps the inode in use, so the new folder has another one
+  again.files();
+  again.hook('PostToolUse', command);
+  assert.equal(again.retire().folders[0].status, 'deleted');
 });
 
 test('a lease that names the folder keeps it, whatever its spelling', () => {
@@ -433,7 +538,7 @@ test('a run killed in the middle of a deletion is finished by the next one', asy
   const s = built();
   for (let d = 0; d < 40; d += 1) for (let f = 0; f < 100; f += 1) write(path.join(s.out, 'debug', `${d}`, `${f}`));
   const script = path.resolve(import.meta.dirname, '..', '..', 'scripts', 'build-folders.mjs');
-  const child = spawn(process.execPath, [script, '--checkout', s.main, '--integration', 'main', '--hardware-root', s.locks, '--worktree', s.tree, '--delete'], { env: s.env, stdio: 'ignore' });
+  const child = spawn(process.execPath, [script, '--checkout', s.main, '--integration', 'main', '--hardware-root', s.locks, '--storage', 'none', '--worktree', s.tree, '--delete'], { env: s.env, stdio: 'ignore' });
   const ended = new Promise((resolve) => child.once('exit', resolve));
   const left = () => fs.readdirSync(path.dirname(s.out)).find((n) => n.includes('.deleting-'));
   while (!left() && child.exitCode === null) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -461,13 +566,17 @@ test('--record makes the folder and records it', () => {
   assert.equal(r.code, 0, r.out);
   assert.ok(fs.existsSync(path.join(s.out, 'CACHEDIR.TAG')));
   write(path.join(s.out, 'app.o'));
+  const mixed = path.join(s.out, 'results', 'run.csv');
+  write(mixed);
+  s.kept(/did not make \(results\)/);
+  fs.rmSync(path.dirname(mixed), { recursive: true });
   assert.equal(s.retire().folders[0].status, 'deleted');
 });
 
 test('what a command names', () => {
   const cwd = path.join(root, 'w');
   const abs = (n) => path.join(root, n);
-  const of = (command, shell) => namedFolders(command, { cwd, shell });
+  const of = (command, shell) => readCommand(command, { cwd, shell }).found;
   assert.deepEqual(of(`T="${root}"; CARGO_TARGET_DIR="$T/b" cargo build`), [{ dir: abs('b'), source: cwd }]);
   assert.deepEqual(of('cd sub && cargo build --target-dir=../b'), [{ dir: path.join(cwd, 'b'), source: path.join(cwd, 'sub') }]);
   assert.deepEqual(of('cmake -S src -B ../b'), [{ dir: abs('b'), source: path.join(cwd, 'src') }]);
@@ -476,4 +585,12 @@ test('what a command names', () => {
   assert.deepEqual(of(`(cd x && true); CARGO_TARGET_DIR="${abs('b')}" cargo build`), [{ dir: abs('b'), source: null }]);
   for (const text of ['echo CARGO_TARGET_DIR=/x', 'git commit -m "cargo --target-dir /x"', '$env:CARGO_TARGET_DIR=$null', 'CARGO_TARGET_DIR= cargo build', 'rg -- --target-dir']) assert.deepEqual(of(text, text.startsWith('$env') ? 'powershell' : 'bash'), [], text);
   assert.deepEqual(of('CARGO_TARGET_DIR=$UNKNOWN/x cargo build'), [{ dir: null, source: cwd }]);
+  // A worktree's own folder is recorded in these forms too, so it is cleaned up.
+  for (const text of ['timeout 600 cargo build --target-dir ../b', 'for i in 1 2; do cargo test --target-dir=../b; done', `env -u FOO CARGO_TARGET_DIR="${abs('b')}" cargo build`, `npx tauri build -- --target-dir "${abs('b')}"`, 'cmake -S . \\\n -B ../b']) assert.deepEqual(of(text), [{ dir: abs('b'), source: cwd }], text);
+  assert.deepEqual(of('$r = cargo build --target-dir ../b', 'powershell'), [{ dir: abs('b'), source: cwd }]);
+  assert.deepEqual(of('cmake --build ../b'), [{ dir: abs('b'), source: cwd, used: true }]);
+  assert.equal(of("[Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', 'F:/b'); cargo build", 'powershell')[0].dir, null);
+  // Where a relative path starts is not known here.
+  for (const text of ['npx tauri build -- --target-dir ../b', '(cd x && true); cargo build --target-dir ../b', 'if x; then cd y; fi; cargo build --target-dir ../b', 'cargo -C sub build --target-dir ../b']) assert.equal(of(text)[0].dir, null, text);
+  assert.deepEqual(of(`env -C ../t cargo build --target-dir "${abs('b')}"`), [{ dir: abs('b'), source: null }]);
 });

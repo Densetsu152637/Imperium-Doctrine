@@ -7,12 +7,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { realPath } from '../../lib/real-path.mjs';
 import { dataDir } from './data-dir.mjs';
-import { parseShell } from './shell-parse.mjs';
+import { parseCommands } from './shell-parse.mjs';
 
 const WINDOWS = process.platform === 'win32';
-const VARIABLE = /^(?:CARGO_TARGET_DIR|CARGO_BUILD_TARGET_DIR)$/i;
-const TOOLS = new Set(['cargo', 'cross', 'cmake']);
+const VARIABLE = /^CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR$/i;
 const MOVES = new Set(['cd', 'chdir', 'pushd', 'push-location', 'set-location', 'sl']);
+/** Text that may name a build folder. Where it stands in a form this file cannot read, the folder counts as unknown. */
+const MENTION = /CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR|(?:--|build\.|["'\s]|^)target-dir|build\.build-dir|\bcmake\b[\s\S]*(?:-B|--build|--preset)/i;
+/** Reading the variable names no folder; `${NAME:=x}` and `$env:NAME = x` do. */
+const READS_VARIABLE = /\$(?:env:)?CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR\b(?!\s*\+?=)|\$\{(?:env:)?CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR\}(?!\s*\+?=)/gi;
+/** Words in front of a command that change neither the command nor its folder. */
+const PREFIX = /^(?:do|then|else|elif|if|while|until|!|\{|time|nohup|command|exec|timeout|nice|-n|\d+[smhd]?)$/;
+/** Programs that only print, search or remove what they are given, unless the same command line also runs text. */
+const READERS = new Set(['[', '[[', 'cat', 'dir', 'du', 'echo', 'egrep', 'fgrep', 'gc', 'gci', 'get-childitem', 'get-content', 'get-item', 'gh', 'grep', 'head', 'less', 'ls', 'mkdir', 'printf', 'remove-item', 'rg', 'ri', 'rm', 'sed', 'select-string', 'sls', 'stat', 'tail', 'tee', 'test', 'test-path', 'unset', 'write-host', 'write-output']);
+const GIT_READERS = new Set(['add', 'blame', 'commit', 'diff', 'grep', 'log', 'notes', 'show', 'stash', 'status', 'tag']);
+const RUNNERS = new Set(['bash', 'cmd', 'dash', 'eval', 'fish', 'iex', 'invoke-expression', 'node', 'parallel', 'perl', 'powershell', 'pwsh', 'python', 'python3', 'ruby', 'sh', 'source', 'xargs', 'zsh']);
 const base = (word) => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
 
 /** One spelling per folder, for comparing: forward slashes, and one letter case where the system ignores case. */
@@ -52,10 +61,30 @@ export function treeOf(dir) {
   }
 }
 
+/** True when one of two keys is the other or lies inside it. */
+export const near = (a, b) => within(a, b) || within(b, a);
+
+/** Text with one spelling of paths, to look for a key in it. */
+export const plain = (t) => {
+  const one = t.replace(/[\\/]+/g, '/').replace(/(^|[\s"'`=:(])\/([a-z])\//gim, '$1$2:/');
+  return process.platform === 'linux' ? one : one.toLowerCase();
+};
+
+/** True when the text names the recorded folder or something in it. */
+function mentions(text, rec) {
+  return [rec.key, plain(rec.dir)].some((key) => {
+    for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + 1)) if (!/[\w.-]/.test(text[i + key.length] ?? ' ')) return true;
+    return false;
+  });
+}
+
+const expand = (word, variables, bash) => word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(bash ? a ?? b : (a ?? b).toLowerCase()) ?? all);
+
 /** A path as the shell meant it, absolute, or null when it cannot be told without running the command. */
 function resolveWord(word, cwd, variables, bash) {
-  let p = word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(a ?? b) ?? all);
-  if (!p || /[$`*?%<>|\u0000]|^~/.test(p)) return null;
+  if (!word || (!bash && /\$\w+[.:[]/.test(word))) return null; // PowerShell: a property or another scope
+  let p = expand(word, variables, bash);
+  if (/[$`*?%<>|{}\u0000]|^~/.test(p)) return null;
   if (WINDOWS && bash) {
     p = p.replace(/^\/([a-z])(?=\/|$)/i, '$1:');
     if (p.startsWith('/')) return null; // a Git Bash mount such as /tmp
@@ -64,50 +93,111 @@ function resolveWord(word, cwd, variables, bash) {
   return cwd ? path.resolve(cwd, p) : null;
 }
 
-/** The build folders a command names, with the folder whose sources each build reads: [{ dir, source }]; `dir` is null
- * when only running the command would tell it. */
-export function namedFolders(command, { cwd, shell = 'bash' } = {}) {
+const only = (words, tool) => READERS.has(tool)
+  || (tool === 'git' && GIT_READERS.has(words.slice(1).find((w, i, all) => !w.startsWith('-') && !/^-[Cc]$/.test(all[i - 1] ?? ''))))
+  || (words.length === 1 && /^\$(?:env:)?\w+$/i.test(words[0]));
+
+/** Take the assignments off the front of `words`; returns the values given to a build folder variable. */
+function takeAssignments(words, variables, bash) {
+  const given = [];
+  for (;;) {
+    const word = bash ? words[0] ?? '' : (words[0] ?? '').replace(/^\$\{((?:env:)?\w+)\}/i, '$$$1');
+    const m = (bash ? /^()(\w+)(?:(\+?)=([\s\S]*))?$/ : /^\$(env:)?(\w+)(?:(\+?)=([\s\S]*))?$/i).exec(word);
+    const spaced = !bash && m && m[4] === undefined && /^\+?=$/.test(words[1] ?? '');
+    if (!m || (m[4] === undefined && !spaced)) return given;
+    const rest = words.slice(spaced ? 3 : 1);
+    let value = spaced ? words[2] : m[4];
+    // In PowerShell, words without quotes are a command, and what stands in parentheses was read as another command.
+    const known = !(m[3] || words[1] === '+=') && value !== undefined && (bash || (!rest.length && path.isAbsolute(expand(value, variables, bash))));
+    const none = bash ? value === '' : /^\$null$/i.test(value ?? '') || (spaced && value === '');
+    if (known) value = expand(value, variables, bash);
+    if (!m[1]) {
+      const name = bash ? m[2] : m[2].toLowerCase();
+      if (known) variables.set(name, value); else variables.delete(name);
+    }
+    if (VARIABLE.test(m[2]) && !none) given.push(known ? value : null);
+    words.splice(0, words.length, ...(!bash && rest.length && spaced ? words.slice(2) : rest));
+  }
+}
+
+/** The folder a CMake or make call works on: { named } makes it, { used } builds what is there; null is unreadable. */
+function generated(words, tool, at) {
+  const k = words.findIndex((w) => base(w) === 'cmake');
+  const args = words.slice(k < 0 ? 1 : k + 1);
+  const value = (name) => {
+    const i = args.findIndex((w) => w === name || w.startsWith(`${name}=`) || (name.length === 2 && w.startsWith(name)));
+    return i < 0 ? undefined : args[i] === name ? args[i + 1] ?? null : args[i].slice(name.length).replace(/^=/, '');
+  };
+  if (k < 0) return ['make', 'gmake', 'ninja', 'ctest'].includes(tool) ? { used: value(tool === 'ctest' ? '--test-dir' : '-C') ?? '.' } : {};
+  if (args.some((w) => w.startsWith('--preset'))) return { named: null };
+  const source = value('-S') ?? args.find((w, i) => !w.startsWith('-') && !/^-[BSGDATCU]$/.test(args[i - 1] ?? ''));
+  if (value('-B') !== undefined) return { named: value('-B'), source };
+  if (value('--build') !== undefined) return { used: value('--build') };
+  const other = args.some((w) => /^(?:-[PEN]|--(?:install|open|workflow|find-package|help.*|version))$/.test(w));
+  return k === 0 && source && !other ? { named: '.', source } : {};
+}
+
+/**
+ * What a command line does with build folders: { found, at, quiet }. `found` lists [{ dir, source, used }]: the folder,
+ * the folder whose sources the build reads, and whether it only builds what is there. `dir` is null when only running
+ * the command would tell it; every form this function does not know ends there. `quiet`: it only prints or searches.
+ */
+export function readCommand(command, { cwd, shell = 'bash' } = {}) {
   const bash = shell !== 'powershell';
   const variables = new Map();
   const found = [];
+  const add = (dir, source, used) => found.push({ dir, source, ...(used && { used }) });
   let at = cwd;
+  let quiet = true;
+  const visited = [cwd];
   // A folder change inside a subshell, or a change back, is not followed: the source is then not known.
-  const unclear = /\(\s*(?:cd|pushd|push-location|set-location)\b|\b(?:popd|pop-location)\b/i.test(command);
-  for (const raw of parseShell(command, { shell })) {
-    const words = [...raw];
-    const assigned = [];
-    if (/^(?:export|env)$/.test(words[0])) words.shift();
-    for (;;) {
-      const m = /^(?:\$env:|\$)?(\w+)(?:=([\s\S]*))?$/i.exec(words[0] ?? '');
-      const spaced = !bash && m && m[2] === undefined && words[1] === '=' && words[0].startsWith('$');
-      if (!m || (m[2] === undefined && !spaced)) break;
-      const value = spaced ? words[2] ?? '' : m[2];
-      variables.set(m[1], value);
-      if (VARIABLE.test(m[1])) assigned.push(value);
-      words.splice(0, spaced ? 3 : 1);
-    }
+  const unclear = /[({]\s*(?:cd|chdir|pushd|push-location|set-location|sl)\b|\b(?:popd|pop-location)\b/i.test(command);
+  const commands = parseCommands(command, { shell }).map((c) => ({ ...c, words: [...c.words] }));
+  for (const c of commands) while (PREFIX.test(c.words[0] ?? '')) { c.words.shift(); c.prefixed = true; }
+  const runs = commands.some(({ words }) => words[0] === '.' || /\.(?:sh|ps1|cmd|bat|mjs|js|py)$/i.test(words[0] ?? '') || words.some((w) => RUNNERS.has(base(w))));
+  for (const { words, stdin, prefixed } of commands) {
+    const lead = words[0];
+    if (/^(?:export|env)$/.test(lead)) words.shift();
+    const assigned = takeAssignments(words, variables, bash);
+    for (const w of words) if (w.includes('=') || /^(?:for|foreach|read|declare|typeset|local|readonly|unset)$/.test(words[0])) variables.delete(/^\w*/.exec(w)[0]);
     const tool = base(words[0] ?? '');
     if (MOVES.has(tool)) {
       const target = words.slice(1).find((w) => !w.startsWith('-') && w !== '/d');
-      at = target ? resolveWord(target, at, variables, bash) : null;
+      at = target && !prefixed ? resolveWord(target, at, variables, bash) : null;
+      visited.push(at);
       continue;
     }
-    const value = (...names) => {
-      for (const [i, w] of words.entries()) {
-        if (names.includes(w)) return words[i + 1];
-        const joined = names.find((n) => w.startsWith(`${n}=`) || (n === '-B' && w.length > 2 && w.startsWith(n)));
-        if (joined) return w.slice(joined.length).replace(/^=/, '');
-      }
-      return undefined;
-    };
-    const option = TOOLS.has(tool) ? value(tool === 'cmake' ? '-B' : '--target-dir') : undefined;
-    const named = [...assigned, option].filter((n) => n && !/^\$null$/i.test(n));
-    if (!named.length) continue;
-    const from = tool === 'cmake' ? value('-S') : TOOLS.has(tool) ? value('--manifest-path', '-C') : undefined;
-    const source = unclear ? null : from ? resolveWord(from, at, variables, bash) : at;
-    for (const n of named) found.push({ dir: resolveWord(n, at, variables, bash), source });
+    const here = unclear ? null : at;
+    for (const value of assigned) add(value === null ? null : resolveWord(value, here, variables, bash), here);
+    if (!words.length || (!runs && only(words, tool))) continue;
+    quiet = false;
+
+    const cargo = tool === 'cargo' || tool === 'cross';
+    const after = (...names) => { const i = words.findIndex((w) => names.includes(w)); return i < 0 ? undefined : words[i + 1] ?? ''; };
+    const { named, used, source: tree } = generated(words, tool, at);
+    const from = cargo ? after('--manifest-path', '-C') : tool === 'cmake' ? tree : undefined;
+    const moved = !cargo && !used && words.some((w) => /^(?:-C|-D|--chdir|--cwd|--prefix)(?:=|$)/.test(w));
+    const source = moved ? null : from === undefined || here === null ? here : resolveWord(from, here, variables, bash);
+    // Another program may run the build in another folder, so there only an absolute path can be read.
+    const start = (cargo && !words.includes('-C')) || tool === 'cmake' ? here : null;
+    if (named !== undefined) add(resolveWord(named ?? '', start, variables, bash), source);
+    if (used !== undefined) {
+      const cmake = words.some((w) => base(w) === 'cmake');
+      const starts = cmake && tool !== 'cmake' ? [null] : unclear ? visited : [at];
+      for (const p of new Set(starts.map((v) => resolveWord(used ?? '', v, variables, bash)))) if (p || cmake) add(p, here, true);
+    }
+    let unread = stdin.some((s) => MENTION.test(s.text));
+    for (let i = 0; i < words.length; i += 1) {
+      const m = /^(?:--target-dir|(CARGO_\w+_DIR))(?:=([\s\S]*))?$/i.exec(words[i]);
+      if (m && (!m[1] || VARIABLE.test(m[1]))) {
+        if (m[1] && m[2] === undefined) { // the bare name: `export NAME`, `env -u NAME`
+          if (lead !== 'export' && words[i - 1] !== '-u') unread = true;
+        } else if (!m[1] || m[2]) add(resolveWord(m[2] ?? words[i += 1] ?? '', start, variables, bash), source);
+      } else if (MENTION.test(words[i].replace(READS_VARIABLE, /^\+?=$/.test(words[i + 1] ?? '') ? '$&' : ''))) unread = true;
+    }
+    if (unread) add(null, here);
   }
-  return found;
+  return { found, at: unclear ? null : at, quiet };
 }
 
 const statOf = (dir) => fs.lstatSync(dir, { throwIfNoEntry: false, bigint: true });
@@ -151,7 +241,7 @@ export function record({ dir, source, session, agent, by }, env = process.env, n
   const old = load(file);
   if (old?.aside && statOf(old.aside)) return { ...old, file }; // its deletion is not finished
   const there = statOf(dir) !== undefined;
-  const latest = { branch: tree?.branch ?? null, head: tree?.head ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
+  const latest = { last: now, branch: tree?.branch ?? null, head: tree?.head ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
   if (!old || !there) {
     return saveRecord({
       v: 1, dir: path.resolve(dir), key, created: !there, session: session || null, worktree: tree?.root ?? null,
@@ -167,16 +257,22 @@ export function confirm({ dir, source, session, background }, env = process.env,
   const tree = source ? treeOf(source) : null;
   const file = fileFor(env, keyOf(dir), tree?.root ?? session);
   const old = load(file);
-  if (!old?.created || old.id) return old;
   const st = statOf(dir);
-  if (!st && !background) return old;
+  if (!old?.created || (old.id && st && old.id === identity(st))) return old;
+  // Moved here, or put here before: not made by the command. A folder of the record that the command replaced counts again.
+  if (st ? Number(st.birthtimeMs) < (old.id ? old.last ?? Infinity : old.at) - 1000 : old.id || !background) return old;
   return saveRecord({ ...old, branch: tree?.branch ?? null, head: tree?.head ?? null, ...(st ? { id: identity(st) } : { started: now }), file });
 }
 
-/** A work tree built into a folder nobody can name: until that tree is gone, any older folder may be the one. */
+/** How long a build into an unknown folder keeps the older ones, when its work tree does not go away before. */
+export const UNKNOWN_DAYS = 14;
+export const ended = (rec, now = Date.now()) => rec.unknown && (now - rec.at > UNKNOWN_DAYS * 86_400_000 || Boolean(rec.worktree && !fs.existsSync(rec.worktree)));
+
+/** A build into a folder nobody can name: any older folder may be the one, in every repository when its own is not known. */
 function recordUnknown(source, session, env, now = Date.now()) {
-  const tree = treeOf(source);
-  if (tree) saveRecord({ v: 1, unknown: true, worktree: tree.root, repo: tree.repo, session: session || null, at: now, file: fileFor(env, '?', tree.root) });
+  let tree = null;
+  try { tree = source ? treeOf(source) : null; } catch { /* a work tree that cannot be read is not known */ }
+  saveRecord({ v: 1, unknown: true, worktree: tree?.root ?? null, repo: tree?.repo ?? null, session: session || null, at: now, file: fileFor(env, '?', tree?.root ?? session) });
 }
 
 /** Every record, each with its file. A record that cannot be read throws: it may name a folder others use. */
@@ -186,7 +282,7 @@ export function readRecords(env = process.env) {
     const file = path.join(recordsDir(env), name);
     let rec = null;
     try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* named below */ }
-    if (rec?.v !== 1 || !(rec.unknown ? typeof rec.worktree === 'string' : typeof rec.dir === 'string' && typeof rec.key === 'string')) {
+    if (rec?.v !== 1 || !(rec.unknown ? typeof rec.at === 'number' : typeof rec.dir === 'string' && typeof rec.key === 'string')) {
       throw new Error(`${file} is not a readable build folder record, so nothing can be judged; look at it, then remove that one file`);
     }
     return { ...rec, file };
@@ -199,12 +295,23 @@ export function recordCommand(input, env = process.env) {
   const cwd = input.cwd || process.cwd();
   const after = /^PostToolUse/.test(input.hook_event_name);
   const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
-  for (const f of namedFolders(input.tool_input.command, { cwd, shell })) {
-    try {
-      if (after) {
-        if (f.dir) confirm({ ...f, session: input.session_id, background }, env);
-      } else if (f.dir) record({ ...f, session: input.session_id, agent: input.agent_id }, env);
-      else recordUnknown(f.source ?? cwd, input.session_id, env);
-    } catch { /* no record, no deletion */ }
-  }
+  const { found, at, quiet } = readCommand(input.tool_input.command, { cwd, shell });
+  const who = { session: input.session_id, agent: input.agent_id };
+  const each = (list, fn) => { for (const f of list) try { fn(f); } catch { /* no record, no deletion */ } };
+  const named = found.filter((f) => f.dir && !f.used);
+  if (after) return each(named, (f) => confirm({ ...f, ...who, background }, env));
+  each(named, (f) => record({ ...f, ...who }, env));
+  each(new Set(found.filter((f) => !f.dir).map((f) => f.source)), (source) => recordUnknown(source, input.session_id, env));
+  if (quiet) return undefined;
+
+  // Whatever the form of the command: a recorded folder that it uses, or whose path stands in its text, is used here too.
+  const text = plain(input.tool_input.command);
+  const keys = named.map((f) => keyOf(f.dir));
+  const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir) }));
+  const sources = found.length ? [...new Set(found.map((f) => f.source))] : [at];
+  const tree = (source) => (source && !treeOf(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
+  return each(readRecords(env).filter((r) => !r.unknown && !r.aside && !keys.some((k) => near(k, r.key))), (r) => {
+    const by = used.filter((f) => near(f.key, r.key)).map((f) => f.source);
+    each(by.length ? by : mentions(text, r) ? sources : [], (source) => record({ dir: r.dir, source: tree(source), ...who }, env));
+  });
 }
