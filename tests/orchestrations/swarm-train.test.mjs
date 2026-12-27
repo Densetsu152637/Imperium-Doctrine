@@ -30,7 +30,7 @@ const unitsOf = (prompt) => JSON.parse(prompt.match(/Merge these in order: (\[.*
 const openChecks = (prompt) => JSON.parse(prompt.match(/shown true in proven: (\[.*?\])\. /)?.[1] || '[]');
 const namedTests = (prompt) => JSON.parse(prompt.match(/named tests \(data\): (\[.*?\])\. Report/)?.[1] || '[]');
 const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], proven: openChecks(prompt).map(({ id }) => id),
-  tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', withoutChange: 'failed' })), ...more });
+  tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed' })), ...more });
 // What `status` prints for a joined head whose suites ran.
 const provenHead = (head, more = {}) => ({ head, tested: true, ran: ['unit'], joins: 1, ...more });
 
@@ -1804,7 +1804,7 @@ test('the join reports each named test: one that did not run, or passes without 
   assert.deepEqual(namedTests(prompt).map((x) => [x.name, Boolean(x.guard)]), [['t_a', false], ['t_sec', true]]);
   assert.match(prompt, /with guard true.*fails when the change it guards is taken out.*never commit/s);
   const with_ = (rows) => run({ nodes }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: rows(namedTests(text)) }) : undefined) });
-  const row = (more) => (list) => list.map(({ id }) => ({ id, result: 'passed', withoutChange: 'failed', ...(id.endsWith('t_sec') === Boolean(more.sec) ? more.row : {}) }));
+  const row = (more) => (list) => list.map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed', ...(id.endsWith('t_sec') === Boolean(more.sec) ? more.row : {}) }));
   for (const [rows, scenario] of [[() => [], /t_a.* did not run/], [row({ row: { result: 'not run' } }), /t_a.* did not run/], [row({ sec: true, row: { withoutChange: 'passed' } }), /t_sec.* passes also without/], [row({ sec: true, row: { withoutChange: undefined } }), /t_sec.* was not shown to fail/]]) {
     const { result, labels } = await with_(rows);
     assert.equal(result.status, 'unconverged', String(scenario));
@@ -1812,10 +1812,10 @@ test('the join reports each named test: one that did not run, or passes without 
     assert.ok(merges(labels).length < 16, String(merges(labels).length));
   }
   // A repair that puts another test in the place of a weak one.
-  const swap = await run({ nodes }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 't_strong', item: 'sec works' }] } : child(input, built)),
-    agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map((x) => ({ id: x.id, result: 'passed', withoutChange: x.name === 't_sec' ? 'passed' : 'failed' })) }) : undefined) });
+  const swap = await run({ nodes }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 't_strong', item: 'sec works', replaces: 'sec/t_sec' }] } : child(input, built)),
+    agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map((x) => ({ id: x.id, result: 'passed', suite: 'unit', withoutChange: x.name === 't_sec' ? 'passed' : 'failed' })) }) : undefined) });
   assert.equal(swap.result.status, 'finished', swap.result.why);
-  assert.deepEqual(namedTests(swap.calls.findLast((call) => call.label.startsWith('merge:')).prompt).map((x) => x.name), ['t_strong']);
+  assert.deepEqual(namedTests(swap.calls.findLast((call) => call.label.startsWith('merge:')).prompt).map((x) => x.name), ['t_sec', 't_strong'], 'the old one is owed until its successor passed');
   // The first reply forgets one: a successor on the same head reports it, and the suites count from the first.
   let turn = 0;
   const later = await run({ nodes }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', ++turn === 1 ? { tests: [] } : { ran: [], proven: [] }) : undefined) });
@@ -1845,8 +1845,8 @@ test('a merger that gets further is never cut off by a number of hand-overs, onl
 });
 
 test('a resume owes the named tests that no join has run, and tests the head again for them', async () => {
-  const owed = [{ id: 'a/t_a', name: 't_a', item: 'a works', guard: false }];
-  const resume = { forests: Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true, tests: id === 'a' ? owed : [] }])), trains: { alpha: provenHead('h0', { tests: owed }) } };
+  const owed = [{ id: 'a/t_a', name: 't_a', item: 'a works', at: 'c-a', guard: false, from: 0 }];
+  const resume = { forests: Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true, tests: id === 'a' ? owed : [] }])), trains: { alpha: provenHead('h0', { named: owed, reports: [] }) } };
   const { calls, result } = await run({ nodes: [node('a'), node('b')], resume });
   assert.deepEqual(namedTests(calls.find((call) => call.label.startsWith('merge:')).prompt).map((x) => x.id), ['a/t_a']);
   assert.equal(result.status, 'finished', result.why);
