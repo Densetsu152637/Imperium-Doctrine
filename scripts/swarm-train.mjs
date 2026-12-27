@@ -30,6 +30,7 @@ import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { report } from './swarm-train/report.mjs';
+import { joinedForests, securityOf } from './swarm-train/security.mjs';
 import { ageOf, gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
 import { isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
 
@@ -74,22 +75,22 @@ export function renameSuite(state, id, { from, to }) {
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /**
- * Whether a joined state holds security code nobody audited, or a forest whose critic has not finished: from the markers
- * as they are now, because a critic may find a security boundary after the join.
+ * Whether a joined state must stay on this machine: it holds a forest whose critic has not finished, security code or a
+ * security repair without an audit of this very state, or a hole an auditor found that is neither fixed nor refuted. From
+ * the markers as they are now, because a reader may find a security boundary after the join.
  */
 function owesReading(state, joined, upTo) {
-  const ids = new Set(joined.filter((entry) => numberOf(entry) <= numberOf(upTo)).flatMap((entry) => entry.merged || []));
-  const readings = readKind(state, 'finding');
-  const audits = readings.filter((entry) => entry.area && entry.coveredAll !== false && sameCommit(entry.sha, upTo.sha)).map((entry) => entry.area);
-  const named = new Set(readings.filter((entry) => entry.securityTouched).flatMap((entry) => entry.securityForests || []));
+  const { secure, areaOf, covers, openAudits, loose } = securityOf(state, upTo.at);
+  const covered = covers(upTo.sha);
   const reviews = readKind(state, 'review');
   const built = readKind(state, 'built');
-  return [...ids].some((id) => {
+  const ids = joinedForests(state, joined.filter((entry) => numberOf(entry) <= numberOf(upTo)));
+  const secureAreas = [...ids].filter((id) => secure.has(id)).map(areaOf);
+  return openAudits.length > 0 || (loose.length > 0 && !covered('changes') && !(secureAreas.length && secureAreas.every(covered))) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
     const mark = built.find((entry) => entry.id === id);
     const review = reviews.find((entry) => entry.id === id);
-    if (!mark || !review || review.coveredAll === false || review.moreFindings || !sameCommit(review.sha, mark.sha)) return true;
-    const secure = mark.security === 'yes' || review.securityTouched || named.has(id);
-    return secure && !audits.some((area) => ['changes', mark.area].includes(area));
+    if (!mark || !review || review.coveredAll === false || review.moreFindings) return true;
+    return secure.has(id) && !covered(areaOf(id));
   });
 }
 /** The first joined state after `after`, for root to publish; null when none came in time. */

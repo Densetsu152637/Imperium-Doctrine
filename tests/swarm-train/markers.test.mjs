@@ -401,6 +401,57 @@ test('next-join holds a state whose critic is missing or found a security bounda
   assert.equal(nextJoin(own, {}).securityPending, false);
 });
 
+// A joined state with one read forest; each case below adds what must keep it on this machine.
+const joinedState = (name) => {
+  const own = join(base, name);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply(`${name}-r`, { findings: [finding], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: a, security: 'no' });
+  const joinIt = () => mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply(`${name}-j`, { status: 'done', merged: ['a'], ran: ['unit'], failures: [] }) });
+  return { own, joinIt, pending: () => nextJoin(own, {}).securityPending };
+};
+
+test('next-join holds a state with a security repair nobody audited', () => {
+  const { own, joinIt, pending } = joinedState('late-repair');
+  mark({ state: own, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: a, security: 'yes' });
+  joinIt();
+  assert.equal(pending(), true, 'the repair of an ordinary forest touched security');
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('lr', { findings: [], coveredAll: true }) });
+  assert.equal(pending(), false);
+  const seam = joinedState('seam-repair');
+  mark({ state: seam.own, kind: 'fixed', id: 'seam-alpha-all-1-1', sha: head, security: 'yes' });
+  seam.joinIt();
+  assert.equal(seam.pending(), true, 'also a repair that belongs to no forest');
+});
+
+test('an audit that covers the head but found an open hole releases nothing, and the record says open', () => {
+  const { own, joinIt, pending } = joinedState('open-hole');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'yes', area: 'src' });
+  joinIt();
+  assert.equal(report(own).forests[0].marks.security, 'open');
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('oh', { findings: [{ ...finding, severity: 'critical', scenario: 'auth bypass' }], coveredAll: true }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open']);
+  mark({ state: own, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('ohv', { verdict: 'real' }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open'], 'confirmed is not settled');
+  mark({ state: own, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('ohw', { verdict: 'refuted' }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [false, 'clean']);
+});
+
+test('a forest that Git found in the join, or that a late reader marked as security, owes its audit too', () => {
+  const { own, joinIt, pending } = joinedState('late-mark');
+  joinIt();
+  assert.equal(pending(), false);
+  assert.equal(report(own).forests[0].marks.security, 'not needed');
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('lm', { findings: [], coveredAll: true, securityTouched: true, securityForests: ['a'] }) });
+  assert.deepEqual([pending(), report(own).forests[0].marks.security], [true, 'open']);
+  const silent = joinedState('silent');
+  silent.joinIt();
+  mark({ state: silent.own, kind: 'built', id: 'b', sha: b, security: 'no', area: 'src' });
+  assert.equal(silent.pending(), false);
+  writeFileSync(join(silent.own, 'events.jsonl'), `${readFileSync(join(silent.own, 'events.jsonl'), 'utf8')}${JSON.stringify({ kind: 'contained', ids: ['b'], head })}\n`);
+  assert.equal(silent.pending(), true, 'no critic read b');
+});
+
 test('Git says which units a head contains, and released claims are told and free', () => {
   const own = join(base, 'contained');
   const found = JSON.parse(execFileSync(process.execPath, [tool, 'contained', '--state', own, '--repo', repo, '--head', head, '--units', `a=${a},b=${b},c=deadbeef`], { encoding: 'utf8' }));

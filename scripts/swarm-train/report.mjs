@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedPaths, ASK_LIMIT } from './ask-path.mjs';
+import { criticKey, findingsOf, joinedForests, securityOf } from './security.mjs';
 import { readEvents, readKind, sameCommit, slug, writeJson } from './state.mjs';
 import { isTested } from './status.mjs';
 
@@ -16,15 +17,14 @@ export function report(state) {
   const fixed = new Set(readKind(state, 'fixed').map((entry) => slug(entry.id)));
   const verdicts = new Map(readKind(state, 'verdict').map((entry) => [slug(entry.id), entry.verdict]));
   const count = (marker, key) => {
-    const ids = (marker?.findings || []).filter((x) => x?.scenario?.trim() && x.where).map((_, i) => slug(`${key}-${i + 1}`));
+    const ids = findingsOf(marker, key).map((x) => slug(x.id));
     const refuted = ids.filter((id) => verdicts.get(id) === 'refuted').length;
     const real = ids.filter((id) => fixed.has(id) || verdicts.get(id) === 'real').length;
     return { findings: ids.length, real, refuted, undecided: ids.length - real - refuted };
   };
   const reviews = readKind(state, 'review');
   const before = readKind(state, 'review-before');
-  const keyOf = (review) => `critic-${slug(review.id)}-${slug(review.sha.slice(0, 7))}`;
-  const countAll = (id) => [...before, ...reviews].filter((entry) => entry.id === id).map((entry) => count(entry, keyOf(entry)))
+  const countAll = (id) => [...before, ...reviews].filter((entry) => entry.id === id).map((entry) => count(entry, criticKey(entry)))
     .reduce((sum, x) => Object.fromEntries(Object.keys(sum).map((key) => [key, sum[key] + x[key]])), { findings: 0, real: 0, refuted: 0, undecided: 0 });
   const built = readKind(state, 'built');
   const joined = readKind(state, 'join').sort((x, y) => (x.at < y.at ? -1 : 1));
@@ -34,26 +34,27 @@ export function report(state) {
     return joined.filter((entry) => !repo || entry.repo === repo).at(-1);
   };
   const unprovenIn = (last) => [...new Set(joined.filter((entry) => entry.repo === last?.repo).flatMap((entry) => entry.unproven || []))].filter((name) => !last.ran?.includes(name));
-  const isIn = (id) => joined.some((entry) => entry.merged?.includes(id)) || events.some((event) => event.kind === 'contained' && event.ids?.includes(id));
-  const audits = readKind(state, 'finding').filter((entry) => entry.area);
+  const inTrain = joinedForests(state, joined);
+  const isIn = (id) => inTrain.has(id);
+  const { secure, areaOf, covers, openAudits } = securityOf(state);
   const planned = readKind(state, 'planned');
   const stateOf = (id, mark) => {
     const ended = events.filter((event) => event.kind === 'ended' && event.id === id).at(-1);
     return isIn(id) ? 'merged' : mark ? 'built' : ended?.state || 'building';
   };
   const marksOf = (id, mark, review, counted) => {
-    const open = counted.findings - counted.real - counted.refuted + (review?.findings || []).filter((_, i) => verdicts.get(slug(`${keyOf(review)}-${i + 1}`)) === 'real' && !fixed.has(slug(`${keyOf(review)}-${i + 1}`))).length;
+    // A finding that a verifier called real is open until it is fixed.
+    const open = counted.undecided + (review ? findingsOf(review, criticKey(review)) : []).filter((x) => verdicts.get(slug(x.id)) === 'real' && !fixed.has(slug(x.id))).length;
     const reading = !review && events.some((event) => event.kind === 'reading' && event.id === id);
     const merged = isIn(id);
     const last = lastOf(id);
     const skipped = unprovenIn(last);
     const names = (x) => !x.forests?.length || x.forests.includes(id);
-    const secure = mark?.security === 'yes' || review?.securityTouched;
     return {
       critic: reading ? 'running' : !review || !sameCommit(review.sha, mark?.sha) || review.coveredAll === false || review.moreFindings ? 'none' : open ? 'open findings' : 'clean',
       tests: !merged || !last || !isTested(last) ? 'none' : last.compiles === false || (last.failures || []).some(names) ? 'red' : skipped.length ? 'skipped' : 'green',
       ...(merged && skipped.length ? { testsWhy: `not run on this computer: ${skipped.join(', ')}` } : {}),
-      security: mark && !secure ? 'not needed' : audits.length && merged && last && audits.every((entry) => entry.sha === last.sha && entry.coveredAll !== false && !count(entry, entry.id).undecided) ? 'clean' : 'open',
+      security: mark && !secure.has(id) ? 'not needed' : merged && last && covers(last.sha)(areaOf(id)) && !openAudits.length ? 'clean' : 'open',
     };
   };
   const ids = [...new Set([...readKind(state, 'started').map((entry) => entry.id), ...built.map((entry) => entry.id)])];
