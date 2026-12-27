@@ -233,6 +233,16 @@ test('the record names times, findings and how many were real, red causes per jo
   assert.match(readFileSync(value.text, 'utf8'), /1 forests, 1 joins, 1 remote runs\. Findings: 3, real 1/);
 });
 
+test('the record names a suite that did not run and calls no forest green for it', () => {
+  const own = join(base, 'skipped');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no' });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('sj', { status: 'done', merged: ['a'], ran: ['fmt'], unproven: ['tests'], failures: [] }) });
+  const value = report(own);
+  assert.deepEqual([value.forests[0].marks.tests, value.forests[0].marks.testsWhy], ['skipped', 'not run on this computer: tests']);
+  assert.deepEqual(value.joins[0].unproven, ['tests']);
+  assert.match(readFileSync(value.text, 'utf8'), /\| fmt \| tests \| none \|/);
+});
+
 test('the record uses the words of the plan tool, and a review of an older commit counts as none', () => {
   const own = join(base, 'words');
   for (const [id, sha] of [['a', a], ['b', b]]) mark({ state: own, kind: 'built', id, sha, security: id === 'b' ? 'yes' : 'no' });

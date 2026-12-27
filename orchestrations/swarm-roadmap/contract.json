@@ -79,7 +79,7 @@
         "type": "object",
         "description": "{ number, of } for several runs of one zerg side by side; number 1 leads"
       },
-      "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas and rootOnly per repository; every field has a default" },
+      "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas and rootOnly per repository; every field has a default. A check is { name, command, platform, where }; only one with where remote, or a platform and no where, may stay unproven here" },
       "builds": {
         "type": "object",
         "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees }: how builders compile, and disk limits"

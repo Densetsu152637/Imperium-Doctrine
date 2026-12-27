@@ -704,7 +704,7 @@ test('a joined head without a proven run is tested before anything counts as fin
 });
 
 test('every named suite runs or the join is unproven; a red test is over only when its suite ran', async () => {
-  const checks = [{ name: 'unit' }, { name: 'integration' }];
+  const checks = [{ name: 'unit' }, { name: 'integration', platform: 'linux' }];
   const half = await run({ nodes: many(2), trains: { alpha: { checks } } });
   assert.deepEqual([half.result.status, half.result.why], ['paused', 'the join did not run integration']);
   assert.equal(half.result.trains[0].green, false);
@@ -713,6 +713,24 @@ test('every named suite runs or the join is unproven; a red test is over only wh
     : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', suite: 'integration', signature: 's', cause: 'c' }] }) : joined(prompt, 'h2', { ran: ['unit'], unproven: ['integration'] })) });
   assert.equal(result.status, 'unconverged');
   assert.equal(result.open[0].where, 'I');
+});
+
+test('a suite this computer may not run is skipped, never green; any other suite left out keeps the head untested', async () => {
+  const left = (checks) => run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['fmt'], unproven: ['tests'] }) : undefined) });
+  for (const tests of [{ name: 'tests' }, { name: 'tests', platform: 'linux', where: 'container' }]) {
+    const { result, calls } = await left([{ name: 'fmt' }, tests]);
+    assert.deepEqual([result.status, result.why, result.trains[0].green], ['paused', 'the join did not run tests', false]);
+    assert.deepEqual(result.forests.map((row) => row.marks.tests), ['none', 'none']);
+    assert.match(calls.find((call) => mergeLabel(call.label)).prompt, /none may go in unproven/);
+  }
+  for (const tests of [{ name: 'tests', platform: 'macos' }, { name: 'tests', where: 'remote' }]) {
+    const { result, calls } = await left([{ name: 'fmt' }, tests]);
+    assert.equal(result.status, 'finished');
+    assert.deepEqual(result.trains[0].unproven, ['tests']);
+    assert.deepEqual(result.forests.map((row) => row.marks.tests), ['skipped', 'skipped']);
+    assert.match(result.forests[0].marks.testsWhy, /did not run tests.*remote run has to prove it/);
+    assert.match(calls.find((call) => mergeLabel(call.label)).prompt, /Only these checks may go in unproven.*: tests\./);
+  }
 });
 
 test('a check left for the join is a finding when the join does not prove it', async () => {
