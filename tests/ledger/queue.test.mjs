@@ -8,6 +8,7 @@ import { makeTmp, rmTmp, REPO_ROOT, runHookScript } from '../hooks/helpers.mjs';
 import { run } from '../../scripts/ledger.mjs';
 import { build as preCompact } from '../../scripts/hooks/pre-compact.mjs';
 import { onPrompt, onStop, startText } from '../../scripts/ledger/queue/intake.mjs';
+import { requestsOf } from '../../scripts/ledger/queue/replies.mjs';
 import { readState } from '../../scripts/ledger/queue/state.mjs';
 import { answersFully, excerpt, hostPrompt, humanText, kindOf, oneLine, ownerText, redact } from '../../scripts/ledger/queue/text.mjs';
 import { evaluateGitCommand } from '../../scripts/hooks/lib/git-rules.mjs';
@@ -650,5 +651,41 @@ bind these to a repo thanks`;
     w.write(log.scheduled(EXAMPLE));
     w.stop();
     assert.deepEqual(texts(w), []);
+  });
+});
+
+describe('inline replies: approvals and stray fences', () => {
+  const reply = (quote, answer) => `<!-- reply -->\n> ${quote}\n\n${answer}`;
+  const kinds = (text) => requestsOf(text).map((r) => r.kind);
+
+  test('a quoted answer that approves stays open', () => {
+    for (const answer of ['great', 'perfect', 'nice']) {
+      assert.deepEqual(kinds(reply('Want me to merge it now?', answer)), ['request'], answer);
+      assert.deepEqual(kinds(reply('I can merge it now.', answer)), ['request'], answer);
+      assert.deepEqual(kinds(`> Want me to merge it now?\n\n${answer}`), ['request'], answer);
+    }
+    const w = world();
+    w.prompt(reply('Want me to merge it now?', 'great'));
+    w.write(log.owner(reply('Want me to merge it now?', 'great')));
+    w.stop();
+    assert.deepEqual(states(w), ['q1 new']);
+  });
+
+  test('plain thanks is a courtesy, unless the quote asks', () => {
+    for (const answer of ['thanks', 'Thank you so much!']) assert.deepEqual(kinds(reply('The merge is done.', answer)), ['courtesy'], answer);
+    assert.deepEqual(kinds(reply('Shall I merge it?', 'thanks')), ['request']);
+  });
+
+  test('a stray fence does not pair with a later block', () => {
+    for (const open of ['```', '```js']) {
+      const text = [reply('a', 'stray:\n```'), reply('b', 'two'), reply('c', `run:\n${open}\nx\n\`\`\``)].join('\n\n');
+      assert.equal(requestsOf(text).length, 3, open);
+    }
+  });
+
+  test('a quoted mention of pasted content starts no paste', () => {
+    const paste = '<pasted_content id="1">\nlog\n</pasted_content id="1">';
+    const text = [reply('the <pasted_content> tag', 'one'), '<!-- reply -->\n> <pasted_content id="0">\n\ntwo', reply('b', `three\n${paste}`)].join('\n\n');
+    assert.equal(requestsOf(text).length, 3);
   });
 });

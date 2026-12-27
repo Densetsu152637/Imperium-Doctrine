@@ -19,7 +19,7 @@ test('request queue: dispatched items stay open, and no state is given only to e
   assert.match(step('Loop'), /Dispatched is not done: `wait` on the agent, event or owner, and take the next step when it lands/);
   assert.match(step('Loop'), /When a message interrupts, first note the current item's next step/);
   assert.match(step('End of turn'), /its true state, never one only to end the turn/);
-  assert.match(step('Closing'), /evidence or the owner's word\. After compaction or resume, read `list` and the ledger board first; never claim a live session's items/);
+  assert.match(step('Closing'), /Close only on a seen result or the owner's word, never as work starts\. After compaction or resume, read `list` and the ledger board first; never claim a live session's items/);
 });
 
 test('request queue: the rule and the hook guide name commands that exist', async () => {

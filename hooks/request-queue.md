@@ -26,7 +26,7 @@ Host commands such as `/compact` and `/model` make no item; a skill command with
 
 ## One item per request
 
-Inline replies arrive as one prompt, each part headed by a `<!-- reply N -->` line with the quoted passage above the owner's answer. Each reply with an answer is one item; an empty reply makes none. Text before the first marker is an item of its own unless it is only a greeting or thanks. Text after an answer belongs to that reply, since nothing marks where a reply ends. Markers inside a closed code fence or pasted content, and quoted markers, do not split. A quoted earlier message stays quote, whatever it holds.
+Inline replies arrive as one prompt, each part headed by a `<!-- reply N -->` line with the quoted passage above the owner's answer. Each reply with an answer is one item; an empty reply makes none. Text before the first marker is an item of its own unless it is only a greeting or thanks. Text after an answer belongs to that reply, since nothing marks where a reply ends. Markers inside a code block or pasted content, and quoted markers, do not split; if the code fences of a message do not all pair up, the reply markers win. A short praise below a quote ("great") approves something and stays open; only thanks closes by itself, and not below a question. A quoted earlier message stays quote, whatever it holds.
 
 An item with a quote, with or without markers, reads `<answer> (re "<start of the quote>")`. The quote is shortened to 30 to 60 characters to keep the item near 160; the answer is kept up to 2048 characters.
 

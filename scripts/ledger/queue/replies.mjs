@@ -13,39 +13,42 @@ const QUOTE_MAX = 60;
 const QUOTE_MIN = 30;
 const ANSWER_MAX = 2048;
 const CAP = 8 * 1024;
+const THANKS = /^(?:(?:thanks?(?: you)?|ty|again|so much|a lot|very much)(?:[\s!.,:)]+|$))+$/i;
 
-/** The lines with a flag on those inside a closed code fence or pasted content, where nothing is markup. */
+/**
+ * The lines with a flag on those inside pasted content or a code block, where nothing is markup. Code blocks count only
+ * when every fence pairs up: a stray fence would otherwise pair with a later one and swallow the replies between, so
+ * with unbalanced fences the reply markers win.
+ */
 function scan(text) {
   const lines = text.split('\n').map((line) => ({ line, literal: false }));
-  const fences = lines.map(({ line }) => FENCE.exec(line)?.[1]);
-  const lastPasteEnd = lines.findLastIndex(({ line }) => line.includes('</pasted_content'));
-  // Per line, the longest run of each character that a later line could close a fence with. One pass, so a message
-  // full of unclosed fences costs no search.
-  const closable = [];
-  const longest = { '`': 0, '~': 0 };
-  for (let i = lines.length - 1; i >= 0; i--) {
-    closable[i] = { ...longest };
-    const run = fences[i];
-    if (run && lines[i].line.trim() === run) longest[run[0]] = Math.max(longest[run[0]], run.length);
-  }
-  let fence = '';
+  // The app writes pasted content at the start of a line; a quoted or passing mention of the tag opens nothing.
+  const lastPasteEnd = lines.findLastIndex(({ line }) => line.includes('</pasted_content') && !QUOTE.test(line));
   let paste = false;
   lines.forEach((entry, i) => {
-    const { line } = entry;
-    if (fence) {
-      entry.literal = true;
-      if (fences[i]?.startsWith(fence) && line.trim() === fences[i]) fence = '';
-    } else if (paste) {
-      entry.literal = true;
-      paste = !line.includes('</pasted_content');
-    } else if (/<pasted_content[\s>]/.test(line) && lastPasteEnd >= i) {
-      entry.literal = true;
-      paste = !line.includes('</pasted_content');
-    } else if (fences[i] && closable[i][fences[i][0]] >= fences[i].length) {
-      entry.literal = true;
-      fence = fences[i];
+    if (!paste && !(/^[ \t]*<pasted_content[\s>]/.test(entry.line) && lastPasteEnd >= i)) return;
+    entry.literal = true;
+    paste = !entry.line.includes('</pasted_content');
+  });
+  const blocks = [];
+  let open = null;
+  let balanced = true;
+  lines.forEach(({ line, literal }, i) => {
+    const found = literal ? null : FENCE.exec(line);
+    if (!found) return;
+    const [all, run] = found;
+    if (!open) open = { at: i, run };
+    else if (run.startsWith(open.run)) {
+      if (line.slice(all.length).trim()) balanced = false; // a second opener inside a block
+      else {
+        blocks.push([open.at, i]);
+        open = null;
+      }
     }
   });
+  if (balanced && !open) {
+    for (const [from, to] of blocks) for (let i = from; i <= to; i++) lines[i].literal = true;
+  }
   return lines;
 }
 
@@ -63,6 +66,15 @@ function quoted(answer, quote) {
   return `${said} (re "${oneLine(about, room)}")`;
 }
 
+/**
+ * The kind of an answer to a quote. "great" below a proposal approves it, so of the courtesies only thanks stays one,
+ * and not below a question.
+ */
+function answerKind(answer, quote) {
+  const kind = kindOf(answer);
+  return kind === 'courtesy' && (!THANKS.test(answer) || quote.includes('?')) ? 'request' : kind;
+}
+
 /** One block as a request, or null when the owner wrote nothing in it. `whole` keeps a block of quotes alone. */
 function request(entries, whole) {
   const raw = joined(entries);
@@ -72,7 +84,7 @@ function request(entries, whole) {
     return whole && raw ? { h: digest(raw), text: excerpt(raw), kind: kindOf(raw) } : null;
   }
   if (!quote.trim()) return { h: digest(raw), text: excerpt(raw), kind: kindOf(raw) };
-  return { h: digest(raw), text: quoted(answer, quote), kind: kindOf(answer) };
+  return { h: digest(raw), text: quoted(answer, quote), kind: answerKind(answer, quote) };
 }
 
 /**

@@ -51,7 +51,7 @@ The host's hooks record each owner message as an item and name the open ones; yo
 2. **Order.** Owner requests, due and overdue ones first, then what blocks others.
 3. **Loop.** `take` one item with its next step, act or dispatch, record what it waits for. Dispatched is not done: `wait` on the agent, event or owner, and take the next step when it lands. When a message interrupts, first note the current item's next step.
 4. **End of turn.** A turn that leaves an owner request without a state is refused. Give each its true state, never one only to end the turn, and tell the owner what has not started and why.
-5. **Closing.** Close only with evidence or the owner's word. After compaction or resume, read `list` and the ledger board first; never claim a live session's items. Close on a seen result, never as work starts.
+5. **Closing.** Close only on a seen result or the owner's word, never as work starts. After compaction or resume, read `list` and the ledger board first; never claim a live session's items.
 
 ## Goals
 
