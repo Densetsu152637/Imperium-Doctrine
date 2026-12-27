@@ -1,8 +1,8 @@
 # Dependency-graph plan
 
-Role: root. Lane: core. Load when: writing or restructuring a plan document.
+Role: root. Lane: core. Load when: writing or restructuring a Markdown plan document.
 
-Owns the dependency-graph plan document skeleton for [root implementation planning](SKILL.md#plan-document). Keep it concise; link related docs instead of copying them.
+Owns the dependency-graph plan document skeleton for [root implementation planning](SKILL.md#plan-document). Use it only for the cases [plans as data](SKILL.md#plans-as-data) names; every other plan is data with forests. Keep it concise; link related docs instead of copying them.
 
 ````markdown
 # Plan: <topic>

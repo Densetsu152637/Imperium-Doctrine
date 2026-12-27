@@ -1,6 +1,6 @@
 ---
 name: implementation-planning
-description: Root only. Plan pickup at intake, dependency-graph plan documents, node table, consolidation and completion.
+description: Root only. Plan pickup at intake, plans kept as data with forests, consolidation and completion.
 ---
 
 # Root implementation planning
@@ -12,7 +12,7 @@ Workers receive their node excerpt and the plan document path; they do not load 
 
 <a id="forests"></a>A plan is a graph of forests. A **forest** is one pull request: plan nodes of one repository that have the same dependencies, with one branch, one implementer, one critic gate and one PR. A **node** is one part of it, with boolean acceptance checks and sized for one agent at up to [128 tool calls](../../workflows/AGENTS.leaf.md#tool-call-limit). Elsewhere "node PR" means a forest's pull request.
 
-- Forests need plan tool 0.5.0 or later ([commands](../../guides/plan-tool.md#forests)). With an older tool, or a plan without forests, each node counts as a forest of one. Start only what `ready --forests` lists; root runs forests in parallel, never the trees of one forest.
+- Forests need plan tool 0.5.0 or later ([commands](../../guides/plan-tool.md#forests)). Forests are not optional ([plans as data](#plans-as-data)); where the tool cannot run or is older, and in a small Markdown plan, each node counts as a forest of one. Start only what `ready --forests` lists; root runs forests in parallel, never the trees of one forest.
 - At most one tree of a forest connects to a child forest; the tool joins trees when a child needs more.
 - The implementer builds the nodes in the order the tool gives, with at least one commit per node. The critic reviews the whole forest once, after every node has evidence for its checks. Root accepts each node on its own checks.
 - Forests may share a file up to the plan's `shareLimit` (default 3), each in its own worktree. Work that many trees need in the same files moves into a parent forest.
@@ -36,7 +36,7 @@ Line counts are a signal to check, not a criterion; the feature count decides th
 Root does the routing discovery, analysis and design it can hold in its own context, and delegates breadth discovery or independent design questions when that [pays](../../workflows/root-delegation.md#delegation-default). It integrates the results into a dependency-graph plan document proportional to the task, detailed enough that implementation agents need not repeat design work.
 
 - Define the [goals](../../workflows/AGENTS.root.md#goals) first and record them in the plan, with intended outcome, scope, assumptions, and relevant paths. Resolve implementation decisions and interfaces directly, or delegate an independent question that needs breadth research or a clean-context opinion.
-- The plan of record is a [plan document](#plan-document) in the consuming project, not commentary or the host task list. Built-in planning/progress APIs track progress only. Do not enter a mode requiring a separate approval turn merely to record the plan.
+- The plan of record is a [plan](#plans-as-data) in the consuming project, not commentary or the host task list. Built-in planning/progress APIs track progress only. Do not enter a mode requiring a separate approval turn merely to record the plan.
 - Plan as a dependency graph (DAG) of work nodes, not a numbered sequence: assign each node ownership, deliverables, and acceptance checks drawn from the goals, and add an edge only for a hard dependency. Pass each agent its node excerpt, the plan document path and revision, and assumptions through the [assignment contract](../dispatch/coordination.md#assignment-and-result-contracts).
 - Hard dependencies only: a node depends on another when it consumes that node's output, interface or decision, or when both would write the same owned paths (add an edge or merge them). No edges for convenience or presentation order. The graph must be acyclic; a cycle means the split is wrong, so merge the nodes or extract the shared contract into its own upstream node.
 - `done` means the node's PR is merged into the branch that dependents start from, so a dependent's base includes it. That is the integration branch, or the open release train branch when the node PR targets a train, as the release trains rule in git publication sets out. A node that is only in review is not `done`.
@@ -56,6 +56,7 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 
 ## Plan document
 
+- Markdown form, only for the cases [plans as data](#plans-as-data) names.
 - Location: the project's established plans location if any, else `docs/plans/<topic-slug>.md`. One document per workstream or topic, not per session. Use the [dependency-graph plan template](plan-template.md).
 - Header: goals, scope and non-goals, assumptions, relevant paths, related docs, last-updated revision.
 - Node table directly under the header: `| ID | Status | Depends on | Owner | Paths | PR |`, one row per node, with the PR (number or link) filled in once one is open. It is the single authoritative store for status and edges; status maps to PR state: `pending` (no PR) | `in progress` (draft PR open) | `in review` (ready PR, gate or CI running) | `done` (merged), plus `blocked` (with reason) and `owner-deferred`; node IDs are stable short IDs (`N1` or a slug), never renumbered or reused.
@@ -67,14 +68,16 @@ Root does the routing discovery, analysis and design it can hold in its own cont
 
 ## Plans as data
 
-When a plan grows past a handful of nodes, or several PRs would edit the same table, keep it as data instead of one Markdown file: a plan directory with `plan.json` and one `nodes/<id-slug>.json` per node, managed by the `scripts/plan.mjs` tool that ships with Doctrine (a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there), run as `node scripts/plan.mjs` from the Doctrine pack root ([guide](../../guides/plan-tool.md)). The data is the plan of record; the Markdown (a node table per group, node bodies, Mermaid and DOT graphs) is generated by `plan.mjs render` and marked "generated, do not edit".
+Keep a plan as data with [forests](#forests) (plan tool 0.5.0 or later); a Markdown node table is only for a small plan that ends in one or two pull requests, or where the tool cannot run. Never turn a plan with forests back into plain nodes or a table, and put each new node into a forest when you add it. Start a new project or convert a Markdown plan with the [command sequence](../../guides/plan-tool.md#starting-or-converting-a-plan).
+
+The data is a plan directory with `plan.json` and one `nodes/<id-slug>.json` per node, managed by the `scripts/plan.mjs` tool that ships with Doctrine (a pinned copy from [Imperium-Tools](https://github.com/Densetsu152637/Imperium-Tools); fix it there), run as `node scripts/plan.mjs` from the Doctrine pack root ([guide](../../guides/plan-tool.md)). The data is the plan of record; the Markdown (a node table per group, node bodies, Mermaid and DOT graphs) is generated by `plan.mjs render` and marked "generated, do not edit".
 
 - Update nodes with `plan.mjs`, never by editing the generated Markdown or the JSON by hand: `set <ID> status <status> --pr owner/repo#N` at each transition (`done` with unticked checks needs `accept`, or `--force --note <why>`; `set --check`, `--uncheck` or `notes` needs `--if-node <revision>`, which `show` prints, as does every replaced value on a live plan, `status` included), `dep add|rm` for edges, `ready` for the ready set, `check` before committing the plan.
 - To show a person the plan, write the interactive page with `view --out <file.html>` ([the page](../../guides/plan-tool.md#the-page)). It contains the plan's whole text, so keep it out of public repositories.
 - Consolidate with the tool: `merge A B --as A` keeps every acceptance item with its origin and records the old IDs as aliases (it refuses nodes that are not pending, a security node mixed with others and any merge that makes a cycle); `split` is the inverse (`--part` needs `--if-node`); `oversplit` lists chains of tiny nodes worth merging and changes nothing; `move-to-issue <ID> owner/repo#N` turns a node into an issue.
 - Root or the assigned plan owner stays the single writer. The tool's lock stops two writers at once and its writes are all or nothing.
 - For the [canonical roadmap](../../guides/plan-tool.md#canonical-roadmap), root dispatches claims, schedules serial writes, collects hand-ins, and marks nodes done under the acceptance gates. The standalone [live-plan procedure](../../guides/plan-tool.md#live-plan) applies to other live plans. Use `roadmap-sync` only for Markdown tables.
-- Start from an existing Markdown plan with `import-md <plan.md>`; the node table of the [plan template](plan-template.md) imports as is.
+- The node table of the [plan template](plan-template.md) imports as is with `import-md`.
 
 ## Consolidation
 
