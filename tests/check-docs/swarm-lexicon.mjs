@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkSwarmLexicon, SWARM_SKILL } from '../../scripts/check-docs/swarm-lexicon.mjs';
-import { lexiconFindings, parseLexicon, resolveTier, tierByModifier, triggersIn } from '../../scripts/swarm-lexicon.mjs';
+import { lexiconFindings, modeIn, parseLexicon, resolveTier, tierByModifier, triggersIn } from '../../scripts/swarm-lexicon.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lexiconText = readFileSync(join(root, 'orchestrations/triggers.json'), 'utf8');
@@ -405,4 +405,21 @@ test('the docs checker passes on the eval folder: a grader pattern that reads as
   const out = `${run.stdout}${run.stderr}`;
   assert.ok(!/evals\//.test(out), `no eval file reported by the docs checker:\n${out}`);
   assert.equal(run.status, 0, out);
+});
+
+test('the zerg words name a mode and no tier, and ordinary zerg speech names neither', () => {
+  for (const sentence of ['zerg it', 'Zerg the roadmap, then ship it', 'please zerg this']) {
+    assert.equal(modeIn(lexicon, sentence), 'zerg', sentence);
+    assert.deepEqual(triggersIn(lexicon, sentence), [], sentence);
+  }
+  for (const sentence of ['what is a zerg in StarCraft', 'our servers got zerg rushed', 'swarm the roadmap', 'zerg items']) {
+    assert.equal(modeIn(lexicon, sentence), null, sentence);
+  }
+  assert.equal(resolveTier(lexicon, 'mega zerg it'), null);
+});
+
+test('a drifted mode table is a finding', () => {
+  const edited = structuredClone(lexicon);
+  edited.modes.zerg.push('zerg everything');
+  assert.ok(lexiconFindings(edited, skillText).some((message) => message.includes('mode zerg words differ')));
 });

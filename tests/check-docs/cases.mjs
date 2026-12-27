@@ -161,3 +161,25 @@ test('a heading underline, an indented marker and a binary file are not conflict
   const r = run({ 'README.md': `Title\n${split}\n\n    ${ours} HEAD\n`, 'a.bin': `\0\n${ours} HEAD\n` });
   assert.equal(r.code, 0, r.out);
 });
+
+test('every run prints size, limit and headroom per budget, most crowded first, and names untracked files', () => {
+  const full = `${role()}${'x'.repeat(12000)}\n`;
+  const root = mkdtempSync(join(tmpdir(), 'check-docs-'));
+  try {
+    mkdirSync(join(root, 'guides'));
+    writeFileSync(join(root, 'guides/small.md'), role());
+    writeFileSync(join(root, 'guides/full.md'), full);
+    spawnSync('git', ['init', '-q'], { cwd: root });
+    spawnSync('git', ['add', 'guides'], { cwd: root });
+    const clean = spawnSync(process.execPath, [script, '--root', root], { encoding: 'utf8' });
+    assert.equal(clean.status, 0, clean.stdout);
+    const lines = clean.stdout.split('\n').filter((l) => l.startsWith('budget: '));
+    assert.equal(lines[0], `budget: guides/full.md: ${full.length} of 16000 bytes, ${16000 - full.length} left`);
+    assert.match(lines[1], /^budget: guides\/small\.md: /);
+    assert.doesNotMatch(clean.stdout, /not counted/);
+    writeFileSync(join(root, 'guides/new.md'), role());
+    const dirty = spawnSync(process.execPath, [script, '--root', root], { encoding: 'utf8' });
+    assert.equal(dirty.status, 0, dirty.stdout);
+    assert.match(dirty.stdout, /^check-docs: not counted \(untracked\): guides\/new\.md$/m);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

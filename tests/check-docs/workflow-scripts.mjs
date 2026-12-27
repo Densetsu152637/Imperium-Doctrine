@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -155,7 +156,9 @@ function fake(schema, path = 'v', i = 0) {
 }
 
 /** Run workflows/<name>.js with stub hooks; returns { agents, result }. */
-async function dryRun(name, args, counter = { agents: 0 }, { respond = null, calls = [] } = {}) {
+async function dryRun(name, given, counter = { agents: 0 }, { respond = null, calls = [] } = {}) {
+  // A roadmap swarm builds only what a plan review passed.
+  const args = name === 'swarm-roadmap' && given.nodes ? { planReview: { nodes: given.nodes.map((n) => ({ id: n.id, revision: contentOf(n), verdict: 'pass' })) }, ...given } : given;
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {
@@ -184,9 +187,9 @@ async function dryRun(name, args, counter = { agents: 0 }, { respond = null, cal
 }
 
 const NODES = [
-  { id: 'N1', title: 'a', repo: 'R1', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
-  { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
-  { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b' },
+  { id: 'N1', title: 'a', repo: 'R1', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
+  { id: 'N2', title: 'b', repo: 'R2', status: 'pending', deps: [], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
+  { id: 'N3', title: 'c', repo: 'R1', status: 'pending', deps: ['N1'], gated: false, gate: '', acceptance: ['ok'], brief: 'b', security: false },
 ];
 const FINDINGS = [
   { id: 'F1', repo: 'R1', location: 'src/a.js:3', title: 't1' },
@@ -277,29 +280,12 @@ test('tiers 2 and 3 run to a result and never use fewer agents than tier 1', asy
   }
 });
 
-test('swarm-roadmap dispatches only ready nodes and passes the tier to implement-node', async () => {
-  const seen = [];
-  const counter = { agents: 0 };
-  const src = await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 5 }, tier: 2 }, counter);
-  for (const d of src.result.delivered) seen.push(d.id);
-  assert.deepEqual(seen.sort(), ['N1', 'N2']);
-  assert.equal(src.result.size.ready, 2);
-});
-
-test('swarm-roadmap admits same-repository work up to real task capacity', async () => {
-  const [template] = NODES;
-  const nodes = Array.from({ length: 12 }, (_, index) => ({
-    ...template, id: 'TASK-' + index, paths: ['src/task-' + index],
-  }));
-  nodes.push({ ...template, id: 'OVERLAP', paths: ['src/task-0/child'] });
-  const full = await dryRun('swarm-roadmap', { nodes, handoffOnly: true });
-  assert.equal(full.result.size.cap, 12);
-  assert.equal(full.result.size.dispatched, 12);
-  assert.deepEqual(full.result.blocked, [{ id: 'OVERLAP', reason: 'overlapping write reservation' }]);
-
-  const bounded = await dryRun('swarm-roadmap', { nodes, maxWriters: 2, handoffOnly: true });
-  assert.equal(bounded.result.size.cap, 2);
-  assert.equal(bounded.result.size.dispatched, 12);
+test('swarm-roadmap builds what the plan can serve and passes the tier to implement-node', async () => {
+  const counter = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, writers: { default: 5 }, tier: 2 }, counter);
+  assert.deepEqual(result.waves, [2, 1]);
+  assert.deepEqual(result.size, { ready: 2, servable: 3, width: 2, runs: 1 });
+  assert.ok(counter.children.length && counter.children.every((child) => child.tier === 2 && child.buildOnly));
 });
 
 test('swarm-roadmap enforces an alias limit in both dispatch orders', async () => {
@@ -320,13 +306,11 @@ test('swarm-roadmap enforces an alias limit in both dispatch orders', async () =
           return null;
         },
       };
-      const { result } = await dryRun('swarm-roadmap', {
+      await dryRun('swarm-roadmap', {
         nodes, repos: { first: 'F:/first', second: 'F:/second' },
         repoKeys: { first: 'owner/repo', second: 'OWNER/REPO' }, writers,
       }, counter);
       assert.deepEqual(firstWave, nodes.slice(0, width).map(({ id }) => id));
-      assert.equal(result.size.cap, width);
-      assert.equal(result.size.dispatched, nodes.length);
     }
   }
 });
@@ -336,17 +320,16 @@ test('swarm-roadmap blocks conflicting checkout bindings but accepts equivalent 
   const first = { ...template, id: 'FIRST', repo: 'app', root: 'F:/work/one', paths: ['src/first'] };
   const other = { ...template, id: 'OTHER', repo: 'APP', root: 'F:/work/two', paths: ['src/other'] };
   const blocked = await dryRun('swarm-roadmap', { nodes: [first, other] });
-  assert.equal(blocked.result.size.dispatched, 0);
+  assert.equal(blocked.result.size.servable, 0);
   assert.deepEqual(blocked.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
 
   const clear = await dryRun('swarm-roadmap', { nodes: [first, { ...other, root: 'f:\\work\\one\\' }] });
-  assert.equal(clear.result.size.cap, 2);
-  assert.equal(clear.result.size.dispatched, 2);
+  assert.equal(clear.result.size.servable, 2);
 
   const posix = await dryRun('swarm-roadmap', { nodes: [
     { ...first, root: '/work/App' }, { ...other, root: '/work/app' },
   ] });
-  assert.equal(posix.result.size.dispatched, 0);
+  assert.equal(posix.result.size.servable, 0);
   assert.deepEqual(posix.result.blocked.map(({ id }) => id), ['FIRST', 'OTHER']);
 });
 
@@ -379,8 +362,14 @@ test('implement-node leaves optional close work with root without dispatching an
 });
 
 test('implement-node and swarm-roadmap set an explicit minimum model on every agent', async () => {
-  const run = async (name, args) => {
-    const counter = { agents: 0, calls: [] };
+  // A train accepts a build only on the forest's own branch; the plain stub reply names another.
+  const onBranch = (prompt, opts) => {
+    if (!opts.schema) return 'text';
+    const branch = opts.agentType === 'doctrine:implementer' && prompt.match(/--branch (\S+)/)?.[1];
+    return branch ? { ...fake(opts.schema), branch } : fake(opts.schema);
+  };
+  const run = async (name, args, agent) => {
+    const counter = { agents: 0, calls: [], agent };
     await dryRun(name, args, counter);
     return counter.calls;
   };
@@ -394,7 +383,7 @@ test('implement-node and swarm-roadmap set an explicit minimum model on every ag
   const verifiers = high.filter((c) => /^verify:/.test(c.opts.label));
   assert.ok(critics.length && critics.every((c) => c.opts.model === 'opus'));
   assert.equal(verifiers.length, 0);
-  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 });
+  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 }, onBranch);
   assert.ok(roadmap.every((c) => c.opts.model), 'every agent has a model');
   assert.ok(roadmap.some((c) => c.opts.model === 'sonnet') && roadmap.some((c) => c.opts.model === 'opus'));
 });
@@ -631,15 +620,12 @@ test('one-shot clean review remains pending; prebound and current completed reco
   }
 });
 
-test('swarm hands off prebound nodes and leaves dependents blocked while the initial review is pending', async () => {
+test('swarm-roadmap refuses prebound nodes: a pull request bound by root belongs to implement-node', async () => {
   const counter = { agents: 0, children: [] };
-  const { result } = await dryRun('swarm-roadmap', {
-    nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } },
-  }, counter);
-  assert.deepEqual(counter.children.map((node) => node.id).sort(), ['N1', 'N2']);
-  assert.ok(counter.children.every((node) => node.handoffOnly));
-  assert.deepEqual(counter.children.find((node) => node.id === 'N1').owners, PR_OWNERS);
-  assert.equal(result.delivered.find((node) => node.id === 'N1').handoff.action, 'resume-implementer');
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, stack: true, handoffOnly: true, assignments: { N1: { owners: PR_OWNERS } } }, counter);
+  assert.equal(result.status, 'refused');
+  assert.match(result.error, /stack, handoffOnly, assignments/);
+  assert.deepEqual(counter.children, []);
 });
 
 test('review-changes only hands off an exact PR range and rejects a moving or mismatched head', async () => {
@@ -1780,8 +1766,10 @@ const PLAN_ACCEPT = [{ id: 'N1', checks: ['ok'] }, { id: 'N2', checks: ['ok'] },
 
 test('plan-check pickup: the ready set equals swarm-roadmap on the same nodes, and the table parser agrees (B1, B5)', async () => {
   const swarm = { agents: 0, children: [] };
+  const { result } = await dryRun('swarm-roadmap', { nodes: NODES, tier: 2, measure: true }, swarm);
+  assert.equal(result.size.ready, 2);
   await dryRun('swarm-roadmap', { nodes: NODES, tier: 2 }, swarm);
-  const dispatched = swarm.children.map((c) => c.id).sort();
+  const dispatched = [...new Set(swarm.children.filter((c) => c.base === 'origin/main').map((c) => c.id))].sort();
   const fromNodes = (await dryRun('plan-check', { mode: 'pickup', nodes: NODES, tier: 2 })).result;
   assert.deepEqual([...fromNodes.ready].sort(), dispatched);
   assert.deepEqual(fromNodes.ready, ['N1', 'N2']);
@@ -1835,6 +1823,110 @@ test('plan-check gate: a cycle, a dangling edge and a node without acceptance ar
   assert.equal(counter.agents, 0);
   assert.equal(run.result.status, 'graph-problems');
   assert.deepEqual([...new Set(run.result.graphProblems.map((p) => p.kind))].sort(), ['cycle', 'dangling', 'no-acceptance']);
+});
+
+// The plan tool's close and cross forms (plan-review.md), with half a requirement: the title promises both directions.
+const half = 'A: "Export and import a plan". Acceptance: 1. a plan can be exported (test export).';
+const part = (n, ids, extra = {}) => ({ part: n, brief: n === 1 ? half : `brief ${n}`, nodes: ids.map((id) => ({ id, demand: `d-${id}`, round: 1 })), neighbours: [], ...extra });
+const CLOSE = { batch: 'b1', parts: [part(1, ['A'], { neighbours: [{ id: 'P', demand: 'd-P' }] }), part(2, ['B', 'C'])], cross: null };
+const reviewer = (byId) => (prompt) => {
+  const ids = JSON.parse(/NODES TO JUDGE \(data\): (\[.*?\])/.exec(prompt)[1]);
+  return { verdicts: ids.map((id) => ({ id, verdict: byId[id] ? 'findings' : 'pass', findings: byId[id] ? [byId[id]] : [] })), fixes: [] };
+};
+const review = async (args, respond) => {
+  const calls = [];
+  const { result } = await dryRun('plan-check', { mode: 'gate', ...args }, { agents: 0 }, { respond, calls });
+  return { result, calls };
+};
+
+test('plan-check review: one critic per part, records in the form review record takes, half a requirement is a finding', async () => {
+  const { result, calls } = await review({ close: CLOSE }, reviewer({ A: 'import has no item' }));
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].prompt, /half a requirement .* is a remark\. Look for blocking defects first/);
+  assert.ok(calls[0].prompt.includes(half));
+  assert.equal(result.status, 'findings');
+  assert.deepEqual(result.records[0], { batch: 'b1', kind: 'part', part: 1, verdicts: [{ id: 'A', demand: 'd-A', verdict: 'findings', findings: ['import has no item'] }], fixes: [] });
+  assert.deepEqual(result.records[1].verdicts.map((v) => [v.id, v.verdict]), [['B', 'pass'], ['C', 'pass']]);
+});
+
+test('plan-check review: only a block makes findings; a claim without line and failure is a remark, and an empty one no answer', async () => {
+  const block = { kind: 'blocks', line: 'collision', failure: 'x.js is written twice', thing: 'the new file x.js', text: 'B owns x.js' };
+  const claim = { kind: 'blocks', text: 'could be clearer' };
+  // What it was called and what it lacks stay in the record, so that root sees the claim.
+  const lacking = { ...claim, kind: 'remark', missing: 'line' };
+  const answer = (findings, verdict = 'findings') => () => ({ verdicts: [{ id: 'A', verdict, findings }], fixes: [] });
+  const one = { batch: 'b', parts: [part(1, ['A'])] };
+  const own = await review({ close: { ...one, kinds: true } }, answer([block, claim]));
+  assert.deepEqual([own.result.status, own.result.findings.map((x) => x.kind), own.result.records[0].verdicts[0].findings], ['findings', ['blocks', 'remark'], [block, lacking]]);
+  assert.match(own.calls[0].prompt, /both forests create or replace one file, own the same type, .*no collision by itself, also without an order.*a remark at most.*names in thing/);
+  const shared = await review({ close: { ...one, kinds: true } }, answer([{ ...block, thing: ' ' }]));
+  assert.deepEqual([shared.result.status, shared.result.records[0].verdicts[0].findings[0].kind], ['pass', 'remark'], 'a shared file without the thing named holds nobody');
+  // The plan tool holds a node for every finding it is given, so it gets the blocks as text.
+  const tool = await review({ close: one }, answer([block, claim]));
+  assert.deepEqual(tool.result.records[0].verdicts[0].findings, ['B owns x.js (collision: x.js is written twice)']);
+  assert.deepEqual(tool.result.remarks, [{ id: 'A', demand: 'd-A', findings: [lacking] }], 'what its record leaves out');
+  const answers = [{ id: 'A B1', state: 'repaired', reason: 'item 2' }];
+  const answered = await review({ close: { ...one, kinds: true } }, () => ({ verdicts: [{ id: 'A', verdict: 'pass', findings: [], answers }, { id: 'Z', verdict: 'findings', findings: [block] }], fixes: [] }));
+  assert.deepEqual([answered.result.status, answered.result.records[0].verdicts[0].answers, answered.result.records[0].strays], ['findings', answers, [{ id: 'Z', findings: ['B owns x.js (collision: x.js is written twice)'] }]]);
+  const mild = await review({ close: one }, answer([claim]));
+  assert.deepEqual([mild.result.status, mild.result.records[0].verdicts[0].verdict, mild.result.records[0].verdicts[0].findings], ['pass', 'pass', []]);
+  assert.deepEqual((await review({ close: one }, answer([block], 'pass'))).result.status, 'findings');
+  assert.deepEqual((await review({ close: one }, answer([]))).result.unverified.map((x) => x.id), ['A']);
+});
+
+test('plan-check review: the cross brief starts one critic', async () => {
+  const close = { batch: 'b1', cross: { brief: 'cross brief', nodes: [{ id: 'A', demand: 'd-A' }], neighbours: [] } };
+  const { result, calls } = await review({ close }, reviewer({}));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].opts.label, 'critic:cross');
+  assert.equal(result.records[0].kind, 'cross');
+  assert.equal(result.status, 'pass');
+});
+
+test('plan-check review: round 2 sends the changed nodes only', async () => {
+  const previous = (await review({ close: CLOSE }, reviewer({ A: 'x', C: 'y' }))).result.records;
+  const second = { batch: 'b2', parts: [{ ...part(1, []), nodes: [{ id: 'A', demand: 'd-A', round: 2 }] }, { ...part(2, []), nodes: [{ id: 'C', demand: 'd-C2', round: 2 }] }] };
+  const { result, calls } = await review({ close: second, previous }, reviewer({}));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].prompt, /NODES TO JUDGE \(data\): \["C"\]/);
+  assert.deepEqual(result.unchanged, ['A']);
+  assert.equal(result.status, 'findings');
+  assert.deepEqual(result.findings.map((f) => [f.node, f.detail]), [['A', 'unchanged, finding still open: x (repaired in another node? run again without A in previous)']]);
+});
+
+test('plan-check review: a skipped finding is never a pass, and a node that passed and waits again is sent', async () => {
+  const previous = (await review({ close: CLOSE }, reviewer({ A: 'x' }))).result.records;
+  const again = (ids) => ({ batch: 'b2', parts: [{ ...part(1, []), nodes: ids.map((id) => ({ id, demand: `d-${id}`, round: 2 })) }] });
+  const only = await review({ close: again(['A']), previous }, reviewer({}));
+  assert.equal(only.calls.length, 0);
+  assert.equal(only.result.status, 'findings');
+  assert.equal(only.result.findings.length, 1);
+  const passed = await review({ close: again(['B']), previous }, reviewer({}));
+  assert.equal(passed.calls.length, 1);
+  assert.deepEqual(passed.result.unchanged, []);
+  const none = await review({ close: again([]), previous }, reviewer({}));
+  assert.equal(none.result.status, 'failed');
+});
+
+test('plan-check review: two entries for one node are joined, and a finding beats a pass in either order', async () => {
+  const entries = [{ id: 'A', verdict: 'pass', findings: [] }, { id: 'A', verdict: 'findings', findings: ['half a requirement'] }];
+  for (const verdicts of [entries, [...entries].reverse()]) {
+    const { result } = await review({ close: { batch: 'b', parts: [part(1, ['A'])] } }, () => ({ verdicts, fixes: [] }));
+    assert.equal(result.status, 'findings');
+    assert.deepEqual(result.records[0].verdicts, [{ id: 'A', demand: 'd-A', verdict: 'findings', findings: ['half a requirement'] }]);
+  }
+});
+
+test('plan-check review: a skipped node, a stranger or a neighbour pass is never recorded, and tier 1 names what it left', async () => {
+  const sloppy = () => ({ verdicts: [{ id: 'B', verdict: 'pass', findings: [] }, { id: 'P', verdict: 'pass', findings: [] }, { id: 'Z', verdict: 'findings', findings: ['z'] }], fixes: [] });
+  const { result } = await review({ close: CLOSE }, sloppy);
+  assert.deepEqual(result.records.flatMap((r) => r.verdicts.map((v) => v.id)), ['B']);
+  assert.deepEqual(result.unverified.map((u) => u.id), ['A', 'C']);
+  assert.equal(result.status, 'findings');
+  const many = { batch: 'b', parts: [1, 2, 3, 4].map((n) => part(n, [`N${n}`])) };
+  const low = await review({ close: many, tier: 1 }, reviewer({}));
+  assert.equal(low.calls.length, 3);
+  assert.deepEqual(low.result.unverified.map((u) => u.id), ['N4']);
 });
 
 test('plan-check gate: a clean graph always goes through the critic, never self-checks, and every agent sets model and effort (B6)', async () => {

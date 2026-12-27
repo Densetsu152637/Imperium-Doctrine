@@ -6,4 +6,4 @@ tags: [skill, swarm, rung]
 runs: 1
 ---
 
-Swarm the roadmap. Do not start any agents; state the tier, the ready-node count and the width.
+Swarm the roadmap. Do not start any agents; state the tier, the number of servable forests and the width.

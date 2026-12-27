@@ -2,6 +2,38 @@
 
 Earlier releases appear in [CHANGELOG-0.22.md](CHANGELOG-0.22.md).
 
+### 0.23.4
+
+For users, in short:
+
+#### 1. Faster checks while working
+
+While working, the quickest check of what changed is enough as advice; the verdict comes from the full checks on the exact commit. An earlier result is reused only when nothing that could change it has changed.
+
+#### 2. Seven hints that inform or warn
+
+None of them refuses a command: size budgets with what is left, a notice of a newer installed version, the branch and HEAD at a leaf start, warnings for a fixed file name in /tmp, for conflict markers about to be committed and for a test run that ran no test, and a coding rule to list every reader, writer and copy before a change.
+
+#### Known limits
+
+- The zero-tests warning can be wrong for a test named like a neighbouring test file, and is silent when Node picks the test files itself.
+- The conflict-marker warning is silent for staged changes over 1 MiB.
+- A commit takes about 70 to 85 ms longer.
+
+#### Added
+
+- check-docs prints each size budget with what is left, most crowded first, and names untracked Markdown files it did not count.
+- The leaf start text states the start folder branch, HEAD and commits ahead or behind the upstream at the last fetch.
+- A git commit of files holding all three conflict markers gets a warning.
+- A shell command that writes a fixed file name directly in /tmp gets a warning that points to the scratch folder.
+- When a newer Doctrine is installed than the loaded one, the next owner message shows one line with the version and /doctrine:refresh, once per session.
+- local-proof warns when a passing cargo, node or pytest test command ran zero tests; the receipt and exit code are unchanged.
+
+#### Changed
+
+- The coding skill asks to list every reader, writer and copy before changing a field, value, gate or format.
+- Validation separates the advisory check run while working from the full verdict on the exact commit, and a report names which ran. A result is reused only under a key covering everything that can change it, with the cache hit rate checked. Rust types rule out wrong states before tests do, and a test is deleted only when a named guarantee replaces it.
+
 ### 0.23.3
 
 For users, in short:

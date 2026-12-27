@@ -4,11 +4,12 @@ on:
     # Nothing runs after a merge into main: tests run on the pull request. train/** is for the merge train (scripts/merge-train.mjs), whose
     # full run is the merge evidence. No path filter: the train must always get checks. Hosted only.
     branches: ['train/**']
-  # A pull request into a release train (release/**) runs the cheap scope: docs, tools-pin, ratio and xhost on Ubuntu only,
-  # security changes included. .github/ci-scope.mjs decides; anything else runs every job on every system.
-  # `edited` reruns a pull request retargeted from a train to main, so cheap results never stand for it.
+  # A pull request into a release train (release/**) starts no hosted CI; the train's pull request into main runs every job
+  # on every system. `edited` starts CI for a pull request retargeted from a train to main. The cheap scope that
+  # .github/ci-scope.mjs still knows for a release/** base is therefore not reached by any pull request.
   pull_request:
     types: [opened, synchronize, reopened, edited]
+    branches-ignore: ['release/**']
   workflow_dispatch:
     inputs:
       release_version:
@@ -100,6 +101,8 @@ jobs:
         run: node --test tests/local-proof
       - name: Test week survey
         run: node --test tests/week-survey
+      - name: Swarm train marker tests
+        run: node --test tests/swarm-train
       - name: Test pursue replays
         run: node tests/pursue/index.js
   tools-pin:
