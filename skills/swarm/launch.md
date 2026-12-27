@@ -10,7 +10,7 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 |---|---|
 | The plan | a plan folder (`plan.json`, `nodes/`), or a JSON file `{ "nodes": [...] }` with the fields named at the head of the script |
 | `security` true or false on every open node | the node field of plan schema 3. A plan with a gap is refused with the list; nobody guesses it |
-| Acceptance checks and exact `paths` per node | the node. A node without checks waits. An item that only hosted CI, another machine or a person can show begins with `remote:` or `manual:`; "CI green" alone counts as `remote`. The run [reports it and never repairs it](train.md#what-the-run-cannot-show) |
+| Acceptance checks and exact `paths` per node | the node. A node without checks waits. An item that only hosted CI, another machine or a person can show begins with `remote:` or `manual:`; "CI green" alone counts as `remote`. The run [reports it and never repairs it](#open-entries) |
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
 | A checkout per repository name | `repos`; without it agents do not know where the repository is. When it names one repository, nodes without a name belong to it. A `trains` entry that no node uses is refused |
 | The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Of an entry four keys are read: `name`, `command`, `platform`, `where`; another one refuses the start. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `swarm-train.mjs rename-suite <join id> --from <name> --to <name> --state <state>` mends a wrong name |
@@ -45,7 +45,15 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
 - `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`; give no `implementNode` that lies in another worktree. The copy of `plan-check` starts by path too. Read `skills/swarm/train.md` and `skills/swarm/launch.md` from the branch: the older skills stay loaded in that session.
 - `plan: <path>` alone lets an explorer read a Markdown plan. Save the `nodes` of its reply to a file, have that file reviewed, and use it as the plan from then on.
 - The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push.
-- Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, questions, disputed, next, record }`. Each entry of `open` has a [`standing`](train.md#result-and-record). `refused` names what is missing in `error`.
+- Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, questions, disputed, next, record }`. Each entry of `open` has a [`standing`](#open-entries). `refused` names what is missing in `error`.
+
+## Open entries
+
+- **Who acts.** Each entry of `open` has a `standing`: `unrepaired`; `repaired`, but no later run has shown it; `root`, only root can change it; `remote` or `manual`, only hosted CI or a person can show it.
+- **What the run cannot show.** An acceptance item marked `remote:` or `manual:` in the plan is told for every built forest, whatever its builder answered. It starts no repair and holds no end back; root shows it later. Only the text of the plan makes it one, never the word of a builder, critic or merger. A fault that a critic finds in the code behind such an item is a finding like any other.
+- **One line in a file of another forest.** The builder adds `--line "<the line>"` to its request. The join that holds both forests adds all such lines in one commit, when each is documentation, a version or one entry of a list. The seam critic reads that commit whole, and an auditor does when a security forest owns the file. Any other line stays refused, and nobody gets a right to write there.
+- **Questions.** A file that only root changes is never a reason for a way round it, such as an own copy of a package that the licence list does not allow. `questions` lists the file and the change, also when a repair meets it, and the run stays open for root.
+- **The base moved.** When the integration branch has new commits, a join merges it in once before its suites run, settles the conflicts like all others, and names the commit in `trains[].joins[].baseMerged` and in its judgement calls. A following train stands on a fixed commit and does not.
 
 ## Following train
 

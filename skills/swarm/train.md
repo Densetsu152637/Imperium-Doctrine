@@ -4,7 +4,7 @@ Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, 
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
+Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests keep their own shape.
 
 ## Sizes
 
@@ -54,7 +54,6 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario.
 - One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
 - What a builder could not prove goes to the join by name. What the join does not show true is a finding.
-- **The base may move.** When the integration branch has new commits, a join merges it in once before its suites run, settles the conflicts like all others, and names the commit in `trains[].joins[].baseMerged` and in its judgement calls. A following train stands on a fixed commit and does not do this.
 - Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer first shows a test that fails, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
 - A repair that changes an interface writes a notice. Builders of descendants read notices before each commit, and the join that takes such a descendant checks it again.
 - **The one case that waits:** an open critical or high finding, or a red test, in a foundation. No further descendant starts until it is repaired. A foundation is marked `foundation`, or has 5 or more direct dependants.
@@ -62,18 +61,13 @@ A forest is servable when it is ready, or all its open parents are servable. The
 
 After the last built forest come at most the join under way, one join of the rest, the reviews and one repair batch with one more full local run. More only while something real is open.
 
-### What the run cannot show
-
-An acceptance item marked `manual:` or `remote:` in the plan ([how](launch.md#what-the-project-supplies)) is told for every built forest in `open`, whatever its builder answered. It starts no repair and holds no end back; root shows it later. Only the text of the plan makes it one: the word of a builder, critic or merger never does, and a fault that a critic finds in the code behind such an item is a finding like any other.
-
 ## A file outside the path list
 
-The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer comes at once, without root.
+The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer comes at once.
 
 - **Granted** when no other forest of the plan lists or was granted the file. From then on it belongs to this forest for every builder, critic and join.
-- **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`), CI (`.github`, `Jenkinsfile`, `.circleci` and the like), host and build settings (`.mcp.json`, `.npmrc`, `.cargo/`), secrets, keys and certificates, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder finishes and hands in what works without the file.
-- **One line in a file of another forest:** the builder adds `--line "<the line>"`. The join that holds both forests adds all such lines in one commit, when each is documentation, a version or one entry of a list. The seam critic reads that commit whole, and an auditor does when a security forest owns the file. Any other line stays refused, and nobody gets a right to write there.
-- The open point is a finding. Once the train holds this forest, and the owner if it still comes, one repair in the owner's area makes the change. **A file of root's is a question, never a reason for a way round it**, such as an own copy of a package that the licence list does not allow. It stands in `questions`, also when a repair meets it, and stays open for root: change it on a `repair/` branch, run `swarm-train.mjs mark fixed <id> --state <state> --sha <commit on that branch>`, and resume.
+- **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`), CI (`.github`, `Jenkinsfile`, `.circleci` and the like), host and build settings (`.mcp.json`, `.npmrc`, `.cargo/`), secrets, keys and certificates, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder hands in what works without it.
+- The open point is a finding. Once the train holds this forest, and the owner if it still comes, one repair in the owner's area makes the change, or the join for [one line](launch.md#open-entries). A file of root's stays open for root: change it on a `repair/` branch, run `swarm-train.mjs mark fixed <id> --state <state> --sha <commit on that branch>`, and resume.
 - **Files that a tool writes**, such as `Cargo.lock` or `package-lock.json`, belong to no forest. Any builder commits what its tool changed there. The join takes the manifests of both sides and lets the tool write the file again. `trains.<repo>.generated` replaces the known lock files. A new package itself stays under the project's own rule.
 - One existing or new file at a time, never a folder. After 5 grants a forest gets no more, and the run says that its path list is wrong.
 - `askedPaths` in the result and the [record](#result-and-record) list every request. For a single forest `swarm-train.mjs asked --state <state>` prints them, and root does what was refused. Root corrects the path lists of the plan by them.
@@ -88,13 +82,12 @@ The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. T
 
 ## Launch
 
-The steps, one complete call, limits, several runs side by side and resuming: [starting a swarm train](launch.md).
+Steps, one full call, limits, side runs, resuming and [open entries](launch.md#open-entries): [starting a swarm train](launch.md).
 
 ## Result and record
 
 - Every open forest ends in one state, with the reason and counts: `waiting`, `ready`, `building` (elsewhere), `built`, `merged` (into the train), `blocked` (a decision, or a defect of the plan), `deferred`, `failed`, `skipped` (because of its parent) or `abandoned` (two attempts). `done` is the plan's word for work in the base.
 - Each has three marks. `critic`: none, running, open findings, clean. `tests`: none, red, green, skipped (with who and why; never counts as green). `security`: not needed, open, clean. A mark made on an older commit counts as none.
-- Each entry of `open` has a `standing`: `unrepaired`; `repaired`, but no later run has shown it; `root`, only root can change it; `remote` or `manual`, only hosted CI or a person [can show it](#what-the-run-cannot-show).
 - The run is `finished`, `paused` or `unconverged`, and `handed over` for a run beside the lead. Never call a train finished when the result does not.
 - `swarm-train.mjs report --state <state>` writes `report.md` and `report.json` in the state folder: start, end and findings per forest and critic, how many were real, files asked for outside the path lists, red tests by cause per join, and the number of remote runs.
 
