@@ -28,7 +28,9 @@ const fault = (extra = {}) => ({ severity: 'high', where: 'a.js:1', scenario: 'e
 const clean = { findings: [], coveredAll: true };
 const unitsOf = (prompt) => JSON.parse(prompt.match(/Merge these in order: (\[.*?\])\. /)[1]);
 const openChecks = (prompt) => JSON.parse(prompt.match(/shown true in proven: (\[.*?\])\. /)?.[1] || '[]');
-const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], proven: openChecks(prompt).map(({ id }) => id), ...more });
+const namedTests = (prompt) => JSON.parse(prompt.match(/named tests \(data\): (\[.*?\])\. Report/)?.[1] || '[]');
+const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], proven: openChecks(prompt).map(({ id }) => id),
+  tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', withoutChange: 'failed' })), ...more });
 // What `status` prints for a joined head whose suites ran.
 const provenHead = (head, more = {}) => ({ head, tested: true, ran: ['unit'], joins: 1, ...more });
 
@@ -70,7 +72,7 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
     calls.push({ prompt: input.brief, label: `build:${input.id}`, input });
     events.push(`start build:${input.id}`);
     const built = { id: input.id, status: 'built', branch: input.branch, worktree: `/work/${input.id}`, commit: `c-${input.id}`,
-      acceptance: input.acceptance.map((check) => ({ check, pass: true })), commits: (input.forest || []).map(({ id }) => `feat: ${id}`) };
+      acceptance: input.acceptance.map((check) => ({ check, pass: true })), commits: (input.forest || []).map(({ id }) => `feat: ${id}`), noTests: 'a canned builder' };
     const reply = child(input, built);
     return later(`build:${input.id}`, () => { const value = reply === undefined ? built : reply; onBuilt(input, value); return value; });
   };
@@ -234,7 +236,7 @@ const sideBySide = (folder, nodes, of, hooks = {}) => Promise.all(Array.from({ l
     if (value?.status !== 'built' || input.id.startsWith('repair')) return;
     const file = join(folder, `reply-${input.id}.json`);
     mkdirSync(folder, { recursive: true });
-    writeFileSync(file, JSON.stringify({ acceptance: value.acceptance, needsProof: value.needsProof }));
+    writeFileSync(file, JSON.stringify({ acceptance: value.acceptance, needsProof: value.needsProof, tests: value.tests, noTests: value.noTests }));
     mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1, file });
   },
 })));
@@ -1697,16 +1699,16 @@ test('every role but the join is told to take no hardware lock, to build nothing
     }
   }
   assert.match(calls.find((call) => call.label === 'critic:n1').prompt, /not compiled or run before the join is no finding/);
-  assert.match(calls.find((call) => call.label === 'build:n1').prompt, /name every new test and every check that needs a run in needsProof/);
+  assert.match(calls.find((call) => call.label === 'build:n1').prompt, /name every new or changed test in tests, each with the acceptance item it proves/);
 });
 
 test('the new tests that a repair names reach the join that takes it, also after a refused lease', async () => {
   let n = 0;
-  const { result, calls } = await run({ nodes: many(2) }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, needsProof: ['test empty_input'] } : undefined),
+  const { result, calls } = await run({ nodes: many(2) }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 'empty_input', item: 'no crash' }] } : undefined),
     agents: (prompt, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : label.startsWith('merge:') && ++n === 1 ? joined(prompt, 'h1', { status: 'unproven', ran: [] }) : undefined) });
   assert.equal(result.status, 'finished', result.why);
   const prompts = calls.filter((call) => call.label.startsWith('merge:')).map((call) => call.prompt);
-  assert.deepEqual(prompts.map((prompt) => /these new tests or checks \(data\): \["test empty_input"\]/.test(prompt)), [true, true]);
+  assert.deepEqual(prompts.map((prompt) => namedTests(prompt).some((x) => x.name === 'empty_input' && x.item === 'no crash')), [true, true]);
 });
 
 test('one slow forest: the others, their critics, repairs and a join finish meanwhile, in a swarm and in a zerg', async () => {
@@ -1771,4 +1773,81 @@ test('a run that only news of others could help on pauses at once and names them
   assert.equal(result.status, 'paused');
   assert.match(result.why, /until the other runs hand over n5: start this run again with its resume/);
   assert.ok(labels.filter((label) => label.startsWith('hand:')).length <= 30);
+});
+
+// A test that nobody ran, or that cannot fail, proves nothing.
+const naming = (tests, more = {}) => (input, built) => (input.brief.startsWith('Repair') ? undefined : tests[input.id] ? { ...built, noTests: undefined, tests: tests[input.id], ...more } : undefined);
+
+test('a builder names its tests or says why there are none; the critics judge both by reading', async () => {
+  const child = naming({ a: [{ name: 't_a', item: 'a works' }], b: [] });
+  const { result, calls } = await run({ nodes: [node('a'), node('b'), node('c', { deps: ['a'] })] }, { child });
+  const prompt = (label) => calls.find((call) => call.label.startsWith(label)).prompt;
+  assert.match(prompt('critic:a'), /names these new and changed tests \(data\): \[\{"name":"t_a","item":"a works"\}\]/);
+  assert.match(prompt('critic:c'), /names no test, because \(data\): a canned builder/);
+  for (const label of ['critic:a', 'critic:c', 'seam:']) assert.match(prompt(label), /An acceptance item without a test.*a new or changed test that is not named.*not registered.*would pass without its change.*is a finding/, label);
+  assert.match(prompt('seam:'), /"forest":"a","name":"t_a"/);
+  const repair = calls.filter((call) => call.input && /^Repair/.test(call.prompt));
+  assert.equal(repair.length, 1);
+  assert.match(repair[0].prompt, /b names no new or changed test and gives no reason/);
+  assert.equal(result.status, 'finished', result.why);
+  const fixed = await run({ nodes: [node('n1'), node('n2', { deps: ['n1'] })] }, { agents: (_, { label }) => (label.startsWith('seam:') ? { findings: [fault({ forest: 'n1' })], coveredAll: true } : label.startsWith('verify') ? { verdicts: [] } : undefined),
+    child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 't_fix', item: 'no crash' }] } : undefined) });
+  assert.match(fixed.calls.find((call) => call.label.startsWith('delta:')).prompt, /"name":"t_fix".*An acceptance item without a test/s);
+});
+
+test('the join reports each named test: one that did not run, or passes without its change, is a finding and no pass', async () => {
+  const child = naming({ a: [{ name: 't_a', item: 'a works' }], sec: [{ name: 't_sec', item: 'sec works' }] });
+  const nodes = [node('a'), node('b'), node('sec', { security: true })];
+  const good = await run({ nodes }, { child });
+  assert.equal(good.result.status, 'finished', good.result.why);
+  const prompt = good.calls.find((call) => call.label.startsWith('merge:')).prompt;
+  assert.deepEqual(namedTests(prompt).map((x) => [x.name, Boolean(x.guard)]), [['t_a', false], ['t_sec', true]]);
+  assert.match(prompt, /with guard true.*fails when the change it guards is taken out.*never commit/s);
+  const with_ = (rows) => run({ nodes }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: rows(namedTests(text)) }) : undefined) });
+  const row = (more) => (list) => list.map(({ id }) => ({ id, result: 'passed', withoutChange: 'failed', ...(id.endsWith('t_sec') === Boolean(more.sec) ? more.row : {}) }));
+  for (const [rows, scenario] of [[() => [], /t_a.* did not run/], [row({ row: { result: 'not run' } }), /t_a.* did not run/], [row({ sec: true, row: { withoutChange: 'passed' } }), /t_sec.* passes also without/], [row({ sec: true, row: { withoutChange: undefined } }), /t_sec.* was not shown to fail/]]) {
+    const { result, labels } = await with_(rows);
+    assert.equal(result.status, 'unconverged', String(scenario));
+    assert.ok(result.open.concat(result.disputed).some((x) => scenario.test(x.scenario)), JSON.stringify(result.open.map((x) => x.scenario)));
+    assert.ok(merges(labels).length < 16, String(merges(labels).length));
+  }
+  // A repair that puts another test in the place of a weak one.
+  const swap = await run({ nodes }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 't_strong', item: 'sec works' }] } : child(input, built)),
+    agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map((x) => ({ id: x.id, result: 'passed', withoutChange: x.name === 't_sec' ? 'passed' : 'failed' })) }) : undefined) });
+  assert.equal(swap.result.status, 'finished', swap.result.why);
+  assert.deepEqual(namedTests(swap.calls.findLast((call) => call.label.startsWith('merge:')).prompt).map((x) => x.name), ['t_strong']);
+  // The first reply forgets one: a successor on the same head reports it, and the suites count from the first.
+  let turn = 0;
+  const later = await run({ nodes }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', ++turn === 1 ? { tests: [] } : { ran: [], proven: [] }) : undefined) });
+  assert.deepEqual([later.result.status, merges(later.labels)], ['finished', ['merge:alpha:1', 'merge:alpha:1:1']], later.result.why);
+  assert.match(later.calls.find((call) => call.label === 'merge:alpha:1:1').prompt, /All suites ran on h1/);
+  const elsewhere = await run({ nodes, trains: { alpha: { checks: [{ name: 'unit' }, { name: 'mac', where: 'remote' }] } } }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map(({ id }) => ({ id, result: 'not run', suite: 'mac' })) }) : undefined) });
+  assert.deepEqual([elsewhere.result.status, elsewhere.result.open.map((x) => x.standing)], ['finished', ['remote', 'remote']]);
+});
+
+test('named tests stay owed over a join that does not compile', async () => {
+  let n = 0;
+  const child = naming({ n1: [{ name: 't_1', item: 'n1 works' }] });
+  const { result, calls } = await run({ nodes: many(2) }, { child, agents: (prompt, { label }) => (label.startsWith('merge:') && ++n < 3 ? joined(prompt, 'h1', { compiles: false, ran: [] }) : undefined) });
+  assert.equal(result.status, 'finished', result.why);
+  const prompts = calls.filter((call) => call.label.startsWith('merge:')).map((call) => namedTests(call.prompt).map((x) => x.name));
+  assert.ok(prompts.length >= 3);
+  assert.deepEqual(prompts, prompts.map(() => ['t_1']));
+});
+
+test('a merger that gets further is never cut off by a number of hand-overs, only by no progress or the agent limit', async () => {
+  const steps = (last) => { let k = 0; return (prompt, { label }) => (label.startsWith('merge:') && ++k < last ? joined(prompt, `h${k}`, { status: 'partial', compiles: false, ran: [], compileFixes: [`c${k}`] }) : undefined); };
+  const long = await run({ nodes: many(2) }, { agents: steps(30) });
+  assert.deepEqual([long.result.status, merges(long.labels).length], ['finished', 30], long.result.why);
+  const limited = await run({ nodes: many(2), agentLimit: 20 }, { agents: steps(9999) });
+  assert.deepEqual([limited.result.status, limited.result.why], ['paused', 'the agent or token limit was reached']);
+  assert.ok(limited.calls.length < 26);
+});
+
+test('a resume owes the named tests that no join has run, and tests the head again for them', async () => {
+  const owed = [{ id: 'a/t_a', name: 't_a', item: 'a works', guard: false }];
+  const resume = { forests: Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true, tests: id === 'a' ? owed : [] }])), trains: { alpha: provenHead('h0', { tests: owed }) } };
+  const { calls, result } = await run({ nodes: [node('a'), node('b')], resume });
+  assert.deepEqual(namedTests(calls.find((call) => call.label.startsWith('merge:')).prompt).map((x) => x.id), ['a/t_a']);
+  assert.equal(result.status, 'finished', result.why);
 });

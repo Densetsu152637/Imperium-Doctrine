@@ -70,6 +70,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   const old = readJson(path);
   // Several mergers write one join after another, and what the first merged stays merged.
   if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven', 'cannot', 'compileFixes']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
+  if (kind === 'join' && old?.tests?.length) reply.tests = [...new Map([...old.tests, ...reply.tests || []].map((x) => [x?.id, x])).values()];
   if (kind === 'join' && old?.findings?.length) reply.findings = [...new Map([...old.findings, ...reply.findings || []].map((x) => [JSON.stringify(x), x])).values()];
   // A suite that may stay unproven and did not run is unproven, whether or not the merger says so.
   const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();

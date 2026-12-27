@@ -132,6 +132,37 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     const word = words.get(id);
     if (word?.kind === 'ended' && !done.has(`ended-${slug(id)}-1`)) findings.push({ id: `ended-${slug(id)}-1`, severity: 'high', where: forests[id].branch, scenario: `run ${word.runner} ended ${id} as ${word.state} after its builder had recorded it as built: the forest is not complete`, fix: 'compare the branch with the brief and acceptance checks of every node, and finish it', test: 'the acceptance checks of the forest', forest: id, repo: name, status: 'open', source: 'ended' });
   }
+  // Named tests are owed until a join that holds them and compiled showed them: passed, and failing without a guarded change; swarm-roadmap.js has the same rules.
+  const rowsOf = (unit, tests, guard) => (Array.isArray(tests) ? tests : []).filter((x) => x?.name?.trim()).map(({ name, item }) => ({ id: `${unit}/${name}`, name, item: item || '', guard }));
+  const reports = joins.filter((entry) => isTested(entry) && entry.compiles !== false);
+  const reportOf = (x, sha) => reports.filter((entry) => inRef(sha, entry.sha)).flatMap((entry) => (entry.tests || []).filter((row) => row?.id === x.id)
+    .map((row) => ({ ...row, away: (entry.unproven || []).includes(row.suite) }))).at(-1);
+  const owed = new Map();
+  const named = [];
+  const judge = (rows, sha, forest) => {
+    for (const x of rows) {
+      const row = reportOf(x, sha);
+      const weak = row?.result === 'passed' && x.guard && row.withoutChange !== 'failed';
+      if (!row?.away && (row?.result !== 'passed' || weak)) owed.set(x.id, x);
+      if (weak) findings.push({ id: `test-${slug(x.id)}`, severity: 'medium', where: x.name, scenario: `the named test ${x.name} was not shown to fail without the change it guards`, fix: 'make it fail without the change', test: x.name, forest, repo: name, status: 'open', source: 'test' });
+    }
+  };
+  for (const mark of marks) {
+    const forest = forests[mark.id];
+    Object.assign(forest, { tests: rowsOf(mark.id, mark.tests, mark.security === 'yes'), ...(mark.noTests ? { noTests: mark.noTests } : {}) });
+    // A marker without the key is older than this rule.
+    if (Array.isArray(mark.tests) && !forest.tests.length && !mark.noTests) findings.push({ id: `test-${slug(mark.id)}`, severity: 'medium', where: forest.branch, scenario: `${mark.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves', forest: mark.id, repo: name, status: 'open', source: 'test' });
+    if (forest.merged) judge(forest.tests, mark.sha, mark.id);
+  }
+  for (const fix of fixed) {
+    const rows = rowsOf('fix', fix.tests, fix.security !== 'no');
+    const own = marks.find((mark, i) => inRef(fix.sha, branches[i]) && !(head && inRef(fix.sha, head)));
+    if (own) forests[own.id].tests.push(...rows);
+    else if (head && inRef(fix.sha, head)) judge(rows, fix.sha, '');
+    // Tests that a repair names for a named test take its place.
+    if (rows.length) for (const id of owed.keys()) if (`test-${slug(id)}` === slug(fix.id)) owed.delete(id);
+    named.push(...rows.map((x) => ({ repair: fix.id, name: x.name, item: x.item })));
+  }
   const audits = {};
   const readings = read('finding').filter((marker) => known('finding', marker, train, ...repairBranches));
   for (const marker of readings) {
@@ -174,7 +205,7 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   // A finished repair that no join holds yet joins next.
   const repairs = repairBranches.flatMap((branch) => {
     const own = fixed.filter((value) => inRef(value.sha, branch) && !(head && inRef(value.sha, head)) && !branches.some((other) => inRef(value.sha, other)));
-    return own.length ? [{ branch, commit: repairTips.get(branch), ids: own.map((value) => value.id) }] : [];
+    return own.length ? [{ branch, commit: repairTips.get(branch), ids: own.map((value) => value.id), tests: own.flatMap((value) => rowsOf('fix', value.tests, value.security !== 'no')) }] : [];
   });
   // Repairs on a repair branch that no reading of whole repairs has seen.
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
@@ -222,7 +253,7 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
       // A repaired remote failure that no later run showed green still needs that run.
       ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status) || (x.remote && x.status === 'fixed')).map((x) => (x.status === 'fixed' ? { ...x, seenGreen: false } : x)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
-      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
+      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, tests: [...owed.values()], named, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), cannot: saidOf(joins, 'cannot'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
     },
     damaged, stale, ...(history.gap ? { gap: history.gap } : {}),

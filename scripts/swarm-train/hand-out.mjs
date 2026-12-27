@@ -120,7 +120,7 @@ export function take(state, options) {
       if (event.kind === 'built') {
         // The lead knows of this forest only what is told here, so what its builder left open comes with it.
         const marker = readJson(join(state, 'built', `${slug(event.id)}.json`));
-        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }), ...leftOpen(marker || { id: event.id }) });
+        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }), ...leftOpen(marker || { id: event.id }), tests: marker?.tests || [], noTests: marker?.noTests || '' });
       }
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);

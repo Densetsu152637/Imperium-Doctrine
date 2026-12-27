@@ -1445,3 +1445,25 @@ test('the compile repairs and contradictions of a merger survive its hand-over a
   mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('compile-seam', { findings: [], coveredAll: true }) });
   assert.deepEqual(now().trains.alpha.unread, []);
 });
+
+test('named tests are owed until a join that compiled ran them, and come back with the resume', () => {
+  const own = join(base, 'named-tests');
+  const answers = { acceptance: [{ check: 'a works', pass: true }], needsProof: [] };
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'yes', file: reply('named-built', { ...answers, tests: [{ name: 't_a', item: 'a works' }] }) });
+  mark({ state: own, kind: 'built', id: 'b', sha: b, file: reply('named-none', { ...answers, tests: [] }) });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().forests.a.tests, [{ id: 'a/t_a', name: 't_a', item: 'a works', guard: true }]);
+  assert.deepEqual(now().findings.map((x) => x.id), ['test-b'], 'none and no reason');
+  const said = (name, more) => mark({ state: own, kind: 'join', id: `alpha-${name}`, sha: head, file: reply(`named-${name}`, { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [], ...more }) });
+  const owed = () => now().trains.alpha.tests.map((x) => x.id);
+  said(1, { compiles: false, tests: [{ id: 'a/t_a', result: 'passed', withoutChange: 'failed' }] });
+  assert.deepEqual(owed(), ['a/t_a'], 'a head that does not compile ran nothing');
+  said(2, { tests: [{ id: 'a/t_a', result: 'not run' }] });
+  assert.deepEqual(owed(), ['a/t_a']);
+  said(3, { tests: [{ id: 'a/t_a', result: 'passed', withoutChange: 'passed' }] });
+  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a'], ['test-a-t-a', 'test-b']], 'it has to fail without the change');
+  mark({ state: own, kind: 'fixed', id: 'test-a-t-a', sha: head, security: 'no', file: reply('named-fixed', { tests: [{ name: 't_a2', item: 'a works' }] }) });
+  assert.deepEqual(owed(), ['fix/t_a2'], 'the join before the repair has not run it');
+  said(4, { tests: [{ id: 'fix/t_a2', result: 'passed' }] });
+  assert.deepEqual(owed(), []);
+});

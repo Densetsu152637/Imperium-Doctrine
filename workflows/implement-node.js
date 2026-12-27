@@ -117,7 +117,7 @@ const names = (line, node) => new RegExp(`(^|[^\\w./-])${node.replace(/[.*+?^${}
 const unnamed = (commits) => UNIT.filter((node) => !commits.some((line) => typeof line === 'string' && names(line, node)))
 const QUICK = "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them."
 const HW = QUICK + ' ' + (BUILD_ONLY
-  ? 'You work inside a swarm, whose join compiles and tests: never acquire a hardware lock, start no compile, build, test suite or benchmark, and never wait or sleep for anything. Name every new test and every check you did not run in needsProof; the run of the join on the exact head replaces a local proof and seeing the test fail first.'
+  ? 'You work inside a swarm, whose join compiles and tests: never acquire a hardware lock, start no compile, build, test suite or benchmark, and never wait or sleep for anything. Name every new or changed test in tests, each with the acceptance item it proves, or give the reason in noTests, and every other check you did not run in needsProof; the run of the join on the exact head replaces a local proof and seeing the test fail first.'
   : a.noBuilds
   ? 'The machine is CPU-bound: run no builds or test suites; CI judges them.'
   : a.commitOnly
@@ -140,7 +140,8 @@ const DONE = {
   required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance', ...(UNIT.length ? ['commits'] : [])],
 }
 // Pull request pairs keep their reply as it is: only a builder of a train reports what it asked for.
-if (BUILD_ONLY) DONE.properties.needsProof.description = 'every new test and every check that was not run here, for the join to run'
+if (BUILD_ONLY) DONE.properties.needsProof.description = 'every check besides the named tests that was not run here, for the join to run'
+if (BUILD_ONLY) Object.assign(DONE.properties, { tests: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, item: { type: 'string' } }, required: ['name', 'item'] }, description: 'every new or changed test and the acceptance item it proves' }, noTests: { type: 'string', description: 'only without a new or changed test: why there is none' } })
 if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged; or the rows the brief asks for' }
 if (BUILD_ONLY) DONE.properties.remarks = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, answer: { type: 'string' } }, required: ['id', 'answer'] }, description: 'only when the brief holds remarks of the plan review: your answer to each, by its id' }
 const FINDINGS = {
@@ -766,7 +767,7 @@ if (BUILD_ONLY) {
   return {
     ...empty, status: built ? 'built' : 'failed', branch: head?.branch || a.branch, worktree: head?.worktree || a.worktree || null,
     commit: head?.commit || null, acceptance: head?.acceptance || [], open: head?.handover?.open || [], summary: head?.summary || '',
-    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(head?.askedPaths?.length ? { askedPaths: head.askedPaths } : {}), ...(head?.remarks?.length ? { remarks: head.remarks } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
+    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(head?.tests?.length ? { tests: head.tests } : {}), ...(head?.noTests ? { noTests: head.noTests } : {}), ...(head?.askedPaths?.length ? { askedPaths: head.askedPaths } : {}), ...(head?.remarks?.length ? { remarks: head.remarks } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
     ...unit, ...(run.writers > 1 ? { agents: { implementers: run.writers, critics: 0 } } : {}),
   }
 }
