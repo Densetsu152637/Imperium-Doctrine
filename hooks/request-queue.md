@@ -24,6 +24,12 @@ UserPromptSubmit fires for typed prompts, for messages absorbed in the middle of
 
 Host commands such as `/compact` and `/model` make no item; a skill command with its arguments does.
 
+## One item per request
+
+Inline replies arrive as one prompt, each part headed by a `<!-- reply N -->` line with the quoted passage above the owner's answer. Each reply with an answer is one item; an empty reply makes none. Text before the first marker is an item of its own unless it is only a greeting or thanks. Text after an answer belongs to that reply, since nothing marks where a reply ends. Markers inside a code block or pasted content, and quoted markers, do not split; if the code fences of a message do not all pair up, the reply markers win. A short praise below a quote ("great") approves something and stays open; only thanks closes by itself, and not below a question. A quoted earlier message stays quote, whatever it holds.
+
+An item with a quote, with or without markers, reads `<answer> (re "<start of the quote>")`. The quote is shortened to 30 to 60 characters to keep the item near 160; the answer is kept up to 2048 characters.
+
 ## End of a turn
 
 A turn is refused at most twice. Another owner message in the same turn starts the count again; a host message does not. After that the turn ends and the open items are shown to the owner as a system message. The hook reads the host's `stop_hook_active` flag and keeps its own count, so a host that sets the flag wrongly does not loop.
@@ -70,7 +76,7 @@ Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that ask
 
 ## Storage, privacy and failure
 
-- One JSON file per session in `${CLAUDE_PLUGIN_DATA}/queue/`: excerpts of at most 160 characters with obvious credentials replaced, digests and states. Nothing leaves the machine. Closed items go after 7 days or above 60, files after 90 days without use.
+- One JSON file per session in `${CLAUDE_PLUGIN_DATA}/queue/`: excerpts of at most 160 characters (an answer to a quote up to 2048, plus its quote) with obvious credentials replaced, digests and states. Nothing leaves the machine. Closed items go after 7 days or above 60, files after 90 days without use.
 - Writes are atomic renames under a lock of that session, waited for at most 0.8 seconds; a lock whose process has ended, or that is older than 5 seconds, is cleared.
 - A damaged file is set aside as `<session>.json.damaged` and the queue restarts. If the folder cannot be used, the session goes on without the queue. Either way the owner sees one warning.
 - Cost, measured as whole processes on a busy Windows PC (median of 25 runs, 2026-12-27): an empty Node process 63 ms, the prompt hook 89 ms (64 ms before the queue), the stop hook 80 ms, the same beside a 178 MB transcript. Only new transcript bytes are read, for at most about 80 ms per hook.
@@ -83,7 +89,7 @@ Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that ask
 ## Known limits
 
 - The queue knows that an item has a state, not that the state is true. Root can park or close a request wrongly; the evidence text is the only trace.
-- One message with several requests is one item until root splits it.
+- One message with several requests is one item until root splits it, unless the owner answered with inline replies.
 - The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
 - An interrupted turn, an API error or a closed host ends without a Stop event, so nothing is forced until a later turn ends normally.
 - Items of a continued session are named, not enforced, until root claims them.

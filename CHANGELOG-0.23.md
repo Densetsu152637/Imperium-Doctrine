@@ -2,6 +2,26 @@
 
 Earlier releases appear in [CHANGELOG-0.22.md](CHANGELOG-0.22.md).
 
+### 0.23.1
+
+For users, in short:
+
+#### 1. Several inline replies become separate requests
+
+When one message holds several inline replies, each reply is recorded as its own request, with the passage it answers.
+
+#### 2. A short approval stays open
+
+A short approval such as "great" written below a question leaves the request open.
+
+#### 3. A request closes only after its result is seen
+
+A request is closed only after its result has been seen.
+
+#### Fixed
+
+- Request queue: inline replies to one message are recorded as one item each, and an item keeps the quote its answer is about. Root closes an item only after seeing the result.
+
 ### 0.23.0
 
 For users, in short:
