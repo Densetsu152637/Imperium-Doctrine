@@ -403,7 +403,7 @@ test('remarks travel to the builder, its answers are kept, and one without an an
   const plan = savePlan('remarks', [planNode('a1', { forest: 'A' }), planNode('a2', { forest: 'A' }), planNode('b')]);
   const told = judge(own, closeReview(own, plan), { a1: [remark('one'), remark('two'), remark('three'), remark('four')], a2: [remark('names no way to verify it')] });
   assert.deepEqual([told.passed, told.blocks, told.remarks, told.dropped], [3, [], 4, 1], 'at most three remarks a node');
-  mark({ state: own, kind: 'built', id: 'A', sha: a, branch: 'node/a', file: reply('remarks-built', { acceptance: [], needsProof: [], remarks: [{ id: 'a1 R1', answer: 'covered' }, { id: 'A1 r2', answer: 'no: it is part of b' }, { id: 'a1 R3', answer: ' ' }] }) });
+  mark({ state: own, kind: 'built', id: 'A', sha: a, branch: 'node/a', file: reply('remarks-built', { acceptance: [{ check: 'a1 works', pass: true }, { check: 'a2 works', pass: true }], needsProof: [], remarks: [{ id: 'a1 R1', answer: 'covered' }, { id: 'A1 r2', answer: 'no: it is part of b' }, { id: 'a1 R3', answer: ' ' }] }) });
   const listed = JSON.parse(execFileSync(process.execPath, [tool, 'remarks', '--for', 'A', '--state', own], { encoding: 'utf8' }));
   assert.deepEqual(listed.map((x) => [x.id, x.text, x.answer]), [['a1 R1', 'one', 'covered'], ['a1 R2', 'two', 'no: it is part of b'], ['a1 R3', 'three', ''], ['a2 R1', 'names no way to verify it', '']]);
   assert.deepEqual(take(own, { runner: 2, since: 0 }).built[0].unanswered, ['a1 R3', 'a2 R1']);
