@@ -4860,7 +4860,7 @@
     },
     {
       "file": "IMPERIUM.md",
-      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority eebaa0dc -->"
+      "text": "A leaf never starts another agent. <!-- floor: workflows/AGENTS.leaf.md#execution-authority 35e55ea8 -->"
     },
     {
       "file": "hosts/README.md",

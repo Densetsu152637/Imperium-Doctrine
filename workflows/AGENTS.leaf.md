@@ -13,7 +13,7 @@ Load only [AGENTS.md](../AGENTS.md), this entrance, your brief and its owners, a
 - Send output over about 100 lines to scratch, read its tail and large files by range.
 - Coordinate heavy runs with root under [hardware rules](../guides/validation.md#shared-hardware-tests). Before returning, release leases and stop your processes.
 
-<a id="tool-call-limit"></a>Stop at 64 tool calls: commit, then return `blocked` with a hand-over (done, open, next).
+<a id="tool-call-limit"></a>Stop at 128 tool calls: commit, then return `blocked` with a hand-over (done, open, next).
 
 ## Loading
 
