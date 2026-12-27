@@ -89,7 +89,7 @@ function owesReading(state, joined, upTo) {
   return openAudits.length > 0 || (loose.length > 0 && !covered('changes') && !(secureAreas.length && secureAreas.every(covered))) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
     const mark = built.find((entry) => entry.id === id);
     const review = reviews.find((entry) => entry.id === id);
-    if (!mark || !review || review.coveredAll === false || review.moreFindings) return true;
+    if (!mark || !review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) return true;
     return secure.has(id) && !covered(areaOf(id));
   });
 }
