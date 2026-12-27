@@ -13,6 +13,7 @@ import { FILE_NAME_RULE, inboxDir, recordAgentStart, slashed } from './lib/repor
 import { PLUGIN_AGENT_TYPE } from './lib/result-block.mjs';
 import { section } from '../check-docs/markdown.mjs';
 import { workflowRoot } from './lib/workflow-loader.mjs';
+import { checkoutLine } from './lib/start-checkout.mjs';
 
 export const MAX_CHARS = 9500;
 export const LEAF_FILE = 'workflows/AGENTS.leaf.md';
@@ -86,7 +87,9 @@ export function handle(input, env = process.env) {
   recordAgentStart(input, env);
   const text = buildStartPart(agentType, env, str(input.session_id));
   if (!text) return null;
-  return { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } };
+  const checkout = checkoutLine(str(input.cwd));
+  const additionalContext = checkout && text.length + checkout.length < MAX_CHARS ? `${text}\n\n${checkout}` : text;
+  return { hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext } };
 }
 
 if (isMain(import.meta.url)) await runHook('subagent-start', handle);
