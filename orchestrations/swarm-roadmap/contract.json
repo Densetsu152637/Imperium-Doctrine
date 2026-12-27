@@ -79,7 +79,7 @@
         "type": "object",
         "description": "{ number, of } for several runs of one zerg side by side; number 1 leads"
       },
-      "trains": { "type": "object", "description": "optional branch, worktree, base, checks and areas per repository; every field has a default" },
+      "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas and rootOnly per repository; every field has a default" },
       "builds": {
         "type": "object",
         "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees }: how builders compile, and disk limits"
@@ -169,6 +169,7 @@
       "trains": { "type": "array" },
       "open": { "type": "array" },
       "disputed": { "type": "array" },
+      "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, granted, owner, why" },
       "remoteRuns": { "type": "integer", "description": "always 0: root starts remote runs" },
       "record": { "type": "string", "description": "command that writes the run record" },
       "next": {

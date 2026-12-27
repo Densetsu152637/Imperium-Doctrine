@@ -2,6 +2,7 @@
 // claim; only what a branch, a repair branch or the train really holds counts, and a joined state counts as tested only
 // when a finished run of suites says so.
 import { join } from 'node:path';
+import { askedPaths } from './ask-path.mjs';
 import { ageOf, gitIn, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
@@ -12,6 +13,9 @@ export const isTested = (entry) => entry.status === 'done' && (entry.compiles ==
 
 const unique = (list) => [...new Set(list)];
 const saidOf = (joins, key) => unique(joins.flatMap((entry) => entry[key] || []));
+
+/** The finding of a refused file; swarm-roadmap.js writes the same one from the builder's reply. */
+const refusedFile = ({ id, forest, path, reason, owner, why }) => ({ id, severity: 'medium', where: path, scenario: `${forest} needs a change in ${path}, which it did not get (${why}): ${reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', forest, needs: owner ? [owner] : [] });
 
 export function status({ state, repo, train, name = '' }) {
   const git = gitIn(repo);
@@ -66,14 +70,19 @@ export function status({ state, repo, train, name = '' }) {
   }
   // What a builder left open: a check that needed a run goes to the next join, any other unmet one is a finding.
   const proven = new Set(saidOf(joins, 'proven'));
+  const asked = askedPaths(state);
   for (const mark of marks) {
     const unmet = (mark.acceptance || []).filter((item) => item?.pass === false).map((item) => item.check);
     const left = [...mark.needsProof || [], ...unmet].map((check, i) => ({ id: `${mark.id}#${i + 1}`, check }))
       .filter(({ id }) => !proven.has(id) && !done.has(`acceptance-${slug(id)}`));
     const forest = forests[mark.id];
+    const refused = asked.filter((row) => row.forest === mark.id && !row.granted);
+    const needs = refused.length ? { needs: unique(refused.map((row) => row.owner).filter(Boolean)) } : {};
     const joined = last && last.compiles !== false && inRef(forest.sha, last.sha);
     if (mark.needsProof?.length && !joined) forest.prove = left;
-    else for (const { id, check } of left) findings.push({ id: `acceptance-${slug(id)}`, severity: 'medium', where: forest.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: mark.id, repo: name, status: 'open', source: 'acceptance' });
+    else for (const { id, check } of left) findings.push({ id: `acceptance-${slug(id)}`, severity: 'medium', where: forest.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: mark.id, repo: name, status: 'open', source: 'acceptance', ...needs });
+    // A file it asked for and did not get is one open point, for a repair once the join holds the forest.
+    for (const row of refused) findings.push({ ...refusedFile(row), repo: name, status: 'open', source: 'path' });
   }
   const audits = {};
   const readings = read('finding').filter((marker) => known('finding', marker, train, ...repairBranches));
@@ -107,7 +116,7 @@ export function status({ state, repo, train, name = '' }) {
   const ran = last?.ran || [];
   return {
     resume: {
-      ...(mode ? { mode } : {}), own, forests, findings: findings.filter((x) => x.status === 'open'), repairs: repairBranches.length,
+      ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => x.status === 'open'), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
       trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },

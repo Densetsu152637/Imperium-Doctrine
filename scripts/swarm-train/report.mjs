@@ -3,6 +3,7 @@
 // use the words of the plan tool; a mark made on an older commit counts as none.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { askedPaths, ASK_LIMIT } from './ask-path.mjs';
 import { readEvents, readKind, sameCommit, slug, writeJson } from './state.mjs';
 import { isTested } from './status.mjs';
 
@@ -65,13 +66,16 @@ export function report(state) {
     return { id: entry.id, end: entry.at, head: entry.sha, merged: entry.merged || [], compiles: entry.compiles !== false, ran: entry.ran || [], failures: (entry.failures || []).length, causes };
   });
   const planReview = { passed: planned.filter((entry) => entry.verdict === 'pass').length, waived: planned.filter((entry) => entry.verdict === 'waived').map(({ id, words, reason }) => ({ node: id, words, reason })) };
-  const value = { forests, planReview, late, joins, remoteRuns: readKind(state, 'remote').length };
+  const asked = askedPaths(state);
+  const value = { forests, planReview, askedPaths: asked, late, joins, remoteRuns: readKind(state, 'remote').length };
   writeJson(join(state, 'report.json'), value);
   const sum = (key) => [...forests.map((f) => f.critic), ...late].reduce((total, x) => total + x[key], 0);
   const cell = (text) => String(text ?? '').replace(/\|/g, '/');
   const lines = ['# Swarm train record', '',
     `${forests.length} forests, ${joins.length} joins, ${value.remoteRuns} remote runs. Findings: ${sum('findings')}, real ${sum('real')}, refuted ${sum('refuted')}, undecided ${sum('undecided')}.`, '',
     ...planReview.waived.map((w) => `- ${w.node} was built without a plan review. The owner: "${w.words}". Reason: ${w.reason}`), '',
+    ...(asked.length ? ['Files outside the path lists. Correct the plan by them; more than ' + ASK_LIMIT + ' requests of one forest mean that its list is wrong.', '',
+      '| Forest | File | Answer | Reason |', '|---|---|---|---|', ...asked.map((row) => `| ${[row.forest, row.path, row.granted ? 'granted' : `not granted: ${row.why}`, row.reason].map(cell).join(' | ')} |`), ''] : []),
     '| Forest | State | Critic | Tests | Security | Start | Built | Critic start | Critic end | Findings | Real |', '|---|---|---|---|---|---|---|---|---|---|---|',
     ...forests.map((f) => `| ${[f.id, f.because ? `${f.state}: ${f.because}` : f.state, f.marks.critic, f.marks.tests, f.marks.security, f.start, f.end, f.critic.start, f.critic.end, f.critic.findings, f.critic.real].map(cell).join(' | ')} |`), '',
     '| Join | End | Merged | Compiles | Red tests by cause |', '|---|---|---|---|---|',

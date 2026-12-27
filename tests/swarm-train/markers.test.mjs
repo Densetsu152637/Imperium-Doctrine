@@ -1,8 +1,8 @@
 // swarm-train.mjs in a temporary repository: valid, stale and damaged markers, merged as Git says it, claims, shared
 // build folders, the plan reader, worktree removal and the run record.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -13,6 +13,7 @@ import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../sc
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
 import { admit, closeReview, contentOf, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
 import { report } from '../../scripts/swarm-train/report.mjs';
+import { ASK_LIMIT, askedPaths, askPath } from '../../scripts/swarm-train/ask-path.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'swarm-train-'));
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -407,4 +408,101 @@ test('hook files and foundations come from the notes, and a launch copy leaves t
   assert.deepEqual([given.nodes[0].notes, given.nodes[0].brief, given.nodes[0].noted, given.nodes[1].acceptance], [undefined, undefined, true, []]);
   assert.match(execFileSync(process.execPath, [tool, 'show', 'note', 'a', '--state', own], { encoding: 'utf8' }), /additive hook lines/);
   assert.throws(() => launchScript(own, savePlan('huge', [planNode('a', { brief: 'x'.repeat(5e5) })]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'no.js') }), /more than 480000/);
+});
+
+// Paths avoid the names of files the fixture repository holds.
+const askState = (name, nodes) => {
+  const own = join(base, name);
+  mkdirSync(own, { recursive: true });
+  const plan = reply(`${name}-plan`, { nodes: nodes.map((n) => ({ repo: 'alpha', status: 'pending', security: false, ...n })) });
+  return { own, plan, ask: (forest, path, more = {}) => askPath(own, { path, forest, reason: `${forest} needs it`, checkout: repo, plan, ...more }) };
+};
+
+test('two forests that ask for one file at the same moment: exactly one gets it, the other hears who', async () => {
+  const { own, plan } = askState('ask-race', [{ id: 'a', paths: ['a/x.js'] }, { id: 'b', paths: ['b/x.js'] }]);
+  const ask = (forest) => new Promise((resolve, reject) => execFile(process.execPath, [tool, 'ask', 'lib/shared.js', '--state', own, '--forest', forest, '--checkout', repo, '--plan', plan, '--reason', 'an export'],
+    (error, out) => (error ? reject(error) : resolve({ forest, ...JSON.parse(out) }))));
+  const answers = await Promise.all(['a', 'b', 'a', 'b'].map(ask));
+  const winner = answers.find((answer) => answer.granted).forest;
+  for (const answer of answers) {
+    assert.equal(answer.granted, answer.forest === winner);
+    assert.equal(answer.owner, winner);
+  }
+  assert.equal(askedPaths(own).filter((row) => row.granted).length, 1);
+  // The slug of both names is the same; the files are not.
+  const other = askPath(own, { path: 'lib-shared.js', forest: winner === 'a' ? 'b' : 'a', reason: 'r', checkout: repo, plan });
+  assert.equal(other.granted, true);
+});
+
+test('a file of another forest, of a security forest or of root is not granted, and the answer names the owner', () => {
+  const { own, ask } = askState('ask-owner', [{ id: 'a', paths: ['mine/x.js'], hooks: ['lib/registry.js'] }, { id: 'n1', forest: 'run', paths: ['Run/core.js'] },
+    { id: 'late', paths: ['late'], deps: ['run'] }, { id: 'sec', paths: ['auth/token.js'], security: true }, { id: 'old', status: 'done', paths: ['old/x.js'] },
+    { id: 'joined', status: 'done', paths: ['joined/x.js'] }, { id: 'far', repo: 'beta', paths: ['far/x.js'] }]);
+  mark({ state: own, kind: 'built', id: 'joined', sha: a });
+  assert.deepEqual([ask('a', 'run/core.js').owner, ask('a', 'late/new.js').owner, ask('a', 'joined/x.js').owner], ['run', 'late', 'joined']);
+  const secure = ask('a', 'auth/token.js');
+  assert.equal(secure.granted, false);
+  assert.match(secure.why, /sec, a security forest/);
+  for (const path of ['AGENTS.md', 'docs/CLAUDE.md', '.github/workflows/ci.yml', '.gitattributes', '.env', 'lib/registry.js']) assert.equal(ask('a', path).owner, 'root', path);
+  assert.equal(ask('a', 'deps.lock', { 'root-only': 'x.js,deps.lock' }).owner, 'root');
+  assert.equal(ask('a', 'old/x.js').granted, true, 'work in the base holds nothing');
+  assert.equal(ask('a', 'far/x.js').granted, true, 'the same path in another repository is another file');
+  assert.equal(ask('a', 'Mine/x.js').why, 'it is in the path list already');
+  assert.equal(ask('a', 'new/y.js', { plan: undefined }).granted, false, 'without a plan nobody knows the owner');
+  assert.throws(() => ask('nobody', 'new/y.js'), /no open forest nobody/);
+});
+
+test('only a single file is granted: no folder, pattern, place outside, or link', () => {
+  const { own, ask } = askState('ask-shape', [{ id: 'a', paths: ['a/x.js'] }, { id: 'b', paths: ['b/x.js'] }]);
+  mkdirSync(join(repo, 'folder'), { recursive: true });
+  for (const path of ['folder', 'folder/', 'src/*.js', '../out.js', '/etc/x', 'C:/x', 'a//b', 'x/./y', 'name.', '', 'base/below.js']) assert.equal(ask('a', path).granted, false, path);
+  assert.deepEqual(askedPaths(own), [], 'a wrong question leaves no open point');
+  symlinkSync(join(repo, 'folder'), join(repo, 'alias'), 'junction');
+  assert.match(ask('a', 'alias/x.js').why, /link/);
+  rmSync(join(repo, 'alias'), { recursive: true });
+  assert.equal(ask('a', '.\\folder\\[id] new.tsx').path, 'folder/[id] new.tsx');
+  assert.equal(ask('b', 'folder/[id] new.tsx/below').granted, false, 'a file below a granted file');
+});
+
+test('the plan itself is changed by root alone', () => {
+  const place = join(repo, 'plans');
+  mkdirSync(place, { recursive: true });
+  writeFileSync(join(place, 'p.json'), JSON.stringify({ nodes: [{ id: 'a', repo: 'alpha', status: 'pending', paths: ['a/x.js'], security: false }] }));
+  assert.equal(askPath(join(base, 'ask-plan'), { path: 'plans/p.json', forest: 'a', reason: 'r', checkout: repo, plan: join(place, 'p.json') }).owner, 'root');
+  rmSync(place, { recursive: true });
+});
+
+test('the sixth file is not granted and root is told; asking again costs nothing', () => {
+  const { own, ask } = askState('ask-limit', [{ id: 'a', paths: ['a/x.js'] }]);
+  for (let i = 1; i <= ASK_LIMIT; i++) { assert.equal(ask('a', `f/${i}.js`).granted, true); assert.equal(ask('a', `F/${i}.js`).granted, true); }
+  const sixth = ask('a', 'f/6.js');
+  assert.equal(sixth.granted, false);
+  assert.equal(sixth.limit, true);
+  assert.match(sixth.why, /the path list of the plan is wrong/);
+  assert.equal(askedPaths(own).length, ASK_LIMIT + 1);
+  assert.match(readFileSync(report(own).text, 'utf8'), /\| a \| f\/6\.js \| not granted: 5 files/);
+});
+
+test('a resume brings back what was granted and one open point for each refusal', () => {
+  const { own, ask } = askState('ask-resume', [{ id: 'a', paths: ['src/a'] }, { id: 'b', paths: ['src/b'] }]);
+  assert.equal(ask('b', 'lib/new.js').granted, true);
+  ask('b', 'src/a/x.js', { reason: 'an export' });
+  mark({ state: own, kind: 'built', id: 'b', sha: b, file: reply('ask-built', { acceptance: [{ check: 'b works', pass: false }] }) });
+  const { resume } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' });
+  assert.deepEqual(resume.asked.map((row) => [row.forest, row.path, row.granted]), [['b', 'lib/new.js', true], ['b', 'src/a/x.js', false]]);
+  assert.deepEqual(resume.findings.map((x) => [x.id, x.source, x.needs]), [['acceptance-b-1', 'acceptance', ['a']], ['path-b-2', 'path', ['a']]]);
+  assert.equal(ask('b', 'lib/new.js').granted, true, 'the grant holds after an interruption');
+  assert.equal(ask('a', 'lib/new.js').owner, 'b');
+  mark({ state: own, kind: 'fixed', id: 'path-b-2', sha: head });
+  assert.deepEqual(status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id), ['acceptance-b-1']);
+});
+
+test('a file that is only missing from a list is a correction, and the node passes', () => {
+  const own = join(base, 'fix-only');
+  const nodes = [{ id: 'a', title: 'a', brief: 'a', repo: 'alpha', status: 'pending', deps: [], paths: ['a/x.js'], acceptance: ['works'], security: false }];
+  const plan = reply('fix-only', { nodes });
+  const { batch } = closeReview(own, plan);
+  const done = recordReview(own, reply('fix-only-records', { records: [{ batch, kind: 'part', part: 1, verdicts: [{ id: 'a', demand: contentOf(nodes[0]), verdict: 'pass', findings: [] }], fixes: ['a: add lib/y.js to paths'] }] }));
+  assert.deepEqual(done.passed, ['a']);
+  assert.deepEqual(done.corrections, [{ forest: 'a', node: 'a', fixes: ['a: add lib/y.js to paths'] }]);
 });

@@ -11,6 +11,9 @@
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
+//   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b]
+//        a builder needs one file outside its paths: grants it at once, or names the owner
+//   asked [--for a,b]     every such request with its answer
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
@@ -22,6 +25,7 @@
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { report } from './swarm-train/report.mjs';
@@ -120,6 +124,8 @@ const COMMANDS = {
     const wanted = String(options.for || '').split(',');
     return readKind(state, 'notice').filter((entry) => wanted.includes(entry.id)).map(({ id, sha, text }) => ({ forest: id, commit: sha, text }));
   },
+  ask: (state, [path], options) => askPath(state, { ...options, path }),
+  asked: (state, _, options) => askedPaths(state, options),
   progress: (state, [text]) => {
     mkdirSync(state, { recursive: true });
     appendFileSync(join(state, 'progress.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);

@@ -137,6 +137,8 @@ const DONE = {
     handover: { type: 'object', description: 'only when you near 128 tool calls or are blocked with work left: commit, push where allowed and return the whole doctrine-handover/1 object, part implementer (templates/handover.md); a fresh agent continues from it in your worktree. A tool-call limit is reason limit, even though the result status is blocked; use reason blocked only when a fresh agent would hit the same stop. Omit when done.', properties: { open: { type: 'array' }, next: { type: 'string' } }, required: ['open', 'next'] } },
   required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance', ...(UNIT.length ? ['commits'] : [])],
 }
+// Pull request pairs keep their reply as it is: only a builder of a train reports what it asked for.
+if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged' }
 const FINDINGS = {
   type: 'object',
   properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' }, class: { type: 'string', description: 'class name | how it was searched | other instances or none found' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix', 'class'] } } },
@@ -746,7 +748,7 @@ if (BUILD_ONLY) {
   return {
     ...empty, status: built ? 'built' : 'failed', branch: head?.branch || a.branch, worktree: head?.worktree || a.worktree || null,
     commit: head?.commit || null, acceptance: head?.acceptance || [], open: head?.handover?.open || [], summary: head?.summary || '',
-    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
+    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(head?.askedPaths?.length ? { askedPaths: head.askedPaths } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
     ...unit, ...(run.writers > 1 ? { agents: { implementers: run.writers, critics: 0 } } : {}),
   }
 }
