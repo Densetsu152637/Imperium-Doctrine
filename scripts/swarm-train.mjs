@@ -18,7 +18,9 @@
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
-//        long notes stay in the state folder, where the builder reads them with `show note <id>`
+//        long notes stay in the state folder, where the builder reads them with `show note <id>`.
+//        With the options of `status` (--train, --repo or --repos, --name) the copy also carries `resume`; with
+//        --after <state folder of an earlier run> it is the following train, on the joined state of that run
 //   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
 //        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
 //        --again asks once more about an unchanged node whose defect was corrected in another node
@@ -34,7 +36,7 @@ import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, wa
 import { report } from './swarm-train/report.mjs';
 import { joinedForests, securityOf } from './swarm-train/security.mjs';
 import { ageOf, gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
-import { isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
+import { earlierTrain, isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
 
 export { slug, status };
 const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote'];
@@ -154,7 +156,12 @@ const COMMANDS = {
     if (action === 'waive') return void waiveReview(state, rest[0], rest[1], options);
     throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
   },
-  launch: (state, [source], options) => launchScript(state, source, options),
+  launch: (state, [source], { script, out, after, ...options }) => {
+    const found = options.train ? COMMANDS.status(state, [], options) : null;
+    const { resume, ...checked } = found || {};
+    const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after)) } } : {}) });
+    return { ...copy, ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
+  },
   admit: (state, [source], options) => admit(state, source, options),
   report: (state) => report(state),
   dir: (state) => { mkdirSync(join(state, 'logs'), { recursive: true }); return state; },

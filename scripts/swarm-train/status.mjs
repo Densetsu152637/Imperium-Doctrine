@@ -3,6 +3,7 @@
 // when a finished run of suites says so.
 import { join } from 'node:path';
 import { askedPaths } from './ask-path.mjs';
+import { joinedForests } from './security.mjs';
 import { ageOf, gitIn, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
@@ -132,6 +133,22 @@ export function status({ state, repo, train, name = '' }) {
     // Minutes of silence tell a stuck test run from a slow one.
     progressAgeSeconds: ageOf(join(state, 'progress.jsonl')),
   };
+}
+
+/**
+ * What a following train builds on: the last joined state per repository of an earlier run, and the forests it holds.
+ * Only a tested, green state may carry another train.
+ */
+export function earlierTrain(state) {
+  const joins = readKind(state, 'join');
+  if (!joins.length) throw new Error(`${state} holds no joined state`);
+  const bases = {};
+  for (const repo of unique(joins.map((entry) => entry.repo || ''))) {
+    const last = joinsOf(state, repo).at(-1);
+    if (!isTested(last) || last.compiles === false || last.failures?.length) throw new Error(`the last joined state of ${repo || 'the earlier run'} is not green: finish that train first`);
+    bases[repo] = last.sha;
+  }
+  return { bases, held: [...joinedForests(state, joins)] };
 }
 
 /** One `resume` for a train over several repositories: `repos` is name=checkout,name=checkout. A marker is stale only when no repository knows it. */

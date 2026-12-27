@@ -13,8 +13,9 @@ import { contentOf, launchScript } from '../../scripts/swarm-train/plan-review.m
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { source } = loadOrchestration(root, 'swarm-roadmap');
-const script = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
-  `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
+const load = (text) => new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
+  `return (async () => {${text.replace('export const meta', 'const meta')}})()`);
+const script = load(source);
 
 const node = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [], gated: false,
   gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: [`${id}/a.js`], security: false, ...extra });
@@ -31,7 +32,7 @@ const provenHead = (head, more = {}) => ({ head, tested: true, ran: ['unit'], jo
 
 // `ticks` gives a label or child id a duration, so completion order is scripted rather than the call order.
 // Every node of a case has a passed plan review unless the case brings its own.
-async function run(given, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {} } = {}) {
+async function run(given, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {}, body = script } = {}) {
   const args = given.nodes ? { planReview: passed(given.nodes), ...given } : given;
   const calls = [];
   const events = [];
@@ -64,7 +65,7 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
     const reply = child(input, built);
     return later(`build:${input.id}`, () => { const value = reply === undefined ? built : reply; onBuilt(input, value); return value; });
   };
-  const result = await script(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
+  const result = await body(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
   return { result, calls, events, logs, labels: calls.map((call) => call.label), at: (event) => events.indexOf(event) };
 }
 const state = (result) => Object.fromEntries(result.forests.map((row) => [row.id, row.state]));
@@ -620,6 +621,32 @@ test('the workflow and the script take the same fingerprint of a node, and a cop
   writeFileSync(join(folder, 'nodes.json'), JSON.stringify({ nodes }));
   const { scriptPath } = launchScript(folder, join(folder, 'nodes.json'), { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, 'copy.js') });
   assert.match(readFileSync(scriptPath, 'utf8'), /^const given = \{"plan":.*"id":"n2"/m);
+});
+
+test('two successive trains: the second stands on the first, builds what it left, and a copy resumes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'swarm-following-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  // The last forest needs one of the first train and one of its own.
+  const nodes = [...many(29), node('last', { deps: ['n1', 'n29'] })];
+  const plan = join(folder, 'nodes.json');
+  writeFileSync(plan, JSON.stringify({ nodes }));
+  const first = await run({ nodes });
+  assert.deepEqual([first.result.status, first.result.counts.merged, first.result.next.length], ['finished', 23, 7]);
+  const held = first.result.forests.filter((row) => row.state === 'merged').map((row) => row.id);
+  const copy = (name, more) => load(readFileSync(launchScript(join(folder, name), plan, { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, `${name}.js`), ...more }).scriptPath, 'utf8'));
+  const earlier = { state: join(folder, 'one'), bases: { alpha: 'abc1234' }, held };
+  const second = await run({ run: 'two', planReview: passed(nodes) }, { body: copy('two', { earlier }) });
+  assert.deepEqual([second.result.status, second.result.counts.merged, second.result.counts.total, second.result.next], ['finished', 7, 7, []]);
+  assert.ok(second.labels.every((label) => !held.some((id) => label === `build:${id}`)), 'nothing is built twice');
+  assert.deepEqual([second.result.trains[0].branch, second.result.trains[0].base], ['swarm/two', 'abc1234']);
+  assert.equal(second.calls.find((call) => call.input).input.base, 'abc1234');
+  // One forest left over is still a train: it stands on work nobody has published.
+  const lone = await run({ run: 'three', planReview: passed(nodes) }, { body: copy('three', { earlier: { ...earlier, held: nodes.map((n) => n.id).filter((id) => id !== 'last') } }) });
+  assert.deepEqual([lone.result.mode, lone.result.counts.merged, lone.calls[0].input.buildOnly], ['swarm', 1, true]);
+
+  const forests = Object.fromEntries(many(23).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: true }]));
+  const resumed = await run({ planReview: passed(nodes) }, { body: copy('one', { resume: { mode: 'swarm', trains: { alpha: provenHead('h1') }, forests } }) });
+  assert.ok(resumed.labels.every((label) => !/^(build|critic):n([1-9]|1\d|2[0-3])$/.test(label)), 'the copy carries what is finished');
 });
 
 // ---- What the first reviews of the engine found.

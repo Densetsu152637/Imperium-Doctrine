@@ -19,7 +19,7 @@ A forest is servable when it is ready, or all its open parents are servable. The
 
 - **The word decides.** A zerg starts only on the owner's zerg word, never by a tier or by size. It needs no further question.
 - **Threshold 24.** A tier 3 swarm with 12 builders at about 65 minutes each fills a join about every half hour, as long as one remote run takes. Two full rounds of it are 24 forests; from there on a remote run per join would queue and hold the work up. Below 24 a zerg word is never refused: it gets a swarm of the highest tier, and root says so in one line: "zerg: 9 forests, below 24, so a swarm of the highest tier".
-- A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the following train, one after the other, until none is left.
+- A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the [following train](launch.md#following-train), one after the other, until none is left.
 
 ## Plan review before the build
 

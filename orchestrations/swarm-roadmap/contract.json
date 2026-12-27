@@ -109,6 +109,7 @@
       "securityModel": { "type": "string", "description": "model of security reviewers" },
       "noBuilds": { "type": "boolean", "description": "builders run no builds or tests; the joins do" },
       "base": { "type": "string", "description": "base ref, default origin/main" },
+      "bases": { "type": "object", "description": "a following train: joined head of the earlier train per repository, written by swarm-train.mjs launch --after" },
       "implementNode": {
         "type": ["string", "object"],
         "description": "child workflow name, or { scriptPath }"

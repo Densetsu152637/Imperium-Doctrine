@@ -232,16 +232,25 @@ const LARGEST = 480_000;
  * A copy of the workflow script that carries `nodes` and `planReview`: a large plan is too long to write into the call.
  * It holds what the engine decides from. Notes stay in the state folder, a scope that repeats the title is left out, and
  * finished nodes keep only their id. What the caller passes as arguments goes before what the copy holds.
+ * `resume` is what `status` proved for an interrupted run. `earlier` ({ state, bases, held }) makes the run a following
+ * train: it starts from the joined heads of the earlier one, counts the forests in it as done and keeps their reviews.
  */
-export function launchScript(state, source, { script, out }) {
+export function launchScript(state, source, { script, out, resume, earlier }) {
   if (!script || !out) throw new Error('launch needs --script <swarm-roadmap.js> and --out <file>');
   const plan = loadPlan(source);
+  if (earlier) {
+    if (resolve(earlier.state) === resolve(state)) throw new Error('a following train needs a run name and state folder of its own');
+    mkdirSync(join(state, 'planned'), { recursive: true });
+    const known = readKind(state, 'planned').map((entry) => entry.id);
+    for (const entry of readKind(earlier.state, 'planned')) if (!known.includes(entry.id)) writeJson(join(state, 'planned', `${slug(entry.id)}.json`), entry);
+  }
   const nodes = plan.nodes.map(({ notes, ...n }) => {
-    if (n.status === 'done') return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [] };
+    if (n.status === 'done' || earlier?.held.includes(n.forest || n.id)) return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [] };
     if (notes) { mkdirSync(join(state, 'note'), { recursive: true }); writeJson(join(state, 'note', `${slug(n.id)}.json`), { id: n.id, text: notes }); }
     const { brief, ...rest } = n;
     return { ...rest, ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
   });
-  const copy = carry(script, out, { plan: resolve(source), nodes, planReview: { nodes: reviewsOf(state, plan).map(({ by, round, ...entry }) => entry) } });
+  const copy = carry(script, out, { plan: resolve(source), nodes, planReview: { nodes: reviewsOf(state, plan).map(({ by, round, ...entry }) => entry) },
+    ...(resume ? { resume } : {}), ...(earlier ? { bases: earlier.bases } : {}) });
   return { ...copy, nodes: nodes.length, reviewed: reviewsOf(state, plan).length, unflagged: plan.unflagged };
 }

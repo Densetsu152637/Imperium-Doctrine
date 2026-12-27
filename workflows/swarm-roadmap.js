@@ -61,6 +61,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   securityModel string   optional model of auditors (default specialist)
  *   noBuilds    boolean    builders run no builds or tests
  *   base        string     base ref (default "origin/main")
+ *   bases       { repo: commit }   a following train: the joined heads of the earlier, unpublished train (`launch --after`)
  *   implementNode string | { scriptPath }   child workflow (default 'doctrine:implement-node', then 'implement-node')
  *
  * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
@@ -292,7 +293,8 @@ const blocked = open.filter((n) => blockReason(n)).map((n) => ({ id: n.id, reaso
 const ready = servable.filter((n) => waveOf.get(n.id) === 1)
 
 const asked = a.tier || 2
-const mode = a.resume?.mode || ((asked <= 1 && !a.zerg) || servable.length <= 1 ? 'single' : a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm')
+// A following train stands on unpublished work, so even its last forest gets no pull request of its own.
+const mode = a.resume?.mode || (a.bases && servable.length ? (a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm') : (asked <= 1 && !a.zerg) || servable.length <= 1 ? 'single' : a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm')
 const TIER = mode === 'single' ? asked : a.zerg && mode === 'swarm' ? 3 : Math.max(2, asked)
 const taken = mode === 'zerg' ? servable : mode === 'swarm' ? servable.slice(0, ZERG_MIN - 1) : [ready.find((n) => !n.gaps.length) || servable[0]].filter(Boolean)
 const following = servable.filter((n) => !taken.includes(n)).map((n) => n.id)
@@ -435,7 +437,7 @@ for (const f of F.values()) {
   if (trains[f.repo]) continue
   const spec = one(a.trains, f.n.repo) || {}
   const old = resume.trains?.[f.repo] || {}
-  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
+  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
   // A joined head counts as tested only when its own run is proven; otherwise a join tests it again.
   const train = trains[f.repo]
   if (train.head && (!old.tested || (old.compiles !== false && untried(train, old).length))) train.untested = true

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mark, nextJoin, renameSuite, status } from '../../scripts/swarm-train.mjs';
-import { statusOfAll } from '../../scripts/swarm-train/status.mjs';
+import { earlierTrain, statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
 import { admit, closeReview, contentOf, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
@@ -539,6 +539,27 @@ test('hook files and foundations come from the notes, and a launch copy leaves t
   assert.deepEqual([given.nodes[0].notes, given.nodes[0].brief, given.nodes[0].noted, given.nodes[1].acceptance], [undefined, undefined, true, []]);
   assert.match(execFileSync(process.execPath, [tool, 'show', 'note', 'a', '--state', own], { encoding: 'utf8' }), /additive hook lines/);
   assert.throws(() => launchScript(own, savePlan('huge', [planNode('a', { brief: 'x'.repeat(5e5) })]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'no.js') }), /more than 480000/);
+});
+
+test('launch carries the resume and what a following train stands on, so nobody types either', () => {
+  const own = join(base, 'carried');
+  const plan = savePlan('carried', [planNode('a'), planNode('b'), planNode('c', { deps: ['a'] })]);
+  const script = fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url));
+  const given = (file) => JSON.parse(readFileSync(file, 'utf8').match(/^const given = (.*)$/m)[1]);
+  const launch = (folder, out, ...more) => JSON.parse(execFileSync(process.execPath, [tool, 'launch', plan, '--state', folder, '--script', script, '--out', out, ...more], { encoding: 'utf8' }));
+  const { batch, parts } = closeReview(own, plan);
+  recordReview(own, reply('carried-r', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: parts[0].nodes.map(({ id, demand }) => ({ id, demand, verdict: 'pass', findings: [] })) }] }));
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  mark({ state: own, kind: 'join', id: 'o/r-1', sha: head, 'repo-name': 'o/r', file: reply('carried-j', { status: 'done', merged: ['a'], ran: ['unit'], compiles: true, failures: [{ test: 'T', signature: 's', cause: 'c' }] }) });
+  const told = launch(own, join(base, 'resumed.js'), '--repo', repo, '--train', 'swarm/x', '--name', 'o/r');
+  assert.deepEqual(told.resumed, { forests: 1, findings: 1 });
+  assert.deepEqual(given(told.scriptPath).resume, status({ state: own, repo, train: 'swarm/x', name: 'o/r' }).resume);
+  // The next train: only on a green state, in a folder of its own, with the reviews of the first.
+  assert.throws(() => earlierTrain(own), /not green: finish that train first/);
+  mark({ state: own, kind: 'join', id: 'o/r-2', sha: head, 'repo-name': 'o/r', file: reply('carried-k', { status: 'done', merged: [], ran: ['unit'], compiles: true, failures: [] }) });
+  const next = given(launch(join(base, 'carried-2'), join(base, 'next.js'), '--after', own).scriptPath);
+  assert.deepEqual([next.bases, next.nodes.map((n) => n.status), next.planReview.nodes.length], [{ 'o/r': head }, ['done', 'pending', 'pending'], 3]);
+  assert.throws(() => launchScript(own, plan, { script, out: join(base, 'same.js'), earlier: { state: own, ...earlierTrain(own) } }), /folder of its own/);
 });
 
 // Paths avoid the names of files the fixture repository holds.
