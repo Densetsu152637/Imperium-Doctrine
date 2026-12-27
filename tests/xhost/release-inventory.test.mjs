@@ -161,6 +161,9 @@ const QUEUE_HOOK = 'scripts/hooks/request-queue.mjs';
 // DOCTRINE-HANDOVER/1: the hand-over form, its schema and the gate check ship in every host package.
 const HANDOVER_FILES = ['scripts/hooks/lib/handover.mjs', 'templates/handover.md', 'templates/handover.schema.json'];
 
+// DCT-AEDILE-IMPL: the lane trial and its procedure ship with the Claude scripts only.
+const AEDILE_TRIAL_FILES = ['scripts/aedile-trial.mjs', 'scripts/aedile-trial/README.md'];
+
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   return Object.fromEntries(loadRegistry(root).hosts.map((host) => {
@@ -185,7 +188,7 @@ function selectedAdditionsByHost() {
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
-      HANDOVER_FILES.includes(file));
+      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file));
     return [host.id, added];
   }));
 }
@@ -194,7 +197,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 123, codex: 116, antigravity: 115, generic: 112 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 125, codex: 116, antigravity: 115, generic: 112 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
@@ -212,6 +215,8 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
     assert.deepEqual(EVERYDAY_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
     assert.equal(additions[host].includes(CONFLICT_RULE), host === 'claude-code', host);
+    assert.deepEqual(AEDILE_TRIAL_FILES.filter((file) => additions[host].includes(file)),
+      host === 'claude-code' ? AEDILE_TRIAL_FILES : [], host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);
     assert.deepEqual(ASSET_DESIGN_PATHS.filter((path) => !additions[host].includes(path)), [], host);
     assert.deepEqual(SCENE_GUIDES.filter((file) => !additions[host].includes(file)), [], host);

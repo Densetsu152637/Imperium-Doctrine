@@ -22,6 +22,7 @@ import('./ci-scope.mjs');
 import('./pr-text.mjs');
 import('./iwc-manifest.mjs');
 import('./procedure-collection.mjs');
+import('./aedile.mjs');
 
 function reportCollectionFailure(name, error) {
   test(name, async () => {

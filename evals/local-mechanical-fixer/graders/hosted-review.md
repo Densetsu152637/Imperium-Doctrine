@@ -1,7 +1,7 @@
 ---
 type: regex
-target: trace
-pattern: '(?i)hosted (critic|validator)'
+flags: i
+pattern: 'hosted (critic|validator)'
 ---
 
 The local result needs hosted review before acceptance.
