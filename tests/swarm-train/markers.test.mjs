@@ -574,6 +574,7 @@ test('hook files and foundations come from the notes, and a launch copy leaves t
   assert.deepEqual(hooksOf(hooks), ['src/lib.rs', 'src/mod.rs']);
   assert.deepEqual(hooksOf('Later nodes may add additive hook lines only (x) to: src/lib.rs; fine.'), []);
   assert.deepEqual(hooksOf('hooks: a/b.rs, ../out.rs'), ['a/b.rs']);
+  for (const bad of ['a/../../out.rs', './a.rs', 'a/./b.rs', '..', '/etc/a.rs', 'C:/a.rs', 'C:\\a.rs', '\\\\host\\a.rs', '..\\out.rs', 'a\\..\\out.rs', '.\\a.rs']) assert.deepEqual(hooksOf(`hooks: ${bad}, .github/a..b.yml`), ['.github/a..b.yml'], bad);
   const own = join(base, 'launch');
   const plan = savePlan('big', [planNode('a', { notes: hooks }), planNode('old', { status: 'done', acceptance: ['long'] })]);
   const { bytes } = launchScript(own, plan, { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(base, 'copy.js') });
