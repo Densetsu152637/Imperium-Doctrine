@@ -2,7 +2,7 @@
 
 Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm train](train.md).
 
-`<D>` is the Doctrine checkout or installed plugin, `<state>` the folder that `node <D>/scripts/swarm-train.mjs dir --state-of <checkout> --run <name>` creates and prints. All paths are absolute.
+`<D>` is the Doctrine checkout or installed plugin, `<state>` the folder that `node <D>/scripts/swarm-train.mjs dir --state-of <checkout> --run <name>` creates and prints. All paths are absolute. A slash at the end of a folder is dropped, in the call as in the path lists of the plan; on a command line write none, because a last backslash swallows the closing quote.
 
 ## What the project supplies
 
@@ -10,10 +10,10 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 |---|---|
 | The plan | a plan folder (`plan.json`, `nodes/`), or a JSON file `{ "nodes": [...] }` with the fields named at the head of the script |
 | `security` true or false on every open node | the node field of plan schema 3. A plan with a gap is refused with the list; nobody guesses it |
-| Acceptance checks and exact `paths` per node | the node. A node without checks waits |
+| Acceptance checks and exact `paths` per node | the node. A node without checks waits. An item that only hosted CI, another machine or a person can show begins with `remote:` or `manual:`; "CI green" alone counts as `remote`. The run [reports it and never repairs it](train.md#what-the-run-cannot-show) |
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
 | A checkout per repository name | `repos`; without it agents do not know where the repository is. When it names one repository, nodes without a name belong to it. A `trains` entry that no node uses is refused |
-| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `swarm-train.mjs rename-suite <join id> --from <name> --to <name> --state <state>` mends a wrong name |
+| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Of an entry four keys are read: `name`, `command`, `platform`, `where`; another one refuses the start. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `swarm-train.mjs rename-suite <join id> --from <name> --to <name> --state <state>` mends a wrong name |
 | Files that only root changes, and files that a tool writes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list); `trains.<repo>.generated`, by default the known lock files |
 | How builders compile, and the disk limits | `builds` ([disk](#limits)). `builds.rule` is text of at most 2,000 characters, also on several lines, that every builder, repairer and merger gets, such as a job limit or the variable that points a build at the lent folder. It only adds limits |
 
@@ -23,8 +23,8 @@ From a node's notes the reader takes two things only. `foundation: true` on a li
 
 1. `node <D>/scripts/swarm-train.mjs nodes <plan> --state <state>` prints `nodes`, `planReview` and `unflagged`. Fill every gap in the plan first.
 2. Have the nodes [reviewed](train.md#plan-review-before-the-build).
-3. `node <D>/scripts/swarm-train.mjs launch <plan> --state <state> --script <D>/workflows/swarm-roadmap.js --out <state>/launch.js` writes a copy of the script that carries the plan and its reviews. **Nobody types a plan into a call.** Builders read long notes from the state folder. A plan above 480,000 bytes goes into part files beside the copy (`partFiles`), and a missing or changed part refuses the start by its name. The command also writes the matching `implement-node` beside the copy and names it as the child, because a host starts only a file this session may read. It checks that copy and names its hash (`implementNodeHash`). Write the copy again after a change of the plan or a new review.
-4. Measure: the call below with `measure: true` added. It starts no agent. State its `start` line with the machine's load and lock status ([machine load](SKILL.md#machine-load)). **With one servable forest the run is no train, also for a zerg word:** the line then says "one servable forest: this is a single run that pushes and opens a draft pull request". `unreadablePaths` names nodes whose paths no comparison can read, such as a backslash or a wildcard; they count as nodes without paths. A finished security node in that list guards the nearest folder its path names, or the whole repository.
+3. `node <D>/scripts/swarm-train.mjs launch <plan> --state <state> --script <D>/workflows/swarm-roadmap.js --out <state>/launch.js` writes a copy of the script that carries the plan and its reviews. **Nobody types a plan into a call.** Builders read long notes from the state folder. A plan above 480,000 bytes goes into part files beside the copy (`partFiles`), and a missing or changed part refuses the start by its name. The command also writes the matching `implement-node` beside the copy and names it as the child, because a host starts only a file this session may read. So `--out` lies in the state folder, and an `implementNode` of your own has to lie there too. It checks that copy and names its hash (`implementNodeHash`). Write the copy again after a change of the plan or a new review.
+4. Measure: the call below with `measure: true` added. It starts no agent. State its `start` line with the machine's load and lock status ([machine load](SKILL.md#machine-load)). **With one servable forest the run is no train, also for a zerg word:** the line then says "one servable forest: this is a single run that pushes and opens a draft pull request". "N without exact paths" in the line counts forests of which a node has no `paths`, or one that no comparison can read: they run, but nobody holds a file for them, the joins settle overlaps, and their builders cannot ask for files. `unreadablePaths` names nodes whose paths no comparison can read, such as a backslash or a wildcard; they count as nodes without paths. A finished security node in that list guards the nearest folder its path names, or the whole repository.
 5. Every named check is green on the base before the start. A check known to be red there is one finding of the base for one repairer, never one of a forest: have it repaired first.
 6. Start: the same call without `measure`.
 
@@ -45,7 +45,7 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
 - `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`; give no `implementNode` that lies in another worktree. The copy of `plan-check` starts by path too. Read `skills/swarm/train.md` and `skills/swarm/launch.md` from the branch: the older skills stay loaded in that session.
 - `plan: <path>` alone lets an explorer read a Markdown plan. Save the `nodes` of its reply to a file, have that file reviewed, and use it as the plan from then on.
 - The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push.
-- Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, disputed, next, record }`. `refused` names what is missing in `error`.
+- Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, questions, disputed, next, record }`. Each entry of `open` has a [`standing`](train.md#result-and-record). `refused` names what is missing in `error`.
 
 ## Following train
 

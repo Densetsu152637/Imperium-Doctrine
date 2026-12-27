@@ -17,8 +17,8 @@
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
-//   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b]
-//        a builder needs one file outside its paths: grants it at once, or names the owner
+//   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b] [--line <text>]
+//        a builder needs one file outside its paths: grants it at once, or names the owner; --line is the one line it needs there
 //   asked [--for a,b]     every such request with its answer
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
@@ -198,7 +198,7 @@ const COMMANDS = {
     if ((options.repo || options.repos) && !options.train && !after) throw new Error('launch with --repo or --repos needs --train <branch>, or --after <state folder> for a following train');
     const found = options.train ? COMMANDS.status(state, [], options) : null;
     const { resume, ...checked } = found || {};
-    const earlier = after ? { state: resolve(after), ...earlierTrain(resolve(after), options) } : undefined;
+    const earlier = after ? { state: resolve(after), ...earlierTrain(resolve(after), { ...options, nodes: loadPlan(source).nodes }) } : undefined;
     const copy = launchScript(state, source, { script, out, resume, earlier });
     return { ...copy, ...(earlier ? { after: earlier.chain.map((link) => link.run), ...(earlier.gap ? { gap: earlier.gap } : {}) } : {}), ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
   },

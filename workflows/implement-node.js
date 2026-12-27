@@ -140,7 +140,7 @@ const DONE = {
   required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance', ...(UNIT.length ? ['commits'] : [])],
 }
 // Pull request pairs keep their reply as it is: only a builder of a train reports what it asked for.
-if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged' }
+if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged; or the rows the brief asks for' }
 if (BUILD_ONLY) DONE.properties.remarks = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, answer: { type: 'string' } }, required: ['id', 'answer'] }, description: 'only when the brief holds remarks of the plan review: your answer to each, by its id' }
 const FINDINGS = {
   type: 'object',

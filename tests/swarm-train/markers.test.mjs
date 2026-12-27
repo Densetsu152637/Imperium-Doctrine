@@ -1363,3 +1363,29 @@ test('a findings verdict that only calls the earlier blocks repaired adds no def
   const told = say([{ id: 'a B1', state: 'repaired', reason: 'item 2' }]);
   assert.deepEqual([told.blocks, told.passed], [[], 1]);
 });
+
+test('a line asked for in a file of another forest travels to the resume, and a line the merger added is read before the train counts as finished', () => {
+  const { own, ask } = askState('ask-line', [{ id: 'a', paths: ['src/a'] }, { id: 'b', paths: ['src/b'] }]);
+  assert.equal(ask('b', 'src/a/x.md', { line: '  See b. ' }).granted, false, 'a line gives no right to the file');
+  assert.throws(() => ask('b', 'src/a/x.md', { line: 'one\ntwo' }), /one line/);
+  assert.equal(askedPaths(own)[0].line, 'See b.');
+  mark({ state: own, kind: 'built', id: 'b', sha: b });
+  const now = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume;
+  assert.deepEqual(now().findings.map((x) => [x.id, x.line, x.needs]), [['path-b-1', 'See b.', ['a']]]);
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('ask-line-j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'fixed', id: 'path-b-1', sha: head, security: 'no' });
+  assert.deepEqual([now().findings, now().trains.alpha.unread], [[], [head]]);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('ask-line-s', { findings: [], coveredAll: true }) });
+  assert.deepEqual(now().trains.alpha.unread, []);
+});
+
+test('an item that only hosted CI can show holds no following train back, by the words of the plan alone', () => {
+  const own = join(base, 'outside-next');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, deps: '-', shares: '-', file: reply('outside-built', { acceptance: [{ check: 'CI green', pass: false }], needsProof: [] }) });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('outside-review', { findings: [], coveredAll: true }) });
+  mark({ state: own, kind: 'join', id: 'o-r-1', sha: head, 'repo-name': 'o/r', file: reply('outside-join', { status: 'done', merged: ['a'], ran: ['unit'], compiles: true, failures: [] }) });
+  const plan = (acceptance) => ({ repo, nodes: [{ id: 'a', acceptance }] });
+  assert.deepEqual(earlierTrain(own, plan(['CI green'])).held, ['a']);
+  assert.throws(() => earlierTrain(own, plan(['the parser works'])), /open findings: acceptance-a-1/);
+  assert.throws(() => earlierTrain(own, { repo }), /open findings: acceptance-a-1/);
+});

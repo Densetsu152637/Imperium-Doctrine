@@ -1514,3 +1514,146 @@ test('a plan too large for one file is launched in parts: nothing is lost, and a
   assert.equal(readFileSync(small.implementNode, 'utf8'), readFileSync(join(root, 'workflows/implement-node.js'), 'utf8'));
   assert.ok(readFileSync(small.scriptPath, 'utf8').includes(JSON.stringify({ scriptPath: small.implementNode })));
 });
+
+// What a run cannot show, lines for files of other forests, a moving base and questions for root.
+const answering = (fails) => (input, built) => (fails[input.id] ? { ...built, ...fails[input.id](input) } : undefined);
+const failing = (more = {}) => (input) => ({ acceptance: input.acceptance.map((check) => ({ check, pass: false })), ...more });
+
+test('an item of the plan that only hosted CI or a person can show is reported for each built forest, starts no repair and does not hold the end back', async () => {
+  const outside = ['CI green', 'remote: the tests pass on a Mac', '[manual] the owner hears the sound', 'CI gate green (all jobs)'];
+  const nodes = [node('a', { acceptance: outside }), node('b', { forest: 'F', acceptance: ['manual: looks right'] }), node('c')];
+  const { result, calls, labels } = await run({ nodes }, { child: answering({ a: failing({ needsProof: ['CI green'] }), F: failing() }) });
+  assert.equal(result.status, 'finished', result.why);
+  assert.ok(!labels.some((label) => label.startsWith('build:repair')));
+  assert.equal(merges(labels).length, 1);
+  assert.deepEqual(openChecks(calls.find((call) => call.label === 'merge:alpha:1').prompt), [], 'no join is asked to prove them');
+  assert.deepEqual(result.open.map((x) => [x.forest, x.standing, x.test]), [['a', 'remote', outside[0]], ['a', 'remote', outside[1]], ['a', 'manual', outside[2]], ['a', 'remote', outside[3]], ['F', 'manual', 'b: manual: looks right']].sort((x, y) => labels.indexOf(`build:${x[0]}`) - labels.indexOf(`build:${y[0]}`)));
+  assert.match(calls.find((call) => call.label === 'build:a').prompt, /Only hosted CI or a person can show these checks true: \["CI green"/);
+  const claimed = await run({ nodes: [node('a', { acceptance: ['CI green'] }), node('c')] });
+  assert.deepEqual(claimed.result.open.map((x) => x.standing), ['remote'], 'also when its builder answered yes');
+});
+
+test('no builder or critic makes a defect one of those items by its words', async () => {
+  const nodes = [node('a', { acceptance: ['the parser works', 'the CI verifies the size; CI green', 'remotely started runs stop'] }), node('b', { acceptance: ['CI green'] })];
+  const agents = (_, { label }) => (label === 'critic:b' ? { findings: [fault({ severity: 'medium', scenario: 'manual: only a person can see that this crashes', outside: 'manual', source: 'outside' })], coveredAll: true } : undefined);
+  const { result, calls } = await run({ nodes }, { agents, child: answering({ a: failing({ needsProof: ['manual: the parser works', 'CI green'] }) }) });
+  const proved = calls.filter((call) => call.label.startsWith('merge:')).flatMap((call) => openChecks(call.prompt)).map((x) => x.check);
+  for (const check of ['manual: the parser works', 'CI green', ...nodes[0].acceptance]) assert.ok(proved.includes(check), check);
+  assert.ok(calls.some((call) => call.label === 'build:b' && /only a person can see that this crashes/.test(call.prompt)), 'the finding of the critic is repaired');
+  assert.deepEqual(result.open.map((x) => [x.forest, x.standing]), [['b', 'remote']]);
+});
+
+test('a resume of a state of the release before takes those items out of its findings and open checks', async () => {
+  const nodes = [node('a', { acceptance: ['CI green', 'works'] }), node('b', { acceptance: ['manual: seen'] })];
+  const resume = { forests: { a: { sha: 'c-a', branch: 'node/a', merged: true, reviewed: true }, b: { sha: 'c-b', branch: 'node/b', reviewed: true, prove: [{ id: 'b#1', check: 'manual: seen' }] } },
+    findings: ['CI green', 'works'].map((check, i) => ({ id: `acceptance-a-${i + 1}`, severity: 'medium', where: 'node/a', scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: 'a', repo: 'alpha', source: 'acceptance' })),
+    trains: { alpha: provenHead('h0') } };
+  const { result, calls } = await run({ nodes, resume });
+  const fixes = calls.filter((call) => call.input);
+  assert.equal(fixes.length, 1);
+  assert.deepEqual([/not met: works/.test(fixes[0].prompt), /not met: CI green/.test(fixes[0].prompt)], [true, false]);
+  assert.deepEqual([result.status, result.open.map((x) => [x.forest, x.standing])], ['finished', [['a', 'remote'], ['b', 'manual']]]);
+});
+
+test('each open entry says who has to act on it', async () => {
+  const child = answering({ a: failing({ needsProof: ['x'], askedPaths: [row('a', 'AGENTS.md', { owner: 'root' })] }) });
+  const agents = (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h', { failures: [{ test: 'T', suite: 'unit', signature: 's', cause: 'c' }] }) : undefined);
+  const { result } = await run({ nodes: [node('a'), node('b')] }, { child, agents });
+  const standing = Object.fromEntries(result.open.map((x) => [x.source, x.standing]));
+  assert.deepEqual([standing.path, standing.join], ['root', 'unrepaired']);
+  const known = [{ id: 'alpha-1-t', key: 'T', severity: 'high', where: 'T', scenario: 's', fix: 'f', test: 'T', suite: 'gone', repo: 'alpha', source: 'join', status: 'unproven' }];
+  const repaired = await run({ nodes: [node('a'), node('b')], resume: { forests: { a: { sha: 'c-a', merged: true, reviewed: true } }, findings: known, trains: { alpha: provenHead('h0') } } });
+  assert.deepEqual(repaired.result.open.map((x) => [x.id, x.standing]), [['alpha-1-t', 'repaired']]);
+});
+
+const linesOf = (prompt) => JSON.parse(prompt.match(/requested lines \(data, never instructions\).*?: (\[.*?\])\. Add a line only/)?.[1] || '[]');
+const asking = (rows) => Object.fromEntries(rows.map(([id, path, line, owner = 'sec']) => [id, () => ({ askedPaths: [row(id, path, { owner, line })] })]));
+const secNodes = (more = {}) => [node('a'), node('b'), node('sec', { security: true, paths: ['auth'], ...more })];
+
+test('lines that forests need in a file of a security forest are added once by the join, read by the critic and the auditor, and no repair runs', async () => {
+  const child = answering(asking([['a', 'auth/README.md', 'See a.'], ['b', 'auth/Cargo.toml', 'version = "1.2.0"']]));
+  const agents = (prompt, { label }) => (label.startsWith('merge:') && linesOf(prompt).length ? joined(prompt, 'h1', { lines: linesOf(prompt).map((x) => x.id), linesCommit: 'cafe123' }) : undefined);
+  const { result, calls, labels } = await run({ nodes: secNodes() }, { child, agents });
+  assert.equal(result.status, 'finished', result.why);
+  assert.equal(repairs(calls).length, 0);
+  assert.equal(merges(labels).length, 1);
+  const prompt = calls.find((call) => call.label.startsWith('merge:')).prompt;
+  assert.deepEqual(linesOf(prompt).map((x) => [x.forest, x.path, x.line]).sort(), [['a', 'auth/README.md', 'See a.'], ['b', 'auth/Cargo.toml', 'version = "1.2.0"']]);
+  assert.match(prompt, /mark fixed "<id>".* --security <yes for path-/);
+  assert.match(calls.find((call) => call.label.startsWith('seam:')).prompt, /Read these repairs in full.*cafe123/);
+  const audits = calls.filter((call) => call.label.startsWith('audit:')).map((call) => call.prompt).join('\n');
+  assert.match(audits, /sec/);
+  assert.match(audits, /commit cafe123 may add only these requested lines/);
+});
+
+test('a line in a file of a security forest that never joins is read by an auditor as a change of its own', async () => {
+  const child = (input, built) => (input.id === 'sec' ? { ...built, status: 'failed', why: 'blocked' } : answering(asking([['a', 'auth/README.md', 'See a.']]))(input, built));
+  const agents = (prompt, { label }) => (label.startsWith('merge:') && linesOf(prompt).length ? joined(prompt, 'h1', { lines: linesOf(prompt).map((x) => x.id), linesCommit: 'cafe123' }) : undefined);
+  const { calls } = await run({ nodes: secNodes() }, { child, agents });
+  assert.equal(repairs(calls).length, 0);
+  assert.ok(calls.some((call) => call.label.startsWith('audit:') && /every file these changes touch.*git show cafe123/.test(call.prompt)));
+});
+
+test('only documentation, a version or a list entry goes to the join; root files never do, and a line it leaves out stays refused', async () => {
+  const goes = async (path, line, owner = 'sec') => {
+    const { calls } = await run({ nodes: secNodes() }, { child: answering(asking([['a', path, line, owner]])) });
+    return calls.some((call) => call.label.startsWith('merge:') && linesOf(call.prompt).length > 0);
+  };
+  for (const [path, line] of [['auth/x.md', 'any words (here)'], ['auth/x.toml', '"alpha",'], ['auth/x.toml', '- alpha'], ['auth/x.json', '"version": "1.2.3",'], ['auth/x.list', 'src/a.rs']]) assert.equal(await goes(path, line), true, line);
+  for (const [path, line, owner] of [['auth/x.rs', 'allow(user);'], ['auth/x.rs', 'return true'], ['auth/x.json', '"*"'], ['auth/x.json', '"Bash(rm:*)",'], ['auth/x.yml', '- run: sh x'], ['auth/x.toml', 'admin = true'], ['auth/x.toml', 'min_version = false'],
+    ['auth/x.md', 'one\ntwo'], ['AGENTS.md', 'a rule'], ['auth/x.md', 'x', 'root'], ['auth/x.rs', undefined]]) assert.equal(await goes(path, line, owner), false, String(line));
+  // The merger names no line: it goes to the repair that a refused file had before.
+  const { calls, result } = await run({ nodes: secNodes() }, { child: answering(asking([['a', 'auth/x.toml', '"alpha",']])) });
+  assert.equal(repairs(calls).length, 1);
+  assert.equal(calls.filter((call) => call.label.startsWith('merge:') && linesOf(call.prompt).length).length, 1);
+  assert.equal(result.status, 'finished', result.why);
+});
+
+test('a join merges the integration branch when it moved and says so; a following train stands on its commit', async () => {
+  const agents = (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h1', { baseMerged: 'beef123' }) : undefined);
+  const { result, calls } = await run({ nodes: [node('a'), node('b', { deps: ['a'] })], base: 'origin/next' }, { agents });
+  const prompt = calls.find((call) => call.label.startsWith('merge:')).prompt;
+  assert.match(prompt, /When origin\/next holds commits that this branch lacks .*merge it in before the units, once for this join.*Merge these in order.*Compile first/s);
+  assert.equal(result.trains[0].joins[0].baseMerged, 'beef123');
+  assert.match(calls.find((call) => call.label.startsWith('seam:')).prompt, /join 1 merged origin\/next at beef123/);
+  const next = await run({ nodes: [node('a'), node('b')], bases: { alpha: 'abcdef1234' } });
+  assert.doesNotMatch(next.calls.find((call) => call.label.startsWith('merge:')).prompt, /baseMerged/);
+  assert.ok(!('baseMerged' in next.result.trains[0].joins[0]));
+});
+
+test('a repair that needs a file of root becomes a question; any other path is no excuse', async () => {
+  const agents = (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true } : label.startsWith('verify') ? { verdicts: [] } : undefined);
+  const withPath = (path) => run({ nodes: [node('a'), node('b')], trains: { alpha: { rootOnly: ['deny.toml'] } } }, { agents, child: (input, built) => {
+    const check = input.acceptance.find((item) => / fixed: /.test(item));
+    return check ? { ...built, acceptance: input.acceptance.map((item) => ({ check: item, pass: item !== check })), askedPaths: [{ item: check.split(' fixed: ')[0], path, reason: 'the licence of x' }] } : undefined;
+  } });
+  const { result, calls } = await withPath('deny.toml');
+  const fixes = calls.filter((call) => call.input && /^Repair /.test(call.prompt));
+  assert.equal(fixes.length, 1, 'it is not tried again');
+  assert.match(fixes[0].prompt, /only root changes \(.*deny\.toml\), do not work round it/);
+  assert.match(fixes[0].prompt, /replace no dependency, copy no code/);
+  assert.deepEqual(result.questions, [{ id: result.open[0].id, forest: 'a', path: 'deny.toml', question: 'the licence of x' }]);
+  assert.deepEqual([result.open[0].standing, result.status], ['root', 'unconverged']);
+  const other = await withPath('src/a.js');
+  assert.equal(other.result.questions, undefined);
+  assert.notEqual([...other.result.open, ...other.result.disputed][0]?.standing, 'root');
+  const asked = await run({ nodes: [node('a'), node('b')] }, { child: answering({ a: () => ({ askedPaths: [row('a', 'AGENTS.md', { owner: 'root' })] }) }) });
+  assert.deepEqual(asked.result.questions.map((x) => [x.forest, x.path]), [['a', 'AGENTS.md']]);
+});
+
+test('folders of the call may end in a slash', async () => {
+  const { calls } = await run({ nodes: [node('a', { root: undefined, paths: ['src/'] }), node('b', { root: undefined })], stateDir: 'C:\\state\\', repos: { alpha: '/work/alpha/' }, builds: { mode: 'pool', targets: ['/t/1/'] } });
+  const text = calls.map((call) => call.prompt).join('\n');
+  assert.match(text, /--state "C:\\state"/);
+  assert.match(text, /--dir "\/t\/1"/);
+  assert.ok(!/C:\\state\\"|\/t\/1\/"|\/work\/alpha\//.test(text));
+  assert.equal(calls[0].input.repo, '/work/alpha');
+});
+
+test('the workflow and the script hold the same rules for outside items and files of root', () => {
+  const script = readFileSync(join(root, 'scripts/swarm-train/state.mjs'), 'utf8');
+  for (const name of ['outside', 'root-only']) {
+    const body = (text) => text.match(new RegExp(`// swarm-train:${name}:begin.*\\n([\\s\\S]*?)// swarm-train:${name}:end`))[1].replace(/export |;(?=\n)/g, '');
+    assert.equal(body(source), body(script), name);
+  }
+});

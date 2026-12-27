@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { unansweredFinding, unansweredOf } from './plan-kinds.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
-import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, outsideItems, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -43,7 +43,7 @@ export function untakenRuns(state, name, id) {
 const saidOf = (joins, key) => unique(joins.flatMap((entry) => entry[key] || []));
 
 /** The finding of a refused file; swarm-roadmap.js writes the same one from the builder's reply. */
-const refusedFile = ({ id, forest, path, reason, owner, why }) => ({ id, severity: 'medium', where: path, scenario: `${forest} needs a change in ${path}, which it did not get (${why}): ${reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', forest, needs: owner ? [owner] : [] });
+const refusedFile = ({ id, forest, path, reason, line, owner, why }) => ({ id, severity: 'medium', where: path, scenario: `${forest} needs a change in ${path}, which it did not get (${why}): ${reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', forest, needs: owner ? [owner] : [], ...(line ? { line } : {}) });
 
 const branchOf = (mark) => mark.branch || `node/${slug(mark.id)}`;
 /** What Git says of the commits, branches and worktrees that the markers of a run name, read once; `more` are further commits to ask about. */
@@ -171,8 +171,10 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   });
   // Repairs on a repair branch that no reading of whole repairs has seen.
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
-  const unread = unique(fixed.map((value) => value.sha).filter((sha) => repairBranches.some((branch) => inRef(sha, branch)) &&
-    !branches.some((branch) => inRef(sha, branch)) && !readers.some((marker) => inRef(sha, marker.sha))));
+  // A line the merger added for a forest is a commit of the train itself, and later forests may stand on it.
+  const byMerger = ({ id, sha }) => /^path-/.test(slug(id)) && head && inRef(sha, head) && !repairBranches.some((branch) => inRef(sha, branch));
+  const unread = unique(fixed.filter((value) => byMerger(value) || (repairBranches.some((branch) => inRef(value.sha, branch)) &&
+    !branches.some((branch) => inRef(value.sha, branch)))).map((value) => value.sha).filter((sha) => !readers.some((marker) => inRef(sha, marker.sha))));
   // What the workflow needs to know which repairs and readings changed security code that no joined forest answers for.
   const origin = new Map(findings.map((x) => [slug(x.id), x]));
   // Its files come from Git: since the built commit on the branch of its forest, else since the joined state it was cut from.
@@ -258,10 +260,12 @@ export function owesReading(state, joined, upTo, latest) {
 }
 
 /** What keeps an earlier train from being finished: nobody may build on it and publish the later train in its place. */
-function openIn(state, last, joins, { repo, name, history }) {
+function openIn(state, last, joins, { repo, name, history, nodes }) {
   const { resume } = status({ state, repo, train: last.sha, name, history });
   const train = resume.trains[name.toLowerCase()];
-  const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed').map((x) => x.id);
+  // What only hosted CI or a person can show, by the item of the plan, holds no later train back.
+  const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(check) === slug(x.test));
+  const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed' && !outside(x)).map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   // A repair on the branch of a forest that this train holds would be missing from the next one, which counts the forest as done.
   const late = [...joinedForests(state, joins)].filter((id) => resume.forests[id] && !resume.forests[id].merged);
@@ -294,7 +298,7 @@ function owesSeam(state, joins, { name, forests, holds }) {
  * What a following train builds on: the last joined state per repository, and the forests that the earlier run and every
  * train below it hold. Only finished trains may carry another one: green, every finding closed, everything read, and each
  * inside the next. Git answers for the markers, so `repo`, or `repos` as name=checkout,name=checkout, names the
- * checkouts. `chain` is what the state of the following train keeps.
+ * checkouts; `nodes` are those of the plan. `chain` is what the state of the following train keeps.
  */
 export function earlierTrain(state, options = {}) {
   const below = chainOf(state);
@@ -324,7 +328,7 @@ export function earlierTrain(state, options = {}) {
 }
 
 /** One finished train: its last joined states, its forests, and what Git says in each repository; `more` are the heads it should hold. */
-function finishedTrain(state, { repo, repos }, more) {
+function finishedTrain(state, { repo, repos, nodes = [] }, more) {
   const joins = readKind(state, 'join');
   if (!joins.length) throw new Error(`${state} holds no joined state`);
   const names = unique(joins.map((entry) => entry.repo || ''));
@@ -343,7 +347,7 @@ function finishedTrain(state, { repo, repos }, more) {
     const gap = history.gap ? ` (${history.gap})` : '';
     // In another repository every marker is stale, so nothing would seem open.
     if (!history.holds(last.sha, last.sha)) throw new Error(`${checkout} does not know ${last.sha}, the last joined state of ${title}${gap}`);
-    const open = openIn(state, last, all, { repo: checkout, name, history });
+    const open = openIn(state, last, all, { repo: checkout, name, history, nodes });
     if (open.length) throw new Error(`the train of ${title} is green but not finished; ${open.join('; ')}: finish that train first${gap}`);
     if (history.gap) gaps.push(history.gap);
     holds[name] = history.holds;

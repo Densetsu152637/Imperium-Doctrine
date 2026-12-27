@@ -4,17 +4,12 @@
 import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { loadPlan } from './plan-review.mjs';
-import { gitIn, logEvent, planPath, readEvents, readKind, slug } from './state.mjs';
+import { gitIn, logEvent, planPath, readEvents, readKind, ROOT_ONLY, slug } from './state.mjs';
 
 /** Files a forest may ask for before root has to look at its path list. */
 export const ASK_LIMIT = 5;
 const low = (value) => String(value ?? '').toLowerCase();
 const overlaps = (x, y) => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
-// Agent rules, CI, host and build settings, secrets and Git's own files steer or protect every forest. No plan path opens
-// them by asking. train.md names the same kinds.
-const ROOT_ONLY = [/^\.(git[^/]*|claude|codex|circleci|buildkite)(\/|$)/, /(^|\/)(agents|claude)(\.[^/]*)?\.md$/, /(^|\/)\.env[^/]*(\/|$)/,
-  /(^|\/)(jenkinsfile[^/]*|(azure|bitbucket)-pipelines\.ya?ml|\.travis\.yml|appveyor\.yml)$/, /(^|\/)(\.mcp\.json|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.netrc|\.cargo\/[^/]+)$/,
-  /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]+\.(pem|key|p12|pfx|jks|keystore|crt|cer))$/];
 
 /** One relative file path in the plan's spelling, or why it is none. */
 function fileIn(checkout, asked) {
@@ -66,7 +61,7 @@ function ownerOf(state, { plan, forest, path, rootOnly, generated }) {
 }
 
 /**
- * Every request with its answer, in order: { id, forest, path, reason, granted, owner, why }. `owner` is a forest, `root`,
+ * Every request with its answer, in order: { id, forest, path, reason, line, granted, owner, why }. `owner` is a forest, `root`,
  * or empty when nobody owns the file. Asking again changes nothing after a grant; a refusal is judged anew.
  */
 export function askedPaths(state, { for: only } = {}) {
@@ -83,20 +78,22 @@ export function askedPaths(state, { for: only } = {}) {
     const refusal = event.why ? { owner: event.owner || '', why: event.why }
       : rival ? { owner: rival.forest, why: `it was granted to ${rival.forest}` }
         : granted.filter((row) => row.forest === event.id).length >= ASK_LIMIT ? { owner: '', why: `${ASK_LIMIT} files were granted already: the path list of the plan is wrong, root has to look at it`, limit: true } : null;
-    rows.set(key, { id: old?.id || `path-${slug(event.id)}-${countOf.get(event.id)}`, forest: event.id, path: event.path, reason: event.reason, granted: !refusal, ...(refusal || { owner: event.id, why: '' }), repo: event.repo });
+    rows.set(key, { id: old?.id || `path-${slug(event.id)}-${countOf.get(event.id)}`, forest: event.id, path: event.path, reason: event.reason, ...(event.line ? { line: event.line } : {}), granted: !refusal, ...(refusal || { owner: event.id, why: '' }), repo: event.repo });
   }
   const wanted = String(only || '').split(',').filter(Boolean);
   return [...rows.values()].filter((row) => !wanted.length || wanted.includes(row.forest)).map(({ repo, ...row }) => row);
 }
 
-export function askPath(state, { path: asked, forest, reason, checkout, plan, runner, 'root-only': rootOnly, generated }) {
+export function askPath(state, { path: asked, forest, reason, line, checkout, plan, runner, 'root-only': rootOnly, generated }) {
   if (!forest || !checkout || !String(reason || '').trim()) throw new Error('ask <path> needs --forest, --checkout and --reason');
+  const wanted = String(line ?? '').trim();
+  if (/[\r\n]/.test(wanted) || wanted.length > 300) throw new Error('--line takes one line of at most 300 characters');
   const { path, why } = fileIn(checkout, asked);
   if (!path) return { granted: false, path: asked, why };
   const { own, ...found } = ownerOf(state, { plan, forest, path, rootOnly, generated });
   if (own) return { granted: true, path, why: found.why };
   // Appended whole and read back: a request that stands before this one has the file.
-  logEvent(state, { kind: 'ask', id: forest, path, reason: String(reason).trim().slice(0, 400), ...found, runner: String(runner || 1) });
+  logEvent(state, { kind: 'ask', id: forest, path, reason: String(reason).trim().slice(0, 400), ...(wanted ? { line: wanted } : {}), ...found, runner: String(runner || 1) });
   const { id, ...answer } = askedPaths(state, { for: forest }).find((row) => low(row.path) === low(path));
   return answer;
 }
