@@ -50,7 +50,8 @@ test('a docs-only train PR traces the fixed Linux jobs, xhost scope and missing 
   assert.ok(actions.includes('synchronize'));
   assert.ok(actions.includes('edited'));
   assert.ok(!actions.includes('closed'));
-  assert.doesNotMatch(trigger, /(?:paths|branches)(?:-ignore)?:/);
+  assert.doesNotMatch(trigger, /paths(?:-ignore)?:|branches:/);
+  assert.match(trigger, /^ {4}branches-ignore: \['release\/\*\*'\]$/m);
 
   // Normalize only these workflow fields. Run scope and gate decisions through the production script.
   const entries = [...workflow.split('\njobs:\n')[1].matchAll(/^  ([\w-]+):\n((?: {4}[^\n]*\n|\n)*)/gm)];
