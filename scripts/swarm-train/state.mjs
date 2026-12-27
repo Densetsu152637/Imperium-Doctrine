@@ -2,7 +2,7 @@
 // claims. Nothing here is a source of truth about code: `status` checks every marker against Git.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 
 // The same names as the workflow's, so ids and branches match.
 export const slug = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -10,6 +10,63 @@ export const SHA = /^[0-9a-f]{7,64}$/i;
 /** Two ids of one commit, whether short or long. */
 export const sameCommit = (x, y) => SHA.test(x || '') && SHA.test(y || '') && (x.startsWith(y) || y.startsWith(x));
 export const gitIn = (repo) => (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+
+/**
+ * Which commit holds which in one repository, read from Git once: `holds(sha, ref)` answers as `git merge-base
+ * --is-ancestor` does, and a commit or ref Git does not know is never held. `names` are the commits and refs of all
+ * questions; a question about another one costs a Git call. `gap` says why a "no" may be wrong in this clone.
+ */
+export function ancestry(repo, names) {
+  const git = gitIn(repo);
+  const answers = new Map();
+  const askGit = (sha, ref) => {
+    const key = `${sha}\n${ref}`;
+    if (!answers.has(key)) {
+      let held = true;
+      try { git('merge-base', '--is-ancestor', sha, ref); } catch { held = false; }
+      answers.set(key, held);
+    }
+    return answers.get(key);
+  };
+  try {
+    const { ids, reach } = readHistory(repo, names);
+    const holds = (sha, ref) => (ids.has(sha) && ids.has(ref) ? Boolean(ids.get(sha) && ids.get(ref)) && reach(ids.get(ref), ids.get(sha)) : askGit(sha, ref));
+    const shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
+    return { holds, gap: shallow ? `${repo} is a shallow clone: a commit that counts as not contained may lie behind its cut` : '' };
+  } catch {
+    return { holds: askGit, gap: `Git cannot read the whole history in ${repo}: objects are missing or damaged, so what it could not show counts as not contained` };
+  }
+}
+
+function readHistory(repo, names) {
+  const git = (input, ...args) => execFileSync('git', ['-C', repo, ...args], { input: `${input.join('\n')}\n`, encoding: 'utf8', maxBuffer: Infinity, stdio: ['pipe', 'pipe', 'ignore'] }).split('\n').slice(0, -1);
+  // A name with a line break would shift every answer after it.
+  const wanted = [...new Set(names)].filter((name) => typeof name === 'string' && name && !/[\0-\x1f]/.test(name));
+  const look = (list) => (list.length ? git(list, 'cat-file', '--batch-check=%(objectname) %(objecttype)') : []).map((line) => /^([0-9a-f]{40,64}) (commit|tag)$/.exec(line) || []);
+  const found = look(wanted);
+  const tags = [...new Set(found.filter(([, , type]) => type === 'tag').map(([, id]) => id))];
+  const peeled = new Map(look(tags.map((id) => `${id}^{commit}`)).map(([, id], i) => [tags[i], id || '']));
+  if (found.length !== wanted.length || peeled.size !== tags.length) throw new Error('Git left a name out');
+  const ids = new Map(found.map(([, id = ''], i) => [wanted[i], peeled.has(id) ? peeled.get(id) : id]));
+  const tips = [...new Set(ids.values())].filter(Boolean);
+  // Children come before their parents, so one pass down the list finds everything a commit holds, and nothing below the
+  // last commit in question matters.
+  const lines = tips.length ? git(tips, 'rev-list', '--topo-order', '--parents', '--stdin') : [];
+  const place = new Map(lines.map((line, i) => [line.split(' ', 1)[0], i]));
+  const last = tips.reduce((most, id) => Math.max(most, place.get(id)), -1);
+  const parents = lines.slice(0, last + 1).map((line) => line.split(' ').slice(1).map((id) => place.get(id)));
+  const reached = new Map();
+  const reach = (from, to) => {
+    if (!reached.has(from)) {
+      const seen = new Uint8Array(last + 1);
+      seen[place.get(from)] = 1;
+      for (let i = place.get(from); i <= last; i++) if (seen[i]) for (const parent of parents[i]) if (parent <= last) seen[parent] = 1;
+      reached.set(from, seen);
+    }
+    return reached.get(from)[place.get(to)] === 1;
+  };
+  return { ids, reach };
+}
 
 /** The folder: --state, or doctrine-swarm/<run> in the Git common folder of a checkout, which every worktree shares. */
 export function stateFolder(options) {
@@ -81,6 +138,15 @@ export function claim(state, kind, name, holder, more = {}) {
     // Another process may still be writing it; an unreadable claim belongs to somebody else.
     return readJson(path)?.holder ?? 'unknown';
   }
+}
+
+/** The earlier trains a run was started on, oldest first: [{ run, state, bases: { repository: head }, held: [forest] }]. */
+export function chainOf(state) {
+  const path = join(state, 'chain.json');
+  if (!existsSync(path)) return [];
+  const links = readJson(path)?.links;
+  if (!Array.isArray(links) || !links.every((link) => link?.run && isAbsolute(link.state || '') && Array.isArray(link.held))) throw new Error(`the chain of earlier trains of ${basename(state)} is damaged (${path}): write it again with launch --after <state of the train before it>`);
+  return links;
 }
 
 export const release = (state, kind, name) => rmSync(join(state, kind, `${slug(name)}.json`), { force: true });

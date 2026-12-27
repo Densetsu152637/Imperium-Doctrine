@@ -1,10 +1,10 @@
 // What the markers of a run prove against Git after an interruption: the `resume` argument of swarm-roadmap. A marker is a
 // claim; only what a branch, a repair branch or the train really holds counts, and a joined state counts as tested only
 // when a finished run of suites says so.
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
-import { ageOf, gitIn, leftOpen, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { ageOf, ancestry, chainOf, gitIn, leftOpen, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -44,12 +44,29 @@ const saidOf = (joins, key) => unique(joins.flatMap((entry) => entry[key] || [])
 /** The finding of a refused file; swarm-roadmap.js writes the same one from the builder's reply. */
 const refusedFile = ({ id, forest, path, reason, owner, why }) => ({ id, severity: 'medium', where: path, scenario: `${forest} needs a change in ${path}, which it did not get (${why}): ${reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', forest, needs: owner ? [owner] : [] });
 
-export function status({ state, repo, train, name = '' }) {
+const branchOf = (mark) => mark.branch || `node/${slug(mark.id)}`;
+/** What Git says of the commits, branches and worktrees that the markers of a run name, read once; `more` are further commits to ask about. */
+export function historyOf({ state, repo, train }, more = []) {
   const git = gitIn(repo);
-  const inRef = (sha, ref) => {
-    if (!SHA.test(sha || '')) return false;
-    try { git('merge-base', '--is-ancestor', sha, ref); return true; } catch { return false; }
-  };
+  const worktrees = new Map();
+  const heads = [];
+  let folder = '';
+  for (const line of git('worktree', 'list', '--porcelain').split('\n').map((text) => text.trim())) {
+    if (line.startsWith('worktree ')) folder = line.slice(9);
+    if (line.startsWith('HEAD ')) heads.push(line.slice(5));
+    if (line.startsWith('branch refs/heads/')) worktrees.set(line.slice(18), folder);
+  }
+  const repairTips = new Map(git('for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/repair').split('\n').map((text) => text.trim()).filter(Boolean)
+    .map((line) => [line.slice(line.indexOf(' ') + 1), line.slice(0, line.indexOf(' '))]));
+  const built = readKind(state, 'built');
+  const marks = [...built, ...['review-before', 'review', 'finding', 'fixed', 'join', 'remote'].flatMap((kind) => readKind(state, kind))];
+  const names = [train, ...repairTips.keys(), ...heads, ...built.map(branchOf), ...marks.flatMap((mark) => [mark.sha, ...(Array.isArray(mark.failures) ? mark.failures.map((x) => x?.remote) : [])]), ...more];
+  return { ...ancestry(repo, names), worktrees, repairTips };
+}
+
+export function status({ state, repo, train, name = '', history = historyOf({ state, repo, train }) }) {
+  const { worktrees, repairTips } = history;
+  const inRef = (sha, ref) => SHA.test(sha || '') && history.holds(sha, ref);
   const damaged = [];
   const stale = [];
   const read = (kind) => readKind(state, kind, damaged).filter((entry) => {
@@ -62,20 +79,14 @@ export function status({ state, repo, train, name = '' }) {
     stale.push(`${kind}/${slug(value.id)}.json`);
     return false;
   };
-  const worktrees = new Map();
-  let folder = '';
-  for (const line of git('worktree', 'list', '--porcelain').split('\n').map((text) => text.trim())) {
-    if (line.startsWith('worktree ')) folder = line.slice(9);
-    if (line.startsWith('branch refs/heads/')) worktrees.set(line.slice(18), folder);
-  }
-  const repairBranches = git('for-each-ref', '--format=%(refname:short)', 'refs/heads/repair').split('\n').map((text) => text.trim()).filter(Boolean);
+  const repairBranches = [...repairTips.keys()];
   const joins = joinsOf(state, name, damaged).filter((entry) => known('join', entry, train));
   const head = joins.at(-1)?.sha || '';
   const last = joins.filter(isTested).at(-1);
   const tested = Boolean(last) && sameCommit(last.sha, head);
 
-  const marks = read('built').filter((mark) => known('built', mark, mark.branch || `node/${slug(mark.id)}`, train));
-  const branches = marks.map((mark) => mark.branch || `node/${slug(mark.id)}`);
+  const marks = read('built').filter((mark) => known('built', mark, branchOf(mark), train));
+  const branches = marks.map(branchOf);
   const fixed = read('fixed').filter((value) => known('fixed', value, train, ...branches, ...repairBranches));
   const done = new Map(fixed.map((value) => [slug(value.id), value]));
   const forests = {};
@@ -153,7 +164,7 @@ export function status({ state, repo, train, name = '' }) {
   // A finished repair that no join holds yet joins next.
   const repairs = repairBranches.flatMap((branch) => {
     const own = fixed.filter((value) => inRef(value.sha, branch) && !(head && inRef(value.sha, head)) && !branches.some((other) => inRef(value.sha, other)));
-    return own.length ? [{ branch, commit: git('rev-parse', branch).trim(), ids: own.map((value) => value.id) }] : [];
+    return own.length ? [{ branch, commit: repairTips.get(branch), ids: own.map((value) => value.id) }] : [];
   });
   // Repairs on a repair branch that no reading of whole repairs has seen.
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
@@ -176,7 +187,7 @@ export function status({ state, repo, train, name = '' }) {
       trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), cannot: saidOf(joins, 'cannot'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
     },
-    damaged, stale,
+    damaged, stale, ...(history.gap ? { gap: history.gap } : {}),
     claims: readKind(state, 'claim').map(({ id, holder, at }) => ({ id, runner: holder, at })),
     // Minutes of silence tell a stuck test run from a slow one.
     progressAgeSeconds: ageOf(join(state, 'progress.jsonl')),
@@ -220,38 +231,28 @@ export function owesReading(state, joined, upTo, latest) {
   });
 }
 
-/** Whether commit `sha` is part of commit `ref`. */
-const ancestorIn = (repo) => {
-  const git = gitIn(repo);
-  return (sha, ref) => {
-    try { git('merge-base', '--is-ancestor', sha, ref); return true; } catch { return false; }
-  };
-};
-
 /** What keeps an earlier train from being finished: nobody may build on it and publish the later train in its place. */
-function openIn(state, last, joins, { repo, name }) {
-  const { resume } = status({ state, repo, train: last.sha, name });
+function openIn(state, last, joins, { repo, name, history }) {
+  const { resume } = status({ state, repo, train: last.sha, name, history });
   const train = resume.trains[name.toLowerCase()];
   const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed').map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   return [findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
     train.unread.length && `repairs nobody read: ${train.unread.join(', ')}`, unheard.length && `remote failures no join heard of: ${unheard.join(', ')}`,
-    owesReading(state, joins, last, { sha: (id) => resume.forests[id]?.sha, holds: ancestorIn(repo) }) && 'a forest without a finished critic or reading of its repair, or security code without an audit',
-    owesSeam(state, joins, { repo, name, forests: resume.forests }) && 'no seam review read all of it'].filter(Boolean);
+    owesReading(state, joins, last, { sha: (id) => resume.forests[id]?.sha, holds: history.holds }) && 'a forest without a finished critic or reading of its repair, or security code without an audit',
+    owesSeam(state, joins, { name, forests: resume.forests, holds: history.holds }) && 'no seam review read all of it'].filter(Boolean);
 }
 
 /**
  * The rule of seamAreas in swarm-roadmap.js, over the forests these joins hold: forests that share a path or build on each
  * other, above 12 every area with two of them. A built marker without these flags counts as sharing.
  */
-function owesSeam(state, joins, { repo, name, forests }) {
+function owesSeam(state, joins, { name, forests, holds }) {
   const marks = new Map(readKind(state, 'built').map((entry) => [entry.id, entry]));
   const ids = [...joinedForests(state, joins)].filter((id) => marks.has(id) && forests[id]);
   if (ids.length < 2) return false;
-  const ancestor = ancestorIn(repo);
-  const holds = (entry, id) => ancestor(forests[id].sha, entry.sha);
   const readings = readKind(state, 'finding').filter((entry) => entry.coveredAll !== false && slug(entry.id).startsWith(name ? `seam-${slug(name)}-` : 'seam-'));
-  const unreadIn = (area, members) => !readings.some((entry) => new RegExp(`-${area}-\\d+$`).test(entry.id) && members.every((id) => holds(entry, id)));
+  const unreadIn = (area, members) => !readings.some((entry) => new RegExp(`-${area}-\\d+$`).test(entry.id) && members.every((id) => holds(forests[id].sha, entry.sha)));
   const listed = (text, id) => String(text || '').split(',').some((other) => other !== id && ids.includes(other));
   const near = (id) => { const { deps, shares } = marks.get(id); return !shares || shares === '*' || listed(shares, id) || listed(deps, id); };
   if (ids.length <= 12) return ids.some(near) && unreadIn('all', ids);
@@ -262,16 +263,47 @@ function owesSeam(state, joins, { repo, name, forests }) {
 }
 
 /**
- * What a following train builds on: the last joined state per repository of an earlier run, and the forests it holds.
- * Only a finished train may carry another one: green, every finding closed, everything read. Git answers for the markers,
- * so `repo`, or `repos` as name=checkout,name=checkout, names the checkouts.
+ * What a following train builds on: the last joined state per repository, and the forests that the earlier run and every
+ * train below it hold. Only finished trains may carry another one: green, every finding closed, everything read, and each
+ * inside the next. Git answers for the markers, so `repo`, or `repos` as name=checkout,name=checkout, names the
+ * checkouts. `chain` is what the state of the following train keeps.
  */
-export function earlierTrain(state, { repo, repos } = {}) {
+export function earlierTrain(state, options = {}) {
+  const below = chainOf(state);
+  const chain = [];
+  const heads = new Map();
+  const gaps = [];
+  for (const link of [...below, { state, held: [] }]) {
+    const run = basename(link.state);
+    const broken = (why) => new Error(link.state === state ? why : `${basename(state)} stands on the train ${run} (${link.state}), and that link of the chain is broken: ${why}`);
+    let train;
+    try { train = finishedTrain(link.state, options, [...heads.values()].map((head) => head.sha)); } catch (error) { throw broken(error.message); }
+    const lost = link.held.filter((id) => !train.held.includes(id));
+    if (lost.length) throw broken(`its joined states no longer hold ${lost.join(', ')}`);
+    const names = Object.keys(train.bases);
+    for (const name of names) {
+      // A run of one repository may leave its name out.
+      const key = [slug(name), ...(names.length === 1 && heads.size === 1 && (!name || heads.has('')) ? heads.keys() : [])].find((other) => heads.has(other));
+      const old = heads.get(key);
+      if (old && !train.holds[name](old.sha, train.bases[name])) throw new Error(`the chain of earlier trains is broken between ${old.run} and ${run}: the joined state ${train.bases[name]} of ${run} does not hold ${old.sha}, the last one of ${old.run}`);
+      heads.delete(key);
+      heads.set(slug(name), { name, sha: train.bases[name], run });
+    }
+    gaps.push(...train.gaps);
+    chain.push({ run, state: link.state, bases: train.bases, held: train.held });
+  }
+  return { bases: Object.fromEntries([...heads.values()].map((head) => [head.name, head.sha])), held: unique(chain.flatMap((link) => link.held)), chain, ...(gaps.length ? { gap: unique(gaps).join('; ') } : {}) };
+}
+
+/** One finished train: its last joined states, its forests, and what Git says in each repository; `more` are the heads it should hold. */
+function finishedTrain(state, { repo, repos }, more) {
   const joins = readKind(state, 'join');
   if (!joins.length) throw new Error(`${state} holds no joined state`);
   const names = unique(joins.map((entry) => entry.repo || ''));
   const checkouts = new Map(pairsOf(repos).map(([name, path]) => [name.toLowerCase(), path]));
   const bases = {};
+  const holds = {};
+  const gaps = [];
   for (const name of names) {
     const all = joinsOf(state, name);
     const last = all.at(-1);
@@ -279,11 +311,17 @@ export function earlierTrain(state, { repo, repos } = {}) {
     if (!isTested(last) || last.compiles === false || last.failures?.length || redTests(all).length) throw new Error(`the last joined state of ${title} is not green: finish that train first`);
     const checkout = checkouts.get(name.toLowerCase()) || (names.length === 1 ? repo || (checkouts.size === 1 ? [...checkouts.values()][0] : '') : '');
     if (!checkout) throw new Error(`name the checkout of ${title} with --repo or --repos: Git has to show that the earlier train is finished`);
-    const open = openIn(state, last, all, { repo: checkout, name });
-    if (open.length) throw new Error(`the train of ${title} is green but not finished; ${open.join('; ')}: finish that train first`);
+    const history = historyOf({ state, repo: checkout, train: last.sha }, more);
+    const gap = history.gap ? ` (${history.gap})` : '';
+    // In another repository every marker is stale, so nothing would seem open.
+    if (!history.holds(last.sha, last.sha)) throw new Error(`${checkout} does not know ${last.sha}, the last joined state of ${title}${gap}`);
+    const open = openIn(state, last, all, { repo: checkout, name, history });
+    if (open.length) throw new Error(`the train of ${title} is green but not finished; ${open.join('; ')}: finish that train first${gap}`);
+    if (history.gap) gaps.push(history.gap);
+    holds[name] = history.holds;
     bases[name] = last.sha;
   }
-  return { bases, held: [...joinedForests(state, joins)] };
+  return { bases, holds, gaps, held: [...joinedForests(state, joins)] };
 }
 
 /** [name, checkout] of name=checkout,name=checkout. */
@@ -302,5 +340,6 @@ export function statusOfAll({ repos, ...options }) {
   return { ...first,
     resume: { ...first.resume, forests: Object.assign({}, ...parts.map((part) => part.forests)), findings: parts.flatMap((part) => part.findings),
       repairs: Math.max(...parts.map((part) => part.repairs)), trains: Object.assign({}, ...parts.map((part) => part.trains)), own: unique(parts.flatMap((part) => part.own)) },
+    ...(all.some((entry) => entry.gap) ? { gap: unique(all.map((entry) => entry.gap).filter(Boolean)).join('; ') } : {}),
     stale: first.stale.filter((file) => others.every((entry) => entry.stale.includes(file))) };
 }

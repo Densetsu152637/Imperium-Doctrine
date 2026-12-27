@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { planNodes } from './plan-nodes.mjs';
-import { logEvent, readJson, readKind, slug, writeJson } from './state.mjs';
+import { chainOf, logEvent, readJson, readKind, slug, writeJson } from './state.mjs';
 
 /** The fingerprint of what a node asks for. swarm-roadmap.js holds the same function and compares; notes do not count. */
 export function contentOf(n) {
@@ -254,10 +254,15 @@ export function launchScript(state, source, { script, out, resume, earlier }) {
   if (!script || !out) throw new Error('launch needs --script <swarm-roadmap.js> and --out <file>');
   const plan = loadPlan(source);
   if (earlier) {
-    if (resolve(earlier.state) === resolve(state)) throw new Error('a following train needs a run name and state folder of its own');
+    if ([earlier, ...earlier.chain || []].some((link) => resolve(link.state) === resolve(state))) throw new Error('a following train needs a run name and state folder of its own');
     mkdirSync(join(state, 'planned'), { recursive: true });
+    if (earlier.chain) writeJson(join(state, 'chain.json'), { links: earlier.chain });
     const known = readKind(state, 'planned').map((entry) => entry.id);
     for (const entry of readKind(earlier.state, 'planned')) if (!known.includes(entry.id)) writeJson(join(state, 'planned', `${slug(entry.id)}.json`), entry);
+  } else {
+    const links = chainOf(state);
+    const again = plan.nodes.filter((n) => n.status !== 'done' && links.some((link) => link.held.includes(n.forest || n.id))).map((n) => n.id);
+    if (again.length) throw new Error(`this run follows ${links.at(-1).run}, which holds ${again.join(', ')}: give --after ${links.at(-1).state}, or they are built a second time`);
   }
   const nodes = plan.nodes.map(({ notes, ...n }) => {
     if (n.status === 'done' || earlier?.held.includes(n.forest || n.id)) return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [] };
