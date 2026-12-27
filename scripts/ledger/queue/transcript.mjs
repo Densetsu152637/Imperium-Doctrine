@@ -108,9 +108,10 @@ export function earlierSessions(file, session) {
 
 /**
  * Events since the stored position; moves scan.at past the last complete line. `caught` is false when the time limit
- * ended the read early. Throws on a read error other than a missing file.
+ * ended the read early. Throws on a read error other than a missing file. The first look takes the end of the file,
+ * much more of it when the session goes on from another: a missed message may have a long turn after it.
  */
-export function readNew(file, scan) {
+export function readNew(file, scan, continued = false) {
   const events = [];
   let fd;
   try {
@@ -126,7 +127,7 @@ export function readNew(file, scan) {
     let skipPartial = false;
     if (scan.file !== file || !Number.isInteger(scan.at) || scan.at > size) {
       scan.file = file;
-      scan.at = Math.max(0, size - FIRST_LOOK_BYTES);
+      scan.at = Math.max(0, size - (continued ? BACK_BYTES : FIRST_LOOK_BYTES));
       skipPartial = scan.at > 0;
     }
     const start = performance.now();

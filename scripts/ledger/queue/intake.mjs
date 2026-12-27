@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import {
-  addItem, carryOver, enabled, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
+  addItem, carryOver, CLOSED_DAYS, enabled, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
@@ -107,14 +107,37 @@ export function wake(state, text, at = Infinity) {
   }
 }
 
+/**
+ * The queue this session goes on from: the nearest earlier one that has read a transcript. Null when there is none,
+ * and for a fork that is another app session, whose original goes on and records its own messages.
+ */
+function predecessor(state, env) {
+  const found = lineage(state.parents, env).find((q) => q.state.scan.file)?.state;
+  return found && !(found.app && state.app && found.app !== state.app) ? found : null;
+}
+
+/**
+ * The oldest send time a message may have to be recorded from the transcript. The hooks of the session this one goes
+ * on from cannot have recorded what was sent after their last run, however long ago. After the days a closed item is
+ * kept, only what was sent after that run is taken, so that a pruned request does not come back.
+ */
+function oldest(state, earlier, now) {
+  const own = state.since - FIRST_LOOK_MS;
+  if (!earlier) return own;
+  const slack = now - earlier.seen < CLOSED_DAYS * 86400000 ? FIRST_LOOK_MS : 0;
+  return Math.min(own, earlier.seen - slack);
+}
+
 /** Apply the transcript's news. Returns { caught, added }: whether it was read to its end, and new items. */
 function reconcile(state, input, now, env) {
   const file = str(input.transcript_path);
   const added = [];
   if (!file) return { caught: false, added };
+  const earlier = predecessor(state, env);
+  const since = oldest(state, earlier, now);
   let read;
   try {
-    read = readNew(file, state.scan);
+    read = readNew(file, state.scan, Boolean(earlier));
   } catch {
     return { caught: false, added }; // the transcript is a second source; the hook still records
   }
@@ -128,7 +151,7 @@ function reconcile(state, input, now, env) {
     } else if (event.who === 'human') {
       state.named = true;
       const text = humanText(event.text);
-      if (!text || event.at < state.since - FIRST_LOOK_MS) continue;
+      if (!text || event.at < since) continue;
       for (const request of requestsOf(text)) {
         before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
         if (before(request, event) || confirm(state, request, sent)) continue;

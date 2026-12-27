@@ -4,6 +4,7 @@ section: Fixed
 
 - Request queue after a restart: a fork or resume that goes on under a new session id no longer records answered
   messages again as missed ones. A copied message is recognised by the host's message id, or by send time and text.
+  A message no hook saw is caught up also when the restart came long after it, not only within five minutes.
 - Open requests of the session it continues are carried over with their state when both ran as the same app session
   and Claude Code's register of running sessions shows that the earlier process has ended. A side fork, a terminal
   session and a queue written by an older version move nothing and keep the claim hint. A carried request never closes

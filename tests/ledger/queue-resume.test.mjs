@@ -42,10 +42,10 @@ const derived = (session, parent) => ({
 });
 
 /** Session "old": one request closed, one open, one said twice, one that no hook saw. Then "new" forks from it. */
-function restarted({ alive = false, messageIds = true, app = 'local_app' } = {}) {
+function restarted({ alive = false, messageIds = true, app = 'local_app', ago = 4000, after = [] } = {}) {
   const m = machine();
   const old = m.open('old');
-  const t = Date.now() - 4000;
+  const t = Date.now() - ago;
   const said = [owner('u1', REQUEST, t), owner('u2', 'Write the release notes for the export', t + 1), owner('u3', 'Run the checks once more', t + 2)];
   old.write(said[0]);
   old.prompt(REQUEST);
@@ -59,12 +59,14 @@ function restarted({ alive = false, messageIds = true, app = 'local_app' } = {})
   Object.assign(state.items[0], { state: 'done', note: 'fixed' });
   Object.assign(state.items[1], { state: 'waiting', on: 'owner' });
   if (!messageIds) for (const i of state.items) { delete i.mid; delete i.sent; }
+  state.seen = t + 2; // the last hook of the old session
+  for (const i of state.items) { i.created = i.sent ?? t; i.at = i.created; }
   fs.writeFileSync(file, JSON.stringify(state));
   const fork = m.open('new', app);
   m.register('new', process.pid);
   m.register('old', alive ? process.ppid : GONE);
   const missed = owner('u4', 'Also update the changelog entry', t + 3);
-  fork.write({ type: 'custom-title', sessionId: 'new' }, derived('new', 'old'), ...[...said, missed].map((r) => ({ ...r, sessionId: 'new' })));
+  fork.write({ type: 'custom-title', sessionId: 'new' }, derived('new', 'old'), ...[...said, missed, ...after].map((r) => ({ ...r, sessionId: 'new' })));
   return { m, old, fork, t };
 }
 const texts = (s) => s.items().map((i) => i.text);
@@ -85,6 +87,35 @@ describe('a restarted session', () => {
       assert.equal(fork.items().length, 4);
     });
   }
+
+  // Over 1 MiB of a turn that went on after the missed message, as a long tool loop writes it.
+  const turn = Array.from({ length: 40 }, () => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'x'.repeat(40000) }] } }));
+  for (const [name, options] of [['ten minutes', { ago: 600000 }], ['an hour', { ago: 3600000 }], ['before a long turn', { after: turn }]]) {
+    test(`a message missed ${name} before the restart is still caught up`, () => {
+      const { fork } = restarted(options);
+      const { line } = fork.prompt('Go on with it');
+      assert.match(line, /caught up from the transcript: q1, which a hook missed/);
+      assert.equal(texts(fork).filter((x) => x === 'Also update the changelog entry').length, 1);
+      assert.equal(fork.items().filter((i) => !i.from).length, 2);
+    });
+  }
+
+  test('a side fork takes no older message from the copy: the original goes on', () => {
+    const { fork } = restarted({ app: 'local_side', ago: 3600000 });
+    fork.prompt('Go on with it');
+    assert.deepEqual(texts(fork), ['Go on with it']);
+  });
+
+  test('a request closed and since pruned does not come back after more than a week', () => {
+    const { m, fork } = restarted({ ago: 8 * 86400000 });
+    const file = path.join(m.data, 'queue', 'old.json');
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    state.items = state.items.filter((i) => i.state !== 'done');
+    fs.writeFileSync(file, JSON.stringify(state));
+    fork.prompt('Go on with it');
+    assert.equal(texts(fork).includes(REQUEST), false);
+    assert.equal(texts(fork).includes('Also update the changelog entry'), true);
+  });
 
   test('a live session keeps every item, and the hint to claim stays', () => {
     const { old, fork } = restarted({ alive: true });

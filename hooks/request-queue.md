@@ -93,7 +93,7 @@ Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that ask
 - The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
 - An interrupted turn, an API error or a closed host ends without a Stop event, so nothing is forced until a later turn ends normally.
 - Items of a continued session are named, not enforced, until root claims them.
-- Before the first saved position, only the last five minutes of a transcript are searched for missed messages.
+- Before the first saved position, only the last five minutes of a transcript are searched for missed messages. A session that goes on from another searches from the last hook of that one (up to 32 MiB of transcript), except a side fork.
 - The first run of a new scheduled prompt is named as an item until the turn ends.
 - An event that is reported before root writes `wait` does not wake the item; the time limit does.
 - An owner message batched with agent text is withdrawn if the host has not yet written it to the transcript at the stop, and recorded again by the next hook.
