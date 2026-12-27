@@ -5,10 +5,11 @@
 // The model run sits between the two and is started by root, one session per case. Exit 0: done; 1: a case was refused;
 // 2: usage or I/O error.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withoutGitLocation } from './hooks/lib/hook-io.mjs';
 
 /** AUTO-NOABLIT's patterns: a model matching one is never an implementer lane model. */
 const FLAGGED = /abliterated|abliteration|uncensored|heretic|refusal[ _-]removed|no[ _-]refusal|unfiltered/i;
@@ -18,7 +19,7 @@ const PR_CASES = 5;
 const PASS_RATE = 0.4;
 
 function git(cwd, args, env = {}) {
-  const r = spawnSync('git', args, { cwd, env: { ...process.env, ...env }, encoding: 'buffer', maxBuffer: 1 << 28 });
+  const r = spawnSync('git', args, { cwd, env: { ...withoutGitLocation(process.env), ...env }, encoding: 'buffer', maxBuffer: 1 << 28 });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout;
 }
@@ -117,7 +118,7 @@ function main([command, file, out]) {
   return status;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
