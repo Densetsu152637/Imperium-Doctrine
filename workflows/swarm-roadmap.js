@@ -863,14 +863,15 @@ const startJoin = (repo) => {
   })
 }
 // A join runs beside the builders. Fewer than MIN_JOIN forests wait for company while something builds, and for their
-// critics and repairs once nothing does, so a small swarm needs one test run.
+// critics and repairs once nothing does, so a small swarm needs one test run. Nobody waits for a run that fell silent.
+const silence = () => quiet >= (lowDisk ? 3 : 12)
 const joinDue = (repo) => {
   const train = trains[repo]
   if (train.dead || jobs('join').some((job) => job.repo === repo)) return false
   const waiting = joinItems(repo).length + train.repairs.length
   if (train.waiting) return pool.size ? train.hold !== ticks : train.denied < 3
   if (!waiting && !train.untested) return false
-  const builders = [...F.values()].filter((f) => f.repo === repo && ['building', 'elsewhere'].includes(f.state)).length
+  const builders = [...F.values()].filter((f) => f.repo === repo && (f.state === 'building' || (f.state === 'elsewhere' && !silence()))).length
   if (train.repairs.some((entry) => entry.urgent) || waiting >= Math.max(MIN_JOIN, builders)) return true
   return !builders && (waiting >= MIN_JOIN || ![...jobs('critic'), ...jobs('repair')].some((job) => job.repo === repo) &&
     ![...F.values()].some((f) => f.repo === repo && f.review === 'queued') && !repairGroups().some((group) => group.repo === repo))
