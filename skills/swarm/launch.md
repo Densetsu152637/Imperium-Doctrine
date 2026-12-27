@@ -15,7 +15,7 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 | A checkout per repository name | `repos`; without it agents do not know where the repository is. When it names one repository, nodes without a name belong to it. A `trains` entry that no node uses is refused |
 | The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `swarm-train.mjs rename-suite <join id> --from <name> --to <name> --state <state>` mends a wrong name |
 | Files that only root changes, and files that a tool writes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list); `trains.<repo>.generated`, by default the known lock files |
-| How builders compile, and the disk limits | `builds` ([disk](#limits)) |
+| How builders compile, and the disk limits | `builds` ([disk](#limits)). `builds.rule` is one line of at most 500 characters that every builder, repairer and merger gets, such as a job limit or the variable that points a build at the lent folder. It only adds limits |
 
 From a node's notes the reader takes two things only. `foundation: true` on a line, or the tag `[foundation]`, marks a foundation. `hooks: a, b` on a line, or the sentence "This node may add additive hook lines only (...) in: a, b;", names files outside its paths where it may add single hook lines: a declaration, re-export, table entry, enum variant, field with default, match arm or a call into its own module. Hook files are no path conflict. A larger change there is a finding.
 
@@ -23,8 +23,8 @@ From a node's notes the reader takes two things only. `foundation: true` on a li
 
 1. `node <D>/scripts/swarm-train.mjs nodes <plan> --state <state>` prints `nodes`, `planReview` and `unflagged`. Fill every gap in the plan first.
 2. Have the nodes [reviewed](train.md#plan-review-before-the-build).
-3. `node <D>/scripts/swarm-train.mjs launch <plan> --state <state> --script <D>/workflows/swarm-roadmap.js --out <state>/launch.js` writes a copy of the script that carries the plan and its reviews. **Nobody types a plan into a call.** Builders read long notes from the state folder. The command reports the size and refuses above 480,000 bytes. Write the copy again after a change of the plan or a new review.
-4. Measure: the call below with `measure: true` added. It starts no agent. State its `start` line with the machine's load and lock status ([machine load](SKILL.md#machine-load)).
+3. `node <D>/scripts/swarm-train.mjs launch <plan> --state <state> --script <D>/workflows/swarm-roadmap.js --out <state>/launch.js` writes a copy of the script that carries the plan and its reviews. **Nobody types a plan into a call.** Builders read long notes from the state folder. A plan above 480,000 bytes goes into part files beside the copy (`partFiles`), and a missing or changed part refuses the start by its name. The command also writes the matching `implement-node` beside the copy and names it as the child, because a host starts only a file this session may read. Write the copy again after a change of the plan or a new review.
+4. Measure: the call below with `measure: true` added. It starts no agent. State its `start` line with the machine's load and lock status ([machine load](SKILL.md#machine-load)). **With one servable forest the run is no train, also for a zerg word:** the line then says "one servable forest: this is a single run that pushes and opens a draft pull request". `unreadablePaths` names nodes whose paths no comparison can read, such as a backslash or a wildcard; they count as nodes without paths.
 5. Start: the same call without `measure`.
 
 ```js
@@ -34,14 +34,14 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
   repos: { 'owner/engine': '<checkout>' },       // the repository names of the plan
   stateDir: '<state>',
   stateTool: '<D>/scripts/swarm-train.mjs',
-  implementNode: { scriptPath: '<D>/workflows/implement-node.js' },
   trains: { 'owner/engine': { checks: [{ name: 'fmt', command: 'cargo fmt --check' }, { name: 'tests', command: 'cargo test --workspace' }] } },
   builds: { mode: 'pool', targets: ['<folder 1>', '<folder 2>'], minFreeGB: 60, maxWorktrees: 40 },
 } })
 ```
 
+- An unknown setting at the top level, in `builds`, in `trains.<repo>` or in a check is refused with the known names.
 - A small plan can go into the call instead: `Workflow({ name: 'doctrine:swarm-roadmap', args: { nodes, planReview, repos, run, stateTool } })`.
-- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`. The copy of `plan-check` starts by path too. Read `skills/swarm/train.md` and `skills/swarm/launch.md` from the branch: the older skills stay loaded in that session.
+- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`; give no `implementNode` that lies in another worktree. The copy of `plan-check` starts by path too. Read `skills/swarm/train.md` and `skills/swarm/launch.md` from the branch: the older skills stay loaded in that session.
 - `plan: <path>` alone lets an explorer read a Markdown plan. Save the `nodes` of its reply to a file, have that file reviewed, and use it as the plan from then on.
 - The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push.
 - Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, disputed, next, record }`. `refused` names what is missing in `error`.
@@ -70,4 +70,4 @@ The copy starts from the joined head of the earlier train, counts its forests as
 
 **The plan tool hands out forests** when it has `next` and `requeue` (0.6.0 or later) and the plan has one repository: pass `planTool: { path, plan, into }`, and give `release` its `--plan-tool` and `--plan`. The train adds only the start on a parent that is built but not merged. With an older tool leave it out: the claims of the state folder then divide the forests, and no other session may work on this plan meanwhile.
 
-**Disk.** `builds.mode: 'pool'` lends each shared build folder to one builder at a time. `mode: 'none'` lets only the joins compile. Below `minFreeGB`, or at `maxWorktrees`, no builder starts. Each join removes the worktrees this run made whose forest is in the train, and nothing else.
+**Disk.** `builds.mode: 'pool'` lends each shared build folder to one builder at a time. `mode: 'none'` lets only the joins compile. Below `minFreeGB`, or at `maxWorktrees`, no builder starts; a start that has no worktree yet counts too, and the pause names the worktrees that are there. Each join removes the worktrees this run made whose forest is in the train, and nothing else.

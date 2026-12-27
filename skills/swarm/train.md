@@ -18,18 +18,18 @@ A forest is servable when it is ready, or all its open parents are servable. The
 | Result | one pull request of one forest | one train per repository | one train per repository |
 
 - **The word decides.** A zerg starts only on the owner's zerg word, never by a tier or by size. It needs no further question.
-- **Threshold 24.** A tier 3 swarm with 12 builders at about 65 minutes each fills a join about every half hour, as long as one remote run takes. Two full rounds of it are 24 forests; from there on a remote run per join would queue and hold the work up. Below 24 a zerg word is never refused: it gets a swarm of the highest tier, and root says so in one line: "zerg: 9 forests, below 24, so a swarm of the highest tier".
+- **Threshold 24.** A tier 3 swarm with 12 builders at about 65 minutes each fills a join about every half hour, as long as one remote run takes. Two rounds are 24 forests; from there on a remote run per join would queue. Below 24 a zerg word is never refused: it gets a swarm of the highest tier, and root says so in one line: "zerg: 9 forests, below 24, so a swarm of the highest tier".
 - A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the [following train](launch.md#following-train), one after the other, until none is left.
 
 ## Plan review before the build
 
 **Nothing is built before every forest and every node of the run was reviewed for defects.** This holds in every size: single, swarm and zerg.
 
-- **What counts.** A node needs a verdict of a critic for its present content. The workflow compares the content itself. A node changed after its review, or a caller that only says "passed", counts as not reviewed. Notes are no part of the content.
+- **What counts.** A node needs a verdict of a critic for its present content. A node changed after its review, or a caller that only says "passed", counts as not reviewed. Notes are no part of the content.
 - **Only a finding that blocks holds a forest back**, its own and what depends on it. The rest starts. When none may start, no agent starts and the workflow says what is missing.
 - **What blocks is a closed list.** A finding without its line and the concrete failure counts as a remark, by the script.
   - `cannot-build`: a builder would fail, or build the wrong thing, with this text.
-  - `collision`: two forests would collide in or both build the same thing: another owns the file, or no order stands between them.
+  - `collision`: both forests create or replace one file, own the same type, interface, schema or behaviour, one needs what the other changes there, or their changes contradict each other. The finding names that `thing`, else it is a remark. Two forests that each add their own part to an existing file are a remark at most: the joins settle it.
   - `impossible`: an acceptance item cannot be met, or contradicts another.
   - `no-item`: something the node promises has no acceptance item at all.
   - `missing-dependency`: it depends on work that does not exist or is not in the graph.
@@ -37,33 +37,33 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - **Everything else is a remark**, at most three a node: an item that leaves a case unchecked or names no way to verify it, unrelated work. The builder covers the case or says why not; the rolling critic reads both. One without an answer is a low finding, never a stop. The run record lists all.
 
 1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
-2. `swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. `<D>` and `<state>` are those of the [launch](launch.md). Each looks for what blocks first and checks the paths against the code; a file only missing from a list is a correction, unless another forest owns it.
-3. `Workflow({ scriptPath: "<state>/review.js" })`. The copy carries the batch, so nobody types it into a call. All critics work side by side. Give the output file of that run to `plan-review record <file> --state <state>`; its `records` are the proof, its `status` proves nothing. It prints the blocks by forest with the correction, then the number of remarks and their file.
+2. `swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each looks for what blocks first; a file only missing from a list is a correction.
+3. `Workflow({ scriptPath: "<state>/review.js" })`. The copy carries the batch. Give the output file of that run to `plan-review record <file> --state <state>`; its `records` are the proof, its `status` proves nothing. It prints the blocks by forest with the correction, then the number of remarks and their file.
 4. The [launch](launch.md#steps) carries the verdicts into the run.
 
-**A block found.** Start the run with the rest. Correct the blocks, not the remarks, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A node that was fully read is judged for its changes and open blocks only; a new remark on unchanged text is left out. A block ends only when a critic answers its id as repaired or refuted, with a reason. An unchanged node with a block is not sent again (`unchanged`); `gone` lists blocks of removed nodes. When the correction is in another node, name it with `--again <node>`. Findings recorded without a kind all block until `--again older` has critics sort them; older passes stay valid. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
+**A block found.** Start the run with the rest. Correct the blocks, not the remarks, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A node that was fully read is judged for its changes and open blocks only; a new remark on unchanged text is left out. A block ends only when a critic answers its id as repaired or refuted, with a reason. An unchanged node with a block is not sent again (`unchanged`); `gone` lists blocks of removed nodes. A node whose batch has no recorded answer is sent again (`abandoned`). Correct the paths in `unreadable`. When the correction is in another node, name it with `--again <node>`. Findings recorded without a kind all block until `--again older` has critics sort them; older passes stay valid. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
 
 **A plan tool that keeps review records** (`reviews` in the plan, 0.6.0 or later) is the source instead: use its `review close` and `review record`, with the questions of step 2 in its `--request` file. It takes the blocks alone; `plan-review remarks <plan> <file>` keeps the remarks. `nodes` reads the records from the plan.
 
-**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>" --state <state>`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
+**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>" --state <state>`. Only root records it, never on its own judgement and never as a default.
 
 ## Pipeline
 
 - A forest starts as soon as its parents are **built**. It does not wait for their merge, tests, critics or repairs. A slow forest holds back only its own descendants.
 - It branches from its parents' branches, or from the last train that compiles when that holds them. A forest that does not compile is not built.
-- A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario. Nobody waits for the critic.
+- A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario.
 - One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
 - What a builder could not prove goes to the join by name. What the join does not show true is a finding.
 - Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer first shows a test that fails, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
 - A repair that changes an interface writes a notice. Builders of descendants read notices before each commit, and the join that takes such a descendant checks it again.
 - **The one case that waits:** an open critical or high finding, or a red test, in a foundation. No further descendant starts until it is repaired. A foundation is marked `foundation`, or has 5 or more direct dependants.
-- The run ends when the plan can serve no more. Then come the last critics and repairs, the seam review, the security review and at most 3 repair rounds. It stops earlier when a round does not lower the open items, and pauses with its full account when an agent or child workflow ends with an error. A serious finding that two verifiers cannot settle goes to a repairer, and stays open until a test decides.
+- At the end come the last critics and repairs, the seam review, the security review and at most 3 repair rounds. It stops earlier when a round does not lower the open items, and pauses with its full account when an agent or child workflow ends with an error. A serious finding that two verifiers cannot settle goes to a repairer, and stays open until a test decides.
 
-After the last built forest a run needs at most the join under way, one join of the rest, the reviews (about 35 minutes), and one repair batch (about 25 minutes) with one more full local run. More only while something real is open.
+After the last built forest come at most the join under way, one join of the rest, the reviews and one repair batch with one more full local run. More only while something real is open.
 
 ## A file outside the path list
 
-A missing file is the most common fault of a plan, so it ends no builder's work. The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer is the revised ownership; it comes from the state folder at once, without root.
+The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer comes at once, without root.
 
 - **Granted** when no other forest of the plan lists or was granted the file. From then on it belongs to this forest for every builder, critic and join.
 - **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`), CI (`.github`, `Jenkinsfile`, `.circleci` and the like), host and build settings (`.mcp.json`, `.npmrc`, `.cargo/`), secrets, keys and certificates, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder finishes and hands in what works without the file.
@@ -77,7 +77,7 @@ A missing file is the most common fault of a plan, so it ends no builder's work.
 - Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids, in every size. A single security forest gets an auditor as its critic. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
 - Auditors read by area, at most 8 per repository, not one per forest. Every marked diff is read; an auditor that leaves files unread is followed by one for those files.
 - Every commit that touches security files after the last audit gets an auditor again, merge resolutions, repairs and CI repairs included, in every size.
-- A file of a security forest that is blocked, failed, held or still to come is changed only under an auditor: when a repair changes one, an audit reads that change before the run may finish, also after a resume. Changes that no joined forest answers for get one more area, `loose-repairs`.
+- A file of a security forest that is blocked, failed, held or still to come is changed only under an auditor: when a repair changes one, an audit reads that change before the run may finish, also after a resume. Git says which files it changed; the repairer's word, or a `fixed` mark without `--security no`, only adds an audit. Changes that no joined forest answers for get one more area, `loose-repairs`.
 - Security forests may join the local train before their audit, because nothing leaves the machine. Nothing is pushed until the audit covers the head.
 
 ## Launch

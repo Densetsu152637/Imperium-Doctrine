@@ -1850,12 +1850,15 @@ test('plan-check review: one critic per part, records in the form review record 
 });
 
 test('plan-check review: only a block makes findings; a claim without line and failure is a remark, and an empty one no answer', async () => {
-  const block = { kind: 'blocks', line: 'collision', failure: 'x.js is written twice', text: 'B owns x.js' };
+  const block = { kind: 'blocks', line: 'collision', failure: 'x.js is written twice', thing: 'the new file x.js', text: 'B owns x.js' };
   const claim = { kind: 'blocks', text: 'could be clearer' };
   const answer = (findings, verdict = 'findings') => () => ({ verdicts: [{ id: 'A', verdict, findings }], fixes: [] });
   const one = { batch: 'b', parts: [part(1, ['A'])] };
   const own = await review({ close: { ...one, kinds: true } }, answer([block, claim]));
   assert.deepEqual([own.result.status, own.result.findings.map((x) => x.kind), own.result.records[0].verdicts[0].findings], ['findings', ['blocks', 'remark'], [block, claim]]);
+  assert.match(own.calls[0].prompt, /both forests create or replace one file, own the same type, .*no collision by itself, also without an order.*a remark at most.*names in thing/);
+  const shared = await review({ close: { ...one, kinds: true } }, answer([{ ...block, thing: ' ' }]));
+  assert.deepEqual([shared.result.status, shared.result.records[0].verdicts[0].findings[0].kind], ['pass', 'remark'], 'a shared file without the thing named holds nobody');
   // The plan tool holds a node for every finding it is given, so it gets the blocks as text.
   const tool = await review({ close: one }, answer([block, claim]));
   assert.deepEqual(tool.result.records[0].verdicts[0].findings, ['B owns x.js (collision: x.js is written twice)']);

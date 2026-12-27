@@ -167,7 +167,7 @@ export function status({ state, repo, train, name = '' }) {
   const fixes = fixed.map((value) => {
     const x = origin.get(slug(value.id));
     const own = Boolean(forests[x?.forest]) && inRef(value.sha, forests[x.forest].branch);
-    const from = (own ? marks.filter((mark) => mark.id === x.forest) : joins).filter((entry) => !sameCommit(entry.sha, value.sha) && inRef(entry.sha, value.sha)).at(-1)?.sha || `${value.sha}^`;
+    const from = (own ? marks.filter((mark) => mark.id === x.forest) : joins).findLast((entry) => !sameCommit(entry.sha, value.sha) && inRef(entry.sha, value.sha))?.sha || `${value.sha}^`;
     let files = [];
     try { files = changedFiles(repo, from, value.sha); } catch { files = null; }
     // Without a list the change counts as one of security files.
