@@ -8,9 +8,9 @@ A repository lists what implementers may not change, such as proof harnesses, po
 
 ## The list
 
-- One glob per line, no comments; blank lines are skipped. Paths are relative to the repository root and use `/`.
+- UTF-8 text (Windows PowerShell 5.1 `>` writes UTF-16). One glob per line, no comments; blank lines are skipped. Paths are relative to the repository root and use `/`.
 - `**` crosses folders (`src/**/proofs.rs` also matches `src/proofs.rs`), `*` and `?` stay within one name, a trailing `/` covers everything in a folder, and other characters are literal. A folder name without `/` or `/**` protects only a file of that name.
-- The list protects itself. Without the file there is no guard. A list that is there but cannot be read refuses every implementer edit in that repository and says so.
+- The list protects itself. Without the file there is no guard. A list that is there but cannot be read, or is not UTF-8, refuses every implementer edit in that repository and says so.
 
 ## Matching
 

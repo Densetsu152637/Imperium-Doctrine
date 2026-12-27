@@ -31,6 +31,8 @@ function physical(file, depth = 0) {
   if (depth > MAX_LINKS) throw new Error('too many links');
   const { root } = path.parse(file);
   let current = root;
+  // A substituted drive's root is resolved first: a new file directly under it has no existing name to expand it.
+  try { current = fs.realpathSync.native(root); } catch { /* an absent drive stays as named */ }
   let exists = true;
   for (const name of file.slice(root.length).split(WINDOWS ? /[\\/]/ : '/')) {
     if (!name || name === '.') continue;
@@ -61,7 +63,7 @@ function repositoryOf(file) {
   }
 }
 
-/** The globs of a repository, or null without a list. Throws when the list is there and cannot be read. */
+/** The globs of a repository, or null without a list. Throws when the list is there and cannot be read as UTF-8. */
 function readList(repo) {
   let text;
   try {
@@ -70,6 +72,8 @@ function readList(repo) {
     if (missing(e)) return null;
     throw e;
   }
+  // Another encoding, such as the UTF-16 of Windows PowerShell's `>`, would give globs that match nothing.
+  if (/[\0\uFFFD]/.test(text)) throw new Error('not UTF-8 text');
   return text.replace(/^\uFEFF/, '').split('\n').map((line) => line.trim()).filter(Boolean);
 }
 

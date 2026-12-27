@@ -2,6 +2,7 @@ import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
 import { handle as codexEdit } from '../../scripts/hooks/owner-edit-gate.mjs';
 import { globRegExp } from '../../scripts/hooks/lib/protected-paths.mjs';
@@ -89,6 +90,40 @@ describe('protected paths', () => {
     refused(r);
     assert.match(reasonOf(r), /cannot be read/);
     assert.equal(gate(path.join(broken, 'src/lib.rs'), { agent_id: 'a', agent_type: 'doctrine:tester' }).stdout, '');
+  });
+
+  test('a list that is not UTF-8 refuses implementers, as one that cannot be read', () => {
+    const bom = Buffer.from([0xff, 0xfe]);
+    const lists = {
+      utf16le: Buffer.concat([bom, Buffer.from('ci/\r\n', 'utf16le')]),
+      utf16nobom: Buffer.from('ci/\r\n', 'utf16le'),
+      latin1: Buffer.from('d\u00e9/\n', 'latin1'),
+    };
+    for (const [name, list] of Object.entries(lists)) {
+      const dir = repo(name, list);
+      const r = gate(path.join(dir, 'ci/a'));
+      refused(r, name);
+      assert.match(reasonOf(r), /cannot be read \(not UTF-8 text\)/, name);
+      assert.equal(gate(path.join(dir, 'ci/a'), { agent_id: 'a', agent_type: 'doctrine:tester' }).stdout, '', name);
+    }
+  });
+
+  test('a new file at the root of a substituted drive is resolved', { skip: process.platform !== 'win32' }, () => {
+    const subst = (...args) => execFileSync(path.join(process.env.SystemRoot, 'System32', 'subst.exe'), args, { stdio: 'ignore' });
+    let drive = null;
+    for (const letter of 'ZYXWVUTSRQPONMLKJIHG') {
+      if (fs.existsSync(`${letter}:\\`)) continue;
+      try { subst(`${letter}:`, path.join(guarded, 'ci')); } catch { continue; }
+      drive = `${letter}:`;
+      break;
+    }
+    assert.ok(drive, 'a free drive letter');
+    try {
+      refused(gate(`${drive}\\new.sh`, implementer, 'Write'), 'new file at the drive root');
+      refused(gate(`${drive}\\new\\deeper.sh`, implementer, 'Write'), 'new folder at the drive root');
+    } finally {
+      subst(drive, '/D');
+    }
   });
 
   test('apply_patch is checked for every file it adds, updates, deletes or moves', () => {
