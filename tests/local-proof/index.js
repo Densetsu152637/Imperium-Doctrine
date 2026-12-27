@@ -362,7 +362,7 @@ test('the texts say what does not count and what the receipt misses', () => {
 });
 
 test('a passing test command that ran zero tests warns; one that ran tests stays silent', async () => {
-  const { ranNoTests, WARNING, testRunner } = await load('scripts/lib/zero-tests.mjs');
+  const { ranNoTests, WARNING, testRunner } = await load('scripts/zero-tests.mjs');
   const cargo = (passed) => `running ${passed} tests\n\ntest result: ok. ${passed} passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n`;
   for (const [runner, none, some] of [
     ['cargo', cargo(0) + cargo(0), cargo(0) + cargo(2)],

@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mergeEvidence } from './hooks/lib/merge-evidence.mjs';
-import { SELF as ZERO_TESTS, testRunner } from './lib/zero-tests.mjs';
+import { SELF as ZERO_TESTS, testRunner } from './zero-tests.mjs';
 
 import { runRustJob, rustRouteDigest, validRustProof } from './local-rust-cache.mjs';
 import { programName, rustRoute, startCommand } from './local-rust-cache-config.mjs';

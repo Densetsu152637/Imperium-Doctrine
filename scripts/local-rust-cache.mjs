@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable, hasCodegenOption, installedCache, preflight, programName, rustFlagProblem, rustRoute, startCommand, cacheStats } from './local-rust-cache-config.mjs';
-import { ranNoTests, WARNING } from './lib/zero-tests.mjs';
+import { ranNoTests, WARNING } from './zero-tests.mjs';
 
 const SESSION = 'DOCTRINE_RUST_CACHE_SESSION';
 const GATE = 'DOCTRINE_RUST_CACHE_GATE';
