@@ -153,7 +153,7 @@ describe('git guard: PowerShell expressions are not command names', () => {
   describe('a setting, a definition or an argument that reaches git', () => {
     refused('powershell', [
       "[Environment]::SetEnvironmentVariable('GIT_DIR','x'); git status", '$env:GIT_DIR=[IO.Path]::GetTempPath(); git status',
-      '$a[0]; Set-Item function:f $s; f', '$a[0]; Set-Alias g git; g log', '? push origin main', '? $x origin main', 'g?t push', 'gi[t] log',
+      '$a[0]; Set-Item function:f $s; f', '$a[0]; Set-Alias g git; g log', '? push origin main', '? $x origin main', '? { $_ }; & $x', '? { $_ }; iex $x', '? { $_ }; git ($x) y', 'g?t push', 'gi[t] log',
       'git ($s[0]) origin HEAD:main', 'gh ($s[0]) merge 5', '$x = git ($s[0]) origin', 'gh "$($s[0])" merge 5', 'cmd /c ($s[0])',
       'powershell -c ($s[0])', '$s[0] | cmd', 'tool.exe ($s[0]) x', '$s[0]; git push origin HEAD:main', "'[x]'; git push --force", '$s[0] push',
       '[Math]::Abs(1); git -C $d log',

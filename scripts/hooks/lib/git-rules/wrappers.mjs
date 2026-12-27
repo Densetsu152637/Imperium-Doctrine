@@ -282,7 +282,7 @@ const PS_PROGRAMS = new Set(['powershell', 'pwsh', 'cmd', 'wsl', 'env', 'sudo', 
 /** A cast or static member (`[int]`, `[Math]::Min`), an index (`[0].x`), a member chain after `)` (`.Matches[0].Value`). */
 const PS_MEMBER_CHAIN = /^\.[A-Za-z_]\w*(?:\.\w+|\[[^[\]]*\])*$/;
 function isPsExpression(w0, raw0) {
-  if (/^['"]/.test(raw0 ?? '')) return true;
+  if (w0 === '?' || /^['"]/.test(raw0 ?? '')) return true;
   const s = w0.replace(/^(?:\d+(?:\.\d+)?,)+/, '');
   if (s.startsWith('$') || PS_MEMBER_CHAIN.test(s)) return true;
   const m = /^\[((?:[^[\]]|\[[^[\]]*\])*)\](::)?/.exec(s);
@@ -565,9 +565,9 @@ export function createWordAnalyzer(analyzeString) {
       // fails closed. The words are analysed one level deeper, so a run of dynamic heads reaches the nesting limit (deny)
       // instead of recursing once per word.
       if (isDynamicHead(w, shell)) {
-        // PowerShell: `?` is Where-Object, and in a plain text an expression is not a command name.
+        // PowerShell: in a plain text an expression is not a command name, and `?` is Where-Object.
         const expression = shell === 'powershell' && ctx.isLeaf && isPsExpression(w[0], rawTail(w, io)?.[0]) && !!io.plainPs?.();
-        if (ctx.isLeaf && !expression && !(shell === 'powershell' && w[0] === '?') && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
+        if (ctx.isLeaf && !expression && leafDynamicHeadDenied(w[0])) return [...extra, ...dynamicCommand()];
         const rest = expression && isPsOperand(w[0], w[1]) ? [] : w.slice(1);
         const named = w.slice(1).some((x) => /^(push|--no-verify)$/i.test(x.replace(/["'\\]/g, '')));
         if (named || analyzeGit(rest, { ...ctx, probe: true }).length) return [...extra, ...dynamicCommand()];

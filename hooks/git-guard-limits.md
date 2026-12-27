@@ -60,7 +60,7 @@ Words a subagent rule reads are read the way bash does, and a word the guard can
 For a subagent two forms pass, as their value stays data:
 
 - **Bash path before a reading command:** `-C`, `--git-dir` or `--work-tree` with one double-quoted word of `$NAME`, `${NAME}`, `"${d%/}"` or a simple `$(command)`, such as `git -C "$R" log`. The subcommand is literal and only reads (`status`, `worktree list`, ...), without `--output` or `--ext-diff`. Unquoted values, `"$@"`, unknown global options, `eval`, `env`, `xargs`, `wsl`, nested shells, heredoc scripts and PowerShell stay refused.
-- **PowerShell expression:** `$x[0]`, a cast, a string or a static member of a plain .NET type (`[Math]::Min(...)`); `?` is `Where-Object`. The script, strings included, may hold no call through a value (`& $x`, `$o.$m()`, `% $m`), no name that starts programs, runs text, defines commands or reflects (`Start-Process`, `iex`, `GetType`, ...), no other static member, and no computed argument for `git`, `gh` or a shell. Text Bash expands first does not qualify.
+- **PowerShell expression:** `$x[0]`, a cast, a string or a static member of a plain .NET type (`[Math]::Min(...)`), and `?` (`Where-Object`). The script, strings included, may hold no call through a value (`& $x`, `$o.$m()`, `% $m`), no name that starts programs, runs text, defines commands or reflects (`Start-Process`, `iex`, `GetType`, ...), no other static member, and no computed argument for `git`, `gh` or a shell. Text Bash expands first does not qualify.
 
 ## Allowed on purpose
 
