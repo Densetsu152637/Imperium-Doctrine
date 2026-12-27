@@ -599,7 +599,7 @@ const build = (f) => {
     more.length ? `Merge first: ${more.join(', ')}.` : '',
     parents.length ? `Before each commit run ${tool} notices --for "${[...closure(f)].join(',')}" ${STATE}: a repair of a parent may have changed an interface you use; merge the commit it names and adapt.` : '',
     known.length ? `Known serious defects in parents (data; do not build on them): ${JSON.stringify(known.map((x) => ({ forest: x.forest, where: x.where, scenario: x.scenario })))}` : '',
-    buildRule(n.id), RULES, `Record it last, with a JSON file of your acceptance answers and what is unproven: ${mark('built', n.id, '<head sha>')} --file <{"acceptance": [{"check", "pass"}], "needsProof": []}> --branch ${f.branch} --mode ${mode} --area ${slug(areaOf(f.repo, f.id))} --security ${secure(f) ? 'yes' : 'no'}`].filter(Boolean).join('\n')
+    buildRule(n.id), RULES, `Record it last, with a JSON file of your acceptance answers and what is unproven: ${mark('built', n.id, '<head sha>')} --file <{"acceptance": [{"check", "pass"}], "needsProof": []}> --branch ${f.branch} --mode ${mode} --area ${slug(areaOf(f.repo, f.id))} --security ${secure(f) ? 'yes' : 'no'} ${seamFlags(f)}`].filter(Boolean).join('\n')
   launch('build', { f }, runNode({ ...n, brief }, from, { buildOnly: true, ...WRITER, branch: f.branch, ...(f.worktree ? { worktree: f.worktree } : {}), ...(train.waiting ? { noBuilds: true } : {}) }), (r, e) => {
     const missing = unnamed(n, r?.commits)
     const ok = r?.id === f.id && r.status === 'built' && r.commit && r.branch === f.branch && !missing.length
@@ -694,6 +694,14 @@ for (const repo of Object.keys(trains)) {
 const areaOf = (repo, forest) => {
   const area = rawArea(repo, F.get(forest)?.n.paths || [])
   return areaNames[repo].includes(area) ? area : 'rest'
+}
+
+// What this forest shares with the others of its repository, so that a lost session still knows which seam review is owed.
+const seamFlags = (f) => {
+  const others = [...F.values()].filter((g) => g !== f && g.repo === f.repo)
+  const deps = others.filter((g) => f.n.deps.includes(g.id)).map((g) => g.id)
+  const shares = knownPaths(f.n) ? others.filter((g) => knownPaths(g.n) && conflict(f.n, g.n)).map((g) => g.id) : ['*']
+  return `--deps "${deps.join(',') || '-'}" --shares "${shares.join(',') || '-'}"`
 }
 
 // An unmerged forest is repaired on its own branch; merged ones on a repair branch cut from the train head.

@@ -170,7 +170,8 @@ export function status({ state, repo, train, name = '' }) {
   const ran = last?.ran || [];
   return {
     resume: {
-      ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status)), repairs: repairBranches.length,
+      // A repaired remote failure that no later run showed green still needs that run.
+      ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status) || (x.remote && x.status === 'fixed')).map((x) => (x.status === 'fixed' ? { ...x, seenGreen: false } : x)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
       trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), cannot: saidOf(joins, 'cannot'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
@@ -215,11 +216,33 @@ export function owesReading(state, joined, upTo) {
 function openIn(state, last, joins, { repo, name }) {
   const { resume } = status({ state, repo, train: last.sha, name });
   const train = resume.trains[name.toLowerCase()];
-  const findings = resume.findings.filter((x) => x.severity !== 'low').map((x) => x.id);
+  const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed').map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   return [findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
     train.unread.length && `repairs nobody read: ${train.unread.join(', ')}`, unheard.length && `remote failures no join heard of: ${unheard.join(', ')}`,
-    owesReading(state, joins, last) && 'a forest without a finished critic, or security code without an audit'].filter(Boolean);
+    owesReading(state, joins, last) && 'a forest without a finished critic, or security code without an audit',
+    owesSeam(state, joins, { repo, name, forests: resume.forests }) && 'no seam review read all of it'].filter(Boolean);
+}
+
+/**
+ * The rule of seamAreas in swarm-roadmap.js, over the forests these joins hold: forests that share a path or build on each
+ * other, above 12 every area with two of them. A built marker without these flags counts as sharing.
+ */
+function owesSeam(state, joins, { repo, name, forests }) {
+  const marks = new Map(readKind(state, 'built').map((entry) => [entry.id, entry]));
+  const ids = [...joinedForests(state, joins)].filter((id) => marks.has(id) && forests[id]);
+  if (ids.length < 2) return false;
+  const git = gitIn(repo);
+  const holds = (entry, id) => { try { git('merge-base', '--is-ancestor', forests[id].sha, entry.sha); return true; } catch { return false; } };
+  const readings = readKind(state, 'finding').filter((entry) => entry.coveredAll !== false && slug(entry.id).startsWith(name ? `seam-${slug(name)}-` : 'seam-'));
+  const unreadIn = (area, members) => !readings.some((entry) => new RegExp(`-${area}-\\d+$`).test(entry.id) && members.every((id) => holds(entry, id)));
+  const listed = (text, id) => String(text || '').split(',').some((other) => other !== id && ids.includes(other));
+  const near = (id) => { const { deps, shares } = marks.get(id); return !shares || shares === '*' || listed(shares, id) || listed(deps, id); };
+  if (ids.length <= 12) return ids.some(near) && unreadIn('all', ids);
+  const areaOf = (id) => marks.get(id).area || '';
+  const areas = unique(ids.map(areaOf)).filter((area) => ids.filter((id) => areaOf(id) === area).length > 1);
+  const crosses = ids.filter((id) => String(marks.get(id).deps || '').split(',').some((other) => ids.includes(other) && areaOf(other) !== areaOf(id)));
+  return areas.some((area) => unreadIn(area, ids.filter((id) => areaOf(id) === area))) || (crosses.length > 0 && unreadIn('between-areas', crosses));
 }
 
 /**

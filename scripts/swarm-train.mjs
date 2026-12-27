@@ -69,7 +69,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
     mkdirSync(join(state, 'review-before'), { recursive: true });
     writeJson(join(state, 'review-before', `${slug(id)}-${old.sha.slice(0, 7)}.json`), old);
   }
-  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more.security ? { security: more.security } : {}), ...(more['security-pending'] ? { securityPending: true } : {}) };
+  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more.deps ? { deps: more.deps } : {}), ...(more.shares ? { shares: more.shares } : {}), ...(more.security ? { security: more.security } : {}), ...(more['security-pending'] ? { securityPending: true } : {}) };
   writeJson(path, { ...reply, ...extra, id, sha, at: new Date().toISOString(), runner: by });
   logEvent(state, { kind, id, sha, runner: by, ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}) });
   if (kind === 'built') releaseTargets(state, id);
@@ -170,6 +170,8 @@ const COMMANDS = {
     throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
   },
   launch: (state, [source], { script, out, after, ...options }) => {
+    // A checkout without the train to ask about would give a copy without the finished state.
+    if ((options.repo || options.repos) && !options.train && !after) throw new Error('launch with --repo or --repos needs --train <branch>, or --after <state folder> for a following train');
     const found = options.train ? COMMANDS.status(state, [], options) : null;
     const { resume, ...checked } = found || {};
     const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after), options) } } : {}) });

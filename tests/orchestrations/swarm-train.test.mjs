@@ -788,6 +788,14 @@ test('a remote failure is repaired once: neither its old report nor a run from b
   assert.deepEqual(result.trains[0].needsRemoteRun, ['T'], 'only a later remote run can prove it');
 });
 
+test('a resumed remote repair still needs its remote run, and a builder records what its forest shares', async () => {
+  const finding = { id: 'alpha-1-t', key: 'T', test: 'T', severity: 'high', where: 'T', scenario: 'c: T fails', remote: 'h1', status: 'fixed', seenGreen: false, source: 'join', repo: 'alpha' };
+  const { result, calls } = await run({ nodes: [node('a'), node('b', { deps: ['a'] })], resume: { mode: 'swarm', findings: [finding] } });
+  assert.deepEqual(result.trains[0].needsRemoteRun, ['T']);
+  assert.match(calls.find((call) => call.label === 'build:a').prompt, /--deps "-" --shares /);
+  assert.match(calls.find((call) => call.label === 'build:b').prompt, /--deps "a" --shares /);
+});
+
 test('a remote failure that the local suites do not show stays open until a repair or a green remote run', async () => {
   const nodes = [...many(7), node('late', { deps: ['n1'] })];
   const red = (more = {}) => async () => {

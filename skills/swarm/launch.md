@@ -56,7 +56,7 @@ The copy starts from the joined head of the earlier train, counts its forests as
 
 ## Resume
 
-1. Write the copy again with the options that let it ask Git: `launch ... --train swarm/<run> --repo <checkout> --name <repo name>`, or `--repos <name>=<checkout>,<name>=<checkout>` for several repositories. It checks every marker and carries the `resume` argument, so nobody types it. A following train keeps its `--after`.
+1. Write the copy again with the options that let it ask Git: `launch ... --train swarm/<run> --repo <checkout> --name <repo name>`, or for several repositories `launch ... --train swarm/<run> --repos <name>=<checkout>,<name>=<checkout>`. It checks every marker and carries the `resume` argument, so nobody types it. A following train keeps its `--after`.
 2. Make the same call as before. Finished forests start no agent, started ones go on in their worktree, and a joined state without a proven test run is tested first. `status` with the same options prints what the copy carries.
 3. The plan may show the forests of this run as in progress by now: `resume.own` names them. A node that root alone marked in progress, and no builder started, has to be set back.
 4. `progressAgeSeconds` tells a stuck test run from a slow one. Never use `resumeFromRunId` for a train: the order of its calls depends on time.

@@ -250,7 +250,39 @@ test('a join hears of each remote run once, and a remote failure stays open unti
   const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
   assert.deepEqual(ids(), ['alpha-2-t']);
   mark({ state: own, kind: 'fixed', id: 'alpha-2-t', sha: head });
-  assert.deepEqual(ids(), []);
+  const resumed = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => [x.id, x.status, x.seenGreen]);
+  assert.deepEqual(resumed(), [['alpha-2-t', 'fixed', false]], 'repaired, and no remote run has shown it');
+  // A cancelled or partly run one is recorded without --file and ends nothing.
+  mark({ state: own, kind: 'remote', id: 'alpha-3', sha: head });
+  assert.deepEqual(resumed(), [['alpha-2-t', 'fixed', false]]);
+  mark({ state: own, kind: 'remote', id: 'alpha-4', sha: head, file: reply('m4', { failures: [] }) });
+  assert.deepEqual(resumed(), []);
+});
+
+test('a train whose forests build on each other is finished only with a seam review that read all of it', () => {
+  const two = (name, flags) => {
+    const own = join(base, name);
+    for (const [id, sha] of [['a', a], ['b', head]]) {
+      mark({ state: own, kind: 'built', id, sha, ...flags[id] });
+      mark({ state: own, kind: 'review', id, sha, file: reply(`${name}-${id}`, { findings: [], coveredAll: true }) });
+    }
+    mark({ state: own, kind: 'join', id: 'o-r-1', sha: head, 'repo-name': 'o/r', file: reply(`${name}-j`, { status: 'done', merged: ['a', 'b'], ran: ['unit'], compiles: true, failures: [] }) });
+    return own;
+  };
+  const seam = (own, id, sha, coveredAll) => mark({ state: own, kind: 'finding', id, sha, file: reply(`${id}-${coveredAll}`, { findings: [], coveredAll }) });
+  const apart = { deps: '-', shares: '-' };
+  for (const [name, flags] of [['deps', { a: apart, b: { deps: 'a', shares: '-' } }], ['shares', { a: { deps: '-', shares: 'b' }, b: apart }], ['unknown', { a: apart, b: { deps: '-', shares: '*' } }], ['unflagged', {}]]) {
+    const own = two(`seam-${name}`, flags);
+    const refused = () => assert.throws(() => earlierTrain(own, { repo }), /green but not finished; no seam review read all of it: finish/, name);
+    refused();
+    seam(own, 'seam-o-r-all-1', head, false);
+    refused();
+    seam(own, 'seam-o-r-all-2', a, true);
+    refused();
+    seam(own, 'seam-o-r-all-3', head, true);
+    assert.deepEqual(earlierTrain(own, { repo }).held, ['a', 'b'], name);
+  }
+  assert.doesNotThrow(() => earlierTrain(two('seam-apart', { a: apart, b: apart }), { repo }), 'nothing shared, so none is owed');
 });
 
 test('a red test of an earlier join stays open over a resume until its suite ran again', () => {
@@ -611,6 +643,8 @@ test('launch carries the resume and what a following train stands on, so nobody 
   mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('carried-v', { findings: [], coveredAll: true }) });
   const next = given(launch(join(base, 'carried-2'), join(base, 'next.js'), '--after', own, '--repos', `o/r=${repo}`).scriptPath);
   assert.deepEqual([next.bases, next.nodes.map((n) => n.status), next.planReview.nodes.length], [{ 'o/r': head }, ['done', 'pending', 'pending'], 3]);
+  // A checkout without the train to ask about would silently drop the finished state.
+  assert.throws(() => launch(own, join(base, 'no-train.js'), '--repos', `o/r=${repo}`), /needs --train/);
   assert.throws(() => launchScript(own, plan, { script, out: join(base, 'same.js'), earlier: { state: own, ...earlierTrain(own, { repo }) } }), /folder of its own/);
 });
 
@@ -779,12 +813,12 @@ test('a remote failure that comes back after its repair is open again, and a lat
   failed(1, a, [x]);
   joinIt(1, chain[0]);
   mark({ state: own, kind: 'fixed', id: 'alpha-1-t', sha: chain[0] });
-  assert.deepEqual(open(), []);
+  assert.deepEqual(open(), [['alpha-1-t', 'fixed', a]]);
   failed(2, chain[1], [x]);
   joinIt(2, chain[1]);
   assert.deepEqual(open(), [['alpha-1-t', 'open', chain[1]]], 'the failing run held the repair');
   mark({ state: own, kind: 'fixed', id: 'alpha-1-t', sha: chain[2] });
-  assert.deepEqual(open(), [], 'a newer repair answers it');
+  assert.deepEqual(open(), [['alpha-1-t', 'fixed', chain[1]]], 'a newer repair answers it');
   rmSync(join(own, 'fixed', 'alpha-1-t.json'));
   failed(3, chain[2], []);
   assert.deepEqual(open(), [], 'a later run without the failure ends it');
