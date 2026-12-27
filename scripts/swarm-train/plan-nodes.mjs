@@ -5,6 +5,7 @@
 //                 the sentence "This node may add additive hook lines only (...) in: a, b;"
 //   blocked       status `blocked` or `owner-deferred`, an open gate, or a kind other than `pr`: a decision comes first
 //   deferred      status `owner-deferred`
+//   demands       the plan tool's fingerprint of every node, by id
 //   records       the plan's own review records (`reviews`, plan tool 0.6.0 or later), each for the content it speaks of
 // Notes give nothing else: the builder gets them as data, and they are no part of what a review covers.
 import { createHash } from 'node:crypto';
@@ -64,5 +65,5 @@ export function planNodes(folder, contentOf) {
   });
   const own = plan.reviews || readJson(join(folder, 'policy.json'))?.review;
   const records = own && contentOf ? nodes.filter((n) => n.status !== 'done').flatMap((n) => recorded(stored.get(n.id), plan.reviews?.[n.id], contentOf(n))) : null;
-  return { nodes, records, unflagged: nodes.filter((node) => node.status !== 'done' && node.security === undefined).map((node) => node.id) };
+  return { nodes, records, demands: new Map([...stored].map(([id, node]) => [id, demandOf(node)])), unflagged: nodes.filter((node) => node.status !== 'done' && node.security === undefined).map((node) => node.id) };
 }

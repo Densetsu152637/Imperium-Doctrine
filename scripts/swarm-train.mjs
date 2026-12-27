@@ -27,8 +27,12 @@
 //        that run, which has to be finished
 //   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
 //        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
-//        --again asks once more about an unchanged node whose defect was corrected in another node
-//   plan-review record <file>     store the verdicts of a plan-check result
+//        --again asks once more about an unchanged node whose defect was corrected in another node; --again older about every
+//        node whose findings were recorded before findings had a kind
+//   plan-review record <file>     store the verdicts of a plan-check result; prints what blocks, by forest
+//   plan-review remarks <plan> <file>     for a plan whose tool keeps the reviews: store the remarks of a plan-check result,
+//        which that tool does not take
+//   remarks [--for a,b]     the remarks of the plan review for nodes or forests, with the builders' answers
 //   plan-review waive <plan> <node> --words <the owner's words> --reason <why>     root only
 //   admit <plan> --forests a,b    let corrected and newly reviewed forests join the running train
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -36,7 +40,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
-import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
+import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
+import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
 import { earlierTrain, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
@@ -154,6 +159,7 @@ const COMMANDS = {
     const wanted = String(options.for || '').split(',');
     return readKind(state, 'notice').filter((entry) => wanted.includes(entry.id)).map(({ id, sha, text }) => ({ forest: id, commit: sha, text }));
   },
+  remarks: (state, _, options) => remarksOf(state, options),
   ask: (state, [path], options) => askPath(state, { ...options, path }),
   asked: (state, _, options) => askedPaths(state, options),
   progress: (state, [text]) => {
@@ -166,8 +172,9 @@ const COMMANDS = {
   'plan-review': (state, [action, ...rest], options) => {
     if (action === 'close') return closeReview(state, rest[0], options);
     if (action === 'record') return recordReview(state, rest[0]);
+    if (action === 'remarks') return keepRemarks(state, rest[0], rest[1]);
     if (action === 'waive') return void waiveReview(state, rest[0], rest[1], options);
-    throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
+    throw new Error('plan-review close <plan> | record <file> | remarks <plan> <file> | waive <plan> <node>');
   },
   launch: (state, [source], { script, out, after, ...options }) => {
     // A checkout without the train to ask about would give a copy without the finished state.

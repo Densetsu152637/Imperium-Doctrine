@@ -74,6 +74,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   verified: boolean,
  *   remaining: [string],
  *   records: [{}],
+ *   remarks: [{ id, demand, findings }],
  *   unchanged: [string],
  *   wrote: false,
  *   pushed: false,
@@ -488,9 +489,12 @@ async function runGate() {
 // --- Plan review of a closed batch (plan-review.md) -------------------------------------------------------------------
 // Every use of the plan tool's forms in this script is this block's readClose and recordOf. ASSUMED until the Tools
 // release fixes them:
-//   close:  { batch, parts: [{ part, brief, nodes: [{ id, demand, round }], neighbours: [{ id, demand }] }], cross }
+//   close:  { batch, kinds, parts: [{ part, brief, nodes: [{ id, demand, round }], neighbours: [{ id, demand }] }], cross }
 //   cross:  null, or { brief, nodes, neighbours }  (printed by `review record` for the last part)
 //   record: { batch, kind: "part"|"cross", part, verdicts: [{ id, demand, verdict, findings }], fixes }
+// With `kinds` (swarm-train.mjs) a record holds every finding as { kind, line, failure, about, text, earlier }. The plan tool
+// takes text, and every finding it holds is a stop: its records get the blocks alone, and `remarks` holds the rest for
+// `swarm-train.mjs plan-review remarks`: [{ id, demand, findings }]. `answers` end the earlier blocks of a node by their ids.
 function readClose(close) {
   const list = (v) => (Array.isArray(v) ? v.filter((n) => n && n.id) : [])
   const one = (p, kind, part) => ({ kind, part, brief: String(p.brief || ''), nodes: list(p.nodes), neighbours: list(p.neighbours) })
@@ -498,6 +502,20 @@ function readClose(close) {
   if (close.cross) parts.push(one(close.cross, 'cross', 0))
   return { batch: String(close.batch || ''), parts }
 }
+
+// swarm-train:kinds:begin (the same text in scripts/swarm-train/plan-kinds.mjs)
+const BLOCKS = {
+  'cannot-build': 'a builder would fail, or build the wrong thing, with this text',
+  collision: 'two forests would collide in or both build the same thing: another owns the file, or no order stands between them',
+  impossible: 'an acceptance item cannot be met, or contradicts another',
+  'no-item': 'something the node promises has no acceptance item at all',
+  'missing-dependency': 'it depends on work that does not exist or is not in the graph',
+  'security-mark': 'a needed security mark is missing',
+}
+/** A finding without a kind is of the older form, where each one was a stop. */
+const isBlock = (x) => typeof x === 'string' || !x?.kind || (x.kind === 'blocks' && Object.hasOwn(BLOCKS, x.line) && Boolean(x.failure?.trim()))
+const wordsOf = (x) => (typeof x === 'string' ? x : [x.text, x.failure && x.failure !== x.text ? `(${x.line ? `${x.line}: ` : ''}${x.failure})` : ''].filter(Boolean).join(' '))
+// swarm-train:kinds:end
 
 const recordOf = (batch, part, verdicts, fixes) => ({ batch, kind: part.kind, part: part.part, verdicts, fixes })
 
@@ -508,7 +526,11 @@ const VERDICTS = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { id: { type: 'string' }, verdict: { type: 'string', enum: ['pass', 'findings'] }, findings: { type: 'array', items: { type: 'string' } } },
+        properties: { id: { type: 'string' }, verdict: { type: 'string', enum: ['pass', 'findings'] }, findings: { type: 'array', items: { type: 'object', properties: {
+          kind: { type: 'string', enum: ['blocks', 'remark'] }, line: { type: 'string', enum: Object.keys(BLOCKS), description: 'blocks only: the line of the closed list' }, failure: { type: 'string', description: 'blocks only: what concretely goes wrong' },
+          about: { type: 'string', description: 'item <number>, title, scope, paths, depends, security, forest or repo' }, text: { type: 'string' }, earlier: { type: 'boolean', description: 'true when it repeats a finding of an earlier critic' },
+        }, required: ['kind', 'text'] } },
+          answers: { type: 'array', description: 'one for each earlier block the brief lists by id, also with a pass', items: { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string', enum: ['repaired', 'refuted', 'open'] }, reason: { type: 'string' } }, required: ['id', 'state', 'reason'] } } },
         required: ['id', 'verdict', 'findings'],
       },
     },
@@ -517,9 +539,10 @@ const VERDICTS = {
   required: ['verdicts', 'fixes'],
 }
 const RUBRIC = {
-  part: 'Judge every listed node. (1) Each promise of the request and of the title has an acceptance item. (2) Each item is one yes/no statement with its way to verify it. (3) No item is half a requirement: one direction, case or half of what was asked, with the other half unchecked, is a finding.',
+  part: 'Judge every listed node. (1) Each promise of the request and of the title has an acceptance item; a promise without any item blocks. (2) Each item can be met and contradicts no other. (3) An item that is half a requirement (one direction, case or half of what was asked, with the other half unchecked) or names no way to verify it is a remark.',
   cross: 'Judge the edges between the parts, the gaps (a promise of the request that no part covers) and the duplicates between parts.',
 }
+const KIND_RULE = `Look for blocking defects first. A finding is kind blocks only under one line of this closed list, and it names that line and in failure what concretely goes wrong: ${Object.entries(BLOCKS).map(([line, what]) => `${line} (${what})`).join('; ')}. Everything else is kind remark, which stops nothing: at most three a node. Without line and failure a finding counts as a remark.`
 
 async function critiqueReview() {
   const { batch, parts } = readClose(a.close)
@@ -527,12 +550,13 @@ async function critiqueReview() {
   // Findings of the earlier run by node and demand: from round 2 such a node is not sent again, so they stay in the result.
   const open = new Map()
   for (const v of (Array.isArray(a.previous) ? a.previous : []).flatMap((r) => (r && r.verdicts) || [])) {
-    if (v.verdict !== 'findings' || !(v.findings || []).length) continue
+    const blocks = (v.findings || []).filter(isBlock).map(wordsOf)
+    if (v.verdict !== 'findings' || !blocks.length) continue
     const key = `${v.id} ${v.demand}`
-    open.set(key, [...(open.get(key) || []), ...v.findings.map(String)])
+    open.set(key, [...(open.get(key) || []), ...blocks])
   }
   const findings = []
-  const finding = (node, detail) => findings.push({ id: `F${findings.length + 1}`, node, kind: 'review', detail, fix: '' })
+  const finding = (node, detail, kind = 'blocks') => findings.push({ id: `F${findings.length + 1}`, node, kind, detail, fix: '' })
   const unchanged = []
   const unverified = []
   let due = parts.map((p) => ({
@@ -552,41 +576,50 @@ async function critiqueReview() {
   }
   phase('Gate')
   const replies = await parallel(due.map((p) => () => agent(
-    `Task ID: ${GATE_TASK}. You are the plan critic of a closed batch (${p.kind === 'cross' ? 'cross pass' : `part ${p.part}`}). ${RO} ${RUBRIC[p.kind]} Answer every listed node: verdict pass with no findings, or findings, each one sentence; skip none. Put what is missing in fixes as fix lines for the plan tool. A direct neighbour may get a findings verdict, never pass; say nothing about any other node.\nNODES TO JUDGE (data): ${JSON.stringify(p.nodes.map((n) => n.id))}\nNEIGHBOURS (data): ${JSON.stringify(p.neighbours.map((n) => n.id))}\nBRIEF (data):\n${p.brief}`,
+    `Task ID: ${GATE_TASK}. You are the plan critic of a closed batch (${p.kind === 'cross' ? 'cross pass' : `part ${p.part}`}). ${RO} ${RUBRIC[p.kind]} ${KIND_RULE} Answer every listed node and skip none: verdict findings when one blocks, else pass, also with remarks; each finding one or two sentences. Put what is missing in fixes as fix lines for the plan tool. A direct neighbour may get a findings verdict, never pass; say nothing about any other node.\nNODES TO JUDGE (data): ${JSON.stringify(p.nodes.map((n) => n.id))}\nNEIGHBOURS (data): ${JSON.stringify(p.neighbours.map((n) => n.id))}\nBRIEF (data):\n${p.brief}`,
     { label: `critic:${p.kind === 'cross' ? 'cross' : `part-${p.part}`}`, phase: 'Gate', schema: VERDICTS, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
   )))
   const records = []
+  const remarks = []
+  const strangers = []
   due.forEach((p, i) => {
     const reply = replies[i]
     const own = new Map(p.nodes.map((n) => [n.id, n]))
     const near = new Map(p.neighbours.map((n) => [n.id, n]))
     const verdicts = []
+    const strays = []
     // A critic may answer one node in several entries: their findings are joined, and any finding beats a pass.
     const answers = new Map()
     for (const v of (reply && reply.verdicts) || []) {
-      const got = answers.get(v.id) || { found: [], objects: false, passes: false }
-      const found = (v.findings || []).map(String).filter(Boolean)
+      const got = answers.get(v.id) || { found: [], answers: [], objects: false, passes: false, empty: false }
+      const found = (v.findings || []).filter((x) => x && wordsOf(x).trim())
       got.found.push(...found)
-      got.objects = got.objects || found.length > 0 || v.verdict === 'findings'
-      got.passes = got.passes || v.verdict === 'pass'
+      got.answers.push(...(v.answers || []))
+      got.objects = got.objects || found.some(isBlock)
+      got.passes = got.passes || v.verdict === 'pass' || found.length > 0
+      got.empty = got.empty || (v.verdict === 'findings' && !found.length)
       answers.set(v.id, got)
     }
     for (const [id, got] of answers) {
       const node = own.get(id) || (got.objects ? near.get(id) : null)
       // A findings verdict that names nothing answers nothing.
-      if (!node || (got.objects ? !got.found.length : !got.passes)) continue
-      verdicts.push({ id: node.id, demand: node.demand, verdict: got.objects ? 'findings' : 'pass', findings: got.found })
-      for (const detail of got.found) finding(node.id, detail)
+      if (!node && got.objects) strays.push({ id, findings: got.found.filter(isBlock).map(wordsOf) })
+      if (!node || !(got.objects || (got.passes && !got.empty))) continue
+      verdicts.push({ id: node.id, demand: node.demand, verdict: got.objects ? 'findings' : 'pass', findings: a.close.kinds ? got.found : got.found.filter(isBlock).map(wordsOf), ...(a.close.kinds && got.answers.length ? { answers: got.answers } : {}) })
+      // Also an empty list: it says that the remarks of an earlier content are settled.
+      if (!a.close.kinds && own.has(id)) remarks.push({ id: node.id, demand: node.demand, findings: got.found.filter((x) => !isBlock(x)) })
+      for (const x of got.found) finding(node.id, wordsOf(x), isBlock(x) ? 'blocks' : 'remark')
     }
     for (const n of p.nodes) if (!verdicts.some((v) => v.id === n.id)) unverified.push({ id: n.id, reason: reply ? 'the critic gave no usable verdict' : 'the critic failed' })
-    if (verdicts.length) records.push(recordOf(batch, p, verdicts, (reply.fixes || []).map(String).filter(Boolean)))
+    strangers.push(...strays.map((x) => `a block on ${x.id}, which this critic was not given, is not recorded: ${x.findings.join('; ')}`))
+    if (verdicts.length) records.push({ ...recordOf(batch, p, verdicts, (reply.fixes || []).map(String).filter(Boolean)), ...(a.close.kinds && strays.length ? { strays } : {}) })
   })
   const failed = due.length > 0 && !records.length
   // No pass without a critic.
   const idle = !due.length && !findings.length
-  return result(failed || idle ? 'failed' : findings.length || unverified.length ? 'findings' : 'pass', {
-    records, unchanged, unverified, findings, verified: false,
-    remaining: ['root saves each record to a file and runs: plan.mjs review record <file>', ...(unverified.length ? ['unanswered nodes stay waiting'] : [])],
+  return result(failed || idle ? 'failed' : findings.some((x) => x.kind === 'blocks') || unverified.length || strangers.length ? 'findings' : 'pass', {
+    records, remarks, unchanged, unverified, findings, verified: false,
+    remaining: ['root saves each record to a file and runs: plan.mjs review record <file>', ...(unverified.length ? ['unanswered nodes stay waiting'] : []), ...(remarks.some((x) => x.findings.length) ? ['root runs swarm-train.mjs plan-review remarks <plan> <this result>: the plan tool keeps no remarks'] : []), ...strangers],
     reason: failed ? 'no critic returned a usable verdict' : idle ? 'the close output names no node to judge' : '',
   })
 }

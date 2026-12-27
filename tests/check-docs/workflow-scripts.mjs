@@ -1842,11 +1842,31 @@ const review = async (args, respond) => {
 test('plan-check review: one critic per part, records in the form review record takes, half a requirement is a finding', async () => {
   const { result, calls } = await review({ close: CLOSE }, reviewer({ A: 'import has no item' }));
   assert.equal(calls.length, 2);
-  assert.match(calls[0].prompt, /No item is half a requirement/);
+  assert.match(calls[0].prompt, /half a requirement .* is a remark\. Look for blocking defects first/);
   assert.ok(calls[0].prompt.includes(half));
   assert.equal(result.status, 'findings');
   assert.deepEqual(result.records[0], { batch: 'b1', kind: 'part', part: 1, verdicts: [{ id: 'A', demand: 'd-A', verdict: 'findings', findings: ['import has no item'] }], fixes: [] });
   assert.deepEqual(result.records[1].verdicts.map((v) => [v.id, v.verdict]), [['B', 'pass'], ['C', 'pass']]);
+});
+
+test('plan-check review: only a block makes findings; a claim without line and failure is a remark, and an empty one no answer', async () => {
+  const block = { kind: 'blocks', line: 'collision', failure: 'x.js is written twice', text: 'B owns x.js' };
+  const claim = { kind: 'blocks', text: 'could be clearer' };
+  const answer = (findings, verdict = 'findings') => () => ({ verdicts: [{ id: 'A', verdict, findings }], fixes: [] });
+  const one = { batch: 'b', parts: [part(1, ['A'])] };
+  const own = await review({ close: { ...one, kinds: true } }, answer([block, claim]));
+  assert.deepEqual([own.result.status, own.result.findings.map((x) => x.kind), own.result.records[0].verdicts[0].findings], ['findings', ['blocks', 'remark'], [block, claim]]);
+  // The plan tool holds a node for every finding it is given, so it gets the blocks as text.
+  const tool = await review({ close: one }, answer([block, claim]));
+  assert.deepEqual(tool.result.records[0].verdicts[0].findings, ['B owns x.js (collision: x.js is written twice)']);
+  assert.deepEqual(tool.result.remarks, [{ id: 'A', demand: 'd-A', findings: [claim] }], 'what its record leaves out');
+  const answers = [{ id: 'A B1', state: 'repaired', reason: 'item 2' }];
+  const answered = await review({ close: { ...one, kinds: true } }, () => ({ verdicts: [{ id: 'A', verdict: 'pass', findings: [], answers }, { id: 'Z', verdict: 'findings', findings: [block] }], fixes: [] }));
+  assert.deepEqual([answered.result.status, answered.result.records[0].verdicts[0].answers, answered.result.records[0].strays], ['findings', answers, [{ id: 'Z', findings: ['B owns x.js (collision: x.js is written twice)'] }]]);
+  const mild = await review({ close: one }, answer([claim]));
+  assert.deepEqual([mild.result.status, mild.result.records[0].verdicts[0].verdict, mild.result.records[0].verdicts[0].findings], ['pass', 'pass', []]);
+  assert.deepEqual((await review({ close: one }, answer([block], 'pass'))).result.status, 'findings');
+  assert.deepEqual((await review({ close: one }, answer([]))).result.unverified.map((x) => x.id), ['A']);
 });
 
 test('plan-check review: the cross brief starts one critic', async () => {

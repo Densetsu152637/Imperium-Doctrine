@@ -2,6 +2,7 @@
 // claim; only what a branch, a repair branch or the train really holds counts, and a joined state counts as tested only
 // when a finished run of suites says so.
 import { join } from 'node:path';
+import { unansweredFinding, unansweredOf } from './plan-kinds.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
 import { ageOf, gitIn, leftOpen, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
@@ -110,6 +111,7 @@ export function status({ state, repo, train, name = '' }) {
     else for (const { id, check } of left) findings.push({ id: `acceptance-${slug(id)}`, severity: 'medium', where: forest.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: mark.id, repo: name, status: 'open', source: 'acceptance', ...needs });
     // A file it asked for and did not get is one open point, for a repair once the join holds the forest.
     for (const row of refused) findings.push({ ...refusedFile(row), repo: name, status: 'open', source: 'path' });
+    for (const id of unansweredOf(state, mark.id)) findings.push({ ...unansweredFinding(id, mark.id, forest.branch), repo: name, status: 'open', source: 'remark' });
   }
   // A run may refuse what its builder recorded as built, for example when no commit names a node. Its last word counts.
   const words = new Map(readEvents(state).filter((event) => ['built', 'ended', 'released'].includes(event.kind)).map((event) => [event.id, event]));
