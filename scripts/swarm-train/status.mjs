@@ -99,7 +99,8 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
   }
   const findings = [];
   const add = (list, key, forest) => (list || []).filter((x) => x?.scenario?.trim() && x.where)
-    .forEach((x, i) => findings.push({ ...x, id: `${key}-${i + 1}`, forest: x.forest || forest, repo: name, status: 'open', source: key.split('-')[0] }));
+    // No reader can hold a repair back with a field that only the script writes.
+    .forEach(({ needs, outside, line, question, ...x }, i) => findings.push({ ...x, id: `${key}-${i + 1}`, forest: x.forest || forest, repo: name, status: 'open', source: key.split('-')[0] }));
   for (const review of [...read('review-before'), ...read('review')]) {
     const forest = forests[review.id];
     if (!forest || !known('review', review, forest.branch, train)) continue;

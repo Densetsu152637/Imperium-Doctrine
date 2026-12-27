@@ -1535,7 +1535,7 @@ test('an item of the plan that only hosted CI or a person can show is reported f
 
 test('no builder or critic makes a defect one of those items by its words', async () => {
   const nodes = [node('a', { acceptance: ['the parser works', 'the CI verifies the size; CI green', 'remotely started runs stop'] }), node('b', { acceptance: ['CI green'] })];
-  const agents = (_, { label }) => (label === 'critic:b' ? { findings: [fault({ severity: 'medium', scenario: 'manual: only a person can see that this crashes', outside: 'manual', source: 'outside' })], coveredAll: true } : undefined);
+  const agents = (_, { label }) => (label === 'critic:b' ? { findings: [fault({ severity: 'medium', scenario: 'manual: only a person can see that this crashes', outside: 'manual', source: 'outside', needs: ['root'] })], coveredAll: true } : undefined);
   const { result, calls } = await run({ nodes }, { agents, child: answering({ a: failing({ needsProof: ['manual: the parser works', 'CI green'] }) }) });
   const proved = calls.filter((call) => call.label.startsWith('merge:')).flatMap((call) => openChecks(call.prompt)).map((x) => x.check);
   for (const check of ['manual: the parser works', 'CI green', ...nodes[0].acceptance]) assert.ok(proved.includes(check), check);

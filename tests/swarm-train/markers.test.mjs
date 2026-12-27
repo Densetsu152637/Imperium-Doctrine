@@ -55,7 +55,7 @@ test('status proves markers against Git and prints the resume argument', () => {
   mark({ state, kind: 'built', id: 'a', sha: a, mode: 'zerg' });
   mark({ state, kind: 'built', id: 'b', sha: b });
   mark({ state, kind: 'built', id: 'gone', sha: 'deadbeef' });
-  mark({ state, kind: 'review', id: 'a', sha: a, file: reply('ra', { findings: [finding, { ...finding, scenario: 'second' }, { ...finding, scenario: '' }], coveredAll: true }) });
+  mark({ state, kind: 'review', id: 'a', sha: a, file: reply('ra', { findings: [finding, { ...finding, scenario: 'second', needs: ['root'] }, { ...finding, scenario: '' }], coveredAll: true }) });
   mark({ state, kind: 'review', id: 'b', sha: b, file: reply('rb', { findings: [], coveredAll: false }) });
   mark({ state, kind: 'fixed', id: `critic-a-${a.slice(0, 7)}-1`, sha: head });
   mark({ state, kind: 'join', id: 'alpha-1', sha: head, file: reply('j', { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [{ test: 'T', signature: 'boom', cause: 'c', forests: ['a'] }] }) });
@@ -72,6 +72,7 @@ test('status proves markers against Git and prints the resume argument', () => {
   assert.equal(found.resume.forests.b.merged, false);
   assert.equal(found.resume.forests.b.reviewed, false, 'a partial review is read again');
   assert.deepEqual(found.resume.findings.map((x) => x.id), [`critic-a-${a.slice(0, 7)}-2`, 'alpha-1-t'], 'fixed and refuted ones are closed, a red test stays');
+  assert.equal(found.resume.findings[0].needs, undefined, 'the word of a critic holds no repair back');
   const { audits, joins, compiles } = found.resume.trains.alpha;
   assert.deepEqual({ audits, joins, compiles, head: found.resume.trains.alpha.head }, { audits: { src: head }, joins: 1, compiles: true, head });
   assert.deepEqual(found.damaged, ['built/torn.json']);

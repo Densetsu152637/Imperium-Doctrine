@@ -661,8 +661,11 @@ for (const f of F.values()) {
 
 // Ids follow the marker a finding comes from, so swarm-train.mjs names it the same after a lost session.
 const unused = (id) => (findings.some((x) => x.id === id) ? unused(`${id}b`) : id)
+// What holds a repair back is said by the script alone: a reader or merger cannot hide a defect with one of these fields.
+const SCRIPTED = ['resume', 'acceptance', 'path', 'outside']
+const plainly = ({ needs, outside, line, question, source, ...x }) => x
 const note = (list, source, repo, forest, key = source) => {
-  const added = (list || []).filter((x) => x && x.scenario?.trim() && x.where)
+  const added = (list || []).filter((x) => x && x.scenario?.trim() && x.where).map((x) => (SCRIPTED.includes(source) ? x : plainly(x)))
     .map((x, i) => ({ ...x, id: source === 'resume' && x.id ? x.id : unused(['join', 'acceptance', 'path', 'remark'].includes(source) ? key : `${key}-${i + 1}`), severity: x.severity || 'medium', forest: x.forest || forest || '', repo, status: x.status || 'open', attempts: x.attempts || 0, source: x.source || source }))
   findings.push(...added)
   return added
@@ -1549,7 +1552,7 @@ const lacks = () => [...used.flatMap((repo) => {
 // The lead waits for the forests a side run claimed, so a pause there is told with its way out.
 if (paused && !lead) paused += `; run 1 waits for the forests of this run: start run ${runner.number} again at once with the same number, or free them with ${tool} release ${stateIn(checkoutFor(taken[0]))} --runner ${runner.number}`
 // Who has to act on an open entry, so that root need not compare it with files.
-const standing = (x) => x.outside || (rootHas(x) ? 'root' : x.status === 'unproven' ? 'repaired' : 'unrepaired')
+const standing = (x) => (x.source === 'outside' && x.outside) || (rootHas(x) ? 'root' : x.status === 'unproven' ? 'repaired' : 'unrepaired')
 const questions = findings.filter((x) => rootHas(x) && (x.question || x.source === 'path') && unsettled(x)).map((x) => ({ id: x.id, forest: x.forest, path: x.question?.path || x.where, question: x.question?.reason || x.scenario }))
 const why = paused || (!lead || (done && !stopped) ? '' : stopped || lacks())
 return {
