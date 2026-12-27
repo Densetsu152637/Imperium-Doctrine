@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// PreToolUse: advisory for likely large outputs, including a Claude whole-file Read larger than a host page.
+// PreToolUse: advisory for likely large outputs, including a Claude whole-file Read larger than a host page, and the
+// shell command warnings of lib/command-warnings.mjs. Nothing is blocked.
 import fs from 'node:fs';
 import path from 'node:path';
+import { commandWarnings } from './lib/command-warnings.mjs';
 import { adoptContext } from './lib/context-adopt.mjs';
 import { isMain, pluginRoot, runHook, str } from './lib/hook-io.mjs';
 
@@ -109,10 +111,20 @@ function mcpLooksUnbounded(tool, input) {
     || tool.endsWith('_search_files') && /^(?:\*|\*\*|\*\*\/\*|\.\*)$/s.test(str(args.pattern ?? args.query).trim());
 }
 
-/** Return an advisory for likely oversized read-only calls, or null. */
+const advice = (additionalContext) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext } });
+
+/** Return the advisories for a call (a likely oversized read, a risky shell write or commit), or null. */
 export function handleHint(input, env = process.env, host = 'codex') {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   adoptContext(input, env, host);
+  const shell = str(input.tool_name) === 'Bash' || str(input.tool_name) === 'PowerShell';
+  const warnings = shell && str(input.hook_event_name) === 'PreToolUse' ? commandWarnings(input) : [];
+  const hint = sizeHint(input, env, host);
+  if (!warnings.length) return hint;
+  return advice([...warnings, hint?.hookSpecificOutput.additionalContext].filter(Boolean).join('\n'));
+}
+
+function sizeHint(input, env, host) {
   if (/^(?:off|0)$/i.test(str(env.DOCTRINE_CONTEXT).trim()) || str(env.CLAUDE_PLUGIN_OPTION_TRIMCHARS).trim() === '0') return null;
   if (str(input.hook_event_name) && input.hook_event_name !== 'PreToolUse') return null;
   const tool = str(input.tool_name);
@@ -121,12 +133,7 @@ export function handleHint(input, env = process.env, host = 'codex') {
   if (tool === 'Bash' || tool === 'PowerShell'
     ? !shellLooksUnbounded(tool, input.tool_input)
     : !mcpLooksUnbounded(tool, input)) return null;
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      additionalContext: hintText(host === 'claude' ? 'claude' : 'codex', env),
-    },
-  };
+  return advice(hintText(host === 'claude' ? 'claude' : 'codex', env));
 }
 
 /** Run this advisory as a host PreToolUse hook. */
