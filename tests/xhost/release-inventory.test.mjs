@@ -234,7 +234,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 176, codex: 162, antigravity: 161, generic: 158 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 178, codex: 164, antigravity: 163, generic: 160 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
