@@ -2,7 +2,7 @@
 
 Hooks in `hooks.json` run as dependency-free Node scripts. See [declaration inspection](../skills/environment-configuration/SKILL.md#inspect-hook-declarations).
 
-**These guards are best-effort**, not a security boundary. The shell guard matches command text; it cannot see aliases, scripts that run `git`, an earlier `cd`, environment tricks or commands built at run time. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) fails open: on an error, unreadable input or unknown scope it exits 0 without output. If either cannot start, crashes or times out, Claude Code from 2.1.295 on blocks the call; older versions run it. A command issued during a pack update is refused once: retry it. If that repeats, the owner [repairs the pack](guard-failure.md) in a terminal.
+**These guards are best-effort**, not a security boundary. The shell guard reads command text and cannot see aliases, scripts that run `git`, an earlier `cd`, environment tricks or commands built at run time. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) fails open: on an error, unreadable input or unknown scope it exits 0 without output. If either cannot start, crashes or times out, Claude Code 2.1.295+ blocks the call; older versions run it. During a pack update a command is refused once: retry it. If that repeats, the owner [repairs the pack](guard-failure.md) in a terminal.
 
 A subagent is recognised by a non-empty `agent_id` in the hook input. The main session (root) has none, so leaf-only rules never apply to it.
 
