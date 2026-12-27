@@ -3,6 +3,7 @@
 // folder. A remembered answer can only skip indexing or skip the early check here: it is never a permission to write,
 // because the index still checks the folder itself before each write. A forged or stale memory therefore cannot expose
 // output.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,9 @@ const RETRY_MS = 10 * 60 * 1000;
 // After a check this slow, a second one in the same hook could pass the host's 10-second limit.
 const SLOW_CHECK_MS = 3000;
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+// Windows refuses to replace a file another hook has open; such a rename is tried again.
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const RENAME_TRIES = 5;
 const TIMEOUT_WARNING = 'Doctrine skipped output indexing because the Windows permissions check timed out.';
 
 const PRIVATE_FOLDER = 'the context index folder (imperium-tools/context-index in the host configuration folder, or under IMPERIUM_CONTEXT_DIR)';
@@ -83,6 +87,34 @@ function recall(file) {
   return read.ok && read.value && typeof read.value === 'object' ? read.value : {};
 }
 
+function replace(temporary, file) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return fs.renameSync(temporary, file);
+    } catch (error) {
+      if (attempt === RENAME_TRIES || !BUSY.has(error.code)) throw error;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * attempt);
+  }
+}
+
+/**
+ * Take the message for this session and folder; false when it was taken already. Creating the marker is atomic, so
+ * parallel hooks cannot both take it. A lasting reason has its own marker, so it still follows a passing one.
+ */
+function claim({ file, folder }, reason) {
+  const stem = `${file}.${createHash('sha256').update(folder).digest('hex').slice(0, 12)}`;
+  const lasting = LASTING.has(reason);
+  if (!lasting && fs.existsSync(`${stem}.lasting`)) return false;
+  try {
+    fs.writeFileSync(`${stem}.${lasting ? 'lasting' : 'passing'}`, '', { flag: 'wx' });
+    return true;
+  } catch (error) {
+    // Without a writable memory the message is shown rather than lost.
+    return error.code !== 'EEXIST';
+  }
+}
+
 /** Best effort. False when the entry could not be saved. */
 function remember(file, folder, entry) {
   return tryCatch(() => {
@@ -90,7 +122,7 @@ function remember(file, folder, entry) {
     fs.mkdirSync(root, { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify({ ...recall(file), [folder]: entry }), 'utf8');
-    fs.renameSync(temporary, file);
+    replace(temporary, file);
     for (const name of fs.readdirSync(root)) {
       const old = path.join(root, name);
       tryCatch(() => Date.now() - fs.statSync(old).mtimeMs > KEEP_MS && fs.rmSync(old, { force: true }));
@@ -109,11 +141,8 @@ function check(folder) {
  * reason of the session, or the first lasting one after a passing one. `reason` is null when there is nothing to show.
  */
 function record(state, status, stamp, reason = status === 'private' ? null : status) {
-  const { file, folder } = state;
-  const told = recall(file)[folder]?.told;
-  const show = reason !== null && (!told || (LASTING.has(reason) && !LASTING.has(told)));
-  remember(file, folder, { stamp, status, at: Date.now(), told: show ? reason : told });
-  return show;
+  remember(state.file, state.folder, { stamp, status, at: Date.now() });
+  return reason !== null && claim(state, reason);
 }
 
 function stillRefused(entry, stamp) {
@@ -142,7 +171,9 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
     // A folder the index has yet to create cannot be checked; the index checks it as it creates it.
     if (stamp && entry?.status !== 'private') {
       // Without a memory an early check is only a second run of the index's own one.
-      if (!remember(state.file, folder, entry ?? {})) return OPEN;
+      if (!remember(state.file, folder, entry ?? {})) {
+        return { ...OPEN, failed: (warning) => (claim(state, 'unverified') ? warning : undefined) };
+      }
       const started = performance.now();
       const status = check(folder);
       const warning = record(state, status, stamp) ? warningFor(status) : undefined;

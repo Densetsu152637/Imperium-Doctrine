@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -186,4 +186,38 @@ test('without a writable memory only the index checks the folder', WINDOWS_ONLY,
   assert.match(stdoutOf(run()), /Indexed tool output/);
   assert.match(stdoutOf(run()), /Indexed tool output/);
   assert.equal(checks(), 2);
+});
+
+// A parallel hook can read the shared memory before another has written it; the message has its own atomic marker.
+test('the message is not repeated when the shared memory was lost', WINDOWS_ONLY, (context) => {
+  const { run, checks, dir } = setup(context, () => ({ status: 16 }));
+  assert.ok(run().systemMessage);
+  rmSync(path.join(dir, 'index-gate', 'index-gate-test.json'));
+  assert.equal(run().systemMessage, undefined);
+  assert.equal(checks(), 2);
+});
+
+function busyRename(context, failures) {
+  const real = fs.renameSync;
+  let left = failures;
+  const mock = context.mock.method(fs, 'renameSync', (from, to) => {
+    if (String(to).includes('index-gate') && (left -= 1) >= 0) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+    return real(from, to);
+  });
+  context.after(() => mock.mock.restore());
+}
+
+test('a memory another hook holds open is written on a later try', WINDOWS_ONLY, (context) => {
+  const { run, checks } = setup(context, () => ({ status: 16 }));
+  busyRename(context, 2);
+  assert.match(run().systemMessage, /\(check: untrusted-ace\)/);
+  run();
+  assert.equal(checks(), 1);
+});
+
+test('the index\'s own warning is shown once when the memory stays busy', WINDOWS_ONLY, (context) => {
+  const { run } = setup(context, () => ({ status: 16 }));
+  busyRename(context, Infinity);
+  assert.match(run().systemMessage, /could not verify private index permissions/);
+  assert.equal(run().systemMessage, undefined);
 });
