@@ -31,24 +31,24 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *               builder as data and are no part of the plan review; deferred names a gate that is a postponement;
  *               hooks: files outside `paths` where the builder may add one-line hooks only.
  *   run         string     name of the run (default from the plan's name): state folder and train branch swarm/<run>
- *   zerg        boolean    the owner said a zerg word; takes effect from 24 servable forests
+ *   zerg        boolean    optional; the owner said a zerg word; takes effect from 24 servable forests
  *   tier        number     intensity 1-3 (default 2)
- *   measure     boolean    return size, waves, runs needed and the start line; start nothing but the plan read
- *   planReview  { nodes: [{ id, revision, verdict: pass | findings | waived, findings, fixes, words, reason }] }   the proof
+ *   measure     boolean    optional; return size, waves, runs needed and the start line; start nothing but the plan read
+ *   planReview  { nodes: [{ id, revision, verdict: pass | findings | waived, findings, fixes, words, reason }] }   optional; the proof
  *               that each node was reviewed for its present content; the same command prints it. A forest with a node
  *               that has none, or an open defect, does not start; the others do.
- *   runner      { number, of }   several runs of one zerg side by side; number 1 is the lead: only merger, repairs, final account
+ *   runner      { number, of }   optional; several runs of one zerg side by side; number 1 is the lead: only merger, repairs, final account
  *   trains      { repo: { branch, worktree, base, checks: [{ name, command, platform, where }], areas: [{ id, paths, risk }] } }
  *               optional; every field has a default (the merger makes the worktree and runs the suites CI runs).
  *               where is native, container or remote: only a check with where remote, or a platform and no where, may stay
  *               unproven here; and rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are)
- *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees }   how builders compile, and disk limits
+ *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees }   optional; how builders compile, and disk limits
  *   planTool    { path, plan, into }   optional plan tool 0.6.0 or later and its worktree folder: `next` hands out the forests
- *   remoteChecks boolean   swarm only: root publishes each joined state, and joins repair what its remote runs report
+ *   remoteChecks boolean   optional; swarm only: root publishes each joined state, and joins repair what its remote runs report
  *   stateDir    string     absolute folder for markers (default: doctrine-swarm/<run> in the Git common folder)
- *   stateTool   string     path of scripts/swarm-train.mjs for the agents
- *   resume      { ... }    `resume` printed by `swarm-train.mjs status` for an interrupted run
- *   only        [string]   ids to build in this run
+ *   stateTool   string     optional; path of scripts/swarm-train.mjs for the agents
+ *   resume      { ... }    optional; `resume` printed by `swarm-train.mjs status` for an interrupted run
+ *   only        [string]   optional; ids to build in this run
  *   repos       { name: checkout path }   optional checkout per repository name
  *   repoKeys    { name: identifier }      optional stable writer-cap identifier per repository name
  *   writers     { name: n, default: n }   optional explicit owner limit per repository
@@ -59,14 +59,16 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   model       string     optional model of implementers and mergers (default specialist)
  *   criticModel string     optional model of critics (default specialist)
  *   securityModel string   optional model of auditors (default specialist)
- *   noBuilds    boolean    builders run no builds or tests
+ *   noBuilds    boolean    optional; builders run no builds or tests
  *   base        string     base ref (default "origin/main")
- *   bases       { repo: commit }   a following train: the joined heads of the earlier, unpublished train (`launch --after`)
+ *   bases       { repo: commit }   optional; a following train: the joined heads of the earlier, unpublished train (`launch --after`)
  *   implementNode string | { scriptPath }   child workflow (default 'doctrine:implement-node', then 'implement-node')
  *
  * returns { mode, status, why, start, size: { ready, servable, width, runs }, waves: [number], runner, forests: [one row
  *   per open forest, with its state and the marks critic, tests and security], counts, review: { passed, held, waived },
- *   trains, open, disputed, askedPaths: [files outside the path lists, granted or not, for a correction of the plan], record (the command whose report also counts the remote runs), next: [ids for the following train],
+ *   nodes: [the nodes the explorer read; with measure or a refusal], trains, open, disputed,
+ *   askedPaths: [files outside the path lists, granted or not, for a correction of the plan],
+ *   record: (the command whose report also counts the remote runs), next: [ids for the following train],
  *   delivered: [implement-node result of a single forest], failed, blocked, skippedByCap, needsFoundation,
  *   openPullRequests, error }
  */

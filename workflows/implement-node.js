@@ -78,6 +78,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
+ *   askedPaths: (optional files outside the owned paths that a build-only implementer asked for, with the answers),
  *   why: optional reason the chains arguments were refused before any agent ran,
  *   chains: optional [{ status, nodes: [{ id, status, branch, worktree, commit, pr, pushed, acceptance,
  *            rounds, open, why, needsProof, receipt, tokens, handoff }] }]. Each handoff carries root's next action,
