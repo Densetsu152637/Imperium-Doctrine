@@ -72,7 +72,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * scopes within explicit owner concurrency limits and the selected workflow scope.
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a
  * dynamic wave, not one blast). A dependency counts as done only when merged, unless `stack` lets a dependent start
- * on the branch of a single converged input. implement-node starts a fresh implementer on a hand-over (at most 3) and
+ * on the branch of a single converged input. implement-node passes a hand-over (templates/handover.md) whole to a fresh implementer (at most 3) and
  * reports `agents` { implementers, critics } on the delivered entry of a forest. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
  *
  * args (object; a string is read as the plan path):

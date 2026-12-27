@@ -16,6 +16,7 @@ import {
 import {
   captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, resultExample, schemaId, validateResultText, writeState,
 } from './lib/result-block.mjs';
+import { handoverNotes, handoverReason } from './lib/handover.mjs';
 import {
   checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
   writeInvalidStub,
@@ -59,6 +60,9 @@ function handlePointer(input, message, env) {
   if (c.ok) {
     // A pointer that passes after an INVALID stub was written supersedes it, so the stub no longer shadows the result.
     if (stubPath(state)) retireStub(stubPath(state), c.value.pointer.file);
+    // What a successor would miss is asked for once; the resent report passes as it is.
+    const notes = state.handoverNoted ? [] : handoverNotes(c.value.result, env);
+    if (notes.length && writeState(input, { ...state, stub: null, handoverNoted: true }, env)) return deny(handoverReason(notes));
     writeState(input, { ...state, stub: null, handback: true, valid: true }, env);
     return null;
   }
@@ -87,14 +91,17 @@ function handleValidInline(input, message, value, state, env) {
     return null;
   }
   const saved = saveReport(input, message, value, env);
+  const notes = state.handoverNoted ? [] : handoverNotes(value, env);
+  const next = { ...state, denials: (state.denials ?? 0) + 1, ...(notes.length ? { handoverNoted: true } : {}) };
   // Without a saved file there is nothing to point at: let the full report through, as before the inbox.
-  if (!saved.ok || !writeState(input, { ...state, denials: (state.denials ?? 0) + 1 }, env)) {
+  if (!saved.ok || !writeState(input, next, env)) {
     writeState(input, { ...state, handback: true, valid: true }, env);
     return null;
   }
   return deny(
     `Hand back the one-line pointer, not the full report. Your report is saved at ${slashed(saved.value)}. ` +
-    `Resend SubagentHandback with exactly this message: ${formatPointer(value, saved.value)}`,
+    `Resend SubagentHandback with exactly this message: ${formatPointer(value, saved.value)}` +
+    (notes.length ? ` First, if you can, complete the hand-over in that file (templates/handover.md): ${notes.join('; ')}.` : ''),
   );
 }
 

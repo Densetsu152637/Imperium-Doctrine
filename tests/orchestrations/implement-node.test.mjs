@@ -211,3 +211,25 @@ test('a fix round moves to a fresh implementer by a handover transition, at most
   node = await step(cp, { kind: 'handover', head: cp.head, worker: current.implementer, successor: 'writer-5' }, current);
   assert.equal(node.handoff.action, 'verify-transition');
 });
+
+const unfinished = { open: [{ item: 'wire', do: 'wire the parser' }], next: 'edit src/a.js:10', stop: { reason: 'limit' }, dead_ends: ['a regex parser'] };
+
+test('the successor gets the hand-over whole, with the continuing rules', async () => {
+  const { prompts, labels } = await runHandover([{ ...partial, handover: unfinished }, finished]);
+  assert.deepEqual(labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
+  assert.ok(prompts[1].prompt.includes(JSON.stringify(unfinished)));
+  assert.match(prompts[1].prompt, /check state\.sha .*start at next .*add to this hand-over/);
+});
+
+test('an empty reply keeps the last hand-over', async () => {
+  const { prompts } = await runHandover([{ ...partial, handover: unfinished }, null, finished]);
+  assert.ok(prompts[2].prompt.includes(JSON.stringify(unfinished)));
+});
+
+test('a blocked hand-over goes back to root without a fresh implementer or a critic', async () => {
+  const blocked = { ...unfinished, stop: { reason: 'blocked', resume_when: 'the field exists' } };
+  const { result, labels } = await runHandover([{ ...partial, handover: blocked }, finished]);
+  assert.deepEqual(labels, [writerLabel]);
+  assert.equal(result.handoff.action, 'recover-implementer');
+  assert.deepEqual(result.handoff.handover, blocked);
+});

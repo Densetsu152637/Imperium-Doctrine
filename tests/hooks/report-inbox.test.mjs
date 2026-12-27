@@ -9,7 +9,7 @@ import {
 } from './helpers.mjs';
 import { MARK_MAX_DENIALS, POINTER_MAX_DENIALS } from '../../scripts/hooks/result-gate.mjs';
 import { formatPointer, parsePointer } from '../../scripts/hooks/lib/report-inbox.mjs';
-import { parseArgs, rollup } from '../../scripts/inbox.mjs';
+import { formatRollup, parseArgs, rollup } from '../../scripts/inbox.mjs';
 
 describe('report inbox suite', () => {
   let tmp;
@@ -268,5 +268,30 @@ describe('report inbox suite', () => {
       const text = r.json?.hookSpecificOutput?.additionalContext ?? '';
       assert.match(text, /Report inbox \(leaf result files\) for this session: .*inbox\/sess-y\/; rollup: node .*scripts\/inbox\.mjs --session sess-y/);
     });
+  });
+});
+
+describe('report inbox: hand-over of unfinished work', () => {
+  test('a blocked pointer without a hand-over is asked for it once, then passes, and the rollup lists bad fields', () => {
+    const tmp = makeTmp('doctrine-handover-');
+    try {
+      const env = { CLAUDE_PLUGIN_DATA: path.join(tmp, 'data'), DOCTRINE_RESULT_SCHEMA: SCHEMA_FIXTURE };
+      const a = { session_id: 'sess-h', agent_id: 'agent-h', agent_type: 'doctrine:implementer', cwd: tmp };
+      const dir = path.join(env.CLAUDE_PLUGIN_DATA, 'inbox', a.session_id);
+      fs.mkdirSync(dir, { recursive: true });
+      const result = validResult({ status: 'blocked' });
+      const file = path.join(dir, `${result.task_id}.r1.md`);
+      fs.writeFileSync(file, reportWith(result, 'Stopped.'));
+      const line = formatPointer(result, file);
+      const handback = () => runHookScript('result-gate', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', tool_input: { message: line }, ...a }, env);
+      const first = handback();
+      assert.equal(decisionOf(first), 'deny');
+      assert.match(reasonOf(first), /resend it unchanged.*no "handover"/);
+      assert.equal(handback().stdout, '');
+      fs.writeFileSync(file, reportWith({ ...result, handover: { next: 'go' } }, 'Stopped.'));
+      assert.match(formatRollup(rollup({ dir, peek: true }, env)), /open: hand-over gaps: handover: missing required property/);
+    } finally {
+      rmTmp(tmp);
+    }
   });
 });
