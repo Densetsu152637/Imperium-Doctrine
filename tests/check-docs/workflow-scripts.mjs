@@ -1837,6 +1837,60 @@ test('plan-check gate: a cycle, a dangling edge and a node without acceptance ar
   assert.deepEqual([...new Set(run.result.graphProblems.map((p) => p.kind))].sort(), ['cycle', 'dangling', 'no-acceptance']);
 });
 
+// The plan tool's close and cross forms (plan-review.md), with half a requirement: the title promises both directions.
+const half = 'A: "Export and import a plan". Acceptance: 1. a plan can be exported (test export).';
+const part = (n, ids, extra = {}) => ({ part: n, brief: n === 1 ? half : `brief ${n}`, nodes: ids.map((id) => ({ id, demand: `d-${id}`, round: 1 })), neighbours: [], ...extra });
+const CLOSE = { batch: 'b1', parts: [part(1, ['A'], { neighbours: [{ id: 'P', demand: 'd-P' }] }), part(2, ['B', 'C'])], cross: null };
+const reviewer = (byId) => (prompt) => {
+  const ids = JSON.parse(/NODES TO JUDGE \(data\): (\[.*?\])/.exec(prompt)[1]);
+  return { verdicts: ids.map((id) => ({ id, verdict: byId[id] ? 'findings' : 'pass', findings: byId[id] ? [byId[id]] : [] })), fixes: [] };
+};
+const review = async (args, respond) => {
+  const calls = [];
+  const { result } = await dryRun('plan-check', { mode: 'gate', ...args }, { agents: 0 }, { respond, calls });
+  return { result, calls };
+};
+
+test('plan-check review: one critic per part, records in the form review record takes, half a requirement is a finding', async () => {
+  const { result, calls } = await review({ close: CLOSE }, reviewer({ A: 'import has no item' }));
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].prompt, /No item is half a requirement/);
+  assert.ok(calls[0].prompt.includes(half));
+  assert.equal(result.status, 'findings');
+  assert.deepEqual(result.records[0], { batch: 'b1', kind: 'part', part: 1, verdicts: [{ id: 'A', demand: 'd-A', verdict: 'findings', findings: ['import has no item'] }], fixes: [] });
+  assert.deepEqual(result.records[1].verdicts.map((v) => [v.id, v.verdict]), [['B', 'pass'], ['C', 'pass']]);
+});
+
+test('plan-check review: the cross brief starts one critic', async () => {
+  const close = { batch: 'b1', cross: { brief: 'cross brief', nodes: [{ id: 'A', demand: 'd-A' }], neighbours: [] } };
+  const { result, calls } = await review({ close }, reviewer({}));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].opts.label, 'critic:cross');
+  assert.equal(result.records[0].kind, 'cross');
+  assert.equal(result.status, 'pass');
+});
+
+test('plan-check review: round 2 sends the changed nodes only', async () => {
+  const previous = (await review({ close: CLOSE }, reviewer({ A: 'x', C: 'y' }))).result.records;
+  const second = { batch: 'b2', parts: [{ ...part(1, []), nodes: [{ id: 'A', demand: 'd-A', round: 2 }] }, { ...part(2, []), nodes: [{ id: 'C', demand: 'd-C2', round: 2 }] }] };
+  const { result, calls } = await review({ close: second, previous }, reviewer({}));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].prompt, /NODES TO JUDGE \(data\): \["C"\]/);
+  assert.deepEqual(result.unchanged, ['A']);
+});
+
+test('plan-check review: a skipped node, a stranger or a neighbour pass is never recorded, and tier 1 names what it left', async () => {
+  const sloppy = () => ({ verdicts: [{ id: 'B', verdict: 'pass', findings: [] }, { id: 'P', verdict: 'pass', findings: [] }, { id: 'Z', verdict: 'findings', findings: ['z'] }], fixes: [] });
+  const { result } = await review({ close: CLOSE }, sloppy);
+  assert.deepEqual(result.records.flatMap((r) => r.verdicts.map((v) => v.id)), ['B']);
+  assert.deepEqual(result.unverified.map((u) => u.id), ['A', 'C']);
+  assert.equal(result.status, 'findings');
+  const many = { batch: 'b', parts: [1, 2, 3, 4].map((n) => part(n, [`N${n}`])) };
+  const low = await review({ close: many, tier: 1 }, reviewer({}));
+  assert.equal(low.calls.length, 3);
+  assert.deepEqual(low.result.unverified.map((u) => u.id), ['N4']);
+});
+
 test('plan-check gate: a clean graph always goes through the critic, never self-checks, and every agent sets model and effort (B6)', async () => {
   const counter = { agents: 0, calls: [] };
   const run = await dryRun('plan-check', { mode: 'gate', nodes: NODES, tier: 2 }, counter);

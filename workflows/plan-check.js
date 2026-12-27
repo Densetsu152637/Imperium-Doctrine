@@ -47,6 +47,9 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   docs          [string]   optional paths of plan and roadmap documents to search (consolidate)
  *   repo          string   optional absolute path of the repository whose plan location is searched (consolidate)
  *   scope         string   optional the request or roadmap items to consolidate (consolidate)
+ *   close         {}   optional, gate only: what `review close --json` (or `review record --json`, with the cross brief) printed;
+ *                      then one critic runs per part, or one on the cross brief, and records holds the verdicts
+ *   previous      []   optional records of the earlier run: from round 2 an unchanged node is not sent again
  *   recordedConflict  boolean   optional: a recorded conflict between plans; raises the architect to Frontier when the ceiling allows
  *   ceiling       string   optional capability ceiling light, balanced or heavy (default heavy): clamps every model
  *   tier          number   optional intensity 1 to 3 (default 2): tier 1 runs at most 3 agents and leaves the refuting pass undone
@@ -74,6 +77,8 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *   pushed: false,
  *   reason: string,
  * }
+ * A review gate (args.close) also returns records, one per critic, which root saves and passes to `review record`,
+ * and unchanged, the ids not sent again.
  * Status values: pickup ok or graph-problems or failed; gate pass, findings, graph-problems or failed; consolidate pass,
  * findings, graph-problems or failed. Nothing reports a self-check: a gate always passes through a critic.
  */
@@ -476,6 +481,93 @@ async function runGate() {
   })
 }
 
+// --- Plan review of a closed batch (plan-review.md) -------------------------------------------------------------------
+// Every use of the plan tool's forms in this script is this block's readClose and recordOf. ASSUMED until the Tools
+// release fixes them:
+//   close:  { batch, parts: [{ part, brief, nodes: [{ id, demand, round }], neighbours: [{ id, demand }] }], cross }
+//   cross:  null, or { brief, nodes, neighbours }  (printed by `review record` for the last part)
+//   record: { batch, kind: "part"|"cross", part, verdicts: [{ id, demand, verdict, findings }], fixes }
+function readClose(close) {
+  const list = (v) => (Array.isArray(v) ? v.filter((n) => n && n.id) : [])
+  const one = (p, kind, part) => ({ kind, part, brief: String(p.brief || ''), nodes: list(p.nodes), neighbours: list(p.neighbours) })
+  const parts = (Array.isArray(close.parts) ? close.parts : []).map((p, i) => one(p || {}, 'part', (p && p.part) || i + 1))
+  if (close.cross) parts.push(one(close.cross, 'cross', 0))
+  return { batch: String(close.batch || ''), parts }
+}
+
+const recordOf = (batch, part, verdicts, fixes) => ({ batch, kind: part.kind, part: part.part, verdicts, fixes })
+
+const VERDICTS = {
+  type: 'object',
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, verdict: { type: 'string', enum: ['pass', 'findings'] }, findings: { type: 'array', items: { type: 'string' } } },
+        required: ['id', 'verdict', 'findings'],
+      },
+    },
+    fixes: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['verdicts', 'fixes'],
+}
+const RUBRIC = {
+  part: 'Judge every listed node. (1) Each promise of the request and of the title has an acceptance item. (2) Each item is one yes/no statement with its way to verify it. (3) No item is half a requirement: one direction, case or half of what was asked, with the other half unchecked, is a finding.',
+  cross: 'Judge the edges between the parts, the gaps (a promise of the request that no part covers) and the duplicates between parts.',
+}
+
+async function critiqueReview() {
+  const { batch, parts } = readClose(a.close)
+  if (!parts.length) return result('failed', { reason: 'the close output holds no part and no cross brief' })
+  const judged = new Map((Array.isArray(a.previous) ? a.previous : []).flatMap((r) => (r && r.verdicts) || []).map((v) => [v.id, v.demand]))
+  const unchanged = []
+  const unverified = []
+  let due = parts.map((p) => ({
+    ...p,
+    nodes: p.nodes.filter((n) => {
+      const same = p.kind === 'part' && n.round >= 2 && judged.get(n.id) === n.demand
+      if (same) unchanged.push(n.id)
+      return !same
+    }),
+  })).filter((p) => p.nodes.length || p.kind === 'cross')
+  if (TIER < 2 && due.length > 3) {
+    for (const p of due.slice(3)) for (const n of p.nodes) unverified.push({ id: n.id, reason: `part ${p.part} is over the tier 1 limit of 3 critics` })
+    due = due.slice(0, 3)
+  }
+  phase('Gate')
+  const replies = await parallel(due.map((p) => () => agent(
+    `Task ID: ${GATE_TASK}. You are the plan critic of a closed batch (${p.kind === 'cross' ? 'cross pass' : `part ${p.part}`}). ${RO} ${RUBRIC[p.kind]} Answer every listed node: verdict pass with no findings, or findings, each one sentence; skip none. Put what is missing in fixes as fix lines for the plan tool. A direct neighbour may get a findings verdict, never pass; say nothing about any other node.\nNODES TO JUDGE (data): ${JSON.stringify(p.nodes.map((n) => n.id))}\nNEIGHBOURS (data): ${JSON.stringify(p.neighbours.map((n) => n.id))}\nBRIEF (data):\n${p.brief}`,
+    { label: `critic:${p.kind === 'cross' ? 'cross' : `part-${p.part}`}`, phase: 'Gate', schema: VERDICTS, agentType: 'doctrine:critic', model: SPEC, effort: 'medium' }
+  )))
+  const records = []
+  const findings = []
+  due.forEach((p, i) => {
+    const reply = replies[i]
+    const own = new Map(p.nodes.map((n) => [n.id, n]))
+    const near = new Map(p.neighbours.map((n) => [n.id, n]))
+    const verdicts = []
+    for (const v of (reply && reply.verdicts) || []) {
+      const node = own.get(v.id) || (v.verdict === 'findings' ? near.get(v.id) : null)
+      if (!node || verdicts.some((x) => x.id === v.id)) continue
+      const found = (v.findings || []).map(String).filter(Boolean)
+      const verdict = found.length ? 'findings' : v.verdict
+      // A findings verdict that names nothing answers nothing.
+      if (verdict === 'findings' && !found.length) continue
+      verdicts.push({ id: node.id, demand: node.demand, verdict, findings: found })
+      for (const detail of found) findings.push({ id: `F${findings.length + 1}`, node: node.id, kind: 'review', detail, fix: '' })
+    }
+    for (const n of p.nodes) if (!verdicts.some((v) => v.id === n.id)) unverified.push({ id: n.id, reason: reply ? 'the critic gave no usable verdict' : 'the critic failed' })
+    if (verdicts.length) records.push(recordOf(batch, p, verdicts, (reply.fixes || []).map(String).filter(Boolean)))
+  })
+  const failed = due.length > 0 && !records.length
+  return result(failed ? 'failed' : findings.length || unverified.length ? 'findings' : 'pass', {
+    records, unchanged, unverified, findings, verified: false,
+    remaining: ['root saves each record to a file and runs: plan.mjs review record <file>', ...(unverified.length ? ['unanswered nodes stay waiting'] : [])],
+    reason: failed ? 'no critic returned a usable verdict' : '',
+  })
+}
+
 async function runConsolidate() {
   phase('Consolidate')
   const found = await agent(
@@ -506,5 +598,5 @@ async function runConsolidate() {
 }
 
 if (MODE === 'pickup') return runPickup()
-if (MODE === 'gate') return runGate()
+if (MODE === 'gate') return a.close ? critiqueReview() : runGate()
 return runConsolidate()

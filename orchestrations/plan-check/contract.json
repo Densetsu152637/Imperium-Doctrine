@@ -47,6 +47,8 @@
       "docs": { "type": "array", "items": { "type": "string" }, "description": "plan and roadmap documents to search (consolidate)" },
       "repo": { "type": "string", "description": "repository whose plan location is searched (consolidate)" },
       "scope": { "type": "string", "description": "the request or roadmap items to consolidate" },
+      "close": { "type": "object", "description": "gate only: the JSON of review close (or of review record, with the cross brief); one critic per part" },
+      "previous": { "type": "array", "items": { "type": "object" }, "description": "records of the earlier review run; from round 2 unchanged nodes are not sent" },
       "recordedConflict": { "type": "boolean", "description": "raises the architect to Frontier when the ceiling allows" },
       "ceiling": { "type": "string", "enum": ["light", "balanced", "heavy"], "description": "capability ceiling, default heavy" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" }
@@ -119,6 +121,8 @@
       },
       "verified": { "type": "boolean" },
       "remaining": { "type": "array", "items": { "type": "string" } },
+      "records": { "type": "array", "items": { "type": "object" } },
+      "unchanged": { "type": "array", "items": { "type": "string" } },
       "wrote": { "type": "boolean", "enum": [false] },
       "pushed": { "type": "boolean", "enum": [false] },
       "reason": { "type": "string" }
