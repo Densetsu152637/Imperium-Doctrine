@@ -717,7 +717,7 @@
     },
     "swarm": {
       "name": "swarm",
-      "description": "Root only. Use when the owner says swarm, cook, ultracode, go wide, fan out or similar slang: run an efficient workflow swarm."
+      "description": "Root only. Use when the owner says swarm, zerg, cook, ultracode, go wide, fan out or slang: run an efficient workflow swarm."
     },
     "user-journeys": {
       "name": "user-journeys",

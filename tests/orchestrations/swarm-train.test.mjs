@@ -296,3 +296,16 @@ test('every builder, merger and repair prompt holds the lease, no-push and stric
   assert.equal(calls.find((call) => call.label === 'build:n2').input.model, 'sonnet');
   assert.equal(calls.find((call) => call.label === 'build:n2').input.effort, 'medium');
 });
+
+test('agents for independent forests: the pair path for 1, then builders, critics and one join, half with a repair', async () => {
+  const single = await run({ nodes: [node('n1')] }, { child: (input, built) => ({ ...built, status: 'converged' }) });
+  assert.equal(single.calls.length, 1, 'one implement-node run, which holds its own critic');
+  for (const [count, plain, repaired] of [[4, 9, 11], [12, 25, 31]]) {
+    assert.equal((await run({ nodes: many(count) })).calls.length, plain);
+    const half = await run({ nodes: many(count) }, {
+      agents: (_, { label }) => (/^critic:n\d*[02468]$/.test(label) ? { findings: [fault()], coveredAll: true } : undefined),
+    });
+    // A medium or higher repair adds the one seam critic.
+    assert.equal(half.calls.length, repaired + 1);
+  }
+});
