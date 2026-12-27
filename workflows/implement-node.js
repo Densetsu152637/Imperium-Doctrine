@@ -78,6 +78,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
+ *   tests: (optional { name, item } of each new or changed test of a build-only implementer), noTests: (optional reason for none),
  *   askedPaths: (optional files outside the owned paths that a build-only implementer asked for, with the answers),
  *   remarks: (optional answers of a build-only implementer to the remarks of the plan review),
  *   why: optional reason the chains arguments were refused before any agent ran,

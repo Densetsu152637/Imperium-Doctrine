@@ -132,6 +132,8 @@
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
       "needsProof": { "type": "array", "items": { "type": "string" } },
+      "tests": { "type": "array", "items": { "type": "object" }, "description": "build-only: { name, item } of every new or changed test" },
+      "noTests": { "type": "string", "description": "build-only: why there is no new or changed test" },
       "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "build-only: files outside the owned paths the implementer asked for, with the answers" },
       "remarks": { "type": "array", "items": { "type": "object" }, "description": "build-only: { id, answer } for each remark of the plan review" },
       "commits": { "type": "array", "items": { "type": "string" }, "description": "a forest only: the reported commit lines; handoff.missing lists node ids none of them names" },
