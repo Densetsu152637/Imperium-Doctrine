@@ -39,6 +39,14 @@ test('every eval case has a prompt with frontmatter and at least one grader', ()
   }
 });
 
+test('an Imperium case can read the dispatch file that holds its rule', () => {
+  // skills/dispatch/SKILL.md only links to imperium.md, so a case without Read never sees the rule it tests.
+  for (const name of cases.filter((n) => n.startsWith('imperium-'))) {
+    const prompt = front(readFileSync(join(evals, name, 'prompt.md'), 'utf8'));
+    assert.match(prompt.allowed_tools ?? '', /\bRead\b/, `${name}: allowed_tools lacks Read`);
+  }
+});
+
 test('a skill trigger case fires its own skill; a no- case stays silent on it in both arms', () => {
   for (const name of cases.filter((n) => n.endsWith('-skill'))) {
     const negative = name.startsWith('no-');
