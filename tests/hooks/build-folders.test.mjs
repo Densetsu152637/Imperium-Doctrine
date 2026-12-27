@@ -195,7 +195,7 @@ test('whatever form a command in another worktree has, the folder it names is ke
     `env -u FOO CARGO_TARGET_DIR=${x} cargo build`, `declare -x CARGO_TARGET_DIR=${x}; cargo build`, `npx tauri build -- --target-dir ${x}`, `cargo-nextest run --target-dir ${x}`,
     `cmake -S . \\\n -B ${x}`, `cmake --build ${x}`, `cd ../out/build && cmake --build .`, `cd ${x} && cmake ../../tree2`, `(cd ../out/build && make)`, `cd ../out && ninja -C build`,
     `bash -c "cargo build --target-dir ${x}"`, `cargo build --config 'build.target-dir="${x}"'`, `cat > b.sh <<EOF\ncargo build --target-dir ${x}\nEOF\nbash b.sh`, `CARGO_BUILD_BUILD_DIR=${x} cargo build`,
-    'timeout 600 cargo build --target-dir "$Q"', `cd ../out && timeout 600 npx cargo build --target-dir build`,
+    'timeout 600 cargo build --target-dir "$Q"', `bash -c 'cargo build --target-dir "$Q"'`, `cd ../out && timeout 600 npx cargo build --target-dir build`,
   ].map((c) => ['Bash', c]);
   const power = [
     `$r = cargo build --target-dir ${x}`, `\${env:CARGO_TARGET_DIR} = "${x}"; cargo build`, `Set-Item env:CARGO_TARGET_DIR ${x}; cargo build`,
