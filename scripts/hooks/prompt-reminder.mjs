@@ -4,6 +4,7 @@
 // sessions, other repositories and terse output styles. Fails open.
 import { isMain, isSubagent, runHook, str } from './lib/hook-io.mjs';
 import { delegationPath } from './lib/intake-state.mjs';
+import { versionNotice } from './lib/version-notice.mjs';
 import { onPrompt } from '../ledger/queue/intake.mjs';
 
 export const MAX_CHARS = 400;
@@ -19,8 +20,10 @@ export function handle(input, env = process.env) {
   const ev = str(input.hook_event_name);
   if (ev && ev !== 'UserPromptSubmit') return null;
   const { line, warning } = onPrompt(input, env);
-  const additionalContext = [reminder(env), warning, line].filter(Boolean).join('\n');
-  return { ...(warning ? { systemMessage: warning } : {}), hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
+  const notice = versionNotice(input, env);
+  const additionalContext = [reminder(env), warning, line, notice].filter(Boolean).join('\n');
+  const systemMessage = [warning, notice].filter(Boolean).join('\n');
+  return { ...(systemMessage ? { systemMessage } : {}), hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
 }
 
 if (isMain(import.meta.url)) await runHook('prompt-reminder', handle);

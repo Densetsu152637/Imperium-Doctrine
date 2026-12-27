@@ -39,6 +39,7 @@ const PERSONALITY_PATHS = [
 ].map((name) => `personalities/${name}.md`);
 const ALIAS_PATH = 'scripts/hooks/lib/personality-aliases.mjs';
 const REMOVED_PERSONALITY = 'personalities/sebastian_michaelis.md';
+const SMALL_WARNING_PATHS = ['command-warnings', 'start-checkout', 'version-notice'].map((name) => `scripts/hooks/lib/${name}.mjs`);
 
 function packageFixture(directory, host, count, { hash, first = ORIGINAL, added = [], removed }) {
   const paths = Array.from({ length: count }, (_, index) =>
@@ -224,7 +225,7 @@ function selectedAdditionsByHost() {
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
       HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) ||
-      file === 'scripts/hooks/lib/index-gate.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
+      file === 'scripts/hooks/lib/index-gate.mjs' || SMALL_WARNING_PATHS.includes(file) || file === 'scripts/zero-tests.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
       (['hooks/plan-review.md', 'scripts/hooks/plan-review.mjs'].includes(file) && host.id === 'claude-code'));
     return [host.id, added];
   }));
@@ -234,7 +235,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 178, codex: 164, antigravity: 163, generic: 160 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 182, codex: 168, antigravity: 167, generic: 164 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);

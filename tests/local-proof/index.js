@@ -360,3 +360,58 @@ test('the texts say what does not count and what the receipt misses', () => {
   assert.match(owner, /strictest value wins/);
   assert.match(doc('skills/review-gates/SKILL.md'), /confirms the pull request is ordinary; doubt means security/);
 });
+
+test('a passing test command that ran zero tests warns; one that ran tests stays silent', async () => {
+  const { ranNoTests, WARNING, testRunner } = await load('scripts/zero-tests.mjs');
+  const cargo = (passed) => `running ${passed} tests\n\ntest result: ok. ${passed} passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n`;
+  for (const [runner, none, some] of [
+    ['cargo', cargo(0) + cargo(0), cargo(0) + cargo(2)],
+    ['cargo', 'Summary [ 0.0s] 0 tests run: 0 passed, 0 skipped\n', 'Summary [ 0.0s] 10 tests run: 10 passed, 0 skipped\n'],
+    ['node', 'ℹ tests 0\nℹ suites 0\n', 'ℹ tests 10\nℹ suites 0\n'],
+    ['node', '# tests 0\r\n', '# tests 2\r\n'],
+    ['pytest', 'collected 0 items\n\n==== no tests ran in 0.01s ====\n', 'collected 2 items\n\n==== 2 passed in 0.01s ====\n'],
+    ['pytest', '==== 3 deselected in 0.01s ====\n', '==== 1 passed, 3 deselected in 0.01s ====\n'],
+  ]) {
+    assert.equal(ranNoTests(runner, none), true, none);
+    assert.equal(ranNoTests(runner, some), false, some);
+  }
+  assert.equal(testRunner(['python', '-m', 'pytest', '-q']), 'pytest');
+  assert.equal(testRunner(['node', '-e', '0']), '');
+  assert.equal(typeof WARNING, 'string');
+});
+
+test('local-proof run warns about a node test command that ran no test, and keeps its exit code and output', (t) => {
+  const r = repo(t);
+  fs.writeFileSync(path.join(r.dir, 'none.test.mjs'), '');
+  fs.writeFileSync(path.join(r.dir, 'one.test.mjs'), "import test from 'node:test';\ntest('named-case', () => {});\n");
+  r.git('add', '.');
+  r.git('commit', '-qm', 'tests');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = (...command) => spawnSync(process.execPath, [TOOL, 'run', '--out', r.out, '--base', 'HEAD', '--affected', 'a.txt: edited', '--non-rust', '--', ...command], { cwd: r.dir, encoding: 'utf8', env });
+  const none = run('node', '--test', '--test-reporter=spec', 'nothing/*.test.mjs');
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stderr, /ran zero tests/);
+  for (const reporter of ['spec', 'tap']) {
+    for (const args of [['--test-name-pattern=absent', 'one.test.mjs'], ['none.test.mjs']]) {
+      const empty = run('node', '--test', `--test-reporter=${reporter}`, ...args);
+      assert.equal(empty.status, 0, empty.stderr);
+      assert.match(empty.stderr, /ran zero tests/, `${reporter} ${args}`);
+    }
+  }
+  assert.doesNotMatch(run('node', '--test', 'none.test.mjs', 'one.test.mjs').stderr, /zero tests/);
+  fs.writeFileSync(path.join(r.dir, 'own.test.mjs'), "import test from 'node:test';\ntest('own.test.mjs', () => {});\n");
+  fs.writeFileSync(path.join(r.dir, 'loop.test.mjs'), "import test from 'node:test';\nfor (const name of ['one.test.mjs']) test(name, () => {});\n");
+  r.git('add', '.');
+  r.git('commit', '-qm', 'named');
+  for (const file of ['own.test.mjs', 'loop.test.mjs']) {
+    const named = run('node', '--test', file);
+    assert.equal(named.status, 0, named.stderr);
+    assert.doesNotMatch(named.stderr, /zero tests/, file);
+  }
+  const one = run('node', '--test', '--test-reporter=spec', 'one.test.mjs');
+  assert.equal(one.status, 0, one.stderr);
+  assert.match(one.stdout, /named-case/);
+  assert.doesNotMatch(one.stderr, /zero tests/);
+  assert.equal(run('node', '--test', 'missing-file.test.mjs').status, 1);
+});

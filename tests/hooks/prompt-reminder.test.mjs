@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,5 +55,40 @@ describe('prompt-reminder', () => {
     const dir = path.resolve(REPO_ROOT, '..');
     const c = ctx(runHookScript('prompt-reminder', input(), { CLAUDE_PLUGIN_OPTION_WORKFLOWDIR: dir }));
     assert.ok(c.includes(`${fwd(dir)}/workflows/root-delegation.md`));
+  });
+});
+
+describe('newer-version notice', () => {
+  const version = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const install = (installed) => {
+    const config = makeTmp();
+    const dir = path.join(config, 'install');
+    fs.mkdirSync(path.join(dir, '.claude-plugin'), { recursive: true });
+    fs.mkdirSync(path.join(config, 'plugins'));
+    fs.writeFileSync(path.join(dir, '.claude-plugin', 'plugin.json'), JSON.stringify({ version: installed }));
+    fs.writeFileSync(path.join(config, 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ plugins: { 'doctrine@imperium-doctrine': [{ scope: 'user', installPath: dir, version: installed }] } }));
+    return config;
+  };
+  const prompt = (config, session) => runHookScript('prompt-reminder', input({ session_id: session, cwd: REPO_ROOT }), { CLAUDE_CONFIG_DIR: config }).json;
+
+  test('one line, once per session, when a newer version is installed', () => {
+    const config = install('999.0.0');
+    const first = prompt(config, 'newer');
+    const line = `Doctrine ${version} is loaded and 999.0.0 is installed: run /doctrine:refresh to load it.`;
+    assert.equal(first.systemMessage, line);
+    assert.ok(first.hookSpecificOutput.additionalContext.endsWith(`\n${line}`));
+    assert.doesNotMatch(prompt(config, 'newer').hookSpecificOutput.additionalContext, /is installed/);
+    rmTmp(config);
+  });
+
+  test('silent when the loaded version is the installed one or newer', () => {
+    for (const [installed, session] of [[version, 'same'], ['0.0.1', 'older']]) {
+      const config = install(installed);
+      const out = prompt(config, session);
+      assert.equal(out.systemMessage, undefined);
+      assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /is installed/);
+      rmTmp(config);
+    }
   });
 });
