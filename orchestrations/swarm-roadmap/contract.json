@@ -82,7 +82,7 @@
       "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas, rootOnly and generated (files a tool writes, by default the known lock files) per repository; a repository no node uses is refused; every field has a default. A check is { name, command, platform, where }; only one with where remote, or a platform and no where, may stay unproven here" },
       "builds": {
         "type": "object",
-        "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees, rule }: how builders compile, and disk limits; rule is text of at most 2,000 characters for every builder, repairer and merger, which only adds limits. Unknown settings are refused"
+        "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees, rule }: build folders of the join, and disk limits; rule is text of at most 2,000 characters for every builder, repairer and merger, which only adds limits. Unknown settings are refused"
       },
       "planTool": {
         "type": "object",

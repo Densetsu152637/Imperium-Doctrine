@@ -43,7 +43,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
  *               where is native, container or remote: only a check with where remote, or a platform and no where, may stay
  *               unproven here; rootOnly: [path], files no builder gets by asking (agent rules, CI and secrets never are);
  *               and generated: [file], files a tool writes, which belong to no forest (default: the known lock files)
- *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees, rule }   optional; how builders compile, and disk
+ *   builds      { mode: 'pool' | 'none', targets: [folder], minFreeGB, maxWorktrees, rule }   optional; folders the join compiles in, and disk
  *               limits; rule: text of at most 2,000 characters, also on several lines, for every builder, repairer and merger, such as a job limit or how to
  *               point a build at the lent folder; it adds limits and lifts none
  *   planTool    { path, plan, into }   optional plan tool 0.6.0 or later and its worktree folder: `next` hands out the forests
