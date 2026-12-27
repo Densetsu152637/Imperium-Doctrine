@@ -9,16 +9,18 @@
 // and denied once with the exact pointer line to resend, so root receives one line instead of the report.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
 // The inline prose cap is PROSE_CAP_CHARS; a result file may hold FILE_PROSE_CAP_CHARS.
+// A leaf that answered through a forced output schema (StructuredOutput) is not asked for a block.
+// A refused pointer that names its own task's current result file gets the exact line to send; nothing is written for it.
 // Fails open on malformed input, unknown scope or a state or inbox write error.
 import {
   isMain, isSubagent, preToolDecision, runHook, str,
 } from './lib/hook-io.mjs';
 import {
-  captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, resultExample, schemaId, validateResultText, writeState,
+  answeredBySchema, captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, resultExample, schemaId, validateResultText, writeState,
 } from './lib/result-block.mjs';
 import { handoverNotes, handoverReason } from './lib/handover.mjs';
 import {
-  checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
+  checkPointer, correction, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
   writeInvalidStub,
 } from './lib/report-inbox.mjs';
 import { handle as updateWriterRegistry } from './writer-cap.mjs';
@@ -71,9 +73,9 @@ function handlePointer(input, message, env) {
   const stub = stubPath(state) ?? (n >= POINTER_MAX_DENIALS ? newStub(input, message, [c.error], env) : null);
   if (!writeState(input, { ...state, stub, pointerDenials: n + 1 }, env)) return giveUp(input, message, { ...state, stub }, [c.error], env);
   if (n >= POINTER_MAX_DENIALS) {
-    return deny(`Your pointer still fails (${c.error}), so the task is now recorded as INVALID in the inbox. Resend the full report inline, or the same line prefixed with "INVALID ".`);
+    return deny(`Your pointer still fails (${c.error}), so the task is now recorded as INVALID in the inbox. Resend the full report inline, or the same line prefixed with "INVALID ".${correction(input, message, env)}${resultExample()}`);
   }
-  const reason = pointerReason(c.error, inboxDir(input.session_id, env));
+  const reason = pointerReason(c.error, inboxDir(input.session_id, env), correction(input, message, env));
   return deny(n + 1 === POINTER_MAX_DENIALS ? `${reason} ${GIVE_UP}` : reason);
 }
 
@@ -131,12 +133,14 @@ function stopVerdict(input, message, env) {
     const c = checkPointer(input, message, env);
     return c.ok
       ? { ok: true, value: c.value.result, lessons: true }
-      : { ok: false, pointer: true, errors: [c.error], reason: `${pointerReason(c.error, inboxDir(input.session_id, env))} ${GIVE_UP}` };
+      : { ok: false, pointer: true, errors: [c.error], reason: `${pointerReason(c.error, inboxDir(input.session_id, env), correction(input, message, env))} ${GIVE_UP}` };
   }
   const v = validateResultText(message, env);
   // A valid block's lessons are kept even when only the prose cap failed; the inbox keeps only a fully valid report.
   if (v.ok && pointable(v.value)) saveReport(input, message, v.value, env);
-  return { ok: v.ok, value: v.value, lessons: !!(v.blockValid && v.value), errors: v.errors, reason: inlineReason(input, v.errors ?? [], env) };
+  // A leaf under a forced output schema has answered through it; a block would be a second format.
+  if (!v.ok && v.value === undefined && answeredBySchema(input, message, env)) return { ok: true, lessons: false };
+  return { ok: v.ok, value: v.value, lessons: !!(v.blockValid && v.value), errors: v.errors, reason: v.ok ? '' : inlineReason(input, v.errors, env) };
 }
 
 function handleSubagentStop(input, env) {

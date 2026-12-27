@@ -2,6 +2,7 @@
 // Checks: one Markdown agent per Doctrine agent with the documented keys and `model: inherit` by default, the override file
 // pins only the tiers it names and only to inherit, flash or pro, a bad file is refused, the manifest, skill stubs and
 // rules entry are present and under the documented cap, the package holds its own adapter doc and no other host's, and it installs.
+import '../../sandbox-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

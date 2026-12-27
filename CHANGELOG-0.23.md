@@ -2,6 +2,47 @@
 
 Earlier releases appear in [CHANGELOG-0.22.md](CHANGELOG-0.22.md).
 
+### 0.23.3
+
+For users, in short:
+
+#### 1. A broken guard hook blocks the call
+
+A git guard or worker policy hook that cannot run now blocks the call instead of letting it through unchecked (Claude Code 2.1.295 and later).
+
+#### 2. A refused index folder is reported once
+
+When the Windows permissions check refuses the output index folder, it is said once per session, with the check that failed and what to do.
+
+#### 3. Open requests survive a restart
+
+A restart under a new session id no longer records answered messages again, and open requests are carried over when both sessions ran as the same app session and the earlier process has ended.
+
+#### 4. Fewer refusals for large reads and agent results
+
+A large file can be read whole, and a refused agent result says which line to copy.
+
+#### Fixed
+
+- When the Windows permissions check refuses the output index folder, the output hooks remember the answer for the session while the folder is unchanged: they no longer start PowerShell on every large output, and they say once per session which check failed and what to do (again only when a lasting reason follows a passing one). Tool output is kept and large output is still trimmed; only search and lookup indexing is off. Each write still runs the check.
+- Request queue after a restart: a fork or resume that goes on under a new session id no longer records answered
+  messages again as missed ones. A copied message is recognised by the host's message id, or by send time and text.
+  A message no hook saw is caught up also when the restart came long after it, not only within five minutes.
+- Open requests of the session it continues are carried over with their state when both ran as the same app session
+  and Claude Code's register of running sessions shows that the earlier process has ended. A side fork, a terminal
+  session and a queue written by an older version move nothing and keep the claim hint. A carried request never closes
+  by itself, and a move or `claim` cut short leaves the request open in at least one queue.
+- Tests no longer write into the real plugin data folder: every test file starts with a throwaway home. They had filled
+  `hook-errors.jsonl` with `skill-guard: no skill name in tool_input` entries (agent `a1`, empty session).
+  To clear them, delete `hook-errors.jsonl` in the plugin data folder; the hooks create it again.
+- `hook-errors.jsonl` and `gate-misses.jsonl` count a repeat of the last entry (`count`, `last_ts`) instead of adding
+  a line, under a lock so that parallel hooks do not overwrite each other.
+- A whole `Read` of a large file is no longer refused (above 64 KiB a hint is given), and the result gate asks agents for one format only: the leaf start text and every refusal show the block and line to copy, a pointer line with only its form wrong is answered with the corrected one when the named file holds the claimed status and counts and was written after the agent started, and agents that answered through a forced output schema are not asked for a result block.
+
+#### Security
+
+- DCT-0232. A git guard or worker policy hook that cannot start, crashes or times out now blocks the call instead of letting it run unchecked, from Claude Code 2.1.295 on. On Claude Code the git guard now also denies a command whose hook event is late, too large, empty or damaged; it used to let the command run. A command issued while the pack is being updated can be refused once; retry it. The new guard failure page explains the repair of a broken pack.
+
 ### 0.23.2
 
 For users, in short:

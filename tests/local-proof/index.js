@@ -1,3 +1,4 @@
+require('../sandbox-home.mjs'); // first: no test writes into the real home
 const test = require('node:test');
 const assert = require('node:assert');
 const { execFileSync, spawnSync } = require('node:child_process');

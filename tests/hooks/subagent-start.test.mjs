@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_CHARS } from '../../scripts/hooks/subagent-start.mjs';
+import { MAX_CHARS, compactEntrance } from '../../scripts/hooks/subagent-start.mjs';
 import { REPO_ROOT, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 
 // Input and output shapes follow the hooks reference (SubagentStart input: agent_id, agent_type;
@@ -19,7 +19,7 @@ describe('subagent-start', () => {
     assert.equal(r.json?.hookSpecificOutput?.hookEventName, 'SubagentStart');
     const text = ctx(r);
     const leaf = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.leaf.md'), 'utf8').replace(/\r\n/g, '\n').trim();
-    assert.ok(text.includes(leaf), 'entrance injected whole');
+    assert.ok(text.includes(compactEntrance(leaf)), 'entrance injected whole');
     assert.match(text, /### Leaf\n/);
     assert.match(text, /The SubagentStart hook injects this section/);
     assert.doesNotMatch(text, /### Root|### Dispatch and agents|IMPERIUM\.md/);
@@ -28,13 +28,24 @@ describe('subagent-start', () => {
     assert.ok(MAX_CHARS <= 9500);
   });
 
+  test('compacting drops only layout: every rule line and every link target stays', () => {
+    const leaf = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.leaf.md'), 'utf8').replace(/\r\n/g, '\n').trim();
+    const compact = compactEntrance(leaf);
+    for (const [, url] of leaf.matchAll(/\]\(([^)]+)\)/g)) assert.ok(compact.includes(`](${url})`), url);
+    const plain = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+    for (const line of plain(leaf).split('\n').slice(3)) {
+      const bare = line.replace(/<a id="[^"]*"><\/a>/g, '').replace(/^\| | \|$/g, '');
+      if (!/^\|[-| ]+\|$/.test(line)) assert.ok(plain(compact).includes(bare), line);
+    }
+  });
+
   test('every shipped agent gets the whole entrance under 9,500 characters, with room for a long install path', () => {
     const leaf = fs.readFileSync(path.join(REPO_ROOT, 'workflows', 'AGENTS.leaf.md'), 'utf8').replace(/\r\n/g, '\n').trim();
     for (const f of fs.readdirSync(path.join(REPO_ROOT, 'agents')).filter((x) => x.endsWith('.md'))) {
       const text = ctx(start(`doctrine:${f.slice(0, -3)}`));
       assert.ok(text.length > 0 && text.length < 9500, `${f}: ${text.length}`);
       // A silent fallback to the pointer would still pass the length check, so require the full text.
-      assert.ok(text.includes(leaf), `${f}: the entrance fell back to a pointer`);
+      assert.ok(text.includes(compactEntrance(leaf)), `${f}: the entrance fell back to a pointer`);
       // The real install path is longer than this checkout's; keep room for one of 120 characters
       // wherever the path appears.
       const root = REPO_ROOT.split(path.sep).join('/');

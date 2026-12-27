@@ -1,5 +1,6 @@
 // DCT-XHOST/XH3: core prose names no host control except the allow-listed hits, and every plugin-root link can be
 // rewritten by the pack builder. Mutation cases prove the scan notices a new token and a stale allow-list entry.
+import '../../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

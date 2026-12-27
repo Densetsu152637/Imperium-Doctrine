@@ -1,5 +1,6 @@
 // The Claude-visible surface of the plugin must not change when the cross-host work lands. The snapshot test compares
 // the live tree to surface.golden.json; the mutation tests prove that each kind of edit it guards is noticed.
+import '../../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,6 +52,13 @@ test('a plugin.json key change is detected', () => {
 test('a hooks.json matcher change is detected', () => {
   const s = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace('Bash|PowerShell', 'Bash')));
   assert.notDeepEqual(s.hooks, golden.hooks);
+});
+
+test('a guard that loses onFailure and an advisory hook that gains it are detected', () => {
+  const lost = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace(/(git-guard\.mjs"\], "timeout": 15), "onFailure": "block"/, '$1')));
+  assert.notDeepEqual(lost.hooks, golden.hooks);
+  const gained = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace(/(leaf-guard\.mjs"\], "timeout": 10)/, '$1, "onFailure": "block"')));
+  assert.notDeepEqual(gained.hooks, golden.hooks);
 });
 
 test('an agent frontmatter key or model change is detected', () => {
