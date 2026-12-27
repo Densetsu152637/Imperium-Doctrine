@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { listWorktrees, samePath } from '../retire/inspect.mjs';
 import { retireWorktree } from '../retire/retire.mjs';
 import { askedPaths } from './ask-path.mjs';
+import { unansweredOf } from './plan-kinds.mjs';
 import { admitted } from './plan-review.mjs';
 import { claim, leftOpen, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
@@ -101,6 +102,7 @@ export function take(state, options) {
       if (event.kind === 'ended' && !(released.get(event.id) > i)) result.ended.push({ id: event.id, state: event.state, because: `run ${event.runner}` });
     }
     result.cursor = events.length;
+    for (const entry of result.built) entry.unanswered = unansweredOf(state, entry.id);
     const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed', 'admitted', 'released'].some((key) => result[key].length);
     if (news || Date.now() >= until) return result;
     pause(Math.min(5000, Math.max(50, until - Date.now())));
