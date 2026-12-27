@@ -323,7 +323,13 @@ test('the owner text keeps the security and main rules the same under both value
   const section = text.split('## Merge evidence')[1].split('\n## ')[0];
   const fixed = section.split('\n').find((l) => l.startsWith('Neither value changes anything else'));
   assert.ok(fixed, 'the unconditional paragraph');
-  for (const rule of [/Security-boundary PRs still wait for the named gate on the exact head/, /integration branch or `main` still waits for its full suites on every required system/, /empty check list is never green/, /no value removes the evidence/]) {
+  for (const rule of [
+    /A security-boundary PR outside a train still waits for the named gate on the exact head/,
+    /one bound for a train needs the critic's verdict and is merged by hand/,
+    /the train itself waits for its full suites on every required system before it reaches `main` or an integration branch/,
+    /an empty check list is never green/,
+    /no value removes the evidence/,
+  ]) {
     assert.match(fixed, rule);
   }
 });

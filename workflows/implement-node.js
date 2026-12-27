@@ -26,7 +26,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * Imperium Doctrine built-in workflow: implement-node.
  * Class: procedure. Nesting: none (no child workflows).
  * Runs the initial PR pair only. When root will bind resumable workers itself, handoffOnly prepares an assignment without dispatching.
- * An implementer near 64 tool calls returns a hand-over; a fresh one continues in the same worktree from the whole hand-over (templates/handover.md) before the critic, unless it stopped as blocked,
+ * An implementer near 128 tool calls returns a hand-over; a fresh one continues in the same worktree from the whole hand-over (templates/handover.md) before the critic, unless it stopped as blocked,
  * at most MAX_HANDOVERS times. A reply of nothing counts as a hand-over from the branch's state. Fix rounds that root
  * runs report a hand-over as the chain transition { kind: 'handover', head, worker, successor }. Not in ratio-strict-v1.
  * With chains, independent chains run in parallel. Root triages and resumes the recorded pair; only a verified
@@ -119,7 +119,7 @@ const rulesFor = (base, checks) => `Follow your Doctrine implementer profile. Co
 const DONE = {
   type: 'object',
   properties: { worktree: { type: 'string' }, branch: { type: 'string' }, commit: { type: 'string' }, pr: { type: 'string' }, summary: { type: 'string' }, receipt: { type: 'string', description: 'path of the local-proof receipt, where merge evidence applies' }, needsProof: { type: 'array', items: { type: 'string' }, description: 'commands a refused lease left unrun, for root to queue' }, acceptance: { type: 'array', items: { type: 'object', properties: { check: { type: 'string' }, pass: { type: 'boolean' } }, required: ['check', 'pass'] } },
-    handover: { type: 'object', description: 'only when you near 64 tool calls or are blocked with work left: commit, push where allowed and return the whole doctrine-handover/1 object, part implementer (templates/handover.md); a fresh agent continues from it in your worktree. Omit when done.', properties: { open: { type: 'array' }, next: { type: 'string' } }, required: ['open', 'next'] } },
+    handover: { type: 'object', description: 'only when you near 128 tool calls or are blocked with work left: commit, push where allowed and return the whole doctrine-handover/1 object, part implementer (templates/handover.md); a fresh agent continues from it in your worktree. Omit when done.', properties: { open: { type: 'array' }, next: { type: 'string' } }, required: ['open', 'next'] } },
   required: ['worktree', 'branch', 'commit', 'pr', 'summary', 'acceptance'],
 }
 const FINDINGS = {

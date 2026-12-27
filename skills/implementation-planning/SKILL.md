@@ -10,7 +10,7 @@ Workers receive their node excerpt and the plan document path; they do not load 
 
 ## Node rule
 
-<a id="forests"></a>A plan is a graph of forests. A **forest** is one pull request: plan nodes of one repository that have the same dependencies, with one branch, one implementer, one critic gate and one PR. A **node** is one part of it, with boolean acceptance checks and sized for one agent at up to [64 tool calls](../../workflows/AGENTS.leaf.md#tool-call-limit). Elsewhere "node PR" means a forest's pull request.
+<a id="forests"></a>A plan is a graph of forests. A **forest** is one pull request: plan nodes of one repository that have the same dependencies, with one branch, one implementer, one critic gate and one PR. A **node** is one part of it, with boolean acceptance checks and sized for one agent at up to [128 tool calls](../../workflows/AGENTS.leaf.md#tool-call-limit). Elsewhere "node PR" means a forest's pull request.
 
 - Forests need plan tool 0.5.0 or later ([commands](../../guides/plan-tool.md#forests)). With an older tool, or a plan without forests, each node counts as a forest of one. Start only what `ready --forests` lists; root runs forests in parallel, never the trees of one forest.
 - At most one tree of a forest connects to a child forest; the tool joins trees when a child needs more.
