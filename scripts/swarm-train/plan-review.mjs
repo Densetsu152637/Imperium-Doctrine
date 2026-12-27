@@ -118,7 +118,7 @@ function writeParts(out, given) {
   const parts = [];
   let size = 0;
   // What the resume says of each repository grows with its repairs.
-  const trains = Object.keys(rest.resume?.trains || {}).flatMap((name) => ['fixes', 'touched', 'calls', 'repairs', 'unread'].map((key) => ['resume', 'trains', name, key]));
+  const trains = Object.keys(rest.resume?.trains || {}).flatMap((name) => ['fixes', 'touched', 'calls', 'repairs', 'unread', 'named', 'reports'].map((key) => ['resume', 'trains', name, key]));
   for (const keys of [...LISTS, ...trains]) {
     const holder = keys.slice(0, -1).reduce((at, name) => at?.[name], rest);
     const list = holder?.[keys.at(-1)];

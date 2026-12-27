@@ -2,7 +2,7 @@
 // State of a swarm train run (skill swarm, train.md): markers that agents write, what they prove against Git after an
 // interruption, and what several runs of one train share. Every command takes --state <dir>, or --state-of <checkout>
 // with --run <name> for doctrine-swarm/<name> in the Git common folder.
-//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no]
+//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no] [--guards yes]
 //        built needs a --file with an answer for the acceptance checks; join takes --unrun <suite>... for suites that may stay unproven
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
@@ -45,6 +45,7 @@ import { pathToFileURL } from 'node:url';
 import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
+import { addReply, reportOf } from './swarm-train/named-tests.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
@@ -58,7 +59,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   if (!isAbsolute(state)) throw new Error('the state folder must be absolute');
   if (!id) throw new Error('mark needs an id');
   if (!SHA.test(sha || '')) throw new Error('mark needs --sha, a commit id');
-  const reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  let reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const by = String(runner || 1);
   // The lead, and a resume, know the answers of a builder from here alone.
   if (kind === 'built' && !(Array.isArray(reply.acceptance) && reply.acceptance.length && reply.acceptance.every((item) => item?.check && typeof item.pass === 'boolean'))) {
@@ -69,9 +70,13 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   const path = join(state, kind, `${slug(id)}.json`);
   const old = readJson(path);
   // Several mergers write one join after another, and what the first merged stays merged.
-  if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven', 'cannot', 'compileFixes']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
-  if (kind === 'join' && old?.tests?.length) reply.tests = [...new Map([...old.tests, ...reply.tests || []].map((x) => [x?.id, x])).values()];
-  if (kind === 'join' && old?.findings?.length) reply.findings = [...new Map([...old.findings, ...reply.findings || []].map((x) => [JSON.stringify(x), x])).values()];
+  if (kind === 'join') {
+    const reports = [...old?.reports || [], reportOf(reply, sha, more.unrun || [])];
+    if (old) reply = addReply(old, reply, sameCommit(old.sha, sha));
+    reply.reports = reports;
+  }
+  // Each repair of one finding keeps the tests it named.
+  if (kind === 'fixed') reply.named = [...old?.named || [], { sha, tests: reply.tests || [], guard: more.guards === 'yes' || more.security !== 'no' }];
   // A suite that may stay unproven and did not run is unproven, whether or not the merger says so.
   const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
   const unrun = kind === 'join' && reply.status === 'done' ? (more.unrun || []).filter((name) => ![...reply.ran || [], ...reply.unproven || []].some((other) => same(name, other))) : [];
@@ -96,7 +101,8 @@ export function renameSuite(state, id, { from, to }) {
   const same = (name) => String(name).trim().toLowerCase() === from.trim().toLowerCase();
   if (!(marker.ran || []).some(same)) throw new Error(`join ${id} did not run ${from}`);
   for (const key of ['ran', 'suites', 'unproven']) if (marker[key]) marker[key] = [...new Set(marker[key].map((name) => (same(name) ? to : name)))];
-  for (const x of marker.failures || []) if (x.suite && same(x.suite)) x.suite = to;
+  for (const x of [...marker.failures || [], ...(marker.reports || []).flatMap((report) => report.tests)]) if (x.suite && same(x.suite)) x.suite = to;
+  for (const report of marker.reports || []) report.ran = report.ran.map((name) => (same(name) ? to : name));
   writeJson(path, marker);
 }
 

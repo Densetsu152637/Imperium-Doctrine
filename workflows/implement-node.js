@@ -142,7 +142,7 @@ const DONE = {
 }
 // Pull request pairs keep their reply as it is: only a builder of a train reports what it asked for.
 if (BUILD_ONLY) DONE.properties.needsProof.description = 'every check besides the named tests that was not run here, for the join to run'
-if (BUILD_ONLY) Object.assign(DONE.properties, { tests: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, item: { type: 'string' } }, required: ['name', 'item'] }, description: 'every new or changed test and the acceptance item it proves' }, noTests: { type: 'string', description: 'only without a new or changed test: why there is none' } })
+if (BUILD_ONLY) Object.assign(DONE.properties, { tests: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, item: { type: 'string' }, replaces: { type: 'string' } }, required: ['name', 'item'] }, description: 'every new or changed test by its full name, and the acceptance item it proves; replaces only where the brief asks for it' }, noTests: { type: 'string', description: 'only without a new or changed test: why there is none' } })
 if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged; or the rows the brief asks for' }
 if (BUILD_ONLY) DONE.properties.remarks = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, answer: { type: 'string' } }, required: ['id', 'answer'] }, description: 'only when the brief holds remarks of the plan review: your answer to each, by its id' }
 const FINDINGS = {
