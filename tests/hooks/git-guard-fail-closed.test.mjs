@@ -129,6 +129,12 @@ describe('the native git guard denies an event it could not read', () => {
     }
   });
 
+  test('the guard limits point to this behaviour and do not claim the opposite', () => {
+    const limits = fs.readFileSync(new URL('../../hooks/git-guard-limits.md', import.meta.url), 'utf8');
+    assert.match(limits, /\(guard-failure\.md#hook-event-input\)/);
+    assert.doesNotMatch(limits, /unreadable or malformed input to the host|Only the portable Git guard checks/);
+  });
+
   test('a complete event in a pipe that stays open is judged, not refused', async () => {
     const r = await runLive((stdin) => stdin.write(JSON.stringify(bash('echo hi', { agent_id: 'a1' }))));
     assert.equal(r.status, 0);
