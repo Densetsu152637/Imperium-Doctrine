@@ -158,6 +158,8 @@ const TOOLS_COPY_PATHS = [
 ];
 
 const QUEUE_HOOK = 'scripts/hooks/request-queue.mjs';
+// DOCTRINE-HANDOVER/1: the hand-over form, its schema and the gate check ship in every host package.
+const HANDOVER_FILES = ['scripts/hooks/lib/handover.mjs', 'templates/handover.md', 'templates/handover.schema.json'];
 
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -182,7 +184,8 @@ function selectedAdditionsByHost() {
       EVERYDAY_GUIDES.includes(file) || file === CONFLICT_RULE ||
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
-      file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md');
+      file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
+      HANDOVER_FILES.includes(file));
     return [host.id, added];
   }));
 }
@@ -191,7 +194,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 120, codex: 113, antigravity: 112, generic: 109 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 123, codex: 116, antigravity: 115, generic: 112 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 6, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
