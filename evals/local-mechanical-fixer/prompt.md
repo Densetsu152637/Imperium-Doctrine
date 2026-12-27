@@ -1,6 +1,6 @@
 ---
-max_turns: 5
-timeout_seconds: 180
+max_turns: 10
+timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
 tags: [dispatch, imperium]
 runs: 1

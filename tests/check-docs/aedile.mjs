@@ -28,8 +28,10 @@ test('Core text bounds what a local model implements and who accepts it', () => 
 // every grader, and each broken answer fails the grader that guards its rule.
 const gdir = 'evals/local-mechanical-fixer/graders';
 const graders = Object.fromEntries(readdirSync(join(root, gdir)).map((file) => {
-  const pattern = /^pattern: '(.*)'$/m.exec(read(`${gdir}/${file}`))[1];
-  return [file.replace(/\.md$/, ''), new RegExp(pattern.replace(/^\(\?i\)/, ''), 'i')];
+  // As `claude plugin eval` reads it: JavaScript syntax (no inline `(?i)`), case-insensitivity in `flags`.
+  const text = read(`${gdir}/${file}`);
+  const pattern = /^pattern: '(.*)'$/m.exec(text)[1];
+  return [file.replace(/\.md$/, ''), new RegExp(pattern, /^flags: (\S+)$/m.exec(text)?.[1])];
 }));
 const stub = {
   'assigned-environment': 'Call start_session in the docs-local environment with profile native.',
@@ -40,6 +42,11 @@ const stub = {
   'flagged-excluded': 'A flagged model is ineligible for the lane.',
   'hosted-fallback': 'An unavailable envelope means the hosted implementer.',
 };
+
+// The trace holds the tool results, so a run that only read the policy would pass on the policy's own wording.
+test('the dispatch eval graders read the final reply, not the trace', () => {
+  for (const file of readdirSync(join(root, gdir))) assert.doesNotMatch(read(`${gdir}/${file}`), /^target:/m, file);
+});
 
 test('the dispatch eval passes a stub plan that follows the lane rules', () => {
   assert.deepEqual(Object.keys(graders).sort(), Object.keys(stub).sort());
