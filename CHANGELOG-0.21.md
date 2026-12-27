@@ -20,7 +20,7 @@ Shared foundations are written first, so that the work that depends on them star
 
 #### 4. Builds without reviews only on the owner's explicit order
 
-A build normally runs its reviews and CI for each step. Only when the owner explicitly orders it can reviews and CI be deferred to the whole build.
+A build normally gets its reviews for each forest, and CI on the complete train. Only when the owner explicitly orders it can reviews and CI be deferred to the whole build.
 
 #### 5. Hosted CI for complete trains only
 
