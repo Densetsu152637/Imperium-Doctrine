@@ -8,7 +8,7 @@ import {
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
-import { answersFully, hostPrompt, humanText, oneLine, ownerText } from './text.mjs';
+import { answersFully, hostPrompt, humanText, isStatusAsk, oneLine, ownerText } from './text.mjs';
 import { readNew } from './transcript.mjs';
 
 export const MAX_REFUSALS = 2;
@@ -51,6 +51,7 @@ const same = (item, h, text) => item.h === h || (item.text.length > 20 && start(
 /** Record a message seen by `via` ('hook' or 'log'); the same message seen by the other one is matched, not doubled. */
 function record(state, request, via, now, at = now, extra = {}) {
   const { h, text: short, kind } = request;
+  if (isStatusAsk(short)) return null; // answered by the overview, and no message the other items are waiting for
   const other = via === 'hook' ? 'log' : 'hook';
   const twin = state.items.find((i) => i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
     (via === 'log' || i.state === 'new'));

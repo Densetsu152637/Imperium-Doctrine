@@ -3,6 +3,7 @@
 // On Claude Code the prompt side runs inside prompt-reminder.mjs and the start side inside session-start.mjs, so no
 // event gains a second process. Codex runs all three events through runRequestQueue. Fails open.
 import { isMain, isSubagent, runHook, str } from './lib/hook-io.mjs';
+import { statusAnswer } from '../ledger/overview.mjs';
 import { onPrompt, onStop, startText } from '../ledger/queue/intake.mjs';
 
 const context = (hookEventName, additionalContext) => ({ hookSpecificOutput: { hookEventName, additionalContext } });
@@ -14,8 +15,9 @@ export function handle(input, env = process.env, host = 'claude') {
   if (event === 'Stop') return onStop(input, env, { host });
   if (event === 'UserPromptSubmit') {
     const { line, warning } = onPrompt(input, env, { host });
-    if (!line && !warning) return null;
-    return { ...(warning ? { systemMessage: warning } : {}), ...context(event, [warning, line].filter(Boolean).join('\n')) };
+    const text = [warning, line, statusAnswer(input, env)].filter(Boolean).join('\n');
+    if (!text) return null;
+    return { ...(warning ? { systemMessage: warning } : {}), ...context(event, text) };
   }
   if (event === 'SessionStart') {
     const text = startText(input, env, { host });

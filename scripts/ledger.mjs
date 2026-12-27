@@ -8,6 +8,7 @@
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
 //   node scripts/ledger.mjs next [--mine]
 //   node scripts/ledger.mjs prune
+//   node scripts/ledger.mjs status   (the owner's overview, see ledger/overview.mjs)
 //   node scripts/ledger.mjs queue list|take|wait|done|drop|split|add|claim ...   (owner requests, see ledger/queue/commands.mjs)
 //
 // Data: ${CLAUDE_PLUGIN_DATA}/ledger/ (events.jsonl is the truth, board.json a cache). Session id: --session or
@@ -16,10 +17,11 @@
 import path from 'node:path';
 import { dataDir, isMain, str } from './hooks/lib/hook-io.mjs';
 import { CLOSED, REQUEST, append, checkText, err, isOpen, loadBoard, ok, parseFields, prune } from './ledger/store.mjs';
+import { overview } from './ledger/overview.mjs';
 import { queueCommand } from './ledger/queue/commands.mjs';
 import { actionable, NEXT_ROWS, renderBoard, select } from './ledger/view.mjs';
 
-const USAGE = 'usage: ledger.mjs add|set|note|close|board|next|prune|queue ... (see the header of scripts/ledger.mjs)';
+const USAGE = 'usage: ledger.mjs add|set|note|close|board|next|status|prune|queue ... (see the header of scripts/ledger.mjs)';
 const NEEDS_SESSION = 'needs a session id (--session, CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID)';
 
 /** The ledger folder for an environment. */
@@ -94,6 +96,7 @@ export function run(argv, opts = {}) {
     }, now);
     return closed.ok ? ok(`closed ${id} as ${rest[0]}`) : closed;
   }
+  if (cmd === 'status') return ok(overview(session, env, now.getTime()));
   if (cmd === 'board' || cmd === 'next') {
     const board = loadBoard(dir);
     if (!board.ok) return board;

@@ -1,0 +1,7 @@
+---
+description: Short overview of what is done, running, stuck and waiting for you, from the local records
+---
+
+The owner asked for the status. If the prompt hook added a status overview to this turn, reply with it as it is. Otherwise run `node "${CLAUDE_PLUGIN_ROOT}/scripts/ledger.mjs" status --session ${CLAUDE_SESSION_ID}` and reply with its output as it is.
+
+Add nothing from memory and do no other work. Only background work of yours that the overview does not list: add one line each in the same form.

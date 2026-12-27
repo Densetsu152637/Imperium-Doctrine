@@ -70,6 +70,10 @@ export function excerpt(text) {
   return oneLine(own.trim() ? own : text) || '(no text)';
 }
 
+// A status word typed alone (or the command) asks for the overview; inside a longer sentence it does not.
+const STATUS_ASK = /^(?:\/doctrine:status|(?:(?:show (?:me )?)?(?:the )?(?:status|overview|progress)(?: (?:update|report|overview))?|where (?:are we|do we stand))(?:,? please)?)[\s?!.]*$/i;
+export const isStatusAsk = (text) => String(text ?? '').length <= 60 && STATUS_ASK.test(String(text ?? '').trim());
+
 /** A short digest that identifies a text without holding it. */
 export const digest = (text) => createHash('sha256').update(clean(text)).digest('hex').slice(0, 20);
 

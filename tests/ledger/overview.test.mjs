@@ -1,0 +1,117 @@
+// The status overview: what starts it, and that it names or counts every open item from the real lists.
+import { after, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { handle } from '../../scripts/hooks/prompt-reminder.mjs';
+import { handle as codex } from '../../scripts/hooks/request-queue.mjs';
+import { run } from '../../scripts/ledger.mjs';
+import { overview, statusAnswer } from '../../scripts/ledger/overview.mjs';
+import { readState } from '../../scripts/ledger/queue/state.mjs';
+import { isStatusAsk } from '../../scripts/ledger/queue/text.mjs';
+import { withStore } from '../../scripts/plan/state.mjs';
+import { takeClaim, openClaims } from '../../scripts/plan/claims.mjs';
+import { reserve, withWriterRegistry } from '../../scripts/hooks/lib/writer-registry.mjs';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const made = [];
+after(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+
+const world = () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'overview-'));
+  made.push(data);
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_PLUGIN_ROOT: root, CLAUDE_CODE_SESSION_ID: 's1', IMPERIUM_PLAN_STATE_DIR: path.join(data, 'plans') };
+  const say = (prompt, more = {}) => handle({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt, ...more }, env)?.hookSpecificOutput.additionalContext ?? '';
+  const queue = (...args) => assert.ok(run(['queue', ...args], { env }).ok);
+  const ledger = (...args) => assert.ok(run(args, { env }).ok, args.join(' '));
+  return { env, data, say, queue, ledger };
+};
+
+describe('what asks for the overview', () => {
+  for (const text of ['status', 'Status?', 'status please', 'status update', 'overview', 'show me the status', 'where are we?', '/doctrine:status']) {
+    test(`yes: ${text}`, () => assert.ok(isStatusAsk(text)));
+  }
+  for (const text of ['what is the status of the export?', 'add a status column', 'status of the build', 'fix the status bar', 'the status', 'status: it is broken', '/status now', '']) {
+    test(`${text === 'the status' ? 'yes' : 'no'}: ${text || '(empty)'}`, () => assert.equal(isStatusAsk(text), text === 'the status'));
+  }
+  test('nothing is added for other prompts, agent messages or print runs', () => {
+    const w = world();
+    assert.doesNotMatch(w.say('check the status of the export'), /asked for the status/);
+    assert.equal(statusAnswer({ session_id: 's1', prompt: '<agent-message from="a1">\nstatus\n</agent-message>' }, w.env), '');
+    assert.equal(statusAnswer({ session_id: 's1', prompt: 'status' }, { ...w.env, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), '');
+  });
+  test('the word is no request of its own and wakes nothing', () => {
+    const w = world();
+    w.say('Fix the export dialog');
+    w.queue('wait', 'q1', 'owner', 'which format?');
+    assert.match(w.say('status'), /asked for the status/);
+    w.say('/doctrine:status');
+    const { items } = readState('s1', w.env);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].due, undefined);
+  });
+  test('the Codex entry answers too', () => {
+    const w = world();
+    const out = codex({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'status' }, w.env, 'codex');
+    assert.match(out.hookSpecificOutput.additionalContext, /Waiting for you/);
+  });
+});
+
+describe('what the overview holds', () => {
+  test('every list, in plain words, each line with one next step and an age', async () => {
+    const w = world();
+    w.say('Fix the export dialog');
+    w.say('Add a dark theme');
+    w.say('Rename the settings page');
+    w.say('Which colour do you want');
+    w.say('Write the release notes');
+    w.queue('done', 'q1', 'merged and seen');
+    w.queue('take', 'q2', 'pick the colours');
+    w.queue('wait', 'q3', 'owner', 'which name?');
+    w.queue('wait', 'q4', 'agent-7');
+    const state = readState('s1', w.env);
+    // The done item was closed after the last message, so it counts as done since then.
+    state.items[0].at = Date.now() + 1000;
+    fs.writeFileSync(path.join(w.data, 'queue', 's1.json'), JSON.stringify(state));
+    w.ledger('add', 'a', 'repo=app', 'title=Ship the installer', 'state=ci', 'pr=https://example.invalid/pull/3');
+    w.ledger('add', 'b', 'repo=app', 'title=Sign the binary', 'state=blocked', 'blockers=certificate');
+    w.ledger('add', 'c', 'repo=app', 'title=Choose a licence', 'owner=user');
+    withStore(w.env, 'a'.repeat(32), (db) => {
+      openClaims(db, [], {}, new Date());
+      return takeClaim(db, { node: 'N-1', worktree: '/w', name: 'node/n-1', who: { holder: 'root', host: 'claude', session: 's2' }, now: new Date() });
+    }, { create: true });
+    await withWriterRegistry(w.env, (db) => reserve(db, { parent: 's1', profile: 'implementer', repo: '/r/app', call: 't1', cap: 5, now: Date.now() }));
+    const text = overview('s1', w.env);
+    const section = (title) => text.slice(text.indexOf(title)).split('\n\n')[0];
+    assert.match(section('Done since'), /Fix the export dialog: merged and seen/);
+    for (const want of [/dark theme/, /Which colour.*waiting for agent-7/, /Ship the installer \[app\]: waiting for automated checks, pull request https:\S+ as last recorded/, /Roadmap task N-1/, /Background worker \(implementer\) in app/]) {
+      assert.match(section('Running'), want);
+    }
+    assert.match(section('Stuck'), /Sign the binary.*waiting for certificate/);
+    assert.match(section('Waiting for you'), /settings page.*answer: which name\?/);
+    assert.match(section('Waiting for you'), /Choose a licence/);
+    assert.match(section('Not started'), /release notes/);
+    for (const item of text.split('\n').filter((l) => l.startsWith('- '))) assert.match(item, /\((?:just now|\d+ (?:min|h|days) ago)\)\. Next: \S/);
+  });
+  test('long lists are counted, other sessions counted, a bad source named, old entries dated', () => {
+    const w = world();
+    for (let i = 0; i < 9; i++) w.ledger('add', `n${i}`, 'repo=app', `title=Task ${i}`, 'state=running');
+    handle({ hook_event_name: 'UserPromptSubmit', session_id: 's2', prompt: 'Build the other thing' }, w.env);
+    fs.mkdirSync(path.join(w.data, 'plans'), { recursive: true });
+    fs.writeFileSync(path.join(w.data, 'plans', `${'b'.repeat(32)}.sqlite`), 'not a database');
+    const later = overview('s1', w.env, Date.now() + 3 * 86400000);
+    assert.match(later, /Stuck: 9\n(- .*no update since \(3 days ago\).*\n){6}- and 3 more not shown/);
+    assert.match(later, /1 open request\(s\) of yours belong to 1 other session/);
+    assert.match(later, /Could not read the roadmap task reservations/);
+  });
+  test('an empty world still answers, and the ledger command prints the same', () => {
+    const w = world();
+    const got = run(['status'], { env: w.env });
+    assert.ok(got.ok);
+    for (const title of ['Done since', 'Running: nothing', 'Stuck: nothing', 'Waiting for you: nothing']) assert.match(got.value, new RegExp(title));
+    assert.equal(fs.existsSync(path.join(w.data, 'writer-registry.sqlite')), false);
+  });
+});
