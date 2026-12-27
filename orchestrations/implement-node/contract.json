@@ -130,6 +130,7 @@
       "fixedUnreviewed": { "type": "boolean" },
       "pushed": { "type": "boolean" },
       "needsProof": { "type": "array", "items": { "type": "string" } },
+      "commits": { "type": "array", "items": { "type": "string" }, "description": "a forest only: the reported commit lines; handoff.missing lists node ids none of them names" },
       "agents": { "type": "object", "description": "implementers and critics used, reported for a forest or after a hand-over" },
       "handoff": { "type": "object" },
       "close": { "type": "object" },

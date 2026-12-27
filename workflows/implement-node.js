@@ -71,7 +71,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * returns {
  *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   agents: optional { implementers, critics } for a forest or a node that needed a hand-over,
- *   commits: a forest's reported commits; handoff.missing lists node ids no commit names (also on a completion record),
+ *   commits: optional "<sha> <subject>" lines reported for a forest (handoff.missing: node ids none of them names),
  *   handoff: (optional worker task locators, current head, findings and next action),
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
