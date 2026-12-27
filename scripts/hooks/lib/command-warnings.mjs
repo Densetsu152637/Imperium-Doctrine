@@ -45,18 +45,20 @@ function commitArgs(args) {
   return { all, only };
 }
 
-/** Add what one `git add` names to `target`; a dry run or an interactive add names nothing certain. */
+/** Add what one `git add` names to `target`. A dry run or an interactive add names nothing; a form that only git
+ *  could list (every file, tracked files, a pattern) makes the target unsure. */
 function addArgs(args, dir, target) {
   if (args.some((a) => /^(?:-[a-zA-Z]*[npie]|--(?:dry-run|patch|interactive|edit))$/.test(a))) return;
-  if (args.some((a) => a === '-u' || a === '--update')) target.all = true;
-  if (args.some((a) => a === '-A' || a === '--all')) target.added.push(':/');
-  target.added.push(...args.filter((a) => !a.startsWith('-')).map((a) => path.resolve(dir, winPath(a))));
+  for (const arg of args) {
+    if (/^(?:-[a-zA-Z]*[Au]|--(?:all|update|pathspec-from-file.*))$|^:|[*?[\]{}$`~]/.test(arg)) target.unsure = true;
+    else if (!arg.startsWith('-')) target.added.push(path.resolve(dir, winPath(arg)));
+  }
 }
 
 /** What the first `git commit` in the command takes, as `{ dir, all, added, only }`, or null. */
 function commitTarget(command, cwd, shell) {
   let dir = cwd;
-  const target = { all: false, added: [] };
+  const target = { all: false, added: [], unsure: false };
   for (const words of parseShell(command, { shell })) {
     if (/^(?:cd|pushd|Set-Location)$/i.test(words[0]) && words[1]) dir = path.resolve(dir, winPath(words.at(-1)));
     if (!/(?:^|[\\/])git(?:\.exe)?$/i.test(words[0])) continue;
@@ -69,7 +71,7 @@ function commitTarget(command, cwd, shell) {
     if (words[at] === 'add') addArgs(words.slice(at + 1), here, target);
     if (words[at] !== 'commit') continue;
     const { all, only } = commitArgs(words.slice(at + 1));
-    return { dir: here, all: all || target.all, added: target.added, only: only.map((a) => path.resolve(here, winPath(a))) };
+    return { dir: here, all, added: target.added, unsure: target.unsure, only: only.map((a) => path.resolve(here, winPath(a))) };
   }
   return null;
 }
@@ -91,8 +93,12 @@ export function conflicted(lines, document) {
   return kinds.size === MARKS.length;
 }
 
-/** The new side of each file in a diff, as `Map<file, { text, added }[]>`. */
-function newSides(diff) {
+// Bounds of the check: a larger file or diff, or a later file, is not looked at.
+const MAX_BYTES = 1024 * 1024;
+const MAX_FILES = 20;
+
+/** Files of a `-U0` diff whose added lines hold all three kinds of marker. */
+function markedInDiff(diff) {
   const files = new Map();
   let lines = null;
   let header = true;
@@ -100,34 +106,44 @@ function newSides(diff) {
     if (line.startsWith('diff --git ')) header = true;
     else if (header && line.startsWith('+++ ')) files.set(line.slice(6).trim(), lines = []);
     else if (line.startsWith('@@')) header = false;
-    else if (!header && (line[0] === '+' || line[0] === ' ')) lines.push({ text: line.slice(1), added: line[0] === '+' });
+    else if (!header && line[0] === '+') lines.push({ text: line.slice(1), added: true });
   }
-  return files;
+  return [...files].filter(([, added]) => conflicted(added, false)).map(([file]) => file);
 }
 
-const git = (cwd, args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args],
-  { cwd, encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
-
-const DIFF = ['--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'];
-
-/** Files this diff would commit with conflict markers; a document is read again whole, to see its code blocks. */
-function markedInDiff(dir, range, paths, skip = new Set()) {
-  const sides = newSides(git(dir, ['diff', ...range, '-U0', ...DIFF, '--', ...paths]));
-  const marked = [...sides].filter(([file, lines]) => !skip.has(file) && conflicted(lines, false)).map(([file]) => file);
-  return marked.filter((file) => !DOCUMENT.test(file)
-    || conflicted(newSides(git(dir, ['diff', ...range, '-U1000000', ...DIFF, '--', `:(top,literal)${file}`])).get(file) ?? [], true));
+/** True when the file on disk holds the markers; false for a folder, a missing file or one over the size limit. */
+function markedOnDisk(file) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > MAX_BYTES) return false;
+    return conflicted(fs.readFileSync(file, 'utf8').split('\n').map((text) => ({ text, added: true })), DOCUMENT.test(file));
+  } catch {
+    return false;
+  }
 }
 
-/** The files the commit really takes that hold conflict markers: staged ones and those its `git add` names. */
-export function markedFiles({ dir, all, added, only }) {
-  if (only.length) return markedInDiff(dir, ['HEAD'], only);
-  if (all) return markedInDiff(dir, ['HEAD'], []);
-  if (!added.length) return markedInDiff(dir, ['--cached'], []);
-  // A re-added file is committed as it is now, not as it was staged before.
-  const readded = new Set(git(dir, ['diff', 'HEAD', '--name-only', '--', ...added]).split('\n').filter(Boolean));
-  const untracked = git(dir, ['ls-files', '-z', '--others', '--exclude-standard', '--', ...added]).split('\0').filter(Boolean)
-    .filter((file) => conflicted(fs.readFileSync(path.resolve(dir, file), 'utf8').split('\n').map((text) => ({ text, added: true })), DOCUMENT.test(file)));
-  return [...markedInDiff(dir, ['--cached'], [], readded), ...markedInDiff(dir, ['HEAD'], added), ...untracked];
+/** The folder holding `.git` at or above `dir`, which diff paths are relative to. */
+function workTree(dir) {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, '.git')) || path.dirname(at) === at) return at;
+  }
+}
+
+/**
+ * The files the commit takes that hold conflict markers. One git call: the diff of what is staged (or of the tracked
+ * files, for `-a` and named paths). Files a `git add` names are read from disk, without git. A document marked in the
+ * diff is read from disk too, to see its code blocks.
+ */
+export function markedFiles({ dir, all, added, unsure, only }) {
+  if (unsure || added.length > MAX_FILES || added.some((file) => fs.statSync(file, { throwIfNoEntry: false })?.isDirectory())) return [];
+  const root = workTree(dir);
+  const named = added.map((file) => path.relative(root, file).split(path.sep).join('/'));
+  const range = all || only.length ? 'HEAD' : '--cached';
+  const diff = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', range, '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/', '--', ...only],
+    { cwd: dir, encoding: 'utf8', timeout: 3000, maxBuffer: MAX_BYTES, stdio: ['ignore', 'pipe', 'ignore'] });
+  const staged = markedInDiff(diff).filter((file) => !named.includes(file)).slice(0, MAX_FILES)
+    .filter((file) => !DOCUMENT.test(file) || markedOnDisk(path.join(root, file)));
+  return [...staged, ...named.filter((file, i) => markedOnDisk(added[i]))];
 }
 
 function conflictWarning(command, cwd, shell) {

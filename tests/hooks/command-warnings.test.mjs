@@ -65,7 +65,12 @@ describe('command warnings', () => {
     assert.equal(warned('git add a.txt && git commit -m x'), '', 'unrelated unstaged file');
     assert.equal(warned('git commit -m x a.txt'), '');
     assert.equal(warned('git add -n . && git commit -m x'), '');
-    assert.match(warned('git add . && git commit -m x'), /other\.txt/);
+    for (const unsure of ['git add -A', 'git add .', 'git add -u', 'git add "*.txt"']) {
+      assert.equal(warned(`${unsure} && git commit -m x`), '', unsure);
+    }
+    assert.match(warned('git add other.txt && git commit -m x'), /other\.txt/);
+    write('big.js', `${marks}${'x'.repeat(1024 * 1024)}`);
+    assert.equal(warned('git add big.js && git commit -m x'), '', 'over the size limit');
     write('new.js', marks);
     assert.match(warned('git add new.js && git commit -m "-a new"'), /committed: new\.js\./);
     write('doc.md', `# Conflicts\n\n\`\`\`text\n${marks}\`\`\`\n`);
@@ -79,6 +84,14 @@ describe('command warnings', () => {
     assert.match(warned('git commit -m doc'), /doc\.md/);
     write('doc.md', 'fixed\n');
     assert.equal(warned('git add doc.md && git commit -m doc'), '', 're-added after the fix');
+    const trace = path.join(dir, '.git', 'trace');
+    for (const command of ['git commit -m doc', 'git add new.js a.txt && git commit -m x', 'git commit -am x']) {
+      fs.rmSync(trace, { force: true });
+      process.env.GIT_TRACE = trace;
+      warned(command);
+      delete process.env.GIT_TRACE;
+      assert.equal(fs.readFileSync(trace, 'utf8').split('built-in: git').length - 1, 1, command);
+    }
     rmTmp(dir);
   });
 });

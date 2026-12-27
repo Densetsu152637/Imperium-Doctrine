@@ -400,6 +400,15 @@ test('local-proof run warns about a node test command that ran no test, and keep
     }
   }
   assert.doesNotMatch(run('node', '--test', 'none.test.mjs', 'one.test.mjs').stderr, /zero tests/);
+  fs.writeFileSync(path.join(r.dir, 'own.test.mjs'), "import test from 'node:test';\ntest('own.test.mjs', () => {});\n");
+  fs.writeFileSync(path.join(r.dir, 'loop.test.mjs'), "import test from 'node:test';\nfor (const name of ['one.test.mjs']) test(name, () => {});\n");
+  r.git('add', '.');
+  r.git('commit', '-qm', 'named');
+  for (const file of ['own.test.mjs', 'loop.test.mjs']) {
+    const named = run('node', '--test', file);
+    assert.equal(named.status, 0, named.stderr);
+    assert.doesNotMatch(named.stderr, /zero tests/, file);
+  }
   const one = run('node', '--test', '--test-reporter=spec', 'one.test.mjs');
   assert.equal(one.status, 0, one.stderr);
   assert.match(one.stdout, /named-case/);

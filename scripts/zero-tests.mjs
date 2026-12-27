@@ -23,6 +23,25 @@ export function testRunner([program, ...args]) {
 
 const RESULT = /^\s*(?:✔ |✖ |ok \d+ - |not ok \d+ - )(.+?)(?: \([\d.]+ms\))?$/gm;
 
+/** False when the file could itself hold a test of that name: it quotes the name, or computes a test name. */
+function namesNoTest(file) {
+  try {
+    const source = fs.readFileSync(file, 'utf8');
+    const base = path.basename(file);
+    return !['\'', '"', '`'].some((quote) => source.includes(`${base}${quote}`))
+      && !/(?<![.\w])(?:test|it)(?:\.(?:only|skip|todo))?\(\s*(?!['"])[^)\s]/.test(source);
+  } catch {
+    return false;
+  }
+}
+
+/** A file-named result counts as empty only when it and every test file the command names hold no such test; with no
+ *  named file (discovery, a pattern) there is no telling which file ran, so the answer is no. */
+function emptyFile(args) {
+  const named = args.filter((a) => !a.startsWith('-') && /\.[cm]?[jt]sx?$/.test(a));
+  return (file) => named.length > 0 && named.every(namesNoTest) && namesNoTest(file);
+}
+
 /** Node 22+ reports a test file in which nothing ran as one test named after the file: true when every result is one. */
 function onlyFiles(text, isFile) {
   const names = [...text.matchAll(RESULT)].map(([, found]) => found.replace(/\\\\/g, '\\'));
@@ -50,7 +69,7 @@ function main([program, ...args]) {
   }
   child.on('error', (error) => { console.error(error.message); process.exitCode = 127; });
   child.on('close', (code) => {
-    if ((code === 0 || code === 5) && ranNoTests(runner, tail)) console.error(WARNING);
+    if ((code === 0 || code === 5) && ranNoTests(runner, tail, emptyFile(args))) console.error(WARNING);
     process.exitCode ||= code ?? 1;
   });
 }
