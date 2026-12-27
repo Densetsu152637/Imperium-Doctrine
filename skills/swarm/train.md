@@ -26,22 +26,22 @@ A forest is servable when it is ready, or all its open parents are servable. The
 **Nothing is built before every forest and every node of the run was reviewed for defects.** This holds in every size: single, swarm and zerg.
 
 - **What counts.** A node needs a verdict of a critic for its present content. The workflow compares the content itself. A node changed after its review, or a caller that only says "passed", counts as not reviewed. Notes are no part of the content.
-- **Only a finding that blocks holds a forest back**, its own and what depends on it. The rest starts. When no forest may start, the workflow starts no agent and says what is missing.
-- **What blocks is a closed list.** The finding names its line and what concretely goes wrong; without both the script counts it as a remark.
+- **Only a finding that blocks holds a forest back**, its own and what depends on it. The rest starts. When none may start, no agent starts and the workflow says what is missing.
+- **What blocks is a closed list.** A finding without its line and the concrete failure counts as a remark, by the script.
   - `cannot-build`: a builder would fail, or build the wrong thing, with this text.
-  - `collision`: two forests would collide in the same thing or both build it: another forest owns the file, or no order stands between them.
+  - `collision`: two forests would collide in or both build the same thing: another owns the file, or no order stands between them.
   - `impossible`: an acceptance item cannot be met, or contradicts another.
   - `no-item`: something the node promises has no acceptance item at all.
-  - `missing-dependency`: it depends on work that does not exist or is missing from the graph.
+  - `missing-dependency`: it depends on work that does not exist or is not in the graph.
   - `security-mark`: a needed security mark is missing.
-- **Everything else is a remark**, at most three a node from one critic: an item that leaves one case unchecked or names no way to verify it, unrelated work in a forest. The builder covers the case or says why it does not belong to the promise; the rolling critic reads both. One without an answer is a low finding, never a stop. The run record lists all.
+- **Everything else is a remark**, at most three a node from one critic: an item that leaves one case unchecked or names no way to verify it, unrelated work in a forest. The builder covers the case or says why not; the rolling critic reads both. One without an answer is a low finding, never a stop. The run record lists all.
 
 1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
 2. `swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. `<D>` and `<state>` are those of the [launch](launch.md). Each looks for what blocks first and checks the paths against the code; a file only missing from a list is a correction, unless another forest owns it.
 3. `Workflow({ scriptPath: "<state>/review.js" })`. The copy carries the batch, so nobody types it into a call. All critics work side by side. Give the output file of that run to `plan-review record <file> --state <state>`; its `records` are the proof, its `status` proves nothing. It prints the blocks by forest with the correction, then only the number of remarks and their file.
 4. The [launch](launch.md#steps) carries the verdicts into the run.
 
-**A block found.** Start the run with the rest. Correct the blocks, not the remarks, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A changed node is judged for its changes and its open blocks only. On unchanged text a new remark is dropped and a new block needs its failure, so the review ends. A node with a block that is unchanged is not sent again (`unchanged`): a second critic may not pass it by not noticing. When the correction is in another node, name it with `--again <node>`; the critic then has to answer the old finding. Findings recorded without a kind all block until `--again older` has critics sort them; older passes stay valid. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
+**A block found.** Start the run with the rest. Correct the blocks, not the remarks, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A changed node is judged for its changes and its open blocks only. On unchanged text a new remark is dropped and a new block needs its failure. A node with a block that is unchanged is not sent again (`unchanged`): a second critic may not pass it by not noticing. When the correction is in another node, name it with `--again <node>`; the critic then has to answer the old finding. Findings recorded without a kind all block until `--again older` has critics sort them; older passes stay valid. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
 
 **A plan tool that keeps review records** (`reviews` in the plan, 0.6.0 or later) is the source instead: use its `review close` and `review record`, with the questions of step 2 in its `--request` file. Its records get the blocks alone; the remarks are in the `findings` of the run. `nodes` reads the records from the plan.
 

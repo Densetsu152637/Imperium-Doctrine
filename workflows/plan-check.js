@@ -504,10 +504,10 @@ function readClose(close) {
 // swarm-train:kinds:begin (the same text in scripts/swarm-train/plan-kinds.mjs)
 const BLOCKS = {
   'cannot-build': 'a builder would fail, or build the wrong thing, with this text',
-  collision: 'two forests would collide in the same thing or both build it: another forest owns the file, or no order stands between them',
+  collision: 'two forests would collide in or both build the same thing: another owns the file, or no order stands between them',
   impossible: 'an acceptance item cannot be met, or contradicts another',
   'no-item': 'something the node promises has no acceptance item at all',
-  'missing-dependency': 'it depends on work that does not exist or is missing from the graph',
+  'missing-dependency': 'it depends on work that does not exist or is not in the graph',
   'security-mark': 'a needed security mark is missing',
 }
 /** A finding without a kind is of the older form, where each one was a stop. */
