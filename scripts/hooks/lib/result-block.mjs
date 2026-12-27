@@ -121,7 +121,7 @@ export function gateReason(errors, id = RESULT_SCHEMA_ID) {
 /** The pointer line form, as the start text and every refusal show it. */
 export const POINTER_FORM = 'RESULT <task_id> | <status> | <passed>/<total> pass | <file>';
 
-/** The minimal valid block as one line; workflows/AGENTS.leaf.md carries the same line. */
+/** The minimal valid block as one line. */
 export function resultShortForm(id = RESULT_SCHEMA_ID) {
   return JSON.stringify({
     schema: id,
@@ -216,13 +216,19 @@ export function isWorkflowLeaf(input) {
   return false;
 }
 
-/** True when the subagent's transcript shows an accepted StructuredOutput call: its caller reads that call, not a report. */
-export function answeredBySchema(input) {
+/**
+ * True when the subagent answered through a forced output schema since its last user text message (its caller reads
+ * that call, not a report): the transcript shows an accepted StructuredOutput call there. A final message that holds
+ * a result block, however broken, is a report and is gated as one.
+ */
+export function answeredBySchema(input, message = '', env = process.env) {
+  const text = str(message);
+  if (text.includes('```') && text.includes(schemaId(loadSchema(env)))) return false;
   for (const file of subagentTranscriptCandidates(input)) {
     try {
       const calls = new Set();
+      let answered = false;
       for (const line of readTail(file).split(/\r?\n/)) {
-        if (!line.includes('StructuredOutput') && !line.includes('tool_result')) continue;
         let rec;
         try {
           rec = JSON.parse(line);
@@ -230,11 +236,14 @@ export function answeredBySchema(input) {
           continue;
         }
         const content = rec?.message?.content;
-        for (const part of Array.isArray(content) ? content : []) {
+        const parts = Array.isArray(content) ? content : [];
+        if (rec?.message?.role === 'user' && (typeof content === 'string' || parts.some((p) => p?.type === 'text'))) answered = false;
+        for (const part of parts) {
           if (part?.type === 'tool_use' && part.name === 'StructuredOutput') calls.add(part.id);
-          if (part?.type === 'tool_result' && calls.has(part.tool_use_id) && !part.is_error) return true;
+          if (part?.type === 'tool_result' && calls.has(part.tool_use_id) && !part.is_error) answered = true;
         }
       }
+      if (answered) return true;
     } catch {
       /* try the next candidate */
     }

@@ -209,41 +209,39 @@ export function retireStub(stub, validFile) {
   }
 }
 
-/** Letters and digits only, so task IDs that differ in punctuation compare equal. */
-const loose = (s) => str(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+/** True when dir holds a later round of the same task than round `round` of the file base `stem`. */
+function hasLaterRound(dir, stem, round) {
+  return fs.readdirSync(dir).some((name) => name.startsWith(`${stem}.r`) && Number(/^(\d+)\.md$/.exec(name.slice(stem.length + 2))?.[1] ?? 0) > round);
+}
 
 /**
- * For a refused message that names a result file in the inbox (or whose task has one): the sentence giving the line to
- * send, or what is wrong with the file; '' when no single file of this task is found. Only files directly in the inbox
- * are read. A valid file under another name is copied to the expected one. The line is checked again when sent.
+ * The sentence giving the corrected line for a wrong pointer, or ''. It is offered only when the message's first line
+ * parses as a pointer, names a result file directly in the inbox that is named for and holds the line's own task, no
+ * later round of that task exists, and the file is not more favourable than the line claimed (a line that says blocked
+ * or not all pass never gets a passing line). Writes nothing. The line is checked again when sent.
  */
 export function correction(input, message, env = process.env) {
-  const dir = inboxDir(input.session_id, env);
   const parsed = parsePointer(str(message).replace(INVALID_RE, '').trim().split(/\r?\n/)[0]);
-  const taskId = parsed.ok ? parsed.value.taskId : '';
-  let names = [...new Set(str(message).match(/[A-Za-z0-9._-]+\.r[1-9][0-9]*\.md/g) ?? [])].filter((n) => fs.existsSync(path.join(dir, n)));
-  if (!names.length && taskId) {
-    const last = nextRound(dir, taskId) - 1;
-    if (last) names = [resultFileName(taskId, last)];
-  }
-  if (names.length !== 1) return '';
-  let file = path.join(dir, names[0]);
+  if (!parsed.ok) return '';
+  const claim = parsed.value;
+  const dir = inboxDir(input.session_id, env);
+  const file = path.resolve(claim.file);
+  if (!path.isAbsolute(claim.file) || !isDirectChild(dir, file)) return '';
   const read = readResultFile(file, env);
-  if (!read.ok) return ` Fix that file first: ${read.error}.`;
+  if (!read.ok) return '';
   const result = read.value;
   const id = pointerTaskId(result.task_id);
-  if (taskId && loose(taskId) !== loose(id)) return '';
-  if (!new RegExp(`^${safeSegment(id).replace(/[.]/g, '\\.')}\\.r[1-9][0-9]*\\.md$`).test(names[0])) {
-    const saved = saveReport(input, readText(file).value, result, env);
-    if (!saved.ok) return '';
-    file = saved.value;
-  }
+  const stem = safeSegment(id);
+  const name = path.basename(file);
+  const round = name.startsWith(`${stem}.r`) ? /^([1-9][0-9]*)\.md$/.exec(name.slice(stem.length + 2))?.[1] : null;
+  if (id !== claim.taskId || !round || hasLaterRound(dir, stem, Number(round))) return '';
+  if ((claim.status === 'blocked' && result.status !== 'blocked') || (claim.passed < claim.total && !countVerdicts(result).open)) return '';
   return ` Send exactly this line: ${formatPointer(result, file)}`;
 }
 
 /** The instruction a leaf gets when its pointer fails; fix is the `correction` sentence, or ''. */
 export function pointerReason(error, dir, fix = '') {
-  if (fix.startsWith(' Send exactly')) return `Your pointer hand-back failed: ${error}.${fix}`;
+  if (fix) return `Your pointer hand-back failed: ${error}.${fix}`;
   return (
     `Your pointer hand-back failed: ${error}. ` +
     `Write your full report (prose, then the doctrine-result/1 block as the last fenced json block) to ${slashed(dir)}/<task-id>.r<N>.md ` +

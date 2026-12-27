@@ -10,7 +10,7 @@
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
 // The inline prose cap is PROSE_CAP_CHARS; a result file may hold FILE_PROSE_CAP_CHARS.
 // A leaf that answered through a forced output schema (StructuredOutput) is not asked for a block.
-// A refusal that can name the leaf's result file gives the exact line to send.
+// A refused pointer that names its own task's current result file gets the exact line to send; nothing is written for it.
 // Fails open on malformed input, unknown scope or a state or inbox write error.
 import {
   isMain, isSubagent, preToolDecision, runHook, str,
@@ -33,11 +33,10 @@ const GIVE_UP = 'If you cannot produce a valid result file, hand back the full r
 
 const deny = (text) => preToolDecision('deny', `DOCTRINE-DENY:result-gate: ${text}`);
 
-function inlineReason(input, message, errors, env) {
+function inlineReason(input, errors, env) {
   const hint = ` Preferred: write the report to your inbox ${slashed(inboxDir(input.session_id, env))}/<task-id>.r<N>.md and hand back the one-line pointer (leaf return rules).`;
   const id = schemaId(loadSchema(env));
-  const fix = correction(input, message, env);
-  return gateReason(errors, id) + (fix.startsWith(' Send exactly') ? fix : hint + fix + resultExample(id));
+  return gateReason(errors, id) + hint + resultExample(id);
 }
 
 /** The path of this agent's INVALID stub, or null (state.stub holds it once written). */
@@ -124,7 +123,7 @@ function handlePreToolUse(input, env) {
   }
   // Persist the counter before denying; without persistence a deny could repeat forever, so fail open.
   if (!writeState(input, { ...state, denials: (state.denials ?? 0) + 1 }, env)) return null;
-  return deny(inlineReason(input, message, v.errors, env));
+  return deny(inlineReason(input, v.errors, env));
 }
 
 /** The final message of a leaf that ended without a hand-back, validated as a pointer or an inline report. */
@@ -140,8 +139,8 @@ function stopVerdict(input, message, env) {
   // A valid block's lessons are kept even when only the prose cap failed; the inbox keeps only a fully valid report.
   if (v.ok && pointable(v.value)) saveReport(input, message, v.value, env);
   // A leaf under a forced output schema has answered through it; a block would be a second format.
-  if (!v.ok && v.value === undefined && answeredBySchema(input)) return { ok: true, lessons: false };
-  return { ok: v.ok, value: v.value, lessons: !!(v.blockValid && v.value), errors: v.errors, reason: v.ok ? '' : inlineReason(input, message, v.errors, env) };
+  if (!v.ok && v.value === undefined && answeredBySchema(input, message, env)) return { ok: true, lessons: false };
+  return { ok: v.ok, value: v.value, lessons: !!(v.blockValid && v.value), errors: v.errors, reason: v.ok ? '' : inlineReason(input, v.errors, env) };
 }
 
 function handleSubagentStop(input, env) {

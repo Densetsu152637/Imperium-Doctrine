@@ -42,25 +42,11 @@ describe('result-gate forms', () => {
     const cases = [
       (file) => `RESULT N3 | ready for review | 3/3 pass | ${file}`,
       (file) => `RESULT N3 | ready for review | 1/1 pass | ${file}\nAll done.`,
-      (file) => `RESULT N3 ready, see ${file}`,
     ];
     for (const message of cases) {
       const a = agent();
       assertSendable(a, handBack(a, message(put(a, 'N3.r1.md'))));
     }
-  });
-
-  test('a misnamed result file is copied to the expected name', () => {
-    const a = agent();
-    const file = put(a, 'N3-fix.r1.md', validResult({ task_id: 'N3/fix' }));
-    const line = assertSendable(a, handBack(a, `RESULT N3/fix | ready for review | 1/1 pass | ${file}`));
-    assert.match(line, /N3_fix\.r1\.md$/);
-  });
-
-  test('a prose hand-back that names a result file gets its line', () => {
-    const a = agent();
-    const file = put(a, 'N3.r1.md');
-    assertSendable(a, handBack(a, `N3 is ready for review, report in ${file}.`));
   });
 
   test('a corrected line keeps the verdicts of the file', () => {
@@ -70,25 +56,68 @@ describe('result-gate forms', () => {
     assert.match(line, /0\/1 pass .* \| open: g \(false\)$/);
   });
 
-  test('no line is offered for another task, an invalid file or a file outside the inbox', () => {
+  const files = (a) => fs.readdirSync(inboxDir(a.session_id, env)).sort();
+  const noLine = (a, message) => {
+    const before = files(a);
+    const reason = handBack(a, message);
+    assert.notEqual(reason, '');
+    assert.equal(suggested(reason), undefined, reason);
+    assert.deepEqual(files(a), before);
+    return reason;
+  };
+
+  test('no line is taken from an inline report or from prose', () => {
     const a = agent();
-    const other = put(a, 'OTHER.r1.md', validResult({ task_id: 'OTHER' }));
-    assert.equal(suggested(handBack(a, `RESULT N3 | ready for review | 1/1 pass | ${other}`)), undefined);
-    const b = agent();
-    const bare = put(b, 'N3.r1.md', 'Prose only.\n');
-    const reason = handBack(b, `Done, see ${bare}`);
-    assert.equal(suggested(reason), undefined);
-    assert.match(reason, /Fix that file first: .*no fenced json block/);
-    const c = agent();
-    const outside = path.join(tmp, 'N3.r1.md');
-    fs.writeFileSync(outside, reportWith(validResult()));
-    assert.equal(suggested(handBack(c, `Done, see ${outside}`)), undefined);
+    const other = put(a, 'impl.r1.md', validResult({ task_id: 'impl' }));
+    const reason = noLine(a, `I reviewed the work in ${other}. Two defects remain, do not accept.`);
+    assert.ok(reason.includes(POINTER_FORM), reason);
+    noLine(a, `RESULT N3 ready, see ${other}`);
   });
 
-  const stop = (a, records) => {
+  test('no line is offered for another task, even one differing only in punctuation', () => {
+    const a = agent();
+    const other = put(a, 'OTHER.r1.md', validResult({ task_id: 'OTHER' }));
+    noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${other}`);
+    const dotted = put(a, 'P-1.1.r1.md', validResult({ task_id: 'P-1.1' }));
+    noLine(a, `RESULT P-11 | ready for review | 1/1 pass | ${dotted}`);
+  });
+
+  test('a missing round is not answered with an earlier one', () => {
+    const a = agent();
+    const first = put(a, 'N3.r1.md');
+    const next = first.replace('.r1.', '.r2.');
+    const reason = noLine(a, `RESULT N3 | blocked | 0/1 pass | ${next} | open: g (false)`);
+    assert.match(reason, /write it first/);
+    noLine(a, `RESULT N3 | blocked | 0/1 pass | ${first} | open: g (false)`);
+    put(a, 'N3.r2.md', validResult({ verdicts: [{ goal: 'g', pass: false, evidence: 'e' }] }));
+    noLine(a, `RESULT N3 | ready for review | 2/2 pass | ${first}`);
+  });
+
+  test('a misnamed file is named, never copied, on refusal or on an accepted stop', () => {
+    const a = agent();
+    const file = put(a, 'old-N3.r1.md');
+    for (let i = 0; i < 3; i++) assert.match(noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${file}`), /N3\.r<N>\.md|N3\.rN\.md/);
+    noLine(a, `Earlier draft was ${file}`);
+    const stopped = resultGate({
+      ...a, hook_event_name: 'SubagentStop', stop_hook_active: true, last_assistant_message: `RESULT N3 | ready for review | 1/1 pass | ${file}`,
+    }, env);
+    assert.equal(stopped, null);
+    assert.ok(!files(a).some((name) => name === 'N3.r2.md'));
+  });
+
+  test('no line is offered for an invalid file or a file outside the inbox', () => {
+    const a = agent();
+    const bare = put(a, 'N3.r1.md', 'Prose only.\n');
+    assert.match(noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${bare}`), /no fenced json block/);
+    const outside = path.join(tmp, 'N3.r1.md');
+    fs.writeFileSync(outside, reportWith(validResult()));
+    noLine(a, `RESULT N3 | ready for review | 1/1 pass | ${outside}`);
+  });
+
+  const stop = (a, records, message = 'Done.') => {
     const file = path.join(tmp, `${a.agent_id}.jsonl`);
     fs.writeFileSync(file, records.map((r) => JSON.stringify(r)).join('\n'));
-    return resultGate({ ...a, hook_event_name: 'SubagentStop', agent_transcript_path: file, last_assistant_message: 'Done.' }, env);
+    return resultGate({ ...a, hook_event_name: 'SubagentStop', agent_transcript_path: file, last_assistant_message: message }, env);
   };
   const call = { type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'StructuredOutput', input: {} }] } };
   const answer = (over) => ({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok', ...over }] } });
@@ -101,6 +130,12 @@ describe('result-gate forms', () => {
     assert.equal(stop(agent(), [call, answer({ is_error: true })])?.decision, 'block');
     assert.equal(stop(agent(), [call])?.decision, 'block');
     assert.equal(stop(agent(), [])?.decision, 'block');
+  });
+
+  test('a schema answer before a new task, or a message with a broken block, is still gated', () => {
+    const task = { type: 'user', message: { role: 'user', content: 'Next task.' } };
+    assert.equal(stop(agent(), [call, answer(), task])?.decision, 'block');
+    assert.equal(stop(agent(), [call, answer()], 'Done.\n\n```json\n{"schema": "doctrine-result/1",}\n```')?.decision, 'block');
   });
 
   test('the start text shows the block and line the gate accepts', () => {
