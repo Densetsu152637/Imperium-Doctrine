@@ -11,6 +11,8 @@ import { handle } from '../../scripts/hooks/prompt-reminder.mjs';
 import { handle as codex } from '../../scripts/hooks/request-queue.mjs';
 import { run } from '../../scripts/ledger.mjs';
 import { overview, statusAnswer } from '../../scripts/ledger/overview.mjs';
+import { shouldCapture } from '../../scripts/context/core.mjs';
+import { trimResponse } from '../../scripts/hooks/output-trim.mjs';
 import { onStop } from '../../scripts/ledger/queue/intake.mjs';
 import { readState } from '../../scripts/ledger/queue/state.mjs';
 import { isStatusAsk } from '../../scripts/ledger/queue/text.mjs';
@@ -192,5 +194,62 @@ describe('what the overview holds', () => {
     assert.ok(got.ok);
     for (const title of ['Done since', 'Running: nothing', 'Stuck: nothing', 'Waiting for you: nothing']) assert.match(got.value, new RegExp(title));
     assert.equal(fs.existsSync(path.join(w.data, 'writer-registry.sqlite')), false);
+  });
+});
+
+describe('what reaches the reader', () => {
+  const PR = 'https://github.com/Densetsu152637/Imperium-Doctrine/pull/1234';
+
+  test('a long full list comes in pages the output trimmer leaves whole, and every row is on one', () => {
+    const w = world();
+    for (let i = 0; i < 90; i++) w.ledger('add', `p${i}`, 'repo=app', `title=Task number ${i} ${'ä'.repeat(60)}`, 'state=running');
+    const whole = overview('s1', w.env, Date.now(), { all: true });
+    assert.ok(whole.length > 12000);
+    const seen = [];
+    let argv = ['status', '--all', '--session', 's1'];
+    for (let n = 1; argv; n++) {
+      assert.ok(n < 30);
+      const got = run(argv, { env: w.env });
+      assert.ok(got.ok);
+      assert.equal(trimResponse({ tool_name: 'Bash', session_id: 's1', tool_use_id: `t${n}` }, { stdout: got.value, stderr: '' }, w.env), null);
+      assert.equal(shouldCapture(got.value, w.env), false);
+      seen.push(...got.value.split('\n'));
+      const next = got.value.match(/Next page: node "[^"]+" (.+)$/);
+      argv = next ? next[1].split(' ') : null;
+      if (!argv) assert.match(got.value, new RegExp(`Page ${n} of ${n}, the last\\.$`));
+    }
+    for (let i = 0; i < 90; i++) assert.equal(seen.filter((l) => l.startsWith(`- Task number ${i} `)).length, 1, `row ${i}`);
+    assert.equal(run(['status', '--all', '--page', '99'], { env: w.env }).ok, false);
+    assert.equal(run(['board', '--page', '2'], { env: w.env }).ok, false);
+    assert.match(w.say('status'), /names a next page, run that command too/);
+  });
+
+  test('the link and the blocker are printed whole', () => {
+    const w = world();
+    w.ledger('add', 'DCT-1', 'repo=app', 'title=Sign the installer for every platform we ship', 'state=running');
+    w.ledger('add', 'DCT-2', 'repo=app', 'title=Publish', 'state=ci', `pr=${PR}`);
+    w.ledger('add', 'DCT-3', 'repo=app', 'title=Announce', 'state=blocked', `pr=${PR}`, 'blockers=DCT-1');
+    const text = overview('s1', w.env);
+    assert.ok(text.includes(`Publish [app]: waiting for automated checks, pull request ${PR} as last recorded (`));
+    assert.ok(text.includes(`Announce [app]: blocked, waiting for Sign the installer for every platform we ship, pull request ${PR} as last recorded (`));
+  });
+
+  test('a closed blocker is said to be finished', () => {
+    const w = world();
+    w.ledger('add', 'DCT-1', 'repo=app', 'title=Sign the installer', 'state=running');
+    w.ledger('add', 'DCT-4', 'repo=app', 'title=Announce', 'state=blocked', 'blockers=DCT-1');
+    w.ledger('close', 'DCT-1', 'done', 'signed');
+    assert.match(overview('s1', w.env), /Announce \[app\]: blocked, waiting for Sign the installer \(finished\) \([^)]*\)\. Next: resume it/);
+  });
+
+  test('a thank-you is not finished work and does not move the start of the list', () => {
+    const w = world();
+    w.say('Fix the export dialog');
+    w.queue('done', 'q1', 'fixed in the last change');
+    w.say('great');
+    onStop({ hook_event_name: 'Stop', session_id: 's1', stop_hook_active: false, last_assistant_message: 'Glad it helps.' }, w.env);
+    const text = overview('s1', w.env);
+    assert.match(text, /Fix the export dialog: fixed in the last change/);
+    assert.doesNotMatch(text, /great|courtesy/);
   });
 });

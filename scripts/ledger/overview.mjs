@@ -14,6 +14,7 @@ import { isOpen as ledgerOpen, loadBoard } from './store.mjs';
 const ROWS = 6;
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
+const NEXT_PAGE = 'If the output names a next page, run that command too, until the last page, and reply with all pages.';
 
 const millis = (at) => (typeof at === 'number' ? at : Date.parse(at));
 
@@ -25,18 +26,21 @@ function age(at, now) {
   return ms < 2 * DAY ? `${Math.round(ms / HOUR)} h ago` : `${Math.round(ms / DAY)} days ago`;
 }
 
-/** One row: its text, and its time so that each section can show the newest first. */
-const line = (what, how, next, at, now) => ({ at: millis(at) || 0, text: `- ${oneLine(what, 100)}: ${oneLine(how, 90)} (${age(at, now)}). Next: ${oneLine(next, 90)}` });
+/** One row: its text, and its time so that each section can show the newest first. A caller that cut its parts itself raises `cap`. */
+const line = (what, how, next, at, now, cap = 90) => ({ at: millis(at) || 0, text: `- ${oneLine(what, 100)}: ${oneLine(how, cap)} (${age(at, now)}). Next: ${oneLine(next, 90)}` });
+/** For `how` built from a link and blockers: each part is already cut, so the row is not. */
+const WHOLE = 1000;
 
 function queueRows(session, env, now, add) {
   const state = readState(session, env);
   // The owner's own messages; copies made by split or claim and requests root added are not new messages.
-  const said = (state?.items ?? []).filter((i) => !i.from && !i.by).map((i) => i.sent ?? i.created);
+  const said = (state?.items ?? []).filter((i) => !i.from && !i.by && i.kind !== 'courtesy').map((i) => i.sent ?? i.created);
   const since = said.length ? Math.max(...said) : 0;
   for (const i of state?.items ?? []) {
     const old = now - i.at > waitLimitMs(env);
     if (!isOpen(i)) {
-      if ((i.state === 'done' || i.state === 'dropped') && i.at > (since || now - DAY)) {
+      // A thank-you is closed by itself: no finished work to report.
+      if (i.kind !== 'courtesy' && (i.state === 'done' || i.state === 'dropped') && i.at > (since || now - DAY)) {
         add('done', line(i.text, i.state === 'done' ? i.note || 'finished' : `dropped: ${i.note ?? 'on your word'}`, 'nothing needed', i.at, now));
       }
     } else if (i.state === 'new') add('new', line(i.text, 'recorded, no work noted yet', 'I take it up', i.created, now));
@@ -66,17 +70,26 @@ function ledgerRows(env, now, since, add) {
   if (!board.ok) throw new Error(board.error);
   for (const i of board.value.values()) {
     const what = `${i.title || i.next || 'untitled task'}${i.repo ? ` [${i.repo}]` : ''}`;
-    const pr = i.pr ? `, pull request ${i.pr} as last recorded` : '';
-    const how = `${LEDGER_STATE[i.state] ?? i.state}${pr}`;
+    // The link and the blockers are what the row is about: the cap falls on the other parts, never on them.
+    const pr = i.pr ? `, pull request ${oneLine(i.pr, 300)} as last recorded` : '';
+    const state = LEDGER_STATE[i.state] ?? i.state;
     if (!ledgerOpen(i)) {
-      if (Date.parse(i.closedAt) > (since || now - DAY)) add('done', line(what, `${how}${i.outcome ? `: ${i.outcome}` : ''}`, 'nothing needed', i.closedAt, now));
-    } else if (i.owner === 'user') add('owner', line(what, how, i.next || 'tell me how to go on', i.updatedAt, now));
+      const outcome = i.outcome ? `: ${oneLine(i.outcome)}` : '';
+      if (Date.parse(i.closedAt) > (since || now - DAY)) add('done', line(what, `${state}${pr}${outcome}`, 'nothing needed', i.closedAt, now, WHOLE));
+    } else if (i.owner === 'user') add('owner', line(what, `${state}${pr}`, i.next || 'tell me how to go on', i.updatedAt, now, WHOLE));
     else if (i.state === 'blocked' || i.blockers.length) {
-      const waits = i.blockers.map((b) => board.value.get(b)?.title || b).join(', ');
-      add('stuck', line(what, `${how}${waits ? `, waiting for ${waits}` : ''}`, i.next || 'clear what blocks it', i.updatedAt, now));
-    } else if (i.state === 'queued') add('new', line(what, how, i.next || 'start it', i.updatedAt, now));
-    else if (now - Date.parse(i.updatedAt) > DAY) add('stuck', line(what, `${how}, no update since`, i.next || 'check whether it still runs', i.updatedAt, now));
-    else add('running', line(what, how, i.next || 'wait for its report', i.updatedAt, now));
+      // The ledger keeps a blocker after it closes; say so, or the row contradicts the finished list.
+      const blockers = i.blockers.map((b) => {
+        const item = board.value.get(b);
+        const closed = item && !ledgerOpen(item);
+        return { closed, name: `${item?.title || b}${closed ? ` (${LEDGER_STATE[item.state] ?? item.state})` : ''}` };
+      });
+      const waits = blockers.length ? `, waiting for ${oneLine(blockers.map((b) => b.name).join(', '), 200)}` : '';
+      const freed = blockers.length > 0 && blockers.every((b) => b.closed);
+      add('stuck', line(what, `${state}${waits}${pr}`, freed ? 'resume it' : i.next || 'clear what blocks it', i.updatedAt, now, WHOLE));
+    } else if (i.state === 'queued') add('new', line(what, `${state}${pr}`, i.next || 'start it', i.updatedAt, now, WHOLE));
+    else if (now - Date.parse(i.updatedAt) > DAY) add('stuck', line(what, `${state}${pr}, no update since`, i.next || 'check whether it still runs', i.updatedAt, now, WHOLE));
+    else add('running', line(what, `${state}${pr}`, i.next || 'wait for its report', i.updatedAt, now, WHOLE));
   }
 }
 
@@ -104,8 +117,8 @@ function claimRows(env, now, add) {
         const quiet = now - Date.parse(c.renewed_at) > SUSPECT_MS;
         const next = pr ? 'wait for its checks and merge' : quiet ? 'check whether someone still works on it' : 'wait for its pull request';
         // The link leads: a long holder or branch name is cut off, never the pull request.
-        const full = `${pr ? `pull request ${pr} as last recorded, ` : ''}${how}${quiet ? ', no sign of work since' : ''}`;
-        add(quiet ? 'stuck' : 'running', line(what, full, next, c.renewed_at, now));
+        const full = `${pr ? `pull request ${oneLine(pr, 300)} as last recorded, ` : ''}${oneLine(`${how}${quiet ? ', no sign of work since' : ''}`)}`;
+        add(quiet ? 'stuck' : 'running', line(what, full, next, c.renewed_at, now, WHOLE));
       }
     } catch {
       unread++;
@@ -171,5 +184,5 @@ export function statusAnswer(input, env = process.env, now = Date.now(), host = 
   // Another host keeps its records elsewhere, and its shell does not say which host it is.
   const other = ['claude', 'claude-code'].includes(host) ? '' : ` --host ${host}`;
   const full = `node "${fileURLToPath(new URL('../ledger.mjs', import.meta.url))}" status --all${other} --session ${session}`;
-  return `The owner asked for the status. Reply with this overview: keep every line, but say internal ids or codes in plain words (translate if they write in another language); add nothing else from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n\n${overview(session, env, now)}`;
+  return `The owner asked for the status. Reply with this overview: keep every line, but say internal ids or codes in plain words (translate if they write in another language); add nothing else from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n${NEXT_PAGE}\n\n${overview(session, env, now)}`;
 }
