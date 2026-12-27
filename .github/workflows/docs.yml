@@ -87,21 +87,15 @@ jobs:
           --test-reporter-destination=stdout --test-reporter-destination=stderr tests/orchestrations
       - name: Check workflow golden traces
         run: node scripts/workflow-trace.mjs
-      - name: Test retire step
-        run: node --test tests/retire
       - name: Validate changelog fragments
         run: node scripts/changelog-assemble.mjs --version 0.0.0 --dry-run
       - name: Test work ledger
         if: env.RELEASE_REF != ''
         run: node --test tests/ledger
-      - name: Test merge train
-        run: node --test tests/merge-train
       - name: Test shepherd classifier
         run: node --test tests/shepherd
       - name: Test publish check
         run: node tests/publish-check/index.js
-      - name: Test fresh-base step
-        run: node --test tests/fresh-base
       - name: Test local proof and merge evidence
         run: node --test tests/local-proof
       - name: Test week survey

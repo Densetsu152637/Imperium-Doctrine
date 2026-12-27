@@ -64,6 +64,38 @@ const RUNNER_ASSET_PATHS = ['contract.json', 'fixture.json', 'trace.golden.json'
 // PLAN-VIEW ships the plan page and the repository names in every package.
 // TOOLS/D1: the pinned copy of the tools adds its lock, its checker and the new plan files.
 const TOOLS_COPY_PATHS = [
+  // Imperium-Tools 0.5.0 and Doctrine's own entries beside the pinned tools.
+  'scripts/context/README.md',
+  'scripts/find-program.mjs',
+  'scripts/hooks/lib/context-adopt.mjs',
+  'scripts/lib/helpers.mjs',
+  'scripts/lib/real-path.mjs',
+  'scripts/publish-check-doctrine.mjs',
+  'scripts/publish-check/base.mjs',
+  'scripts/publish-check/status.mjs',
+  'scripts/retire/README.md',
+  'scripts/plan/primary.md',
+  'scripts/plan/corrections.mjs',
+  'scripts/plan/external-ref.mjs',
+  'scripts/plan/external.mjs',
+  'scripts/plan/forest-cli.mjs',
+  'scripts/plan/forest-group.mjs',
+  'scripts/plan/forest-ops.mjs',
+  'scripts/plan/forest-work.mjs',
+  'scripts/plan/forest.mjs',
+  'scripts/plan/live-primary.mjs',
+  'scripts/plan/primary-adopt.mjs',
+  'scripts/plan/primary-audit.mjs',
+  'scripts/plan/primary-checkpoint.mjs',
+  'scripts/plan/primary-commit.mjs',
+  'scripts/plan/primary-files.mjs',
+  'scripts/plan/primary-git.mjs',
+  'scripts/plan/primary-repair.mjs',
+  'scripts/plan/requirements.mjs',
+  'scripts/plan/schedule-cycles.mjs',
+  'scripts/plan/schedule-edit.mjs',
+  'scripts/plan/schedule.mjs',
+  'scripts/plan/status.mjs',
   'scripts/imperium-tools.lock.json',
   'scripts/tools-sync.mjs',
   'scripts/plan/FORMATS.md',
@@ -168,11 +200,15 @@ const EVERYDAY_GUIDES = ['skills/everyday-tasks/files.md', 'skills/everyday-task
 const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 // DOCTRINE-HANDOVER/1: the hand-over form, its schema and the gate check ship in every host package.
 const HANDOVER_PATHS = ['scripts/hooks/lib/handover.mjs', 'templates/handover.md', 'templates/handover.schema.json'];
+// DCT-AEDILE-IMPL: the lane trial and its procedure ship with the Claude scripts.
+const AEDILE_TRIAL_PATHS = ['scripts/aedile-trial.mjs', 'scripts/aedile-trial/README.md'];
+// PROTECTED-PATHS: the protected-path guard library ships in every host package; the Claude Code package also ships its hook note.
+const PROTECTED_PATHS = ['scripts/hooks/lib/protected-paths.mjs'];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS], remove: [REMOVED_PERSONALITY] },
-  'claude-code': { add: [...HANDOVER_PATHS, ...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', 'scripts/hooks/model-reason.mjs', 'hooks/request-queue.md', 'hooks/model-reason.md', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', CONFLICT_RULE, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...ASSET_DESIGN_PATHS, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK], remove: [REMOVED_PERSONALITY] },
-  codex: { add: [...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK], remove: [REMOVED_PERSONALITY] },
-  generic: { add: [...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS], remove: [REMOVED_PERSONALITY] },
+  antigravity: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS], remove: [REMOVED_PERSONALITY] },
+  'claude-code': { add: [...PROTECTED_PATHS, 'hooks/protected-paths.md', ...AEDILE_TRIAL_PATHS, 'scripts/merge-train/README.md', ...HANDOVER_PATHS, ...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', 'scripts/hooks/model-reason.mjs', 'hooks/request-queue.md', 'hooks/model-reason.md', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', CONFLICT_RULE, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...ASSET_DESIGN_PATHS, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK], remove: [REMOVED_PERSONALITY] },
+  codex: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK], remove: [REMOVED_PERSONALITY] },
+  generic: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS], remove: [REMOVED_PERSONALITY] },
 };
 
 function difference(left, right) {

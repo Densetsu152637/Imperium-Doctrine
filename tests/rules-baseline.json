@@ -4568,7 +4568,7 @@
     },
     {
       "file": "skills/worktrees/retirement.md",
-      "text": "Its branch is merged, or its head is a merged PR head or pushed, and it holds only build output, so nothing is lost."
+      "text": "Do not add `--include-unmerged` by default: use it only when the user approves removing the listed worktrees."
     },
     {
       "file": "skills/worktrees/retirement.md",

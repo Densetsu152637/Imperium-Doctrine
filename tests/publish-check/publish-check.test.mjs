@@ -6,13 +6,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { main, parse } from '../../scripts/publish-check.mjs';
-import { runCheck } from '../../scripts/publish-check/check.mjs';
+import { parse } from '../../scripts/publish-check.mjs';
+import { ATTRIBUTION, checkResult, main } from '../../scripts/publish-check-doctrine.mjs';
+import { runCheck as toolCheck } from '../../scripts/publish-check/check.mjs';
 import '../quiet-git.mjs';
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid', GIT_CONFIG_NOSYSTEM: '1' };
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', ...args], { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+
+/** The pinned check with what Doctrine's wrapper passes it. */
+const runCheck = (options) => toolCheck({ checkResult, attribution: ATTRIBUTION, ...options });
 
 let root;
 let repo;
@@ -196,7 +200,7 @@ describe('publish-check', () => {
     const sink = { log: (s) => out.push(s), error: (s) => errs.push(s) };
     assert.deepEqual(parse(['--help']), { ok: true, help: true });
     assert.equal(main(['--help'], sink), 0);
-    assert.match(out[0], /^usage: node scripts\/publish-check\.mjs/);
+    assert.match(out[0], /^usage: node scripts\/publish-check-doctrine\.mjs/);
     assert.deepEqual(errs, []);
   });
 
