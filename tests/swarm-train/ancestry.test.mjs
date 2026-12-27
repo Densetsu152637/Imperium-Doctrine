@@ -239,3 +239,11 @@ test('a chain over two repositories keeps the head of the one the second train l
   assert.deepEqual(earlierTrain(next, { repos }).bases, { beta: beta.from, alpha: head });
   assert.throws(() => earlierTrain(next, { repo: alpha.repo }), /state-only-alpha stands on the train state-both .*name the checkout of/);
 });
+
+test('clean ends after its time and names the rest; the next one goes on', () => {
+  const { repo, from } = start('parts');
+  const { state, ids } = finished(repo, 'parts', from, 3);
+  for (const id of ids) { const path = join(base, `part-${id}`); gitAt(repo)('worktree', 'add', '-q', path, `node/${id}`); mark({ state, kind: 'started', id, sha: from, branch: `node/${id}`, worktree: path }); }
+  const once = () => JSON.parse(execFileSync(process.execPath, [tool, 'clean', '--state', state, '--repo', repo, '--train', 'swarm/parts', '--seconds', '0'], { encoding: 'utf8' })).map((row) => row.status);
+  assert.deepEqual([once(), once(), once(), once()], [['retired', 'later', 'later'], ['retired', 'later'], ['retired'], []]);
+});

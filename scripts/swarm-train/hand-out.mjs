@@ -168,16 +168,23 @@ export function releaseTargets(state, holder) {
  * Remove the worktrees this run recorded as made by itself whose head is in the joined train. The retire step refuses
  * anything with uncommitted work and never forces; branches stay.
  */
-/** `holds(sha, ref)` answers from the history that `status` read, so a kept worktree costs no Git call. */
-export function clean(state, { repo, train, head, holds = ancestry(repo, []).holds }) {
+/**
+ * `holds(sha, ref)` answers from the history that `status` read, so a kept worktree costs no Git call. Removing one takes Git a
+ * part of a second, so a call ends after `seconds` of it and names the rest `later`: the next one goes on there.
+ */
+export function clean(state, { repo, train, head, holds = ancestry(repo, []).holds, seconds = 10 }) {
   const made = readKind(state, 'started').filter((entry) => entry.worktree && entry.branch && entry.branch !== train);
   const inspect = (command, args, options) => run(command, args, options);
   const found = head ? listWorktrees(inspect, repo) : { ok: false };
   const trees = Array.isArray(found) ? found : found.value || [];
+  const start = Date.now();
+  let removed = 0;
   return trees.flatMap((tree) => {
     const entry = made.find((item) => samePath(item.worktree, tree.path) && item.branch === tree.branch);
     if (!entry) return [];
+    if (removed && Date.now() - start >= Number(seconds) * 1000) return [{ id: entry.id, worktree: tree.path, status: 'later', reason: 'the next clean looks at it' }];
     const { status, reason } = holds(tree.head, head) ? retireWorktree(inspect, { ...tree, branch: null }, { repo, cwd: process.cwd(), mergedHeads: new Set([tree.head]), dryRun: false }) : { status: 'retained', reason: 'head is not in the train' };
+    if (status === 'retired') removed++;
     return [{ id: entry.id, worktree: tree.path, status, ...(reason ? { reason } : {}) }];
   });
 }

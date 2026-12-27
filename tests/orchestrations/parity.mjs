@@ -88,5 +88,6 @@ test('the script falls back only after the preferred roadmap child name is missi
   const stopped = await runWorkflow({ source, args: { ...args, tier: 1 }, tier: 1, fixture: failed })
   assert.deepEqual(attempts(stopped), [['doctrine:implement-node', false], ['implement-node', false]])
   assert.deepEqual(stopped.result.delivered, [])
-  assert.deepEqual(stopped.result.failed, ['EX/1'])
+  // No agent ran, so the run pauses with the host's words and the forest has not failed.
+  assert.deepEqual([stopped.result.status, stopped.result.failed], ['paused', []])
 })
