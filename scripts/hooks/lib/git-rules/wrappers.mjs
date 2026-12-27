@@ -5,7 +5,7 @@ import { PROCESS_SUBSTITUTION } from '../shell-parse.mjs';
 import { analyzeGit } from './git-subcommands.mjs';
 import { analyzeTool, isGuardedTool } from './tools.mjs';
 import {
-  CASE_FOLDED, COMMAND_OPTIONS, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, skipOptions,
+  CASE_FOLDED, COMMAND_OPTIONS, EXTGLOB_WORD, FIND_EXEC, PROGRAM_OPTIONS, PS_VALUE_OPTIONS, SHELL_VALUE_OPTIONS, VALUE_OPTIONS, skipOptions,
 } from './wrapper-options.mjs';
 
 /** Nesting limit (shells, `eval`, `$( )`, wrappers that run a command line) and unwrap-step limit; past either the guard denies. */
@@ -71,6 +71,7 @@ function leafExportFinding(w, head) {
   const exporting = head === 'export' || (['declare', 'typeset', 'local'].includes(head) && args.some((a) => /^-[A-Za-z]*x/.test(a)));
   if (exporting && args.some((a) => !a.startsWith('-') && LEAF_SENSITIVE_ENV.test(envName(a)))) return deny(`${head} GIT_*, EDITOR, VISUAL, PAGER or SSH_ASKPASS`);
   if (head === 'set' && args.some((a) => /^-[A-Za-z]*a/.test(a) || a === 'allexport')) return deny('turn on allexport (set -a)');
+  if (head === 'set' && args.some((a) => /^-[A-Za-z]*H/.test(a) || a === 'histexpand')) return deny('turn on history expansion (set -H)');
   return null;
 }
 const leafEnvDeny = (assign) => D('leaf-push', `A subagent may not set ${assign.split('=')[0]} (it can retarget git).`);
@@ -92,6 +93,9 @@ function isStdinPath(word) {
 }
 /** Words that end a compound command (`{ ...; }`, `( ... )`, loops, `if`, `case`): a heredoc on them feeds the commands inside. */
 const GROUP_ENDS = new Set(['}', ')', 'done', 'fi', 'esac']);
+
+/** Words that start a compound command, before which `coproc` may have a name. */
+const COMPOUND_STARTS = new Set(['{', '(', '((', '[[', 'if', 'while', 'until', 'for', 'case', 'select']);
 
 /** Lower-case command name without directory or .exe/.cmd/.bat/.com extension. */
 export function baseName(word) {
@@ -288,7 +292,7 @@ const isPatternHead = (w0) => w0 !== '[' && w0 !== '[[' && /[*?[]|\{[^}]*(,|\.\.
  * a glob or a brace list.
  */
 function isDynamicHead(w, shell) {
-  if (!(w[0] === '' || w[0].includes('$') || isPatternHead(w[0]))) return false;
+  if (!(w[0] === '' || w[0].includes('$') || isPatternHead(w[0]) || (shell === 'bash' && EXTGLOB_WORD.test(w[0])))) return false;
   return !(shell === 'powershell' && PS_OPERATOR.test(w[1] ?? ''));
 }
 
@@ -296,7 +300,7 @@ function isDynamicHead(w, shell) {
  * For a subagent a dynamic head is denied outright when it is a glob or brace list, or when its literal part starts
  * like a git command (`git-$S`, `gi${t}`): no ordinary command needs either, and the words after it cannot show a push.
  */
-const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
+const leafDynamicHeadDenied = (w0) => isPatternHead(w0) || EXTGLOB_WORD.test(w0) || /^g/i.test(baseName(w0.replace(/\\/g, '')));
 /** Static .NET types whose members only compute, or read and write files as the file cmdlets do. */
 const PS_PLAIN_TYPES = new Set(`array bitconverter bool byte char cultureinfo collections.arraylist console convert datetime
   datetimeoffset decimal double float gc globalization.cultureinfo guid hashtable int int16 int32 int64 intptr io.directory
@@ -556,6 +560,17 @@ function createHandlers(analyzeString, analyzeWords) {
   };
   // function NAME { body } (bash and PowerShell): the body runs when the function is called, so it is analysed.
   const fn = (w) => unwrap(w.slice(2));
+  // coproc [NAME] command: a NAME may stand only before a compound command. jobs -x runs the words after it.
+  const coproc = (w) => unwrap(w.slice(COMPOUND_STARTS.has(w[2]) ? 2 : 1));
+  const jobs = (w) => {
+    const i = skipOptions(w, 1, VALUE_OPTIONS.none);
+    return w.slice(1, i).some((o) => /^-\w*x/.test(o)) ? unwrap(w.slice(i)) : found([]);
+  };
+  // fc (without -l) runs a command of the history list and history -s adds one: the text it runs is not known.
+  const historyRun = (w, head, ctx, shell) => {
+    const runs = head === 'fc' ? !w.slice(1).some((a) => /^-\w*l/.test(a)) : w.slice(1).some((a) => /^-\w*s|\$/.test(a));
+    return found(ctx.isLeaf && shell === 'bash' && runs && !/\W/.test(w[0]) ? [limitDeny('fc and history -s run text from the history list, which is not analysed (history command)')] : []);
+  };
   const git = (w, head, ctx, shell, depth, io) => {
     const raw = shell === 'bash' && ctx.isLeaf && !io.nameref?.() ? rawTail(w, io) : null;
     // A wrapper that is not listed may split or rebuild the words (`wsl`, `xargs -I`).
@@ -582,6 +597,9 @@ function createHandlers(analyzeString, analyzeWords) {
   handlers.set('find', find);
   handlers.set('cmd', cmd);
   handlers.set('function', fn);
+  handlers.set('coproc', coproc);
+  handlers.set('jobs', jobs);
+  for (const n of ['fc', 'history']) handlers.set(n, historyRun);
   for (const n of ['source', '.']) handlers.set(n, source);
   handlers.set('git', git);
   return handlers;

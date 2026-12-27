@@ -50,6 +50,8 @@ function scanSubstitutions(st, body) {
     } else if (c === '$' && body[sub.i + 1] === '(') {
       sub.i += 2;
       scanList(sub, ')');
+    } else if (atFunsub(sub)) {
+      readFunsub(sub);
     } else if (c === '$' && body[sub.i + 1] === '{') {
       sub.i += 2;
       readParamExpansion(sub);
@@ -60,6 +62,19 @@ function scanSubstitutions(st, body) {
       sub.i++;
     }
   }
+}
+
+/** Bash 5.3 `${ list; }` and `${| list; }` at the cursor: a command substitution that runs in the current shell. */
+const atFunsub = (st) => !st.ps && st.text[st.i] === '$' && st.text[st.i + 1] === '{' && /[ \t\r\n|]/.test(st.text[st.i + 2] ?? '');
+/**
+ * Scan the commands of such a substitution. Its closing `}` is a word the shell's grammar decides, which this parser
+ * only approximates, so the rest of the text also counts as data for the caller's backstop.
+ */
+function readFunsub(st) {
+  if (!st.shared.funsub) st.data.push({ text: st.text.slice(st.i) });
+  st.shared.funsub = true;
+  st.i += 3;
+  scanList(st, '}');
 }
 
 /**
@@ -81,6 +96,7 @@ function readParamExpansion(st) {
     else if (c === '"') { st.i++; readDouble(st); }
     else if (c === '`') { st.i++; scanList(st, '`'); }
     else if (c === '$' && text[st.i + 1] === '(') { st.i += 2; scanList(st, ')'); }
+    else if (atFunsub(st)) readFunsub(st);
     else if (c === '$' && text[st.i + 1] === '{') { st.i += 2; depth++; }
     else st.i++;
   }
@@ -135,6 +151,11 @@ function readDouble(st) {
     if (!ps && c === '`') {
       st.i++;
       scanList(st, '`');
+      s += SUBST_MARK;
+      continue;
+    }
+    if (atFunsub(st)) {
+      readFunsub(st);
       s += SUBST_MARK;
       continue;
     }
@@ -525,6 +546,9 @@ function onDollar(st, f, c) {
   } else if (nx === "'" && !st.ps) {
     st.i += 2;
     append(f, readAnsiC(st));
+  } else if (atFunsub(st)) {
+    readFunsub(st);
+    f.cur = (f.cur ?? '') + SUBST_MARK;
   } else if (nx === '{' && !st.ps) {
     st.i += 2;
     append(f, readParamExpansion(st));
@@ -583,6 +607,9 @@ const CHAR_HANDLERS = new Map([
   ['{', onBrace], ['}', onBrace],
 ]);
 
+/** Words after which `}` still ends a group (`${ if a; then b; fi }`). */
+const GROUP_WORDS = new Set(['}', 'fi', 'done', 'esac', ']]']);
+
 /** Walk one command list until its terminator (a backtick or `)` for a substitution) or the end of the text. */
 function scanList(st, term, opts = {}) {
   const f = newFrame();
@@ -597,6 +624,15 @@ function scanList(st, term, opts = {}) {
       st.i++;
       endCmd(st, f);
       return;
+    }
+    if (term === '}' && f.cur === null && (c === '{' || c === '}') && !/[^\s;|&)}"'`]/.test(st.text[st.i + 1] ?? ' ')) {
+      if (c === '{') brackets++;
+      else if (brackets) brackets--;
+      else if (!f.words.length || GROUP_WORDS.has(f.words[f.words.length - 1])) {
+        st.i++;
+        endCmd(st, f);
+        return;
+      }
     }
     // In `$[ ]` nested brackets (`$[ a[1] << 2 ]`) are balanced before the closing one.
     if (term === ']' && (c === '[' || c === ']')) brackets += c === '[' ? 1 : -1;
@@ -630,16 +666,17 @@ export function parseCommands(src, opts = {}) {
  * Split a command line into simple commands, and list the text the parser treated as data or arithmetic.
  * @param {string} src the command line
  * @param {{ shell?: 'bash' | 'powershell' }} [opts] dialect; bash by default
- * @returns {{ cmds: { words: string[], raw: string[], open: boolean, stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[] }}
+ * @returns {{ cmds: { words: string[], raw: string[], open: boolean, stdin: { text: string }[], piped: boolean }[], data: { text: string, analysed?: boolean }[], funsub: boolean }}
  *   the commands (see parseCommands; `raw` is each word as written, quotes included, and `open` marks a command that a
  *   `(` ended) and the data spans: heredoc bodies, here-strings and arithmetic text. A heredoc
  *   or here-string holder is shared with its command's `stdin`; the analyser sets `analysed` when it reads it as a script.
+ *   `funsub` tells that a substitution runs in the current shell (Bash 5.3 `${ list; }`).
  */
 export function parseScript(src, opts = {}) {
   const text = String(src ?? '');
-  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [], arith: 0, data: [] };
+  const st = { text, n: text.length, ps: opts.shell === 'powershell', i: 0, cmds: [], heredocs: [], arith: 0, data: [], shared: { funsub: false } };
   scanList(st, null);
-  return { cmds: st.cmds, data: st.data };
+  return { cmds: st.cmds, data: st.data, funsub: st.shared.funsub };
 }
 
 /**

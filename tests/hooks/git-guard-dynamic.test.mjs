@@ -101,6 +101,17 @@ describe('git guard: a quoted dynamic path before a read-only git command', () =
         "function f { $D r='a[@]'; }; f", "f() { \"$@\"; }; f declare -gn r='a[@]'",
         "eval \"$D r='a[@]'\"", 'source ./f', '. ./f', 'builtin . ./f', "trap \"$D\" DEBUG", "shopt -s expand_aliases; alias d=\"$D\"", 'mapfile -C "$D" x',
       ].map((c) => `${push}${c}; git -C "$r" log`),
+      // Carriers that run their arguments in this shell, or give a harmless name another meaning.
+      ...[
+        "jobs -x d$x -n 'r=a[@]'", "jobs -lx d$x -n 'r=a[@]'", "jobs $O d$x -n 'r=a[@]'", "builtin jobs -x d$x -n 'r=a[@]'", 'fc -s',
+        "shopt -s extglob\n+(declare) -n r='a[@]'", "shopt -s extglob\nd@(eclare) -n r='a[@]'", "shopt -s extglob\n!(x) -n r='a[@]'",
+        "shopt -s $O\n!(declare) -n r='a[@]'", "+(declare) -n r='a[@]'", "declare @(-n) r='a[@]'",
+        "shopt -s expand_aliases\nq r='a[@]'", "BASH_ALIASES[q]=\"$D\"\nq r='a[@]'", "printf -v \"$N\" '%s' \"$D\"\nq r='a[@]'",
+        "printf -v\"$N\" '%s' \"$D\"\nq r='a[@]'", "read \"$N\" <<< \"$D\"\nq r='a[@]'", ": \"${!N:=$D}\"\nq r='a[@]'",
+        ": ${ d$x -gn r='a[@]'; }", ": ${| d$x -gn r='a[@]'; }", ": \"${ d$x -gn r='a[@]'; }\"", ": \"${x:-${ d$x -gn r='a[@]'; }}\"",
+      ].map((c) => `${push}${c}; git -C "$r" log`),
+      `${push}coproc N { d$x -n r='a[@]'; git -C "$r" log; }`, `${push}coproc { d$x -n r='a[@]'; git -C "$r" log; }`,
+      `${push}coproc N if d$x -n r='a[@]'; then git -C "$r" log; fi`,
       `${push}declare -n r='a[@]'; git --git-dir "$r" log`, `${push}declare -n r='a[@]'; git --git-dir="$r" log`,
       `${push}declare -n r='a[@]'; git --work-tree "$r" status`, `${push}declare -n r='a[@]'; git --work-tree="$r" status`,
       `${push}declare -n r='a[@]'; git -C "/w/$r" log`, `${push}declare -n r='a[@]'; git -C "\${r}" log`,
@@ -111,6 +122,8 @@ describe('git guard: a quoted dynamic path before a read-only git command', () =
       'f() { local d=$1; git -C "$d" status; }; f /w', 'declare -r R=/w; git -C "$R" log', 'declare -a list=(a b); git -C "$R" log',
       'local -r d="$1"; git -C "$d" log', 'export LANG=C; git -C "$R" log', 'grep -n declare src/x; git -C "$R" log',
       '"$ROOT/bin/tool" -n x; git -C "$R" log', 'for d in "$A" "$B"; do git -C "$d" log; done', '[ -n "$R" ] && git -C "$R" log',
+      'shopt -s nullglob; for d in */; do git -C "$d" log; done', 'gh run view 1 --json jobs; git -C "$R" log', 'jobs -l; git -C "$R" log',
+      'while read -r d; do git -C "$d" log -1; done < list', 'printf -v n %s x; git -C "$R" log', 'if ! (cd /w); then git -C "$R" log; fi',
       'if [[ -n $R ]]; then git -C "$R" log; fi', 'bash -c "declare -n r=x"; git -C "$R" log',
     ]);
     test('a long script is checked for namerefs quickly', () => {
@@ -143,6 +156,33 @@ describe('git guard: a quoted dynamic path before a read-only git command', () =
   test('root is not affected', () => {
     assert.equal(evaluateGitCommand('git -C $R log', { ...leaf, isLeaf: false, shell: 'bash' }), null);
   });
+});
+
+describe('git guard: carriers that run their words in the current shell', () => {
+  const force = 'git push --force origin HEAD:main';
+  const carried = [
+    `coproc ${force}`, `coproc { ${force}; }`, `coproc N { ${force}; }`, `coproc N ( ${force} )`, `coproc N while ${force}; do :; done`,
+    `coproc N if ${force}; then :; fi`, `jobs -x ${force}`, `jobs -lx ${force}`, `builtin jobs -x ${force}`, `echo \${ ${force}; }`,
+    `echo "\${ ${force}; }"`, `echo \${| ${force}; }`, `echo "\${x:-\${ ${force}; }}"`, `echo \${ if a; then b; fi }; ${force}`,
+    `echo "\${ { a; }; }"; ${force}`, `cat <<EOF\n\${ ${force}; }\nEOF`,
+  ];
+  for (const c of carried) {
+    test(`refused for root and subagent: ${c}`, () => {
+      assert.equal(ruleOf(c, 'bash'), 'force-push');
+      assert.equal(evaluateGitCommand(c, { ...leaf, isLeaf: false, shell: 'bash' })?.level, 'deny');
+    });
+  }
+  refused('bash', [
+    'coproc N { gi$x pu$y; }', 'jobs -x gi$x pu$y', "history -s 'git push --force'; fc -s", 'fc -s', 'fc -e - git', 'fc', 'builtin fc -s',
+    "history -s 'git push'", 'history $O x', 'set -H', 'set -o history -o histexpand', 'echo "${ gi$x pu$y; }"', 'echo "${ if { a; }; then gi$x pu$y; fi }"',
+    'shopt -s extglob\n+(git) push --force', 'shopt -s extglob\ngi@(t) push --force', '+(git) push --force', 'nohup +(git) push --force',
+    'shopt -s extglob\n!(x) push --force', 'shopt -s extglob\ng!(x) push --force', 'shopt -s extglob\nif !(x) push; then :; fi',
+  ]);
+  allowed('bash', [
+    'coproc N { sleep 1; }', 'coproc cat', 'jobs', 'jobs -l', 'fc -l', 'history 20', 'history -c', 'set -euo pipefail; ls',
+    'shopt -s extglob; ls !(x)', 'if ! (cd /w); then echo no; fi', '[[ $x == +(a|b) ]]', 'fc.exe a.txt b.txt', 'echo a+ b@',
+  ]);
+  test('PowerShell fc is Format-Custom', () => assert.equal(ruleOf('$x | fc', 'powershell'), null));
 });
 
 describe('git guard: PowerShell expressions are not command names', () => {

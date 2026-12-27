@@ -69,13 +69,15 @@ const DECLARING = new Set(['declare', 'typeset', 'local', 'readonly', 'export', 
 /** Option words of those builtins that create no nameref; any other option word may. */
 const PLAIN_ATTRIBUTES = /^(?:--|[-+][aAfFgilrtuxp]+)$/;
 /** Commands that run text or a file the guard does not follow in the current shell, or that rename or load commands. */
-const RUNS_TEXT = new Set(['eval', 'source', '.', 'trap', 'alias', 'enable', 'mapfile', 'readarray', 'emulate', 'autoload', 'zmodload', 'nameref']);
+const RUNS_TEXT = new Set(['eval', 'source', '.', 'trap', 'alias', 'enable', 'mapfile', 'readarray', 'emulate', 'autoload', 'zmodload', 'nameref', 'fc', 'coproc']);
 /** Words that may stand before the command the current shell runs. */
-const BEFORE_COMMAND = new Set(['{', '}', '!', '-', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'always', 'time', 'command', 'builtin', 'coproc', 'noglob', 'nocorrect']);
+const BEFORE_COMMAND = new Set(['{', '}', '!', '-', 'if', 'then', 'else', 'elif', 'while', 'until', 'do', 'always', 'time', 'command', 'builtin', 'noglob', 'nocorrect']);
 const TAKES_OPTIONS = new Set(['time', 'command', 'builtin']);
 const ASSIGNMENT = /^[A-Za-z_]\w*(?:\[.*\])?\+?=/s;
+/** What an extended glob (`+(git)`, `gi@(t)`) leaves before its parenthesis; a bare `!` is the negation. */
+export const EXTGLOB_WORD = /[+@]$|.!$/;
 /** An expansion (the parser leaves `$` for each substitution), a glob or a brace list: the word is known at run time only. */
-const isDynamic = (word) => word === '' || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
+const isDynamic = (word) => word === '' || EXTGLOB_WORD.test(word) || (!/^\[\[?$/.test(word) && (/[$`*?[]/.test(word) || (word.includes('{') && /,|\.\./.test(word))));
 /** A double-quoted word with a literal slash (`"$ROOT/tool"`): one word, and a path, so it names no builtin. */
 const isQuotedPath = (raw) => raw.length < 4096 && /^"[^"\\`]*"$/.test(raw) && /\//.test(raw.replace(/\$\{[^}]*\}|\$\([^)]*\)/g, ''));
 
@@ -112,16 +114,41 @@ function mayDeclareNameref(words, at) {
 }
 
 /**
+ * Whether a command changes what a later command name means, or runs its arguments in this shell: `jobs -x`, `shopt`
+ * with extended globs, aliases or an unknown option, and a write to BASH_ALIASES or to a variable named at run time.
+ */
+function changesNames(plain, raw, at) {
+  if (raw.some((x) => x.includes('BASH_ALIASES') || /\$\{![^}]*=/.test(x))) return true;
+  const args = plain.slice(at + 1);
+  switch (plain[at]) {
+    case 'jobs': return args.some((a) => /^-\w*x/.test(a) || isDynamic(a));
+    case 'shopt': return args.some((a) => a === 'extglob' || a === 'expand_aliases' || isDynamic(a));
+    case 'printf': return args[0]?.startsWith('-v') && isDynamic(args[0] === '-v' ? args[1] ?? '' : args[0]);
+    case 'read': case 'getopts': return args.some(isDynamic);
+    default: return false;
+  }
+}
+
+/**
+ * Whether the script may start a command whose name is the extended glob `!(...)`, which the parser reads as a negation.
+ * @param {{ words: string[] }[]} cmds the parsed commands of the script
+ */
+export const mayNegateGlob = (cmds) => cmds.some(({ words }) => words.includes('extglob'))
+  && cmds.some(({ words }) => words.at(-1) === '!' && commandPosition(words) === words.length);
+
+/**
  * Whether the script may create a nameref in the shell that runs it. Unsure counts as yes: a declaring builtin with an
  * option that is not plain (in any position, as `f declare -n r` may reach it through "$@"), a command name built at
- * run time, or a command that runs text the guard does not follow.
+ * run time, a command that runs text or arguments the guard does not follow (`coproc` in any position), or one
+ * that changes what a later name means.
  * @param {{ words: string[], raw: string[] }[]} cmds the parsed commands of the script, function bodies included
  */
 export function mayCreateNameref(cmds) {
   return cmds.some(({ words, raw }) => {
     const plain = words.map((w) => w.replace(/\\/g, ''));
-    if (plain.some((w, i) => w === 'nameref' || (DECLARING.has(w) && mayDeclareNameref(plain, i)))) return true;
+    if (plain.some((w, i) => w === 'nameref' || w === 'coproc' || (DECLARING.has(w) && mayDeclareNameref(plain, i)))) return true;
     const at = commandPosition(plain);
+    if (changesNames(plain, raw, at)) return true;
     if (at >= plain.length) return false;
     return RUNS_TEXT.has(plain[at]) || (isDynamic(plain[at]) && !isQuotedPath(raw[at] ?? ''));
   });
