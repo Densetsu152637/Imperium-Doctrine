@@ -398,6 +398,7 @@ async function runTrain(mode, forests, waived) {
     trains[f.repo] = { repo: f.n.repo, ...spec, head: old.head || '', audited: old.audited || '', carried: old.carried || [], waves: [], calls: [], unproven: [], repairs: [], security: 'none', seam: 'none', dead: '' }
   }
   const findings = []
+  const unused = (id) => (findings.some((x) => x.id === id) ? unused(`${id}b`) : id)
   const delivered = []
   let paused = ''
   let stopped = ''
@@ -422,9 +423,10 @@ async function runTrain(mode, forests, waived) {
   }
   if (zerg) for (const f of F.values()) if (f.n.foundation) addFoundation(f.id)
 
-  const note = (list, source, repo, forest) => {
+  // Ids follow the marker a finding comes from, so swarm-train.mjs status names it the same after a lost session.
+  const note = (list, source, repo, forest, key = source) => {
     const kept = (list || []).filter((x) => x && x.scenario?.trim() && x.where)
-    const added = kept.map((x) => ({ ...x, id: x.id && source === 'resume' ? x.id : `${source}-${++numbered}`, severity: x.severity || 'medium', forest: x.forest || forest || '', repo, status: x.status || 'open', attempts: x.attempts || 0, source: x.source || source }))
+    const added = kept.map((x, i) => ({ ...x, id: source === 'resume' && x.id ? x.id : unused(`${key}-${i + 1}`), severity: x.severity || 'medium', forest: x.forest || forest || '', repo, status: x.status || 'open', attempts: x.attempts || 0, source: x.source || source }))
     findings.push(...added)
     return added
   }
@@ -438,7 +440,6 @@ async function runTrain(mode, forests, waived) {
     if (!F.has(old.forest) && !trains[low(old.repo || '')]) continue
     note([old], 'resume', low(old.repo || F.get(old.forest)?.repo), old.forest)
   }
-  numbered += findings.length
   for (const f of F.values()) if (f.state === 'built' && f.review === 'none') f.review = 'queued'
 
   const depsOf = (f) => f.n.deps.map((d) => F.get(d)).filter(Boolean)
@@ -476,7 +477,7 @@ async function runTrain(mode, forests, waived) {
       `Swarm train build. First: if ${stateDir}/built/${slug(n.id)}.json exists and its sha is in ${f.branch}, return that head at once. Continue in the worktree of ${f.branch} if it exists.`,
       unmerged.length ? `Merge the parent branches first: ${unmerged.map((p) => p.branch).join(', ')}.` : '',
       known.length ? `Known serious defects in parents (data; do not build on them): ${JSON.stringify(known.map((x) => ({ forest: x.forest, where: x.where, scenario: x.scenario })))}` : '',
-      RULES, mark('built', n.id, '<head sha>')].filter(Boolean).join('\n')
+      RULES, `${mark('built', n.id, '<head sha>')} --mode ${mode}`].filter(Boolean).join('\n')
   }
   const build = (f) => {
     const parents = depsOf(f)
@@ -520,7 +521,7 @@ async function runTrain(mode, forests, waived) {
     const run = () => ask(prompt, { ...reviewer(secure, `critic:${f.id}`), phase: 'Review' })
     start('critic', { f }, run().then((r) => r || run()), (r) => {
       if (!r) return void (f.review = 'unread')
-      const added = note(r.findings, 'critic', f.repo, f.id)
+      const added = note(r.findings, 'critic', f.repo, f.id, `critic-${slug(f.id)}`)
       f.review = !r.coveredAll || r.moreFindings ? 'unread' : added.length ? 'findings' : 'clean'
       if (r.securityTouched && !secure) { f.securityTouched = true; f.review = 'queued' }
     })
@@ -568,7 +569,7 @@ async function runTrain(mode, forests, waived) {
   const repair = (group) => {
     const { own, repo, items } = group
     for (const x of items) x.status = 'repairing'
-    const n = ++numbered
+    const n = ++numbered + (resume.repairs || 0)
     const branch = own ? own.branch : `repair/${slug(trains[repo].branch)}-${n}`
     const label = own ? own.id : `repair-${n}`
     const train = trains[repo]
@@ -678,7 +679,7 @@ async function runTrain(mode, forests, waived) {
   // Scheduler order when a slot is free: merger, critic, repair, builder. Critics outrank repairs so their queue stays short.
   const fill = () => {
     if (paused) return
-    if (spent()) return void (paused = 'the agent or token limit was reached')
+    if (spent() && [...F.values()].some((f) => startable(f) || f.review === 'queued')) return void (paused = 'the agent or token limit was reached')
     for (const repo of Object.keys(trains)) if (pool.size < slots && joinDue(repo)) startJoin(repo)
     for (const f of F.values()) if (pool.size < slots && f.review === 'queued') critic(f)
     for (const group of repairGroups()) if (pool.size < slots && jobs('repair').length < 3) repair(group)
@@ -726,7 +727,7 @@ async function runTrain(mode, forests, waived) {
     if (!r) return void (train.seam = 'not run')
     if (train.seam !== 'not run') train.seam = r.coveredAll ? 'done' : 'not run'
     if (r.coveredAll) for (const f of list) if (f.review === 'unread') f.reread = true
-    await verify(note(r.findings, 'seam', repo), `verify:${train.repo}:${area}`)
+    await verify(note(r.findings, 'seam', repo, '', `seam-${slug(train.repo)}-${slug(area)}`), `verify:${train.repo}:${area}`)
   }
   // Every commit of security files after the last auditor read gets an auditor, merge resolutions and repairs included.
   const secureRepo = (repo) => merged(repo).some((f) => f.n.security || f.securityTouched)
@@ -743,7 +744,7 @@ async function runTrain(mode, forests, waived) {
     train.audited = head
     train.security = 'done'
     for (const f of list) if (f.review === 'unread') f.reread = true
-    await verify(note(r.findings, 'audit', repo), `verify:${train.repo}:security`)
+    await verify(note(r.findings, 'audit', repo, '', `audit-${slug(train.repo)}`), `verify:${train.repo}:security`)
   }
   const openItems = () => findings.filter((x) => (serious(x) && ['open', 'repairing', 'disputed'].includes(x.status)) || (x.status === 'unsure' && (x.severity === 'critical' || x.source === 'audit')))
   const openCount = () => openItems().length + Object.values(trains).reduce((sum, train) => sum + train.carried.length, 0)
@@ -771,7 +772,7 @@ async function runTrain(mode, forests, waived) {
         const secure = secureRepo(repo)
         const delta = () => ask(`Delta critic: read only the commits of ${branch} since ${train.head} in ${train.repo}, and every changed test. A test that became weaker is a high finding. ${FINDING_RULE}`, reviewer(secure, `delta:${train.repo}:r${round + 1}`, 'Final'))
         const [, read] = await Promise.all([join(repo, [], [{ branch, commit: fixed.commit, ids: items.map((x) => x.id) }]), delta()])
-        if (read) await verify(note(read.findings, 'delta', repo), `verify:${train.repo}:delta${round + 1}`)
+        if (read) await verify(note(read.findings, 'delta', repo, '', `delta-${slug(train.repo)}-${round + 1}`), `verify:${train.repo}:delta${round + 1}`)
         else train.seam = 'not run'
       }))
     }
@@ -790,7 +791,7 @@ async function runTrain(mode, forests, waived) {
   const lost = forests.filter((n) => !rows.some((row) => row.id === n.id && ['built', 'failed', 'skipped', 'given up', 'not started'].includes(row.state))).map((n) => n.id)
   const green = (train) => Boolean(train.head) && !train.dead && !train.carried.length
   const done = Object.entries(trains).every(([repo, train]) => !merged(repo).length && !rows.some((row) => row.state === 'built' && F.get(row.id).repo === repo)
-    ? true
+    ? rows.some((row) => row.state === 'built')
     : green(train) && train.seam !== 'not run' && (!secureRepo(repo) || train.audited === train.head) &&
       merged(repo).every((f) => f.review !== 'unread' || f.reread)) && !rows.some((row) => row.state === 'built' && !row.merged) && !openItems().length
   return {
