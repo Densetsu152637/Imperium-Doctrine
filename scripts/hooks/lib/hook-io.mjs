@@ -183,6 +183,33 @@ export function appendJsonl(file, obj) {
   fs.appendFileSync(file, JSON.stringify(obj) + '\n', 'utf8');
 }
 
+/**
+ * appendJsonl for diagnostic logs: an entry that repeats the last one, times aside, raises that line's `count` and
+ * `last_ts` instead of adding a line.
+ */
+export function appendCounted(file, obj) {
+  const key = ({ ts, count, last_ts, ...rest }) => JSON.stringify(rest);
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r+');
+    const { size } = fs.fstatSync(fd);
+    const tail = Buffer.alloc(Math.min(size, 65536));
+    fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+    const at = tail.lastIndexOf(10, tail.length - 2) + 1;
+    if (tail.at(-1) === 10 && (at > 0 || tail.length === size)) {
+      const last = JSON.parse(tail.toString('utf8', at));
+      if (key(last) === key(obj)) {
+        const line = Buffer.from(`${JSON.stringify({ ...last, count: (last.count ?? 1) + 1, last_ts: obj.ts })}\n`);
+        fs.writeSync(fd, line, 0, line.length, size - tail.length + at);
+        return;
+      }
+    }
+  } catch { /* no file yet, or a last line that is not an entry: append */ } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  appendJsonl(file, obj);
+}
+
 /** Append a trace line when DOCTRINE_HOOK_TRACE=1. Never throws. */
 export function trace(hook, input, info, env = process.env) {
   if (env.DOCTRINE_HOOK_TRACE !== '1') return;

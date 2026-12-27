@@ -1,0 +1,126 @@
+// A restart goes on under a new session id. Fixtures shaped like the host's transcript of such a fork: the old records
+// are copied with their message ids and times but under the new id, after a record naming where the session came from.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { makeTmp, rmTmp } from '../hooks/helpers.mjs';
+import { onPrompt, onStop, startText } from '../../scripts/ledger/queue/intake.mjs';
+import { readState } from '../../scripts/ledger/queue/state.mjs';
+import { log, REQUEST } from './queue-fixtures.mjs';
+
+const GONE = 2 ** 30; // no process has this id
+const tmps = [];
+after(() => tmps.forEach(rmTmp));
+
+function machine() {
+  const data = makeTmp('doctrine-resume-');
+  tmps.push(data);
+  const config = path.join(data, 'config');
+  fs.mkdirSync(path.join(config, 'sessions'), { recursive: true });
+  const register = (session, pid) => fs.writeFileSync(path.join(config, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: session, kind: 'interactive' }));
+  const open = (session) => {
+    const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CODE_SESSION_ATTENDED: '1' };
+    const transcript = path.join(data, `${session}.jsonl`);
+    const common = { session_id: session, transcript_path: transcript, cwd: 'C:/work' };
+    return {
+      env, common,
+      write: (...records) => fs.appendFileSync(transcript, records.map((r) => `${JSON.stringify(r)}\n`).join('')),
+      prompt: (prompt) => onPrompt({ ...common, hook_event_name: 'UserPromptSubmit', prompt }, env),
+      stop: () => onStop({ ...common, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'Done.' }, env),
+      items: () => readState(session, env)?.items ?? [],
+    };
+  };
+  return { data, register, open };
+}
+
+const owner = (uuid, text, at = Date.now()) => ({ ...log.owner(text, at), uuid });
+const derived = (session, parent) => ({
+  type: 'derived-from', v: 1, sessionId: session,
+  sessions: [{ type: 'claude_code_session', id: parent, via: 'fork' }, { type: 'claude_code_session', id: parent, via: 'launch', started: session }],
+});
+
+/** Session "old": one request closed, one open, one said twice, one that no hook saw. Then "new" forks from it. */
+function restarted({ alive = false, messageIds = true } = {}) {
+  const m = machine();
+  const old = m.open('old');
+  const t = Date.now() - 4000;
+  const said = [owner('u1', REQUEST, t), owner('u2', 'Write the release notes for the export', t + 1), owner('u3', 'Run the checks once more', t + 2)];
+  old.write(said[0]);
+  old.prompt(REQUEST);
+  old.write(said[1]);
+  old.prompt('Write the release notes for the export');
+  old.write(said[2]);
+  old.prompt('Run the checks once more');
+  old.stop();
+  const file = path.join(m.data, 'queue', 'old.json');
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  Object.assign(state.items[0], { state: 'done', note: 'fixed' });
+  Object.assign(state.items[1], { state: 'waiting', on: 'owner' });
+  if (!messageIds) for (const i of state.items) { delete i.mid; delete i.sent; }
+  fs.writeFileSync(file, JSON.stringify(state));
+  const fork = m.open('new');
+  m.register('new', process.pid);
+  m.register('old', alive ? process.ppid : GONE);
+  const missed = owner('u4', 'Also update the changelog entry', t + 3);
+  fork.write({ type: 'custom-title', sessionId: 'new' }, derived('new', 'old'), ...[...said, missed].map((r) => ({ ...r, sessionId: 'new' })));
+  return { m, old, fork, t };
+}
+const texts = (s) => s.items().map((i) => i.text);
+const states = (s) => s.items().map((i) => `${i.id} ${i.state}`);
+
+describe('a restarted session', () => {
+  for (const messageIds of [true, false]) {
+    test(`copied messages are not new again, the missed one is caught up (${messageIds ? 'by message id' : 'older queue: by time and text'})`, () => {
+      const { old, fork } = restarted({ messageIds });
+      const { line } = fork.prompt('Go on with it');
+      assert.match(line, /caught up from the transcript: q1, which a hook missed/);
+      assert.deepEqual(texts(fork).sort(), ['Also update the changelog entry', 'Go on with it', 'Run the checks once more', 'Write the release notes for the export']);
+      assert.match(line, /carried over from the ended session this one continues: q\d, q\d\./);
+      const carried = fork.items().filter((i) => i.from);
+      assert.deepEqual(carried.map((i) => [i.from, i.state, i.on]), [['old/q2', 'waiting', 'owner'], ['old/q3', 'new', undefined]]);
+      assert.deepEqual(states(old), ['q1 done', 'q2 moved', 'q3 moved']);
+      fork.stop();
+      assert.equal(fork.items().length, 4);
+    });
+  }
+
+  test('a live session keeps every item, and the hint to claim stays', () => {
+    const { old, fork } = restarted({ alive: true });
+    const { line } = fork.prompt('Go on with it');
+    assert.doesNotMatch(line, /carried over/);
+    assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
+    assert.match(startText({ ...fork.common, source: 'resume' }, fork.env), /old\/q3 new/);
+    assert.deepEqual(texts(fork), ['Also update the changelog entry', 'Go on with it']);
+  });
+
+  test('without the register of running sessions nothing is taken', () => {
+    const { m, old, fork } = restarted();
+    rmTmp(path.join(m.data, 'config'));
+    fork.prompt('Go on with it');
+    assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
+  });
+
+  test('the start of the fork already carries the open items over', () => {
+    const { old, fork } = restarted();
+    const text = startText({ ...fork.common, source: 'fork' }, fork.env);
+    assert.match(text, /^Open owner requests of this session \(2\)/);
+    assert.doesNotMatch(text, /claim <session>/);
+    assert.deepEqual(states(old), ['q1 done', 'q2 moved', 'q3 moved']);
+  });
+
+  test('a prompt the transcript already holds is recorded, not reported as missed', () => {
+    const { fork } = restarted();
+    fork.write({ ...owner('u8', 'Go on with it'), sessionId: 'new' });
+    const { line } = fork.prompt('Go on with it');
+    assert.match(line, /recorded q2\. caught up from the transcript: q1, which a hook missed/);
+  });
+
+  test('the same words said again after the restart are a new request', () => {
+    const { fork } = restarted();
+    fork.prompt('Go on with it');
+    fork.write({ ...owner('u9', REQUEST), sessionId: 'new' });
+    fork.prompt(REQUEST);
+    assert.equal(texts(fork).filter((x) => x === REQUEST).length, 1);
+  });
+});

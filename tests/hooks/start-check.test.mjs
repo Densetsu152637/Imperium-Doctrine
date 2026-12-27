@@ -1,4 +1,5 @@
 // Scripts must run when started through a linked folder, and Git writes must ignore a location inherited from a hook.
+import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

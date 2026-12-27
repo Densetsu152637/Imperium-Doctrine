@@ -51,7 +51,7 @@ The position in the transcript is saved with the items. If a hook did not run, o
 
 ## Continued sessions
 
-A fork has a new session id and starts with a copy of the old records. The hook reads the old id from them and lists the open items of that session at the start and first prompt, whatever its folder, and again at later prompts once that session has been quiet for `queueWaitHours`. They are not taken over silently, because both sessions may be live: root uses `claim`.
+A fork or resume has a new session id and starts with a copy of the old records, under the old id or under the new one. The hook learns the old id from those records, or from the host's `derived-from` record. A copied message that the earlier session recorded is not recorded again: the host's message id tells, or for older queues the send time and the text. The open items of the earlier session move over with their state when Claude Code's register of running sessions (`sessions/<pid>.json` in its configuration folder) lists this session and no live process for that one. Otherwise they are only listed, at the start and first prompt, whatever their folder, and again at later prompts once that session has been quiet for `queueWaitHours`, and root uses `claim`.
 
 ## States and commands
 

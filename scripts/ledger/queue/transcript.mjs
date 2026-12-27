@@ -50,7 +50,29 @@ export function readRecord(line) {
   if (!who) return null;
   const content = queued ? holder.prompt : r.message?.content;
   const images = Array.isArray(content) && content.some((b) => b?.type === 'image' || b?.type === 'document');
-  return { who, text: plain(content) || (images ? '[attachment]' : ''), session: r.sessionId, at: Date.parse(holder.timestamp ?? r.timestamp) || 0 };
+  return { who, text: plain(content) || (images ? '[attachment]' : ''), id: r.uuid, session: r.sessionId, at: Date.parse(holder.timestamp ?? r.timestamp) || 0 };
+}
+
+/**
+ * The session a fork or resume continues when the host rewrites the copied records to the new id: the transcript's
+ * derived-from record then names one session both as the one forked or resumed and as the one that started this one.
+ */
+export function continuedFrom(file, session) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const buffer = Buffer.allocUnsafe(Math.min(fs.fstatSync(fd).size, FIRST_LOOK_BYTES));
+    const head = buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0));
+    const line = head.split('\n').findLast((l) => l.startsWith('{"type":"derived-from"') && l.trimEnd().endsWith('}'));
+    const list = line ? JSON.parse(line).sessions : [];
+    const parent = list.findLast((s) => s?.via === 'launch' && s.started === session)?.id;
+    const copied = list.some((s) => s?.id === parent && (s.via === 'fork' || s.via === 'resume'));
+    return copied && typeof parent === 'string' && parent !== session ? parent : null;
+  } catch {
+    return null; // no transcript or no readable record: nothing is proven
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 /**

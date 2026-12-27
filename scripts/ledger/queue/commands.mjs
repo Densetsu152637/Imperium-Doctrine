@@ -97,11 +97,11 @@ function claim(ref, flags, session, env, now) {
   const taken = update(from, (state) => {
     const item = state.items.find((i) => i.id === id && isOpen(i));
     if (item) set(item, { state: 'moved', note: oneLine(`to session ${session}${flags.ended ? `: ${flags.ended}` : ''}`, TEXT_MAX) }, now);
-    return item ? { text: item.text, created: item.created } : null;
+    return item ? { text: item.text, created: item.created, h: item.h, mid: item.mid, sent: item.sent } : null;
   }, { env, now, waitMs: 3000 });
   if (!taken) return err(`no open item ${id} in session ${from}`);
   return update(session, (state) => {
-    const item = addItem(state, { text: taken.text, from: ref, kind: 'request', hook: 1, log: 1 }, now);
+    const item = addItem(state, { text: taken.text, h: taken.h, mid: taken.mid, sent: taken.sent, from: ref, kind: 'request', hook: 1, log: 1 }, now);
     return item ? ok(`claimed ${ref} as ${item.id}`) : err('the queue is full; close finished items first');
   }, { env, now, waitMs: 3000 });
 }

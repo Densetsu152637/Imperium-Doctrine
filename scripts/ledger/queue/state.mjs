@@ -1,8 +1,12 @@
 // Request queue store: one small JSON file per session under <data>/queue/, so sessions never touch each other's items.
 // Writes are atomic renames under a lock file with a short wait. Functions throw; callers decide what to show.
+// A fork or resume goes on under a new session id with a copy of the old transcript, so this also finds the sessions
+// it continues, recognises copied messages they recorded and moves their open items over once their process ended.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { dataDir, safeSegment } from '../../hooks/lib/hook-io.mjs';
+import { dataDir, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
+import { continuedFrom, earlierSessions } from './transcript.mjs';
 
 export const OPEN = ['new', 'active', 'waiting'];
 export const LIVE_MS = 24 * 3600 * 1000;
@@ -207,4 +211,111 @@ export function pruneFiles(env = process.env, now = Date.now()) {
       if (/\.tmp$/.test(name) ? age > DAY_MS : /\.(json|damaged)$/.test(name) && age > FILE_DAYS * DAY_MS) fs.rmSync(file);
     }
   } catch { /* the next session start tries again */ }
+}
+
+// ---- sessions a fork or resume continues: recognise what they recorded, take over what they left open ----
+
+const MAX_SESSIONS = 6;
+const CLOCK_SLACK_MS = 5000;
+const SAME_SEND_MS = 2000;
+
+/** The sessions this one continues, nearest first; undefined while there is no transcript to tell. */
+export function parentsOf(file, session) {
+  if (!fs.existsSync(file)) return undefined;
+  return [...new Set([continuedFrom(file, session), ...earlierSessions(file, session)].filter(Boolean))];
+}
+
+/** The readable queues of the sessions this one continues, whatever their folder: [{ session, state }]. */
+export function lineage(parents, env) {
+  const queues = [];
+  const seen = new Set();
+  const todo = [...(parents ?? [])];
+  while (todo.length && seen.size < MAX_SESSIONS) {
+    const session = todo.shift();
+    if (seen.has(session)) continue;
+    seen.add(session);
+    try {
+      const state = readState(session, env);
+      if (!state) continue;
+      todo.push(...(state.parents ?? []));
+      queues.push({ session, state });
+    } catch { /* a damaged queue of another session is that session's to report */ }
+  }
+  return queues;
+}
+
+/**
+ * A test for copied messages: true when an earlier session recorded this very message. The host's message id decides
+ * where both sides have one; otherwise the send time and the text, because the owner may say the same thing twice.
+ * Each old item answers for one message only.
+ */
+export function recordedBefore(parents, env, sameText, windowMs) {
+  const items = lineage(parents, env).flatMap((q) => q.state.items);
+  const used = new Set();
+  return (request, event) => {
+    const found = items.find((i) => {
+      if (used.has(i)) return false;
+      if (i.mid && event.id) return i.mid === event.id && i.h === request.h;
+      if (!sameText(i, request.h, request.text)) return false;
+      if (i.sent) return Math.abs(i.sent - event.at) <= SAME_SEND_MS;
+      return i.created >= event.at - CLOCK_SLACK_MS && i.created <= event.at + windowMs;
+    });
+    if (found) used.add(found);
+    return Boolean(found);
+  };
+}
+
+const running = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+};
+
+/**
+ * True only when Claude Code's register of running sessions (<config>/sessions/<pid>.json) shows that this one runs
+ * and no live process holds `parent`. A missing or unreadable register proves nothing.
+ */
+export function ended(parent, session, env = process.env) {
+  const dir = path.join(str(env.CLAUDE_CONFIG_DIR) || path.join(os.homedir(), '.claude'), 'sessions');
+  try {
+    let own = false;
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^\d+\.json$/.test(name)) continue;
+      const entry = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      if (entry.sessionId === parent && running(entry.pid)) return false;
+      own ||= entry.sessionId === session && running(entry.pid);
+    }
+    return own;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Move the open items of the session this one was forked or resumed from into `state`, keeping their state, when that
+ * session's process has ended. Returns the new items. A live or unproven session keeps everything.
+ */
+export function carryOver(state, file, env, now) {
+  const from = state.parents?.[0];
+  if (!from || state.carriedFrom === from || !['claude', 'claude-code'].includes(env.DOCTRINE_HOST || 'claude')) return [];
+  try {
+    const other = readState(from, env);
+    if (!other || !openItems(other).length || !ended(from, state.session, env)) return [];
+    // Items hold no other proof than the transcript: a launched session that copied nothing takes nothing.
+    if (continuedFrom(file, state.session) !== from && !earlierSessions(file, state.session).includes(from)) return [];
+    const made = update(from, (old) => openItems(old).flatMap((item) => {
+      const { id, ...fields } = item;
+      const copy = addItem(state, { ...fields, from: `${from}/${id}`, hook: 1, log: 1 }, now);
+      if (!copy) return [];
+      Object.assign(item, { state: 'moved', at: now, note: `to session ${state.session}: carried over, its process ended` });
+      return [copy];
+    }), { env, now });
+    state.carriedFrom = from;
+    return made;
+  } catch {
+    return []; // the hint to claim by hand stays
+  }
 }
