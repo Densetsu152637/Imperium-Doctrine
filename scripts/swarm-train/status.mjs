@@ -137,6 +137,12 @@ export function status({ state, repo, train, name = '' }) {
   const readers = readings.filter((marker) => marker.coveredAll !== false && /^(delta-|seam-.*-(all|between-areas)-\d+$)/.test(marker.id));
   const unread = unique(fixed.map((value) => value.sha).filter((sha) => repairBranches.some((branch) => inRef(sha, branch)) &&
     !branches.some((branch) => inRef(sha, branch)) && !readers.some((marker) => inRef(sha, marker.sha))));
+  // What the workflow needs to know which repairs and readings changed security code that no joined forest answers for.
+  const origin = new Map(findings.map((x) => [slug(x.id), x]));
+  const fixes = fixed.filter((value) => (head && inRef(value.sha, head)) || repairBranches.some((branch) => inRef(value.sha, branch)))
+    .filter((value) => !branches.some((branch) => inRef(value.sha, branch)))
+    .map((value) => { const x = origin.get(slug(value.id)); return { sha: value.sha, security: value.security || '', forest: x?.forest || '', where: x?.where || '', ...(x?.needs ? { needs: x.needs } : {}) }; });
+  const touched = readings.filter((marker) => marker.securityTouched).map((marker) => ({ sha: marker.sha, forests: marker.securityForests || [] }));
   const mode = readJson(join(state, 'mode.json'))?.mode;
   const own = unique([...read('started'), ...readKind(state, 'claim'), ...marks].map((entry) => entry.id)).filter((id) => !/^repair-/.test(id));
   const ran = last?.ran || [];
@@ -144,7 +150,7 @@ export function status({ state, repo, train, name = '' }) {
     resume: {
       ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
-      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, compiles: last ? last.compiles !== false : true,
+      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
     },
     damaged, stale,

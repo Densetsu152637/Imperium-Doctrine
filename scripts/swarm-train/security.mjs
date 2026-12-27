@@ -39,8 +39,9 @@ export function securityOf(state, before = '9') {
     secure, areaOf, covers,
     /** Findings of an auditor that nobody fixed or refuted; `real` alone settles nothing. */
     openAudits: readings.filter((entry) => entry.area).flatMap((entry) => findingsOf(entry)).filter((x) => !settled(x)),
-    /** Repairs of security code that no forest claims, such as one for a seam between forests. */
-    loose: repaired.filter((entry) => !forestOf(entry.id)),
+    /** Security code no forest of these joins answers for: a repair without a built forest, a reading that names none or an absent one. */
+    loose: (joined) => [...repaired.filter((entry) => !built.some((mark) => mark.id === forestOf(entry.id))),
+      ...readings.filter((entry) => entry.securityTouched && !(entry.securityForests?.length && entry.securityForests.every((id) => joined.has(id))))],
   };
 }
 

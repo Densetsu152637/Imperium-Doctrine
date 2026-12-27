@@ -1024,3 +1024,68 @@ test('the sixth request is told to root while the run goes on', async () => {
   assert.ok(logs.some((line) => /a asks for more files .* root has to correct the plan/.test(line)));
   assert.equal(result.status, 'finished');
 });
+
+// The security forest `sec` owns src/auth.js and never reaches the train: a decision is open, its builder fails, its review
+// found a gap, or the plan does not say what it writes.
+const absentForests = {
+  blocked: { sec: { gated: true } },
+  failed: { fails: true },
+  held: { held: true },
+  'failed, with unknown paths': { sec: { paths: [] }, fails: true },
+};
+const withAbsent = ({ sec = {}, fails, held }, more = {}, hooks = {}) => {
+  const nodes = [node('a'), node('b'), node('sec', { security: true, paths: ['src/auth.js'], ...sec })];
+  const planReview = passed(nodes);
+  if (held) Object.assign(planReview.nodes[2], { verdict: 'findings', findings: ['no way to roll back'] });
+  return run({ nodes, planReview, ...more }, { ...hooks, child: (input, built) => (input.id === 'sec' && fails ? { ...built, status: 'failed', why: 'blocked' } : hooks.child?.(input, built)) });
+};
+const auditsOf = (found) => found.calls.filter((call) => call.label.startsWith('audit:'));
+
+for (const [name, kind] of Object.entries(absentForests)) {
+  test(`a repair in a file of a security forest that is ${name} is read by an auditor before the run finishes`, async () => {
+    const child = (input, built) => (input.id === 'a' ? { ...built, askedPaths: [row('a', 'src/auth.js', { owner: 'sec' })] } : undefined);
+    const asked = await withAbsent(kind, {}, { child });
+    assert.notEqual(state(asked.result).sec, 'merged');
+    const [repair] = repairs(asked.calls);
+    const [audit] = auditsOf(asked);
+    assert.ok(audit, 'an auditor reads the change');
+    assert.match(audit.prompt, new RegExp(`git diff h1\\.\\.\\.c-${repair.input.id}`), 'by its commit, for the file belongs to no forest of the train');
+    assert.ok(asked.at(`start ${audit.label}`) > asked.at('end merge:alpha:2'), 'after the join that holds it');
+    assert.deepEqual([asked.result.status, asked.result.trains[0].security], ['finished', 'done']);
+    assert.match(repair.prompt, /Security forests whose files .*"forest":"sec"/);
+    assert.match(repair.prompt, /--security <yes when that check is false, and always for path-a-1/);
+
+    // Without an auditor's answer the run is not finished.
+    const silent = await withAbsent(kind, {}, { child, agents: (_, { label }) => (label.startsWith('audit:') ? null : undefined) });
+    assert.deepEqual([silent.result.status, silent.result.trains[0].security], ['unconverged', 'not run']);
+
+    // A finding that names the file needs no request, and a reviewer may name the absent forest only.
+    const seamed = await withAbsent(kind, {}, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
+      : label === 'critic:a' ? null : label.startsWith('seam') ? { findings: [fault({ where: 'src/auth.js:3' })], coveredAll: true } : undefined) });
+    assert.match(auditsOf(seamed)[0]?.prompt || '', /git diff h1\.\.\.c-repair-final-1/);
+    const named = await withAbsent(kind, {}, { agents: (_, { label }) => (label === 'critic:a' ? null : label.startsWith('seam') ? { ...clean, securityTouched: true, securityForests: ['sec'] } : undefined) });
+    assert.equal(auditsOf(named).length, 1);
+    assert.equal(named.result.trains[0].security, 'done');
+
+    // The session was lost after the repair joined and before its audit.
+    const forests = Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true }]));
+    for (const old of [{ fixes: [{ sha: 'fa11', security: 'no', forest: 'a', where: 'src/auth.js', needs: ['sec'] }] }, { fixes: [{ sha: 'fa11', security: 'yes', forest: '', where: '' }] }, { touched: [{ sha: 'fa11', forests: ['sec'] }] }]) {
+      const resumed = await withAbsent(kind, { resume: { forests, trains: { alpha: provenHead('h2', old) } } });
+      assert.match(auditsOf(resumed)[0]?.prompt || '', /fa11/, JSON.stringify(old));
+      assert.equal(resumed.result.trains[0].security, 'done');
+    }
+  });
+}
+
+test('a repairer that changed security code, or does not say, brings an auditor; any other repair brings none', async () => {
+  const answer = (pass) => run({ nodes: many(2) }, {
+    agents: (_, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : undefined),
+    child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, acceptance: built.acceptance.flatMap((item) => (!item.check.startsWith('no commit of this repair') ? [item] : pass === null ? [] : [{ ...item, pass }])) } : undefined),
+  });
+  assert.equal(auditsOf(await answer(true)).length, 0);
+  for (const pass of [false, null]) {
+    const found = await answer(pass);
+    assert.equal(auditsOf(found).length, 1, String(pass));
+    assert.equal(found.result.status, 'finished');
+  }
+});

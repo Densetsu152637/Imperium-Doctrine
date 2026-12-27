@@ -68,6 +68,7 @@ A missing file is the most common fault of a plan, so it ends no builder's work.
 - Every node says `security: true` or `false`. The workflow refuses a plan with a gap and lists the ids, in every size. A single security forest gets an auditor as its critic. Any critic, seam or delta reviewer that sees a security boundary in another forest marks it too.
 - Auditors read by area, at most 8 per repository, not one per forest. Every marked diff is read; an auditor that leaves files unread is followed by one for those files.
 - Every commit that touches security files after the last audit gets an auditor again, merge resolutions, repairs and CI repairs included, in every size.
+- A file of a security forest that is blocked, failed, held or still to come is changed only under an auditor: when a repair changes one, an audit reads that change before the run may finish, also after a resume. Changes that no joined forest answers for get one more area, `loose-repairs`.
 - Security forests may join the local train before their audit, because nothing leaves the machine. Nothing is pushed until the audit covers the head.
 
 ## Launch

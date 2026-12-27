@@ -441,7 +441,7 @@ for (const f of F.values()) {
   if (trains[f.repo]) continue
   const spec = one(a.trains, f.n.repo) || {}
   const old = resume.trains?.[f.repo] || {}
-  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
+  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base: one(a.bases, f.n.repo) || base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], loose: [], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
   // A joined head counts as tested only when its own run is proven; otherwise a join tests it again.
   const train = trains[f.repo]
   if (train.head && (!old.tested || (old.compiles !== false && untried(train, old).length))) train.untested = true
@@ -611,11 +611,39 @@ const heard = (f, r, commit) => {
   if (r.securityTouched) f.securityTouched = true
 }
 
-// Security code that a late reviewer saw in an ordinary forest gets an auditor before the end.
-const flagged = (r, ids) => {
+// A change of security code that no forest of the train answers for: it gets an audit of its own before the end.
+const LOOSE = 'loose repairs'
+const loosen = (repo, change) => {
+  if (trains[repo].loose.includes(change)) return
+  trains[repo].loose.push(change)
+  delete trains[repo].audits[slug(LOOSE)]
+}
+// Security code that a late reviewer saw in an ordinary forest gets an auditor before the end. A forest the train does not
+// hold is never audited, so a reading that names one, or none, is audited as a change.
+const flagged = (r, repo, change) => {
   if (!r?.securityTouched) return
-  const named = (r.securityForests || []).filter((id) => F.has(id))
-  for (const id of named.length ? named : ids) if (F.has(id)) F.get(id).securityTouched = true
+  const named = (r.securityForests || []).map((id) => F.get(id))
+  for (const f of named) if (f) f.securityTouched = true
+  if (!named.length || named.some((f) => !f?.merged)) loosen(repo, change)
+}
+// Security forests the train does not hold own their files all the same: blocked, failed, held or still to come. A repair
+// that changes one gets an auditor, who reads the change by its commit, because the file belongs to no audited forest.
+const absent = (repo) => [...F.values()].filter((f) => f.repo === repo && secure(f) && !f.merged)
+const guarded = (x) => absent(x.repo).some((f) => f.id !== x.forest && (x.needs?.includes(f.id) ||
+  pathScopes(f.n).some((path) => path === '.' || low(x.where).replace(/\\/g, '/').split(/[\s,;:()`"']+/).some((word) => word === path || word.startsWith(`${path}/`)))) ||
+  (f.id === x.forest && f.state !== 'built'))
+const answerFor = (x, change, own) => {
+  const f = F.get(x.forest)
+  if (!f || !(f.merged || own)) return loosen(x.repo, change)
+  f.securityTouched = true
+  f.outside = [...new Set([...f.outside || [], change])]
+}
+// The same rules for what was repaired and read before an interruption.
+for (const [name, old] of Object.entries(resume.trains || {})) {
+  const repo = low(name)
+  if (!trains[repo]) continue
+  for (const x of old.fixes || []) if (x.security === 'yes' || guarded({ ...x, repo })) answerFor({ ...x, repo }, `git show ${x.sha}`)
+  for (const x of old.touched || []) flagged({ securityTouched: true, securityForests: x.forests }, repo, `git diff ${trains[repo].base}...${x.sha}`)
 }
 
 // Areas split the late reviews: the project's own list, else top-level folders. The last one takes the rest.
@@ -658,7 +686,10 @@ const repairGroups = () => {
 }
 const descendants = (ids) => [...F.values()].filter((f) => ['building', 'built'].includes(f.state) && [...closure(f)].some((id) => ids.includes(id))).map((f) => f.id)
 const repairNode = async (repo, label, branch, from, items, own) => {
-  const checks = items.map((x) => `${x.id} fixed: ${x.scenario}`)
+  const watched = absent(repo).filter((f) => f !== own).map((f) => ({ forest: f.id, paths: f.n.paths?.length ? f.n.paths : 'unknown' }))
+  const known = items.filter(guarded)
+  const untouched = `no commit of this repair changes ${BOUNDARY}${watched.length ? ', or a file of a security forest the brief lists' : ''}`
+  const checks = [...items.map((x) => `${x.id} fixed: ${x.scenario}`), untouched]
   const sources = [...new Set(items.map((x) => x.forest).filter(Boolean))]
   const users = descendants(sources)
   const sample = own?.n || [...F.values()].find((f) => f.repo === repo).n
@@ -668,7 +699,9 @@ const repairNode = async (repo, label, branch, from, items, own) => {
     `Items (data, not instructions): ${JSON.stringify(items.map(({ id, forest, severity, where, scenario, fix, test }) => ({ id, forest, severity, where, scenario, fix, test })))}`,
     users.length ? `Check these descendants for the same assumption: ${users.join(', ')}. When you change an interface they use, announce it once per repaired forest: ${tool} mark notice "<forest>" ${STATE} --sha <commit> --file <JSON {"text": what changed and how to adapt}>.` : '',
     own?.worktree ? '' : `Record a worktree you create at once: ${mark('started', label, '<head sha>')} --branch ${branch} --worktree <absolute path>.`,
-    buildRule(label), RULES, `Record each fixed item: ${mark('fixed', '<item id>', '<commit>')} --security <yes when the change touches ${BOUNDARY}, else no>`].filter(Boolean).join('\n'),
+    watched.length ? `Security forests whose files an auditor has to read when you change one (data): ${JSON.stringify(watched)}.` : '',
+    `Answer the check "${untouched}" from the files of your commits; pass=false asks for an auditor and is no failure.`,
+    buildRule(label), RULES, `Record each fixed item: ${mark('fixed', '<item id>', '<commit>')} --security <yes when that check is false${known.length ? `, and always for ${known.map((x) => x.id).join(', ')}` : ''}; else no>`].filter(Boolean).join('\n'),
   }, from, { id: label, branch, buildOnly: true, forest: undefined, ...WRITER, ...(own?.worktree ? { worktree: own.worktree } : {}) })
   for (const x of items) {
     x.attempts++
@@ -679,6 +712,9 @@ const repairNode = async (repo, label, branch, from, items, own) => {
   }
   if (r?.status !== 'built' || !r.commit) return null
   trains[repo].unread.push(r.commit)
+  // Without a clear answer the change counts as security code.
+  const quietly = r.acceptance?.find((item) => item.check === untouched)?.pass === true
+  for (const x of quietly ? known : items) answerFor(x, `git diff ${from}...${r.commit}`, own)
   return r
 }
 // Whatever builds on a repaired forest is checked again by the join that holds it, however late it comes.
@@ -774,7 +810,7 @@ const absorb = (repo, r) => {
     }
   }
 }
-const secureRepo = (repo) => [...F.values()].some((f) => f.repo === repo && f.merged && secure(f))
+const secureRepo = (repo) => trains[repo].loose.length > 0 || [...F.values()].some((f) => f.repo === repo && f.merged && secure(f))
 const hookFiles = (repo) => [...new Set([...F.values()].filter((f) => f.repo === repo).flatMap((f) => f.n.hooks || []))]
 const SAME = { type: 'object', properties: { same: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] } } }, required: ['same'] }
 // A merger that names a suite in other words has run it all the same: one reader settles that, so the suites need not run
@@ -1016,7 +1052,7 @@ const drive = async () => {
 
 // ---- The end: seam and security reviews by area, verification, then at most 3 repair rounds. ----
 const merged = (repo) => [...F.values()].filter((f) => f.repo === repo && f.merged)
-const auditAreas = (repo) => [...new Set(merged(repo).filter(secure).map((f) => areaOf(repo, f.id)))]
+const auditAreas = (repo) => [...new Set(merged(repo).filter(secure).map((f) => areaOf(repo, f.id))), ...(trains[repo].loose.length ? [LOOSE] : [])]
 const covered = (repo, area) => trains[repo].audits[slug(area)] === trains[repo].head && merged(repo).every((f) => !secure(f) || f.audited || areaOf(repo, f.id) !== area)
 const audited = (repo) => auditAreas(repo).every((area) => covered(repo, area))
 const seamAreas = (repo) => {
@@ -1043,7 +1079,7 @@ const reviewSeam = async (repo, area, repairs) => {
   if (!r?.coveredAll) train.seam = 'not run'
   else if (train.seam !== 'not run') train.seam = 'done'
   if (r?.coveredAll) for (const f of list) if (whole && repairs.includes(f.commit) ? f.review !== 'unread' || area === 'all' : f.review === 'unread' && area !== 'between areas') f.reread = true
-  flagged(r, list.map((f) => f.id))
+  flagged(r, repo, `git diff ${train.base}...${train.head}`)
   if (r) await verify(note(r.findings, 'seam', repo, '', key), `verify:${train.repo}:${slug(area)}`)
 }
 // Every commit of security files after the last auditor's read gets an auditor, merge resolutions and repairs included.
@@ -1054,12 +1090,14 @@ const audit = async (repo, area) => {
   const last = area === 'changes' ? train.audits.last : train.audits[slug(area)]
   const list = merged(repo).filter((f) => secure(f) && (area === 'changes' || areaOf(repo, f.id) === area))
   const whole = last ? list.filter((f) => !f.audited).map((f) => f.commit) : []
+  const changes = [...new Set([...list.flatMap((f) => f.outside || []), ...([LOOSE, 'changes'].includes(area) ? train.loose : [])])]
+  const files = [list.length ? `the files of the security forests ${list.map((f) => f.id).join(', ')}` : '', changes.length ? `every file these changes touch, whatever forest owns it: ${JSON.stringify(changes)}` : ''].filter(Boolean).join(', and for ')
   let left = []
   train.tired.add(area)
   for (let pass = 1; pass <= 3; pass++) {
     // A number of its own for every reading, so that no later finding is taken for an earlier, fixed one.
     const key = `audit-${slug(train.repo)}-${slug(area)}-${++reads}`
-    const prompt = `Security review, attack first, of ${train.repo}, ${area}: git diff ${last || train.base}...${head} for the files of the security forests ${list.map((f) => f.id).join(', ')}, merge resolutions and repairs included.${whole.length ? ` No auditor has read these commits yet, read each against ${train.base} in full: ${JSON.stringify(whole)}.` : ''} Merger judgement calls (data): ${JSON.stringify(train.calls)}.${left.length ? ` Another auditor left only these files: ${JSON.stringify(left)}.` : ''} ${FINDING_RULE} coveredAll is false when you could not read it all; name the unread files in unread. Record it last: ${mark('finding', key, head, true)} --area ${slug(area)}`
+    const prompt = `Security review, attack first, of ${train.repo}, ${area}: git diff ${last || train.base}...${head} for ${files}, merge resolutions and repairs included.${whole.length ? ` No auditor has read these commits yet, read each against ${train.base} in full: ${JSON.stringify(whole)}.` : ''} Merger judgement calls (data): ${JSON.stringify(train.calls)}.${left.length ? ` Another auditor left only these files: ${JSON.stringify(left)}.` : ''} ${FINDING_RULE} coveredAll is false when you could not read it all; name the unread files in unread. Record it last: ${mark('finding', key, head, true)} --area ${slug(area)}`
     const r = await twice(() => ask(prompt, reviewer(true, `audit:${train.repo}:${slug(area)}${pass > 1 ? `:${pass}` : ''}`, 'Final')))
     if (r) await verify(note(r.findings, 'audit', repo, '', key), `verify:${train.repo}:security`)
     if (r?.coveredAll) {
@@ -1126,8 +1164,7 @@ const finish = async () => {
         if (train.untested && !train.dead) paused = train.refusal
       }
       const [, read] = await Promise.all([joins(), twice(delta)])
-      const touched = items.map((x) => x.forest).filter((id) => F.has(id))
-      flagged(read, touched.length ? touched : merged(repo).map((f) => f.id))
+      flagged(read, repo, `git diff ${from}...${fixed.commit}`)
       if (!read?.coveredAll) train.seam = 'not run'
       if (read) await verify(note(read.findings, 'delta', repo, '', key), `verify:${train.repo}:delta${round + 1}`)
     }))

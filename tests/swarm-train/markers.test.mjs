@@ -703,3 +703,17 @@ test('a file that is only missing from a list is a correction, and the node pass
   assert.deepEqual(done.passed, ['a']);
   assert.deepEqual(done.corrections, [{ forest: 'a', node: 'a', fixes: ['a: add lib/y.js to paths'] }]);
 });
+
+test('a repair or reading of security code that no joined forest answers for is told to a resume and holds the state', () => {
+  const { own, joinIt, pending } = joinedState('absent-owner');
+  joinIt();
+  assert.equal(pending(), false);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-all-1', sha: head, file: reply('ao', { findings: [{ ...finding, where: 'src/auth.js:1', forest: 'sec' }], coveredAll: true, securityTouched: true, securityForests: ['sec'] }) });
+  assert.equal(pending(), true, 'sec is in no join');
+  mark({ state: own, kind: 'fixed', id: 'seam-alpha-all-1-1', sha: head, security: 'yes' });
+  const { fixes, touched } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains.alpha;
+  assert.deepEqual(fixes.filter((x) => x.security === 'yes'), [{ sha: head, security: 'yes', forest: 'sec', where: 'src/auth.js:1' }]);
+  assert.deepEqual(touched, [{ sha: head, forests: ['sec'] }]);
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-loose-repairs-1', sha: head, area: 'loose-repairs', file: reply('aol', { findings: [], coveredAll: true }) });
+  assert.equal(pending(), false);
+});
