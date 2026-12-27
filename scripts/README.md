@@ -51,15 +51,18 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 `node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; with `--delete`, which only the retirement step gives, it removes those for which all of this holds:
 
-- The record says one session in one worktree on one branch made it: it was not there when a command first named it (`git-guard.mjs` writes the record, or `--record`), and nobody else named it, a folder inside it or one around it.
+- The recorded command itself made it. `git-guard.mjs` records before a command that names the folder whether it was there, and `output-trim.mjs` records after the command which folder it made; a refused command, a folder made by hand or one made again under the same name does not count. `--record` makes and records a folder in one step.
+- One worktree on one branch used it. Another one is seen when a hooked command there named the folder, one inside it or one around it, or when its Cargo configuration (also one in a parent folder) names it. A hooked command that names a folder only a shell could resolve keeps every folder of that repository that is older, until its worktree is gone.
 - The worktree is named with `--worktree`, unlocked, clean and still on that branch, or it is already gone.
-- The branch is merged into the base now: after a fetch, Git shows its head came in through a merge, or `gh` reports a merged pull request into the base with that head. When the branch is gone, a pull request merged after the record counts.
-- No running process and no hardware lease names it, and nothing holds it open: it is renamed first, which Windows refuses while a file or current folder inside is in use.
-- It is no shared cache: tool caches in the environment, a `target-dir` in Cargo's own configuration, and each ``Shared cache: `<path>` `` line of `local-paths/storage.md`.
-- It lies outside every Git work tree or is ignored there, holds no tracked file and no repository, has a file that Cargo, CMake or `--record` writes (or is empty), and no link in it leads out. Links are removed, never followed.
+- The branch is merged into the base now: after a fetch, Git shows its head came in through a merge, or `gh` reports a merged pull request into the base with that head. When the branch is gone, that pull request must hold the commit the last build started from.
+- No running process and no hardware lease names it, no session that built there holds a lease, and nothing holds it open: it is renamed first, which Windows refuses while a file or current folder inside is in use.
+- It is no shared cache: tool caches in the environment, a `target-dir` in Cargo's own configuration, and each ``Shared cache: `<path>` `` line of `local-paths/storage.md`. When that file names a build root, only a folder inside the root qualifies, never the root.
+- It lies outside every Git work tree, holds no repository, has a file that Cargo, CMake or `--record` writes (or is empty), and no link in it leads out. Links are removed, never followed. A Cargo folder holds nothing at its top that Cargo does not make, a CMake or `--record` folder no project file or source folder there.
 - It is not a link, a drive root, or a folder that is or holds the home folder, a worktree or Doctrine's own data.
 
-Everything else is printed with its reason and left. Each deletion is written to `build-folders/deleted.jsonl` in the plugin data folder with path and size. Pass `--hardware-root <dir>` when Hardware Lock uses another `lockRoot`. Fast-forward merges without a pull request are not recognised as merged.
+Everything else is printed with its reason and left. Each deletion is written to `build-folders/deleted.jsonl` in the plugin data folder with path and size, and the next run finishes one that was cut off. Pass `--hardware-root <dir>` when Hardware Lock uses another `lockRoot`; `leases` in the output says when no lock folder was found. Fast-forward merges without a pull request are not recognised as merged.
+
+Limits of the sharing check: use from a host or tool without these hooks, from inside a script, through a CMake preset, or from a folder in no Git work tree is not seen. There only the process, lease and rename checks protect the folder, so give each worktree its own.
 
 ## tools-sync
 

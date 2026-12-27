@@ -6,6 +6,7 @@
 // apply) deny subagents and never prompt root, so an unattended session does not halt. Fails CLOSED for a command it
 // received: an analysis error, or a command past the guard's limits (nesting, unwrap steps, size), is denied with a
 // reason instead of being allowed unanalysed. Input that is not a Bash or PowerShell command is not its business.
+import { noteBuildFolder } from './lib/build-note.mjs';
 import { isMain, isSubagent, planDecision, preToolDecision, runHook, str } from './lib/hook-io.mjs';
 import { evaluateGitCommand } from './lib/git-rules.mjs';
 import { denyBody, intakeState, logFailOpen, unknownReason } from './lib/intake-state.mjs';
@@ -57,17 +58,6 @@ function decide(input, env, overrides, tool, command) {
   // Ask-level rules (delete-ref, publish, infra-apply) deny subagents but never prompt root: a
   // prompt halts an unattended session, so root's own authorization rules govern these commands.
   return null;
-}
-
-/** Only a command that matches loads build-record.mjs. */
-const NAMES_BUILD_FOLDER = /CARGO_(?:BUILD_)?TARGET_DIR|--target-dir|\bcmake\b[^\n]*\s-B/i;
-
-/** Note the build folder an allowed command names, for its deletion after the merge (scripts/build-folders.mjs). */
-async function noteBuildFolder(input, env) {
-  if (!['Bash', 'PowerShell'].includes(input.tool_name) || !NAMES_BUILD_FOLDER.test(str(input.tool_input?.command))) return;
-  try {
-    (await import('./lib/build-record.mjs')).recordCommand(input, env);
-  } catch { /* never a reason to refuse the command: without a record the folder is only kept */ }
 }
 
 /** Run from a plugin launcher or directly, with an explicit host taking precedence. */

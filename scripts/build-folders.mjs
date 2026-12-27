@@ -5,13 +5,14 @@
 // Options: --integration <ref> (default <remote>/HEAD, else <remote>/main), --remote <name> (default origin),
 //          --hardware-root <dir> (default ~/.claude/hardware-lock).
 // Prints one JSON record per folder with the reason a folder is kept. Exit 0: done; 1: a deletion stopped part way;
-// 2: usage, Git or record error, nothing deleted. Rules: skills/worktrees/SKILL.md, Safe cleanup, step 7.
+// 2: usage, Git or record error, before the first folder. A folder that cannot be judged is kept with the error.
+// Rules: skills/worktrees/SKILL.md, Safe cleanup, step 7.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { judge, leaseText, processText, sharedFolders } from './build-folders/checks.mjs';
-import { keyOf, readRecords, record, recordsDir, treeOf } from './hooks/lib/build-record.mjs';
+import { confirm, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
 import { runCommand } from './retire.mjs';
 import { listWorktrees } from './retire/inspect.mjs';
@@ -37,31 +38,39 @@ function removeTree(dir) {
 
 /**
  * Move the folder aside, then delete it. Windows refuses the move while any file or current folder inside is in use, and
- * after the move no new build can write into what is being deleted.
+ * after the move no new build can write into what is being deleted. The record names the new place before the move, so a
+ * run that ends at any point is taken up by the next one.
  */
-function remove(rec, bytes, own, env) {
+function remove(rec, bytes, env) {
   const log = (event, extra) => fs.appendFileSync(path.join(recordsDir(env), 'deleted.jsonl'),
     `${JSON.stringify({ at: new Date().toISOString(), event, path: rec.dir, bytes, worktree: rec.worktree, branch: rec.branch, session: rec.session, ...extra })}\n`);
-  const aside = `${rec.dir}.deleting-${Date.now()}`;
+  const aside = rec.partial ? rec.dir : `${rec.dir}.deleting-${Date.now()}`;
   log('deleting', { aside });
-  try {
-    fs.renameSync(rec.dir, aside);
-  } catch (e) {
-    log('kept', { error: e.code });
-    return { status: 'kept', reason: `in use or locked (${e.code})` };
+  if (!rec.partial) {
+    saveRecord({ ...rec, aside });
+    try {
+      fs.renameSync(rec.dir, aside);
+    } catch (e) {
+      log('kept', { error: e.code });
+      return { status: 'kept', reason: `in use or locked (${e.code})` };
+    }
+    if (!isOwn(rec, aside)) {
+      fs.renameSync(aside, rec.dir);
+      return { status: 'kept', reason: 'replaced by another folder just now' };
+    }
   }
   try {
-    if (!fs.lstatSync(aside).isDirectory()) throw Object.assign(new Error('replaced by a link'), { code: 'ELINK' });
     removeTree(aside);
   } catch (e) {
-    // The rest keeps a record under its new name, so the next run goes on with it.
-    const { file, ...rest } = rec;
-    fs.writeFileSync(file, JSON.stringify({ ...rest, dir: aside, key: keyOf(aside), partial: true }));
     log('partly deleted', { error: e.code, left: aside });
     return { status: 'partly deleted', reason: `${e.code}: ${e.path ?? aside}`, left: aside };
   }
-  own.forEach((r) => fs.rmSync(r.file, { force: true }));
-  log('deleted');
+  try {
+    fs.rmSync(rec.file, { force: true });
+    log('deleted');
+  } catch (e) {
+    return { status: 'deleted', bytes, reason: `its record could not be updated (${e.code})` };
+  }
   return { status: 'deleted', bytes };
 }
 
@@ -69,16 +78,17 @@ function remove(rec, bytes, own, env) {
 function recordNew(v, env) {
   if (!v.session) return { code: 2, out: 'error: --record needs --session <id>' };
   const dir = path.resolve(v.record);
-  const rec = record({ dir, source: path.resolve(v.checkout), session: v.session }, env);
+  const who = { dir, source: path.resolve(v.checkout), session: v.session };
+  const rec = record({ ...who, by: '--record' }, env);
   if (!rec) return { code: 0, out: 'no record needed: the folder is inside its own worktree' };
   if (rec.created) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'CACHEDIR.TAG'), CACHE_TAG);
   }
-  return { code: 0, out: JSON.stringify(rec, null, 2) };
+  return { code: 0, out: JSON.stringify(rec.created ? confirm(who, env) : rec, null, 2) };
 }
 
-function context(v, env, run) {
+function context(v, env, run, storage) {
   const list = listWorktrees(run, v.checkout);
   if (!list.ok) return list;
   const repo = list.value.find((w) => w.primary).path;
@@ -86,45 +96,55 @@ function context(v, env, run) {
   const head = run('git', ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`], { cwd: repo });
   const integration = v.integration ?? (head.ok && head.out ? head.out : `${remote}/main`);
   const hardware = v['hardware-root'] ?? path.join(os.homedir(), '.claude', 'hardware-lock');
+  if (v['hardware-root'] && !fs.existsSync(hardware)) return { ok: false, error: `--hardware-root ${hardware} does not exist` };
   return { ok: true, value: {
-    env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env),
+    env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env, storage),
     fresh: !integration.startsWith(`${remote}/`) || run('git', ['fetch', remote], { cwd: repo }).ok,
     retiring: new Set((v.worktree ?? []).map(keyOf)),
-    leases: () => leaseText(hardware), processes: once(() => processText(run)),
+    hardware, leases: () => leaseText(hardware), processes: once(() => processText(run)),
   } };
 }
 
 /** Run the CLI; returns { code, out }. */
-export function main(argv, { env = process.env, run = runCommand } = {}) {
+export function main(argv, { env = process.env, run = runCommand, storage } = {}) {
   try {
     const v = parseArgs({ args: argv, options: OPTIONS, strict: true, allowPositionals: false }).values;
     if (!v.checkout) return { code: 2, out: 'error: give --checkout <dir>' };
     if (v.record) return recordNew(v, env);
     const all = readRecords(env);
-    const made = context(v, env, run);
+    const made = context(v, env, run, storage);
     if (!made.ok) return { code: 2, out: `error: ${made.error}` };
     const ctx = made.value;
     const repo = keyOf(treeOf(ctx.repo)?.repo ?? ctx.repo);
     const asked = (r) => (ctx.retiring.size ? r.worktree && ctx.retiring.has(keyOf(r.worktree)) : !r.repo || keyOf(r.repo) === repo);
     const seen = new Set();
     const folders = [];
-    for (const rec of all.filter(asked)) {
-      if (seen.has(rec.key)) continue;
-      seen.add(rec.key);
-      const base = { path: rec.dir, worktree: rec.worktree, branch: rec.branch, session: rec.session };
-      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) {
-        folders.push({ ...base, status: 'gone' });
-        // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
-        if (v.delete && rec.worktree && !fs.existsSync(rec.worktree)) fs.rmSync(rec.file, { force: true });
-        continue;
-      }
+    const gone = (rec) => v.delete && rec.worktree && !fs.existsSync(rec.worktree) && fs.rmSync(rec.file, { force: true });
+    const one = (rec) => {
+      // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
+      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { gone(rec); return { status: 'gone' }; }
       const verdict = judge(rec, all, ctx);
-      if (verdict.reason) folders.push({ ...base, status: 'kept', reason: verdict.reason });
-      else if (!v.delete) folders.push({ ...base, status: 'would delete', bytes: verdict.bytes });
-      else folders.push({ ...base, ...remove(rec, verdict.bytes, all.filter((r) => r.key === rec.key), env) });
+      if (verdict.reason) return { status: 'kept', reason: verdict.reason };
+      return v.delete ? remove(rec, verdict.bytes, env) : { status: 'would delete', bytes: verdict.bytes };
+    };
+    for (const found of all.filter(asked)) {
+      if (found.unknown) { gone(found); continue; }
+      if (seen.has(found.key)) continue;
+      seen.add(found.key);
+      let rec = found;
+      let result;
+      try {
+        // A deletion that ended early goes on where it left off.
+        if (rec.aside && fs.lstatSync(rec.aside, { throwIfNoEntry: false })) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), partial: true };
+        result = one(rec);
+      } catch (e) {
+        result = { status: 'kept', reason: `it could not be checked (${e.code ?? e.message})` };
+      }
+      folders.push({ path: rec.dir, worktree: rec.worktree, branch: rec.branch, session: rec.session, ...result });
     }
+    const leases = fs.existsSync(ctx.hardware) ? 'checked' : `not checked: ${ctx.hardware} does not exist`;
     const bytesFreed = folders.filter((f) => f.status === 'deleted').reduce((n, f) => n + f.bytes, 0);
-    return { code: folders.some((f) => f.status === 'partly deleted') ? 1 : 0, out: JSON.stringify({ integration: ctx.integration, folders, bytesFreed }, null, 2) };
+    return { code: folders.some((f) => f.status === 'partly deleted') ? 1 : 0, out: JSON.stringify({ integration: ctx.integration, leases, folders, bytesFreed }, null, 2) };
   } catch (e) {
     return { code: 2, out: `error: ${e.message}` };
   }

@@ -1,6 +1,7 @@
-// Which agent made which build folder. A record is written before the command that first names the folder runs, so
-// `created` says whether the folder was already there. scripts/build-folders.mjs reads the records; without a clear
-// record a folder is never deleted, so everything this file cannot read plainly ends as "not known".
+// Which agent made which build folder. Before a command that names a folder runs, a record says whether the folder was
+// already there (`created`); after the command ran, the record gets the identity of the folder it made (`id`).
+// scripts/build-folders.mjs deletes only the folder with that identity, so everything this file cannot read plainly
+// ends as "not known" and is kept.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,16 @@ export const within = (inner, outer) => inner === outer || inner.startsWith(oute
 
 export const recordsDir = (env = process.env) => path.join(dataDir(env), 'build-folders');
 
-/** The work tree holding `dir`, read from its files without starting git: { root, branch, repo, linked }, or null. */
+/** The commit of a branch from the ref files, or null. */
+function headOf(common, branch) {
+  const loose = path.join(common, 'refs', 'heads', branch);
+  if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
+  const packed = path.join(common, 'packed-refs');
+  const lines = fs.existsSync(packed) ? fs.readFileSync(packed, 'utf8').split(/\r?\n/) : [];
+  return lines.find((l) => l.endsWith(` refs/heads/${branch}`))?.split(' ')[0] ?? null;
+}
+
+/** The work tree holding `dir`, read from its files without starting git: { root, branch, head, repo, linked }, or null. */
 export function treeOf(dir) {
   for (let at = path.resolve(dir); ; at = path.dirname(at)) {
     const dot = path.join(at, '.git');
@@ -36,7 +46,7 @@ export function treeOf(dir) {
       const branch = /^ref: refs\/heads\/(.+)$/m.exec(fs.readFileSync(path.join(git, 'HEAD'), 'utf8'))?.[1].trim() ?? null;
       const common = path.join(git, 'commondir');
       const repo = fs.existsSync(common) ? path.resolve(git, fs.readFileSync(common, 'utf8').trim()) : git;
-      return { root: realPath(at), branch, repo: realPath(repo), linked };
+      return { root: realPath(at), branch, head: branch && headOf(repo, branch), repo: realPath(repo), linked };
     }
     if (path.dirname(at) === at) return null;
   }
@@ -54,7 +64,8 @@ function resolveWord(word, cwd, variables, bash) {
   return cwd ? path.resolve(cwd, p) : null;
 }
 
-/** The build folders a command names, with the folder whose sources each build reads: [{ dir, source }]. */
+/** The build folders a command names, with the folder whose sources each build reads: [{ dir, source }]; `dir` is null
+ * when only running the command would tell it. */
 export function namedFolders(command, { cwd, shell = 'bash' } = {}) {
   const bash = shell !== 'powershell';
   const variables = new Map();
@@ -89,40 +100,83 @@ export function namedFolders(command, { cwd, shell = 'bash' } = {}) {
       }
       return undefined;
     };
-    const named = TOOLS.has(tool) ? [...assigned, value(tool === 'cmake' ? '-B' : '--target-dir')].filter(Boolean) : assigned;
+    const option = TOOLS.has(tool) ? value(tool === 'cmake' ? '-B' : '--target-dir') : undefined;
+    const named = [...assigned, option].filter((n) => n && !/^\$null$/i.test(n));
     if (!named.length) continue;
     const from = tool === 'cmake' ? value('-S') : TOOLS.has(tool) ? value('--manifest-path', '-C') : undefined;
     const source = unclear ? null : from ? resolveWord(from, at, variables, bash) : at;
-    for (const n of named) {
-      const dir = resolveWord(n, at, variables, bash);
-      if (dir) found.push({ dir, source });
-    }
+    for (const n of named) found.push({ dir: resolveWord(n, at, variables, bash), source });
   }
   return found;
 }
 
+const statOf = (dir) => fs.lstatSync(dir, { throwIfNoEntry: false, bigint: true });
+/** What tells one folder from a later one of the same name; a rename keeps it. */
+const identity = (st) => `${st.ino}:${st.birthtimeNs}`;
+
+/** A command that went to the background was seen to start, not to make the folder: it must appear within this time. */
+const START_MS = 60_000;
+
+/** True when the folder at `dir` is the very one the recorded command made. */
+export function isOwn(rec, dir = rec.dir) {
+  const st = statOf(dir);
+  if (!rec.created || !st) return false;
+  if (rec.id) return rec.id === identity(st);
+  return Boolean(rec.started) && Number(st.birthtimeMs) >= rec.at - 1000 && Number(st.birthtimeMs) <= rec.started + START_MS;
+}
+
+const fileFor = (env, ...owner) =>
+  path.join(recordsDir(env), `${crypto.createHash('sha256').update(owner.join('\n')).digest('hex').slice(0, 32)}.json`);
+const load = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+
+/** Write a record whole or not at all: a process that ends half way leaves no unreadable record. */
+export function saveRecord({ file, ...rec }) {
+  const part = `${file}.${process.pid}.tmp`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(part, JSON.stringify(rec));
+  fs.renameSync(part, file);
+  return { ...rec, file };
+}
+
 /**
- * Write down that `session` builds `source`'s work tree into `dir`; a record that exists stays as it is. Output inside
- * its own work tree goes with that tree and needs none. Returns the record, or null.
+ * Write down that `source`'s work tree is about to be built into `dir`: one record per folder and work tree (or session,
+ * when the work tree is not known). Output inside its own work tree goes with that tree and needs none. Returns the
+ * record, or null.
  */
-export function record({ dir, source, session, agent = '' }, env = process.env, now = Date.now()) {
+export function record({ dir, source, session, agent, by }, env = process.env, now = Date.now()) {
   const tree = source ? treeOf(source) : null;
   const key = keyOf(dir);
   if (tree && within(key, keyOf(tree.root))) return null;
-  const rec = {
-    v: 1, dir: path.resolve(dir), key, created: fs.lstatSync(dir, { throwIfNoEntry: false }) === undefined,
-    session: session || null, agent, worktree: tree?.root ?? null, branch: tree?.branch ?? null,
-    repo: tree?.repo ?? null, linked: tree?.linked ?? false, at: now,
-  };
-  const owner = [key, rec.session, rec.worktree, rec.branch].join('\n');
-  const file = path.join(recordsDir(env), `${crypto.createHash('sha256').update(owner).digest('hex').slice(0, 32)}.json`);
-  fs.mkdirSync(recordsDir(env), { recursive: true });
-  try {
-    fs.writeFileSync(file, JSON.stringify(rec), { flag: 'wx' });
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
+  const file = fileFor(env, key, tree?.root ?? session);
+  const old = load(file);
+  if (old?.aside && statOf(old.aside)) return { ...old, file }; // its deletion is not finished
+  const there = statOf(dir) !== undefined;
+  const latest = { branch: tree?.branch ?? null, head: tree?.head ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
+  if (!old || !there) {
+    return saveRecord({
+      v: 1, dir: path.resolve(dir), key, created: !there, session: session || null, worktree: tree?.root ?? null,
+      repo: tree?.repo ?? null, linked: tree?.linked ?? false, at: now, by, ...latest, file,
+    });
   }
-  return { ...rec, file };
+  const own = isOwn(old);
+  return saveRecord({ ...old, ...latest, created: own, id: own ? identity(statOf(dir)) : undefined, branches: old.branches || old.branch !== latest.branch || undefined, file });
+}
+
+/** After the command ran: the folder that is there now, and was not before, is the one it made. */
+export function confirm({ dir, source, session, background }, env = process.env, now = Date.now()) {
+  const tree = source ? treeOf(source) : null;
+  const file = fileFor(env, keyOf(dir), tree?.root ?? session);
+  const old = load(file);
+  if (!old?.created || old.id) return old;
+  const st = statOf(dir);
+  if (!st && !background) return old;
+  return saveRecord({ ...old, branch: tree?.branch ?? null, head: tree?.head ?? null, ...(st ? { id: identity(st) } : { started: now }), file });
+}
+
+/** A work tree built into a folder nobody can name: until that tree is gone, any older folder may be the one. */
+function recordUnknown(source, session, env, now = Date.now()) {
+  const tree = treeOf(source);
+  if (tree) saveRecord({ v: 1, unknown: true, worktree: tree.root, repo: tree.repo, session: session || null, at: now, file: fileFor(env, '?', tree.root) });
 }
 
 /** Every record, each with its file. A record that cannot be read throws: it may name a folder others use. */
@@ -130,18 +184,27 @@ export function readRecords(env = process.env) {
   if (!fs.existsSync(recordsDir(env))) return [];
   return fs.readdirSync(recordsDir(env)).filter((f) => f.endsWith('.json')).sort().map((name) => {
     const file = path.join(recordsDir(env), name);
-    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (rec?.v !== 1 || typeof rec.dir !== 'string' || typeof rec.key !== 'string') throw new Error(`${file} is not a build folder record`);
+    let rec = null;
+    try { rec = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* named below */ }
+    if (rec?.v !== 1 || !(rec.unknown ? typeof rec.worktree === 'string' : typeof rec.dir === 'string' && typeof rec.key === 'string')) {
+      throw new Error(`${file} is not a readable build folder record, so nothing can be judged; look at it, then remove that one file`);
+    }
     return { ...rec, file };
   });
 }
 
-/** PreToolUse side: record what the command names. A failure only means the folder is never deleted. */
+/** Hook side, before and after a shell command. A failure only means the folder is never deleted. */
 export function recordCommand(input, env = process.env) {
   const shell = input.tool_name === 'PowerShell' ? 'powershell' : 'bash';
-  for (const f of namedFolders(input.tool_input.command, { cwd: input.cwd || process.cwd(), shell })) {
+  const cwd = input.cwd || process.cwd();
+  const after = /^PostToolUse/.test(input.hook_event_name);
+  const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
+  for (const f of namedFolders(input.tool_input.command, { cwd, shell })) {
     try {
-      record({ ...f, session: input.session_id, agent: input.agent_id }, env);
+      if (after) {
+        if (f.dir) confirm({ ...f, session: input.session_id, background }, env);
+      } else if (f.dir) record({ ...f, session: input.session_id, agent: input.agent_id }, env);
+      else recordUnknown(f.source ?? cwd, input.session_id, env);
     } catch { /* no record, no deletion */ }
   }
 }
