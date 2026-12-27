@@ -405,7 +405,7 @@ async function runTrain(mode, forests, waived) {
   let agents = 0
   let numbered = 0
   const spent = () => agents >= agentLimit || Boolean(budget?.total && budget.remaining?.() <= 0)
-  const ask = (prompt, options) => { agents++; return agent(prompt, options) }
+  const ask = (prompt, options) => { agents++; return agent(prompt, { ...options, model: options.model }) }
 
   // Why a forest cannot start at all: gated, blocked, in progress elsewhere, left out or over the cap.
   for (const f of F.values()) {
