@@ -3,8 +3,8 @@
 // when a finished run of suites says so.
 import { join } from 'node:path';
 import { askedPaths } from './ask-path.mjs';
-import { joinedForests } from './security.mjs';
-import { ageOf, gitIn, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { joinedForests, securityOf } from './security.mjs';
+import { ageOf, gitIn, leftOpen, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -28,6 +28,17 @@ export const redTests = (joins) => {
   }
   return [...red.values()];
 };
+/** The remote runs of a repository: `mark remote <repository>-<n>`. */
+const repoOfId = (id) => slug(id).replace(/-\d+$/, '');
+const remoteRunsOf = (state, name) => readKind(state, 'remote').filter((entry) => !name || repoOfId(entry.id) === slug(name));
+/**
+ * The runs a join may take: nobody took them, the same join did, or the join that took them never tested its head (a
+ * refused lease, a hand-over, an interruption), so that what they reported is not lost with it.
+ */
+export function untakenRuns(state, name, id) {
+  const tested = new Set(readKind(state, 'join').filter(isTested).map((entry) => slug(entry.id)));
+  return remoteRunsOf(state, name).filter((entry) => !entry.join || entry.join === id || !tested.has(slug(entry.join)));
+}
 const saidOf = (joins, key) => unique(joins.flatMap((entry) => entry[key] || []));
 
 /** The finding of a refused file; swarm-roadmap.js writes the same one from the builder's reply. */
@@ -88,14 +99,14 @@ export function status({ state, repo, train, name = '' }) {
   const proven = new Set(saidOf(joins, 'proven'));
   const asked = askedPaths(state);
   for (const mark of marks) {
-    const unmet = (mark.acceptance || []).filter((item) => item?.pass === false).map((item) => item.check);
-    const left = [...mark.needsProof || [], ...unmet].map((check, i) => ({ id: `${mark.id}#${i + 1}`, check }))
+    const { unmet, needsProof } = leftOpen(mark);
+    const left = [...needsProof, ...unmet].map((check, i) => ({ id: `${mark.id}#${i + 1}`, check }))
       .filter(({ id }) => !proven.has(id) && !done.has(`acceptance-${slug(id)}`));
     const forest = forests[mark.id];
     const refused = asked.filter((row) => row.forest === mark.id && !row.granted);
     const needs = refused.length ? { needs: unique(refused.map((row) => row.owner).filter(Boolean)) } : {};
     const joined = last && last.compiles !== false && inRef(forest.sha, last.sha);
-    if (mark.needsProof?.length && !joined) forest.prove = left;
+    if (needsProof.length && !joined) forest.prove = left;
     else for (const { id, check } of left) findings.push({ id: `acceptance-${slug(id)}`, severity: 'medium', where: forest.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: mark.id, repo: name, status: 'open', source: 'acceptance', ...needs });
     // A file it asked for and did not get is one open point, for a repair once the join holds the forest.
     for (const row of refused) findings.push({ ...refusedFile(row), repo: name, status: 'open', source: 'path' });
@@ -114,15 +125,26 @@ export function status({ state, repo, train, name = '' }) {
     add(marker.findings, marker.id, '');
   }
   // A join hears of a remote failure once, so it stays open until its repair is marked, whatever later joins say.
-  const remote = new Map(joins.filter(isTested).reverse().flatMap((entry) => (entry.failures || []).filter((x) => x.remote).map((x) => [x.test, { ...x, join: entry }])));
-  for (const x of [...redTests(joins), ...remote.values()]) {
-    const { join: from, ...failure } = x;
+  // The first join that heard of it names it. A later run without it, on a commit that holds the failing ones, ends it.
+  const remote = new Map();
+  for (const entry of joins.filter(isTested)) for (const x of entry.failures || []) {
+    const old = remote.get(x.test);
+    if (x.remote) remote.set(x.test, { ...x, join: old?.join || entry, failedAt: [...old?.failedAt || [], x.remote] });
+  }
+  const runs = remoteRunsOf(state, name).filter((entry) => Array.isArray(entry.failures));
+  const over = (x) => runs.some((entry) => !entry.failures.some((other) => other.test === x.test) && x.failedAt.every((sha) => !sameCommit(sha, entry.sha) && inRef(sha, entry.sha)));
+  const failedAt = new Map();
+  for (const x of [...redTests(joins), ...[...remote.values()].filter((entry) => !over(entry))]) {
+    const { join: from, failedAt: shas = [], ...failure } = x;
+    failedAt.set(`${slug(from.id)}-${slug(x.test).slice(0, 40)}`, shas);
     findings.push({ ...failure, key: x.test, id: `${slug(from.id)}-${slug(x.test).slice(0, 40)}`, severity: 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, fix: 'repair the cause', forest: x.forests?.[0] || '', repo: name, status: 'open', source: 'join' });
   }
   if (last && last.compiles === false) findings.push({ id: `${slug(last.id)}-compile`, key: 'compile', cause: 'the train does not compile', severity: 'critical', where: train, scenario: 'the train does not compile', fix: 'repair the cause', test: 'the compile', forest: '', repo: name, status: 'open', source: 'join' });
   const verdicts = new Map(read('verdict').map((value) => [slug(value.id), value.verdict]));
   for (const x of findings) {
-    const fix = done.get(slug(x.id));
+    let fix = done.get(slug(x.id));
+    // A remote run that already held the repair and failed again shows that it repaired nothing.
+    if (fix && x.remote && (failedAt.get(x.id) || []).some((sha) => inRef(fix.sha, sha))) fix = undefined;
     // A joined repair of a red test is unproven until the suite runs again.
     if (fix) x.status = x.source === 'join' && !x.remote && x.key !== 'compile' && head && inRef(fix.sha, head) ? 'unproven' : 'fixed';
     else if (verdicts.get(slug(x.id)) === 'refuted' && x.source !== 'join') x.status = 'refuted';
@@ -151,7 +173,7 @@ export function status({ state, repo, train, name = '' }) {
       ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
       trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
-        suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
+        suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), cannot: saidOf(joins, 'cannot'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
     },
     damaged, stale,
     claims: readKind(state, 'claim').map(({ id, holder, at }) => ({ id, runner: holder, at })),
@@ -161,29 +183,80 @@ export function status({ state, repo, train, name = '' }) {
 }
 
 /**
- * What a following train builds on: the last joined state per repository of an earlier run, and the forests it holds.
- * Only a tested, green state may carry another train.
+ * Whether a joined state must stay on this machine: it holds a forest whose critic has not finished, security code or a
+ * security repair without an audit of this very state, or a hole an auditor found that is neither fixed nor refuted. From
+ * the markers as they are now, because a reader may find a security boundary after the join.
  */
-export function earlierTrain(state) {
+export function owesReading(state, joined, upTo) {
+  const { secure, areaOf, covers, openAudits, loose } = securityOf(state, upTo.at);
+  const covered = covers(upTo.sha);
+  const reviews = readKind(state, 'review');
+  const built = readKind(state, 'built');
+  const late = readKind(state, 'finding').filter((entry) => entry.coveredAll !== false);
+  const joins = joined.filter((entry) => numberOf(entry) <= numberOf(upTo));
+  const ids = joinedForests(state, joins);
+  // What no critic of its own read, the seam review of its area reads after the join, or its audit.
+  const readLate = (id) => {
+    const since = (joins.find((entry) => entry.merged?.includes(id)) || upTo).at;
+    const area = areaOf(id);
+    return late.some((entry) => entry.at >= since && (entry.area ? secure.has(id) && entry.area === area
+      : entry.id.startsWith('seam-') && ['all', area].some((name) => name && new RegExp(`-${name}-\\d+$`).test(entry.id))));
+  };
+  return openAudits.length > 0 || (loose(ids).length > 0 && !covered('loose-repairs')) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
+    const mark = built.find((entry) => entry.id === id);
+    const review = reviews.find((entry) => entry.id === id);
+    if (!mark) return true;
+    if ((!review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) && !readLate(id)) return true;
+    return secure.has(id) && !covered(areaOf(id));
+  });
+}
+
+/** What keeps an earlier train from being finished: nobody may build on it and publish the later train in its place. */
+function openIn(state, last, joins, { repo, name }) {
+  const { resume } = status({ state, repo, train: last.sha, name });
+  const train = resume.trains[name.toLowerCase()];
+  const findings = resume.findings.filter((x) => x.severity !== 'low').map((x) => x.id);
+  const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
+  return [findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
+    train.unread.length && `repairs nobody read: ${train.unread.join(', ')}`, unheard.length && `remote failures no join heard of: ${unheard.join(', ')}`,
+    owesReading(state, joins, last) && 'a forest without a finished critic, or security code without an audit'].filter(Boolean);
+}
+
+/**
+ * What a following train builds on: the last joined state per repository of an earlier run, and the forests it holds.
+ * Only a finished train may carry another one: green, every finding closed, everything read. Git answers for the markers,
+ * so `repo`, or `repos` as name=checkout,name=checkout, names the checkouts.
+ */
+export function earlierTrain(state, { repo, repos } = {}) {
   const joins = readKind(state, 'join');
   if (!joins.length) throw new Error(`${state} holds no joined state`);
+  const names = unique(joins.map((entry) => entry.repo || ''));
+  const checkouts = new Map(pairsOf(repos).map(([name, path]) => [name.toLowerCase(), path]));
   const bases = {};
-  for (const repo of unique(joins.map((entry) => entry.repo || ''))) {
-    const all = joinsOf(state, repo);
+  for (const name of names) {
+    const all = joinsOf(state, name);
     const last = all.at(-1);
-    if (!isTested(last) || last.compiles === false || last.failures?.length || redTests(all).length) throw new Error(`the last joined state of ${repo || 'the earlier run'} is not green: finish that train first`);
-    bases[repo] = last.sha;
+    const title = name || 'the earlier run';
+    if (!isTested(last) || last.compiles === false || last.failures?.length || redTests(all).length) throw new Error(`the last joined state of ${title} is not green: finish that train first`);
+    const checkout = checkouts.get(name.toLowerCase()) || (names.length === 1 ? repo || (checkouts.size === 1 ? [...checkouts.values()][0] : '') : '');
+    if (!checkout) throw new Error(`name the checkout of ${title} with --repo or --repos: Git has to show that the earlier train is finished`);
+    const open = openIn(state, last, all, { repo: checkout, name });
+    if (open.length) throw new Error(`the train of ${title} is green but not finished; ${open.join('; ')}: finish that train first`);
+    bases[name] = last.sha;
   }
   return { bases, held: [...joinedForests(state, joins)] };
 }
 
+/** [name, checkout] of name=checkout,name=checkout. */
+const pairsOf = (repos) => String(repos || '').split(',').filter(Boolean).map((entry) => {
+  const at = entry.indexOf('=');
+  if (at < 1) throw new Error('--repos needs name=checkout,name=checkout');
+  return [entry.slice(0, at).trim(), entry.slice(at + 1).trim()];
+});
+
 /** One `resume` for a train over several repositories: `repos` is name=checkout,name=checkout. A marker is stale only when no repository knows it. */
 export function statusOfAll({ repos, ...options }) {
-  const all = String(repos).split(',').filter(Boolean).map((entry) => {
-    const at = entry.indexOf('=');
-    if (at < 1) throw new Error('--repos needs name=checkout,name=checkout');
-    return status({ ...options, name: entry.slice(0, at).trim(), repo: entry.slice(at + 1).trim() });
-  });
+  const all = pairsOf(repos).map(([name, repo]) => status({ ...options, name, repo }));
   if (!all.length) throw new Error('--repos names no repository');
   const [first, ...others] = all;
   const parts = all.map((entry) => entry.resume);

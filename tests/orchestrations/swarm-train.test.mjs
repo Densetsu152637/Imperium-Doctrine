@@ -264,7 +264,10 @@ test('a forest that its run gave up after the marker said built is not joined as
   const folder = join(shared, 'given-up');
   // The other run has F1: its marker says built, then that run finds no commit for one node and ends it.
   take(folder, { runner: 2, want: 'F1', count: 1 });
-  mark({ state: folder, kind: 'built', id: 'F1', sha: 'abcdef1', branch: 'node/f1', runner: 2 });
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, 'reply.json');
+  writeFileSync(file, JSON.stringify({ acceptance: [{ check: 'works', pass: true }] }));
+  mark({ state: folder, kind: 'built', id: 'F1', sha: 'abcdef1', branch: 'node/f1', runner: 2, file });
   mark({ state: folder, kind: 'review', id: 'F1', sha: 'abcdef1', runner: 2 });
   let asked = 0;
   const { calls, result } = await run({ ...zergArgs, nodes, stateDir: folder, runner: { number: 1, of: 2 } }, {
@@ -734,7 +737,7 @@ test('a joined head without a proven run is tested before anything counts as fin
 
 test('every named suite runs or the join is unproven; a red test is over only when its suite ran', async () => {
   const checks = [{ name: 'unit' }, { name: 'integration', platform: 'linux' }];
-  const half = await run({ nodes: many(2), trains: { alpha: { checks } } });
+  const half = await run({ nodes: many(2), trains: { alpha: { checks: checks.map(({ name }) => ({ name })) } } });
   assert.deepEqual([half.result.status, half.result.why], ['paused', 'the join did not run integration']);
   assert.equal(half.result.trains[0].green, false);
   const red = (failure, second) => {
@@ -863,7 +866,7 @@ test('two audits of one area never share a finding id', async () => {
 });
 
 test('a resumed run keeps what earlier joins could not prove and decided; a helper run neither reads twice nor says finished', async () => {
-  const resume = { mode: 'zerg', reads: 4, trains: { alpha: provenHead('h1', { unproven: ['linux'], calls: ['kept both'], unread: ['c-fix'] }) }, forests: Object.fromEntries(many(24).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: false }])) };
+  const resume = { mode: 'zerg', reads: 4, trains: { alpha: provenHead('h1', { unproven: ['linux'], cannot: ['linux'], calls: ['kept both'], unread: ['c-fix'] }) }, forests: Object.fromEntries(many(24).map((n) => [n.id, { sha: `c-${n.id}`, merged: true, reviewed: false }])) };
   const lead = await run({ ...zergArgs, nodes: many(24), resume, runner: { number: 1, of: 2 } });
   assert.deepEqual(lead.result.trains[0].unproven, ['linux']);
   assert.match(lead.calls.find((call) => call.label === 'seam:alpha:between-areas').prompt, /kept both.*c-fix/s);
@@ -1088,4 +1091,102 @@ test('a repairer that changed security code, or does not say, brings an auditor;
     assert.equal(auditsOf(found).length, 1, String(pass));
     assert.equal(found.result.status, 'finished');
   }
+});
+
+test('an error in the final phase is an agent that died: the run still accounts for every forest', async () => {
+  const nodes = many(4, (i) => (i === 1 ? { security: true } : {}));
+  const boom = () => { throw new Error('token budget reached'); };
+  const cases = {
+    'a repair child': { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt) : label.startsWith('audit') ? { findings: [fault({ severity: 'critical' })], coveredAll: true } : undefined), child: (input) => (input.id.startsWith('repair') ? boom() : undefined) },
+    'an auditor': { agents: (_, { label }) => (label.startsWith('audit') ? boom() : undefined) },
+  };
+  for (const [name, hooks] of Object.entries(cases)) {
+    const { result } = await run({ nodes }, hooks);
+    assert.equal(result.status, 'paused', name);
+    assert.match(result.why, /token budget reached/);
+    assert.deepEqual([result.forests.length, result.counts.merged, result.trains[0].head], [4, 4, 'h1']);
+  }
+  // A second try that succeeds leaves nothing to report.
+  let first = true;
+  const { result } = await run({ nodes }, { agents: (_, { label }) => { if (label.startsWith('audit') && first) { first = false; boom(); } return undefined; } });
+  assert.deepEqual([result.status, result.why], ['finished', undefined]);
+});
+
+test('a check that only a remote run can prove is unproven also when the merger does not say so', async () => {
+  const checks = [{ name: 'unit' }, { name: 'arm', where: 'remote' }];
+  const { result, labels, calls } = await run({ nodes: many(4), trains: { alpha: { checks } } });
+  assert.deepEqual([result.status, merges(labels).length], ['finished', 1]);
+  assert.deepEqual([result.trains[0].unproven, result.trains[0].green, result.trains[0].tests], [['arm'], false, 'skipped']);
+  assert.deepEqual(new Set(result.forests.map((row) => row.marks.tests)), new Set(['skipped']));
+  assert.match(calls.find((call) => mergeLabel(call.label)).prompt, /mark join "alpha-1" .* --unrun "arm"/);
+  const proven = await run({ nodes: many(4) });
+  assert.deepEqual([proven.result.trains[0].green, proven.result.trains[0].tests], [true, 'green']);
+});
+
+test('without named checks a suite stays unproven only when a reader confirms that this computer cannot run it', async () => {
+  const left = (cannot) => run({ nodes: many(2) }, { agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['fmt'], unproven: ['cargo test --workspace'] })
+    : label.startsWith('suites:') ? { same: [], cannot } : undefined) });
+  const alone = await left([]);
+  assert.deepEqual([alone.result.status, alone.result.why, alone.result.trains[0].green], ['paused', 'the join did not run cargo test --workspace', false]);
+  assert.match(alone.calls.find((call) => call.label.startsWith('suites:')).prompt, /cannot-run "alpha-1" --suite/);
+  const confirmed = await left(['cargo test --workspace', 'fmt']);
+  assert.deepEqual([confirmed.result.status, confirmed.result.trains[0].tests, confirmed.result.trains[0].green], ['finished', 'skipped', false]);
+  assert.equal(confirmed.labels.filter((label) => label.startsWith('suites:')).length, 1);
+});
+
+test('a medium finding that one verifier cannot settle goes to a second one, and stays open until a test decides', async () => {
+  const unsure = (prompt) => ({ verdicts: real(prompt).verdicts.map((entry) => ({ ...entry, verdict: 'unsure' })) });
+  const { result, labels } = await run({ nodes: many(2) }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, acceptance: input.acceptance.map((check) => ({ check, pass: false })) } : undefined),
+    agents: (prompt, { label }) => (label === 'critic:n1' ? { findings: [fault({ severity: 'medium' })], coveredAll: true } : label.startsWith('verify') ? unsure(prompt) : undefined) });
+  assert.ok(labels.filter((label) => label.startsWith('verify')).length >= 2);
+  assert.deepEqual([result.status, result.open.map((x) => x.severity)], ['unconverged', ['medium']]);
+});
+
+test('a single run tells the log what it gave up after the built marker, also when it pauses then', async () => {
+  const child = (input, built) => (input.id === 'F' ? { ...built, commits: [] } : undefined);
+  const nodes = [node('f1', { forest: 'F' }), node('b'), node('c')];
+  const told = (found) => found.calls.filter((call) => /--ended "F=abandoned"/.test(call.prompt)).length;
+  const found = await run({ nodes }, { child });
+  assert.deepEqual([state(found.result).F, told(found)], ['abandoned', 1]);
+  assert.equal(told(await run({ nodes, agentLimit: 6 }, { child, ticks: (key) => (key === 'build:F' ? 9 : 1) })), 1);
+  const deaf = await run({ nodes }, { child, agents: (_, { label }) => (label.startsWith('hand:') ? null : undefined) });
+  assert.ok(told(deaf) <= 4, 'nobody asks for ever');
+});
+
+test('nodes without a repository belong to the only one the call names; several, or a name no node uses, are refused', async () => {
+  const nodes = many(2, () => ({ repo: '', root: undefined }));
+  const trains = { 'o/engine': { checks: [{ name: 'suite-x' }], rootOnly: ['root.toml'], base: 'origin/dev' } };
+  const repos = { 'o/engine': '/work/engine' };
+  const ran = (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['suite-x'] }) : undefined);
+  const { result, calls } = await run({ nodes, repos, trains, plan: '/p' }, { agents: ran });
+  assert.deepEqual([result.status, result.trains.map((train) => train.repo)], ['finished', ['o/engine']]);
+  const builder = calls.find((call) => call.label === 'build:n1');
+  assert.deepEqual([builder.input.base, builder.input.repo], ['origin/dev', '/work/engine']);
+  assert.match(builder.prompt, /--root-only "root\.toml"/);
+  assert.match(calls.find((call) => call.label.startsWith('merge:')).prompt, /suite-x/);
+  // A resume that was made without a name keeps its joined head.
+  const resumed = await run({ nodes, repos, resume: { mode: 'swarm', trains: { '': provenHead('h7') }, forests: { n1: { sha: 'c1', merged: true, reviewed: true }, n2: { sha: 'c2', merged: true, reviewed: true } } } });
+  assert.deepEqual([resumed.result.status, resumed.result.trains[0].head], ['finished', 'h7']);
+  for (const [args, error] of [
+    [{ nodes, repos: { ...repos, 'o/tools': '/work/tools' } }, /several repositories \(o\/engine, o\/tools\), and these nodes name none: n1, n2/],
+    [{ nodes: many(2), trains: { alhpa: {} } }, /no node of the plan names the repository of trains\.alhpa; the plan has alpha/],
+    [{ nodes: many(2), bases: { beta: 'abc' } }, /bases\.beta/],
+  ]) {
+    const refused = await run(args);
+    assert.equal(refused.calls.length, 0);
+    assert.match(refused.result.error, error);
+  }
+});
+
+test('a lock file belongs to no forest: no crowding, no violation, and the merger lets the tool write it again', async () => {
+  const nodes = many(24, () => ({ paths: ['Cargo.lock'] })).map((n) => ({ ...n, paths: [`${n.id}/a.js`, 'Cargo.lock'] }));
+  const { result, calls, events } = await run({ ...zergArgs, nodes, plan: '/p' }, { ticks: (key) => (key.startsWith('build:') ? 9 : 1) });
+  assert.equal(result.status, 'finished');
+  assert.equal(most(events, 'build:'), 16, 'they build at once');
+  assert.match(calls.find((call) => call.label === 'build:n1').prompt, /--generated "Cargo\.lock,.*Commit what your tool changed there/s);
+  assert.match(calls.find((call) => call.label === 'critic:n1').prompt, /whether the change follows from the manifests, and whether a new package needs the word of the owner/);
+  assert.match(calls.find((call) => call.label === 'merge:alpha:1').prompt, /take the manifests of both sides and run the tool again/);
+  // The project's own list replaces the known names.
+  const own = await run({ ...zergArgs, nodes, trains: { alpha: { generated: ['gen/table.rs'] } } });
+  assert.deepEqual(own.result.needsFoundation.map((entry) => entry.path), ['alpha Cargo.lock']);
 });

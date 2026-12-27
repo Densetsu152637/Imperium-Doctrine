@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mark, nextJoin, remoteNews, renameSuite, status } from '../../scripts/swarm-train.mjs';
+import { mark as rawMark, nextJoin, remoteNews, renameSuite, status } from '../../scripts/swarm-train.mjs';
 import { earlierTrain, statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
@@ -43,6 +43,9 @@ const reply = (name, value) => {
   return file;
 };
 
+// A builder always answers its acceptance checks; a case that is about them brings its own file.
+const answered = reply('answered', { acceptance: [{ check: 'works', pass: true }], needsProof: [] });
+const mark = (options) => rawMark(options.kind === 'built' && !options.file ? { ...options, file: answered } : options);
 const finding = { severity: 'high', where: 'a:1', scenario: 'breaks', fix: 'f', test: 't' };
 const tool = fileURLToPath(new URL('../../scripts/swarm-train.mjs', import.meta.url));
 
@@ -241,8 +244,8 @@ test('a join hears of each remote run once, and a remote failure stays open unti
   mark({ state: own, kind: 'remote', id: 'beta-1', sha: b, file: reply('m1', { failures }) });
   const news = { read: [a], failures: [{ ...failures[0], remote: a }] };
   assert.deepEqual([remoteNews(own, { join: 'alpha-2' }), remoteNews(own, { join: 'alpha-2' })], [news, news], 'a join that is tried again hears it again');
-  assert.deepEqual(remoteNews(own, { join: 'alpha-3' }), { read: [], failures: [] });
   mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('m2', { status: 'done', compiles: true, ran: ['unit'], failures: news.failures }) });
+  assert.deepEqual(remoteNews(own, { join: 'alpha-3' }), { read: [], failures: [] });
   mark({ state: own, kind: 'join', id: 'alpha-3', sha: head, file: reply('m3', { status: 'done', compiles: true, ran: ['unit'], failures: [] }) });
   const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
   assert.deepEqual(ids(), ['alpha-2-t']);
@@ -259,10 +262,12 @@ test('a red test of an earlier join stays open over a resume until its suite ran
   assert.deepEqual(open(), [['alpha-1-i', 'open']], 'the later run of unit showed U green');
   mark({ state: own, kind: 'fixed', id: 'alpha-1-i', sha: head });
   assert.deepEqual(open(), [['alpha-1-i', 'unproven']]);
-  assert.throws(() => earlierTrain(own), /not green/);
+  assert.throws(() => earlierTrain(own, { repo }), /not green/);
   joinMark(3, { ran: ['unit', 'Linux'] });
   assert.deepEqual(open(), []);
-  assert.doesNotThrow(() => earlierTrain(own));
+  assert.throws(() => earlierTrain(own), /name the checkout/);
+  mark({ state: own, kind: 'finding', id: 'delta-alpha-1', sha: head, file: reply('red-d', { findings: [], coveredAll: true }) });
+  assert.doesNotThrow(() => earlierTrain(own, { repo }));
 });
 
 test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {
@@ -602,9 +607,11 @@ test('launch carries the resume and what a following train stands on, so nobody 
   // The next train: only on a green state, in a folder of its own, with the reviews of the first.
   assert.throws(() => earlierTrain(own), /not green: finish that train first/);
   mark({ state: own, kind: 'join', id: 'o/r-2', sha: head, 'repo-name': 'o/r', file: reply('carried-k', { status: 'done', merged: [], ran: ['unit'], compiles: true, failures: [] }) });
-  const next = given(launch(join(base, 'carried-2'), join(base, 'next.js'), '--after', own).scriptPath);
+  assert.throws(() => earlierTrain(own, { repo }), /green but not finished; a forest without a finished critic/);
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('carried-v', { findings: [], coveredAll: true }) });
+  const next = given(launch(join(base, 'carried-2'), join(base, 'next.js'), '--after', own, '--repos', `o/r=${repo}`).scriptPath);
   assert.deepEqual([next.bases, next.nodes.map((n) => n.status), next.planReview.nodes.length], [{ 'o/r': head }, ['done', 'pending', 'pending'], 3]);
-  assert.throws(() => launchScript(own, plan, { script, out: join(base, 'same.js'), earlier: { state: own, ...earlierTrain(own) } }), /folder of its own/);
+  assert.throws(() => launchScript(own, plan, { script, out: join(base, 'same.js'), earlier: { state: own, ...earlierTrain(own, { repo }) } }), /folder of its own/);
 });
 
 // Paths avoid the names of files the fixture repository holds.
@@ -640,7 +647,7 @@ test('a file of another forest, of a security forest or of root is not granted, 
   const secure = ask('a', 'auth/token.js');
   assert.equal(secure.granted, false);
   assert.match(secure.why, /sec, a security forest/);
-  for (const path of ['AGENTS.md', 'docs/CLAUDE.md', '.github/workflows/ci.yml', '.gitattributes', '.env', 'lib/registry.js']) assert.equal(ask('a', path).owner, 'root', path);
+  for (const path of ['AGENTS.md', 'docs/CLAUDE.md', '.github/workflows/ci.yml', '.gitattributes', '.env', 'lib/registry.js', 'Jenkinsfile', 'azure-pipelines.yml', '.circleci/config.yml', '.mcp.json', 'app/.npmrc', '.cargo/config.toml', 'certs/server.pem', 'deploy/id_ed25519']) assert.equal(ask('a', path).owner, 'root', path);
   assert.equal(ask('a', 'deps.lock', { 'root-only': 'x.js,deps.lock' }).owner, 'root');
   assert.equal(ask('a', 'old/x.js').granted, true, 'work in the base holds nothing');
   assert.equal(ask('a', 'far/x.js').granted, true, 'the same path in another repository is another file');
@@ -716,4 +723,111 @@ test('a repair or reading of security code that no joined forest answers for is 
   assert.deepEqual(touched, [{ sha: head, forests: ['sec'] }]);
   mark({ state: own, kind: 'finding', id: 'audit-alpha-loose-repairs-1', sha: head, area: 'loose-repairs', file: reply('aol', { findings: [], coveredAll: true }) });
   assert.equal(pending(), false);
+});
+
+test('a built mark needs an answer for the acceptance checks; an older one without answers leaves them all to the join', () => {
+  const own = join(base, 'unanswered');
+  for (const value of [{}, { acceptance: [] }, { acceptance: [{ check: 'works' }] }]) assert.throws(() => rawMark({ state: own, kind: 'built', id: 'a', sha: a, file: reply('ua', value) }), /an answer, true or false, for every acceptance check/);
+  assert.throws(() => rawMark({ state: own, kind: 'built', id: 'a', sha: a }), /needs --file/);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, runner: 2 });
+  const path = join(own, 'built', 'a.json');
+  const { acceptance, needsProof, ...bare } = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify(bare));
+  assert.match(take(own, { runner: 1, since: 0 }).built[0].needsProof[0], /every acceptance check of a: its builder recorded no answers/);
+  assert.match(status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.forests.a.prove[0].check, /recorded no answers/);
+});
+
+test('a following train starts only from a finished one: green is not enough', () => {
+  const { own, joinIt } = joinedState('earlier-open');
+  const start = () => earlierTrain(own, { repo });
+  joinIt();
+  assert.doesNotThrow(start);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'yes', area: 'src' });
+  assert.throws(start, /security code without an audit/);
+  mark({ state: own, kind: 'finding', id: 'audit-alpha-src-1', sha: head, area: 'src', file: reply('eo', { findings: [{ ...finding, severity: 'critical', scenario: 'auth bypass' }], coveredAll: true }) });
+  assert.throws(start, /open findings: audit-alpha-src-1-1/);
+  mark({ state: own, kind: 'verdict', id: 'audit-alpha-src-1-1', sha: head, file: reply('eov', { verdict: 'refuted' }) });
+  assert.doesNotThrow(start);
+  // A repair that waits for a join, and a red remote run no join heard of.
+  mark({ state: own, kind: 'fixed', id: 'x-1', sha: git('rev-parse', 'repair/swarm-x-1'), security: 'no' });
+  assert.throws(start, /repairs no join holds: repair\/swarm-x-1; repairs nobody read/);
+  rmSync(join(own, 'fixed', 'x-1.json'));
+  mark({ state: own, kind: 'remote', id: 'alpha-1', sha: head, file: reply('eor', { failures: [{ test: 'T', signature: 's', cause: 'c' }] }) });
+  assert.throws(start, /remote failures no join heard of: alpha-1/);
+});
+
+test('a forest whose critic died counts as read once the seam review of its area read the join', () => {
+  const own = join(base, 'read-late');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('rl', { status: 'done', merged: ['a'], ran: ['unit'], failures: [] }) });
+  const read = (area, coveredAll) => mark({ state: own, kind: 'finding', id: `seam-alpha-${area}-1`, sha: head, file: reply('rls', { findings: [], coveredAll }) });
+  read('other', true);
+  read('all', false);
+  assert.throws(() => earlierTrain(own, { repo }), /without a finished critic/);
+  read('all', true);
+  assert.doesNotThrow(() => earlierTrain(own, { repo }));
+});
+
+test('a remote failure that comes back after its repair is open again, and a later run without it ends it', () => {
+  const own = join(base, 'remote-again');
+  const chain = ['ra-1', 'ra-2', 'ra-3'].map((file, i) => { if (!i) git('checkout', '-qb', 'swarm/ra', 'swarm/x'); return commit(file); });
+  git('checkout', '-q', 'swarm/x');
+  const x = { test: 'T', signature: 's', cause: 'c' };
+  const failed = (n, sha, failures) => { mark({ state: own, kind: 'remote', id: `alpha-${n}`, sha, file: reply('ra', { failures }) }); };
+  const joinIt = (n, sha) => mark({ state: own, kind: 'join', id: `alpha-${n}`, sha, file: reply('raj', { status: 'done', compiles: true, ran: ['unit'], failures: remoteNews(own, { join: `alpha-${n}` }).failures }) });
+  const open = () => status({ state: own, repo, train: 'swarm/ra', name: 'alpha' }).resume.findings.map((entry) => [entry.id, entry.status, entry.remote]);
+  failed(1, a, [x]);
+  joinIt(1, chain[0]);
+  mark({ state: own, kind: 'fixed', id: 'alpha-1-t', sha: chain[0] });
+  assert.deepEqual(open(), []);
+  failed(2, chain[1], [x]);
+  joinIt(2, chain[1]);
+  assert.deepEqual(open(), [['alpha-1-t', 'open', chain[1]]], 'the failing run held the repair');
+  mark({ state: own, kind: 'fixed', id: 'alpha-1-t', sha: chain[2] });
+  assert.deepEqual(open(), [], 'a newer repair answers it');
+  rmSync(join(own, 'fixed', 'alpha-1-t.json'));
+  failed(3, chain[2], []);
+  assert.deepEqual(open(), [], 'a later run without the failure ends it');
+});
+
+test('a remote failure goes to the next join when the one that took it tested nothing', () => {
+  const own = join(base, 'remote-lost');
+  mark({ state: own, kind: 'remote', id: 'alpha-1', sha: a, file: reply('ru', { failures: [{ test: 'T', signature: 's', cause: 'c' }] }) });
+  assert.equal(remoteNews(own, { join: 'alpha-2' }).failures.length, 1);
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('ruj', { status: 'unproven', ran: [], failures: [] }) });
+  assert.equal(remoteNews(own, { join: 'alpha-3' }).failures.length, 1);
+  mark({ state: own, kind: 'join', id: 'alpha-3', sha: head, file: reply('ruk', { status: 'done', ran: ['unit'], failures: [] }) });
+  assert.equal(remoteNews(own, { join: 'alpha-4' }).failures.length, 0);
+});
+
+test('a suite that may stay unproven is recorded as unproven when the merger says nothing; its own word needs a reader', () => {
+  const own = join(base, 'unrun');
+  const file = reply('unr', { status: 'done', compiles: true, merged: ['a'], ran: ['unit'], failures: [] });
+  execFileSync(process.execPath, [tool, 'mark', 'join', 'alpha-1', '--state', own, '--sha', head, '--file', file, '--unrun', 'arm', '--unrun', 'Unit']);
+  execFileSync(process.execPath, [tool, 'cannot-run', 'alpha-1', '--state', own, '--suite', 'arm']);
+  mark({ state: own, kind: 'built', id: 'a', sha: a, security: 'no' });
+  const { alpha } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains;
+  assert.deepEqual([alpha.unproven, alpha.cannot], [['arm'], ['arm']]);
+  assert.equal(report(own).forests[0].marks.tests, 'skipped');
+});
+
+test('a plan of one repository may leave its name out; several checkouts, or one no node names, are refused', () => {
+  const nameless = savePlan('nameless', [planNode('a', { repo: '' }), planNode('b', { repo: '' })]);
+  const brief = (told) => readFileSync(/file (.*?)\. Read/.exec(told.parts[0].brief)[1], 'utf8');
+  assert.ok(brief(closeReview(join(base, 'nl-1'), nameless, { repos: `o/r=${repo}` })).includes(`Checkout of o/r: ${repo}`));
+  assert.throws(() => closeReview(join(base, 'nl-2'), nameless, { repos: `o/r=${repo},o/s=${repo}` }), /these nodes name none: a, b/);
+  assert.throws(() => closeReview(join(base, 'nl-3'), savePlan('misspelt', [planNode('a')]), { repos: `o/rr=${repo}` }), /names o\/rr, which no node of the plan uses; the plan has o\/r/);
+  const { own, plan, ask } = askState('ask-nameless', [{ id: 'a', repo: '', paths: ['a/x.js'] }, { id: 'b', paths: ['b/x.js'] }]);
+  assert.equal(ask('a', 'b/x.js').owner, 'b', 'a node without a name may be in the same repository');
+  assert.equal(ask('a', 'lib/new.js').granted, true);
+  assert.equal(askPath(own, { path: 'lib/new.js', forest: 'b', reason: 'r', checkout: repo, plan }).owner, 'a');
+});
+
+test('a file that a tool writes belongs to no forest, unless only root may change it', () => {
+  const { own, ask } = askState('ask-generated', [{ id: 'a', paths: ['a/x.js'] }, { id: 'b', paths: ['Cargo.lock'] }]);
+  const generated = 'Cargo.lock,web/list.json';
+  for (const path of ['Cargo.lock', 'tools/Cargo.lock', 'web/list.json']) assert.match(ask('a', path, { generated }).why, /a tool writes it/, path);
+  assert.deepEqual(askedPaths(own), [], 'nobody takes it');
+  assert.equal(ask('a', 'Cargo.lock').owner, 'b');
+  assert.equal(ask('a', 'Cargo.lock', { generated, 'root-only': 'cargo.lock' }).owner, 'root');
 });

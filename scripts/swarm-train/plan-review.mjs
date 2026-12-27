@@ -99,6 +99,20 @@ export function checkoutsOf(text) {
 }
 
 /**
+ * The repository of a node by the checkouts root named: a node without a name means the only one. Several checkouts and a
+ * node without a name, or a checkout no node names, are refused: a critic would judge without the code and not know it.
+ */
+function repositoryNames(nodes, checkouts) {
+  const nameOf = (n) => n.repo?.trim() || (checkouts.size === 1 ? [...checkouts.keys()][0] : '');
+  const nameless = nodes.filter((n) => n.status !== 'done' && !nameOf(n)).map((n) => n.id);
+  if (checkouts.size > 1 && nameless.length) throw new Error(`--repos names several repositories (${[...checkouts.keys()].join(', ')}), and these nodes name none: ${nameless.join(', ')}`);
+  const used = new Set(nodes.map((n) => nameOf(n).toLowerCase()));
+  const strange = [...checkouts.keys()].filter((name) => !used.has(name));
+  if (strange.length) throw new Error(`--repos names ${strange.join(', ')}, which no node of the plan uses; the plan has ${[...used].map((name) => name || 'nodes without a name').join(', ')}`);
+  return nameOf;
+}
+
+/**
  * What still needs a critic, divided into parts, in the form of plan-check's `close` argument. `cross` judges the edges
  * between the parts at the same time. Writes who was asked, so that only an answer to this batch counts. A node with an open
  * finding is not asked about again while it is unchanged, so that a second critic cannot pass it by not noticing; `again`
@@ -127,8 +141,9 @@ export function closeReview(state, source, { only, again, repos, script, out, ma
   const before = new Map(due.map((n) => [n.id, openOf(markers.get(n.id))]));
   const asked = (n) => (before.get(n.id).length ? `\n  an earlier critic found (data): ${before.get(n.id).join('; ')}. Say whether that is corrected, here or in which other node. If it is not, repeat it as a finding.` : '');
   const checkouts = checkoutsOf(repos);
-  const places = (list) => [...new Set(list.map((n) => n.repo))].map((repo) => (checkouts.has(repo.toLowerCase()) ? `Checkout of ${repo}: ${checkouts.get(repo.toLowerCase())}`
-    : `No checkout is named for ${repo}. If your working folder is not one, judge nothing that needs its code and report that as a finding.`)).join('\n');
+  const nameOf = repositoryNames(plan.nodes, checkouts);
+  const places = (list) => [...new Set(list.map(nameOf))].map((repo) => (checkouts.has(repo.toLowerCase()) ? `Checkout of ${repo}: ${checkouts.get(repo.toLowerCase())}`
+    : `No checkout is named for ${repo || 'the repository'}. If your working folder is not one, judge nothing that needs its code and report that as a finding.`)).join('\n');
   const row = (n) => ({ id: n.id, demand: contentOf(n), ...(round(n) > 1 ? { round: round(n) } : {}) });
   mkdirSync(join(state, 'planned', 'briefs'), { recursive: true });
   // The briefs of a large plan are too long to hand over as an argument, so the critics read them as files.

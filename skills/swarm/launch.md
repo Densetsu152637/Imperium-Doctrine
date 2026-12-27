@@ -12,9 +12,9 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 | `security` true or false on every open node | the node field of plan schema 3. A plan with a gap is refused with the list; nobody guesses it |
 | Acceptance checks and exact `paths` per node | the node. A node without checks waits |
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
-| A checkout per repository name | `repos`; without it agents do not know where the repository is |
-| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `rename-suite <join id> --from <name> --to <name>` mends a wrong name |
-| Files that only root changes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list) |
+| A checkout per repository name | `repos`; without it agents do not know where the repository is. When it names one repository, nodes without a name belong to it. A `trains` entry that no node uses is refused |
+| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `swarm-train.mjs rename-suite <join id> --from <name> --to <name> --state <state>` mends a wrong name |
+| Files that only root changes, and files that a tool writes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list); `trains.<repo>.generated`, by default the known lock files |
 | How builders compile, and the disk limits | `builds` ([disk](#limits)) |
 
 From a node's notes the reader takes two things only. `foundation: true` on a line, or the tag `[foundation]`, marks a foundation. `hooks: a, b` on a line, or the sentence "This node may add additive hook lines only (...) in: a, b;", names files outside its paths where it may add single hook lines: a declaration, re-export, table entry, enum variant, field with default, match arm or a call into its own module. Hook files are no path conflict. A larger change there is a finding.
@@ -50,9 +50,9 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
 
 The forests in `next` form the next train. It may start before the earlier one is published, once that one is `finished`. Give it a run name and state folder of its own, and write its copy with `--after <state of the earlier run>`:
 
-`node <D>/scripts/swarm-train.mjs launch <plan> --state <new state> --script <D>/workflows/swarm-roadmap.js --out <new state>/launch.js --after <state>`
+`node <D>/scripts/swarm-train.mjs launch <plan> --state <new state> --script <D>/workflows/swarm-roadmap.js --out <new state>/launch.js --after <state> --repos <name>=<checkout>`
 
-The copy starts from the joined head of the earlier train, counts its forests as done and keeps their plan reviews. It refuses an earlier train that is not green. Then make the call of step 5 with the new `run` and `stateDir`. The last train holds all earlier ones: publish that one alone, or merge the earlier pull request first with a merge commit. Once the earlier train is in the base and done in the plan, leave `--after` out.
+The copy starts from the joined head of the earlier train, counts its forests as done and keeps their plan reviews. It asks Git and refuses an earlier train that is not finished: not green, a finding open, a repair unread or not joined, or security code without an audit. Then make the call of step 5 with the new `run` and `stateDir`. The last train holds all earlier ones: publish that one alone, or merge the earlier pull request first with a merge commit. Once the earlier train is in the base and done in the plan, leave `--after` out.
 
 ## Resume
 

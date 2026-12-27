@@ -44,6 +44,18 @@ export function readKind(state, kind, damaged = []) {
   });
 }
 
+/**
+ * What a builder left open by its built marker: checks answered with anything but yes, and what still needs a run. A
+ * marker without answers proves no check, so all of them go to the join.
+ */
+export function leftOpen(marker) {
+  const answers = Array.isArray(marker?.acceptance) ? marker.acceptance.filter((item) => item?.check) : [];
+  return {
+    unmet: answers.filter((item) => item.pass !== true).map((item) => String(item.check)),
+    needsProof: [...(marker?.needsProof || []).map(String), ...(answers.length ? [] : [`every acceptance check of ${marker?.id}: its builder recorded no answers`])],
+  };
+}
+
 /** Append one event. A short line in append mode is written whole, also with several writers. */
 export function logEvent(state, event) {
   mkdirSync(state, { recursive: true });

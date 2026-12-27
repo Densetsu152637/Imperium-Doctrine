@@ -3,17 +3,19 @@
 // interruption, and what several runs of one train share. Every command takes --state <dir>, or --state-of <checkout>
 // with --run <name> for doctrine-swarm/<name> in the Git common folder.
 //   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no]
+//        built needs a --file with an answer for the acceptance checks; join takes --unrun <suite>... for suites that may stay unproven
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
-//   remote-news --join <join id>     what the remote runs that no join has heard of yet reported
+//   remote-news --join <join id>     what the remote runs that no tested join has heard of yet reported
+//   cannot-run <join id> --suite <name>     a reader confirmed that this computer cannot run a suite the merger left out
 //   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
 //   take --want a,b --count n --since n [--wait s] [--ended a=state] [--min-free GB] [--max-worktrees n]
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
-//   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b]
+//   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b]
 //        a builder needs one file outside its paths: grants it at once, or names the owner
 //   asked [--for a,b]     every such request with its answer
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
@@ -21,7 +23,8 @@
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
 //        long notes stay in the state folder, where the builder reads them with `show note <id>`.
 //        With the options of `status` (--train, --repo or --repos, --name) the copy also carries `resume`; with
-//        --after <state folder of an earlier run> it is the following train, on the joined state of that run
+//        --after <state folder of an earlier run> and --repo or --repos it is the following train, on the joined state of
+//        that run, which has to be finished
 //   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
 //        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
 //        --again asks once more about an unchanged node whose defect was corrected in another node
@@ -35,9 +38,8 @@ import { askedPaths, askPath } from './swarm-train/ask-path.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
 import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { report } from './swarm-train/report.mjs';
-import { joinedForests, securityOf } from './swarm-train/security.mjs';
-import { ageOf, gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
-import { earlierTrain, isTested, joinsOf, numberOf, status, statusOfAll } from './swarm-train/status.mjs';
+import { gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
+import { earlierTrain, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
 
 export { slug, status };
 const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote'];
@@ -49,11 +51,19 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   if (!SHA.test(sha || '')) throw new Error('mark needs --sha, a commit id');
   const reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const by = String(runner || 1);
+  // The lead, and a resume, know the answers of a builder from here alone.
+  if (kind === 'built' && !(Array.isArray(reply.acceptance) && reply.acceptance.length && reply.acceptance.every((item) => item?.check && typeof item.pass === 'boolean'))) {
+    throw new Error('mark built needs --file <JSON {"acceptance": [{"check", "pass"}], "needsProof": []}> with an answer, true or false, for every acceptance check');
+  }
   mkdirSync(join(state, kind), { recursive: true });
   const path = join(state, kind, `${slug(id)}.json`);
   const old = readJson(path);
   // Several mergers write one join after another, and what the first merged stays merged.
-  if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
+  if (kind === 'join' && old) for (const key of ['merged', 'calls', 'proven', 'cannot']) reply[key] = [...new Set([...old[key] || [], ...reply[key] || []])];
+  // A suite that may stay unproven and did not run is unproven, whether or not the merger says so.
+  const same = (x, y) => x.trim().toLowerCase() === y.trim().toLowerCase();
+  const unrun = kind === 'join' && reply.status === 'done' ? (more.unrun || []).filter((name) => ![...reply.ran || [], ...reply.unproven || []].some((other) => same(name, other))) : [];
+  if (unrun.length) reply.unproven = [...reply.unproven || [], ...unrun];
   // A second reading of a forest does not erase the findings of the first.
   if (kind === 'review' && old && !sameCommit(old.sha, sha)) {
     mkdirSync(join(state, 'review-before'), { recursive: true });
@@ -78,25 +88,15 @@ export function renameSuite(state, id, { from, to }) {
   writeJson(path, marker);
 }
 
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-/**
- * Whether a joined state must stay on this machine: it holds a forest whose critic has not finished, security code or a
- * security repair without an audit of this very state, or a hole an auditor found that is neither fixed nor refuted. From
- * the markers as they are now, because a reader may find a security boundary after the join.
- */
-function owesReading(state, joined, upTo) {
-  const { secure, areaOf, covers, openAudits, loose } = securityOf(state, upTo.at);
-  const covered = covers(upTo.sha);
-  const reviews = readKind(state, 'review');
-  const built = readKind(state, 'built');
-  const ids = joinedForests(state, joined.filter((entry) => numberOf(entry) <= numberOf(upTo)));
-  return openAudits.length > 0 || (loose(ids).length > 0 && !covered('loose-repairs')) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
-    const mark = built.find((entry) => entry.id === id);
-    const review = reviews.find((entry) => entry.id === id);
-    if (!mark || !review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) return true;
-    return secure.has(id) && !covered(areaOf(id));
-  });
+/** The merger's word that this computer cannot run a suite counts only once a reader confirmed it. */
+export function cannotRun(state, id, { suite }) {
+  const path = join(state, 'join', `${slug(id || '')}.json`);
+  const marker = readJson(path);
+  if (!marker || !suite?.trim()) throw new Error('cannot-run <join id> --suite <name>');
+  writeJson(path, { ...marker, cannot: [...new Set([...marker.cannot || [], suite.trim()])] });
 }
+
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 /** The first joined state after `after`, for root to publish; null when none came in time. */
 export function nextJoin(state, { after = 0, name = '', wait = 0 }) {
   const until = Date.now() + Number(wait) * 1000;
@@ -109,13 +109,13 @@ export function nextJoin(state, { after = 0, name = '', wait = 0 }) {
 }
 
 /**
- * The remote runs that no join has heard of yet, for one join: { read: [sha], failures: [{ ..., remote: sha }] }. The same
- * join gets the same answer again, because it may be handed over or refused a lease; a later one never does.
+ * The remote runs that no tested join has heard of yet, for one join: { read: [sha], failures: [{ ..., remote: sha }] }. The
+ * same join gets the same answer again, because it may be handed over; a later one only when that join tested nothing.
  */
 export function remoteNews(state, { join: id }) {
   const repo = slug(id || '').replace(/-\d+$/, '');
   if (!repo) throw new Error('remote-news needs --join <repository>-<n>');
-  const runs = readKind(state, 'remote').filter((entry) => slug(entry.id).replace(/-\d+$/, '') === repo && (!entry.join || entry.join === id));
+  const runs = untakenRuns(state, repo, id);
   for (const entry of runs) writeJson(join(state, 'remote', `${slug(entry.id)}.json`), { ...entry, join: id });
   return { read: runs.map((entry) => entry.sha), failures: runs.flatMap((entry) => (entry.failures || []).map((x) => ({ ...x, remote: entry.sha }))) };
 }
@@ -161,6 +161,7 @@ const COMMANDS = {
     appendFileSync(join(state, 'progress.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);
   },
   'rename-suite': (state, [id], options) => renameSuite(state, id, options),
+  'cannot-run': (state, [id], options) => cannotRun(state, id, options),
   'next-join': (state, _, options) => nextJoin(state, options),
   'plan-review': (state, [action, ...rest], options) => {
     if (action === 'close') return closeReview(state, rest[0], options);
@@ -171,7 +172,7 @@ const COMMANDS = {
   launch: (state, [source], { script, out, after, ...options }) => {
     const found = options.train ? COMMANDS.status(state, [], options) : null;
     const { resume, ...checked } = found || {};
-    const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after)) } } : {}) });
+    const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after), options) } } : {}) });
     return { ...copy, ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
   },
   admit: (state, [source], options) => admit(state, source, options),
@@ -188,7 +189,7 @@ function main(argv) {
     else {
       const key = rest[i].slice(2);
       const value = rest[++i];
-      options[key] = key === 'dir' ? [...options.dir || [], value] : value;
+      options[key] = ['dir', 'unrun'].includes(key) ? [...options[key] || [], value] : value;
     }
   }
   if (command === 'nodes') {

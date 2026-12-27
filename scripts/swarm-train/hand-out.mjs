@@ -8,7 +8,7 @@ import { listWorktrees, samePath } from '../retire/inspect.mjs';
 import { retireWorktree } from '../retire/retire.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { admitted } from './plan-review.mjs';
-import { claim, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
+import { claim, leftOpen, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const list = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
@@ -89,8 +89,7 @@ export function take(state, options) {
       if (event.kind === 'built') {
         // The lead knows of this forest only what is told here, so what its builder left open comes with it.
         const marker = readJson(join(state, 'built', `${slug(event.id)}.json`));
-        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }),
-          unmet: (marker?.acceptance || []).filter((item) => item?.pass === false).map((item) => String(item.check)), needsProof: (marker?.needsProof || []).map(String) });
+        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }), ...leftOpen(marker || { id: event.id }) });
       }
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);

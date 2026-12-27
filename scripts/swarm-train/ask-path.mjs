@@ -10,8 +10,11 @@ import { gitIn, logEvent, readEvents, readKind, slug } from './state.mjs';
 export const ASK_LIMIT = 5;
 const low = (value) => String(value ?? '').toLowerCase();
 const overlaps = (x, y) => x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
-// Agent rules, CI, host settings, secrets and Git's own files steer or protect every forest. No plan path opens them by asking.
-const ROOT_ONLY = [/^\.(git[^/]*|claude|codex)(\/|$)/, /(^|\/)(agents|claude)(\.[^/]*)?\.md$/, /(^|\/)\.env[^/]*(\/|$)/];
+// Agent rules, CI, host and build settings, secrets and Git's own files steer or protect every forest. No plan path opens
+// them by asking. train.md names the same kinds.
+const ROOT_ONLY = [/^\.(git[^/]*|claude|codex|circleci|buildkite)(\/|$)/, /(^|\/)(agents|claude)(\.[^/]*)?\.md$/, /(^|\/)\.env[^/]*(\/|$)/,
+  /(^|\/)(jenkinsfile[^/]*|(azure|bitbucket)-pipelines\.ya?ml|\.travis\.yml|appveyor\.yml)$/, /(^|\/)(\.mcp\.json|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.netrc|\.cargo\/[^/]+)$/,
+  /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]+\.(pem|key|p12|pfx|jks|keystore|crt|cer))$/];
 
 /** One relative file path in the plan's spelling, or why it is none. */
 function fileIn(checkout, asked) {
@@ -36,22 +39,25 @@ function placeOf(plan) {
 }
 
 /** Who owns the path by the plan: { own }, { owner, why }, or nothing. Finished forests of this run still own theirs. */
-function ownerOf(state, { plan, forest, path, rootOnly }) {
+function ownerOf(state, { plan, forest, path, rootOnly, generated }) {
   if (!plan) return { owner: '', why: 'the run has no plan to look the owner up in' };
   const built = new Set(readKind(state, 'built').map((entry) => entry.id));
   const nameOf = (n) => n.forest || n.id;
   const nodes = loadPlan(plan).nodes.filter((n) => n.status !== 'done' || built.has(nameOf(n)));
   const mine = nodes.filter((n) => nameOf(n) === forest);
   if (!mine.length) throw new Error(`the plan has no open forest ${forest}`);
-  const here = nodes.filter((n) => low(n.repo) === low(mine[0].repo));
+  // A node without a repository may belong to any: only two different names are two repositories.
+  const here = nodes.filter((n) => !n.repo || !mine[0].repo || low(n.repo) === low(mine[0].repo));
   const holds = (n) => (n.paths || []).some((entry) => {
     // A pattern owns the folder it starts in.
     const own = low(entry).replace(/[*?{].*$/, '').replace(/\/+$/, '');
     return own && overlaps(own, low(path));
   });
-  if (mine.some((n) => (n.paths || []).some((entry) => low(path) === low(entry) || low(path).startsWith(`${low(entry).replace(/\/+$/, '')}/`)))) return { own: true };
+  if (mine.some((n) => (n.paths || []).some((entry) => low(path) === low(entry) || low(path).startsWith(`${low(entry).replace(/\/+$/, '')}/`)))) return { own: true, why: 'it is in the path list already' };
   const wanted = [placeOf(plan), ...String(rootOnly || '').split(',')].map((entry) => low(entry).trim().replace(/\/+$/, '')).filter(Boolean);
   if (ROOT_ONLY.some((rule) => rule.test(low(path))) || wanted.some((entry) => overlaps(entry, low(path)))) return { owner: 'root', why: 'only root changes this file' };
+  // Every forest that adds a package changes a lock file, so nobody owns it.
+  if (String(generated || '').split(',').map((entry) => low(entry).trim()).some((entry) => entry && (low(path) === entry || (!entry.includes('/') && low(path).endsWith(`/${entry}`))))) return { own: true, why: 'a tool writes it: commit what the tool changed, never by hand' };
   const others = here.filter((n) => nameOf(n) !== forest && holds(n));
   const other = others.find((n) => n.security !== false) || others[0];
   if (other) return { owner: nameOf(other), why: `it belongs to ${nameOf(other)}${other.security === false ? '' : ', a security forest'}` };
@@ -73,7 +79,7 @@ export function askedPaths(state, { for: only } = {}) {
     if (old?.granted) continue;
     if (!old) countOf.set(event.id, (countOf.get(event.id) || 0) + 1);
     const granted = [...rows.values()].filter((row) => row.granted);
-    const rival = granted.find((row) => row.forest !== event.id && row.repo === event.repo && overlaps(low(row.path), low(event.path)));
+    const rival = granted.find((row) => row.forest !== event.id && (!row.repo || !event.repo || row.repo === event.repo) && overlaps(low(row.path), low(event.path)));
     const refusal = event.why ? { owner: event.owner || '', why: event.why }
       : rival ? { owner: rival.forest, why: `it was granted to ${rival.forest}` }
         : granted.filter((row) => row.forest === event.id).length >= ASK_LIMIT ? { owner: '', why: `${ASK_LIMIT} files were granted already: the path list of the plan is wrong, root has to look at it`, limit: true } : null;
@@ -83,12 +89,12 @@ export function askedPaths(state, { for: only } = {}) {
   return [...rows.values()].filter((row) => !wanted.length || wanted.includes(row.forest)).map(({ repo, ...row }) => row);
 }
 
-export function askPath(state, { path: asked, forest, reason, checkout, plan, runner, 'root-only': rootOnly }) {
+export function askPath(state, { path: asked, forest, reason, checkout, plan, runner, 'root-only': rootOnly, generated }) {
   if (!forest || !checkout || !String(reason || '').trim()) throw new Error('ask <path> needs --forest, --checkout and --reason');
   const { path, why } = fileIn(checkout, asked);
   if (!path) return { granted: false, path: asked, why };
-  const { own, ...found } = ownerOf(state, { plan, forest, path, rootOnly });
-  if (own) return { granted: true, path, why: 'it is in the path list already' };
+  const { own, ...found } = ownerOf(state, { plan, forest, path, rootOnly, generated });
+  if (own) return { granted: true, path, why: found.why };
   // Appended whole and read back: a request that stands before this one has the file.
   logEvent(state, { kind: 'ask', id: forest, path, reason: String(reason).trim().slice(0, 400), ...found, runner: String(runner || 1) });
   const { id, ...answer } = askedPaths(state, { for: forest }).find((row) => low(row.path) === low(path));
