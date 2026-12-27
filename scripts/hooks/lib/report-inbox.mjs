@@ -209,13 +209,46 @@ export function retireStub(stub, validFile) {
   }
 }
 
-/** The instruction a leaf gets when its pointer fails. */
-export function pointerReason(error, dir) {
+/** Letters and digits only, so task IDs that differ in punctuation compare equal. */
+const loose = (s) => str(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * For a refused message that names a result file in the inbox (or whose task has one): the sentence giving the line to
+ * send, or what is wrong with the file; '' when no single file of this task is found. Only files directly in the inbox
+ * are read. A valid file under another name is copied to the expected one. The line is checked again when sent.
+ */
+export function correction(input, message, env = process.env) {
+  const dir = inboxDir(input.session_id, env);
+  const parsed = parsePointer(str(message).replace(INVALID_RE, '').trim().split(/\r?\n/)[0]);
+  const taskId = parsed.ok ? parsed.value.taskId : '';
+  let names = [...new Set(str(message).match(/[A-Za-z0-9._-]+\.r[1-9][0-9]*\.md/g) ?? [])].filter((n) => fs.existsSync(path.join(dir, n)));
+  if (!names.length && taskId) {
+    const last = nextRound(dir, taskId) - 1;
+    if (last) names = [resultFileName(taskId, last)];
+  }
+  if (names.length !== 1) return '';
+  let file = path.join(dir, names[0]);
+  const read = readResultFile(file, env);
+  if (!read.ok) return ` Fix that file first: ${read.error}.`;
+  const result = read.value;
+  const id = pointerTaskId(result.task_id);
+  if (taskId && loose(taskId) !== loose(id)) return '';
+  if (!new RegExp(`^${safeSegment(id).replace(/[.]/g, '\\.')}\\.r[1-9][0-9]*\\.md$`).test(names[0])) {
+    const saved = saveReport(input, readText(file).value, result, env);
+    if (!saved.ok) return '';
+    file = saved.value;
+  }
+  return ` Send exactly this line: ${formatPointer(result, file)}`;
+}
+
+/** The instruction a leaf gets when its pointer fails; fix is the `correction` sentence, or ''. */
+export function pointerReason(error, dir, fix = '') {
+  if (fix.startsWith(' Send exactly')) return `Your pointer hand-back failed: ${error}.${fix}`;
   return (
     `Your pointer hand-back failed: ${error}. ` +
     `Write your full report (prose, then the doctrine-result/1 block as the last fenced json block) to ${slashed(dir)}/<task-id>.r<N>.md ` +
     `(N the round, from 1), then hand back exactly one line: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, ` +
     `adding " | open: <first false or null goal>" only when a verdict is false or null or the status is blocked.` +
-    (error.includes(' is invalid: ') ? resultExample() : '')
+    fix + resultExample()
   );
 }

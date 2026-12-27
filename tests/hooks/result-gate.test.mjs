@@ -6,7 +6,7 @@ import {
   SCHEMA_FIXTURE, decisionOf, makeTmp, mainTranscriptPath, readJsonl, reasonOf, reportWith, rmTmp, runHookScript, validResult,
   writeSubagentTranscript,
 } from './helpers.mjs';
-import { PROSE_CAP_CHARS } from '../../scripts/hooks/lib/result-block.mjs';
+import { POINTER_FORM, PROSE_CAP_CHARS, resultShortForm } from '../../scripts/hooks/lib/result-block.mjs';
 
 const POINTER_ASK = /Hand back the one-line pointer, not the full report/;
 /** The exact pointer line a pointer request tells the leaf to resend. */
@@ -66,6 +66,16 @@ describe('result-gate suite', () => {
       assert.equal(decisionOf(handback(a, 'prose only')), 'deny');
       assert.equal(handback(a, reportWith(validResult())).stdout, '');
       assert.equal(readJsonl(missPath()).length, 0);
+    });
+
+    test('every refusal carries the block and line to copy', () => {
+      const a = agent();
+      const ptr = 'RESULT N3 | ready for review | 1/1 pass | nowhere';
+      for (const message of ['no block', ptr, ptr, ptr, ptr]) {
+        const reason = reasonOf(handback(a, message));
+        assert.ok(reason.includes(resultShortForm().slice(0, 60)), reason);
+        assert.ok(reason.includes(POINTER_FORM), reason);
+      }
     });
 
     test('malformed JSON in the block is denied and named', () => {

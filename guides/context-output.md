@@ -19,7 +19,7 @@ The source must be text and no larger than 4 MiB. Capture also requires a sessio
 
 Only text-only output from the supported filesystem read, search, and list tools is indexed. Write tools, structured results, failed results, live sessions, and calls that return IDs needed for continuation are skipped. Hook behavior is best-effort. It does not change a tool's permissions or turn a failure into success.
 
-For eligible Claude Code workspace text files larger than 16 KiB, a blind whole-file `Read` is denied before the contents are opened. Retry with an explicit line offset and limit such as `offset: 1` and `limit: 200`, then request later pages with an increased offset. The PreToolUse hint for shell and filesystem reads is advisory only. It does not change the call or make a permission decision.
+A whole-file `Read` is never denied: the host pages long files itself. For eligible Claude Code workspace text files larger than 64 KiB, the hook adds a hint that the read may return only its first page. The PreToolUse hint for shell and filesystem reads is advisory only. It does not change the call or make a permission decision.
 
 ## Find and inspect evidence
 

@@ -118,20 +118,26 @@ export function gateReason(errors, id = RESULT_SCHEMA_ID) {
   );
 }
 
-/** A complete minimal block that passes validation, for refusals. It ends with a line break so text may follow. */
-export function resultExample(id = RESULT_SCHEMA_ID) {
-  const example = {
+/** The pointer line form, as the start text and every refusal show it. */
+export const POINTER_FORM = 'RESULT <task_id> | <status> | <passed>/<total> pass | <file>';
+
+/** The minimal valid block as one line; workflows/AGENTS.leaf.md carries the same line. */
+export function resultShortForm(id = RESULT_SCHEMA_ID) {
+  return JSON.stringify({
     schema: id,
-    task_id: '<task-id>',
+    task_id: '<id>',
     status: 'ready for review',
-    verdicts: [{ goal: '<goal>', pass: null, evidence: '<command and result>' }],
+    verdicts: [{ goal: '<goal>', pass: null, evidence: '<proof>' }],
     commits: [],
     paths: [],
-    next_action: { action: '<next step>', owner: 'root' },
+    next_action: { action: '<next>', owner: 'root' },
     lessons: [],
-    gaps: [],
-  };
-  return `\nMinimal block that passes (fill in <...>; set pass true or false once checked; a lesson is {"trigger","lesson"}):\n\`\`\`json\n${JSON.stringify(example)}\n\`\`\`\n`;
+  });
+}
+
+/** The block and line to copy, for refusals. It ends with a line break so text may follow. */
+export function resultExample(id = RESULT_SCHEMA_ID) {
+  return `\nMinimal block that passes (fill in <...>; set pass true or false once checked; a lesson is {"trigger","lesson"}):\n\`\`\`json\n${resultShortForm(id).replace(/}$/, ',"gaps":[]}')}\n\`\`\`\nThen hand back one line: ${POINTER_FORM}\n`;
 }
 
 /* ---------- workflow leaf detection ---------- */
@@ -153,6 +159,17 @@ function readHead(file, bytes = 262144) {
   try {
     const buf = Buffer.alloc(bytes);
     const n = fs.readSync(fd, buf, 0, bytes, 0);
+    return buf.subarray(0, n).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function readTail(file, bytes = 1048576) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    const n = fs.readSync(fd, buf, 0, bytes, Math.max(0, fs.fstatSync(fd).size - bytes));
     return buf.subarray(0, n).toString('utf8');
   } finally {
     fs.closeSync(fd);
@@ -191,6 +208,32 @@ export function isWorkflowLeaf(input) {
         if (role !== 'user') continue;
         const parts = textOf(rec);
         return parts.some(startsAsLeaf) || startsAsLeaf(parts.join(''));
+      }
+    } catch {
+      /* try the next candidate */
+    }
+  }
+  return false;
+}
+
+/** True when the subagent's transcript shows an accepted StructuredOutput call: its caller reads that call, not a report. */
+export function answeredBySchema(input) {
+  for (const file of subagentTranscriptCandidates(input)) {
+    try {
+      const calls = new Set();
+      for (const line of readTail(file).split(/\r?\n/)) {
+        if (!line.includes('StructuredOutput') && !line.includes('tool_result')) continue;
+        let rec;
+        try {
+          rec = JSON.parse(line);
+        } catch {
+          continue;
+        }
+        const content = rec?.message?.content;
+        for (const part of Array.isArray(content) ? content : []) {
+          if (part?.type === 'tool_use' && part.name === 'StructuredOutput') calls.add(part.id);
+          if (part?.type === 'tool_result' && calls.has(part.tool_use_id) && !part.is_error) return true;
+        }
       }
     } catch {
       /* try the next candidate */
