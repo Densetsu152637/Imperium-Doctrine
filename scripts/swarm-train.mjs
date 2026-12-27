@@ -90,8 +90,7 @@ function owesReading(state, joined, upTo) {
   const reviews = readKind(state, 'review');
   const built = readKind(state, 'built');
   const ids = joinedForests(state, joined.filter((entry) => numberOf(entry) <= numberOf(upTo)));
-  const secureAreas = [...ids].filter((id) => secure.has(id)).map(areaOf);
-  return openAudits.length > 0 || (loose.length > 0 && !covered('changes') && !(secureAreas.length && secureAreas.every(covered))) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
+  return openAudits.length > 0 || (loose(ids).length > 0 && !covered('loose-repairs')) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
     const mark = built.find((entry) => entry.id === id);
     const review = reviews.find((entry) => entry.id === id);
     if (!mark || !review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) return true;
