@@ -31,16 +31,34 @@ const line = (what, how, next, at, now, cap = 90) => ({ at: millis(at) || 0, tex
 /** For `how` built from a link and blockers: each part is already cut, so the row is not. */
 const WHOLE = 1000;
 
-function queueRows(session, env, now, add) {
+/**
+ * Where "Done since" starts: `{ at, said }`, with `said` false when no message is on record and `at` is 24 hours back.
+ * As text (`<ms>` or `day-<ms>`) it goes into the full-list and next-page commands: asking for the full list is itself
+ * a new message, which must not move the start past the rows that the overview counted.
+ */
+export function parseSince(text) {
+  const m = /^(day-)?(\d+)$/.exec(text ?? '');
+  return m ? { at: Number(m[2]), said: !m[1] } : null;
+}
+const sinceText = (since) => `${since.said ? '' : 'day-'}${since.at}`;
+const lastDay = (now) => ({ at: now - DAY, said: false });
+
+/** The shell command that prints the overview again, or one page of it. */
+export function statusCommand({ all, host, session, since, page, asOf }) {
+  const script = fileURLToPath(new URL('../ledger.mjs', import.meta.url));
+  return `node "${script}" status${all ? ' --all' : ''}${host ? ` --host ${host}` : ''}${session ? ` --session ${session}` : ''}${since ? ` --since ${since}` : ''}${page ? ` --page ${page} --as-of ${asOf}` : ''}`;
+}
+
+function queueRows(session, env, now, add, from) {
   const state = readState(session, env);
   // The owner's own messages; copies made by split or claim and requests root added are not new messages.
   const said = (state?.items ?? []).filter((i) => !i.from && !i.by && i.kind !== 'courtesy').map((i) => i.sent ?? i.created);
-  const since = said.length ? Math.max(...said) : 0;
+  const since = from ?? (said.length ? { at: Math.max(...said), said: true } : lastDay(now));
   for (const i of state?.items ?? []) {
     const old = now - i.at > waitLimitMs(env);
     if (!isOpen(i)) {
       // A thank-you is closed by itself: no finished work to report.
-      if (i.kind !== 'courtesy' && (i.state === 'done' || i.state === 'dropped') && i.at > (since || now - DAY)) {
+      if (i.kind !== 'courtesy' && (i.state === 'done' || i.state === 'dropped') && i.at > since.at) {
         add('done', line(i.text, i.state === 'done' ? i.note || 'finished' : `dropped: ${i.note ?? 'on your word'}`, 'nothing needed', i.at, now));
       }
     } else if (i.state === 'new') add('new', line(i.text, 'recorded, no work noted yet', 'I take it up', i.created, now));
@@ -75,7 +93,7 @@ function ledgerRows(env, now, since, add) {
     const state = LEDGER_STATE[i.state] ?? i.state;
     if (!ledgerOpen(i)) {
       const outcome = i.outcome ? `: ${oneLine(i.outcome)}` : '';
-      if (Date.parse(i.closedAt) > (since || now - DAY)) add('done', line(what, `${state}${pr}${outcome}`, 'nothing needed', i.closedAt, now, WHOLE));
+      if (Date.parse(i.closedAt) > since.at) add('done', line(what, `${state}${pr}${outcome}`, 'nothing needed', i.closedAt, now, WHOLE));
     } else if (i.owner === 'user') add('owner', line(what, `${state}${pr}`, i.next || 'tell me how to go on', i.updatedAt, now, WHOLE));
     else if (i.state === 'blocked' || i.blockers.length) {
       // The ledger keeps a blocker after it closes; say so, or the row contradicts the finished list.
@@ -140,12 +158,16 @@ function writerRows(session, env, now, add) {
 
 const SECTIONS = [['done', 'Done since your last message'], ['running', 'Running'], ['stuck', 'Stuck'], ['owner', 'Waiting for you'], ['new', 'Not started']];
 
-/** The overview text for one session. A source that cannot be read is named, never silently left out. */
-export function overview(session, env = process.env, now = Date.now(), { all = false } = {}) {
+/**
+ * The overview for one session: `{ text, since, hidden }`, where `since` is the start used, as text, and `hidden` says
+ * that rows were only counted. A source that cannot be read is named, never silently left out.
+ * `from` is the `since` text of an earlier overview, for its full list and its later pages.
+ */
+export function report(session, env = process.env, now = Date.now(), { all = false, from } = {}) {
   const rows = Object.fromEntries(SECTIONS.map(([key]) => [key, []]));
   const add = (key, row) => rows[key].push(row);
   const notes = [];
-  let since = 0;
+  let since = parseSince(from);
   const source = (name, read) => {
     try {
       read();
@@ -155,26 +177,34 @@ export function overview(session, env = process.env, now = Date.now(), { all = f
   };
   if (session && enabled(env)) {
     source('the list of your requests', () => {
-      const queue = queueRows(session, env, now, add);
+      const queue = queueRows(session, env, now, add, since);
       since = queue.since;
       notes.push(...queue.notes);
     });
   } else notes.push('Your requests are not included: they are not being recorded here.');
+  since ??= lastDay(now);
   source('the work ledger', () => ledgerRows(env, now, since, add));
   source('the roadmap task reservations', () => claimRows(env, now, add));
   source('the list of background workers', () => writerRows(session, env, now, add));
+  let hidden = false;
   const out = ['Status, from the records on this computer. Nothing was checked over the network; each entry says how old it is.'];
   for (const [key, title] of SECTIONS) {
     const list = rows[key].sort((a, b) => b.at - a.at).map((r) => r.text);
     const shown = all ? list.length : ROWS;
     if (key === 'new' && !list.length) continue;
-    const head = key === 'done' ? `${title} (${since ? `sent ${age(since, now)}` : 'not on record, showing the last 24 hours'})` : title;
+    const head = key === 'done' ? `${title} (${since.said ? `sent ${age(since.at, now)}` : 'not on record, showing the last 24 hours'})` : title;
     out.push('', `${head}: ${list.length || 'nothing'}`, ...list.slice(0, shown));
-    if (list.length > shown) out.push(`- and ${list.length - shown} more not shown; ask for the full list`);
+    if (list.length > shown) {
+      hidden = true;
+      out.push(`- and ${list.length - shown} more not shown; ask for the full list`);
+    }
   }
   if (notes.length) out.push('', ...notes);
-  return out.join('\n');
+  return { text: out.join('\n'), since: sinceText(since), hidden };
 }
+
+/** The overview text alone. */
+export const overview = (...args) => report(...args).text;
 
 /** For UserPromptSubmit: the instruction and overview when the owner typed only a status word or the command, else ''. */
 export function statusAnswer(input, env = process.env, now = Date.now(), host = 'claude') {
@@ -182,7 +212,8 @@ export function statusAnswer(input, env = process.env, now = Date.now(), host = 
   if (env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return '';
   if (!overviewAnswers(ownerText(input?.prompt))) return '';
   // Another host keeps its records elsewhere, and its shell does not say which host it is.
-  const other = ['claude', 'claude-code'].includes(host) ? '' : ` --host ${host}`;
-  const full = `node "${fileURLToPath(new URL('../ledger.mjs', import.meta.url))}" status --all${other} --session ${session}`;
-  return `The owner asked for the status. Reply with this overview: keep every line, but say internal ids or codes in plain words (translate if they write in another language); add nothing else from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n${NEXT_PAGE}\n\n${overview(session, env, now)}`;
+  const other = ['claude', 'claude-code'].includes(host) ? '' : host;
+  const got = report(session, env, now);
+  const full = statusCommand({ all: true, host: other, session, since: got.since });
+  return `The owner asked for the status. Reply with this overview: keep every line, but say internal ids or codes in plain words (translate if they write in another language); add nothing else from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n${NEXT_PAGE}\n\n${got.text}`;
 }

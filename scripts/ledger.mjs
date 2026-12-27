@@ -8,18 +8,17 @@
 //   node scripts/ledger.mjs board [--repo r] [--state s] [--mine] [--all] [--json]
 //   node scripts/ledger.mjs next [--mine]
 //   node scripts/ledger.mjs prune
-//   node scripts/ledger.mjs status [--all] [--host h] [--page n] (the owner's overview, see ledger/overview.mjs; --all: every row)
+//   node scripts/ledger.mjs status [--all] [--host h] [--since t] [--page n] (the owner's overview, see ledger/overview.mjs; --all: every row)
 //   node scripts/ledger.mjs queue list|take|wait|done|drop|split|add|claim ...   (owner requests, see ledger/queue/commands.mjs)
 //
 // Data: ${CLAUDE_PLUGIN_DATA}/ledger/ (events.jsonl is the truth, board.json a cache). Session id: --session or
 // CLAUDE_SESSION_ID or CLAUDE_CODE_SESSION_ID (Claude Code's shell). Exit 0 on success, 1 on an error, 2 on a usage
 // error. No error escapes as a throw.
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { dataDir, isMain, str } from './hooks/lib/hook-io.mjs';
 import { CLOSED, REQUEST, append, checkText, err, isOpen, loadBoard, ok, parseFields, prune } from './ledger/store.mjs';
 import { DEFAULT_CAPTURE_BYTES, trimThreshold } from './context/core.mjs';
-import { overview } from './ledger/overview.mjs';
+import { parseSince, report, statusCommand } from './ledger/overview.mjs';
 import { queueCommand } from './ledger/queue/commands.mjs';
 import { actionable, NEXT_ROWS, renderBoard, select } from './ledger/view.mjs';
 
@@ -35,7 +34,7 @@ export function parseArgv(argv) {
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--repo' || a === '--state' || a === '--session' || a === '--host' || a === '--page' || a === '--as-of') {
+    if (a === '--repo' || a === '--state' || a === '--session' || a === '--host' || a === '--page' || a === '--as-of' || a === '--since') {
       if (!argv[i + 1]) return err(`${a} needs a value`);
       flags[a.slice(2)] = argv[++i];
     } else if (a === '--mine' || a === '--claim' || a === '--all' || a === '--json') flags[a.slice(2)] = true;
@@ -83,7 +82,7 @@ export function run(argv, opts = {}) {
   if (!parsed.ok) return parsed;
   const { pos, flags } = parsed.value;
   const [cmd, id, ...rest] = pos;
-  const stray = ['host', 'page', 'as-of'].find((f) => flags[f] && cmd !== 'status');
+  const stray = ['host', 'page', 'as-of', 'since'].find((f) => flags[f] && cmd !== 'status');
   if (stray) return { ok: false, error: `unknown flag --${stray}`, usage: true };
   const dir = ledgerDir(env);
   const session = str(flags.session) || str(env.CLAUDE_SESSION_ID) || str(env.CLAUDE_CODE_SESSION_ID);
@@ -133,8 +132,12 @@ export function run(argv, opts = {}) {
     const at = Number(flags['as-of']) || now.getTime();
     const number = Number(flags.page ?? 1);
     if (!Number.isInteger(number) || number < 1) return usage('--page takes a number from 1');
-    const next = (n) => `node "${fileURLToPath(import.meta.url)}" status${flags.all ? ' --all' : ''}${flags.host ? ` --host ${flags.host}` : ''}${session ? ` --session ${session}` : ''} --page ${n} --as-of ${at}`;
-    const got = overviewPage(overview(session, own, at, { all: flags.all }), number, next, own);
+    if (flags.since && !parseSince(flags.since)) return usage('--since takes the value that the overview printed');
+    const view = report(session, own, at, { all: flags.all, from: flags.since });
+    const command = { host: flags.host, session, since: view.since };
+    const next = (n) => statusCommand({ ...command, all: flags.all, page: n, asOf: at });
+    const full = view.hidden && !flags.all ? `\n\nCommand for the full list: ${statusCommand({ ...command, all: true })}` : '';
+    const got = overviewPage(view.text + full, number, next, own);
     return got === null ? usage(`there is no page ${number}; start again without --page`) : ok(got);
   }
   if (cmd === 'board' || cmd === 'next') {

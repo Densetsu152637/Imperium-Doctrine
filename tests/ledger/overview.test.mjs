@@ -224,6 +224,59 @@ describe('what reaches the reader', () => {
     assert.match(w.say('status'), /names a next page, run that command too/);
   });
 
+  const tick = () => new Promise((done) => setTimeout(done, 5));
+  /** Run the command a text names, page by page, and return all its lines. */
+  const follow = (w, text, from) => {
+    let argv = text.match(from)[1].split(' ');
+    const seen = [];
+    while (argv) {
+      const got = run(argv, { env: w.env });
+      assert.ok(got.ok, got.error);
+      seen.push(...got.value.split('\n'));
+      const next = got.value.match(/Next page: node "[^"]+" (.+)$/);
+      argv = next ? next[1].split(' ') : null;
+    }
+    return seen.join('\n');
+  };
+  const finished = async (w, count) => {
+    await tick();
+    for (let i = 0; i < count; i++) {
+      w.ledger('add', `f${i}`, 'repo=app', `title=Finished job ${i} ${'x'.repeat(70)}`, 'state=running');
+      w.ledger('close', `f${i}`, 'done', 'seen');
+    }
+    await tick();
+  };
+  const rows = (text) => [...new Set([...text.matchAll(/^- Finished job (\d+) /gm)].map((m) => m[1]))].length;
+
+  test('asking for the full list does not move the start of "done since" past the rows it is asked for', async () => {
+    const w = world();
+    w.say('Fix the export dialog');
+    w.queue('done', 'q1', 'fixed');
+    await finished(w, 90);
+    const told = w.say('status');
+    assert.match(told, /Done since your last message \([^)]*\): 91\n/);
+    await tick();
+    w.say('yes, the full list please'); // a new request, newer than everything finished
+    const full = follow(w, told, /run: node "[^"]+" (.+)/);
+    assert.match(full, /Done since your last message \([^)]*\): 91\n/);
+    assert.equal(rows(full), 90);
+    assert.match(full, /- Fix the export dialog: fixed/);
+    assert.match(full, /Page (\d+) of \1, the last\./);
+  });
+  test('the status command names a full-list command with the same start, also with no message on record', async () => {
+    const w = world();
+    await finished(w, 8);
+    const short = run(['status', '--session', 's1'], { env: w.env }).value;
+    assert.match(short, /not on record, showing the last 24 hours\): 8\n/);
+    await tick();
+    w.say('full list');
+    const full = follow(w, short, /Command for the full list: node "[^"]+" (.+)/);
+    assert.match(full, /not on record, showing the last 24 hours\): 8\n/);
+    assert.equal(rows(full), 8);
+    assert.doesNotMatch(run(['status', '--all'], { env: w.env }).value, /Command for the full list/);
+    assert.equal(run(['status', '--since', 'yesterday'], { env: w.env }).ok, false);
+  });
+
   test('the link and the blocker are printed whole', () => {
     const w = world();
     w.ledger('add', 'DCT-1', 'repo=app', 'title=Sign the installer for every platform we ship', 'state=running');
