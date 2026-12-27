@@ -73,7 +73,7 @@
       "measure": { "type": "boolean", "description": "return size, waves, runs needed and the start line without building" },
       "planReview": {
         "type": "object",
-        "description": "{ nodes: [{ id, revision, verdict, findings, fixes, words, reason }] }, the reviewed nodes with the content each verdict was given for, as swarm-train.mjs nodes prints it; a forest with a node that has none does not start"
+        "description": "{ nodes: [{ id, revision, verdict, findings, remarks, fixes, words, reason }] }, the reviewed nodes with the content each verdict was given for, as swarm-train.mjs nodes prints it; a forest with a node that has none, or a finding that blocks, does not start. A finding is { kind: blocks or remark, line, failure, about, text }; a text without a kind blocks. remarks is their number where the texts stay in the state folder"
       },
       "runner": {
         "type": "object",

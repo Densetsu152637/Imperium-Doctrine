@@ -79,6 +79,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *   close, improvements, outOfScope, skipped, diffLines: optional close and improvement results,
  *   needsProof: optional commands a refused lease left unrun,
  *   askedPaths: (optional files outside the owned paths that a build-only implementer asked for, with the answers),
+ *   remarks: (optional answers of a build-only implementer to the remarks of the plan review),
  *   why: optional reason the chains arguments were refused before any agent ran,
  *   chains: optional [{ status, nodes: [{ id, status, branch, worktree, commit, pr, pushed, acceptance,
  *            rounds, open, why, needsProof, receipt, tokens, handoff }] }]. Each handoff carries root's next action,
@@ -140,6 +141,7 @@ const DONE = {
 }
 // Pull request pairs keep their reply as it is: only a builder of a train reports what it asked for.
 if (BUILD_ONLY) DONE.properties.askedPaths = { type: 'array', items: { type: 'object' }, description: 'only when the brief names a command for files outside the owned paths: what its list command prints, unchanged' }
+if (BUILD_ONLY) DONE.properties.remarks = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, answer: { type: 'string' } }, required: ['id', 'answer'] }, description: 'only when the brief holds remarks of the plan review: your answer to each, by its id' }
 const FINDINGS = {
   type: 'object',
   properties: { findings: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, severity: { type: 'string', enum: SEV }, title: { type: 'string' }, location: { type: 'string' }, evidence: { type: 'string' }, fix: { type: 'string' }, class: { type: 'string', description: 'class name | how it was searched | other instances or none found' } }, required: ['id', 'severity', 'title', 'location', 'evidence', 'fix', 'class'] } } },
@@ -749,7 +751,7 @@ if (BUILD_ONLY) {
   return {
     ...empty, status: built ? 'built' : 'failed', branch: head?.branch || a.branch, worktree: head?.worktree || a.worktree || null,
     commit: head?.commit || null, acceptance: head?.acceptance || [], open: head?.handover?.open || [], summary: head?.summary || '',
-    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(head?.askedPaths?.length ? { askedPaths: head.askedPaths } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
+    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(head?.askedPaths?.length ? { askedPaths: head.askedPaths } : {}), ...(head?.remarks?.length ? { remarks: head.remarks } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
     ...unit, ...(run.writers > 1 ? { agents: { implementers: run.writers, critics: 0 } } : {}),
   }
 }
