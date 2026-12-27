@@ -11,10 +11,11 @@ import { handle } from '../../scripts/hooks/prompt-reminder.mjs';
 import { handle as codex } from '../../scripts/hooks/request-queue.mjs';
 import { run } from '../../scripts/ledger.mjs';
 import { overview, statusAnswer } from '../../scripts/ledger/overview.mjs';
+import { onStop } from '../../scripts/ledger/queue/intake.mjs';
 import { readState } from '../../scripts/ledger/queue/state.mjs';
 import { isStatusAsk } from '../../scripts/ledger/queue/text.mjs';
 import { withStore } from '../../scripts/plan/state.mjs';
-import { takeClaim, openClaims } from '../../scripts/plan/claims.mjs';
+import { activeClaims, takeClaim, openClaims, touchClaim } from '../../scripts/plan/claims.mjs';
 import { reserve, withWriterRegistry } from '../../scripts/hooks/lib/writer-registry.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -67,6 +68,11 @@ describe('what asks for the overview', () => {
     const w = world();
     assert.doesNotMatch(w.say('<agent-message from="a1">\ndone\n</agent-message>\nstatus'), /asked for the status/);
     assert.equal(readState('s1', w.env).items.length, 1);
+    // The transcript names the same word as the owner's: the end of the turn keeps the recorded item.
+    const transcript = path.join(w.data, 'transcript.jsonl');
+    fs.writeFileSync(transcript, `${JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: 'status' }, timestamp: new Date().toISOString(), sessionId: 's1' })}\n`);
+    onStop({ hook_event_name: 'Stop', session_id: 's1', transcript_path: transcript, stop_hook_active: false, last_assistant_message: 'No change.' }, w.env);
+    assert.equal(readState('s1', w.env).items.length, 1);
   });
   test('the full-list command of another host reads that host records, from a clean shell', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'overview-home-'));
@@ -89,7 +95,11 @@ describe('what asks for the overview', () => {
   test('asking does not stop work under way', () => {
     const w = world();
     assert.match(w.say('status'), /Run nothing to build this answer; then carry on with any work already under way\./);
-    assert.match(fs.readFileSync(path.join(root, 'commands', 'status.md'), 'utf8'), /then carry on with any work already under way\./);
+    const command = fs.readFileSync(path.join(root, 'commands', 'status.md'), 'utf8');
+    assert.match(command, /then carry on with any work already under way\./);
+    // Only the owner starts the command: the model is not offered it.
+    assert.match(command, /^---\r?\n[^]*?\ndisable-model-invocation: true\r?\n[^]*?---/);
+    for (const said of [command, w.say('status')]) assert.match(said, /[Kk]eep every line(?: of the overview)?, but say internal ids or codes in plain words/);
   });
   test('the Codex entry answers too', () => {
     const w = world();
@@ -117,9 +127,13 @@ describe('what the overview holds', () => {
     w.ledger('add', 'a', 'repo=app', 'title=Ship the installer', 'state=ci', 'pr=https://example.invalid/pull/3');
     w.ledger('add', 'b', 'repo=app', 'title=Sign the binary', 'state=blocked', 'blockers=certificate');
     w.ledger('add', 'c', 'repo=app', 'title=Choose a licence', 'owner=user');
+    w.ledger('add', 'd', 'repo=app', 'title=Publish the download', 'state=blocked', 'blockers=b');
     withStore(w.env, 'a'.repeat(32), (db) => {
       openClaims(db, [], {}, new Date());
-      return takeClaim(db, { node: 'N-1', worktree: '/w', name: 'node/n-1', who: { holder: 'root', host: 'claude', session: 's2' }, now: new Date() });
+      const taken = takeClaim(db, { node: 'N-1', worktree: '/w', name: 'node/n-1', who: { holder: 'root', host: 'claude', session: 's2' }, now: new Date() });
+      takeClaim(db, { node: 'N-2', worktree: '/x', name: 'node/n-2', who: { holder: 'root', host: 'claude', session: 's2' }, now: new Date() });
+      touchClaim(db, activeClaims(db).find((c) => c.node === 'N-2'), new Date(), { announcedPr: 'https://example.invalid/pull/9' });
+      return taken;
     }, { create: true });
     await withWriterRegistry(w.env, (db) => reserve(db, { parent: 's1', profile: 'implementer', repo: '/r/app', call: 't1', cap: 5, now: Date.now() }));
     const text = overview('s1', w.env);
@@ -129,6 +143,8 @@ describe('what the overview holds', () => {
       assert.match(section('Running'), want);
     }
     assert.match(section('Stuck'), /Sign the binary.*waiting for certificate/);
+    assert.match(section('Stuck'), /Publish the download.*waiting for Sign the binary/);
+    assert.match(section('Running'), /task N-2: pull request https:\S+\/pull\/9 as last recorded.*Next: wait for its checks and merge/);
     assert.match(section('Waiting for you'), /settings page.*answer: which name\?/);
     assert.match(section('Waiting for you'), /Choose a licence/);
     assert.match(section('Not started'), /release notes/);

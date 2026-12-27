@@ -72,7 +72,8 @@ function ledgerRows(env, now, since, add) {
       if (Date.parse(i.closedAt) > (since || now - DAY)) add('done', line(what, `${how}${i.outcome ? `: ${i.outcome}` : ''}`, 'nothing needed', i.closedAt, now));
     } else if (i.owner === 'user') add('owner', line(what, how, i.next || 'tell me how to go on', i.updatedAt, now));
     else if (i.state === 'blocked' || i.blockers.length) {
-      add('stuck', line(what, `${how}${i.blockers.length ? `, waiting for ${i.blockers.join(', ')}` : ''}`, i.next || 'clear what blocks it', i.updatedAt, now));
+      const waits = i.blockers.map((b) => board.value.get(b)?.title || b).join(', ');
+      add('stuck', line(what, `${how}${waits ? `, waiting for ${waits}` : ''}`, i.next || 'clear what blocks it', i.updatedAt, now));
     } else if (i.state === 'queued') add('new', line(what, how, i.next || 'start it', i.updatedAt, now));
     else if (now - Date.parse(i.updatedAt) > DAY) add('stuck', line(what, `${how}, no update since`, i.next || 'check whether it still runs', i.updatedAt, now));
     else add('running', line(what, how, i.next || 'wait for its report', i.updatedAt, now));
@@ -98,9 +99,13 @@ function claimRows(env, now, add) {
     try {
       for (const c of readDb(path.join(dir, name), activeClaims)) {
         const what = `Roadmap task ${c.node}`;
+        const pr = c.announced_pr;
         const how = `reserved by ${c.holder} on branch ${c.branch}`;
         const quiet = now - Date.parse(c.renewed_at) > SUSPECT_MS;
-        add(quiet ? 'stuck' : 'running', line(what, quiet ? `${how}, no sign of work since` : how, quiet ? 'check whether someone still works on it' : 'wait for its pull request', c.renewed_at, now));
+        const next = pr ? 'wait for its checks and merge' : quiet ? 'check whether someone still works on it' : 'wait for its pull request';
+        // The link leads: a long holder or branch name is cut off, never the pull request.
+        const full = `${pr ? `pull request ${pr} as last recorded, ` : ''}${how}${quiet ? ', no sign of work since' : ''}`;
+        add(quiet ? 'stuck' : 'running', line(what, full, next, c.renewed_at, now));
       }
     } catch {
       unread++;
@@ -166,5 +171,5 @@ export function statusAnswer(input, env = process.env, now = Date.now(), host = 
   // Another host keeps its records elsewhere, and its shell does not say which host it is.
   const other = ['claude', 'claude-code'].includes(host) ? '' : ` --host ${host}`;
   const full = `node "${fileURLToPath(new URL('../ledger.mjs', import.meta.url))}" status --all${other} --session ${session}`;
-  return `The owner asked for the status. Reply with this overview as it is (translate if they write in another language); add nothing from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n\n${overview(session, env, now)}`;
+  return `The owner asked for the status. Reply with this overview: keep every line, but say internal ids or codes in plain words (translate if they write in another language); add nothing else from memory. Run nothing to build this answer; then carry on with any work already under way. Only background work of yours that it does not list: add one line each in the same form. Only if they then ask for the full list, run: ${full}\n\n${overview(session, env, now)}`;
 }

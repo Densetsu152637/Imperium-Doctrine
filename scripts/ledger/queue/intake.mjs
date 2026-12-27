@@ -161,8 +161,14 @@ function reconcile(state, input, now, env) {
       state.named = true;
       const text = humanText(event.text);
       if (!text || event.at < since) continue;
-      // A status word alone is no request. The whole text decides, before an excerpt drops what was pasted.
-      for (const request of requestsOf(isStatusAsk(text) ? '' : text)) {
+      // A status word alone is no new request. The whole text decides, before an excerpt drops what was pasted.
+      const asks = isStatusAsk(text);
+      for (const request of requestsOf(text)) {
+        // It still confirms one the hook recorded beside an agent message, or the end of the turn withdraws that one.
+        if (asks) {
+          confirm(state, request, sent);
+          continue;
+        }
         before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
         if (before(request, event) || confirm(state, request, sent)) continue;
         const item = record(state, request, 'log', now, event.at, sent);
