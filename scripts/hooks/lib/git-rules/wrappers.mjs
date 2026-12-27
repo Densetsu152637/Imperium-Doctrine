@@ -159,19 +159,22 @@ function isPsTarget(word) {
 
 /**
  * Brackets of `s`, read on from `depth`: the depth after it, the first `=` (`at`, -1: none), whether that one stands
- * inside brackets (`inner`), and whether a `]` before it closes none (`stray`).
+ * inside brackets (`inner`), and whether a `]` before it (`stray`) or anywhere (`strays`) closes none.
  */
 function scanBrackets(s, depth) {
   const at = s.indexOf('=');
   let inner = false;
   let stray = false;
+  let strays = false;
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '[') depth++;
     else if (s[i] === ']' && depth) depth--;
-    else if (s[i] === ']') stray ||= at < 0 || i < at;
-    else if (i === at) inner = depth > 0;
+    else if (s[i] === ']') {
+      strays = true;
+      stray ||= at < 0 || i < at;
+    } else if (i === at) inner = depth > 0;
   }
-  return { depth, at, inner, stray };
+  return { depth, at, inner, stray, strays };
 }
 
 /** The words after the `=` at position `at` of word `k`. */
@@ -214,7 +217,9 @@ function splitTargetValue(w) {
     if (s.at < 0) continue;
     const entry = !stray && /^['\w][^[]*$/.test(w[0]) && (k === 0 || (k === 1 && ASSIGN_OP.test(w[1])));
     const program = !stray && /^(?:[\w~\\/]|\.{1,2}[\\/])[^[]*$/.test(w[0]);
-    return program && !entry ? null : { value: afterAssign(w, k, s.at), entry };
+    if (!program || entry) return { value: afterAssign(w, k, s.at), entry };
+    // This `=` may be quoted text of a split target (`$r['[a]=b', '='] = cmd`): the assignment can still follow.
+    stray ||= s.strays;
   }
   return null;
 }
