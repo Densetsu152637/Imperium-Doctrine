@@ -165,8 +165,53 @@ test('tier 1 keeps three agents: one fresh implementer and the critic', async ()
 });
 
 test('a forest reports its agent counts without any hand-over', async () => {
-  const { result } = await runHandover([{ ...writer, acceptance: [{ check: 'N1: ok', pass: true }] }], { acceptance: [], forest: [{ id: 'N1', brief: 'b', acceptance: ['ok'] }] });
+  const { result } = await runHandover([{ ...writer, commits: ['abc N1: b'], acceptance: [{ check: 'N1: ok', pass: true }] }], { acceptance: [], forest: [{ id: 'N1', brief: 'b', acceptance: ['ok'] }] });
   assert.deepEqual(result.agents, { implementers: 1, critics: 1 });
+});
+
+const forestArgs = { acceptance: [], forest: ['N1', 'N2'].map((id) => ({ id, brief: `build ${id}`, acceptance: ['ok'] })) };
+const forestHead = (...commits) => ({ ...writer, commits, acceptance: ['N1: ok', 'N2: ok'].map((check) => ({ check, pass: true })) });
+
+test('a forest with a node no commit names gets a successor with the missing ids', async () => {
+  const { result, prompts, labels } = await runHandover([forestHead('a1 N1: first'), forestHead('a2 N2: second')], forestArgs);
+  assert.deepEqual(labels, [writerLabel, `${writerLabel}:h1`, criticLabel]);
+  assert.match(prompts[1].prompt, /No commit on the branch names these nodes of the unit: N2\./);
+  assert.deepEqual(result.commits, ['a1 N1: first', 'a2 N2: second']);
+  assert.deepEqual(result.agents, { implementers: 2, critics: 1 });
+});
+
+test('a longer or nested id does not name a node, and a reply without commits names none', async () => {
+  const { prompts } = await runHandover([forestHead('a N10: x', 'b N2/T1: y', 'c N1.5: z'), forestHead('d N1 and N2.')], forestArgs);
+  assert.match(prompts[1].prompt, /nodes of the unit: N1, N2\./);
+  const silent = await runHandover([{ ...forestHead(), commits: undefined }, forestHead('N1, N2: both')], forestArgs);
+  assert.equal(silent.labels.length, 3);
+});
+
+test('a forest still unnamed at the limit is not reviewed and reports the missing ids', async () => {
+  const first = forestHead('a1 N1: first');
+  const { result, labels } = await runHandover([first, first, first, first], forestArgs);
+  assert.equal(labels.length, 4);
+  assert.equal(result.status, 'unconverged');
+  assert.equal(result.handoff.action, 'recover-implementer');
+  assert.deepEqual(result.handoff.missing, ['N2']);
+});
+
+test('a blocked forest is not respawned for its missing ids', async () => {
+  const stop = { reason: 'blocked', resume_when: 'the field exists' };
+  const { result, labels } = await runHandover([{ ...forestHead('a1 N1: first'), handover: { ...unfinished, stop } }, forestHead()], forestArgs);
+  assert.deepEqual(labels, [writerLabel]);
+  assert.deepEqual(result.handoff.missing, ['N2']);
+});
+
+test('a recorded completion of a forest must name every node', async () => {
+  const sha = 'd'.repeat(40);
+  const done = { branch: fixture.args.branch, baseRef: fixture.args.base || 'origin/main', base: sha, reviewedBase: sha, head: sha, reviewedHead: sha, worktree: '/w/f', open: [], acceptance: forestHead().acceptance };
+  const args = { ...forestArgs, owners: { implementer: 'writer-1', critic: 'critic-1' } };
+  const short = (await runHandover([], { ...args, completion: { ...done, commits: ['a1 N1: first'] } })).result;
+  assert.equal(short.handoff.action, 'resume-implementer');
+  assert.deepEqual(short.handoff.missing, ['N2']);
+  const whole = (await runHandover([], { ...args, completion: { ...done, commits: ['a1 N1', 'a2 N2'] } })).result;
+  assert.equal(whole.status, 'converged');
 });
 
 const chainArgs = (extra = {}) => ({ chains: [[{

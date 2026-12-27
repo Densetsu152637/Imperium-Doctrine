@@ -73,7 +73,8 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  * builds and tests inside each node take hardware lock leases. As a node converges the ready set is recomputed (a
  * dynamic wave, not one blast). A dependency counts as done only when merged, unless `stack` lets a dependent start
  * on the branch of a single converged input. implement-node passes a hand-over (templates/handover.md) whole to a fresh implementer (at most 3) and
- * reports `agents` { implementers, critics } on the delivered entry of a forest. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
+ * reports `agents` { implementers, critics } on the delivered entry of a forest. A forest is converged only when the
+ * reported commits name every node id; missing ids get a successor, then `handoff.missing`. Each node's implementer pushes its own feature branch and opens a draft PR (see implement-node); root marks ready, runs Auto-fix and merges.
  *
  * args (object; a string is read as the plan path):
  *   plan        string     absolute path of the plan document with the node table (optional when `nodes` is given)
@@ -277,7 +278,7 @@ const deliverNode = !strictReplies ? workflow : async (name, input) => {
   if (problems.length) throw new Error('Invalid strict child receipt: ' + problems.join(', '))
   return receipt
 }
-const runNode = async (n, from) => {
+const runNode = async (n, from, more = {}) => {
   const assignment = a.assignments?.[n.id]
   const input = {
     id: n.id,
@@ -295,6 +296,7 @@ const runNode = async (n, from) => {
     ...(a.model ? { model: a.model } : {}), ...(a.criticModel ? { criticModel: a.criticModel } : {}),
     ...(TIER <= 1 ? { agentBudget: 3 - planAgents } : {}),
     ...(strictReplies ? { replyFormat: args.replyFormat, deliveryReceipt: true } : {}),
+    ...more,
   }
   if (a.implementNode) return deliverNode(a.implementNode, input)
   try { return await deliverNode('doctrine:implement-node', input) } catch (e) {
@@ -302,6 +304,38 @@ const runNode = async (n, from) => {
     log(`workflow('doctrine:implement-node') failed (${e?.message || e}); trying 'implement-node'`)
     return deliverNode('implement-node', input)
   }
+}
+
+// A forest is done only when a commit names each of its nodes (not in ratio-strict-v1, whose reply has no commits).
+// An id is named as a whole token: N1 is not named by N10, N1/T2 or N1.5.
+const names = (line, node) => new RegExp(`(^|[^\\w./-])${node.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-]|\\.\\w)`, 'i').test(line)
+const unnamed = (n, commits) => strictReplies ? [] : (n.members || []).map((m) => String(m.id))
+  .filter((id) => !commits.some((line) => typeof line === 'string' && names(line, id)))
+const claimsDone = (r) => r?.status === 'converged' || ['bind-reviewed-pair', 'record-pr-pair'].includes(r?.handoff?.action)
+// Successors after a child accepted a forest with unnamed nodes; tier 1 has no agents to spare for one.
+const MAX_SUCCESSORS = TIER <= 1 ? 0 : 3
+const deliverUnit = async (n, from) => {
+  let r = await runNode(n, from)
+  if (!n.members || strictReplies || r?.id !== n.id) return r
+  let commits = r.commits || []
+  for (let successor = 0; successor < MAX_SUCCESSORS && claimsDone(r) && r.worktree; successor++) {
+    const missing = unnamed(n, commits)
+    if (!missing.length) break
+    log(`${n.id}: no commit names ${missing.join(', ')}; sending a successor`)
+    const members = n.members.filter((m) => missing.includes(String(m.id)))
+    const next = await runNode({ ...n, members,
+      brief: `${n.brief}\nEarlier work of this unit is on branch ${branchFor(n)} in ${r.worktree}; continue there. No commit names ${missing.join(', ')}: build what those nodes still lack and commit each with its node id in the subject.`,
+    }, from, { worktree: r.worktree, owners: undefined, completion: undefined })
+    if (next?.id !== n.id) break
+    commits = [...new Set([...commits, ...next.commits || []])]
+    const open = [...r.open || [], ...next.open || []]
+    const checks = new Map([...r.acceptance || [], ...next.acceptance || []].map((item) => [item.check, item]))
+    r = { ...next, commits, open, acceptance: [...checks.values()], status: open.length && next.status === 'converged' ? 'unconverged' : next.status }
+  }
+  const missing = unnamed(n, commits)
+  return missing.length && claimsDone(r)
+    ? { ...r, status: 'unconverged', handoff: { ...r.handoff, action: 'recover-implementer', missing } }
+    : r
 }
 
 phase('Deliver')
@@ -321,7 +355,7 @@ for (;;) {
     state[n.id] = 'running'
     dispatched++
     log(`dispatch ${n.id} (${n.repo}) from ${from}`)
-    running.set(n.id, { node: n, p: runNode(n, from).then((r) => ({ id: n.id, r }), (e) => ({ id: n.id, r: null, e })) })
+    running.set(n.id, { node: n, p: deliverUnit(n, from).then((r) => ({ id: n.id, r }), (e) => ({ id: n.id, r: null, e })) })
   }
   if (!running.size) break
   const { id, r: response, e } = await Promise.race([...running.values()].map((x) => x.p))
