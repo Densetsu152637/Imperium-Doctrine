@@ -45,8 +45,8 @@ describe('hand-over schema', () => {
     assert.deepEqual(Object.keys(schema.$defs).sort(), profiles);
     assert.deepEqual([...schema.properties.profile.enum].sort(), profiles);
     assert.deepEqual(Object.keys(parts).sort(), profiles);
-    // The implementer body has no room in the leaf startup budget for more than the link.
-    for (const p of profiles) assert.match(read(`agents/${p}.md`), p === 'implementer' ? /templates\/handover\.md\)/ : new RegExp(`templates/handover\\.md#parts\\), part \`${p}\``), p);
+    // The implementer and critic bodies are at their size limits, so they carry the link alone.
+    for (const p of profiles) assert.match(read(`agents/${p}.md`), p === 'implementer' || p === 'critic' ? /templates\/handover\.md\)/ : new RegExp(`templates/handover\\.md#parts\\), part \`${p}\``), p);
   });
 
   for (const [profile, part] of Object.entries(parts)) {
