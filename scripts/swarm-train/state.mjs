@@ -11,6 +11,21 @@ export const SHA = /^[0-9a-f]{7,64}$/i;
 export const sameCommit = (x, y) => SHA.test(x || '') && SHA.test(y || '') && (x.startsWith(y) || y.startsWith(x));
 export const gitIn = (repo) => (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
+// swarm-train:paths:begin (the same text in workflows/swarm-roadmap.js)
+/** A path of the plan as every comparison reads it: without "./" before or a slash after it, in small letters; '' when it cannot be read. */
+export const planPath = (path) => {
+  const plain = typeof path === 'string' ? path.replace(/^(\.\/)+/, '').replace(/\/+$/, '').toLowerCase() : '';
+  return plain.split('/').every((part) => /^[a-z\d._-]+$/.test(part) && !part.endsWith('.')) ? plain : '';
+};
+/** Paths the plan names and no comparison can use: a backslash, a wildcard, an absolute path, "..". */
+export const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths: (n.paths || []).filter((path) => !planPath(path)) })).filter((row) => row.paths.length);
+// swarm-train:paths:end
+
+/** What a range changed by its names in Git; a moved file counts with its old and its new name. */
+export const changedFiles = (repo, from, to) => gitIn(repo)('diff', '--name-only', '--no-renames', '-z', `${from}...${to}`, '--').split('\0').filter(Boolean);
+/** More changed files than this are not listed: the change then counts as one of security files. */
+export const MOST_FILES = 200;
+
 /** The folder: --state, or doctrine-swarm/<run> in the Git common folder of a checkout, which every worktree shares. */
 export function stateFolder(options) {
   if (options.state) {

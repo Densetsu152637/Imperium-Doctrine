@@ -3,14 +3,17 @@
 // records is read from there (plan-nodes.mjs); the commands here serve a plan without them, in the state folder.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { BLOCKS, blocksOf, changesOf, isBlock, joined, keptRemarks, leaveOut, leftOut, partsOf, remarksOf, sorted, wordsOf } from './plan-kinds.mjs';
 import { planNodes } from './plan-nodes.mjs';
-import { logEvent, readJson, readKind, slug, writeJson } from './state.mjs';
+import { logEvent, planPath, readJson, readKind, slug, unreadablePaths, writeJson } from './state.mjs';
 
 /** The fingerprint of what a node asks for. swarm-roadmap.js holds the same function and compares; notes do not count. */
 export function contentOf(n) {
   const text = JSON.stringify([n.title, n.brief, n.repo, n.forest || '', n.security, [...n.paths || []].sort(), [...n.deps || []].sort(), n.acceptance]);
+  return fingerprint(text);
+}
+function fingerprint(text) {
   let [x, y] = [0xdeadbeef, 0x41c6ce57];
   for (let i = 0; i < text.length; i++) {
     x = Math.imul(x ^ text.charCodeAt(i), 2654435761);
@@ -23,18 +26,19 @@ export function contentOf(n) {
 const PART = 20;
 const KINDS = `Look for blocking defects first. A finding has kind "blocks" only when it falls under one line of this closed list; it then names that line and, in failure, what concretely goes wrong:
 ${Object.entries(BLOCKS).map(([line, what]) => `- ${line}: ${what}.`).join('\n')}
-Everything else has kind "remark" and stops nothing: the builder gets it and answers it. Give at most three remarks a node, the ones that help its builder most. A finding without line or failure counts as a remark.
+Everything else has kind "remark" and stops nothing: the builder gets it and answers it. Give at most three remarks a node, the ones that help its builder most. A finding without line or failure counts as a remark, and so does a collision without thing.
+A file that two forests share is no collision by itself, also without an order between them. Two forests that each add their own part to an existing file are a remark at most: the joins settle that. A collision names in thing the new file, type, interface, schema or behaviour.
 text names the defect and the smallest correction of the plan. about names the part of the node: item <number>, title, scope, paths, depends, security, forest or repo.`;
 const QUESTIONS = `Read only; change nothing. For every listed node answer:
 1. Can it be built as it is written, and does each promise of the title, scope and notes have an acceptance item? A promise without any item blocks (no-item). An item that leaves out one direction, case or half of what the title promises is a remark.
 2. Can each acceptance item be met, without contradicting another? If not, it blocks (impossible). An item that does not say how to verify it is a remark.
 3. Does it build on something that neither exists nor is made by a node it depends on? That blocks (missing-dependency). A superfluous dependency is a remark.
-4. Do the named paths exist in the code as it is, or make sense as new files? A file that is only missing from the list is no finding: name node and file in fixes, and let the node pass. When another forest owns that file and nothing orders the two, it blocks (collision).
-5. Does it contradict another node, or do the same work in another forest? That blocks (collision).
+4. Do the named paths exist in the code as it is, or make sense as new files? A file that is only missing from the list is no finding: name node and file in fixes, and let the node pass. Another forest that names the same file is no finding either.
+5. Does it contradict another node, do the same work in another forest, create or replace the same file, own the same type, interface, schema or behaviour, or need, without an order, what another forest changes in a shared file? That blocks (collision).
 6. Does it touch authentication, permissions, secrets, untrusted input or a network or process boundary while security is false? That blocks (security-mark).
 7. Is its forest too large for one implementer, or does it hold unrelated work? That is a remark.
 ${KINDS}`;
-const CROSS = `Read only; change nothing. Judge what no critic of one part can see: dependencies between the parts that are missing, wrong or circular, contradictions, two nodes that do the same work or make the same thing differently, a thing that several nodes expect and no node makes, and files that many forests write without a foundation before them.
+const CROSS = `Read only; change nothing. Judge what no critic of one part can see: dependencies between the parts that are missing, wrong or circular, contradictions, two nodes that do the same work or make the same thing differently, a thing that several nodes expect and no node makes.
 ${KINDS}`;
 
 /** { nodes, unflagged, records } of a plan folder, or of a JSON file with a `nodes` argument. `records`: the tool's own. */
@@ -61,6 +65,8 @@ export function reviewsOf(state, { records }) {
 }
 const passes = (node, review) => Boolean(review) && review.revision === contentOf(node) && (review.verdict === 'waived' || (!blocksOf(review).length && (review.verdict === 'pass' || Boolean(review.findings?.length))));
 
+const plain = (path) => planPath(path) || path;
+const sharesPath = (x, y) => (x || []).some((path) => (y || []).some((other) => plain(path) === plain(other)));
 const linked = (x, y) => (x.deps || []).includes(y.id) || (y.deps || []).includes(x.id);
 /** Divide nodes among critics: a forest is never cut, and linked forests stay together where they fit. */
 function divide(nodes, max) {
@@ -91,24 +97,57 @@ function heirsOf(markers, plan, due) {
   const fresh = due.filter((n) => !markers.has(n.id));
   const rows = [...markers.values()].filter((entry) => entry.verdict !== 'moved' && blocksOf(entry).length && !plan.nodes.some((n) => n.id === entry.id));
   return rows.map((entry) => ({ entry, heir: fresh.find((n) => n.title === entry.parts?.title) || fresh.find((n) => (n.forest || n.id) === entry.forest) ||
-    fresh.find((n) => (n.paths || []).some((path) => entry.parts?.paths.includes(path))) }));
+    fresh.find((n) => sharesPath(n.paths, entry.parts?.paths)) }));
 }
 
 const line = (n) => `${n.id} (${n.repo}${n.forest ? `, forest ${n.forest}` : ''}) ${n.title}`;
 const text = (n, notes = true) => [line(n), `  security ${n.security}; paths ${(n.paths || []).join(', ') || 'none'}; depends on ${(n.deps || []).join(', ') || 'none'}`,
   ...(n.brief && n.brief !== n.title ? [`  scope: ${n.brief}`] : []), ...n.acceptance.map((item, i) => `  ${i + 1}. ${item}`), ...(notes && n.notes ? [`  notes: ${n.notes}`] : [])].join('\n');
 
-/** `const given` in a workflow script takes what is too large to write into its call. */
+// The lists of a copy that part files can take, row by row; what is no list of these stays in the copy itself.
+const LISTS = [['nodes'], ['planReview', 'nodes'], ['resume', 'forests'], ['resume', 'findings'], ['resume', 'asked'], ['close', 'parts'], ['close', 'cross', 'nodes'], ['close', 'cross', 'neighbours']];
+const PART_BYTES = 400_000;
+/** Part files beside `out` with the rows of the lists, a row never cut; returns what the copy itself still carries. */
+function writeParts(out, given) {
+  const rest = structuredClone(given);
+  const launch = createHash('sha256').update(`${Date.now()} ${process.pid} ${JSON.stringify(given)}`).digest('hex').slice(0, 16);
+  const parts = [];
+  let size = 0;
+  for (const keys of LISTS) {
+    const holder = keys.slice(0, -1).reduce((at, name) => at?.[name], rest);
+    const list = holder?.[keys.at(-1)];
+    if (!list) continue;
+    holder[keys.at(-1)] = Array.isArray(list) ? [] : {};
+    for (const [key, value] of Object.entries(list)) {
+      const row = [keys, key, value];
+      const bytes = Buffer.byteLength(JSON.stringify(row)) + 1;
+      if (bytes > LARGEST - 1000) throw new Error(`${value?.id || key} alone holds ${bytes} bytes, more than ${LARGEST}`);
+      if (!parts.length || size + bytes > PART_BYTES) { parts.push([]); size = 0; }
+      parts.at(-1).push(row);
+      size += bytes;
+    }
+  }
+  const files = parts.map((rows, i) => {
+    const part = { launch, number: i + 1, rows };
+    const path = resolve(out).replace(/(\.m?js)?$/, `-part-${i + 1}.js`);
+    writeFileSync(path, `export const meta = { name: 'launch-part-${i + 1}', description: 'Data of a launch copy; only that copy reads it' }\nreturn ${JSON.stringify(part)}\n`);
+    return { path, hash: fingerprint(JSON.stringify(part)) };
+  });
+  return { ...rest, parts: { launch, files } };
+}
+
+/** `const given` in a workflow script takes what is too large to write into its call; above the size of one file, parts do. */
 function carry(script, out, given, lighter) {
   const text = readFileSync(script, 'utf8');
   const slot = 'const given = {}\n';
   if (!text.includes(slot)) throw new Error(`${script} takes no carried arguments`);
   const copy = text.replace(slot, () => `const given = ${JSON.stringify(given)}\n`);
   const bytes = Buffer.byteLength(copy);
-  if (bytes > LARGEST && lighter) return carry(script, out, lighter);
-  if (bytes > LARGEST) throw new Error(`the copy would hold ${bytes} bytes, more than ${LARGEST}: run the plan in parts with a file of nodes for each`);
+  if (bytes > LARGEST && lighter && Buffer.byteLength(JSON.stringify(lighter)) + Buffer.byteLength(text) <= LARGEST) return carry(script, out, lighter);
+  if (bytes > LARGEST && given.parts) throw new Error(`the copy would hold ${bytes} bytes without its lists, more than ${LARGEST}`);
+  if (bytes > LARGEST) return carry(script, out, writeParts(out, given));
   writeFileSync(out, copy);
-  return { scriptPath: resolve(out), bytes };
+  return { scriptPath: resolve(out), bytes, ...(given.parts ? { partFiles: given.parts.files.map((part) => part.path) } : {}) };
 }
 
 /** `name=path,name=path`, the checkouts by repository name. */
@@ -140,7 +179,8 @@ function repositoryNames(nodes, checkouts) {
  * finding is not asked about again while it is unchanged, so that a second critic cannot pass it by not noticing; `again`
  * names one whose defect was corrected in another node, and `again: 'older'` every one whose findings have no kind yet. A node
  * reviewed before is judged for its changes and its open blocks, each of which the critic answers by its id. `gone` lists the
- * open blocks of nodes the plan no longer has and that no new node took over. With `script` and `out` it writes a copy of plan-check that carries
+ * open blocks of nodes the plan no longer has and that no new node took over, `abandoned` the earlier batches without a recorded
+ * answer whose nodes are sent again, `unreadable` the paths no comparison can use. With `script` and `out` it writes a copy of plan-check that carries
  * all this.
  */
 export function closeReview(state, source, { only, again, repos, script, out, max = PART } = {}) {
@@ -153,20 +193,24 @@ export function closeReview(state, source, { only, again, repos, script, out, ma
   const open = plan.nodes.filter((n) => ['pending', undefined].includes(n.status) && !n.gated && !passes(n, reviews.get(n.id)) &&
     (!wanted.length || wanted.includes(n.id) || wanted.includes(n.forest)));
   const older = (n) => ids(again).includes('older') && blocksOf(markers.get(n.id)).some((x) => !x.kind);
-  const stays = (n) => !ids(again).includes(n.id) && !older(n) && markers.get(n.id)?.revision === contentOf(n) && blocksOf(markers.get(n.id)).length > 0;
+  // A batch that nobody recorded an answer of settled nothing: its nodes are due again, blocks included.
+  const unanswered = (n) => markers.get(n.id)?.verdict === 'waiting' || Boolean(markers.get(n.id)?.needs?.includes('part'));
+  const stays = (n) => !ids(again).includes(n.id) && !older(n) && !unanswered(n) && markers.get(n.id)?.revision === contentOf(n) && blocksOf(markers.get(n.id)).length > 0;
   const unchanged = open.filter(stays).map((n) => ({ node: n.id, findings: blocksOf(markers.get(n.id)).map(wordsOf) }));
   const due = open.filter((n) => !stays(n));
   const files = Map.groupBy(plan.nodes.filter((n) => n.status !== 'done'), (n) => slug(n.id));
   for (const list of files.values()) if (list.length > 1) throw new Error(`the ids ${list.map((n) => n.id).join(' and ')} would share one record: rename one`);
   const heirs = heirsOf(markers, plan, due);
   const lost = heirs.filter((x) => !x.heir).map(({ entry }) => ({ node: entry.id, blocks: blocksOf(entry).map(wordsOf) }));
-  const gone = lost.length ? { gone: lost } : {};
+  const abandoned = [...Map.groupBy(due.filter(unanswered), (n) => markers.get(n.id).batch)].map(([batch, list]) => ({ batch, nodes: list.map((n) => n.id) }));
+  const unreadable = unreadablePaths(plan.nodes.filter((n) => n.status !== 'done'));
+  const gone = { ...(lost.length ? { gone: lost } : {}), ...(abandoned.length ? { abandoned } : {}), ...(unreadable.length ? { unreadable } : {}) };
   if (!due.length) return { batch: null, parts: [], cross: null, unchanged, ...gone };
   const groups = divide(due, Number(max));
   const batch = createHash('sha256').update(`${Date.now()} ${due.map((n) => `${n.id} ${contentOf(n)}`).join(' ')}`).digest('hex').slice(0, 12);
   const partOf = new Map(groups.flatMap((group, i) => group.map((n) => [n.id, i])));
   const crossed = groups.length < 2 ? [] : due.filter((n) => due.some((m) => partOf.get(m.id) !== partOf.get(n.id) &&
-    (linked(n, m) || (n.repo === m.repo && (n.paths || []).some((path) => (m.paths || []).includes(path))))));
+    (linked(n, m) || (n.repo === m.repo && sharesPath(n.paths, m.paths)))));
   const round = (n) => 1 + (markers.get(n.id)?.round || 0);
   const before = new Map(due.map((n) => [n.id, [...blocksOf(markers.get(n.id)), ...heirs.filter((x) => x.heir === n).flatMap((x) => blocksOf(x.entry))]
     .map((x, i) => { const { open: _, ...block } = typeof x === 'string' ? { text: x } : x; return { ...block, id: `${n.id} B${i + 1}` }; })]));
@@ -248,7 +292,7 @@ export function recordReview(state, file) {
     const needs = own ? (old.needs || []).filter((need) => need !== record.kind) : old.needs || [];
     const by = `${record.batch}/${record.kind}${record.part ? `-${record.part}` : ''}`;
     // Only the critic of its part was given the earlier blocks. Any answer that is not a clear end leaves a block open.
-    const said = (x) => (own && record.kind === 'part' ? (v.answers || []).filter((y) => sameId(y?.id, x.id)) : []);
+    const said = (x) => (own && record.kind === 'part' ? (v.answers || []).filter((y) => sameId(y?.id, x.id, old.before)) : []);
     const ends = (x) => said(x).length > 0 && said(x).every((y) => ['repaired', 'refuted'].includes(y.state) && y.reason?.trim());
     const before = (old.before || []).filter((x) => !ends(x)).map((x) => ({ ...x, ...(said(x).length ? { open: said(x).map((y) => y.reason?.trim()).filter(Boolean).join('; ') || 'without a reason' } : {}) }));
     const answered = [...old.answered || [], ...(old.before || []).filter(ends).map((x) => ({ block: wordsOf(x), state: said(x)[0].state, reason: said(x)[0].reason.trim(), by }))];
@@ -269,7 +313,12 @@ export function recordReview(state, file) {
   };
 }
 
-const sameId = (one, two) => String(one || '').trim().toLowerCase() === two?.toLowerCase();
+/** An answer names a block by its id, also in the brackets of the brief, or by its last word where no other block of the node ends so. */
+function sameId(given, id, blocks) {
+  const [one, two] = [String(given || '').trim().replace(/^\[\s*(.*?)\s*\]$/, '$1').toLowerCase(), String(id || '').toLowerCase()];
+  const short = (value) => String(value || '').toLowerCase().split(' ').at(-1);
+  return Boolean(one) && (one === two || (one === short(two) && blocks.filter((x) => short(x.id) === one).length === 1));
+}
 /** A block for the account; an earlier one with its id and whether the last critic answered it. */
 const blockText = (x) => (x.id ? `${x.id}, ${x.open ? `still open (${x.open})` : 'not answered'}: ${wordsOf(x)}` : wordsOf(x));
 
@@ -353,12 +402,12 @@ export function admitted(state, event) {
   }
 }
 
-// A host may refuse a very long script, so a copy stays well below half a megabyte or is not written.
+// A host may refuse a very long script, so a copy stays well below half a megabyte, and part files take the rest.
 const LARGEST = 480_000;
 /**
  * A copy of the workflow script that carries `nodes` and `planReview`: a large plan is too long to write into the call.
  * It holds what the engine decides from. Notes stay in the state folder, a scope that repeats the title is left out, and
- * finished nodes keep only their id. What the caller passes as arguments goes before what the copy holds.
+ * finished nodes keep only their id, and their paths when they are security nodes. What the caller passes as arguments goes before what the copy holds.
  * `resume` is what `status` proved for an interrupted run. `earlier` ({ state, bases, held }) makes the run a following
  * train: it starts from the joined heads of the earlier one, counts the forests in it as done and keeps their reviews.
  */
@@ -372,14 +421,19 @@ export function launchScript(state, source, { script, out, resume, earlier }) {
     for (const entry of readKind(earlier.state, 'planned')) if (!known.includes(entry.id)) writeJson(join(state, 'planned', `${slug(entry.id)}.json`), entry);
   }
   const nodes = plan.nodes.map(({ notes, ...n }) => {
-    if (n.status === 'done' || earlier?.held.includes(n.forest || n.id)) return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [] };
+    // Security files stay guarded after their node is finished: a repair of this train may change them.
+    if (n.status === 'done' || earlier?.held.includes(n.forest || n.id)) return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [], ...(n.security === true ? { security: true, paths: n.paths || [] } : {}) };
     if (notes) { mkdirSync(join(state, 'note'), { recursive: true }); writeJson(join(state, 'note', `${slug(n.id)}.json`), { id: n.id, text: notes }); }
     const { brief, ...rest } = n;
     return { ...rest, ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
   });
   const reviews = reviewsOf(state, plan).map(({ by, round, ...entry }) => entry);
-  const all = (list) => ({ plan: resolve(source), nodes, planReview: { nodes: list }, ...(resume ? { resume } : {}), ...(earlier ? { bases: earlier.bases } : {}) });
+  // A host starts only a child it may read, and the folder of this copy is one. The hash in the name binds both versions.
+  const childText = readFileSync(join(dirname(script), 'implement-node.js'), 'utf8');
+  const child = join(dirname(resolve(out)), `implement-node-${fingerprint(childText)}.js`);
+  writeFileSync(child, childText);
+  const all = (list) => ({ plan: resolve(source), implementNode: { scriptPath: child }, nodes, planReview: { nodes: list }, ...(resume ? { resume } : {}), ...(earlier ? { bases: earlier.bases } : {}) });
   // Where the texts of the remarks do not fit, only their number is carried and the builder reads them from the state folder.
   const copy = carry(script, out, all(reviews), all(reviews.map((entry) => ({ ...entry, findings: blocksOf(entry), remarks: (entry.findings || []).filter((x) => !isBlock(x)).length }))));
-  return { ...copy, nodes: nodes.length, reviewed: reviewsOf(state, plan).length, unflagged: plan.unflagged };
+  return { ...copy, implementNode: child, nodes: nodes.length, reviewed: reviewsOf(state, plan).length, unflagged: plan.unflagged };
 }

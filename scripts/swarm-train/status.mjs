@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { unansweredFinding, unansweredOf } from './plan-kinds.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
-import { ageOf, gitIn, leftOpen, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { ageOf, changedFiles, gitIn, leftOpen, MOST_FILES, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -150,7 +150,7 @@ export function status({ state, repo, train, name = '' }) {
     // A joined repair of a red test is unproven until the suite runs again.
     if (fix) x.status = x.source === 'join' && !x.remote && x.key !== 'compile' && head && inRef(fix.sha, head) ? 'unproven' : 'fixed';
     else if (verdicts.get(slug(x.id)) === 'refuted' && x.source !== 'join') x.status = 'refuted';
-    if (fix?.security === 'yes' && forests[x.forest]) forests[x.forest].securityTouched = true;
+    if (fix && fix.security !== 'no' && forests[x.forest]) forests[x.forest].securityTouched = true;
   }
   // A finished repair that no join holds yet joins next.
   const repairs = repairBranches.flatMap((branch) => {
@@ -163,9 +163,16 @@ export function status({ state, repo, train, name = '' }) {
     !branches.some((branch) => inRef(sha, branch)) && !readers.some((marker) => inRef(sha, marker.sha))));
   // What the workflow needs to know which repairs and readings changed security code that no joined forest answers for.
   const origin = new Map(findings.map((x) => [slug(x.id), x]));
-  const fixes = fixed.filter((value) => (head && inRef(value.sha, head)) || repairBranches.some((branch) => inRef(value.sha, branch)))
-    .filter((value) => !branches.some((branch) => inRef(value.sha, branch)))
-    .map((value) => { const x = origin.get(slug(value.id)); return { sha: value.sha, security: value.security || '', forest: x?.forest || '', where: x?.where || '', ...(x?.needs ? { needs: x.needs } : {}) }; });
+  // Its files come from Git: since the built commit on the branch of its forest, else since the joined state it was cut from.
+  const fixes = fixed.map((value) => {
+    const x = origin.get(slug(value.id));
+    const own = Boolean(forests[x?.forest]) && inRef(value.sha, forests[x.forest].branch);
+    const from = (own ? marks.filter((mark) => mark.id === x.forest) : joins).filter((entry) => !sameCommit(entry.sha, value.sha) && inRef(entry.sha, value.sha)).at(-1)?.sha || `${value.sha}^`;
+    let files = [];
+    try { files = changedFiles(repo, from, value.sha); } catch { files = null; }
+    // Without a list the change counts as one of security files.
+    return { sha: value.sha, security: value.security || 'yes', forest: x?.forest || '', where: x?.where || '', ...(x?.needs ? { needs: x.needs } : {}), ...(own ? { own } : {}), from, ...(files && files.length <= MOST_FILES ? { files } : {}) };
+  });
   const touched = readings.filter((marker) => marker.securityTouched).map((marker) => ({ sha: marker.sha, forests: marker.securityForests || [] }));
   const mode = readJson(join(state, 'mode.json'))?.mode;
   const own = unique([...read('started'), ...readKind(state, 'claim'), ...marks].map((entry) => entry.id)).filter((id) => !/^repair-/.test(id));

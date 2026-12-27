@@ -7,6 +7,8 @@
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
+//   changed --repo <checkout> --from <commit> --to <commit>     the files a repair changed, as Git says it; of very many only the count
+//   security-fixed --for a,b     Git showed that these repairs changed files of a security forest: their marks say so from now on
 //   remote-news --join <join id>     what the remote runs that no tested join has heard of yet reported
 //   cannot-run <join id> --suite <name>     a reader confirmed that this computer cannot run a suite the merger left out
 //   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
@@ -21,6 +23,7 @@
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
+//        a very large one has part files beside it. It also writes the matching implement-node there and names it as the child;
 //        long notes stay in the state folder, where the builder reads them with `show note <id>`.
 //        With the options of `status` (--train, --repo or --repos, --name) the copy also carries `resume`; with
 //        --after <state folder of an earlier run> and --repo or --repos it is the following train, on the joined state of
@@ -43,7 +46,7 @@ import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-
 import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
-import { gitIn, logEvent, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
+import { changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
 import { earlierTrain, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
 
 export { slug, status };
@@ -131,7 +134,8 @@ const COMMANDS = {
     if (!(options.repo || options.repos) || !options.train) throw new Error('status needs --repo or --repos, and --train');
     return options.repos ? statusOfAll({ ...options, state }) : status({ ...options, state });
   },
-  take: (state, _, options) => take(state, options),
+  // `ran` shows the workflow that the command itself answered.
+  take: (state, _, options) => ({ ran: true, ...take(state, options) }),
   target: (state, [action], options) => {
     if (action === 'take') return takeTarget(state, options);
     if (action !== 'release' || !options.holder) throw new Error('target take|release --holder <id>');
@@ -147,7 +151,18 @@ const COMMANDS = {
       try { git('merge-base', '--is-ancestor', unit.slice(at + 1), head); return [unit.slice(0, at)]; } catch { return []; }
     });
     logEvent(state, { kind: 'contained', ids: contained, head, runner: String(1) });
-    return { contained };
+    return { ran: true, contained };
+  },
+  changed: (_, __, { repo, from, to }) => {
+    if (!repo || !from || !SHA.test(to || '')) throw new Error('changed needs --repo, --from and --to');
+    const files = changedFiles(repo, from, to);
+    return { ran: true, count: files.length, files: files.length > MOST_FILES ? [] : files };
+  },
+  'security-fixed': (state, _, options) => {
+    const wanted = String(options.for || '').split(',').map(slug);
+    const found = readKind(state, 'fixed').filter((entry) => wanted.includes(slug(entry.id)));
+    for (const entry of found) writeJson(join(state, 'fixed', `${slug(entry.id)}.json`), { ...entry, security: 'yes' });
+    return { ran: true, corrected: found.map((entry) => entry.id) };
   },
   clean: (state, _, options) => clean(state, { ...options, head: status({ ...options, state }).resume.trains[''].head }),
   show: (state, [kind, id]) => {

@@ -2,7 +2,7 @@
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
 import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,12 +54,19 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
       if (options.label.startsWith('merge:')) reply = joined(prompt, `h${++heads}`);
       else if (options.label.startsWith('hand:')) reply = { claimed: [], taken: [], cursor: 0 };
       else if (options.label.startsWith('contained:')) reply = { contained: [] };
+      else if (options.label.startsWith('changed:')) reply = { count: 1, files: ['other.js'] };
+      else if (options.label.startsWith('security:')) reply = { corrected: [] };
       else if (options.label.startsWith('verify')) reply = { verdicts: [] };
       else reply = clean;
     }
+    // What a command prints says that it ran; a case that wants a refusal says so itself.
+    const printed = (value) => (/^(hand|contained|changed|security):/.test(options.label) && value ? { ran: true, ...value } : value);
+    reply = typeof reply === 'function' ? ((made) => () => printed(made()))(reply) : printed(reply);
     return later(options.label, reply);
   };
-  const workflow = (_, input) => {
+  const workflow = (ref, input) => {
+    // Part files of a launch copy: the host reads one like any other script.
+    if (!input) return new Function(readFileSync(ref.scriptPath, 'utf8').replace(/^export const meta.*$/m, ''))();
     calls.push({ prompt: input.brief, label: `build:${input.id}`, input });
     events.push(`start build:${input.id}`);
     const built = { id: input.id, status: 'built', branch: input.branch, worktree: `/work/${input.id}`, commit: `c-${input.id}`,
@@ -651,7 +658,7 @@ test('states and marks use the words of the plan tool; a mark on an older commit
 });
 
 test('the workflow and the script take the same fingerprint of a node, and a copy of the script carries a large plan', async () => {
-  const body = source.match(/\/\/ swarm-train:content:begin.*\n([\s\S]*?)\/\/ swarm-train:content:end/)[1];
+  const body = source.match(/const fingerprint = [\s\S]*?\n}\n/)[0] + source.match(/\/\/ swarm-train:content:begin.*\n([\s\S]*?)\/\/ swarm-train:content:end/)[1];
   const inWorkflow = new Function(`${body}; return contentOf`)();
   for (const n of [node('a'), node('ü', { forest: 'F', deps: ['b', 'a'], paths: ['b', 'a'] }), node('c', { paths: undefined })]) assert.equal(inWorkflow(n), contentOf(n));
   assert.equal(contentOf(node('a', { deps: ['x', 'y'], notes: 'one' })), contentOf(node('a', { deps: ['y', 'x'], notes: 'two' })));
@@ -1232,4 +1239,138 @@ test('a lock file belongs to no forest: no crowding, no violation, and the merge
   // The project's own list replaces the known names.
   const own = await run({ ...zergArgs, nodes, trains: { alpha: { generated: ['gen/table.rs'] } } });
   assert.deepEqual(own.result.needsFoundation.map((entry) => entry.path), ['alpha Cargo.lock']);
+});
+
+test('an unknown setting is refused with the known names; a build rule reaches every builder, repairer and merger', async () => {
+  const nodes = [node('a'), node('b')];
+  for (const [given, error] of [[{ build: {} }, /the call has no setting build; known: plan, nodes/], [{ builds: { env: { X: '1' } } }, /builds has no setting env; known: mode, .*rule/],
+    [{ trains: { alpha: { check: [] } } }, /trains\.alpha has no setting check; known: branch/], [{ trains: { alpha: { checks: [{ name: 'fmt', cmd: 'x' }] } } }, /trains\.alpha\.checks\[0\] has no setting cmd; known: name, command/],
+    [{ builds: { rule: 'x'.repeat(501) } }, /at most 500/], [{ builds: { rule: 'one\ntwo' } }, /one line/], [{ builds: { rule: ' ' } }, /one line/]]) {
+    const { result, calls } = await run({ nodes, ...given });
+    assert.equal(result.status, 'refused', JSON.stringify(given));
+    assert.match(result.error, error);
+    assert.equal(calls.length, 0);
+  }
+  const rule = 'cargo -j 4; set CARGO_TARGET_DIR to the lent folder';
+  const { calls } = await run({ nodes, builds: { rule } }, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true } : undefined) });
+  assert.ok(calls.some((call) => call.prompt.startsWith('Repair')));
+  const told = calls.filter((call) => call.input || call.label.startsWith('merge:'));
+  for (const { prompt, label } of told) assert.ok(prompt.includes(rule) && /only add to the other rules/.test(prompt) && prompt.indexOf(rule) > prompt.indexOf('hardware lock lease'), label);
+  const single = await run({ nodes: [node('a')], builds: { rule } }, { child: (input, built) => ({ ...built, status: 'converged' }) });
+  assert.ok(single.calls[0].prompt.includes(rule));
+});
+
+test('Git says which files a repair changed: the word of the repairer can only add an audit', async () => {
+  const found = (files, sec = {}, more = {}) => withAbsent({ sec: { gated: true, ...sec } }, more, { agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true }
+    : label.startsWith('changed:') ? files : undefined) });
+  const touched = await found({ count: 1, files: ['src/Auth.js'] });
+  assert.match(auditsOf(touched)[0]?.prompt || '', /c-a/, 'it answered untouched, and Git says otherwise');
+  assert.match(touched.calls.find((call) => call.label.startsWith('changed:')).prompt, /swarm-train\.mjs>?"? changed --repo .* --from "c-a" --to "c-a"/);
+  assert.ok(touched.labels.some((label) => label.startsWith('security:')), 'the markers are corrected for a resume');
+  assert.equal(auditsOf(await found({ count: 1, files: ['src/other.js'] })).length, 0);
+  for (const none of [null, { ran: false, count: 0, files: [], refusal: 'no' }, { count: 300, files: [] }]) assert.equal(auditsOf(await found(none)).length, 1, 'no list counts as touched');
+  assert.equal(auditsOf(await found({ count: 1, files: ['src/auth.js'] }, { status: 'done', gated: false })).length, 1, 'a finished security forest is guarded too');
+  assert.equal(auditsOf(await found({ count: 1, files: ['src/auth/key.js'] }, { paths: ['./src/auth/'] })).length, 1, 'a folder with a slash at its end');
+  const forests = Object.fromEntries(['a', 'b'].map((id) => [id, { sha: `c-${id}`, branch: `node/${id}`, merged: true, reviewed: true }]));
+  const resumed = (fix) => withAbsent({ sec: { gated: true } }, { resume: { forests, trains: { alpha: provenHead('h2', { fixes: [{ sha: 'fa11', forest: 'a', where: 'a.js', ...fix }] }) } } });
+  assert.equal(auditsOf(await resumed({ security: 'no', files: ['a.js'] })).length, 0);
+  for (const fix of [{ security: 'no', files: ['src/auth.js'] }, { security: 'no' }, { security: '', files: ['a.js'] }, { security: 'no', files: ['src/auth.js'], own: true }]) assert.equal(auditsOf(await resumed(fix)).length, 1, JSON.stringify(fix));
+});
+
+test('measure names a single run that publishes, and the paths that no comparison can read', async () => {
+  const one = await run({ ...zergArgs, nodes: [node('a')], measure: true });
+  assert.match(one.result.start, /one servable forest: this is a single run that pushes and opens a draft pull request/);
+  assert.equal(one.result.unreadablePaths, undefined);
+  const nodes = [node('a', { paths: ['crates/x/'] }), node('b', { paths: ['./crates/x'] }), node('c', { paths: ['crates\\y', 'src/*.js', '/abs', '../up', 'ok/'] }), node('d', { status: 'done', paths: ['*'] })];
+  const { result } = await run({ nodes, measure: true });
+  assert.deepEqual(result.unreadablePaths, [{ node: 'c', paths: ['crates\\y', 'src/*.js', '/abs', '../up'] }]);
+  assert.match(result.start, /; 1 without exact paths/);
+  const { events } = await run({ nodes: nodes.slice(0, 2), shareLimit: 1 });
+  assert.equal(most(events, 'build:'), 1, 'one folder, two spellings');
+});
+
+test('the workflow and the script read a path by the same rule', () => {
+  const body = (text) => text.match(/\/\/ swarm-train:paths:begin.*\n([\s\S]*?)\/\/ swarm-train:paths:end/)[1].replace(/export |;(?=\n)/g, '');
+  assert.equal(body(source), body(readFileSync(join(root, 'scripts/swarm-train/state.mjs'), 'utf8')));
+  const parts = (text) => text.match(/\/\/ swarm-train:parts:begin.*\n([\s\S]*?)\/\/ swarm-train:parts:end/)[1];
+  assert.equal(parts(source), parts(readFileSync(join(root, 'workflows/plan-check.js'), 'utf8')));
+});
+
+test('a child that cannot start pauses the run with the words of the host and costs no forest an attempt', async () => {
+  const host = 'scriptPath must be a script path this tool returned, or a file you can already read';
+  const refuse = () => { throw new Error(host); };
+  for (const more of [{}, { builds: { maxWorktrees: 9 } }]) {
+    const hand = { agents: (prompt, { label }) => (label.startsWith('hand:') ? { claimed: (prompt.match(/--want "([^"]*)"/)?.[1] || '').split(',').filter(Boolean).map((id) => ({ id })), taken: [], cursor: 0 } : undefined) };
+    const all = await run({ nodes: many(3), ...more }, { child: refuse, ...hand });
+    assert.equal(all.result.status, 'paused');
+    assert.ok(all.result.why.includes(host));
+    assert.deepEqual([all.result.failed, all.result.counts.ready, all.result.counts.abandoned], [[], 3, 0]);
+    assert.equal(all.labels.filter((label) => label.startsWith('build:')).length, 3, 'none is tried again');
+    assert.ok(all.labels.filter((label) => label.startsWith('hand:')).length <= 1, 'and nobody waits');
+    const one = await run({ nodes: many(3), ...more }, { child: (input) => (input.id === 'n2' ? refuse() : undefined), ...hand });
+    assert.deepEqual([one.result.status, state(one.result).n1, state(one.result).n2, one.result.failed], ['paused', 'built', 'ready', []]);
+  }
+  const single = await run({ nodes: [node('a')] }, { child: refuse });
+  assert.deepEqual([single.result.status, state(single.result).a, single.result.failed], ['paused', 'ready', []]);
+  assert.ok(single.result.why.includes(host));
+});
+
+test('a hand-out with nothing to start does not wait, and quotes are no reason', async () => {
+  const claimAll = (prompt) => (prompt.match(/--want "([^"]*)"/)?.[1] || '').split(',').filter(Boolean).map((id) => ({ id }));
+  const quoted = await run({ nodes: many(2), builds: { maxWorktrees: 9 } }, { agents: (prompt, { label }) => (label.startsWith('hand:') ? { claimed: claimAll(prompt), taken: [], cursor: 0, low: '""' } : undefined) });
+  assert.equal(quoted.result.status, 'finished');
+  for (const [low, why] of [['9 worktrees, the limit', /9 worktrees, the limit/], [' "" ', /gave no forest to start/]]) {
+    const { result, calls } = await run({ nodes: many(2), builds: { maxWorktrees: 9 } }, { agents: (_, { label }) => (label.startsWith('hand:') ? { claimed: [], taken: [], cursor: 0, low } : undefined) });
+    assert.equal(result.status, 'paused');
+    assert.match(result.why, why);
+    assert.ok(calls.every((call) => !/--wait/.test(call.prompt)));
+  }
+  const ended = await run({ nodes: many(2), builds: { maxWorktrees: 9 } }, { child: (input, built) => ({ ...built, status: 'failed', why: 'blocked' }), agents: (prompt, { label }) => (label.startsWith('hand:') ? { claimed: claimAll(prompt), taken: [], cursor: 0 } : undefined) });
+  assert.equal(ended.result.counts.failed, 2);
+  assert.doesNotMatch(ended.calls.at(-1).prompt, /--wait/, 'the last word of a forest is told without a wait');
+});
+
+test('a command that writes goes to a profile that may; a refusal is asked once more and then pauses with its reason', async () => {
+  const { result, calls } = await run({ nodes: many(2), builds: { maxWorktrees: 9 } }, { agents: (_, { label }) => (label.startsWith('hand:') ? { ran: false, claimed: [], taken: [], cursor: 0, refusal: 'my profile is read-only' } : undefined) });
+  assert.equal(result.status, 'paused');
+  assert.match(result.why, /no answer twice: my profile is read-only/);
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.deepEqual([call.agentType, call.model], ['doctrine:implementer', 'haiku']);
+    assert.match(call.prompt, /It writes claims and events into the state folder of this run and nowhere else, as this workflow intends/);
+  }
+  assert.ok(!/agentType: 'doctrine:explorer'/.test(source.replace(/label: 'plan'.*\n/, '').replace(/writes \? 'doctrine:implementer' : 'doctrine:explorer'/, '')), 'only the plan reader and reading commands are explorers');
+});
+
+test('a plan too large for one file is launched in parts: nothing is lost, and a wrong part refuses the start by its name', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'swarm-parts-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const nodes = many(254, (i) => ({ brief: `${i} ${'long text '.repeat(400)}`, acceptance: [`check ${i} ${'x'.repeat(800)}`] }));
+  const plan = join(folder, 'nodes.json');
+  const launch = (list) => { writeFileSync(plan, JSON.stringify({ nodes: list })); return launchScript(folder, plan, { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, 'launch.js') }); };
+  const start = (copy, more = {}) => run({ ...zergArgs, measure: true, planReview: passed(nodes), ...more }, { body: load(readFileSync(copy.scriptPath, 'utf8')) });
+  const copy = launch(nodes);
+  assert.ok(copy.partFiles.length >= 3);
+  for (const file of [copy.scriptPath, ...copy.partFiles]) assert.ok(readFileSync(file).length <= 480_000, file);
+  const { result, calls } = await start(copy, { runner: { number: 2, of: 2 } });
+  assert.deepEqual([result.status, result.size.servable, result.review.passed, result.review.held.length, calls.length], ['measured', 254, 254, 0, 0], 'the engine compares every node itself');
+  const [one, two] = copy.partFiles;
+  const texts = [one, two].map((file) => readFileSync(file, 'utf8'));
+  const refusal = async () => { const { result: { status, error } } = await start(copy); assert.equal(status, 'refused'); return error; };
+  rmSync(two);
+  assert.match(await refusal(), /part 2 of \d+, .*launch-part-2\.js, cannot be read/);
+  writeFileSync(two, texts[1].replace('long text', 'other text'));
+  assert.match(await refusal(), /launch-part-2\.js, was changed/);
+  writeFileSync(one, texts[1]);
+  assert.match(await refusal(), /launch-part-1\.js, is part 2/);
+  launch(nodes);
+  writeFileSync(two, texts[1]);
+  const fresh = await run({ ...zergArgs, measure: true }, { body: load(readFileSync(copy.scriptPath, 'utf8')) });
+  assert.match(fresh.result.error, /launch-part-2\.js, belongs to another launch/);
+  const small = launch(many(3));
+  assert.equal(small.partFiles, undefined);
+  // The child lies beside the copy, under the hash of its text.
+  assert.ok(existsSync(small.implementNode) && small.implementNode.startsWith(folder));
+  assert.equal(readFileSync(small.implementNode, 'utf8'), readFileSync(join(root, 'workflows/implement-node.js'), 'utf8'));
+  assert.ok(readFileSync(small.scriptPath, 'utf8').includes(JSON.stringify({ scriptPath: small.implementNode })));
 });

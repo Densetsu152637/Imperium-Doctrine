@@ -16,7 +16,7 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 
 /*
  * Imperium Doctrine built-in workflow: plan-check. class: procedure (runs without a trigger word under the Doctrine
- * default). nesting: leaf script; it calls no child workflow and is never a child.
+ * default). nesting: leaf script; it calls no child workflow but the data files of its own copy, and is never a child.
  * Swarm size: pickup is one Economy read (none when nodes or table are given) plus one Economy explorer per in-progress
  * or in-review row (none at tier 1; the first 8 at tier 2; all at tier 3). Gate is one read plus one Specialist critic
  * (plus one refuting pass at tier 2 and up, only when the critic has findings); a graph lint failure returns before any
@@ -88,6 +88,33 @@ const TIERS = (typeof tiers !== 'undefined' && tiers) || {"economy":"haiku","spe
 
 // `swarm-train.mjs plan-review close` fills this in a copy of the script, for a batch too large to write into the call.
 const given = {}
+// swarm-train:parts:begin (the same text in workflows/swarm-roadmap.js; scripts/swarm-train/plan-review.mjs writes the parts)
+const fingerprint = (text) => {
+  let [x, y] = [0xdeadbeef, 0x41c6ce57]
+  for (let i = 0; i < text.length; i++) {
+    x = Math.imul(x ^ text.charCodeAt(i), 2654435761)
+    y = Math.imul(y ^ text.charCodeAt(i), 1597334677)
+  }
+  return [x ^ (y >>> 13), y ^ (x >>> 16)].map((part) => (part >>> 0).toString(16).padStart(8, '0')).join('')
+}
+// A host takes a script file only up to a size, so a large copy keeps its lists in part files that this top script reads.
+let lostPart = ''
+const { launch: launchId, files: partFiles = [] } = given.parts || {}
+delete given.parts
+for (const [i, { path, hash }] of partFiles.entries()) {
+  let part = null
+  let error = ''
+  try { part = await workflow({ scriptPath: path }) } catch (e) { error = e?.message || 'unknown error' }
+  const why = !part ? `cannot be read${error ? ` (${error})` : ''}` : part.launch !== launchId ? 'belongs to another launch' : part.number !== i + 1 ? `is part ${part.number}`
+    : fingerprint(JSON.stringify(part)) !== hash ? 'was changed after it was written' : ''
+  if (why) { lostPart = `part ${i + 1} of ${partFiles.length}, ${path}, ${why}: write the copy again`; break }
+  for (const [keys, key, value] of part.rows) {
+    const list = keys.reduce((at, name) => at[name], given)
+    if (Array.isArray(list)) list.push(value)
+    else list[key] = value
+  }
+}
+// swarm-train:parts:end
 const a = { ...given, ...(args || {}) }
 const MODE = ['pickup', 'gate', 'consolidate'].includes(a.mode) ? a.mode : null
 const TIER = a.tier || 2
@@ -173,6 +200,7 @@ const result = (status, extra = {}) => ({
   verified: false, remaining: [], wrote: false, pushed: false, reason: '', ...extra,
 })
 
+if (lostPart) return result('failed', { reason: lostPart })
 if (!MODE) return result('failed', { reason: 'mode must be pickup, gate or consolidate' })
 log(`plan-check ${MODE}: tier ${TIER}, ceiling ${ceiling}`)
 
@@ -492,7 +520,7 @@ async function runGate() {
 //   close:  { batch, kinds, parts: [{ part, brief, nodes: [{ id, demand, round }], neighbours: [{ id, demand }] }], cross }
 //   cross:  null, or { brief, nodes, neighbours }  (printed by `review record` for the last part)
 //   record: { batch, kind: "part"|"cross", part, verdicts: [{ id, demand, verdict, findings }], fixes }
-// With `kinds` (swarm-train.mjs) a record holds every finding as { kind, line, failure, about, text, earlier }. The plan tool
+// With `kinds` (swarm-train.mjs) a record holds every finding as { kind, line, failure, thing, about, text, earlier }. The plan tool
 // takes text, and every finding it holds is a stop: its records get the blocks alone, and `remarks` holds the rest for
 // `swarm-train.mjs plan-review remarks`: [{ id, demand, findings }]. `answers` end the earlier blocks of a node by their ids.
 function readClose(close) {
@@ -506,7 +534,7 @@ function readClose(close) {
 // swarm-train:kinds:begin (the same text in scripts/swarm-train/plan-kinds.mjs)
 const BLOCKS = {
   'cannot-build': 'a builder would fail, or build the wrong thing, with this text',
-  collision: 'two forests would collide in or both build the same thing: another owns the file, or no order stands between them',
+  collision: 'both forests create or replace one file, own the same type, interface, schema or behaviour, one needs what the other changes there, or their changes contradict each other; thing names it',
   impossible: 'an acceptance item cannot be met, or contradicts another',
   'no-item': 'something the node promises has no acceptance item at all',
   'missing-dependency': 'it depends on work that does not exist or is not in the graph',
@@ -515,6 +543,8 @@ const BLOCKS = {
 /** A finding without a kind is of the older form, where each one was a stop. */
 const isBlock = (x) => typeof x === 'string' || !x?.kind || (x.kind === 'blocks' && Object.hasOwn(BLOCKS, x.line) && Boolean(x.failure?.trim()))
 const wordsOf = (x) => (typeof x === 'string' ? x : [x.text, x.failure && x.failure !== x.text ? `(${x.line ? `${x.line}: ` : ''}${x.failure})` : ''].filter(Boolean).join(' '))
+/** A collision that does not name its thing blocks nothing. Asked of each new finding only: a block recorded before stays until it is answered. */
+const exact = (x) => (x?.kind === 'blocks' && x.line === 'collision' && !x.thing?.trim() ? { ...x, kind: 'remark' } : x)
 // swarm-train:kinds:end
 
 const recordOf = (batch, part, verdicts, fixes) => ({ batch, kind: part.kind, part: part.part, verdicts, fixes })
@@ -527,7 +557,7 @@ const VERDICTS = {
       items: {
         type: 'object',
         properties: { id: { type: 'string' }, verdict: { type: 'string', enum: ['pass', 'findings'] }, findings: { type: 'array', items: { type: 'object', properties: {
-          kind: { type: 'string', enum: ['blocks', 'remark'] }, line: { type: 'string', enum: Object.keys(BLOCKS), description: 'blocks only: the line of the closed list' }, failure: { type: 'string', description: 'blocks only: what concretely goes wrong' },
+          kind: { type: 'string', enum: ['blocks', 'remark'] }, line: { type: 'string', enum: Object.keys(BLOCKS), description: 'blocks only: the line of the closed list' }, failure: { type: 'string', description: 'blocks only: what concretely goes wrong' }, thing: { type: 'string', description: 'collision only: the file both create, or the type, interface, schema or behaviour they collide in' },
           about: { type: 'string', description: 'item <number>, title, scope, paths, depends, security, forest or repo' }, text: { type: 'string' }, earlier: { type: 'boolean', description: 'true when it repeats a finding of an earlier critic' },
         }, required: ['kind', 'text'] } },
           answers: { type: 'array', description: 'one for each earlier block the brief lists by id, also with a pass', items: { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string', enum: ['repaired', 'refuted', 'open'] }, reason: { type: 'string' } }, required: ['id', 'state', 'reason'] } } },
@@ -542,7 +572,7 @@ const RUBRIC = {
   part: 'Judge every listed node. (1) Each promise of the request and of the title has an acceptance item; a promise without any item blocks. (2) Each item can be met and contradicts no other. (3) An item that is half a requirement (one direction, case or half of what was asked, with the other half unchecked) or names no way to verify it is a remark.',
   cross: 'Judge the edges between the parts, the gaps (a promise of the request that no part covers) and the duplicates between parts.',
 }
-const KIND_RULE = `Look for blocking defects first. A finding is kind blocks only under one line of this closed list, and it names that line and in failure what concretely goes wrong: ${Object.entries(BLOCKS).map(([line, what]) => `${line} (${what})`).join('; ')}. Everything else is kind remark, which stops nothing: at most three a node. Without line and failure a finding counts as a remark.`
+const KIND_RULE = `Look for blocking defects first. A finding is kind blocks only under one line of this closed list, and it names that line and in failure what concretely goes wrong: ${Object.entries(BLOCKS).map(([line, what]) => `${line} (${what})`).join('; ')}. Everything else is kind remark, which stops nothing: at most three a node. Without line and failure a finding counts as a remark. A file that two forests share is no collision by itself, also without an order between them: two forests that each add their own part to an existing file are a remark at most, because the joins settle that. A collision names in thing the new file, type, interface, schema or behaviour, and counts as a remark without it.`
 
 async function critiqueReview() {
   const { batch, parts } = readClose(a.close)
@@ -592,7 +622,7 @@ async function critiqueReview() {
     const answers = new Map()
     for (const v of (reply && reply.verdicts) || []) {
       const got = answers.get(v.id) || { found: [], answers: [], objects: false, passes: false, empty: false }
-      const found = (v.findings || []).filter((x) => x && wordsOf(x).trim())
+      const found = (v.findings || []).filter((x) => x && wordsOf(x).trim()).map(exact)
       got.found.push(...found)
       got.answers.push(...(v.answers || []))
       got.objects = got.objects || found.some(isBlock)

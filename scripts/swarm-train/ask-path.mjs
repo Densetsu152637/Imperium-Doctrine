@@ -4,7 +4,7 @@
 import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { loadPlan } from './plan-review.mjs';
-import { gitIn, logEvent, readEvents, readKind, slug } from './state.mjs';
+import { gitIn, logEvent, planPath, readEvents, readKind, slug } from './state.mjs';
 
 /** Files a forest may ask for before root has to look at its path list. */
 export const ASK_LIMIT = 5;
@@ -50,14 +50,14 @@ function ownerOf(state, { plan, forest, path, rootOnly, generated }) {
   const here = nodes.filter((n) => !n.repo || !mine[0].repo || low(n.repo) === low(mine[0].repo));
   const holds = (n) => (n.paths || []).some((entry) => {
     // A pattern owns the folder it starts in.
-    const own = low(entry).replace(/[*?{].*$/, '').replace(/\/+$/, '');
+    const own = planPath(entry) || low(entry).replace(/^(\.\/)+/, '').replace(/[*?{].*$/, '').replace(/\/+$/, '');
     return own && overlaps(own, low(path));
   });
-  if (mine.some((n) => (n.paths || []).some((entry) => low(path) === low(entry) || low(path).startsWith(`${low(entry).replace(/\/+$/, '')}/`)))) return { own: true, why: 'it is in the path list already' };
-  const wanted = [placeOf(plan), ...String(rootOnly || '').split(',')].map((entry) => low(entry).trim().replace(/\/+$/, '')).filter(Boolean);
+  if (mine.some((n) => (n.paths || []).some((entry) => [entry, planPath(entry)].some((own) => own && (low(path) === low(own) || low(path).startsWith(`${low(own).replace(/\/+$/, '')}/`)))))) return { own: true, why: 'it is in the path list already' };
+  const wanted = [placeOf(plan), ...String(rootOnly || '').split(',')].map((entry) => planPath(String(entry).trim()) || low(entry).trim().replace(/\/+$/, '')).filter(Boolean);
   if (ROOT_ONLY.some((rule) => rule.test(low(path))) || wanted.some((entry) => overlaps(entry, low(path)))) return { owner: 'root', why: 'only root changes this file' };
   // Every forest that adds a package changes a lock file, so nobody owns it.
-  if (String(generated || '').split(',').map((entry) => low(entry).trim()).some((entry) => entry && (low(path) === entry || (!entry.includes('/') && low(path).endsWith(`/${entry}`))))) return { own: true, why: 'a tool writes it: commit what the tool changed, never by hand' };
+  if (String(generated || '').split(',').map((entry) => planPath(entry.trim()) || low(entry).trim()).some((entry) => entry && (low(path) === entry || (!entry.includes('/') && low(path).endsWith(`/${entry}`))))) return { own: true, why: 'a tool writes it: commit what the tool changed, never by hand' };
   const others = here.filter((n) => nameOf(n) !== forest && holds(n));
   const other = others.find((n) => n.security !== false) || others[0];
   if (other) return { owner: nameOf(other), why: `it belongs to ${nameOf(other)}${other.security === false ? '' : ', a security forest'}` };

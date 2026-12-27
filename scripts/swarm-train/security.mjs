@@ -23,7 +23,8 @@ export function securityOf(state, before = '9') {
   // Ids of open checks and refused files carry the forest: acceptance-<forest>-<n>, path-<forest>-<n>.
   const forestOf = (id) => forests.get(slug(id)) || built.find((entry) => new RegExp(`^(acceptance|path|ended)-${slug(entry.id)}-\\d+$`).test(slug(id)))?.id || '';
 
-  const repaired = fixes.filter((entry) => entry.security === 'yes');
+  // A marker that does not say it counts as yes.
+  const repaired = fixes.filter((entry) => entry.security !== 'no');
   const secure = new Set([
     ...built.filter((entry) => entry.security === 'yes').map((entry) => entry.id),
     ...reviews.filter((entry) => entry.securityTouched).map((entry) => entry.id),

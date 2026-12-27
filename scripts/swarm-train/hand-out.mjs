@@ -55,6 +55,16 @@ function claimForest(state, id, runner, options) {
   return ['file-limit', 'slots'].includes(why.code) ? { later: true } : { waiting: why.why || why.code };
 }
 
+/** Worktrees that exist, with what became of their forest, and the ids handed out that have none yet. */
+function worktreesOf(state) {
+  const started = readKind(state, 'started').filter((entry) => entry.worktree);
+  const built = new Set(readKind(state, 'built').map((entry) => entry.id));
+  const ended = new Map(readEvents(state).filter((event) => event.kind === 'ended').map((event) => [event.id, event]));
+  const starts = readKind(state, 'claim').filter(({ id, at }) => !built.has(id) && !started.some((entry) => entry.id === id) && !(ended.get(id)?.at >= at)).map((entry) => entry.id);
+  return { starts, kept: started.filter((entry) => existsSync(entry.worktree)).map((entry) => ({ path: entry.worktree, name: `${entry.id} (${ended.get(entry.id)?.state || (built.has(entry.id) ? 'built' : 'started')})` })) };
+}
+const NAMED = 10;
+
 /**
  * Claim up to `count` of the wanted forests, and return the news of the other runs since `since`. With `wait`, sleep
  * until there is something to say or the time is up.
@@ -71,15 +81,24 @@ export function take(state, options) {
   for (;;) {
     const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], admitted: [], released: [], low: '', cursor: Number(options.since || 0) };
     if (options['min-free'] && freeGB(state) < Number(options['min-free'])) result.low = `less than ${options['min-free']} GB free (${freeGB(state)} GB)`;
-    const kept = readKind(state, 'started').filter((entry) => entry.worktree && existsSync(entry.worktree)).length;
-    const room = options['max-worktrees'] ? Number(options['max-worktrees']) - kept : Infinity;
-    if (!result.low && room <= 0) result.low = `${kept} worktrees, the limit`;
+    let full = '';
+    let room = Infinity;
+    if (options['max-worktrees']) {
+      const { kept, starts } = worktreesOf(state);
+      room = Number(options['max-worktrees']) - kept.length - starts.length;
+      full = `${kept.length} worktrees${starts.length ? ` and ${starts.length} handed out without one yet (${starts.slice(0, NAMED).join(', ')})` : ''}, the limit is ${options['max-worktrees']}${kept.length ? `; there are: ${kept.slice(0, NAMED).map((tree) => `${tree.name} ${tree.path}`).join(', ')}${kept.length > NAMED ? ` and ${kept.length - NAMED} more` : ''}` : ''}`;
+    }
+    // What this run holds already is counted: it gets that again after an interruption, also at the limit.
+    const held = new Set(readKind(state, 'claim').filter((entry) => entry.holder === runner).map((entry) => entry.id));
+    const short = result.low;
+    if (!short && room <= 0) result.low = full;
     for (const id of want) {
-      if (result.low || result.claimed.length >= Math.min(Number(options.count || 0), room)) break;
+      if (short || result.claimed.length >= Number(options.count || 0)) break;
+      if (room <= 0 && !held.has(id)) continue;
       let answer = {};
       // What was claimed before a failure is still handed over; the failure ends the handing out.
-      try { answer = claimForest(state, id, runner, options); } catch (error) { result.low = error.message; }
-      if (answer.claimed) result.claimed.push(answer.claimed);
+      try { answer = claimForest(state, id, runner, options); } catch (error) { result.low = error.message; break; }
+      if (answer.claimed) { result.claimed.push(answer.claimed); if (!held.has(id)) room--; }
       else if (answer.taken) result.taken.push(id);
       else if (answer.waiting) result.ended.push({ id, state: 'blocked', because: answer.waiting });
     }
