@@ -117,6 +117,7 @@ describe('a restarted session', () => {
       block(queue);
       fork.prompt('Go on with it');
       assert.deepEqual(states(old), ['q1 done', 'q2 waiting', 'q3 new']);
+      assert.deepEqual(fork.items().filter((i) => i.from), []);
       for (const name of fs.readdirSync(queue)) if (/\.(tmp|lock)$/.test(name)) fs.rmSync(path.join(queue, name), { recursive: true });
       fork.prompt('And then?');
       assert.deepEqual(states(old), ['q1 done', 'q2 moved', 'q3 moved']);
@@ -134,6 +135,22 @@ describe('a restarted session', () => {
     assert.equal(states(old)[2], 'q3 new');
     fs.rmSync(block, { recursive: true });
     assert.equal(claim().ok, true);
+    assert.equal(states(old)[2], 'q3 moved');
+  });
+
+  test('a claim whose source cannot be written adds nothing to the claiming queue', () => {
+    const { m, old, fork } = restarted({ app: 'local_side' });
+    fork.prompt('Go on with it');
+    const before = texts(fork);
+    const lock = path.join(m.data, 'queue', 'old.json.lock');
+    const claim = () => queueCommand(['claim', 'old/q3', '--ended', 'its window is closed'], { env: fork.env });
+    fs.writeFileSync(lock, String(process.pid));
+    assert.match(claim().error, /busy/);
+    assert.deepEqual(texts(fork), before);
+    assert.equal(states(old)[2], 'q3 new');
+    fs.rmSync(lock);
+    assert.equal(claim().ok, true);
+    assert.equal(fork.items().filter((i) => i.from === 'old/q3').length, 1);
     assert.equal(states(old)[2], 'q3 moved');
   });
 

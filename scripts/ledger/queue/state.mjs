@@ -246,6 +246,7 @@ export function ended(parent, session, env = process.env) {
 /**
  * Move `items` of session `source` into `state`. The copies are saved first and only then does the source let go, so a
  * hook that dies in between leaves an item open on both sides, never on neither; a retry finds the copy by its `from`.
+ * When the source cannot be written, the new copies are taken back before the error goes on.
  * Returns the copies whose source item is now closed as moved.
  */
 export function moveOver(state, source, items, { pick, note, save: saveState, env, now, waitMs }) {
@@ -256,13 +257,20 @@ export function moveOver(state, source, items, { pick, note, save: saveState, en
     return copy ? [{ id: item.id, copy, added: !known }] : [];
   });
   if (!pairs.length) return [];
+  const drop = (copies) => { state.items = state.items.filter((i) => !copies.includes(i)); };
   saveState();
-  return update(source, (old) => pairs.filter(({ id, copy, added }) => {
-    const item = old.items.find((i) => i.id === id && isOpen(i));
-    if (item) Object.assign(item, { state: 'moved', at: now, note });
-    else if (added) state.items.splice(state.items.indexOf(copy), 1); // closed or taken meanwhile
-    return Boolean(item);
-  }).map((p) => p.copy), { env, now, waitMs });
+  try {
+    return update(source, (old) => pairs.filter(({ id, copy, added }) => {
+      const item = old.items.find((i) => i.id === id && isOpen(i));
+      if (item) Object.assign(item, { state: 'moved', at: now, note });
+      else if (added) drop([copy]); // closed or taken meanwhile
+      return Boolean(item);
+    }).map((p) => p.copy), { env, now, waitMs });
+  } catch (e) {
+    drop(pairs.filter((p) => p.added).map((p) => p.copy));
+    saveState();
+    throw e;
+  }
 }
 
 /**
