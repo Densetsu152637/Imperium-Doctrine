@@ -107,6 +107,7 @@ The local plugin bundles [Codex hooks](https://developers.openai.com/codex/hooks
 - Request queue: UserPromptSubmit records each owner message, Stop refuses to end the turn at most twice while one has no state, and SessionStart lists the open ones. Codex transcripts are not read, so a message no hook saw is not found later, and questions always need a `done`. The printed commands carry `--host codex --session <id>`. `DOCTRINE_REQUEST_QUEUE=off` switches it off. Without trusted hooks, `add` each request by hand.
 - Git guard: no force-push, no stash, no history rewrite, no commit or push outside the assigned branch. Codex protects `.git` in its sandbox; do not rely on that for these rules.
 - Leaf guard: a leaf never dispatches, never pushes to a branch it does not own and never merges.
+- Plan review: Codex has no reminder at the end of a turn. With a plan tool that has `review`, before ending a turn that changed a plan run `plan.mjs review list --plan <plan>` and close and dispatch what waits; the plan tool's gate is the only safety.
 - Result gate: a leaf returns one result file in the schema before it stops.
 - Intake gate, skill guard, output trim, prompt reminder and lesson capture: follow the owner file for each, applying it by hand.
 

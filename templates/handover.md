@@ -12,6 +12,7 @@ Required: `schema`, `task`, `profile`, `stop`, `state`, `done`, `open`, `next`, 
 - `state`: `uncommitted` files (`[]` when clean), `branch`, `worktree`, full 40-hex `sha`, `compiles` `yes | no | unrun`, `pushed`, `pr`.
 - `done`: `{item, ref}`, one line each, the evidence as a SHA, `path:line` or command.
 - `open`: `{item, do, at}` in order. `next`: the very next step, a file or command.
+- Under a [plan claim](../guides/plan-claim.md), also record each `open` item on your node with `update --open` before the claim ends, where the plan tool has it.
 - `map`: `path:lines - what is there`, including the spec and plan lines you read, so nobody searches again.
 - `decisions` `{what, why}`, `dead_ends`, `traps`, `running` (processes, leases, temporary folders), `unchecked` (limits of what you checked), `round` (1, then up by one).
 

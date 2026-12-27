@@ -28,7 +28,7 @@
         ]
       },
       {
-        "matcher": "SubagentHandback",
+        "matcher": "SubagentHandback|StructuredOutput",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/result-gate.mjs"], "timeout": 10 }
         ]
@@ -124,7 +124,8 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/request-queue.mjs"], "timeout": 10 }
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/request-queue.mjs"], "timeout": 10 },
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/plan-review.mjs"], "timeout": 10 }
         ]
       }
     ],

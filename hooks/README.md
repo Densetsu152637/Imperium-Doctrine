@@ -39,7 +39,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
 | `context-hint.mjs` | PreToolUse reads | none: large-read hint; may deny a blind `Read` ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
-| `request-queue.mjs` | Stop | [request queue](request-queue.md): no owner request without a state | main session |
+| `request-queue.mjs`, [`plan-review.mjs`](plan-review.md) | Stop | [request queue](request-queue.md): no owner request without a state | main session |
 | `writer-cap.mjs` | SubagentStart, PermissionDenied, PostToolUse | [writer cap](owner-overrides.md) slots | worker dispatches |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 

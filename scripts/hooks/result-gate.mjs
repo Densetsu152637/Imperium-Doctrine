@@ -8,6 +8,7 @@
 // carries the marker passes at once and records the stub. A full inline report is checked as before; a valid one is saved to the inbox
 // and denied once with the exact pointer line to resend, so root receives one line instead of the report.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
+// Open points (lib/open-points.mjs) are named once on every ending, StructuredOutput included.
 // The inline prose cap is PROSE_CAP_CHARS; a result file may hold FILE_PROSE_CAP_CHARS.
 // Fails open on malformed input, unknown scope or a state or inbox write error.
 import {
@@ -17,6 +18,7 @@ import {
   captureLessons, gateReason, isWorkflowLeaf, loadSchema, logGateMiss, readState, resultExample, schemaId, validateResultText, writeState,
 } from './lib/result-block.mjs';
 import { handoverNotes, handoverReason } from './lib/handover.mjs';
+import { openPointNote } from './lib/open-points.mjs';
 import {
   checkPointer, formatPointer, inboxDir, isMarkedInvalid, looksLikePointer, pointerReason, retireStub, saveReport, slashed,
   writeInvalidStub,
@@ -62,7 +64,9 @@ function handlePointer(input, message, env) {
     if (stubPath(state)) retireStub(stubPath(state), c.value.pointer.file);
     // What a successor would miss is asked for once; the resent report passes as it is.
     const notes = state.handoverNoted ? [] : handoverNotes(c.value.result, env);
-    if (notes.length && writeState(input, { ...state, stub: null, handoverNoted: true }, env)) return deny(handoverReason(notes));
+    const points = state.pointsNoted ? '' : openPointNote(input, c.value.result, env);
+    const noted = { ...state, stub: null, ...(notes.length ? { handoverNoted: true } : {}), ...(points ? { pointsNoted: true } : {}) };
+    if ((notes.length || points) && writeState(input, noted, env)) return deny([notes.length ? handoverReason(notes) : '', points].filter(Boolean).join(' '));
     writeState(input, { ...state, stub: null, handback: true, valid: true }, env);
     return null;
   }
@@ -77,6 +81,13 @@ function handlePointer(input, message, env) {
   return deny(n + 1 === POINTER_MAX_DENIALS ? `${reason} ${GIVE_UP}` : reason);
 }
 
+/** The open-point note a result still needs, given once: empty when named before or the state cannot be written. */
+function unnamedPoints(input, value, state, env) {
+  if (state.pointsNoted) return '';
+  const points = openPointNote(input, value, env);
+  return points && writeState(input, { ...state, pointsNoted: true }, env) ? points : '';
+}
+
 /** True when a valid block has what a pointer line needs (a schema-less check may pass a bare block). */
 const pointable = (v) => typeof v?.task_id === 'string' && v.task_id.trim() !== '' && ['ready for review', 'blocked'].includes(v.status) && Array.isArray(v.verdicts);
 
@@ -87,12 +98,15 @@ function handleValidInline(input, message, value, state, env) {
   }
   if ((state.denials ?? 0) >= MAX_BLOCKS) {
     saveReport(input, message, value, env);
+    const points = unnamedPoints(input, value, state, env);
+    if (points) return deny(points);
     writeState(input, { ...state, handback: true, valid: true }, env);
     return null;
   }
   const saved = saveReport(input, message, value, env);
   const notes = state.handoverNoted ? [] : handoverNotes(value, env);
-  const next = { ...state, denials: (state.denials ?? 0) + 1, ...(notes.length ? { handoverNoted: true } : {}) };
+  const points = state.pointsNoted ? '' : openPointNote(input, value, env);
+  const next = { ...state, denials: (state.denials ?? 0) + 1, ...(notes.length ? { handoverNoted: true } : {}), ...(points ? { pointsNoted: true } : {}) };
   // Without a saved file there is nothing to point at: let the full report through, as before the inbox.
   if (!saved.ok || !writeState(input, next, env)) {
     writeState(input, { ...state, handback: true, valid: true }, env);
@@ -101,11 +115,20 @@ function handleValidInline(input, message, value, state, env) {
   return deny(
     `Hand back the one-line pointer, not the full report. Your report is saved at ${slashed(saved.value)}. ` +
     `Resend SubagentHandback with exactly this message: ${formatPointer(value, saved.value)}` +
-    (notes.length ? ` First, if you can, complete the hand-over in that file (templates/handover.md): ${notes.join('; ')}.` : ''),
+    (notes.length ? ` First, if you can, complete the hand-over in that file (templates/handover.md): ${notes.join('; ')}.` : '') +
+    (points ? ` ${points}` : ''),
   );
 }
 
+/** A workflow leaf returns through StructuredOutput, with no result block: only its open points are checked. */
+function handleStructured(input, env) {
+  if (!isWorkflowLeaf(input)) return null;
+  const points = unnamedPoints(input, input.tool_input, readState(input, env), env);
+  return points ? deny(points) : null;
+}
+
 function handlePreToolUse(input, env) {
+  if (str(input.tool_name) === 'StructuredOutput' && isSubagent(input)) return handleStructured(input, env);
   if (str(input.tool_name) !== 'SubagentHandback' || !isSubagent(input)) return null;
   const message = input.tool_input?.message;
   if (typeof message !== 'string') return null;
@@ -115,6 +138,9 @@ function handlePreToolUse(input, env) {
   const state = readState(input, env);
   if (v.ok) return handleValidInline(input, message, v.value, state, env);
   if ((state.denials ?? 0) >= MAX_BLOCKS) {
+    // A report that fails the prose cap alone still names what it leaves open.
+    const points = v.blockValid && v.value ? unnamedPoints(input, v.value, state, env) : '';
+    if (points) return deny(points);
     writeState(input, { ...state, handback: true, valid: false }, env);
     logGateMiss(input, 'handback', v.errors, env);
     return null;
@@ -146,7 +172,10 @@ function handleSubagentStop(input, env) {
   if (state.handback) return null;
   const v = stopVerdict(input, str(input.last_assistant_message), env);
   if (v.lessons) captureLessons(input, v.value, env);
-  if (v.ok) return null;
+  if (v.ok) {
+    const points = unnamedPoints(input, v.value, state, env);
+    return points ? { decision: 'block', reason: `DOCTRINE-DENY:result-gate: ${points}` } : null;
+  }
   if (v.marked || input.stop_hook_active === true || (state.stopBlocks ?? 0) >= MAX_BLOCKS) {
     if (v.pointer) writeInvalidStub(input, str(input.last_assistant_message), v.errors, env);
     logGateMiss(input, 'subagent-stop', v.errors, env);
@@ -156,7 +185,7 @@ function handleSubagentStop(input, env) {
   return { decision: 'block', reason: `DOCTRINE-DENY:result-gate: ${v.reason}` };
 }
 
-/** PreToolUse (SubagentHandback) or SubagentStop input from a workflow leaf: returns a deny or block decision object while the hand-back is invalid or not yet a pointer, else null. */
+/** PreToolUse (SubagentHandback, StructuredOutput) or SubagentStop input from a workflow leaf: returns a deny or block decision object while the hand-back is invalid or not yet a pointer, else null. */
 export function handle(input, env = process.env) {
   const ev = str(input.hook_event_name);
   if (ev === 'PreToolUse') return handlePreToolUse(input, env);
