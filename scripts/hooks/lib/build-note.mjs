@@ -1,13 +1,17 @@
 // The hooks' way to build-record.mjs, which only a shell command that may build, or that may name a recorded folder,
 // loads. The check for the second reads one directory and one list, not every record.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { dataDir } from './data-dir.mjs';
 
 const NAMES_BUILD_FOLDER = /CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR|target-dir|build\.build-dir|\b[cg]?make\b|\bctest\b|\bninja\b/i;
 export const VARIABLE = /^CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR$/i;
 
-export const recordsDir = (env = process.env) => path.join(dataDir(env), 'build-folders');
+/**
+ * One place for every plugin installation: the clean-up must see each use, whoever recorded it. The plugin's
+ * own data folder (`dataDir`) differs between them.
+ */
+export const recordsDir = (env = process.env) => path.join(env.DOCTRINE_DATA_DIR || path.join(os.homedir(), '.doctrine'), 'build-folders');
 
 /** True when key `inner` is `outer` or lies inside it. */
 export const within = (inner, outer) => inner === outer || inner.startsWith(outer.endsWith('/') ? outer : `${outer}/`);
@@ -75,7 +79,7 @@ export async function noteBuildFolder(input, env) {
   try {
     // A folder in the environment goes to every build, whatever program starts it.
     let load = NAMES_BUILD_FOLDER.test(command) || Object.keys(env ?? {}).some((name) => VARIABLE.test(name));
-    if (!load && input.hook_event_name === 'PreToolUse') {
+    if (!load) { // after the command too: that ends the run the first call wrote down
       const [text, cwd] = [plain(command), plain(input.cwd ?? '')];
       // The last part of the path is enough here: the recorder then reads what the command means.
       load = recordedFolders(env).some((f) => f.names.some((n) => text.includes(n)) || f.spellings.some((s) => within(cwd, s)));

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataDir } from '../hooks/lib/data-dir.mjs';
-import { ended, isOwn, keyOf, near, placeOf, plain, removed, within } from '../hooks/lib/build-record.mjs';
+import { ended, isOwn, keyOf, near, placeOf, plain, recordsDir, removed, within } from '../hooks/lib/build-record.mjs';
 import { programPath, withoutGitLocation } from '../lib/helpers.mjs';
 import { shownMerged } from '../retire/inspect.mjs';
 import { builtElsewhere, cargoFiles, isMarker } from './layout.mjs';
@@ -128,7 +128,7 @@ function placeReason(rec, ctx) {
   if (keyOf(rec.dir) !== key) return 'the path now leads to another folder than the recorded one';
   if (path.parse(rec.dir).root === rec.dir || keyOf(path.parse(rec.dir).root) === key) return 'a drive root';
   if (key.includes('/.git/')) return 'inside a Git folder';
-  for (const [p, what] of [[os.homedir(), 'the home folder'], [dataDir(ctx.env), 'the Doctrine data folder'], [ROOT, 'Doctrine itself'], [process.cwd(), 'the current folder']]) {
+  for (const [p, what] of [[os.homedir(), 'the home folder'], [dataDir(ctx.env), 'the Doctrine data folder'], [recordsDir(ctx.env), 'the Doctrine data folder'], [ROOT, 'Doctrine itself'], [process.cwd(), 'the current folder']]) {
     if (within(keyOf(p), key)) return `it is or holds ${what}`;
   }
   if (CACHE_NAME.test(key) || ctx.shared.caches.some((s) => within(key, s) || within(s, key))) return 'a shared cache';
@@ -142,9 +142,15 @@ function placeReason(rec, ctx) {
   return tree ? `inside another work tree (${tree}), whose own builds may use it` : null;
 }
 
-/** Walk without following a link: { bytes, depInfo } or { reason }. Every file must be one that Cargo writes. */
+/** File times lag behind the clock by up to one tick of the system. */
+const TICK_MS = 20;
+/** True when a recorded command ran at `time`. What is older than the folder was copied with its time and shows nothing. */
+const recorded = (rec, time) => time < rec.at - TICK_MS || (rec.runs ?? []).some((r) => time >= r.from - TICK_MS && time <= r.to + TICK_MS);
+
+/** Walk without following a link: { bytes, depInfo, stray } or { reason }. `stray`: a file written while no recorded command ran. Every file must be one that Cargo writes. */
 export function scan(rec) {
   let bytes = 0;
+  let stray = null;
   const depInfo = [];
   const stack = [rec.dir];
   try {
@@ -165,14 +171,16 @@ export function scan(rec) {
           const kind = cargoFile(path.relative(rec.dir, p).replace(/\\/g, '/'));
           if (!kind) return { reason: `it holds something Cargo does not write (${p})` };
           if (kind === 'dep-info') depInfo.push(p);
-          bytes += fs.lstatSync(p).size;
+          const st = fs.lstatSync(p);
+          if (kind !== 'copied' && !recorded(rec, st.mtimeMs)) stray ??= p;
+          bytes += st.size;
         }
       }
     }
   } catch (e) {
     return { reason: `it could not be read completely (${e.code ?? e.message})` };
   }
-  return { bytes, depInfo };
+  return { bytes, depInfo, stray };
 }
 
 /** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding the last recorded one. */
@@ -283,8 +291,10 @@ export function judge(rec, records, ctx) {
   if (!isOwn(rec)) return { reason: 'not known to be the folder the recorded command made' };
   const reason = sharedWith(rec.partial ? { ...rec, key: rec.was } : rec, records, ctx) ?? mergeReason(rec, ctx);
   if (reason) return { reason };
+  if ((rec.runs ?? []).some((r) => !r.to)) return { reason: 'a recorded command that used it has no known end: it runs, went to the background or was stopped' };
   const content = scan(rec);
   if (content.reason) return content;
   const used = (rec.partial ? null : builtElsewhere(rec, content.depInfo, ctx) ?? namedInFiles(rec, records, ctx)) ?? useReason(rec, ctx);
-  return used ? { reason: used } : content;
+  if (used) return { reason: used };
+  return content.stray ? { reason: `it was used while no recorded command ran (${content.stray} was written then)` } : content;
 }

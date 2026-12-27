@@ -10,20 +10,21 @@ const MARKER = /^Signature: 8a477f597d28d172789f06886806bc55\r?\n# This file is 
 export const isMarker = (file) => Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) && MARKER.test(fs.readFileSync(file, 'utf8'));
 
 const HASH = '[0-9a-f]{16}';
-/** `<profile>/` or `<triple>/<profile>/`. The names are free, because what must follow is strict. */
-const PROFILE = '^(?:[^/]+/){1,2}';
+/** Cargo makes one of these in each `<profile>` or `<triple>/<profile>` folder; the names of those are free. */
+const PROFILE_SIGNS = ['.cargo-lock', '.cargo-build-lock', '.cargo-artifact-lock', '.fingerprint'];
 /** Newer Cargo keeps all of one build unit together: `fingerprint`, `run` for a build script that ran, and `out`. */
 const UNIT = `build/[^/]+/${HASH}`;
-const TOP = /^(?:\.rustc_info\.json|\.rustdoc_fingerprint\.json|\.future-incompat-report\.json|\.doctrine-owner|cargo-timings\/cargo-timing(?:-[\w.-]+)?\.html|(?:[^/]+\/)?package\/[^/]+-\d[^/]*\.crate)$/i;
-const FIXED = new RegExp(`${PROFILE}(?:${[
+const TOP = /^(?:\.rustc_info\.json|\.rustdoc_fingerprint\.json|\.future-incompat-report\.json|cargo-timings\/cargo-timing(?:-[\w.-]+)?\.html|(?:[^/]+\/)?package\/[^/]+-\d[^/]*\.crate)$/i;
+/** The next three are read from the profile folder on. */
+const FIXED = new RegExp(`^(?:${[
   '\\.cargo-(?:artifact-|build-)?lock',
   `(?:\\.fingerprint/[^/]+-${HASH}|${UNIT}/fingerprint)/(?:invoked\\.timestamp|(?:[a-z]+-)*(?:lib|bin|test|bench|example|build-script)-[\\w-]+(?:\\.json)?)`,
   'incremental/[^/]+-[0-9a-z]+/s-[0-9a-z-]+(?:\\.lock|/(?:[0-9a-z]+\\.(?:o|dwo|bc)|(?:dep-graph|query-cache|work-products)(?:\\.part)?\\.bin|metadata\\.rmeta))',
   `(?:build/[^/]+-${HASH}|${UNIT}/run)/(?:invoked\\.timestamp|output|stdout|root-output|stderr)`,
   `(?:deps|examples)/[^/]+-${HASH}\\.dSYM/Contents/(?:Info\\.plist|Resources/(?:DWARF|Relocations)/.+)`,
 ].join('|')})$`, 'i');
-const OUT = new RegExp(`${PROFILE}(?:build/[^/]+-${HASH}|${UNIT})/(?=out/)`, 'i');
-const OUTPUT = new RegExp(`${PROFILE}(?:(?:deps|examples|build/[^/]+-${HASH}|${UNIT}/out)/)?[^/]+$`, 'i');
+const OUT = new RegExp(`^(?:build/[^/]+-${HASH}|${UNIT})/(?=out/)`, 'i');
+const OUTPUT = new RegExp(`^(?:(?:deps|examples|build/[^/]+-${HASH}|${UNIT}/out)/)?[^/]+$`, 'i');
 /** The endings of what rustc and the linker write; an executable has none outside Windows. */
 const ENDING = /(?:\.d|\.exe|\.pdb|\.dll(?:\.lib|\.exp)?|\.lib|\.exp|\.rlib|\.rmeta|\.a|\.so|\.dylib|\.wasm|\.dwp|\.long-type-[0-9a-f]+\.txt|(?:\.[\w-]+)*\.rcgu\.(?:o|dwo))$/i;
 const HASHED = new RegExp(`-${HASH}$`, 'i');
@@ -40,44 +41,62 @@ function start(file, bytes) {
 }
 
 const stem = (name) => name.replace(ENDING, '');
-/** One name for a crate's outputs: `foo-bar.exe`, `foo_bar.pdb`, `libfoo_bar-<hash>.rlib`. */
-const crate = (name) => stem(name).replace(HASHED, '').replace(/^lib/, '').replace(/-/g, '_').toLowerCase();
-const depInfoIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith('.d')).map(crate) : []);
+/** The names one output may have in dep-info: `foo-bar.exe` and `foo_bar.pdb` are `foo_bar`, `libfoo.rlib` may be `foo`. */
+const unitNames = (name) => {
+  const one = stem(name).replace(/-/g, '_').toLowerCase();
+  return [one, one.replace(/^lib/, '')];
+};
+const depInfoIn = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith('.d')) : []);
 /** Build scripts may write anything into `out`, but only before Cargo writes down that the script ended. */
 const SLACK_MS = 2000;
 
 /**
- * A test for one folder: what the file `rel` (forward slashes, below the folder) is: 'dep-info', 'other' for anything
- * else that Cargo wrote, or null. What a deletion that was cut off left has lost the files that prove the others, so
+ * A test for one folder: what the file `rel` (forward slashes, below the folder) is: 'dep-info', 'copied' when its time
+ * does not show when Cargo ran (a build script may copy files with theirs), 'other' for anything else that Cargo wrote, or null. What a deletion that was cut off left has lost the files that prove the others, so
  * there only the names are asked (`partial`).
  */
 export function cargoFiles(root, partial) {
-  const crates = new Map();
-  const built = (dir, name) => {
-    if (!crates.has(dir)) crates.set(dir, new Set([...depInfoIn(dir), ...depInfoIn(path.join(dir, 'deps'))]));
-    return crates.get(dir).has(crate(name));
+  const cached = (make, known = new Map()) => (dir) => {
+    if (!known.has(dir)) known.set(dir, make(dir));
+    return known.get(dir);
   };
+  const isProfile = cached((dir) => PROFILE_SIGNS.some((n) => fs.existsSync(path.join(root, dir, n))));
+  const units = cached((dir) => new Set(depInfoIn(dir).flatMap(unitNames)));
+  const crates = cached((dir) => new Set([...depInfoIn(dir), ...depInfoIn(path.join(dir, 'deps'))].flatMap((n) => unitNames(stem(n).replace(HASHED, '')))));
+  /** A name with a hash belongs to the unit whose dep-info lies beside it; one without, to a crate built in this profile. */
+  const built = (dir, name) => unitNames(name).some((n) => (HASHED.test(stem(name)) ? units(dir) : crates(dir)).has(n));
   /** When the build script that owns this `out` folder ended; undefined when no script ran there, null when it did not end. */
   const scriptEnd = (unit) => {
     const run = [path.join(root, unit, 'run'), path.join(root, unit)].find((d) => ['invoked.timestamp', 'root-output'].some((n) => fs.existsSync(path.join(d, n))));
     return run && (fs.lstatSync(path.join(run, 'root-output'), { throwIfNoEntry: false })?.mtimeMs ?? null);
   };
   const other = (yes) => (yes ? 'other' : null);
-  return (rel) => {
-    const file = path.join(root, rel);
-    if (/^(?:[^/]+-[^/]+\/)?CACHEDIR\.TAG$/i.test(rel)) return other(isMarker(file));
-    if (TOP.test(rel) || FIXED.test(rel)) return 'other';
-    const doc = /^(?:[^/]+\/)?doc\/(.+)$/.exec(rel)?.[1];
-    if (doc) return other(DOC_FILE.test(doc) || (/\.html$/.test(doc) && DOC_PAGE.test(start(file, 1024))));
+  const inProfile = (profile, rel, file) => {
+    if (FIXED.test(rel)) return 'other';
     const unit = OUT.exec(rel)?.[0];
     if (unit) {
-      const end = scriptEnd(unit);
-      if (partial || end !== undefined) return other(partial || (end !== null && fs.lstatSync(file).mtimeMs <= end + SLACK_MS));
+      const end = scriptEnd(path.join(profile, unit));
+      if (partial || end !== undefined) return partial || (end !== null && fs.lstatSync(file).mtimeMs <= end + SLACK_MS) ? 'copied' : null;
     }
     const name = path.basename(rel);
     if (!OUTPUT.test(rel) || !/^[\w-]+$/.test(stem(name))) return null;
     if (name.endsWith('.d')) return readDepInfo(file) && 'dep-info';
-    return other(HASHED.test(stem(name)) || partial || built(path.dirname(file), name));
+    return other(partial || built(path.dirname(file), name));
+  };
+  return (rel) => {
+    const file = path.join(root, rel);
+    if (/^(?:[^/]+-[^/]+\/)?CACHEDIR\.TAG$/i.test(rel)) return other(isMarker(file));
+    if (rel === '.doctrine-owner') return 'copied';
+    if (TOP.test(rel)) return 'other';
+    const doc = /^(?:[^/]+\/)?doc\/(.+)$/.exec(rel)?.[1];
+    if (doc) return other(DOC_FILE.test(doc) || (/\.html$/.test(doc) && DOC_PAGE.test(start(file, 1024))));
+    const parts = rel.split('/');
+    for (let n = 1; n <= 2 && n < parts.length; n += 1) {
+      const profile = parts.slice(0, n).join('/');
+      const kind = partial || isProfile(profile) ? inProfile(profile, parts.slice(n).join('/'), file) : null;
+      if (kind) return kind;
+    }
+    return null;
   };
 }
 

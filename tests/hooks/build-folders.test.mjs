@@ -1,14 +1,14 @@
 // The build folder clean-up deletes for real here: temporary repositories, worktrees, junctions and open files. Each
 // case that must be kept also checks that the files are still there.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { main } from '../../scripts/build-folders.mjs';
 import { confirm, keyOf, readCommand, readRecords, record, recordsDir, saveRecord } from '../../scripts/hooks/lib/build-record.mjs';
 import { runCommand } from '../../scripts/retire.mjs';
-import { makeTmp, rmTmp, runHookScript } from './helpers.mjs';
+import { HOOKS_DIR, makeTmp, rmTmp, runHookScript } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const root = fs.realpathSync.native(makeTmp('doctrine-build-folders-'));
@@ -48,12 +48,14 @@ function setup({ merged = true } = {}) {
   s.note = (over = {}) => record({ dir: s.out, source: tree, session: 'A', ...over }, env);
   s.seen = () => confirm({ dir: s.out, source: tree, session: 'A' }, env);
   /** What the build writes, without the hook that runs after it. */
-  s.files = (dir = s.out) => { write(path.join(dir, 'CACHEDIR.TAG'), CARGO_TAG); write(path.join(dir, 'debug', 'app.exe'), '12345'); s.depInfo(tree, dir); };
+  s.files = (dir = s.out) => { write(path.join(dir, 'CACHEDIR.TAG'), CARGO_TAG); write(path.join(dir, 'debug', '.cargo-lock'), ''); write(path.join(dir, 'debug', 'app.exe'), '12345'); s.depInfo(tree, dir); };
   /** Cargo names the sources of each program it built. */
   s.depInfo = (from, dir = s.out, name = 'app') => write(path.join(dir, 'debug', `${name}.d`), `${[path.join(dir, 'debug', `${name}.exe`), path.join(from, 'src', 'main.rs')].map((p) => p.replaceAll(' ', '\\ ')).join(': ')}\n`);
   s.fill = (dir) => { s.files(dir); s.seen(); };
-  s.hook = (event, command, { cwd = tree, tool = 'Bash', ...extra } = {}) => {
-    const r = runHookScript(event === 'PreToolUse' ? 'git-guard' : 'output-trim', { hook_event_name: event, tool_name: tool, tool_input: { command, ...extra }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', agent_id: 'a1', agent_type: 'doctrine:implementer', cwd }, env);
+  /** A later build of the same worktree that writes these files. */
+  s.again = (build) => { s.note(); build(); s.seen(); };
+  s.hook = (event, command, { cwd = tree, tool = 'Bash', id, ...extra } = {}) => {
+    const r = runHookScript(event === 'PreToolUse' ? 'git-guard' : 'output-trim', { hook_event_name: event, tool_name: tool, tool_input: { command, ...extra }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', tool_use_id: id, agent_id: 'a1', agent_type: 'doctrine:implementer', cwd }, env);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, '', command);
   };
@@ -158,6 +160,7 @@ test('a folder that was there before the record is kept', () => {
 test('a folder another worktree named, or one inside it, is kept; a later session in the same worktree is no other', () => {
   const session = built();
   session.note({ session: 'B' });
+  confirm({ dir: session.out, source: session.tree, session: 'B' }, session.env);
   assert.equal(session.retire().folders[0].status, 'deleted');
   const other = built();
   other.note({ source: other.main });
@@ -459,6 +462,8 @@ test('a build folder that holds any file Cargo does not write is kept, wherever 
     'debug/fix.patch', 'debug/shader.wgsl', 'debug/page.html', 'tmp/plan.toml', 'release/results.csv', 'release/data/app.sqlite',
     'tmp/run.txt', 'debug/app.sqlite', 'debug/notes', 'debug/other.exe', 'debug/deps/results.csv', 'debug/examples/plan', 'debug/.fingerprint/app-0123456789abcdef/a.csv',
     'debug/incremental/app-1x/s-a-b/notes.txt', 'debug/build/ssl-0123456789abcdef/notes', 'debug/build/mine/out/x.c', 'debug/build/ssl-0123456789abcdef/out/x.c',
+    // A time stamp or another number may look like Cargo's hash.
+    'results/run-2026122812000000', 'results/model-0123456789abcdef.a', 'notes/todo-0123456789abcdef', 'debug/app-2026122812000000', 'debug/deps/app-2026122812000000', 'debug/notes/todo-0123456789abcdef',
     'doc/page.html', 'doc/data.js', 'package/app-1.0.0/src/fix.rs', 'criterion/run/estimates.json', 'cargo-timings/notes.html',
   ];
   for (const name of cases) holds(name);
@@ -480,14 +485,14 @@ test('everything Cargo writes itself, in both of its layouts, does not keep the 
     '.rustc_info.json': '{}', '.doctrine-owner': 'T-1', 'x86_64-pc-windows-msvc/CACHEDIR.TAG': CARGO_TAG, 'x86_64-pc-windows-msvc/dist/.cargo-lock': '',
     [`x86_64-pc-windows-msvc/dist/.fingerprint/app-${hash}/dep-test-lib-app`]: 'x', [`debug/.fingerprint/app-${hash}/run-build-script-build-script-build.json`]: '{}', [`debug/.fingerprint/app-${hash}/invoked.timestamp`]: '',
     [`debug/deps/libapp-${hash}.rlib`]: 'x', [`debug/deps/app-${hash}`]: 'x', [`debug/deps/app-${hash}.d`]: rule, [`debug/deps/app-${hash}.app.1a2b-cgu.0.rcgu.o`]: 'x',
-    'debug/deps/my_tool.d': rule, 'debug/my-tool.exe': 'x', 'debug/my_tool.pdb': 'x', [`debug/examples/show-${hash}.exe`]: 'x',
+    'debug/deps/my_tool.d': rule, 'debug/my-tool.exe': 'x', 'debug/my_tool.pdb': 'x', [`debug/examples/show-${hash}.exe`]: 'x', [`debug/examples/show-${hash}.d`]: rule,
     'debug/incremental/app-1x2y/s-abc-def-ghi/dep-graph.bin': 'x', 'debug/incremental/app-1x2y/s-abc-def-ghi/1z2y3x.o': 'x', 'debug/incremental/app-1x2y/s-abc-def.lock': '',
     [`${UNIT}/out/ssl/CMakeLists.txt`]: 'x', [`${UNIT}/out/bind.rs`]: 'x', [`${UNIT}/root-output`]: 'x', [`${UNIT}/stderr`]: '',
     [`debug/build/zip/${hash}/fingerprint/lib-zip`]: 'x', [`debug/build/zip/${hash}/out/libzip-${hash}.rlib`]: 'x', [`debug/build/zip/${hash}/out/zip-${hash}.d`]: rule,
     [`debug/build/ring/${hash}/out/x.c`]: 'x', [`debug/build/ring/${hash}/run/root-output`]: 'x', [`debug/build/ring/${hash}/run/stdout`]: '',
     'doc/src/app/lib.rs.html': page, 'doc/search-index.js': 'x', 'doc/static.files/SourceSerif4-LICENSE-a2cfd9d5.md': 'x', 'package/app-1.0.0.crate': 'x', 'cargo-timings/cargo-timing.html': 'x',
   };
-  for (const [name, text] of Object.entries(files)) write(path.join(s.out, name), text);
+  s.again(() => Object.entries(files).forEach(([name, text]) => write(path.join(s.out, name), text)));
   fs.mkdirSync(path.join(s.out, 'tmp'));
   const [f] = s.retire().folders;
   assert.equal(f.status, 'deleted', f.reason);
@@ -505,8 +510,76 @@ test('a folder whose dep-info shows another work tree, or none, is kept without 
   none.kept(/shows from which worktree/);
   const tools = built();
   tools.env.CARGO_HOME = path.join(tools.at, 'cargo home');
-  tools.depInfo(path.join(tools.at, 'cargo home', 'registry'), tools.out, 'dep');
+  tools.again(() => tools.depInfo(path.join(tools.at, 'cargo home', 'registry'), tools.out, 'dep'));
   assert.equal(tools.retire().folders[0].status, 'deleted');
+});
+
+test('a build that no recorded command ran keeps the folder, before or after the last recorded one', async () => {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
+  const hash = 'fedcba9876543210';
+  /** `cargo check` of a workspace package from another worktree: no absolute path, so only the time shows it. */
+  const foreign = (s) => {
+    const files = { [`debug/deps/app-${hash}.d`]: `debug/deps/libapp-${hash}.rmeta: src/lib.rs\n\nsrc/lib.rs:\n`, [`debug/deps/libapp-${hash}.rmeta`]: 'x', [`debug/.fingerprint/app-${hash}/invoked.timestamp`]: '' };
+    for (const [name, text] of Object.entries(files)) write(path.join(s.out, name), text);
+  };
+  const last = built();
+  last.second();
+  await pause();
+  foreign(last);
+  last.kept(/used while no recorded command ran/);
+  const between = built();
+  between.second();
+  await pause();
+  foreign(between);
+  await pause();
+  between.again(() => between.files());
+  between.kept(/used while no recorded command ran/);
+  const own = built();
+  await pause();
+  own.again(() => foreign(own));
+  assert.equal(own.retire().folders[0].status, 'deleted', 'the same files from a recorded command');
+});
+
+test('each command ends its own run, and one that never ended keeps the folder', () => {
+  const s = built();
+  const command = `cargo build --target-dir "${s.out}"`;
+  const use = (event, id, text = command) => s.hook(event, text, { id });
+  use('PreToolUse', 'one');
+  use('PreToolUse', 'two');
+  use('PostToolUse', 'one');
+  s.kept(/no known end/);
+  use('PostToolUseFailure', 'two');
+  const program = `"${path.join(s.out, 'debug', 'app.exe')}"`; // only uses the folder
+  use('PreToolUse', 'three', program);
+  s.kept(/no known end/);
+  use('PostToolUse', 'three', program);
+  assert.equal(s.retire().folders[0].status, 'deleted');
+});
+
+test('a use recorded under another plugin installation is seen', () => {
+  const s = setup();
+  const home = path.join(s.at, 'home');
+  const hook = (event, env, cwd) => {
+    const from = { ...s.env, HOME: home, USERPROFILE: home, ...env };
+    delete from.DOCTRINE_DATA_DIR;
+    const input = { hook_event_name: event, tool_name: 'Bash', tool_input: { command: `cargo check --target-dir "${s.out}"` }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', cwd };
+    const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, event === 'PreToolUse' ? 'git-guard.mjs' : 'output-trim.mjs')], { input: JSON.stringify(input), env: from, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const data = (name) => ({ CLAUDE_PLUGIN_DATA: path.join(s.at, 'plugins', name) });
+  hook('PreToolUse', data('doctrine-imperium-doctrine'), s.tree);
+  s.files();
+  hook('PostToolUse', data('doctrine-imperium-doctrine'), s.tree);
+  const run = () => {
+    const env = { ...s.env, HOME: home, USERPROFILE: home, ...data('doctrine-imperium-doctrine') };
+    delete env.DOCTRINE_DATA_DIR;
+    const script = path.resolve(import.meta.dirname, '..', '..', 'scripts', 'build-folders.mjs');
+    return JSON.parse(execFileSync(process.execPath, [script, '--checkout', s.main, '--integration', 'main', '--hardware-root', s.locks, '--storage', path.join(s.at, 'storage.md'), '--worktree', s.tree], { env, encoding: 'utf8' })).folders;
+  };
+  assert.equal(run()[0].status, 'would delete');
+  const tree2 = s.second();
+  hook('PreToolUse', data('doctrine-inline'), tree2);
+  assert.match(run()[0].reason, /also named by another/);
 });
 
 test('a refused deletion leaves the record as it was: later use from another worktree is seen', { skip: !WINDOWS && 'only Windows refuses the move' }, () => {
@@ -631,7 +704,11 @@ test('only the folder the command itself made is deleted', () => {
   background.hook('PreToolUse', command(background));
   background.hook('PostToolUse', command(background), { run_in_background: true });
   background.files();
-  assert.equal(background.retire().folders[0].status, 'deleted');
+  background.kept(/not known to be the folder/); // nothing tells when it ended, or whether it did
+  const later = built();
+  later.hook('PreToolUse', command(later));
+  later.hook('PostToolUse', command(later), { run_in_background: true });
+  later.kept(/no known end/);
 });
 
 test('a folder moved into the named place was not made by the command; one it made again was', async () => {
@@ -709,8 +786,7 @@ test('an open file keeps the whole folder', () => {
 test('long paths, read-only files and another letter case are handled', () => {
   const s = built();
   const deep = path.join(s.out, UNIT, 'out', ...Array.from({ length: 12 }, (_, i) => `${i}`.padEnd(30, 'n')));
-  write(path.join(deep, 'file.o'));
-  write(path.join(s.out, UNIT, 'root-output'));
+  s.again(() => { write(path.join(deep, 'file.o')); write(path.join(s.out, UNIT, 'root-output')); });
   assert.ok(deep.length > 300);
   fs.chmodSync(path.join(s.out, 'debug', 'app.exe'), 0o444);
   const r = s.cli('--worktree', WINDOWS ? s.tree.toUpperCase() : s.tree, '--delete');
@@ -740,8 +816,10 @@ test('one folder that cannot be judged is kept and does not hide what was delete
 
 test('a run killed in the middle of a deletion is finished by the next one', async () => {
   const s = built();
-  for (let d = 0; d < 40; d += 1) for (let f = 0; f < 100; f += 1) write(path.join(s.out, UNIT, 'out', `${d}`, `${f}`));
-  write(path.join(s.out, UNIT, 'root-output'));
+  s.again(() => {
+    for (let d = 0; d < 40; d += 1) for (let f = 0; f < 100; f += 1) write(path.join(s.out, UNIT, 'out', `${d}`, `${f}`));
+    write(path.join(s.out, UNIT, 'root-output'));
+  });
   const script = path.resolve(import.meta.dirname, '..', '..', 'scripts', 'build-folders.mjs');
   const child = spawn(process.execPath, [script, '--checkout', s.main, '--integration', 'main', '--hardware-root', s.locks, '--storage', path.join(s.at, 'storage.md'), '--worktree', s.tree, '--delete'], { env: s.env, stdio: 'ignore' });
   const ended = new Promise((resolve) => child.once('exit', resolve));
