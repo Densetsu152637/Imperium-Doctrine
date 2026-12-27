@@ -164,7 +164,7 @@
         }
       },
       "counts": { "type": "object" },
-      "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason }] } of the plan review" },
+      "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason, findings }] } of the plan review" },
       "nodes": { "type": "array", "description": "the nodes the explorer read, for the plan review; only with measure or a refusal" },
       "trains": { "type": "array" },
       "open": { "type": "array" },

@@ -311,7 +311,7 @@ const reviewed = (list = heldForests) => ({
   passed: reviewList.filter((entry) => entry?.verdict === 'pass' && planned.some((n) => n.id === entry.id && !reviewGap(n, reviewList))).length,
   held: list.map((n) => ({ forest: n.id, nodes: n.gaps })),
   waived: planned.filter((n) => n.status !== 'done' && !reviewGap(n, reviewList) && reviewList.find((entry) => entry.id === n.id).verdict === 'waived')
-    .map((n) => { const { words, reason } = reviewList.find((entry) => entry.id === n.id); return { node: n.id, words, reason } }),
+    .map((n) => { const { words, reason, findings } = reviewList.find((entry) => entry.id === n.id); return { node: n.id, words, reason, ...(findings?.length ? { findings } : {}) } }),
 })
 const size = { ready: ready.length, servable: servable.length, width: widest, runs }
 if (a.zerg && mode !== 'zerg') log(`zerg: ${servable.length} forest${servable.length === 1 ? '' : 's'}, below ${ZERG_MIN}, so ${mode === 'swarm' ? 'a swarm of the highest tier' : 'one implement-node run'}`)

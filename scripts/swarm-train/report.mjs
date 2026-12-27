@@ -74,7 +74,7 @@ export function report(state) {
     for (const x of entry.failures || []) causes[x.cause] = (causes[x.cause] || 0) + 1;
     return { id: entry.id, end: entry.at, head: entry.sha, merged: entry.merged || [], compiles: entry.compiles !== false, ran: entry.ran || [], unproven: entry.unproven || [], failures: (entry.failures || []).length, causes };
   });
-  const planReview = { passed: planned.filter((entry) => entry.verdict === 'pass').length, waived: planned.filter((entry) => entry.verdict === 'waived').map(({ id, words, reason }) => ({ node: id, words, reason })) };
+  const planReview = { passed: planned.filter((entry) => entry.verdict === 'pass').length, waived: planned.filter((entry) => entry.verdict === 'waived').map(({ id, words, reason, findings }) => ({ node: id, words, reason, findings: findings || [] })) };
   const asked = askedPaths(state);
   const value = { forests, planReview, askedPaths: asked, late, joins, remoteRuns: readKind(state, 'remote').length };
   writeJson(join(state, 'report.json'), value);
@@ -82,7 +82,7 @@ export function report(state) {
   const cell = (text) => String(text ?? '').replace(/\|/g, '/');
   const lines = ['# Swarm train record', '',
     `${forests.length} forests, ${joins.length} joins, ${value.remoteRuns} remote runs. Findings: ${sum('findings')}, real ${sum('real')}, refuted ${sum('refuted')}, undecided ${sum('undecided')}.`, '',
-    ...planReview.waived.map((w) => `- ${w.node} was built without a plan review. The owner: "${w.words}". Reason: ${w.reason}`), '',
+    ...planReview.waived.map((w) => `- ${w.node} was built without a plan review. The owner: "${w.words}". Reason: ${w.reason}${w.findings.length ? `. The critic had found: ${w.findings.join('; ')}` : ''}`), '',
     ...(asked.length ? ['Files outside the path lists. Correct the plan by them; more than ' + ASK_LIMIT + ' requests of one forest mean that its list is wrong.', '',
       '| Forest | File | Answer | Reason |', '|---|---|---|---|', ...asked.map((row) => `| ${[row.forest, row.path, row.granted ? 'granted' : `not granted: ${row.why}`, row.reason].map(cell).join(' | ')} |`), ''] : []),
     '| Forest | State | Critic | Tests | Security | Start | Built | Critic start | Critic end | Findings | Real |', '|---|---|---|---|---|---|---|---|---|---|---|',

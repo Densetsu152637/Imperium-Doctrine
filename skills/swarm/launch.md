@@ -41,7 +41,7 @@ Workflow({ scriptPath: '<state>/launch.js', args: {
 ```
 
 - A small plan can go into the call instead: `Workflow({ name: 'doctrine:swarm-roadmap', args: { nodes, planReview, repos, run, stateTool } })`.
-- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`. Start its `plan-check` by path too, and read these two files from the branch: the older skills stay loaded in that session.
+- `<D>` may be the live checkout or the worktree of a branch. **A version that is not released** needs exactly this call, because the registered `implement-node` of an older version does not know `buildOnly`. The copy of `plan-check` starts by path too. Read these two files from the branch: the older skills stay loaded in that session.
 - `plan: <path>` alone lets an explorer read a Markdown plan. Save the `nodes` of its reply to a file, have that file reviewed, and use it as the plan from then on.
 - The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push.
 - Back comes `{ mode, status, why, start, size, waves, forests, counts, review, trains, open, disputed, next, record }`. `refused` names what is missing in `error`.

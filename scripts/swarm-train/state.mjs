@@ -28,7 +28,8 @@ export function writeJson(path, value) {
 }
 
 export function readJson(path) {
-  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
+  // Windows PowerShell writes a redirected file with a byte order mark.
+  try { return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; }
 }
 
 /** Every readable marker of a kind, by file name; the names of damaged ones go to `damaged`. */

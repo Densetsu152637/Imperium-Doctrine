@@ -19,7 +19,9 @@
 //   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
 //   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan;
 //        long notes stay in the state folder, where the builder reads them with `show note <id>`
-//   plan-review close <plan> [--only a,b] [--max n]   the nodes without a passed review, as plan-check's `close` argument
+//   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
+//        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
+//        --again asks once more about an unchanged node whose defect was corrected in another node
 //   plan-review record <file>     store the verdicts of a plan-check result
 //   plan-review waive <plan> <node> --words <the owner's words> --reason <why>     root only
 //   admit <plan> --forests a,b    let corrected and newly reviewed forests join the running train

@@ -29,15 +29,15 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - **A defect holds back only its own forest and what depends on it.** The rest starts. When no forest may start, the workflow starts no agent and says what is missing.
 
 1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
-2. `swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code (a file only missing from a list is a correction, unless another forest owns it), contradictions, missing groundwork, security marks and forest size.
-3. Run `doctrine:plan-check` with `mode: "gate"` and `close:` that output. All critics work side by side. Save the result to a file and run `plan-review record <file> --state <dir>`; its `records` are the proof, its `status` proves nothing. It lists each defect by forest with the proposed correction.
+2. `swarm-train.mjs plan-review close <plan> --state <state> --repos <name>=<checkout>,... --script <D>/workflows/plan-check.js --out <state>/review.js [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code (a file only missing from a list is a correction, unless another forest owns it), contradictions, missing groundwork, security marks and forest size.
+3. `Workflow({ scriptPath: "<state>/review.js" })`. The copy carries the batch, so nobody types it into a call. All critics work side by side. Give the output file of that run to `plan-review record <file> --state <state>`; its `records` are the proof, its `status` proves nothing. It lists each defect by forest with the proposed correction.
 4. The [launch](launch.md#steps) carries the verdicts into the run.
 
-**A defect found.** Start the run with the rest. Correct the plan, repeat steps 2 and 3 for the changed nodes, then `swarm-train.mjs admit <plan> --forests <ids>`. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
+**A defect found.** Start the run with the rest. Correct the plan, repeat steps 2 and 3, then `swarm-train.mjs admit <plan> --forests <ids> --state <state>`. A node with a defect that is unchanged is not sent again (`unchanged`): a second critic may not pass it by not noticing. When the correction is in another node, name it with `--again <node>`; the critic then has to answer the old finding. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
 
 **A plan tool that keeps review records** (`reviews` in the plan, 0.6.0 or later) is the source instead: use its `review close` and `review record`, with the questions of step 2 in its `--request` file. `nodes` reads the records from the plan.
 
-**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>"`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
+**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>" --state <state>`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
 
 ## Pipeline
 

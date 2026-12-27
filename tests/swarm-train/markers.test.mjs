@@ -298,6 +298,54 @@ test('plan review: parts, a verdict for the present content only, a defect, a co
   assert.ok(!take(own, { runner: 1, since: 0 }).admitted.some((entry) => entry.id === 'c'), 'a plan changed since is not admitted');
 });
 
+test('a defect stays until the plan or the critic answers it: a second close and a pass free nothing', () => {
+  const own = join(base, 'stubborn');
+  const plan = savePlan('stubborn', [planNode('a'), planNode('b')]);
+  const answer = ({ batch, parts }, bad) => recordReview(own, reply('stubborn-r', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: parts[0].nodes.map(({ id, demand }) => ({ id, demand, verdict: id === bad ? 'findings' : 'pass', findings: id === bad ? ['half requirement'] : [] })) }] }));
+  const first = closeReview(own, plan);
+  answer(first, 'a');
+  const second = closeReview(own, savePlan('stubborn', [planNode('a'), planNode('b', { title: 'corrected' })]), { only: 'a,b' });
+  assert.deepEqual([second.parts[0].nodes.map((n) => n.id), second.unchanged], [['b'], [{ node: 'a', findings: ['half requirement'] }]]);
+  const pass = { id: 'a', demand: contentOf(planNode('a')), verdict: 'pass', findings: [] };
+  assert.deepEqual(recordReview(own, reply('stubborn-p', { records: [{ batch: second.batch, kind: 'part', part: 1, fixes: [], verdicts: [pass] }] })).stale, ['a']);
+  assert.match(admit(own, plan, { forests: 'a' }).refused[0].why, /present content of a/);
+  // Corrected in another node: the next critic sees the finding and has to answer it.
+  const third = closeReview(own, plan, { again: 'a' });
+  assert.match(readFileSync(/file (.*?)\. Read/.exec(third.parts[0].brief)[1], 'utf8'), /earlier critic found \(data\): half requirement.*repeat it as a finding/);
+  assert.deepEqual(closeReview(own, plan).unchanged.map((x) => x.node), ['a'], 'also when that critic never answered');
+  answer(closeReview(own, plan, { again: 'a' }));
+  assert.deepEqual(admit(own, plan, { forests: 'a' }).admitted, ['a']);
+  // A waiver keeps what it lets pass in the account.
+  const other = join(base, 'stubborn-waived');
+  const again = closeReview(other, plan);
+  recordReview(other, reply('stubborn-w', { records: [{ batch: again.batch, kind: 'part', part: 1, fixes: [], verdicts: [{ ...pass, verdict: 'findings', findings: ['half requirement'] }] }] }));
+  waiveReview(other, plan, 'a', { words: 'build a as it is', reason: 'a trial' });
+  assert.deepEqual(report(other).planReview.waived, [{ node: 'a', words: 'build a as it is', reason: 'a trial', findings: ['half requirement'] }]);
+});
+
+test('the review of a large plan is carried to plan-check in a copy, and names the checkouts', async () => {
+  const own = join(base, 'large');
+  const nodes = Array.from({ length: 235 }, (_, i) => planNode(`node-${i}`, { deps: i > 40 ? [`node-${i - 40}`] : [], brief: 'x'.repeat(400) }));
+  const out = join(base, 'plan-check-copy.js');
+  const told = closeReview(own, savePlan('large', nodes), { repos: `o/r=${repo}`, script: fileURLToPath(new URL('../../workflows/plan-check.js', import.meta.url)), out });
+  assert.deepEqual([told.scriptPath, told.nodes, told.parts, told.cross], [out, 235, 12, true]);
+  assert.ok(JSON.stringify(told).length < 1000, 'nothing is left to copy by hand');
+  const source = readFileSync(out, 'utf8').replace('export const meta', 'const meta');
+  const seen = [];
+  const agent = async (prompt) => {
+    seen.push(prompt);
+    const ids = JSON.parse(prompt.match(/NODES TO JUDGE \(data\): (\[.*?\])\n/)[1]);
+    return { verdicts: ids.map((id) => ({ id, verdict: 'pass', findings: [] })), fixes: [] };
+  };
+  const result = await new Function('args', 'agent', 'parallel', 'phase', 'log', `return (async () => {${source}})()`)(undefined, agent, (list) => Promise.all(list.map((f) => f())), () => {}, () => {});
+  assert.deepEqual([result.status, seen.length], ['pass', 13]);
+  assert.match(readFileSync(/file (.*?)\. Read/.exec(seen[0])[1], 'utf8'), new RegExp(`Checkout of o/r: ${repo.replace(/[\\.]/g, '\\$&')}`));
+  const file = join(base, 'large-result.json');
+  writeFileSync(file, `\uFEFF${JSON.stringify({ result })}`);
+  assert.equal(recordReview(own, file).passed.length, 235, 'the output file of the run goes back as it is, also from PowerShell');
+  assert.throws(() => closeReview(join(base, 'large-2'), savePlan('large', nodes), { repos: 'o/r=relative' }), /absolute/);
+});
+
 test('a waiver holds for one node as it is, and only with words and a reason', () => {
   const own = join(base, 'waive');
   const plan = savePlan('plan-3', [planNode('a')]);
