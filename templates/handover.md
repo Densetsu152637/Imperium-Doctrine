@@ -44,7 +44,7 @@ Trust these facts. Check `state.sha` with `git rev-parse HEAD` and the uncommitt
 {
   "schema": "doctrine-handover/1", "task": "EXPORT/2 CSV export", "profile": "implementer", "round": 1,
   "stop": { "reason": "limit" },
-  "state": { "branch": "node/export-csv", "worktree": "F:/wt/export-csv", "sha": "4f2c9a1e7b3d5c8a0f6e2d4b9c1a7e5f3b8d0c2a", "uncommitted": ["src/export/csv.rs"], "compiles": "unrun", "pushed": false },
+  "state": { "branch": "node/export-csv", "worktree": "worktrees/export-csv", "sha": "4f2c9a1e7b3d5c8a0f6e2d4b9c1a7e5f3b8d0c2a", "uncommitted": ["src/export/csv.rs"], "compiles": "unrun", "pushed": false },
   "done": [{ "item": "writer for flat rows", "ref": "4f2c9a1 src/export/csv.rs:20-88" }],
   "open": [{ "item": "quote embedded newlines", "do": "extend escape() and add the test", "at": "src/export/csv.rs:91" }],
   "next": "Finish escape() at src/export/csv.rs:91, then run its test.",
