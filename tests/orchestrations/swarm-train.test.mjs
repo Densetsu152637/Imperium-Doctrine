@@ -1,9 +1,14 @@
-// The swarm-roadmap train mode with canned agents: sizes and threshold, scheduling, named end states, resume, repair
-// limits, security review and the refusals.
+// The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
+// states, resume, repairs beside later waves, security review, disk limits and the refusals.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { loadOrchestration } from '../../scripts/orchestrations/contracts.mjs';
+import { take } from '../../scripts/swarm-train/hand-out.mjs';
+import { mark } from '../../scripts/swarm-train.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { source } = loadOrchestration(root, 'swarm-roadmap');
@@ -13,31 +18,31 @@ const script = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'l
 const node = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [], gated: false,
   gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: [`${id}/a.js`], security: false, ...extra });
 const many = (count, extra = () => ({})) => Array.from({ length: count }, (_, i) => node(`n${i + 1}`, extra(i + 1)));
-const train = { branch: 'swarm/x', worktree: '/work/train', base: 'origin/main', checks: [{ name: 't', command: 'node --test' }] };
 const zergArgs = { zerg: true, planReview: { revision: 'r1', result: 'passed' } };
 const fault = (extra = {}) => ({ severity: 'high', where: 'a.js:1', scenario: 'empty input crashes', fix: 'guard', test: 'empty', ...extra });
 const clean = { findings: [], coveredAll: true };
+const unitsOf = (prompt) => JSON.parse(prompt.match(/Merge these in order: (\[.*?\])\. Both/)[1]);
+const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], ...more });
 
 // `ticks` gives a label or child id a duration, so completion order is scripted rather than the call order.
-async function run(args, { agents = () => undefined, child = () => undefined, ticks = () => 1 } = {}) {
+async function run(args, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {} } = {}) {
   const calls = [];
   const events = [];
+  const logs = [];
   let heads = 0;
   const later = async (key, value) => {
     const duration = ticks(key);
     for (let i = 0; i < duration; i++) await new Promise((resolve) => setImmediate(resolve));
     events.push(`end ${key}`);
-    return value;
+    return typeof value === 'function' ? value() : value;
   };
   const agent = (prompt, options) => {
     calls.push({ prompt, ...options });
     events.push(`start ${options.label}`);
     let reply = agents(prompt, options);
     if (reply === undefined) {
-      if (options.label.startsWith('merge:')) {
-        const units = JSON.parse(prompt.match(/Merge these in order: (\[.*?\])\. Both/)[1]);
-        reply = { status: 'done', head: `h${++heads}`, compiles: true, merged: units.map((unit) => unit.id), failures: [] };
-      } else if (options.label.startsWith('verify')) reply = { verdicts: [] };
+      if (options.label.startsWith('merge:')) reply = joined(prompt, `h${++heads}`);
+      else if (options.label.startsWith('verify')) reply = { verdicts: [] };
       else reply = clean;
     }
     return later(options.label, reply);
@@ -46,70 +51,228 @@ async function run(args, { agents = () => undefined, child = () => undefined, ti
     calls.push({ prompt: input.brief, label: `build:${input.id}`, input });
     events.push(`start build:${input.id}`);
     const built = { id: input.id, status: 'built', branch: input.branch, worktree: `/work/${input.id}`, commit: `c-${input.id}`,
-      acceptance: input.acceptance.map((check) => ({ check, pass: true })) };
+      acceptance: input.acceptance.map((check) => ({ check, pass: true })), commits: (input.forest || []).map(({ id }) => `feat: ${id}`) };
     const reply = child(input, built);
-    return later(`build:${input.id}`, reply === undefined ? built : reply);
+    return later(`build:${input.id}`, () => { const value = reply === undefined ? built : reply; onBuilt(input, value); return value; });
   };
-  const result = await script({ trains: { alpha: train }, stateDir: '/state', ...args }, agent, null, null, () => {}, () => {}, {}, workflow);
-  const at = (event) => events.indexOf(event);
-  return { result, calls, events, at, labels: calls.map((call) => call.label) };
+  const result = await script(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
+  return { result, calls, events, logs, labels: calls.map((call) => call.label), at: (event) => events.indexOf(event) };
 }
 const state = (result) => Object.fromEntries(result.forests.map((row) => [row.id, row.state]));
+const merges = (labels) => labels.filter((label) => label.startsWith('merge:'));
+const most = (events, prefix) => {
+  let now = 0;
+  let top = 0;
+  for (const event of events) {
+    if (event.startsWith(`start ${prefix}`)) top = Math.max(top, ++now);
+    if (event.startsWith(`end ${prefix}`)) now--;
+  }
+  return top;
+};
 
-test('one forest takes the pair path, and no trains leaves the child input unchanged', async () => {
-  const one = await run({ nodes: [node('a')] }, { child: (input, built) => ({ ...built, status: 'converged' }) });
-  assert.deepEqual(one.labels, ['build:a']);
-  assert.equal(one.calls[0].input.buildOnly, undefined);
-  const old = await run({ trains: undefined, stateDir: undefined, nodes: [node('a'), node('b')] });
-  assert.ok(old.calls.every((call) => call.input.buildOnly === undefined));
-  assert.equal(old.result.mode, undefined);
-});
-
-test('a small swarm starts a child while the parent critic is open, joins once and finishes', async () => {
-  const nodes = [node('a'), node('b', { deps: ['a'] }), node('c')];
-  const { result, at, labels, calls } = await run({ nodes }, { ticks: (key) => (key === 'critic:a' ? 20 : 1) });
-  assert.ok(at('start build:b') < at('end critic:a'), 'the builder did not wait for the critic');
-  assert.equal(labels.filter((label) => label.startsWith('merge:')).length, 1);
-  assert.match(calls.find((call) => call.label === 'build:b').prompt, /Merge the parent branches first: node\/a/);
+test('without special arguments a roadmap swarm is a train: one join, no push, no pull request per forest', async () => {
+  const { result, calls, labels } = await run({ nodes: [node('a'), node('b', { deps: ['a'] }), node('c')] });
   assert.equal(result.mode, 'swarm');
   assert.equal(result.status, 'finished');
-  assert.deepEqual(result.counts, { built: 3, failed: 0, skipped: 0, givenUp: 0, notStarted: 0, total: 3 });
+  assert.equal(merges(labels).length, 1);
+  assert.equal(result.trains[0].branch, 'swarm/roadmap');
   assert.equal(result.remoteRuns, 0);
+  assert.ok(calls.filter((call) => call.input).every((call) => call.input.buildOnly), 'every builder only builds');
+  assert.deepEqual(result.counts, { built: 3, failed: 0, skipped: 0, givenUp: 0, waiting: 0, notStarted: 0, elsewhere: 0, total: 3 });
 });
 
-test('the threshold: 23 stay a swarm on a zerg word, 24 are a zerg, and without the word 23 run and the rest are named', async () => {
+test('one forest or tier 1 is one implement-node run with its own critic', async () => {
+  const child = (input, built) => ({ ...built, status: 'converged' });
+  const single = await run({ nodes: [node('a')] }, { child });
+  assert.equal(single.result.mode, 'single');
+  assert.equal(single.result.status, 'finished');
+  assert.deepEqual(single.labels, ['build:a']);
+  assert.equal(single.calls[0].input.buildOnly, undefined);
+  const cook = await run({ nodes: many(3), tier: 1 }, { child });
+  assert.deepEqual(cook.labels, ['build:n1']);
+  assert.equal(cook.calls[0].input.agentBudget, 3);
+  assert.deepEqual(cook.result.next, ['n2', 'n3']);
+});
+
+test('a child starts when its parents are built: it waits for no critic, merge or test, and gets their branches', async () => {
+  const nodes = [node('a'), node('b'), node('c', { deps: ['a', 'b'] })];
+  const { at, calls } = await run({ nodes }, { ticks: (key) => (key.startsWith('critic:') ? 30 : 1) });
+  assert.ok(at('start build:c') < at('end critic:a'));
+  assert.ok(at('start build:c') < at('start merge:alpha:1'));
+  const child = calls.find((call) => call.label === 'build:c');
+  assert.equal(child.input.base, 'node/a');
+  assert.match(child.prompt, /Merge first: node\/b/);
+  assert.match(child.prompt, /notices --for "a,b"/);
+});
+
+test('one slow forest holds back only its own descendants', async () => {
+  const nodes = [node('slow'), node('late', { deps: ['slow'] }), ...many(8), ...many(8).map((n) => node(`x${n.id}`, { deps: [n.id] }))];
+  const { at, result } = await run({ nodes, tier: 3 }, { ticks: (key) => (key === 'build:slow' ? 200 : 2) });
+  for (let i = 1; i <= 8; i++) assert.ok(at(`end build:xn${i}`) < at('end build:slow'), `xn${i}`);
+  assert.ok(at('end merge:alpha:1') < at('end build:slow'), 'finished forests join beside it');
+  assert.equal(result.status, 'finished');
+});
+
+test('the tier bounds a swarm, nothing but the plan and the host bounds a zerg', async () => {
+  const ticks = (key) => (key.startsWith('build:') ? 20 : 1);
+  assert.equal(most((await run({ nodes: many(20) }, { ticks })).events, 'build:'), 6);
+  assert.equal(most((await run({ nodes: many(20), tier: 3 }, { ticks })).events, 'build:'), 12);
+  const wide = await run({ ...zergArgs, nodes: many(60) }, { ticks });
+  assert.equal(most(wide.events, 'build:'), 16, 'no slot is reserved');
+  assert.match(wide.result.start, /60 forests in 1 waves \(60\).*4 runs side by side/);
+  assert.equal(wide.result.size.runs, 4);
+  assert.equal(most((await run({ ...zergArgs, nodes: many(60), slots: 64 }, { ticks })).events, 'build:'), 60);
+});
+
+test('the threshold: a zerg word below 24 gets the highest tier, above it a zerg; an ordinary word never', async () => {
   const small = await run({ ...zergArgs, nodes: [...many(23), node('gated', { gated: true, gate: 'owner' })] });
   assert.equal(small.result.mode, 'swarm');
-  assert.equal(state(small.result).gated, 'not started');
-  const big = await run({ ...zergArgs, nodes: many(24) });
-  assert.equal(big.result.mode, 'zerg');
-  assert.equal(big.result.status, 'finished');
+  assert.match(small.logs.join('\n'), /zerg: 23 forests, below 24, so a swarm of the highest tier/);
+  assert.equal(small.calls.find((call) => call.input).input.tier, 3);
+  assert.equal(state(small.result).gated, 'waiting');
+  assert.equal((await run({ ...zergArgs, nodes: many(24) })).result.mode, 'zerg');
   const unasked = await run({ nodes: many(30) });
   assert.equal(unasked.result.mode, 'swarm');
-  assert.equal(unasked.result.skippedByCap.length, 7);
+  assert.equal(unasked.result.next.length, 7, 'the rest is the following train');
   assert.equal(unasked.result.counts.built, 23);
 });
 
-test('a zerg: foundations first, a child waits for its parent in a green train, at most slots - 6 builders at once', async () => {
-  const nodes = many(40, (i) => (i === 1 ? { foundation: true } : i === 2 ? { deps: ['n3'] } : {}));
-  const { result, at, events } = await run({ ...zergArgs, nodes }, { ticks: (key) => (key.startsWith('build:') ? 3 : key.startsWith('critic:') ? 4 : 2) });
+test('measure returns size, waves and start line without an agent', async () => {
+  const { result, calls } = await run({ ...zergArgs, measure: true, nodes: many(30, (i) => (i > 20 ? { deps: ['n1'] } : {})) });
+  assert.equal(calls.length, 0);
+  assert.equal(result.status, 'measured');
+  assert.deepEqual(result.waves, [20, 10]);
+});
+
+test('a zerg builds wave 2 while wave 1 is red, repairs beside it, and a later join proves the repair', async () => {
+  const nodes = many(60, (i) => (i > 30 ? { deps: [`n${i - 30}`] } : {}));
+  let joins = 0;
+  const { result, events, labels, at } = await run({ ...zergArgs, nodes }, {
+    ticks: (key) => (key.startsWith('build:n') ? 10 : 2),
+    agents: (prompt, { label }) => (label.startsWith('merge:')
+      ? joined(prompt, `h${++joins}`, joins === 1 ? { failures: [{ test: 'T1', signature: 'boom', cause: 'c', forests: ['n1'] }] } : {}) : undefined),
+  });
+  const red = at('end merge:alpha:1');
+  assert.ok(events.slice(red).some((event) => event.startsWith('start build:n')), 'forests start after the red join');
+  assert.ok(labels.includes('build:repair-1'));
+  assert.ok(at('start build:repair-1') < events.findLastIndex((event) => event.startsWith('start build:n')), 'the repair runs beside later forests');
   assert.equal(result.status, 'finished');
-  assert.ok(at('end merge:alpha:w1') < at('start build:n3'), 'the foundation wave closes before the rest starts');
-  const parentMerge = events.findIndex((event, i) => event.startsWith('end merge:') && i > at('end build:n3'));
-  assert.ok(parentMerge >= 0 && parentMerge < at('start build:n2'));
-  let builders = 0;
-  let most = 0;
-  let waiting = 0;
-  let backlog = 0;
-  for (const event of events) {
-    if (event.startsWith('start build:')) most = Math.max(most, ++builders);
-    if (event.startsWith('end build:')) { builders--; waiting++; }
-    if (event.startsWith('start critic:')) waiting--;
-    backlog = Math.max(backlog, waiting);
-  }
-  assert.ok(most <= 10, `${most} builders`);
-  assert.ok(backlog <= 6, `critic backlog ${backlog}`);
-  assert.ok(result.trains[0].waves.length > 1);
+  assert.equal(result.trains[0].joins[0].red.length, 1);
+  assert.equal(result.counts.built, 60);
+});
+
+test('a serious finding in a foundation is repaired before more descendants start, one elsewhere is not', async () => {
+  const nodes = [node('base', { foundation: true }), node('b', { deps: ['base'] }), node('c', { deps: ['b'] }), node('p'), node('q', { deps: ['p'] })];
+  const { at, result, calls } = await run({ nodes }, {
+    ticks: (key) => (key === 'build:b' ? 12 : key.startsWith('build:') ? 3 : 1),
+    agents: (_, { label }) => (['critic:base', 'critic:p'].includes(label) ? { findings: [fault()], coveredAll: true } : undefined),
+  });
+  const repaired = calls.findIndex((call) => call.label === 'build:base' && call.prompt.startsWith('Repair'));
+  assert.ok(repaired > 0 && repaired < calls.findIndex((call) => call.label === 'build:c'));
+  assert.match(calls[repaired].prompt, /descendants for the same assumption: b\b.*mark notice/s, 'the running child is told');
+  assert.ok(at('start build:q') > 0);
+  assert.equal(result.status, 'finished');
+});
+
+test('five direct dependants make a foundation without a mark', async () => {
+  const nodes = [node('hub'), ...many(5, () => ({ deps: ['hub'] })), node('leaf', { deps: ['n1'] })];
+  const { result, labels } = await run({ nodes }, {
+    agents: (_, { label }) => (label === 'critic:hub' ? { findings: [fault()], coveredAll: true } : undefined),
+    child: (input, built) => (/^Repair/.test(input.brief) ? { ...built, status: 'failed' } : undefined),
+    ticks: (key) => (key.startsWith('build:n') ? 9 : 1),
+  });
+  assert.ok(!labels.includes('build:leaf'));
+  assert.match(result.forests.find((row) => row.id === 'leaf').because, /hub: a serious finding/);
+  assert.equal(result.status, 'unconverged');
+});
+
+test('a repair that changes an interface reaches the running child by notice and is rechecked in the join', async () => {
+  const nodes = [node('a'), node('b', { deps: ['a'] })];
+  const { calls } = await run({ nodes }, {
+    ticks: (key) => (key === 'build:b' ? 15 : 1),
+    agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true } : undefined),
+  });
+  const repair = calls.find((call) => call.label === 'build:a' && call.prompt.startsWith('Repair'));
+  assert.match(repair.prompt, /mark notice "<forest>"/);
+  assert.match(calls.find((call) => call.label === 'merge:alpha:1').prompt, /A repair changed a parent of b: check/);
+});
+
+// Several runs of one zerg share a state folder; the hand agent runs the real command against it.
+const shared = mkdtempSync(join(tmpdir(), 'swarm-runs-'));
+after(() => rmSync(shared, { recursive: true, force: true }));
+const optionsOf = (prompt) => Object.fromEntries([...prompt.matchAll(/--([a-z-]+) (?:"([^"]*)"|(\S+))/g)].map(([, key, quoted, bare]) => [key, quoted ?? bare]));
+const sideBySide = (folder, nodes, of, hooks = {}) => Promise.all(Array.from({ length: of }, (_, i) => run({ ...zergArgs, nodes, stateDir: folder, runner: { number: i + 1, of } }, {
+  ticks: (key) => (key.startsWith('build:') ? 6 : 1), ...hooks,
+  agents: (prompt, { label }) => {
+    if (label.startsWith('hand:')) return () => take(folder, { ...optionsOf(prompt), wait: 0 });
+    const reply = hooks.agents?.(prompt, { label });
+    if (label.startsWith('critic:')) return () => { mark({ state: folder, kind: 'review', id: label.slice(7), sha: 'abcdef1', runner: i + 1 }); return reply ?? clean; };
+    return reply;
+  },
+  onBuilt: (input, value) => { if (value?.status === 'built' && !input.id.startsWith('repair')) mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1 }); },
+})));
+
+test('runs side by side never take the same forest, and the lead alone joins and accounts for all', async () => {
+  const nodes = many(60, (i) => (i > 40 ? { deps: [`n${i - 40}`] } : {}));
+  const all = await sideBySide(join(shared, 'pair'), nodes, 3);
+  const built = all.map(({ labels }) => labels.filter((label) => /^build:n\d+$/.test(label)));
+  assert.equal(built.flat().length, 60, 'nothing is built twice');
+  assert.equal(new Set(built.flat()).size, 60);
+  assert.ok(built.every((list) => list.length > 5), `shares ${built.map((list) => list.length)}`);
+  assert.deepEqual(all.map(({ labels }) => merges(labels).length > 0), [true, false, false], 'one merger');
+  assert.equal(all[0].result.status, 'finished');
+  assert.equal(all[0].result.counts.built, 60);
+  assert.ok(all[0].result.forests.every((row) => row.merged));
+});
+
+test('a lead that hears nothing more of another run pauses and names what is missing', async () => {
+  const folder = join(shared, 'gone');
+  assert.deepEqual(take(folder, { runner: 2, want: 'n5', count: 1 }).claimed, [{ id: 'n5' }]);
+  const [{ result }] = await sideBySide(folder, many(24), 1, {}).then(() => sideBySide(join(shared, 'gone2'), many(24), 1)).then(async () => {
+    const other = join(shared, 'gone3');
+    take(other, { runner: 2, want: 'n5', count: 1 });
+    return [await run({ ...zergArgs, nodes: many(24), stateDir: other, runner: { number: 1, of: 2 } }, {
+      agents: (prompt, { label }) => (label.startsWith('hand:') ? () => take(other, { ...optionsOf(prompt), wait: 0 }) : undefined),
+    })];
+  });
+  assert.equal(result.status, 'paused');
+  assert.equal(result.forests.find((row) => row.id === 'n5').because, 'another run took it and reported no end');
+  assert.equal(result.counts.built, 23);
+});
+
+test('low disk space starts no builder; joins go on and the run pauses with the reason', async () => {
+  const low = 'less than 60 GB free (12 GB)';
+  let calls = 0;
+  const { result, labels } = await run({ nodes: many(4), builds: { minFreeGB: 60 } }, {
+    agents: (_, { label }) => (label.startsWith('hand:') ? (++calls === 1 ? { claimed: [{ id: 'n1' }, { id: 'n2' }], taken: [], cursor: 0 } : { claimed: [], taken: [], cursor: 0, low }) : undefined),
+  });
+  assert.equal(result.status, 'paused');
+  assert.equal(result.why, low);
+  assert.equal(labels.filter((label) => label.startsWith('build:')).length, 2);
+  assert.ok(result.forests.filter((row) => row.state === 'built').every((row) => row.merged));
+});
+
+test('builders share build folders one at a time or build nothing', async () => {
+  const pool = await run({ nodes: many(2), builds: { mode: 'pool', targets: ['/t/1', '/t/2'], minFreeGB: 0 } });
+  assert.match(pool.calls[0].prompt, /target take --holder "n1" --dir "\/t\/1" --dir "\/t\/2"/);
+  const none = await run({ nodes: many(2), builds: { mode: 'none' } }, { child: (input, built) => ({ ...built, needsProof: ['cargo check'] }) });
+  assert.equal(none.calls[0].input.noBuilds, true);
+  assert.match(none.calls.find((call) => call.label === 'merge:alpha:1').prompt, /could not prove: \["n1: cargo check"/);
+  assert.match(none.calls.find((call) => call.label === 'merge:alpha:1').prompt, /clean --repo "\/work\/alpha" --train swarm\/roadmap/);
+});
+
+test('nodes that wait for a decision wait with their descendants; the rest finishes', async () => {
+  const nodes = [node('a'), node('b'), node('gate', { gated: true, gate: 'unsafe code' }), node('under', { deps: ['gate'] }), node('deeper', { deps: ['under', 'a'] })];
+  const { result } = await run({ nodes });
+  assert.deepEqual(state(result), { a: 'built', b: 'built', gate: 'waiting', under: 'waiting', deeper: 'waiting' });
+  assert.equal(result.status, 'finished');
+  assert.equal(result.counts.waiting, 3);
+  assert.deepEqual(result.blocked, [{ id: 'gate', reason: 'gated: unsafe code' }]);
+  // Later the decision is made: the built forests start no agent again.
+  const resume = { mode: 'swarm', trains: { alpha: { head: 'h1' } }, forests: { a: { sha: 'c-a', merged: true, reviewed: true }, b: { sha: 'c-b', merged: true, reviewed: true } } };
+  const next = await run({ nodes: nodes.map((n) => ({ ...n, gated: false })), resume });
+  assert.deepEqual(next.labels.filter((label) => label.startsWith('build:')), ['build:gate', 'build:under', 'build:deeper']);
+  assert.equal(next.result.counts.built, 5);
 });
 
 test('a failed parent: one retry, then given up, every descendant skipped because of its parent', async () => {
@@ -118,96 +281,162 @@ test('a failed parent: one retry, then given up, every descendant skipped becaus
   assert.equal(labels.filter((label) => label === 'build:a').length, 2);
   assert.deepEqual(state(result), { a: 'given up', b: 'skipped', c: 'skipped', d: 'built' });
   assert.equal(result.forests.find((row) => row.id === 'c').because, 'b');
-  assert.deepEqual(result.counts, { built: 1, failed: 0, skipped: 2, givenUp: 1, notStarted: 0, total: 4 });
+  assert.equal(result.counts.total, 4);
 });
 
-test('a blocked builder is failed and is not retried', async () => {
-  const { result, labels } = await run({ nodes: [node('a'), node('b')] }, { child: (input) => (input.id === 'a' ? { id: 'a', status: 'failed', why: 'blocked' } : undefined) });
-  assert.equal(state(result).a, 'failed');
-  assert.equal(labels.filter((label) => label === 'build:a').length, 1);
+test('a blocked builder fails without a retry; a report for another node is not trusted', async () => {
+  const { result, labels } = await run({ nodes: many(3) }, { child: (input, built) => (input.id === 'n1' ? { id: 'n1', status: 'failed', why: 'blocked' } : input.id === 'n2' ? { ...built, id: 'other' } : undefined) });
+  assert.deepEqual(state(result), { n1: 'failed', n2: 'failed', n3: 'built' });
+  assert.equal(labels.filter((label) => label.startsWith('build:')).length, 3);
+});
+
+test('a forest counts as built only when a commit names every node, and its members build in order', async () => {
+  const nodes = [node('a2', { forest: 'F', deps: ['a1'] }), node('a1', { forest: 'F' }), node('b')];
+  const named = await run({ nodes });
+  const input = named.calls.find((call) => call.label === 'build:F').input;
+  assert.deepEqual(input.forest.map(({ id }) => id), ['a1', 'a2']);
+  assert.deepEqual(input.acceptance, ['a1: a1 works', 'a2: a2 works']);
+  const unnamed = await run({ nodes }, { child: (given, built) => (given.id === 'F' ? { ...built, commits: ['feat: a1', 'feat: a22'] } : undefined) });
+  assert.equal(state(unnamed.result).F, 'given up');
+  assert.match(unnamed.result.forests.find((row) => row.id === 'F').because, /no commit names a2/);
+});
+
+test('an unmet acceptance check is a finding, never a silent success', async () => {
+  const { result } = await run({ nodes: many(2) }, { child: (input, built) => (input.id === 'n1' ? { ...built, acceptance: [{ check: input.acceptance[0], pass: false }] } : undefined) });
+  assert.match(result.open.concat(result.disputed).map((x) => x.scenario || x.id).join(), /acceptance/);
+  assert.notEqual(result.status, 'finished');
+});
+
+test('at most shareLimit forests write one file at once, and an in-progress node keeps its files', async () => {
+  const nodes = many(8, () => ({ paths: ['src/shared.js'] }));
+  const ticks = (key) => (key.startsWith('build:') ? 8 : 1);
+  assert.equal(most((await run({ nodes }, { ticks })).events, 'build:'), 3);
+  assert.equal(most((await run({ nodes: nodes.slice(0, 4), shareLimit: 1 }, { ticks })).events, 'build:'), 1);
+  const held = await run({ nodes: [node('own', { status: 'in-progress', paths: ['src'] }), node('x', { paths: ['src/a.js'] }), node('y'), node('z')] });
+  assert.equal(state(held.result).x, 'waiting');
+  assert.match(held.result.forests.find((row) => row.id === 'x').because, /held by own/);
+});
+
+test('owner limits per repository hold, also through aliases', async () => {
+  const nodes = [...many(6), ...many(4).map((n) => node(`o${n.id}`, { repo: 'owner/alpha' }))];
+  const ticks = (key) => (key.startsWith('build:') ? 8 : 1);
+  const { events } = await run({ nodes, tier: 3, writers: { alpha: 2 }, repoKeys: { alpha: 'k', 'owner/alpha': 'k' } }, { ticks });
+  assert.equal(most(events, 'build:'), 2);
+  assert.equal(most((await run({ nodes: many(6), maxWriters: 1 }, { ticks })).events, 'build:'), 1);
 });
 
 test('resume starts no agent for merged or reviewed forests, repairs open findings, in any completion order', async () => {
   const nodes = [node('a'), node('b'), node('c', { deps: ['a'] })];
-  const resume = { mode: 'swarm', trains: { alpha: { head: 'h0' } }, forests: { a: { sha: 'c-a', merged: true, reviewed: true }, b: { sha: 'c-b', reviewed: true } },
+  const resume = { mode: 'swarm', trains: { alpha: { head: 'h0', joins: 3 } }, forests: { a: { sha: 'c-a', merged: true, reviewed: true }, b: { sha: 'c-b', reviewed: true } },
     findings: [{ ...fault(), id: 'critic-9', forest: 'b', repo: 'alpha', status: 'open' }] };
   for (const slow of ['build:c', 'build:b']) {
     const { result, labels } = await run({ nodes, resume }, { ticks: (key) => (key === slow ? 9 : 1) });
-    assert.ok(!labels.includes('build:a') && !labels.includes('critic:a') && !labels.includes('critic:b'), labels.join());
     assert.deepEqual(labels.filter((label) => label.startsWith('build:')).sort(), ['build:b', 'build:c']);
+    assert.ok(!labels.includes('critic:a') && !labels.includes('critic:b'), labels.join());
+    assert.ok(labels.includes('merge:alpha:4'), 'joins go on counting');
     assert.equal(result.status, 'finished');
-    assert.equal(result.counts.built, 3);
+  }
+  assert.equal((await run({ ...zergArgs, resume: { mode: 'zerg' }, nodes: many(3) })).result.mode, 'zerg', 'a zerg stays one');
+});
+
+test('a record or argument of the swarm before trains is answered with how to go on, and loses nothing', async () => {
+  const old = { delivered: [{ id: 'n1', status: 'converged', branch: 'node/n1', commit: 'abc', pr: 'https://example.com/1' }], readyAfterMerge: ['n2'] };
+  for (const args of [{ resume: old }, { checkpoint: old }, { stack: true }, { handoffOnly: true }, { assignments: {} }]) {
+    const { result, calls } = await run({ nodes: many(3), ...args });
+    assert.equal(calls.length, 0);
+    assert.match(result.error, /before trains: finish its open pull requests by the ordinary rules.*start the rest as a new train/);
+    if (args.resume) assert.deepEqual(result.openPullRequests, [{ id: 'n1', branch: 'node/n1', commit: 'abc', pr: 'https://example.com/1' }]);
   }
 });
 
-test('a persisted zerg stays a zerg on resume even below the threshold', async () => {
-  const { result } = await run({ ...zergArgs, resume: { mode: 'zerg' }, nodes: many(3) });
-  assert.equal(result.mode, 'zerg');
-});
-
-test('a finding without a scenario is dropped, a dead critic is unread and reaches the seam review', async () => {
-  const { result, labels, calls } = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label }) => (label === 'critic:a' ? null : label === 'critic:b' ? { findings: [fault({ scenario: ' ' })], coveredAll: true } : undefined),
+test('a finding without a scenario is dropped; a dead or partial critic is unread and reaches the seam review', async () => {
+  const { result, labels, calls } = await run({ nodes: many(3) }, {
+    agents: (_, { label }) => ({ 'critic:n1': null, 'critic:n2': { findings: [fault({ scenario: ' ' })], coveredAll: true }, 'critic:n3': { findings: [], coveredAll: true, moreFindings: true } })[label],
   });
-  assert.equal(labels.filter((label) => label === 'critic:a').length, 2);
-  assert.ok(!labels.includes('build:repair-1'));
-  assert.match(calls.find((call) => call.label === 'seam:alpha:all').prompt, /Read these unread diffs in full: \["c-a"\]/);
+  assert.equal(labels.filter((label) => label === 'critic:n1').length, 2);
+  assert.match(calls.find((call) => call.label === 'seam:alpha:all').prompt, /Read these unread diffs in full: \["c-n1","c-n3"\]/);
   assert.equal(result.status, 'finished');
+  const lost = await run({ nodes: many(2) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: [], coveredAll: false } : label.startsWith('seam') ? null : undefined) });
+  assert.equal(lost.result.forests[0].review, 'unread');
+  assert.equal(lost.result.status, 'unconverged');
 });
 
-test('partial coverage counts as unread, and an unread diff with no seam reply is not finished', async () => {
-  const { result } = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label }) => (label === 'critic:a' ? { findings: [], coveredAll: false } : label.startsWith('seam') ? null : undefined),
-  });
-  assert.equal(result.forests[0].review, 'unread');
-  assert.equal(result.status, 'unconverged');
-});
-
-test('a disputed finding goes to a verifier, and a refuted one is not repaired again', async () => {
-  const { result, labels } = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (prompt, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true }
-      : label.startsWith('verify') ? { verdicts: [{ id: 'critic-a-1', verdict: 'refuted', evidence: 'guarded at a.js:3' }] } : undefined),
-    child: (input, built) => (input.acceptance[0].startsWith('critic-a-1') ? { ...built, acceptance: [{ check: input.acceptance[0], pass: false }], summary: 'no test can fail' } : undefined),
-  });
-  assert.ok(labels.includes('verify:disputed'));
-  assert.equal(labels.filter((label) => label === 'build:a').length, 2, 'build and one repair');
+test('a disputed finding goes to a verifier; a refuted one is not repaired again; a red test cannot be refuted', async () => {
+  const dispute = (input, built) => (/ fixed: /.test(input.acceptance[0]) ? { ...built, acceptance: input.acceptance.map((check) => ({ check, pass: false })), summary: 'no test can fail' } : undefined);
+  const refute = (prompt) => ({ verdicts: [...prompt.matchAll(/"id":"([^"]+)"/g)].map(([, id]) => ({ id, verdict: 'refuted', evidence: 'a.js:3' })) });
+  const { result, labels } = await run({ nodes: many(2) }, { child: dispute,
+    agents: (prompt, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : label.startsWith('verify') ? refute(prompt) : undefined) });
+  assert.equal(labels.filter((label) => label === 'build:n1').length, 2, 'build and one repair');
   assert.deepEqual(result.disputed.map((x) => x.verdict), ['refuted']);
   assert.equal(result.status, 'finished');
+  const red = await run({ nodes: many(2) }, { child: dispute,
+    agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h1', { failures: [{ test: 'T', signature: 's', cause: 'c' }] }) : label.startsWith('verify') ? refute(prompt) : undefined) });
+  assert.equal(red.result.status, 'unconverged');
+  assert.equal(red.result.trains[0].green, false);
 });
 
-test('a serious finding is named to a later child and the repair checks its dependants', async () => {
-  const nodes = [node('a'), node('b', { deps: ['a'] }), node('c', { deps: ['a', 'x'] }), node('x')];
-  let writes = 0;
-  const { calls } = await run({ nodes }, {
-    // The second run of a is its repair, which is still open when c starts.
-    ticks: (key) => (key === 'build:x' ? 8 : key === 'build:a' && ++writes > 1 ? 20 : 1),
-    agents: (_, { label }) => (label === 'critic:a' ? { findings: [fault()], coveredAll: true } : undefined),
-  });
-  assert.match(calls.find((call) => call.label === 'build:c').prompt, /Known serious defects in parents.*empty input crashes/);
-  assert.match(calls.find((call) => call.label === 'build:a' && call.prompt.startsWith('Repair')).prompt, /Check these dependants for the same assumption: b/);
-});
-
-test('a red cause is carried after 2 repairs: unrelated children still start, the held ones are skipped, never finished', async () => {
-  const nodes = many(30, (i) => (i === 1 ? { foundation: true } : i === 2 ? { deps: ['n1'] } : i === 4 ? { deps: ['n3'] } : {}));
-  const red = [{ test: 'T1', signature: 'boom', cause: 'c', forests: ['n1'] }];
+test('a red cause that stays red holds nobody, is retried at the end at most 3 rounds, and the train is never finished', async () => {
+  const nodes = many(30, (i) => (i > 20 ? { deps: [`n${i - 20}`] } : {}));
   let heads = 0;
   const { result, labels } = await run({ ...zergArgs, nodes }, {
-    agents: (prompt, { label }) => (label.startsWith('merge:')
-      ? { status: 'done', head: `h${++heads}`, compiles: true, merged: JSON.parse(prompt.match(/in order: (\[.*?\])\. Both/)[1]).map((unit) => unit.id), failures: red }
-      : undefined),
+    agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, `h${++heads}`, { failures: [{ test: 'T1', signature: 'boom', cause: 'c', forests: ['n1'] }] }) : undefined),
   });
-  assert.ok(labels.includes('build:n4'));
-  assert.equal(state(result).n2, 'skipped');
+  assert.equal(result.counts.built, 30, 'also the descendant of n1');
   assert.equal(result.trains[0].green, false);
   assert.equal(result.status, 'unconverged');
+  assert.ok(labels.filter((label) => label.startsWith('build:repair-final')).length <= 3);
 });
 
-test('a train that does not compile after 2 repairs ends unconverged', async () => {
-  const { result, labels } = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label }) => (label.startsWith('merge:') ? { status: 'done', head: 'h', compiles: false, merged: [], failures: [] } : undefined),
+test('a train that does not compile is no base for builders and never finished', async () => {
+  const nodes = [...many(6), node('z', { deps: ['n1'] })];
+  const { result, calls } = await run({ nodes }, {
+    ticks: (key) => (key === 'build:n6' ? 3 : 1),
+    agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h1', { compiles: false, ran: [] }) : undefined),
   });
+  assert.equal(calls.find((call) => call.label === 'build:z').input.base, 'node/n1');
   assert.equal(result.status, 'unconverged');
-  assert.equal(labels.filter((label) => label.startsWith('build:repair-w1')).length, 2);
+  assert.ok(result.open.some((x) => x.scenario.includes('does not compile')));
+});
+
+test('a merger hands over, a refused lease or a join without a suite pauses honestly', async () => {
+  let parts = 0;
+  const handed = await run({ nodes: many(2) }, { agents: (_, { label }) => (label.startsWith('merge:') && ++parts < 3 ? { status: 'partial', head: 'h', compiles: true, merged: [], failures: [], ran: [] } : undefined) });
+  assert.equal(handed.result.status, 'finished');
+  const denied = await run({ nodes: many(2) }, { agents: (_, { label }) => (label.startsWith('merge:') ? { status: 'unproven', head: 'h', compiles: true, merged: [], failures: [], ran: [] } : undefined) });
+  assert.deepEqual([denied.result.status, denied.result.why], ['paused', 'no hardware lease for the join']);
+  const empty = await run({ nodes: many(2) }, { agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h', { ran: [] }) : undefined) });
+  assert.deepEqual([empty.result.status, empty.result.why], ['paused', 'the join ran no test suite']);
+});
+
+test('security audits are bounded by area, read every marked diff, and cover the final head', async () => {
+  const nodes = many(40, (i) => ({ security: i % 2 === 0, paths: [`area${i % 12}/f${i}.js`] }));
+  const { result, calls, labels } = await run({ ...zergArgs, nodes }, { agents: (_, { label }) => (label === 'critic:n1' ? { ...clean, securityTouched: true } : undefined) });
+  const audits = calls.filter((call) => call.label.startsWith('audit:'));
+  assert.ok(audits.length <= 8, `${audits.length} audits`);
+  assert.ok(audits.every((call) => call.agentType === 'doctrine:auditor'));
+  const named = audits.map((call) => call.prompt).join('\n');
+  for (const n of [...nodes.filter((entry) => entry.security), { id: 'n1' }]) assert.match(named, new RegExp(`\\b${n.id}\\b`));
+  assert.ok(labels.filter((label) => label.startsWith('critic:')).length === 40, 'the rolling critic stays an ordinary one');
+  assert.equal(result.trains[0].security, 'done');
+  const missing = await run({ nodes: many(2, () => ({ security: true })) }, { agents: (_, { label }) => (label.startsWith('audit') ? null : undefined) });
+  assert.equal(missing.result.status, 'unconverged');
+  assert.equal(missing.result.trains[0].security, 'not run');
+});
+
+test('an auditor reads the repair after its own finding, and unread files get another auditor', async () => {
+  let first = true;
+  const { result, calls } = await run({ nodes: many(2, () => ({ security: true })) }, {
+    agents: (prompt, { label }) => {
+      if (label.startsWith('verify')) return { verdicts: [...prompt.matchAll(/"id":"([^"]+)"/g)].map(([, id]) => ({ id, verdict: 'real', evidence: 'a.js:3' })) };
+      if (!label.startsWith('audit') || !first) return undefined;
+      first = false;
+      return { findings: [fault()], coveredAll: false, unread: ['n2/a.js'] };
+    },
+  });
+  const audits = calls.filter((call) => call.label.startsWith('audit'));
+  assert.match(audits.map((call) => call.prompt).join('\n'), /left only these files: \["n2\/a\.js"\]/);
+  assert.match(audits.at(-1).prompt, /git diff h1\.\.\.h2/, 'the delta after the repair');
+  assert.equal(result.status, 'finished');
 });
 
 test('final rounds stop when a round does not lower the open items', async () => {
@@ -220,45 +449,6 @@ test('final rounds stop when a round does not lower the open items', async () =>
   assert.equal(result.open.length, 1);
 });
 
-test('a merger hands over, a refused lease pauses the run', async () => {
-  let merges = 0;
-  const handed = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label }) => (label.startsWith('merge:') && ++merges === 1 ? null : undefined),
-  });
-  assert.equal(handed.result.status, 'finished');
-  const refused = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label }) => (label.startsWith('merge:') ? { status: 'unproven', head: '', compiles: false, merged: [], failures: [] } : undefined),
-  });
-  assert.equal(refused.result.status, 'paused');
-});
-
-test('security: an auditor reads the joined head, and again after a repair; without it the run is not finished', async () => {
-  const nodes = [node('a', { security: true }), node('b')];
-  const { result, calls, labels } = await run({ nodes, securityModel: 'opus' }, {
-    agents: (_, { label }) => (label === 'seam:alpha:all' ? { findings: [fault({ forest: 'a' })], coveredAll: true } : undefined),
-  });
-  assert.equal(calls.find((call) => call.label === 'critic:a').agentType, 'doctrine:auditor');
-  assert.equal(calls.find((call) => call.label === 'audit:alpha').model, 'opus');
-  assert.equal(result.trains[0].security, 'done');
-  const dead = await run({ nodes }, { agents: (_, { label }) => (label.startsWith('audit') ? null : undefined) });
-  assert.equal(dead.result.status, 'unconverged');
-  assert.ok(labels.includes('audit:alpha'));
-  const repaired = await run({ nodes: [node('a', { security: true }), node('b', { paths: ['a/a.js'] })] }, {
-    agents: (_, { label }) => (label === 'audit:alpha' ? undefined : label === 'seam:alpha:all' ? { findings: [fault({ forest: 'a' })], coveredAll: true } : undefined),
-  });
-  const reads = repaired.calls.filter((call) => call.label === 'audit:alpha');
-  assert.equal(reads.length, 2, 'the repaired head is read again');
-  assert.match(reads[1].prompt, /git diff h1\.\.\.h2 /);
-});
-
-test('a diff that a critic says touches a security boundary gets an auditor', async () => {
-  const { calls } = await run({ nodes: [node('a'), node('b')] }, {
-    agents: (_, { label, agentType }) => (label === 'critic:a' && agentType === 'doctrine:critic' ? { findings: [], coveredAll: true, securityTouched: true } : undefined),
-  });
-  assert.ok(calls.some((call) => call.label === 'critic:a' && call.agentType === 'doctrine:auditor'));
-  assert.ok(calls.some((call) => call.label === 'audit:alpha'));
-});
-
 test('the agent limit pauses the run and names what did not start', async () => {
   const { result } = await run({ nodes: many(20), agentLimit: 5 });
   assert.equal(result.status, 'paused');
@@ -268,15 +458,16 @@ test('the agent limit pauses the run and names what did not start', async () => 
 
 test('refusals happen before any agent starts', async () => {
   const cases = [
-    [{ trains: undefined, zerg: true, nodes: many(30) }, /needs trains/],
-    [{ trains: {}, nodes: many(3) }, /no entry for alpha/],
-    [{ trains: { alpha: { ...train, branch: 'train/x' } }, nodes: many(3) }, /starts CI/],
-    [{ trains: { alpha: { ...train, checks: [] } }, nodes: many(3) }, /no checks/],
+    [{ trains: { alpha: { branch: 'train/x' } }, nodes: many(3) }, /starts CI/],
+    [{ trains: { alpha: { checks: [] } }, nodes: many(3) }, /empty list of checks/],
     [{ stateDir: 'relative', nodes: many(3) }, /stateDir/],
-    [{ handoffOnly: true, nodes: many(3) }, /does not combine/],
+    [{ builds: { mode: 'pool' }, nodes: many(3) }, /needs targets/],
+    [{ planTool: { path: '/p' }, nodes: many(3) }, /planTool needs/],
+    [{ runner: { number: 3, of: 2 }, nodes: many(3) }, /runner/],
+    [{ ...zergArgs, remoteChecks: true, nodes: many(24) }, /once, at the end/],
     [{ zerg: true, nodes: many(24) }, /planReview/],
-    [{ nodes: [node('a'), node('b', { security: undefined })] }, /security true or false: b/],
-    [{ ...zergArgs, nodes: many(24, () => ({ paths: ['one.js'] })) }, /shareLimit/],
+    [{ nodes: [node('a'), node('b', { security: undefined }), node('c', { security: undefined })] }, /security true or false: b, c/],
+    [{ ...zergArgs, nodes: many(24, () => ({ paths: ['one.js'] })) }, /plan a foundation/],
   ];
   for (const [args, error] of cases) {
     const { result, calls } = await run(args);
@@ -285,27 +476,21 @@ test('refusals happen before any agent starts', async () => {
   }
 });
 
-test('every builder, merger and repair prompt holds the lease, no-push and strictness rules; every agent has a model', async () => {
-  const { calls } = await run({ ...zergArgs, nodes: many(24) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : undefined) });
+test('every writer prompt holds the lease, no-push and strictness rules; every agent has a model; builders are Sonnet at medium', async () => {
+  const { calls } = await run({ nodes: many(3) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : undefined) });
   for (const call of calls) {
-    if (call.label.startsWith('build:') || call.label.startsWith('merge:')) {
-      assert.match(call.prompt, /Never push.*hardware lock lease.*never delete, skip or loosen a test/s);
-    }
-    if (!call.label.startsWith('build:')) assert.ok(call.model, call.label);
+    if (call.label.startsWith('build:') || call.label.startsWith('merge:')) assert.match(call.prompt, /Never push.*hardware lock lease.*never delete, skip or loosen a test/s);
+    if (!call.input) assert.ok(call.model, call.label);
+    else assert.deepEqual([call.input.model, call.input.effort], ['sonnet', 'medium']);
   }
-  assert.equal(calls.find((call) => call.label === 'build:n2').input.model, 'sonnet');
-  assert.equal(calls.find((call) => call.label === 'build:n2').input.effort, 'medium');
 });
 
-test('agents for independent forests: the pair path for 1, then builders, critics and one join, half with a repair', async () => {
-  const single = await run({ nodes: [node('n1')] }, { child: (input, built) => ({ ...built, status: 'converged' }) });
-  assert.equal(single.calls.length, 1, 'one implement-node run, which holds its own critic');
-  for (const [count, plain, repaired] of [[4, 9, 11], [12, 25, 31]]) {
+test('agents for independent forests: builders, critics and one or two joins, half with a repair', async () => {
+  for (const [count, plain, repaired] of [[4, 9, 12], [12, 26, 34]]) {
     assert.equal((await run({ nodes: many(count) })).calls.length, plain);
     const half = await run({ nodes: many(count) }, {
       agents: (_, { label }) => (/^critic:n\d*[02468]$/.test(label) ? { findings: [fault()], coveredAll: true } : undefined),
     });
-    // A medium or higher repair adds the one seam critic.
-    assert.equal(half.calls.length, repaired + 1);
+    assert.equal(half.calls.length, repaired, `${count} forests`);
   }
 });
