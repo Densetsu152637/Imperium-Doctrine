@@ -531,6 +531,62 @@ test('the agent limit pauses the run and names what did not start', async () => 
   assert.equal(result.counts.total, 20);
 });
 
+test('a pause at the agent limit and a host that starts no agent more both resume without loss', async () => {
+  const nodes = Array.from({ length: 7 }, (_, i) => node(`n${i + 1}`, { deps: i > 2 ? [`n${i - 2}`] : [] }));
+  // The markers and the train as the agents leave them; the resume says of them what `status` says.
+  const world = () => ({ built: {}, read: new Set(), fixed: new Set(), merged: new Set(), head: '', joins: 0, found: [] });
+  const resumeOf = (w) => ({ mode: 'swarm', forests: Object.fromEntries(Object.entries(w.built).map(([id, sha]) => [id, { sha, merged: w.merged.has(id), reviewed: w.read.has(id) }])),
+    findings: w.found.filter((x) => !w.fixed.has(x.id)).map((x) => ({ ...x, status: 'open', source: 'critic' })), repairs: w.fixed.size,
+    trains: { alpha: { head: w.head, tested: Boolean(w.head), ran: w.head ? ['unit'] : [], joins: w.joins, repairs: w.repairs || [] } } });
+  const play = (w, limit, agentLimit) => {
+    let started = 0;
+    const start = () => { if (++started > limit) throw new Error('Workflow agent() call cap reached (1000)'); };
+    const args = { nodes, ...(agentLimit ? { agentLimit } : {}), ...(Object.keys(w.built).length ? { resume: resumeOf(w) } : {}) };
+    return run(args, {
+      agents: (prompt, { label }) => {
+        start();
+        if (label.startsWith('critic:')) {
+          const id = label.slice(7).split(':')[0];
+          w.read.add(id);
+          if (id !== 'n2' || w.found.length) return clean;
+          w.found.push({ ...fault(), id: 'critic-n2-1', forest: 'n2', repo: 'alpha' });
+          return { ...clean, findings: [fault()] };
+        }
+        if (label.startsWith('merge:')) {
+          for (const unit of unitsOf(prompt)) if (w.built[unit.id]) w.merged.add(unit.id);
+          w.repairs = [];
+          w.head = `h${++w.joins}`;
+          return joined(prompt, w.head);
+        }
+        return undefined;
+      },
+      child: (input, built) => {
+        start();
+        // An unjoined forest is repaired on its own branch, under its own id.
+        if (input.brief.startsWith('Repair')) { w.fixed.add('critic-n2-1'); if (input.id.startsWith('repair')) w.repairs = [{ branch: input.branch, commit: built.commit, ids: ['critic-n2-1'] }]; } else {
+          assert.ok(!w.built[input.id], `${input.id} is built twice`);
+          w.built[input.id] = built.commit;
+        }
+        return undefined;
+      },
+    });
+  };
+  const whole = world();
+  const all = await play(whole, Infinity);
+  assert.equal(all.result.status, 'finished', all.result.why);
+  const total = all.labels.length;
+  for (const [name, limits] of [['limit', (n) => [Infinity, n]], ['host', (n) => [n]]]) for (let n = 1; n < total; n++) {
+    const w = world();
+    const cut = await play(w, ...limits(n));
+    // Only the driving loop heeds the limit: a run whose last agents pass it in the final phase may finish.
+    if (cut.result.status !== 'finished') assert.ok(cut.result.why, `${name} ${n}: it says why`);
+    else assert.deepEqual([name, w.merged.size, w.fixed.size], ['limit', nodes.length, 1], `${name} ${n}: finished only with everything`);
+    assert.equal(cut.result.forests.length, nodes.length, `${name} ${n}: it accounts for every forest`);
+    const on = await play(w, Infinity);
+    assert.deepEqual([on.result.status, on.result.why, [...w.merged].sort(), w.fixed.size], ['finished', undefined, nodes.map((x) => x.id), 1], `${name} ${n}`);
+  }
+});
+
 test('a claim that the plan review passed builds nothing, in every size', async () => {
   for (const planReview of [undefined, { result: 'passed', revision: 'r1' }, { nodes: [] }, { result: 'waived' }]) {
     for (const args of [{ zerg: true, nodes: many(30) }, { nodes: many(3) }, { nodes: many(1) }]) {

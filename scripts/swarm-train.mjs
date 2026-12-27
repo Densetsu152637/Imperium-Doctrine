@@ -27,7 +27,7 @@
 //        long notes stay in the state folder, where the builder reads them with `show note <id>`.
 //        With the options of `status` (--train, --repo or --repos, --name) the copy also carries `resume`; with
 //        --after <state folder of an earlier run> and --repo or --repos it is the following train, on the joined state of
-//        that run, which has to be finished
+//        that run and of every train below it, which all have to be finished
 //   plan-review close <plan> --repos <name>=<checkout>,... --script <plan-check.js> --out <file> [--only a,b] [--again a] [--max n]
 //        a copy of plan-check that carries the nodes without a passed review; without --script it prints the `close` argument.
 //        --again asks once more about an unchanged node whose defect was corrected in another node; --again older about every
@@ -46,8 +46,8 @@ import { clean, releaseClaims, releaseTargets, take, takeTarget } from './swarm-
 import { admit, closeReview, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
-import { changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
-import { earlierTrain, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
+import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
+import { earlierTrain, historyOf, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
 
 export { slug, status };
 const KINDS = ['started', 'built', 'reading', 'review', 'finding', 'verdict', 'fixed', 'join', 'notice', 'remote'];
@@ -145,14 +145,12 @@ const COMMANDS = {
   release: (state, _, options) => ({ released: releaseClaims(state, options) }),
   contained: (state, _, { repo, head, units }) => {
     if (!repo || !SHA.test(head || '')) throw new Error('contained needs --repo, --head and --units');
-    const git = gitIn(repo);
-    git('cat-file', '-e', `${head}^{commit}`);
-    const contained = String(units || '').split(',').filter(Boolean).flatMap((unit) => {
-      const at = unit.lastIndexOf('=');
-      try { git('merge-base', '--is-ancestor', unit.slice(at + 1), head); return [unit.slice(0, at)]; } catch { return []; }
-    });
+    gitIn(repo)('cat-file', '-e', `${head}^{commit}`);
+    const asked = String(units || '').split(',').filter(Boolean).map((unit) => [unit.slice(0, unit.lastIndexOf('=')), unit.slice(unit.lastIndexOf('=') + 1)]);
+    const { holds, gap } = ancestry(repo, [head, ...asked.map(([, sha]) => sha)]);
+    const contained = asked.filter(([, sha]) => holds(sha, head)).map(([id]) => id);
     logEvent(state, { kind: 'contained', ids: contained, head, runner: String(1) });
-    return { ran: true, contained };
+    return { ran: true, contained, ...(gap ? { gap } : {}) };
   },
   changed: (_, __, { repo, from, to }) => {
     if (!repo || !from || !SHA.test(to || '')) throw new Error('changed needs --repo, --from and --to');
@@ -165,7 +163,10 @@ const COMMANDS = {
     for (const entry of found) writeJson(join(state, 'fixed', `${slug(entry.id)}.json`), { ...entry, security: 'yes' });
     return { ran: true, corrected: found.map((entry) => entry.id) };
   },
-  clean: (state, _, options) => clean(state, { ...options, head: status({ ...options, state }).resume.trains[''].head }),
+  clean: (state, _, options) => {
+    const history = historyOf({ ...options, state });
+    return clean(state, { ...options, head: status({ ...options, state, name: '', history }).resume.trains[''].head, holds: history.holds });
+  },
   show: (state, [kind, id]) => {
     const all = readKind(state, kind);
     return id ? all.find((entry) => entry.id === id) : all;
@@ -197,8 +198,9 @@ const COMMANDS = {
     if ((options.repo || options.repos) && !options.train && !after) throw new Error('launch with --repo or --repos needs --train <branch>, or --after <state folder> for a following train');
     const found = options.train ? COMMANDS.status(state, [], options) : null;
     const { resume, ...checked } = found || {};
-    const copy = launchScript(state, source, { script, out, resume, ...(after ? { earlier: { state: resolve(after), ...earlierTrain(resolve(after), options) } } : {}) });
-    return { ...copy, ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
+    const earlier = after ? { state: resolve(after), ...earlierTrain(resolve(after), options) } : undefined;
+    const copy = launchScript(state, source, { script, out, resume, earlier });
+    return { ...copy, ...(earlier ? { after: earlier.chain.map((link) => link.run), ...(earlier.gap ? { gap: earlier.gap } : {}) } : {}), ...(resume ? { resumed: { forests: Object.keys(resume.forests).length, findings: resume.findings.length }, ...checked } : {}) };
   },
   admit: (state, [source], options) => admit(state, source, options),
   report: (state) => report(state),

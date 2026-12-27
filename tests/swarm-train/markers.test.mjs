@@ -1173,7 +1173,7 @@ test('the files of a repair come from Git: by command, and with a resume', () =>
   mark({ state: own, kind: 'fixed', id: 'x-1', sha: first, security: 'no' });
   mark({ state: own, kind: 'fixed', id: 'x-2', sha: first });
   const fixes = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains.alpha.fixes;
-  assert.deepEqual(fixes().map((x) => [x.security, x.files]), [['no', ['auth-file']], ['yes', ['auth-file']]], 'a marker that does not say it counts as yes');
+  assert.deepEqual(fixes().map((x) => [x.security, x.files]), [['no', ['moved-file']], ['yes', ['moved-file']]], 'a marker that does not say it counts as yes, and the branch joins to its end');
   execFileSync(process.execPath, [tool, 'security-fixed', '--for', 'x-1', '--state', own]);
   assert.equal(fixes()[0].security, 'yes');
 });
@@ -1264,4 +1264,35 @@ test('the launch step checks the copy of the child and names its hash', () => {
   const copy = launchScript(own, savePlan('child-hash', [planNode('a')]), { script: fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), out: join(own, 'launch.js') });
   assert.match(copy.implementNodeHash, /^[0-9a-f]{16}$/);
   assert.ok(copy.implementNode.endsWith(`implement-node-${copy.implementNodeHash}.js`));
+});
+
+test('the files of a repair reach to the end of what joins, not only to the marked commit', () => {
+  const own = join(base, 'repair-end');
+  const start = git('rev-parse', '--abbrev-ref', 'HEAD');
+  mark({ state: own, kind: 'built', id: 'a', sha: a });
+  const joinAt = (n, sha) => mark({ state: own, kind: 'join', id: `alpha-${n}`, sha, file: reply('end-j', { status: 'done', merged: n === 1 ? ['a'] : [], ran: ['unit'], compiles: true, failures: [] }) });
+  git('checkout', '-qb', 'swarm/end', head);
+  joinAt(1, head);
+  git('checkout', '-qb', 'repair/end-1');
+  const first = commit('fix-one');
+  const last = commit('auth-late');
+  git('checkout', '-qb', 'node/end', 'main');
+  const built = commit('end-built');
+  const mended = commit('end-mended');
+  const late = commit('end-late');
+  git('checkout', '-q', start);
+  mark({ state: own, kind: 'fixed', id: 'x-1', sha: first, security: 'no' });
+  mark({ state: own, kind: 'built', id: 'end', sha: built, branch: 'node/end' });
+  mark({ state: own, kind: 'review', id: 'end', sha: built, file: reply('end-r', { findings: [finding], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: `critic-end-${built.slice(0, 7)}-1`, sha: mended, security: 'no' });
+  const fixes = () => status({ state: own, repo, train: 'swarm/end', name: 'alpha' }).resume.trains.alpha.fixes;
+  assert.deepEqual(fixes().map((x) => [x.sha, x.files]), [[late, ['end-late', 'end-mended']], [last, ['auth-late', 'fix-one']]]);
+  // Joined up to the first commit only: what came later is not in the train. A later repair branch holds the first one.
+  git('checkout', '-q', 'swarm/end');
+  git('merge', '-q', '--no-ff', '-m', 'join repair', first);
+  joinAt(2, git('rev-parse', 'HEAD'));
+  git('checkout', '-qb', 'repair/end-2');
+  commit('other-repair');
+  git('checkout', '-q', start);
+  assert.deepEqual(fixes().map((x) => x.sha), [late, first]);
 });

@@ -9,7 +9,7 @@ import { retireWorktree } from '../retire/retire.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { unansweredOf } from './plan-kinds.mjs';
 import { admitted } from './plan-review.mjs';
-import { claim, leftOpen, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
+import { ancestry, claim, leftOpen, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const list = (value) => String(value || '').split(',').map((item) => item.trim()).filter(Boolean);
@@ -168,7 +168,8 @@ export function releaseTargets(state, holder) {
  * Remove the worktrees this run recorded as made by itself whose head is in the joined train. The retire step refuses
  * anything with uncommitted work and never forces; branches stay.
  */
-export function clean(state, { repo, train, head }) {
+/** `holds(sha, ref)` answers from the history that `status` read, so a kept worktree costs no Git call. */
+export function clean(state, { repo, train, head, holds = ancestry(repo, []).holds }) {
   const made = readKind(state, 'started').filter((entry) => entry.worktree && entry.branch && entry.branch !== train);
   const inspect = (command, args, options) => run(command, args, options);
   const found = head ? listWorktrees(inspect, repo) : { ok: false };
@@ -176,7 +177,7 @@ export function clean(state, { repo, train, head }) {
   return trees.flatMap((tree) => {
     const entry = made.find((item) => samePath(item.worktree, tree.path) && item.branch === tree.branch);
     if (!entry) return [];
-    const { status, reason } = retireWorktree(inspect, { ...tree, branch: null }, { repo, cwd: process.cwd(), integration: head, dryRun: false });
+    const { status, reason } = holds(tree.head, head) ? retireWorktree(inspect, { ...tree, branch: null }, { repo, cwd: process.cwd(), mergedHeads: new Set([tree.head]), dryRun: false }) : { status: 'retained', reason: 'head is not in the train' };
     return [{ id: entry.id, worktree: tree.path, status, ...(reason ? { reason } : {}) }];
   });
 }

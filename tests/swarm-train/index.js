@@ -1,3 +1,4 @@
 // Entry point so `node --test tests/swarm-train` works.
 import '../sandbox-home.mjs'; // first: no test writes into the real home
 import('./markers.test.mjs');
+import('./ancestry.test.mjs');
