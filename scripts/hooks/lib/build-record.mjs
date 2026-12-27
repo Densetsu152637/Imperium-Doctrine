@@ -233,7 +233,7 @@ export function saveRecord({ file, ...rec }) {
  * when the work tree is not known). Output inside its own work tree goes with that tree and needs none. Returns the
  * record, or null.
  */
-export function record({ dir, source, session, agent, by }, env = process.env, now = Date.now()) {
+export function record({ dir, source, session, agent }, env = process.env, now = Date.now()) {
   const tree = source ? treeOf(source) : null;
   const key = keyOf(dir);
   if (tree && within(key, keyOf(tree.root))) return null;
@@ -245,7 +245,7 @@ export function record({ dir, source, session, agent, by }, env = process.env, n
   if (!old || !there) {
     return saveRecord({
       v: 1, dir: path.resolve(dir), key, created: !there, session: session || null, worktree: tree?.root ?? null,
-      repo: tree?.repo ?? null, linked: tree?.linked ?? false, at: now, by, ...latest, file,
+      repo: tree?.repo ?? null, linked: tree?.linked ?? false, at: now, ...latest, file,
     });
   }
   const own = isOwn(old);
@@ -264,9 +264,8 @@ export function confirm({ dir, source, session, background }, env = process.env,
   return saveRecord({ ...old, branch: tree?.branch ?? null, head: tree?.head ?? null, ...(st ? { id: identity(st) } : { started: now }), file });
 }
 
-/** How long a build into an unknown folder keeps the older ones, when its work tree does not go away before. */
-export const UNKNOWN_DAYS = 14;
-export const ended = (rec, now = Date.now()) => rec.unknown && (now - rec.at > UNKNOWN_DAYS * 86_400_000 || Boolean(rec.worktree && !fs.existsSync(rec.worktree)));
+/** A build into an unknown folder keeps the older ones until its work tree is gone: no time shows that it stopped using one. */
+export const ended = (rec) => Boolean(rec.unknown && rec.worktree && !fs.existsSync(rec.worktree));
 
 /** A build into a folder nobody can name: any older folder may be the one, in every repository when its own is not known. */
 function recordUnknown(source, session, env, now = Date.now()) {
@@ -303,6 +302,8 @@ export function recordCommand(input, env = process.env) {
   each(named, (f) => record({ ...f, ...who }, env));
   each(new Set(found.filter((f) => !f.dir).map((f) => f.source)), (source) => recordUnknown(source, input.session_id, env));
   if (quiet) return undefined;
+  // A folder the session's environment names goes to every Cargo build that names none itself.
+  if (/\bcargo\b/i.test(input.tool_input.command)) for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
 
   // Whatever the form of the command: a recorded folder that it uses, or whose path stands in its text, is used here too.
   const text = plain(input.tool_input.command);

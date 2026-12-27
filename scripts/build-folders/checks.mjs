@@ -1,16 +1,19 @@
 // What must hold before a recorded build folder may be deleted. Each check returns the reason to keep the folder, or
 // null. Anything that cannot be checked is a reason to keep it.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataDir } from '../hooks/lib/data-dir.mjs';
 import { ended, isOwn, keyOf, near, plain, within } from '../hooks/lib/build-record.mjs';
+import { programPath, withoutGitLocation } from '../lib/helpers.mjs';
 import { shownMerged } from '../retire/inspect.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-/** Files that Cargo, CMake or `--record` write; a folder with none of them is not known to be build output. */
-const SIGNS = ['CACHEDIR.TAG', '.rustc_info.json', 'CMakeCache.txt'];
+const MARKER = 'CACHEDIR.TAG';
+/** Cargo writes this file only into a target folder that it makes itself, never into one that is already there. */
+const CARGO_MARKER = /^Signature: 8a477f597d28d172789f06886806bc55\r?\n# This file is a cache directory tag created by cargo\./;
 const CACHE_VARIABLES = [
   'CARGO_HOME', 'RUSTUP_HOME', 'SCCACHE_DIR', 'CCACHE_DIR', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR',
   'CARGO_BUILD_BUILD_DIR', 'GOCACHE',
@@ -30,8 +33,7 @@ const upwards = (dir) => (path.dirname(dir) === dir ? [dir] : [dir, ...upwards(p
 /** The `Shared cache:` and `Build root:` lines of storage.md. `stop`: why nothing may be deleted on this reading. */
 export function readStorage(file = path.join(ROOT, 'local-paths', 'storage.md')) {
   const lists = { 'shared cache': [], 'build root': [] };
-  if (file === 'none') return { lists, state: 'none, as --storage says' };
-  if (!fs.existsSync(file)) return { lists, state: `not read: ${file} does not exist`, stop: `${file} does not exist, so the shared caches are not known; give --storage <file>, or --storage none when this computer has no such list` };
+  if (!fs.existsSync(file)) return { lists, state: `not read: ${file} does not exist`, stop: `${file} does not exist, so neither the build root nor the shared caches are known; give --storage <file>` };
   const unread = [];
   for (const line of text(file).split(/\r?\n/).filter((l) => /shared cache|build root/i.test(l))) {
     const m = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(shared cache|build root):\s*`/i.exec(line);
@@ -55,19 +57,64 @@ export function sharedFolders(env, lists) {
  * One work tree may use the folder. Another one is seen when a command there named the folder, one inside it or one
  * around it, when a command there named a folder that could not be read, or when its Cargo configuration names it.
  */
-function sharedWith(rec, records, ctx) {
+export function sharedWith(rec, records, ctx) {
   const owner = (r) => r.worktree ?? r.session;
   const other = records.find((r) => !r.unknown && owner(r) !== owner(rec) && near(r.key, rec.key));
   if (other) return `also named by another worktree or session (${other.worktree ?? 'worktree not known'})`;
   if (rec.branches) return 'its worktree used it on more than one branch';
-  const live = (r) => r.worktree && r.worktree !== rec.worktree && fs.existsSync(r.worktree);
-  const unknown = records.find((r) => r.unknown && !ended(r) && (!r.worktree || (r.repo === rec.repo && live(r))) && r.at >= rec.at);
+  // The folder did not exist before its record, so only a later command can mean it.
+  const unknown = records.find((r) => r.unknown && !ended(r) && (!r.worktree || r.worktree !== rec.worktree) && r.at >= rec.at);
   if (unknown) return `${unknown.worktree ?? 'a work tree that is not known'} built into a folder that could not be read from its command, maybe this one (${unknown.file})`;
-  const trees = new Set([...ctx.worktrees.map((w) => w.path), ...records.filter(live).map((r) => r.worktree)].filter((p) => !rec.worktree || keyOf(p) !== keyOf(rec.worktree)).flatMap(upwards));
+  const trees = new Set(otherTrees(rec, records, ctx).flatMap(upwards));
   if (rec.worktree) upwards(path.dirname(rec.worktree)).forEach((p) => trees.add(p));
   const by = [...trees].find((p) => configured(p).some((key) => near(key, rec.key)));
   return by ? `the Cargo configuration in ${by} names it` : null;
 }
+
+/** The other work trees that are there: of this repository, and every one a record names. */
+function otherTrees(rec, records, ctx) {
+  const known = [...ctx.worktrees.map((w) => w.path), ...records.map((r) => r.worktree)].filter((p) => p && fs.existsSync(p));
+  const own = rec.worktree && keyOf(rec.worktree);
+  return [...new Map(known.map((p) => [keyOf(p), p])).values()].filter((p) => keyOf(p) !== own);
+}
+
+const SETTINGS_BYTES = 1024 * 1024;
+/** Files Git ignores, such as `.env` or `.vscode/settings.json`: at the top of an ignored place, not inside output folders. */
+function ignoredFiles(tree, listed) {
+  return listed.split('\0').filter(Boolean).flatMap((name) => {
+    const at = path.join(tree, name);
+    if (!name.endsWith('/')) return [at];
+    if (!path.basename(at).startsWith('.')) return [];
+    return fs.readdirSync(at, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(at, e.name));
+  }).filter((file) => fs.lstatSync(file).isFile() && fs.statSync(file).size <= SETTINGS_BYTES);
+}
+
+/** A script or setting in another work tree that names the folder by its path below the build root. */
+function namedInFiles(rec, records, ctx) {
+  const root = rootOf(rec, ctx);
+  const parts = keyOf(rec.dir).slice(root.length).split('/').filter(Boolean).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // Read by git as POSIX and by JavaScript: only a doubled backslash means one in both.
+  const pattern = `[\\\\/"'\`]${parts.join('[\\\\/]+')}([^A-Za-z0-9_.-]|$)`;
+  for (const tree of otherTrees(rec, records, ctx)) {
+    const git = (...args) => spawnSync(programPath('git'), args, { cwd: tree, env: withoutGitLocation(), encoding: 'utf8', timeout: 120000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    const found = git('grep', '--untracked', '-I', '-l', '-i', '-E', '-e', pattern);
+    if (found.status === 0) return `a file in another worktree names it (${path.join(tree, found.stdout.split('\n')[0])})`;
+    const ignored = found.status === 1 ? git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory') : found;
+    if (ignored.status !== 0) return `the files of another worktree could not be searched (${tree})`;
+    const file = ignoredFiles(tree, ignored.stdout).find((f) => new RegExp(pattern, 'i').test(fs.readFileSync(f, 'utf8')));
+    if (file) return `a file in another worktree names it (${file})`;
+  }
+  return null;
+}
+
+/**
+ * The configured build root that holds the folder. A root that is a whole drive, or holds the home folder or a worktree, sets nothing apart.
+ */
+function rootOf(rec, ctx) {
+  return ctx.shared.buildRoots.find((r) => rec.key !== r && within(rec.key, r) && !tooWide(r, ctx));
+}
+const tooWide = (root, ctx) => path.dirname(root) === root || root === keyOf(path.parse(root).root)
+  || [os.homedir(), ...ctx.worktrees.map((w) => w.path)].some((p) => within(keyOf(p), root));
 
 function placeReason(rec, ctx) {
   const { key } = rec;
@@ -82,39 +129,36 @@ function placeReason(rec, ctx) {
   if (CACHE_NAME.test(key) || ctx.shared.caches.some((s) => within(key, s) || within(s, key))) return 'a shared cache';
   if (ctx.worktrees.some((w) => within(keyOf(w.path), key))) return 'it holds a worktree';
   const { buildRoots } = ctx.shared;
+  if (!buildRoots.length) return 'no build root is configured in local-paths/storage.md';
   if (buildRoots.some((r) => within(r, key))) return 'it is or holds the build root';
-  if (buildRoots.length && !buildRoots.some((r) => within(key, r))) return 'outside the build root that local-paths/storage.md names';
+  if (!buildRoots.some((r) => within(key, r))) return 'outside the build root that local-paths/storage.md names';
+  if (!rootOf(rec, ctx)) return 'the build root that local-paths/storage.md names is a drive, or holds a worktree or the home folder';
   const tree = upwards(path.dirname(rec.dir)).find((p) => fs.existsSync(path.join(p, '.git')));
   return tree ? `inside another work tree (${tree}), whose own builds may use it` : null;
 }
 
 const CARGO_FILES = new Set(['cachedir.tag', '.rustc_info.json', '.rustdoc_fingerprint.json', '.future-incompat-report.json', '.doctrine-owner']);
 const CARGO_FOLDERS = new Set(['debug', 'release', 'doc', 'package', 'tmp', 'build', 'cargo-timings', 'criterion', 'nextest']);
-const CMAKE_FOLDERS = /^(?:cmakefiles|_deps|\.cmake|testing|vcpkg_installed|bin|lib|debug|release|relwithdebinfo|minsizerel|x64|win32|arm64|.*_autogen|.*\.dir)$/i;
-const PROJECT_FILE = /^(?:cargo\.toml|cmakelists\.txt|package\.json|pyproject\.toml|go\.mod|readme.*|notes.*)$|\.(?:rs|c|cc|cpp|cxx|cs|go|py|ts|md|ipynb)$/i;
+const SOURCE = /^(?:cargo\.toml|cmakelists\.txt|package\.json|pyproject\.toml|go\.mod|makefile|readme.*|notes.*)$|\.(?:rs|c|cc|cpp|cxx|h|hpp|cs|go|py|js|mjs|jsx|ts|tsx|java|kt|swift|sh|ps1|sql|md|ipynb)$/i;
+/** Where Cargo itself puts sources: packages it unpacks, what build scripts write, and the pages of rustdoc. */
+const UNPACKED = /^package\/[^/]+-\d[^/]*\/|^(?:[^/]+\/){1,2}build\/(?:[^/]+\/){1,2}out\/|^(?:[^/]+\/)?doc\/(?:.*\.js$|static\.files\/)/;
 
-const MANIFESTS = ['cargo.toml', 'cmakelists.txt', 'package.json', 'pyproject.toml', 'go.mod'];
-/** Where the build tools themselves unpack or copy sources: downloaded packages and what build scripts write. */
-const UNPACKED = /^package\/|(?:^|\/)(?:_deps|CMakeFiles|vcpkg_installed)\/|(?:^|\/)build\/(?:[^/]+\/){1,2}out\//;
+/** True when Cargo's own marker lies at the top of the folder. */
+function marked(dir) {
+  const file = path.join(dir, MARKER);
+  return Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) && CARGO_MARKER.test(fs.readFileSync(file, 'utf8'));
+}
 
-/** The first entry at the top of the folder, or one level down, that the build tool did not make, or undefined. */
+/** The first entry at the top of the folder that Cargo did not make, or undefined. */
 function foreign(rec, entries) {
   const list = (dir) => fs.readdirSync(dir, { withFileTypes: true });
-  const cargo = !rec.by && !entries.some((e) => e.name === 'CMakeCache.txt');
-  const signs = cargo ? ['.fingerprint', '.cargo-lock'] : ['CMakeFiles', '.fingerprint', '.cargo-lock'];
-  const made = (dir) => list(dir).some((e) => signs.includes(e.name));
-  const source = (e) => (e.isDirectory() ? /^(?:src|sources?)$/i : PROJECT_FILE).test(e.name);
+  const made = (dir) => list(dir).some((e) => ['.fingerprint', '.cargo-lock'].includes(e.name));
   return entries.find((e) => {
     const dir = path.join(rec.dir, e.name);
     if (e.isSymbolicLink()) return false; // judged by where it leads
-    if (!e.isDirectory()) return cargo ? !CARGO_FILES.has(e.name.toLowerCase()) : PROJECT_FILE.test(e.name);
-    if (['.rustc_info.json', 'CMakeCache.txt'].some((n) => fs.existsSync(path.join(dir, n)))) return true; // a build of its own
-    const known = (cargo || rec.by ? CARGO_FOLDERS.has(e.name) : false) || (!cargo && CMAKE_FOLDERS.test(e.name));
-    const own = made(dir);
-    if (!known && !own && !list(dir).some((sub) => sub.isDirectory() && made(path.join(dir, sub.name)))) return true;
-    // Folders the tool fills with any file name: a test's own files, a CMake output folder.
-    const loose = cargo ? e.name === 'tmp' : !own && !/^(?:cmakefiles|_deps|vcpkg_installed|package|doc|.*_autogen)$/i.test(e.name);
-    return loose && list(dir).some((sub) => source(sub) && !(sub.isDirectory() && made(path.join(dir, sub.name))));
+    if (!e.isDirectory()) return !CARGO_FILES.has(e.name.toLowerCase());
+    if (['.rustc_info.json', 'CMakeCache.txt', MARKER].some((n) => fs.existsSync(path.join(dir, n)))) return true; // a build of its own
+    return !CARGO_FOLDERS.has(e.name) && !made(dir) && !list(dir).some((sub) => sub.isDirectory() && made(path.join(dir, sub.name)));
   })?.name;
 }
 
@@ -124,21 +168,18 @@ export function scan(rec) {
   const stack = [rec.dir];
   try {
     const top = fs.readdirSync(rec.dir, { withFileTypes: true });
-    if (top.length && !rec.partial) {
-      if (!top.some((e) => SIGNS.includes(e.name))) return { reason: 'nothing in it shows that a build tool made it' };
-      const name = foreign(rec, top);
-      if (name) return { reason: `it holds something the build tool did not make (${name})` };
-    }
+    // A deletion takes the marker last, so what an earlier run left either has it or is empty.
+    if (!marked(rec.dir) && !(rec.partial && !top.length)) return { reason: 'it has no marker (CACHEDIR.TAG) that shows Cargo made it' };
+    const name = !rec.partial && foreign(rec, top);
+    if (name) return { reason: `it holds something the build tool did not make (${name})` };
     while (stack.length) {
       const at = stack.pop();
       const entries = fs.readdirSync(at, { withFileTypes: true });
       const has = new Set(entries.map((e) => e.name.toLowerCase()));
-      const inside = `${path.relative(rec.dir, at).replace(/\\/g, '/')}/`;
-      const manifest = !UNPACKED.test(inside) && MANIFESTS.find((n) => has.has(n));
-      if (manifest && !rec.partial) return { reason: `it holds a project (${path.join(at, manifest)})` };
       if (has.has('.git') || (has.has('head') && has.has('objects') && has.has('refs'))) return { reason: `it holds a Git repository (${at})` };
       for (const e of entries) {
         const p = path.join(at, e.name);
+        if (SOURCE.test(e.name) && !e.isDirectory() && !UNPACKED.test(path.relative(rec.dir, p).replace(/\\/g, '/'))) return { reason: `it holds source (${p})` };
         if (e.isSymbolicLink()) {
           if (!within(keyOf(path.resolve(at, fs.readlinkSync(p))), rec.key)) return { reason: `a link leads out of it (${p})` };
         } else if (e.isDirectory()) stack.push(p);
@@ -257,10 +298,10 @@ export function judge(rec, records, ctx) {
   const place = placeReason(rec, ctx);
   if (place) return { reason: place };
   if (!isOwn(rec)) return { reason: 'not known to be the folder the recorded command made' };
-  const reason = sharedWith(rec, records, ctx) ?? mergeReason(rec, ctx);
+  const reason = sharedWith(rec.partial ? { ...rec, key: rec.was } : rec, records, ctx) ?? mergeReason(rec, ctx);
   if (reason) return { reason };
   const content = scan(rec);
   if (content.reason) return content;
-  const used = useReason(rec, ctx);
+  const used = (rec.partial ? null : namedInFiles(rec, records, ctx)) ?? useReason(rec, ctx);
   return used ? { reason: used } : content;
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // List, and with --delete remove, the build folders agents made outside their worktrees, once the branch is merged.
 //   node build-folders.mjs --checkout <any checkout> [--worktree <path being retired> ...] [--delete]
-//   node build-folders.mjs --record <new folder> --checkout <worktree> --session <id>
+//   node build-folders.mjs --record <folder> --checkout <worktree> --session <id>
 // Options: --integration <ref> (default <remote>/HEAD, else <remote>/main), --remote <name> (default origin),
 //          --hardware-root <dir> (default ~/.claude/hardware-lock), --storage <file> (default local-paths/storage.md, the
-//          list of shared caches and the build root; `none` when this computer has no such list).
+//          list of shared caches and the build root; without a build root everything is only listed).
 // Prints one JSON record per folder with the reason a folder is kept. Exit 0: done; 1: a deletion stopped part way;
 // 2: usage, Git or record error, before the first folder. A folder that cannot be judged is kept with the error.
 // Rules: skills/worktrees/SKILL.md, Safe cleanup, step 7.
@@ -12,8 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { judge, leaseText, processText, readStorage, sharedFolders } from './build-folders/checks.mjs';
-import { confirm, ended, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
+import { judge, leaseText, processText, readStorage, sharedFolders, sharedWith } from './build-folders/checks.mjs';
+import { ended, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
 import { runCommand } from './retire.mjs';
 import { listWorktrees } from './retire/inspect.mjs';
@@ -23,13 +23,10 @@ const OPTIONS = {
   integration: { type: 'string' }, remote: { type: 'string' }, 'hardware-root': { type: 'string' },
   storage: { type: 'string' }, record: { type: 'string' }, session: { type: 'string' },
 };
-const CACHE_TAG = 'Signature: 8a477f597d28d172789f06886806bc55\n# Build output made by an agent; Doctrine deletes it after the branch is merged.\n';
-
-const once = (fn) => { let value; return () => (value ??= fn()); };
-
 /** Delete a folder without following a link: a link is removed, never what it points to. */
 function removeTree(dir) {
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+  const last = (e) => Number(e.name === 'CACHEDIR.TAG'); // the marker goes last: the next run asks for it again
+  for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => last(a) - last(b))) {
     const p = path.join(dir, e.name);
     if (e.isDirectory() && !e.isSymbolicLink()) removeTree(p);
     else fs.unlinkSync(p);
@@ -42,7 +39,7 @@ function removeTree(dir) {
  * after the move no new build can write into what is being deleted. The record names the new place before the move, so a
  * run that ends at any point is taken up by the next one.
  */
-function remove(rec, bytes, env) {
+function remove(rec, bytes, env, ctx) {
   const log = (event, extra) => fs.appendFileSync(path.join(recordsDir(env), 'deleted.jsonl'),
     `${JSON.stringify({ at: new Date().toISOString(), event, path: rec.dir, bytes, worktree: rec.worktree, branch: rec.branch, session: rec.session, ...extra })}\n`);
   const aside = rec.partial ? rec.dir : `${rec.dir}.deleting-${Date.now()}`;
@@ -58,6 +55,12 @@ function remove(rec, bytes, env) {
     if (!isOwn(rec, aside)) {
       fs.renameSync(aside, rec.dir);
       return { status: 'kept', reason: 'replaced by another folder just now' };
+    }
+    // A command that named the folder while it was judged left its record before it ran.
+    const late = sharedWith(rec, readRecords(env), ctx);
+    if (late) {
+      fs.renameSync(aside, rec.dir);
+      return { status: 'kept', reason: late };
     }
   }
   try {
@@ -75,18 +78,11 @@ function remove(rec, bytes, env) {
   return { status: 'deleted', bytes };
 }
 
-/** Make a new build folder and record it, for a tool or host the command guard does not see. */
-function recordNew(v, env) {
+/** Record the use of a folder by a tool or host the command guard does not see. Nothing then shows who made it: it is only listed. */
+function recordUse(v, env) {
   if (!v.session) return { code: 2, out: 'error: --record needs --session <id>' };
-  const dir = path.resolve(v.record);
-  const who = { dir, source: path.resolve(v.checkout), session: v.session };
-  const rec = record({ ...who, by: '--record' }, env);
-  if (!rec) return { code: 0, out: 'no record needed: the folder is inside its own worktree' };
-  if (rec.created) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'CACHEDIR.TAG'), CACHE_TAG);
-  }
-  return { code: 0, out: JSON.stringify(rec.created ? confirm(who, env) : rec, null, 2) };
+  const rec = record({ dir: path.resolve(v.record), source: path.resolve(v.checkout), session: v.session }, env);
+  return { code: 0, out: rec ? JSON.stringify(rec, null, 2) : 'no record needed: the folder is inside its own worktree' };
 }
 
 function context(v, env, run, storage) {
@@ -104,7 +100,7 @@ function context(v, env, run, storage) {
     env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env, listed.lists), storage: listed.state,
     fresh: !integration.startsWith(`${remote}/`) || run('git', ['fetch', remote], { cwd: repo }).ok,
     retiring: new Set((v.worktree ?? []).map(keyOf)),
-    hardware, leases: () => leaseText(hardware), processes: once(() => processText(run)),
+    hardware, leases: () => leaseText(hardware), processes: () => processText(run),
   } };
 }
 
@@ -113,7 +109,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
   try {
     const v = parseArgs({ args: argv, options: OPTIONS, strict: true, allowPositionals: false }).values;
     if (!v.checkout) return { code: 2, out: 'error: give --checkout <dir>' };
-    if (v.record) return recordNew(v, env);
+    if (v.record) return recordUse(v, env);
     const all = readRecords(env);
     const made = context(v, env, run, storage);
     if (!made.ok) return { code: 2, out: `error: ${made.error}` };
@@ -129,11 +125,11 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     const one = (rec) => {
       // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
       if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { if (rec.worktree && !fs.existsSync(rec.worktree)) drop(rec); return { status: 'gone' }; }
-      const verdict = judge(rec, all, ctx);
+      const verdict = judge(rec, readRecords(env), ctx);
       if (verdict.reason) return { status: 'kept', reason: verdict.reason };
-      return v.delete ? remove(rec, verdict.bytes, env) : { status: 'would delete', bytes: verdict.bytes };
+      return v.delete ? remove(rec, verdict.bytes, env, ctx) : { status: 'would delete', bytes: verdict.bytes };
     };
-    all.filter((r) => ended(r)).forEach(drop);
+    all.filter((r) => ended(r) || (r.unknown && !r.worktree && !all.some((f) => !f.unknown && f.at <= r.at))).forEach(drop);
     for (const found of all.filter((r) => !r.unknown && asked(r))) {
       if (seen.has(found.key)) continue;
       seen.add(found.key);
@@ -141,7 +137,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
       let result;
       try {
         // A deletion that ended early goes on where it left off.
-        if (rec.aside && fs.lstatSync(rec.aside, { throwIfNoEntry: false })) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), partial: true };
+        if (rec.aside && fs.lstatSync(rec.aside, { throwIfNoEntry: false })) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), was: rec.key, partial: true };
         result = one(rec);
       } catch (e) {
         result = { status: 'kept', reason: `it could not be checked (${e.code ?? e.message})` };
