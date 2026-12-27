@@ -53,6 +53,13 @@ test('a hooks.json matcher change is detected', () => {
   assert.notDeepEqual(s.hooks, golden.hooks);
 });
 
+test('a guard that loses onFailure and an advisory hook that gains it are detected', () => {
+  const lost = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace(/(git-guard\.mjs"\], "timeout": 15), "onFailure": "block"/, '$1')));
+  assert.notDeepEqual(lost.hooks, golden.hooks);
+  const gained = mutated((d) => edit(d, 'hooks/hooks.json', (t) => t.replace(/(leaf-guard\.mjs"\], "timeout": 10)/, '$1, "onFailure": "block"')));
+  assert.notDeepEqual(gained.hooks, golden.hooks);
+});
+
 test('an agent frontmatter key or model change is detected', () => {
   const s = mutated((d) => edit(d, 'agents/critic.md', (t) => t.replace('model: sonnet', 'model: opus')));
   assert.notDeepEqual(s.agents, golden.agents);

@@ -107,7 +107,8 @@
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"
           ],
-          "timeout": 10
+          "timeout": 10,
+          "onFailure": "block"
         }
       ]
     },
@@ -121,7 +122,8 @@
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"
           ],
-          "timeout": 15
+          "timeout": 15,
+          "onFailure": "block"
         }
       ]
     },

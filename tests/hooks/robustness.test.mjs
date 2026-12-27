@@ -67,6 +67,17 @@ describe('plugin wiring', () => {
       assert.ok(fs.existsSync(path.join(HOOKS_DIR, path.basename(h.args[0]))), h.args[0]);
     }
   });
+  // Without the field Claude Code runs the call when the hook process fails; with it on an advisory hook, one broken
+  // file would also stop Read, Edit and Write (hooks/guard-failure.md).
+  test('only the git guard and the worker policy block when their process fails', () => {
+    const set = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g) => g.hooks
+      .filter((h) => 'onFailure' in h)
+      .map((h) => [event, path.basename(h.args[0]), h.onFailure])));
+    assert.deepEqual(set, [
+      ['PreToolUse', 'pursue-policy.mjs', 'block'],
+      ['PreToolUse', 'git-guard.mjs', 'block'],
+    ]);
+  });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
     assert.deepEqual(pick('PreToolUse'), [
