@@ -540,7 +540,7 @@ async function critiqueReview() {
       const still = p.kind === 'part' && n.round >= 2 && open.get(`${n.id} ${n.demand}`)
       if (!still) return true
       unchanged.push(n.id)
-      for (const detail of still) finding(n.id, `unchanged, finding still open: ${detail}`)
+      for (const detail of still) finding(n.id, `unchanged, finding still open: ${detail} (repaired in another node? run again without ${n.id} in previous)`)
       return false
     }),
   })).filter((p) => p.nodes.length || p.kind === 'cross')

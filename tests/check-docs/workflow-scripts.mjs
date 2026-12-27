@@ -1878,7 +1878,7 @@ test('plan-check review: round 2 sends the changed nodes only', async () => {
   assert.match(calls[0].prompt, /NODES TO JUDGE \(data\): \["C"\]/);
   assert.deepEqual(result.unchanged, ['A']);
   assert.equal(result.status, 'findings');
-  assert.deepEqual(result.findings.map((f) => [f.node, f.detail]), [['A', 'unchanged, finding still open: x']]);
+  assert.deepEqual(result.findings.map((f) => [f.node, f.detail]), [['A', 'unchanged, finding still open: x (repaired in another node? run again without A in previous)']]);
 });
 
 test('plan-check review: a skipped finding is never a pass, and a node that passed and waits again is sent', async () => {

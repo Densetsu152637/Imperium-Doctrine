@@ -53,7 +53,8 @@ export function handle(input, env = process.env) {
     const cwd = str(input.cwd) || process.cwd();
     const plans = plansOf(calls, cwd);
     if (!plans.length || !hasReview(env)) return null;
-    const dispatched = calls.filter((c) => DISPATCH.test(c.name)).map((c) => JSON.stringify(c.input)).join('\n');
+    // A refused or failed dispatch started no critic; one without a result yet may have.
+    const dispatched = calls.filter((c) => DISPATCH.test(c.name) && !c.failed).map((c) => JSON.stringify(c.input)).join('\n');
     const lines = [];
     const demands = [];
     for (const plan of plans) {

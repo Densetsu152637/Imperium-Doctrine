@@ -73,7 +73,7 @@ describe('plugin wiring', () => {
       ['Agent|Task|Workflow|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'pursue-policy.mjs'],
       ['Bash|PowerShell|Monitor', 'git-guard.mjs'],
       ['Agent|Task', 'leaf-guard.mjs'],
-      ['SubagentHandback', 'result-gate.mjs'],
+      ['SubagentHandback|StructuredOutput', 'result-gate.mjs'],
       ['mcp__imperium__respond_permission|mcp__imperium__answer_questions', 'answer-guard.mjs'],
       ['^(Edit|Write|NotebookEdit|mcp__.*(filesystem|desktop-commander)__(write_file|edit_file|edit_block|move_file|write_pdf))$', 'intake-gate.mjs'],
       ['Skill', 'skill-guard.mjs'],

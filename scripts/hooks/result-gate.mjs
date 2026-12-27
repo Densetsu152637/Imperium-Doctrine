@@ -8,6 +8,7 @@
 // carries the marker passes at once and records the stub. A full inline report is checked as before; a valid one is saved to the inbox
 // and denied once with the exact pointer line to resend, so root receives one line instead of the report.
 // Fallback: SubagentStop validates last_assistant_message when no handback was recorded; blocks at most once.
+// Open points (lib/open-points.mjs) are named once on every ending, StructuredOutput included.
 // The inline prose cap is PROSE_CAP_CHARS; a result file may hold FILE_PROSE_CAP_CHARS.
 // Fails open on malformed input, unknown scope or a state or inbox write error.
 import {
@@ -80,6 +81,13 @@ function handlePointer(input, message, env) {
   return deny(n + 1 === POINTER_MAX_DENIALS ? `${reason} ${GIVE_UP}` : reason);
 }
 
+/** The open-point note a result still needs, given once: empty when named before or the state cannot be written. */
+function unnamedPoints(input, value, state, env) {
+  if (state.pointsNoted) return '';
+  const points = openPointNote(input, value, env);
+  return points && writeState(input, { ...state, pointsNoted: true }, env) ? points : '';
+}
+
 /** True when a valid block has what a pointer line needs (a schema-less check may pass a bare block). */
 const pointable = (v) => typeof v?.task_id === 'string' && v.task_id.trim() !== '' && ['ready for review', 'blocked'].includes(v.status) && Array.isArray(v.verdicts);
 
@@ -90,6 +98,8 @@ function handleValidInline(input, message, value, state, env) {
   }
   if ((state.denials ?? 0) >= MAX_BLOCKS) {
     saveReport(input, message, value, env);
+    const points = unnamedPoints(input, value, state, env);
+    if (points) return deny(points);
     writeState(input, { ...state, handback: true, valid: true }, env);
     return null;
   }
@@ -110,7 +120,15 @@ function handleValidInline(input, message, value, state, env) {
   );
 }
 
+/** A workflow leaf returns through StructuredOutput, with no result block: only its open points are checked. */
+function handleStructured(input, env) {
+  if (!isWorkflowLeaf(input)) return null;
+  const points = unnamedPoints(input, input.tool_input, readState(input, env), env);
+  return points ? deny(points) : null;
+}
+
 function handlePreToolUse(input, env) {
+  if (str(input.tool_name) === 'StructuredOutput' && isSubagent(input)) return handleStructured(input, env);
   if (str(input.tool_name) !== 'SubagentHandback' || !isSubagent(input)) return null;
   const message = input.tool_input?.message;
   if (typeof message !== 'string') return null;
@@ -120,6 +138,9 @@ function handlePreToolUse(input, env) {
   const state = readState(input, env);
   if (v.ok) return handleValidInline(input, message, v.value, state, env);
   if ((state.denials ?? 0) >= MAX_BLOCKS) {
+    // A report that fails the prose cap alone still names what it leaves open.
+    const points = v.blockValid && v.value ? unnamedPoints(input, v.value, state, env) : '';
+    if (points) return deny(points);
     writeState(input, { ...state, handback: true, valid: false }, env);
     logGateMiss(input, 'handback', v.errors, env);
     return null;
@@ -151,7 +172,10 @@ function handleSubagentStop(input, env) {
   if (state.handback) return null;
   const v = stopVerdict(input, str(input.last_assistant_message), env);
   if (v.lessons) captureLessons(input, v.value, env);
-  if (v.ok) return null;
+  if (v.ok) {
+    const points = unnamedPoints(input, v.value, state, env);
+    return points ? { decision: 'block', reason: `DOCTRINE-DENY:result-gate: ${points}` } : null;
+  }
   if (v.marked || input.stop_hook_active === true || (state.stopBlocks ?? 0) >= MAX_BLOCKS) {
     if (v.pointer) writeInvalidStub(input, str(input.last_assistant_message), v.errors, env);
     logGateMiss(input, 'subagent-stop', v.errors, env);
@@ -161,7 +185,7 @@ function handleSubagentStop(input, env) {
   return { decision: 'block', reason: `DOCTRINE-DENY:result-gate: ${v.reason}` };
 }
 
-/** PreToolUse (SubagentHandback) or SubagentStop input from a workflow leaf: returns a deny or block decision object while the hand-back is invalid or not yet a pointer, else null. */
+/** PreToolUse (SubagentHandback, StructuredOutput) or SubagentStop input from a workflow leaf: returns a deny or block decision object while the hand-back is invalid or not yet a pointer, else null. */
 export function handle(input, env = process.env) {
   const ev = str(input.hook_event_name);
   if (ev === 'PreToolUse') return handlePreToolUse(input, env);

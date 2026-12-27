@@ -28,7 +28,7 @@
         ]
       },
       {
-        "matcher": "SubagentHandback",
+        "matcher": "SubagentHandback|StructuredOutput",
         "hooks": [
           { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/result-gate.mjs"], "timeout": 10 }
         ]

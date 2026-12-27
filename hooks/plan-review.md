@@ -10,4 +10,4 @@ Both are inert with a plan tool that has no `review` command (the pinned 0.5.0).
 
 ## Open points
 
-`result-gate.mjs` tells an implementer whose brief names a plan claim, once, which `gaps` and hand-over `open` entries it did not record with `update --open`.
+`result-gate.mjs` tells an implementer whose brief names a plan claim, once, which `gaps` and hand-over `open` entries it did not record with `update --open`: at `SubagentHandback`, at `SubagentStop` when its report is the last message, and at `StructuredOutput` (workflow leaves; the deny there is not yet seen on a real host).

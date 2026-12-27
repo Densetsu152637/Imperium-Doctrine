@@ -65,6 +65,14 @@ describe('plan review reminder and open points', () => {
     assert.match(stop(edits, {}, closed).json.reason, /closed but no critic was started: A\./);
   });
 
+  test('a refused dispatch starts no critic; one still running counts', () => {
+    const closed = { FAKE_REVIEW_LIST: list([node('A', { batch: 'b1' })]) };
+    const dispatch = JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_d', name: 'Agent', input: { prompt: node('A').demand } }] } });
+    const refused = JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_d', is_error: true, content: 'denied by hook' }] } });
+    assert.equal(stop([...edits, dispatch], {}, closed).stdout, '');
+    assert.match(stop([...edits, dispatch, refused], {}, closed).json.reason, /closed but no critic was started: A\./);
+  });
+
   test('the printed command runs as it stands, with spaces in both paths', () => {
     const tool = path.join(tmp, 'tool dir', 'plan.mjs');
     fs.mkdirSync(path.dirname(tool), { recursive: true });
@@ -109,14 +117,14 @@ describe('plan review reminder and open points', () => {
     assert.equal(stop(edits, { transcript_path: path.join(tmp, 'none.jsonl') }).stdout, '');
   });
 
-  function handBack({ result, commands = [], failed = false, relayed = '', prompt = 'Role: leaf; Profile: implementer\nPlan claim: N3.\n', more = {} }) {
+  function handBack({ result, commands = [], failed = false, relayed = '', prompt = 'Role: leaf; Profile: implementer\nPlan claim: N3.\n', more = {}, event = null }) {
     const agentId = `agent${Math.random().toString(36).slice(2, 8)}`;
     const file = writeSubagentTranscript(tmp, { sessionId: 's1', agentId, prompt });
     // A workflow records the user's request it relays before the task.
     if (relayed) fs.writeFileSync(file, `${JSON.stringify({ type: 'user', isSidechain: true, message: { role: 'user', content: relayed } })}\n${fs.readFileSync(file, 'utf8')}`);
     fs.appendFileSync(file, commands.map((c) => ran(c, failed)).join('\n') + '\n');
     const input = { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', session_id: 's1', agent_id: agentId, agent_type: 'doctrine:implementer', cwd: tmp, transcript_path: mainTranscriptPath(tmp, 's1'), tool_input: { message: reportWith(validResult(result)) } };
-    return () => runHookScript('result-gate', input, { ...env, DOCTRINE_RESULT_SCHEMA: SCHEMA_FIXTURE, ...more });
+    return (over = event) => runHookScript('result-gate', { ...input, ...over }, { ...env, DOCTRINE_RESULT_SCHEMA: SCHEMA_FIXTURE, ...more });
   }
   const handover = { open: [{ item: 'the retry path', do: 'write it', at: 'a.mjs' }] };
 
@@ -127,6 +135,47 @@ describe('plan review reminder and open points', () => {
       assert.doesNotMatch(reasonOf(send()), /Not recorded/);
     });
   }
+
+  const gapsResult = { gaps: ['the retry path'] };
+  const named = /Not recorded on your plan node: "the retry path"/;
+  const report = (message) => ({ tool_input: { message } });
+  const stopped = (message) => ({ hook_event_name: 'SubagentStop', last_assistant_message: message });
+
+  test('a valid report after a denied one still names the point, once', () => {
+    const send = handBack({ result: gapsResult });
+    assert.doesNotMatch(reasonOf(send(report('no result block'))), /Not recorded/);
+    assert.match(reasonOf(send()), named);
+    assert.equal(send().stdout, '');
+  });
+
+  test('a second report over the prose cap alone still names the point', () => {
+    const send = handBack({ result: gapsResult });
+    send(report('no result block'));
+    assert.match(reasonOf(send(report(`${'x '.repeat(2000)}\n${reportWith(validResult(gapsResult))}`))), named);
+  });
+
+  test('a leaf that ends without a hand-back is told once', () => {
+    const send = handBack({ result: gapsResult });
+    const end = stopped(reportWith(validResult(gapsResult)));
+    const first = send(end);
+    assert.equal(first.json.decision, 'block');
+    assert.match(first.json.reason, named);
+    assert.equal(send({ ...end, stop_hook_active: true }).stdout, '');
+  });
+
+  for (const [name, result] of [['gaps', gapsResult], ['handover open', { handover: { open: handover.open, next: 'n' } }]]) {
+    test(`a StructuredOutput return names an unrecorded ${name} entry once`, () => {
+      const send = handBack({ result: {}, event: { tool_name: 'StructuredOutput', tool_input: { commit: 'abc', ...result } } });
+      assert.match(reasonOf(send()), named);
+      assert.equal(send().stdout, '');
+    });
+  }
+
+  test('StructuredOutput reaches the result gate', () => {
+    const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
+    const gate = hooks.PreToolUse.find((h) => JSON.stringify(h.hooks).includes('result-gate.mjs'));
+    assert.ok(gate.matcher.split('|').includes('StructuredOutput'));
+  });
 
   test('a brief that follows a relayed request still counts', () => {
     const send = handBack({ result: { gaps: ['the retry path'] }, relayed: '[Workflow harness - user request] do it now' });

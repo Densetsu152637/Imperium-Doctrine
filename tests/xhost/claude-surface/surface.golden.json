@@ -141,7 +141,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "SubagentHandback",
+      "matcher": "SubagentHandback|StructuredOutput",
       "commands": [
         {
           "type": "command",
