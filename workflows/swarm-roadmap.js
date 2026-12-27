@@ -748,12 +748,16 @@ const absorb = (repo, r) => {
   const old = (x) => known.some((entry) => entry.key === x.test && x.remote && entry.status === 'fixed' && entry.joinedIn > joinOf(train, x.remote))
   // One finding for one test; what fails here says more than what failed remotely.
   const told = r.failures.filter((x) => !old(x)).sort((x, y) => Boolean(y.remote) - Boolean(x.remote))
-  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test }])).values(),
+  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test, among: r.ran }])).values(),
     ...(r.compiles ? [] : [{ key: 'compile', test: trains[repo].branch, signature: 'no build', cause: 'the train does not compile' }])]
   const red = new Set(failures.map((x) => x.key))
-  // A red test is over only when its suite ran again.
-  const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : suitesOf(trains[repo]).every((name) => has(r.ran, name)))
-  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing' && again(x)) x.status = 'fixed'
+  // A red test is over only when its suite ran again; a failure without a suite needs every suite that ran beside it.
+  // Until then a joined repair is unproven: it stays open, and no second repair is made for it.
+  const again = (x) => x.key === 'compile' || (x.suite ? has(r.ran, x.suite) : (x.among?.length ? x.among : suitesOf(train)).every((name) => has(r.ran, name)))
+  if (r.compiles) for (const x of known) if (!red.has(x.key) && !x.remote && x.status !== 'repairing') {
+    if (again(x)) Object.assign(x, { status: 'fixed', shown: true })
+    else if (x.status === 'fixed' && !x.shown && !x.unjoined) x.status = 'unproven'
+  }
   for (const x of known) {
     const run = Math.max(-1, ...(r.remoteRead || []).map((sha) => joinOf(train, sha)))
     if (x.remote && !red.has(x.key) && x.status !== 'repairing' && run > joinOf(train, x.remote) && run >= (x.joinedIn ?? 0)) Object.assign(x, { status: 'fixed', seenGreen: true })
@@ -763,7 +767,7 @@ const absorb = (repo, r) => {
     if (!before) note([{ ...x, severity: x.key === 'compile' ? 'critical' : 'high', where: x.test, scenario: `${x.cause}: ${x.test} fails with ${x.signature}${x.remote ? ` in the remote run of ${x.remote}` : ''}`, fix: x.remote ? 'repair the cause; a test that fails only on the platform of the remote run counts as the failing test' : 'repair the cause', forest: x.forests?.[0] }], 'join', repo, '', `${slug(repo)}-${trains[repo].past + trains[repo].joins.length}-${slug(x.key).slice(0, 40)}`)
     else {
       // What fails here as well is no longer a matter of the remote run alone.
-      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, seenGreen: false })
+      Object.assign(before, { signature: x.signature, scenario: `${x.cause}: ${x.test} fails with ${x.signature}`, remote: x.remote, suite: x.suite, among: x.among, seenGreen: false, shown: false })
       if (!['repairing', 'open'].includes(before.status) && !trains[repo].repairs.some((entry) => entry.ids.includes(before.id))) before.status = 'open'
     }
   }
@@ -1079,7 +1083,7 @@ const auditAll = async (repo) => {
 }
 // Nobody could settle it: a serious one stays open until a second verifier or a failing test does.
 const undecided = (x) => x.status === 'unsure' && (['critical', 'high'].includes(x.severity) || x.source === 'audit')
-const openItems = () => findings.filter((x) => (serious(x) && ['open', 'repairing', 'disputed'].includes(x.status)) || undecided(x))
+const openItems = () => findings.filter((x) => (serious(x) && ['open', 'repairing', 'disputed', 'unproven'].includes(x.status)) || undecided(x))
 const toVerify = () => findings.filter((x) => x.status === 'disputed' || undecided(x))
 const finish = async () => {
   phase('Final')
@@ -1099,6 +1103,7 @@ const finish = async () => {
     const left = openItems().length
     if (!left || paused) return
     if (openItems().every(rootHas)) return void (stopped = `only root can change what is left: ${openItems().map((x) => x.id).join(', ')}`)
+    if (openItems().every((x) => x.status === 'unproven')) return void (stopped = `repaired, but the suite that was red did not run again: ${openItems().map((x) => `${x.where}${x.suite ? ` (${x.suite})` : ''}`).join(', ')}`)
     if (round >= 3 || left >= before || spent()) return void (stopped = round >= 3 ? '3 final repair rounds' : spent() ? 'the agent or token limit was reached' : 'a repair round did not lower the open items')
     before = left
     await Promise.all(live.filter((repo) => !trains[repo].dead).map(async (repo) => {
@@ -1158,7 +1163,7 @@ for (const f of F.values()) {
 }
 const wordOf = (f) => (f.state === 'built' ? (f.merged ? 'merged' : 'built') : ['busy', 'elsewhere'].includes(f.state) ? 'building'
   : f.state === 'left' ? (f.n.deps.every((d) => (F.has(d) ? F.get(d).state === 'built' : state[d] === 'done')) ? 'ready' : 'waiting') : f.state)
-const unsettled = (x) => ['open', 'repairing', 'disputed', 'unsure'].includes(x.status)
+const unsettled = (x) => ['open', 'repairing', 'disputed', 'unsure', 'unproven'].includes(x.status)
 // A mark speaks of the forest's present commit; one made on an older commit counts as none.
 const marksOf = (f) => {
   const own = findings.filter((x) => x.forest === f.id && x.source !== 'join' && unsettled(x))
@@ -1196,7 +1201,7 @@ return {
   forests: rows, counts, review: reviewed([...F.values()].filter((f) => f.held).map((f) => f.n)), delivered, failed: rows.filter((row) => ['failed', 'abandoned'].includes(row.state)).map((row) => row.id), blocked,
   skippedByCap: following, next: following,
   trains: Object.values(trains).map((train) => ({ repo: train.repo, branch: train.branch, base: train.base, head: train.head, green: green(train), joins: train.joins, unproven: train.unproven, needsRemoteRun: findings.filter((x) => x.repo === low(train.repo) && x.remote && x.status === 'fixed' && !x.seenGreen).map((x) => x.key), security: secureRepo(low(train.repo)) ? (audited(low(train.repo)) ? 'done' : 'not run') : 'none', seam: train.seam, ...(train.dead ? { why: train.dead } : {}) })),
-  open: findings.filter((x) => ['open', 'repairing', 'disputed'].includes(x.status) || undecided(x)),
+  open: findings.filter((x) => ['open', 'repairing', 'disputed', 'unproven'].includes(x.status) || undecided(x)),
   disputed: findings.filter((x) => ['refuted', 'unsure'].includes(x.status)).map((x) => ({ id: x.id, severity: x.severity, where: x.where, scenario: x.scenario, evidence: x.evidence || '', verdict: x.status })),
   askedPaths: [...F.values()].flatMap((f) => f.asked), record: `${tool} report ${STATE}`,
   ...(lost.length ? { status: 'unconverged', error: `unaccounted: ${lost.join(', ')}` } : {}),

@@ -736,11 +736,20 @@ test('every named suite runs or the join is unproven; a red test is over only wh
   const half = await run({ nodes: many(2), trains: { alpha: { checks } } });
   assert.deepEqual([half.result.status, half.result.why], ['paused', 'the join did not run integration']);
   assert.equal(half.result.trains[0].green, false);
-  let n = 0;
-  const { result } = await run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (!mergeLabel(label) ? undefined
-    : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', suite: 'integration', signature: 's', cause: 'c' }] }) : joined(prompt, 'h2', { ran: ['unit'], unproven: ['integration'] })) });
-  assert.equal(result.status, 'unconverged');
-  assert.equal(result.open[0].where, 'I');
+  const red = (failure, second) => {
+    let n = 0;
+    return run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (!mergeLabel(label) ? undefined
+      : ++n === 1 ? joined(prompt, 'h1', { ran: ['unit', 'integration'], failures: [{ test: 'I', signature: 's', cause: 'c', ...failure }] }) : joined(prompt, `h${n}`, second)) });
+  };
+  for (const failure of [{ suite: 'integration' }, {}]) {
+    const { result, labels } = await red(failure, { ran: ['unit'], unproven: ['integration'] });
+    assert.equal(result.status, 'unconverged');
+    assert.equal(result.open[0].where, 'I');
+    assert.match(result.why, /did not run again: I/);
+    assert.deepEqual([result.trains[0].green, result.forests[0].marks.tests], [false, 'red']);
+    assert.equal(labels.filter((label) => label.startsWith('build:repair')).length, 1, 'one repair, not one more for each join');
+  }
+  assert.equal((await red({ suite: 'integration' }, { ran: ['unit', 'integration'] })).result.status, 'finished');
 });
 
 test('a merger that names a suite in other words does not make the run pause or test again', async () => {
