@@ -58,6 +58,8 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *   agentBudget number     optional host agent limit
  *   close       boolean    optional ask root for PR copy and lesson candidates
  *   model       string     optional implementer model
+ *   effort      string     optional reasoning effort of the implementer
+ *   buildOnly   boolean    optional build and hand back for a train: no critic, push or pull request (implies commitOnly)
  *   criticModel string     optional critic model
  *   improve     boolean | string  optional improvement pass (or "force")
  *   combined    boolean    optional combined review and improvement pass
@@ -70,7 +72,7 @@ const replySchema = (legacy, report) => strictReplies ? STRICT_REPLIES[report] :
  *                          Root resumes each recorded pair and reports a transition; use start only for an unstarted node.
  *                          Only shared fields, chains, id, noBuilds, commitOnly, tier, maxRounds and agentBudget go on args.
  * returns {
- *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
+ *   id, status: 'handoff' | 'converged' | 'unconverged' | 'failed' | 'built', branch, worktree, commit, pr, acceptance, rounds, open, fixedUnreviewed, pushed,
  *   agents: optional { implementers, critics } for a forest or a node that needed a hand-over,
  *   commits: optional "<sha> <subject>" lines reported for a forest (handoff.missing: node ids none of them names),
  *   handoff: (optional worker task locators, current head, findings and next action),
@@ -97,6 +99,10 @@ const MAX = a.maxRounds || (TIER >= 3 ? 5 : TIER <= 1 ? 1 : 3)
 const BUDGET = TIER <= 1 ? Math.min(a.agentBudget ?? 3, 3) : a.agentBudget ?? Infinity
 const base = a.base || 'origin/main'
 // Owner rule 2026-12-21 (minimum capable model) supersedes the plan's per-stage tiers: economy everywhere by default, raised by args.
+// Build-only (a swarm train forest): commit-only, no critic here; the train reviews, joins and tests it.
+const BUILD_ONLY = a.buildOnly === true
+if (strictReplies && BUILD_ONLY) throw new Error('ratio-strict-v1 does not cover build-only')
+const COMMIT_ONLY = BUILD_ONLY || a.commitOnly
 const MODEL = a.model || TIERS.economy
 const CRITIC_MODEL = a.criticModel || TIERS.economy
 const SEV = ['critical', 'high', 'medium', 'low']
@@ -110,6 +116,8 @@ const unnamed = (commits) => UNIT.filter((node) => !commits.some((line) => typeo
 const QUICK = "Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them."
 const HW = QUICK + ' ' + (a.noBuilds
   ? 'The machine is CPU-bound: run no builds or test suites; CI judges them.'
+  : BUILD_ONLY
+  ? 'A compile or the narrowest test of your change is allowed under a hardware lock lease while one is free; a refused lease is no obstacle (never bypass it), the train join runs the tests. Run no full suites.'
   : a.commitOnly
   ? 'The local runs the brief names are allowed, as are a compile or the narrowest test of your change and a merge-evidence run, all under a hardware lock lease (never bypass it; on refusal return "needs proof"); run no other builds, test suites or compiling linters.'
   : 'Do not run builds, test suites or compiling linters locally for routine validation: CI runs the full suites; only a merge-evidence run or a CI-first checks exception goes local. Local-model runs take a hardware lock lease (CPU, RAM, disk; GPU and VRAM for local models), queue on refusal and never bypass it.')
@@ -118,7 +126,7 @@ const RUST_CACHE = ' Any independently authorized local Rust check must use the 
 const PROOF = a.noBuilds ? '' : ' Compile or run the narrowest test while a lease is free; if a lease is refused, commit, push where allowed and return "needs proof": the head, and in needsProof the commands to run. Merge evidence: if this change goes into a release train, is not security work and merge_evidence is local-proof (the plugin\'s scripts/local-proof.mjs setting, run in the repository), the local run it needs is allowed. For authorized local Rust checks, follow doctrine:ci-and-hardware (Local Rust CI cache) and classify the exact routes for the local-proof.mjs run invocation and use the independently approved file with --approved-plan. Write the acceptance checks before the code, see each new test fail against a broken version, then on the final committed head, under a hardware lock lease, run scripts/local-proof.mjs run --out <file outside the repository> --base <train> --affected "<part: why>" -- <program> <args> over the affected parts (edited, their dependents, readers of changed data). Report the receipt path, the affected list and how each new test was seen failing.'
 const checksLine = (list) => (list || []).length ? ` CI judges these checks on the pushed branch; do not run their builds or tests locally${a.noBuilds ? '' : ' unless a CI-first checks exception applies'}: ${list.join('; ')}.` : ''
 const TEXT_RULE = 'Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.'
-const publishRule = (base) => a.commitOnly
+const publishRule = (base) => COMMIT_ONLY
   ? 'Commit only: do not push and do not open a pull request, whatever your profile says; root publishes.'
   : `When the work is committed, push your feature branch only, to an explicit destination (HEAD:refs/heads/<branch>, with -u the first time), and open a draft PR against ${base.replace(/^origin\//, '')} if none is open yet (gh pr create --draft), with a description of the goals, scope, validation and the node ID; later commits just push to the same branch.`
 const rulesFor = (base, checks) => `Follow your Doctrine implementer profile. Commit at each working milestone. ${publishRule(base)} Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. ${HW}${RUST_CACHE}${PROOF}${a.commitOnly ? '' : ' Cite the PR run for the pushed SHA as your validation.'} ${TEXT_RULE}${checksLine(checks)}`
@@ -156,7 +164,7 @@ ${node.brief || '(no brief given: stop and report blocked)'}
 Acceptance checks:
 ${checkList(node.acceptance)}
 ${rulesFor(from, node.checks)}
-Return the absolute worktree path, the branch, the head commit SHA, ${a.commitOnly ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
+Return the absolute worktree path, the branch, the head commit SHA, ${COMMIT_ONLY ? 'an empty PR URL' : 'the draft PR URL'}, a short summary and each acceptance check with pass true or false.`
 // doctrine:prompts:begin
 const PROMPTS = {
   commit: (v) => `Implement plan node ${v.id}.\n${v.repository}${v.scope}${v.binding}\nBrief:\n${v.brief}\nAcceptance checks:\n${v.criteria}\nFollow your Doctrine implementer profile. Commit at each working milestone. Commit only: do not push and do not open a pull request, whatever your profile says; root publishes. Every node PR, on a release train or based on main, adds exactly one file, changelog.d/<node-id-slug>.md (skills/operations/release.md#changelog-fragments), and does not edit CHANGELOG-<x.y>.md. Never push the default or integration branch, force, delete or push tags, mark the PR ready, merge, or push to another branch: root owns the critic gate, readiness, Auto-fix, CI fix rounds and the merge. Before each push, or before handing back a commit you may not push, run the repository's quick checks (format, docs, changelog, golden files, single-file lint: the cheap CI job's commands that need no build, seconds; a linter that compiles, such as clippy, is not one) and report them. The machine is CPU-bound: run no builds or test suites; CI judges them. Any independently authorized local Rust check must use the installed scripts/local-rust-cache.mjs gate (doctrine:ci-and-hardware, Local Rust CI cache), including nested Cargo. Leave unsupported routes unverified. Pull request text and commit messages go on standard input (git commit -F -, --body-file -) or in a file named after the repository, pull request (the branch until a number exists) and task, never a common name: parallel leaves share a temp folder. After every pull request create or edit, read the body back (gh pr view --json title,body), check that it describes this pull request, and report a mismatch.${v.checks}\nReturn the absolute worktree path, the branch, the head commit SHA, an empty PR URL, a short summary and each acceptance check with pass true or false.`,
@@ -175,7 +183,7 @@ const commitBrief = (node, from) => PROMPTS.commit({
   checks: checksLine(node.checks),
 })
 // Single-node only: chain arguments are checked before any text is built from them.
-const singleBrief = a.commitOnly && a.noBuilds ? commitBrief : briefFor
+const singleBrief = a.commitOnly && a.noBuilds && !BUILD_ONLY ? commitBrief : briefFor
 const implementerBrief = a.chains === undefined ? singleBrief({ ...a, id }, base) : ''
 
 // `left` is the field of hand-overs recorded before doctrine-handover/1.
@@ -723,7 +731,7 @@ phase('Implement')
 let writerAgents = 1
 const run = await implement(
   implementerBrief,
-  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: MODEL, ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) },
+  { label: `implement:${id}`, taskId: id, phase: 'Implement', schema: replySchema(DONE, 'Head'), agentType: 'doctrine:implementer', model: MODEL, ...(a.effort ? { effort: a.effort } : {}), ...(a.worktree || a.repo ? {} : { isolation: 'worktree' }) },
   { branch: a.branch, worktree: a.worktree },
   () => writerAgents + 2 <= BUDGET && ++writerAgents > 0
 )
@@ -732,7 +740,16 @@ const unit = UNIT.length ? { commits: run.commits } : {}
 // Agent counts are reported for a forest, and for any node that needed a fresh implementer.
 const counted = (critics) => !strictReplies && (a !== input || run.writers > 1) ? { agents: { implementers: run.writers, critics } } : {}
 const relabelled = (handoff) => run.writers > 1 ? { ...handoff, workerLabels: { ...handoff.workerLabels, implementer: run.label } } : handoff
-if (a.commitOnly && head) head.pr = null
+if (COMMIT_ONLY && head) head.pr = null
+if (BUILD_ONLY) {
+  const built = !run.unfinished && Boolean(head?.commit && head.worktree && head.branch)
+  return {
+    ...empty, status: built ? 'built' : 'failed', branch: head?.branch || a.branch, worktree: head?.worktree || a.worktree || null,
+    commit: head?.commit || null, acceptance: head?.acceptance || [], open: head?.handover?.open || [], summary: head?.summary || '',
+    ...(head?.needsProof?.length ? { needsProof: head.needsProof } : {}), ...(built ? {} : { why: head && isBlocked(head) ? 'blocked' : 'unfinished' }),
+    ...unit, ...(run.writers > 1 ? { agents: { implementers: run.writers, critics: 0 } } : {}),
+  }
+}
 if (run.unfinished || !head?.commit || !head.worktree || !head.branch) {
   const partial = run.unfinished && head?.commit ? { status: 'unconverged', commit: head.commit, pr: head.pr || null, pushed: Boolean(head.pr), branch: head.branch, worktree: head.worktree } : {}
   return nodeReply({ ...empty, ...partial, ...unit, ...counted(0),
