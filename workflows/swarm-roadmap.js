@@ -769,8 +769,9 @@ const join = async (repo, items, repairs) => {
   if (head) train.head = head
   train.untested = untested
   if (untested) {
-    // While a join waits for a lease, new builders take none. It is tried again after the next event.
-    Object.assign(train, { waiting: true, hold: ticks, denied: train.denied + 1, refusal: r?.status === 'unproven' ? 'no hardware lease for the join' : r?.ran?.length ? `the join did not run ${untried(train, r).join(', ')}` : 'the join ran no test suite' })
+    // While a join waits for a lease, new builders take none. It is tried again after the next event, and only refusals
+    // while nothing else runs count towards a pause.
+    Object.assign(train, { waiting: true, hold: ticks, denied: train.denied + (pool.size > 1 ? 0 : 1), refusal: r?.status === 'unproven' ? 'no hardware lease for the join' : r?.ran?.length ? `the join did not run ${untried(train, r).join(', ')}` : 'the join ran no test suite' })
     return
   }
   Object.assign(train, { waiting: false, denied: 0, stuck: items.some((f) => f.merged) ? 0 : train.stuck + 1 })
