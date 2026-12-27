@@ -3616,7 +3616,7 @@
     },
     {
       "file": "skills/implementation-planning/SKILL.md",
-      "text": "If found, resume instead of re-planning: re-verify the recorded state against the repo, read the node table and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and in progress nodes."
+      "text": "If found, resume instead of re-planning: re-verify the recorded state against the repo, read it (ready --forests and show <ID> for data, the node table of a small Markdown plan) and compute the ready set for the current request (goal nodes and their ancestors), then read only the bodies of ready and in progress nodes."
     },
     {
       "file": "skills/implementation-planning/SKILL.md",

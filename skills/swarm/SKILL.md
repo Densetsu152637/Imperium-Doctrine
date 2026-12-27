@@ -82,7 +82,7 @@ Schedule work according to the resources it uses.
 
 ## Efficient-swarm policy
 
-1. Scout inline first: list the files, read the plan's node table or scope the diff, so the workflow gets a real work list. Hand an open-ended scope to a scout agent only when listing it inline would cost more than a scout.
+1. Scout inline first: list the files, read the plan's ready forests or node table, or scope the diff, so the workflow gets a real work list. Hand an open-ended scope to a scout agent only when listing it inline would cost more than a scout.
 2. Partition by reading budget, along module boundaries, so each agent's scope fits one context.
 3. Specialists by role, as Doctrine agent types: `doctrine:critic` or `doctrine:auditor` for review, `doctrine:implementer` with worktree isolation for writes, `doctrine:explorer` for scouting, `doctrine:researcher` for evidence, `doctrine:debugger` for failures, `doctrine:innovator` for ideas, `doctrine:architect` for synthesis into plans. Model per stage follows the [minimum-capable rule](../dispatch/model-and-effort.md#tier-selection): Economy for scouting, partitioning and other mechanical stages, higher only for a stage that names why Economy cannot do it, and Frontier also needs a closed-list trigger. The library scripts set a tier per stage; where a script takes a model or ceiling argument, its header comment names it.
 4. Auditors on security boundaries: untrusted input, permissions, sandboxing, IPC or network surfaces, secrets, process spawning.
