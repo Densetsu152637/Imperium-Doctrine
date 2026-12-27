@@ -1,8 +1,12 @@
 // The git guard fails closed: an analysis error, or a command past the guard's limits, is denied with a reason.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { handle } from '../../scripts/hooks/git-guard.mjs';
-import { decisionOf, reasonOf, runHookScript } from './helpers.mjs';
+import { HOOKS_DIR, decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
 
 const BS = String.fromCharCode(92);
 const quote = (s) => `'${s.split("'").join(`'${BS}''`)}'`;
@@ -57,5 +61,83 @@ describe('git-guard fails closed', () => {
   test('ordinary commands are unaffected', () => {
     assert.equal(runHookScript('git-guard', bash('bash -c "echo hi"', { agent_id: 'a1' })).stdout, '');
     assert.equal(runHookScript('git-guard', bash(`${'nohup '.repeat(15)}echo hi`, { agent_id: 'a1' })).stdout, '');
+  });
+});
+
+/** Run the real git guard asynchronously; `feed` writes its stdin. */
+function runLive(feed, nodeArgs = []) {
+  const child = spawn(process.execPath, [...nodeArgs, path.join(HOOKS_DIR, 'git-guard.mjs')], {
+    env: { ...process.env, DOCTRINE_HOST: '', DOCTRINE_HOOK_TRACE: '' },
+  });
+  const limit = setTimeout(() => child.kill(), 30000);
+  let stdout = '';
+  let stdinError;
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stdin.on('error', (error) => { stdinError = error; });
+  const started = performance.now();
+  feed(child.stdin);
+  return new Promise((resolve) => child.once('close', (status) => {
+    clearTimeout(limit);
+    child.stdin.destroy();
+    resolve({ status, stdout, stdinError, ms: performance.now() - started, json: stdout.trim() ? JSON.parse(stdout) : null });
+  }));
+}
+
+// Exit 0 without output is an allow for Claude Code, and `onFailure` does not apply to it.
+describe('the native git guard denies an event it could not read', () => {
+  const EVENT = JSON.stringify(bash('git push --force origin main', { agent_id: 'a1' }));
+  const denied = (r, reason) => {
+    assert.equal(r.status, 0);
+    assert.equal(decisionOf(r), 'deny');
+    assert.match(reasonOf(r), reason);
+  };
+
+  test('empty, cut-off and non-object input', () => {
+    for (const text of ['', '   \n', 'not json', '{', '[]', 'null', '123', EVENT.slice(0, -1)]) {
+      denied(runHookScript('git-guard', text, { DOCTRINE_HOST: '' }), /^DOCTRINE-DENY:guard-error: Hook input was empty or not a JSON object/);
+    }
+  });
+
+  test('an oversized event, after the host could write all of it', async () => {
+    const r = await runLive((stdin) => stdin.end(JSON.stringify(bash(`echo ${'x'.repeat(24 * 1024 * 1024)}`))));
+    denied(r, /^DOCTRINE-DENY:guard-error: Hook input exceeded the byte limit/);
+    assert.equal(r.stdinError, undefined);
+  });
+
+  test('a late event, and a process stalled past the read deadline', async () => {
+    const tmp = makeTmp();
+    try {
+      const stall = (ms) => `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms})`;
+      const preload = (name, source) => {
+        const file = path.join(tmp, name);
+        fs.writeFileSync(file, source);
+        return ['--import', pathToFileURL(file).href];
+      };
+      const whole = (stdin) => stdin.end(EVENT);
+      const [late, reading, starting] = await Promise.all([
+        runLive((stdin) => stdin.write(EVENT.slice(0, -1))),
+        // The event waits in the pipe while the process stands still just after it began to read.
+        runLive(whole, preload('reading.mjs', `process.stdin.on('newListener', (event) => { if (event === 'data') process.nextTick(() => ${stall(10500)}); });`)),
+        runLive(whole, preload('starting.mjs', `${stall(12100)};`)),
+      ]);
+      for (const r of [late, reading, starting]) {
+        denied(r, /^DOCTRINE-DENY:guard-error: Hook input exceeded the total read deadline/);
+        assert.ok(r.ms < 15000, `answered after ${r.ms} ms, past the 15 s host limit`);
+      }
+    } finally {
+      rmTmp(tmp);
+    }
+  });
+
+  test('the guard limits point to this behaviour and do not claim the opposite', () => {
+    const limits = fs.readFileSync(new URL('../../hooks/git-guard-limits.md', import.meta.url), 'utf8');
+    assert.match(limits, /\(guard-failure\.md#hook-event-input\)/);
+    assert.doesNotMatch(limits, /unreadable or malformed input to the host|Only the portable Git guard checks/);
+  });
+
+  test('a complete event in a pipe that stays open is judged, not refused', async () => {
+    const r = await runLive((stdin) => stdin.write(JSON.stringify(bash('echo hi', { agent_id: 'a1' }))));
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
   });
 });

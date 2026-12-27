@@ -24,7 +24,7 @@ function pluginSurface(root) {
   return { name: plugin.name, keys: Object.keys(plugin).sort(), workflows: plugin.workflows ?? [], userConfig };
 }
 
-/** Every hooks.json entry in file order: event, matcher, and each command with its args and timeout. */
+/** Every hooks.json entry in file order: event, matcher, and each command with its args, timeout and, when set, onFailure. */
 function hooksSurface(root) {
   const { hooks } = JSON.parse(readFileSync(join(root, 'hooks/hooks.json'), 'utf8'));
   const entries = [];
@@ -33,7 +33,10 @@ function hooksSurface(root) {
       entries.push({
         event,
         matcher: group.matcher ?? null,
-        commands: group.hooks.map((h) => ({ type: h.type, command: h.command, args: h.args ?? [], timeout: h.timeout ?? null })),
+        commands: group.hooks.map((h) => ({
+          type: h.type, command: h.command, args: h.args ?? [], timeout: h.timeout ?? null,
+          ...(h.onFailure === undefined ? {} : { onFailure: h.onFailure }),
+        })),
       });
     }
   }

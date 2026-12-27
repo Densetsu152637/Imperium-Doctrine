@@ -9,10 +9,11 @@ import {
   HOOKS_DIR, REPO_ROOT, SCHEMA_FIXTURE, makeTmp, readJsonl, reportWith, rmTmp, runHookScript, validResult,
 } from './helpers.mjs';
 
-const SCRIPTS = ['output-trim', 'pursue-ci', 'pre-compact', 'git-guard', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start', 'subagent-start', 'skill-guard'];
+const SCRIPTS = ['output-trim', 'pursue-ci', 'pre-compact', 'leaf-guard', 'result-gate', 'lesson-capture', 'session-start', 'subagent-start', 'skill-guard'];
 const GARBAGE = ['', '   \n', 'not json', '{', '[]', 'null', '123', '"str"', '{"tool_name":', '\u0000\u0001\u0002'];
 
-describe('every hook exits 0 silently on empty or garbage stdin', () => {
+// The git guard is left out: it denies such input (git-guard-fail-closed.test.mjs).
+describe('every advisory hook exits 0 silently on empty or garbage stdin', () => {
   for (const script of SCRIPTS) {
     for (const g of GARBAGE) {
       test(`${script} <- ${JSON.stringify(g)}`, () => {
@@ -23,7 +24,7 @@ describe('every hook exits 0 silently on empty or garbage stdin', () => {
     }
   }
   test('an irrelevant event is ignored by every script', () => {
-    for (const script of SCRIPTS) {
+    for (const script of ['git-guard', ...SCRIPTS]) {
       const r = runHookScript(script, { hook_event_name: 'Notification', session_id: 's' });
       assert.equal(r.status, 0, script);
       assert.equal(r.stdout, '', script);
@@ -66,6 +67,17 @@ describe('plugin wiring', () => {
       assert.match(h.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/hooks\/[a-z-]+\.mjs$/);
       assert.ok(fs.existsSync(path.join(HOOKS_DIR, path.basename(h.args[0]))), h.args[0]);
     }
+  });
+  // Without the field Claude Code runs the call when the hook process fails; with it on an advisory hook, one broken
+  // file would also stop Read, Edit and Write (hooks/guard-failure.md).
+  test('only the git guard and the worker policy block when their process fails', () => {
+    const set = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g) => g.hooks
+      .filter((h) => 'onFailure' in h)
+      .map((h) => [event, path.basename(h.args[0]), h.onFailure])));
+    assert.deepEqual(set, [
+      ['PreToolUse', 'pursue-policy.mjs', 'block'],
+      ['PreToolUse', 'git-guard.mjs', 'block'],
+    ]);
   });
   test('matchers follow the design decisions', () => {
     const pick = (ev) => hooks[ev].map((g) => [g.matcher ?? null, path.basename(g.hooks[0].args[0])]);
