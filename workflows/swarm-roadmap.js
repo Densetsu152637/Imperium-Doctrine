@@ -285,14 +285,14 @@ const ready = servable.filter((n) => waveOf.get(n.id) === 1)
 const asked = a.tier || 2
 const mode = a.resume?.mode || (asked <= 1 || servable.length <= 1 ? 'single' : a.zerg && servable.length >= ZERG_MIN ? 'zerg' : 'swarm')
 const TIER = mode === 'single' ? asked : a.zerg && mode === 'swarm' ? 3 : Math.max(2, asked)
-const taken = mode === 'zerg' ? servable : mode === 'swarm' ? servable.slice(0, ZERG_MIN - 1) : servable.slice(0, 1)
+const taken = mode === 'zerg' ? servable : mode === 'swarm' ? servable.slice(0, ZERG_MIN - 1) : [ready.find((n) => !n.gaps.length) || servable[0]].filter(Boolean)
 const following = servable.filter((n) => !taken.includes(n)).map((n) => n.id)
 const waves = [...new Set(taken.map((n) => waveOf.get(n.id)))].map((wave) => taken.filter((n) => waveOf.get(n.id) === wave).length)
 const width = Math.min(mode === 'zerg' ? Infinity : mode === 'swarm' ? WIDTH[TIER] || WIDTH[3] : 1, maxWriters)
 const widest = Math.min(Math.max(0, ...waves), width)
 const runs = Math.max(1, Math.ceil(widest / slots))
 const unknown = taken.filter((n) => !knownPaths(n)).length
-const start = mode === 'single' ? `single: ${taken.length ? taken[0].id : 'nothing to build'} by one implement-node run`
+let start = mode === 'single' ? `single: ${taken.length ? taken[0].id : 'nothing to build'} by one implement-node run`
   : `${mode}: ${taken.length} forests in ${waves.length} waves (${waves.join(', ')}), up to ${widest} builders at once; ${mode === 'zerg'
     ? `this host holds ${slots} agents a run, so ${runs > runner.of ? `${runs} runs side by side serve the widest wave and this one queues the rest` : `${runner.of} run(s) serve it`}; remote CI once at the end`
     : `tier ${TIER}; ${a.remoteChecks ? 'remote CI at each join' : 'remote CI once at the end'}`}; test runs take cpu/ram/disk leases${unknown ? `; ${unknown} without exact paths` : ''}`
@@ -306,6 +306,7 @@ const reviewed = (list = heldForests) => ({
 })
 const size = { ready: ready.length, servable: servable.length, width: widest, runs }
 if (a.zerg && mode === 'swarm') log(`zerg: ${servable.length} forests, below ${ZERG_MIN}, so a swarm of the highest tier`)
+if (heldForests.length) start += `; ${heldForests.length} held by the plan review`
 log(start)
 if (heldForests.length) log(`held by the plan review: ${heldForests.map((n) => `${n.id} (${n.gaps.map((gap) => `${gap.id}: ${gap.why}`).join('; ')})`).join(', ')}`)
 if (following.length) log(`${mode === 'single' ? 'left by the tier' : 'for the following train'}: ${following.join(', ')}`)
@@ -754,7 +755,7 @@ const admit = (x) => {
     : lost.length ? `it now needs ${lost.join(', ')}, which this run does not have: start it with the next train`
       : fresh.deps.some((d) => d === f.id || (F.has(d) && closure(F.get(d)).has(f.id))) ? 'its new dependencies are circular'
         : fresh.gated || !fresh.acceptance.length || typeof fresh.security !== 'boolean' ? 'it is gated, or has no acceptance checks or security mark' : ''
-  if (why) { f.n.gaps = [{ id: f.id, why }]; return void log(`${f.id} still waits after its correction: ${why}`) }
+  if (why) { f.n.gaps = fresh?.gaps.length ? fresh.gaps : [{ id: f.id, why }]; return void log(`${f.id} still waits after its correction: ${why}`) }
   Object.assign(f.n, fresh)
   f.held = false
   log(`${f.id} joins after its correction`)
@@ -822,7 +823,7 @@ const fill = () => {
     }
   }
   // While something builds, one cheap agent listens for corrected forests.
-  if (onHold().length && jobs('build').length && pool.size < slots && !jobs('hand').length) hand()
+  if (onHold().length && jobs('build').length && pool.size < slots && !jobs('hand').length && quiet < 12) hand()
   for (const f of order) if (pool.size < slots && startable(f) && (!HANDOUT || f.claimed) && roomy(f)) build(f)
 }
 const drive = async () => {

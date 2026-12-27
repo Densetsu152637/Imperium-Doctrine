@@ -175,8 +175,13 @@ export function admit(state, source, { forests }) {
 
 /** What a run hears of an admission: read again, so that a plan changed since is not admitted with its old content. */
 export function admitted(state, event) {
-  const { nodes, reviews, why } = reviewedForest(state, event.source, event.id);
-  return why ? [] : [{ id: event.id, nodes, reviews }];
+  try {
+    const { nodes, reviews, why } = reviewedForest(state, event.source, event.id);
+    return why ? [] : [{ id: event.id, nodes, reviews }];
+  } catch {
+    // A plan that cannot be read now admits nothing; the other news still has to arrive.
+    return [];
+  }
 }
 
 /**

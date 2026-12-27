@@ -46,6 +46,7 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
     let reply = agents(prompt, options);
     if (reply === undefined) {
       if (options.label.startsWith('merge:')) reply = joined(prompt, `h${++heads}`);
+      else if (options.label.startsWith('hand:')) reply = { claimed: [], taken: [], cursor: 0 };
       else if (options.label.startsWith('verify')) reply = { verdicts: [] };
       else reply = clean;
     }
@@ -490,8 +491,19 @@ test('an unreviewed forest, a node changed after its review and a defect hold on
   assert.deepEqual([rows.fresh.state, rows.fresh.because], ['blocked', 'fresh: no plan review']);
   assert.deepEqual([rows.under.state, rows.under.because], ['waiting', 'waits for bad']);
   assert.deepEqual(result.review.held.find((entry) => entry.forest === 'bad').nodes[0].fixes, ['add-check bad "the other direction"'], 'the correction is listed');
-  assert.match(logs.join('\n'), /held by the plan review: bad .*fresh/s);
+  assert.match(logs.join('\n'), /held by the plan review: .*bad \(.*fresh \(/);
   assert.equal(result.review.passed, 61);
+  assert.match(result.start, /3 held by the plan review/);
+  // One builder takes a forest that may start.
+  const cook = await run({ nodes: many(3), planReview: { nodes: planReview.nodes.slice(1) }, tier: 1 }, { child: (input, built) => ({ ...built, status: 'converged' }) });
+  assert.deepEqual(cook.labels, ['build:n2']);
+});
+
+test('a listener that never answers does not run on for ever', async () => {
+  const nodes = many(3);
+  const { result, labels } = await run({ nodes, planReview: { nodes: passed(nodes).nodes.slice(1) } }, { ticks: (key) => (key.startsWith('build:') ? 200 : 1), agents: (_, { label }) => (label.startsWith('hand:') ? null : undefined) });
+  assert.ok(labels.filter((label) => label.startsWith('hand:')).length <= 13);
+  assert.equal(result.counts.merged, 2);
 });
 
 test('a waiver needs the words of the owner and a reason, and is shown in the account', async () => {
