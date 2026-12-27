@@ -3,7 +3,9 @@
 // on stderr when no test ran, and exits with the command's exit code.
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { isMain } from './hooks/lib/hook-io.mjs';
 
 export const SELF = fileURLToPath(import.meta.url);
 export const WARNING = 'warning: this command ran zero tests, so it proves nothing about the change; check the filter or path.';
@@ -19,10 +21,19 @@ export function testRunner([program, ...args]) {
   return /^(?:python3?|py)$/.test(base) && args.some((a, i) => a === '-m' && args[i + 1] === 'pytest') ? 'pytest' : '';
 }
 
+const RESULT = /^\s*(?:✔ |✖ |ok \d+ - |not ok \d+ - )(.+?)(?: \([\d.]+ms\))?$/gm;
+
+/** Node 22+ reports a test file in which nothing ran as one test named after the file: true when every result is one. */
+function onlyFiles(text, isFile) {
+  const names = [...text.matchAll(RESULT)].map(([, found]) => found.replace(/\\\\/g, '\\'));
+  const count = Number(/^(?:ℹ|#) tests (\d+)$/m.exec(text)?.[1]);
+  return names.length > 0 && names.length === count && names.every((n) => /\.[cm]?[jt]sx?$/.test(n) && isFile(n));
+}
+
 /** True when the output of a `cargo`, `node` or `pytest` run says that no test ran. */
-export function ranNoTests(runner, output) {
+export function ranNoTests(runner, output, isFile = fs.existsSync) {
   const text = String(output).replace(/\x1b\[[0-9;]*m/g, '').replace(/\r\n/g, '\n');
-  if (runner === 'node') return /^(?:ℹ|#) tests 0$/m.test(text);
+  if (runner === 'node') return /^(?:ℹ|#) tests 0$/m.test(text) || onlyFiles(text, isFile);
   if (runner === 'pytest') return /\bno tests ran in \b|^=+ \d+ deselected in /m.test(text);
   if (runner !== 'cargo') return false;
   const results = [...text.matchAll(/^test result: \w+\. (\d+) passed; (\d+) failed/gm)];
@@ -44,4 +55,4 @@ function main([program, ...args]) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (isMain(import.meta.url)) main(process.argv.slice(2));

@@ -392,6 +392,14 @@ test('local-proof run warns about a node test command that ran no test, and keep
   const none = run('node', '--test', '--test-reporter=spec', 'nothing/*.test.mjs');
   assert.equal(none.status, 0, none.stderr);
   assert.match(none.stderr, /ran zero tests/);
+  for (const reporter of ['spec', 'tap']) {
+    for (const args of [['--test-name-pattern=absent', 'one.test.mjs'], ['none.test.mjs']]) {
+      const empty = run('node', '--test', `--test-reporter=${reporter}`, ...args);
+      assert.equal(empty.status, 0, empty.stderr);
+      assert.match(empty.stderr, /ran zero tests/, `${reporter} ${args}`);
+    }
+  }
+  assert.doesNotMatch(run('node', '--test', 'none.test.mjs', 'one.test.mjs').stderr, /zero tests/);
   const one = run('node', '--test', '--test-reporter=spec', 'one.test.mjs');
   assert.equal(one.status, 0, one.stderr);
   assert.match(one.stdout, /named-case/);
