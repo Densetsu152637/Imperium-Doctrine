@@ -1,4 +1,6 @@
-### Fixed
+---
+section: Fixed
+---
 
 - Request queue after a restart: a fork or resume that goes on under a new session id no longer records answered
   messages again as missed ones. A copied message is recognised by the host's message id, or by send time and text.
