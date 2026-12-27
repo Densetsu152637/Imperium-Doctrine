@@ -59,10 +59,25 @@ function decide(input, env, overrides, tool, command) {
   return null;
 }
 
+/** Only a command that matches loads build-record.mjs. */
+const NAMES_BUILD_FOLDER = /CARGO_(?:BUILD_)?TARGET_DIR|--target-dir|\bcmake\b[^\n]*\s-B/i;
+
+/** Note the build folder an allowed command names, for its deletion after the merge (scripts/build-folders.mjs). */
+async function noteBuildFolder(input, env) {
+  if (!['Bash', 'PowerShell'].includes(input.tool_name) || !NAMES_BUILD_FOLDER.test(str(input.tool_input?.command))) return;
+  try {
+    (await import('./lib/build-record.mjs')).recordCommand(input, env);
+  } catch { /* never a reason to refuse the command: without a record the folder is only kept */ }
+}
+
 /** Run from a plugin launcher or directly, with an explicit host taking precedence. */
 export async function runGitGuard(host, loadPlan = () => import('./plan-guard.mjs')) {
   // Only the Claude hosts reach this handler; the others have their own adapters and no plan check.
-  const guard = async (input, env) => handle(input, env) ?? planDecision(input, env, loadPlan);
+  const guard = async (input, env) => {
+    const decision = handle(input, env) ?? await planDecision(input, env, loadPlan);
+    if (!decision) await noteBuildFolder(input, env);
+    return decision;
+  };
   await runHook('git-guard', guard, process.env, host);
 }
 

@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// List, and with --delete remove, the build folders agents made outside their worktrees, once the branch is merged.
+//   node build-folders.mjs --checkout <any checkout> [--worktree <path being retired> ...] [--delete]
+//   node build-folders.mjs --record <new folder> --checkout <worktree> --session <id>
+// Options: --integration <ref> (default <remote>/HEAD, else <remote>/main), --remote <name> (default origin),
+//          --hardware-root <dir> (default ~/.claude/hardware-lock).
+// Prints one JSON record per folder with the reason a folder is kept. Exit 0: done; 1: a deletion stopped part way;
+// 2: usage, Git or record error, nothing deleted. Rules: skills/worktrees/SKILL.md, Safe cleanup, step 7.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { judge, leaseText, processText, sharedFolders } from './build-folders/checks.mjs';
+import { keyOf, readRecords, record, recordsDir, treeOf } from './hooks/lib/build-record.mjs';
+import { isMain } from './lib/helpers.mjs';
+import { runCommand } from './retire.mjs';
+import { listWorktrees } from './retire/inspect.mjs';
+
+const OPTIONS = {
+  checkout: { type: 'string' }, worktree: { type: 'string', multiple: true }, delete: { type: 'boolean' },
+  integration: { type: 'string' }, remote: { type: 'string' }, 'hardware-root': { type: 'string' },
+  record: { type: 'string' }, session: { type: 'string' },
+};
+const CACHE_TAG = 'Signature: 8a477f597d28d172789f06886806bc55\n# Build output made by an agent; Doctrine deletes it after the branch is merged.\n';
+
+const once = (fn) => { let value; return () => (value ??= fn()); };
+
+/** Delete a folder without following a link: a link is removed, never what it points to. */
+function removeTree(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && !e.isSymbolicLink()) removeTree(p);
+    else fs.unlinkSync(p);
+  }
+  fs.rmdirSync(dir);
+}
+
+/**
+ * Move the folder aside, then delete it. Windows refuses the move while any file or current folder inside is in use, and
+ * after the move no new build can write into what is being deleted.
+ */
+function remove(rec, bytes, own, env) {
+  const log = (event, extra) => fs.appendFileSync(path.join(recordsDir(env), 'deleted.jsonl'),
+    `${JSON.stringify({ at: new Date().toISOString(), event, path: rec.dir, bytes, worktree: rec.worktree, branch: rec.branch, session: rec.session, ...extra })}\n`);
+  const aside = `${rec.dir}.deleting-${Date.now()}`;
+  log('deleting', { aside });
+  try {
+    fs.renameSync(rec.dir, aside);
+  } catch (e) {
+    log('kept', { error: e.code });
+    return { status: 'kept', reason: `in use or locked (${e.code})` };
+  }
+  try {
+    if (!fs.lstatSync(aside).isDirectory()) throw Object.assign(new Error('replaced by a link'), { code: 'ELINK' });
+    removeTree(aside);
+  } catch (e) {
+    // The rest keeps a record under its new name, so the next run goes on with it.
+    const { file, ...rest } = rec;
+    fs.writeFileSync(file, JSON.stringify({ ...rest, dir: aside, key: keyOf(aside), partial: true }));
+    log('partly deleted', { error: e.code, left: aside });
+    return { status: 'partly deleted', reason: `${e.code}: ${e.path ?? aside}`, left: aside };
+  }
+  own.forEach((r) => fs.rmSync(r.file, { force: true }));
+  log('deleted');
+  return { status: 'deleted', bytes };
+}
+
+/** Make a new build folder and record it, for a tool or host the command guard does not see. */
+function recordNew(v, env) {
+  if (!v.session) return { code: 2, out: 'error: --record needs --session <id>' };
+  const dir = path.resolve(v.record);
+  const rec = record({ dir, source: path.resolve(v.checkout), session: v.session }, env);
+  if (!rec) return { code: 0, out: 'no record needed: the folder is inside its own worktree' };
+  if (rec.created) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'CACHEDIR.TAG'), CACHE_TAG);
+  }
+  return { code: 0, out: JSON.stringify(rec, null, 2) };
+}
+
+function context(v, env, run) {
+  const list = listWorktrees(run, v.checkout);
+  if (!list.ok) return list;
+  const repo = list.value.find((w) => w.primary).path;
+  const remote = v.remote ?? 'origin';
+  const head = run('git', ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`], { cwd: repo });
+  const integration = v.integration ?? (head.ok && head.out ? head.out : `${remote}/main`);
+  const hardware = v['hardware-root'] ?? path.join(os.homedir(), '.claude', 'hardware-lock');
+  return { ok: true, value: {
+    env, run, repo, integration, base: integration.startsWith(`${remote}/`) ? integration.slice(remote.length + 1) : integration, worktrees: list.value, shared: sharedFolders(env),
+    fresh: !integration.startsWith(`${remote}/`) || run('git', ['fetch', remote], { cwd: repo }).ok,
+    retiring: new Set((v.worktree ?? []).map(keyOf)),
+    leases: () => leaseText(hardware), processes: once(() => processText(run)),
+  } };
+}
+
+/** Run the CLI; returns { code, out }. */
+export function main(argv, { env = process.env, run = runCommand } = {}) {
+  try {
+    const v = parseArgs({ args: argv, options: OPTIONS, strict: true, allowPositionals: false }).values;
+    if (!v.checkout) return { code: 2, out: 'error: give --checkout <dir>' };
+    if (v.record) return recordNew(v, env);
+    const all = readRecords(env);
+    const made = context(v, env, run);
+    if (!made.ok) return { code: 2, out: `error: ${made.error}` };
+    const ctx = made.value;
+    const repo = keyOf(treeOf(ctx.repo)?.repo ?? ctx.repo);
+    const asked = (r) => (ctx.retiring.size ? r.worktree && ctx.retiring.has(keyOf(r.worktree)) : !r.repo || keyOf(r.repo) === repo);
+    const seen = new Set();
+    const folders = [];
+    for (const rec of all.filter(asked)) {
+      if (seen.has(rec.key)) continue;
+      seen.add(rec.key);
+      const base = { path: rec.dir, worktree: rec.worktree, branch: rec.branch, session: rec.session };
+      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) {
+        folders.push({ ...base, status: 'gone' });
+        // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
+        if (v.delete && rec.worktree && !fs.existsSync(rec.worktree)) fs.rmSync(rec.file, { force: true });
+        continue;
+      }
+      const verdict = judge(rec, all, ctx);
+      if (verdict.reason) folders.push({ ...base, status: 'kept', reason: verdict.reason });
+      else if (!v.delete) folders.push({ ...base, status: 'would delete', bytes: verdict.bytes });
+      else folders.push({ ...base, ...remove(rec, verdict.bytes, all.filter((r) => r.key === rec.key), env) });
+    }
+    const bytesFreed = folders.filter((f) => f.status === 'deleted').reduce((n, f) => n + f.bytes, 0);
+    return { code: folders.some((f) => f.status === 'partly deleted') ? 1 : 0, out: JSON.stringify({ integration: ctx.integration, folders, bytesFreed }, null, 2) };
+  } catch (e) {
+    return { code: 2, out: `error: ${e.message}` };
+  }
+}
+
+if (isMain(import.meta.url)) {
+  const r = main(process.argv.slice(2));
+  process.stdout.write(`${r.out}\n`);
+  process.exitCode = r.code;
+}

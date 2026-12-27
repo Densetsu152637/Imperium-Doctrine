@@ -45,7 +45,21 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## retire
 
-`node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep. `--merged-head` alone removes the worktree and keeps its branch; the branch is force-deleted only when its commits are shown on a remote or merged. Rules and options: [retire](retire/README.md). A redirected build directory stays with step 7 of safe cleanup. A pinned copy ([tools-sync](#tools-sync)).
+`node scripts/retire.mjs --path <worktree> [--path ...] [--merged-head <sha> ...]` retires worktrees now; `node scripts/retire.mjs --sweep --checkout <any checkout>` is the backstop sweep. `--merged-head` alone removes the worktree and keeps its branch; the branch is force-deleted only when its commits are shown on a remote or merged. Rules and options: [retire](retire/README.md). A redirected build directory goes with [build-folders](#build-folders). A pinned copy ([tools-sync](#tools-sync)).
+
+## build-folders
+
+`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; with `--delete`, which only the retirement step gives, it removes those for which all of this holds:
+
+- The record says one session in one worktree on one branch made it: it was not there when a command first named it (`git-guard.mjs` writes the record, or `--record`), and nobody else named it, a folder inside it or one around it.
+- The worktree is named with `--worktree`, unlocked, clean and still on that branch, or it is already gone.
+- The branch is merged into the base now: after a fetch, Git shows its head came in through a merge, or `gh` reports a merged pull request into the base with that head. When the branch is gone, a pull request merged after the record counts.
+- No running process and no hardware lease names it, and nothing holds it open: it is renamed first, which Windows refuses while a file or current folder inside is in use.
+- It is no shared cache: tool caches in the environment, a `target-dir` in Cargo's own configuration, and each ``Shared cache: `<path>` `` line of `local-paths/storage.md`.
+- It lies outside every Git work tree or is ignored there, holds no tracked file and no repository, has a file that Cargo, CMake or `--record` writes (or is empty), and no link in it leads out. Links are removed, never followed.
+- It is not a link, a drive root, or a folder that is or holds the home folder, a worktree or Doctrine's own data.
+
+Everything else is printed with its reason and left. Each deletion is written to `build-folders/deleted.jsonl` in the plugin data folder with path and size. Pass `--hardware-root <dir>` when Hardware Lock uses another `lockRoot`. Fast-forward merges without a pull request are not recognised as merged.
 
 ## tools-sync
 
