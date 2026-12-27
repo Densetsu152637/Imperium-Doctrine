@@ -6,6 +6,7 @@
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap;
 //        a train over several repositories: --repos <name>=<checkout>,<name>=<checkout> --train <branch>
 //   contained --repo <checkout> --head <sha> --units id=sha,id=sha     which units the train holds, as Git says it
+//   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
 //   take --want a,b --count n --since n [--wait s] [--ended a=state] [--min-free GB] [--max-worktrees n]
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
@@ -57,6 +58,18 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   logEvent(state, { kind, id, sha, runner: by, ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}) });
   if (kind === 'built') releaseTargets(state, id);
   if (mode) writeJson(join(state, 'mode.json'), { mode });
+}
+
+/** A merger ran an owed suite but named it otherwise: from now on its join marker holds the owed name. */
+export function renameSuite(state, id, { from, to }) {
+  const path = join(state, 'join', `${slug(id || '')}.json`);
+  const marker = readJson(path);
+  if (!marker || !from || !to) throw new Error('rename-suite <join id> --from <name in the marker> --to <owed name>');
+  const same = (name) => String(name).trim().toLowerCase() === from.trim().toLowerCase();
+  if (!(marker.ran || []).some(same)) throw new Error(`join ${id} did not run ${from}`);
+  for (const key of ['ran', 'suites', 'unproven']) if (marker[key]) marker[key] = [...new Set(marker[key].map((name) => (same(name) ? to : name)))];
+  for (const x of marker.failures || []) if (x.suite && same(x.suite)) x.suite = to;
+  writeJson(path, marker);
 }
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -130,6 +143,7 @@ const COMMANDS = {
     mkdirSync(state, { recursive: true });
     appendFileSync(join(state, 'progress.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);
   },
+  'rename-suite': (state, [id], options) => renameSuite(state, id, options),
   'next-join': (state, _, options) => nextJoin(state, options),
   'plan-review': (state, [action, ...rest], options) => {
     if (action === 'close') return closeReview(state, rest[0], options);

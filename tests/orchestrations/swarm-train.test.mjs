@@ -715,6 +715,24 @@ test('every named suite runs or the join is unproven; a red test is over only wh
   assert.equal(result.open[0].where, 'I');
 });
 
+test('a merger that names a suite in other words does not make the run pause or test again', async () => {
+  const pairs = (list) => (prompt, { label }) => (label.startsWith('suites:') ? { same: list } : undefined);
+  const named = await run({ nodes: many(3), trains: { alpha: { checks: [{ name: 'unit' }] } } }, { agents: (prompt, options) => pairs([{ from: 'unit tests', to: 'unit' }])(prompt, options)
+    ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['unit tests'], failures: [] }) : undefined) });
+  assert.deepEqual([named.result.status, merges(named.labels).length, named.labels.filter((label) => label.startsWith('suites:')).length], ['finished', 1, 1]);
+  assert.match(named.calls.find((call) => call.label.startsWith('suites:')).prompt, /rename-suite "alpha-1" --from/);
+  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /repeat the names of the checks letter by letter/);
+  // Without a list the first join makes it, and a later spelling does not grow it.
+  let n = 0;
+  const free = await run({ nodes: [...many(7), node('late', { deps: ['n1'] })], tier: 3 }, { ticks: (key) => (key === 'build:late' ? 80 : 1), agents: (prompt, options) => pairs([{ from: 'cargo test workspace', to: 'cargo test --workspace' }])(prompt, options)
+    ?? (mergeLabel(options.label) ? joined(prompt, `h${++n}`, { ran: [n === 1 ? 'cargo test --workspace' : 'cargo test workspace'] }) : undefined) });
+  assert.deepEqual([free.result.status, merges(free.labels).length], ['finished', 2]);
+  assert.match(free.calls.filter((call) => mergeLabel(call.label))[1].prompt, /earlier joins named \["cargo test --workspace"\], so repeat those names/);
+  // Another suite is no other name for the owed one.
+  const other = await run({ nodes: many(2), trains: { alpha: { checks: [{ name: 'unit' }] } } }, { agents: (prompt, options) => pairs([])(prompt, options) ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['fmt'] }) : undefined) });
+  assert.deepEqual([other.result.status, other.result.why], ['paused', 'the join did not run unit']);
+});
+
 test('a suite this computer may not run is skipped, never green; any other suite left out keeps the head untested', async () => {
   const left = (checks) => run({ nodes: many(2), trains: { alpha: { checks } } }, { agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, 'h1', { ran: ['fmt'], unproven: ['tests'] }) : undefined) });
   for (const tests of [{ name: 'tests' }, { name: 'tests', platform: 'linux', where: 'container' }]) {

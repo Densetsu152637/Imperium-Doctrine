@@ -13,7 +13,7 @@ Role: root. Lane: core. Load when: root starts, measures or resumes a [swarm tra
 | Acceptance checks and exact `paths` per node | the node. A node without checks waits |
 | A passed review of every node to be built | [plan review](train.md#plan-review-before-the-build) |
 | A checkout per repository name | `repos`; without it agents do not know where the repository is |
-| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list |
+| The suites | `trains.<repo>.checks`, named as CI names them. `where: 'remote'`, or a `platform` without `where`, allows a check to stay unproven on this computer; every other one has to run here. Without `checks` the merger lists the suites of CI, and every later join is held to that list; `rename-suite <join id> --from <name> --to <name>` mends a wrong name |
 | Files that only root changes | `trains.<repo>.rootOnly`, beside the [fixed ones](train.md#a-file-outside-the-path-list) |
 | How builders compile, and the disk limits | `builds` ([disk](#limits)) |
 

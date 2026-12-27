@@ -15,7 +15,7 @@
     },
     "critic": {
       "profile": "doctrine:critic",
-      "phases": ["Review", "Final"]
+      "phases": ["Join", "Review", "Final"]
     },
     "auditor": {
       "profile": "doctrine:auditor",

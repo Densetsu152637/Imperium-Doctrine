@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { mark, nextJoin, status } from '../../scripts/swarm-train.mjs';
+import { mark, nextJoin, renameSuite, status } from '../../scripts/swarm-train.mjs';
 import { statusOfAll } from '../../scripts/swarm-train/status.mjs';
 import { clean, releaseClaims, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
 import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
@@ -231,6 +231,16 @@ test('the record names times, findings and how many were real, red causes per jo
   assert.deepEqual(value.joins[0].causes, { 'one cause': 2 });
   assert.equal(value.remoteRuns, 1);
   assert.match(readFileSync(value.text, 'utf8'), /1 forests, 1 joins, 1 remote runs\. Findings: 3, real 1/);
+});
+
+test('a suite named in other words keeps the owed name in the marker, so a resume owes nothing twice', () => {
+  const own = join(base, 'renamed');
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('n1', { status: 'done', compiles: true, ran: ['cargo test --workspace'], suites: ['cargo test --workspace'], failures: [] }) });
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: head, file: reply('n2', { status: 'done', compiles: true, ran: ['cargo test workspace'], failures: [{ test: 'T', suite: 'cargo test workspace', signature: 's', cause: 'c' }] }) });
+  execFileSync(process.execPath, [tool, 'rename-suite', 'alpha-2', '--state', own, '--from', 'cargo test workspace', '--to', 'cargo test --workspace']);
+  const { alpha } = status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.trains;
+  assert.deepEqual([alpha.ran, alpha.suites], [['cargo test --workspace'], ['cargo test --workspace']]);
+  assert.throws(() => renameSuite(own, 'alpha-2', { from: 'fmt', to: 'unit' }), /did not run fmt/);
 });
 
 test('the record names a suite that did not run and calls no forest green for it', () => {
