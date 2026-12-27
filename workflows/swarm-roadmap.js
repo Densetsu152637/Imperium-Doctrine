@@ -92,8 +92,8 @@ const one = (map, repo) => (new Set(named(map, repo)).size === 1 ? named(map, re
 const maxWriters = a.maxWriters ?? Infinity
 const shareLimit = a.shareLimit ?? 3
 const slots = a.slots || 16
-// From here a tier-3 swarm outruns remote CI: about 24 builders at a median of 65 minutes fill a join every half hour,
-// as long as one remote run takes, so a run per join would queue.
+// From here a tier-3 swarm outruns remote CI: its 12 builders at a median of 65 minutes fill a join about every half
+// hour, as long as one remote run takes, and 24 forests are two such rounds, so a run per join would queue.
 const ZERG_MIN = 24
 const WIDTH = { 2: 6, 3: 12 }
 const MIN_JOIN = 6

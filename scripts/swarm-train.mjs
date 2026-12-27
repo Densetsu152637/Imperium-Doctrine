@@ -69,7 +69,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
     mkdirSync(join(state, 'review-before'), { recursive: true });
     writeJson(join(state, 'review-before', `${slug(id)}-${old.sha.slice(0, 7)}.json`), old);
   }
-  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more.deps ? { deps: more.deps } : {}), ...(more.shares ? { shares: more.shares } : {}), ...(more.security ? { security: more.security } : {}), ...(more['security-pending'] ? { securityPending: true } : {}) };
+  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more.deps ? { deps: more.deps } : {}), ...(more.shares ? { shares: more.shares } : {}), ...(more.security ? { security: more.security } : {}), ...(more['security-pending'] ? { securityPending: true } : {}), ...(more.partial === 'yes' ? { partial: true } : {}) };
   writeJson(path, { ...reply, ...extra, id, sha, at: new Date().toISOString(), runner: by });
   logEvent(state, { kind, id, sha, runner: by, ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}) });
   if (kind === 'built') releaseTargets(state, id);
@@ -117,7 +117,8 @@ export function remoteNews(state, { join: id }) {
   if (!repo) throw new Error('remote-news needs --join <repository>-<n>');
   const runs = untakenRuns(state, repo, id);
   for (const entry of runs) writeJson(join(state, 'remote', `${slug(entry.id)}.json`), { ...entry, join: id });
-  return { read: runs.map((entry) => entry.sha), failures: runs.flatMap((entry) => (entry.failures || []).map((x) => ({ ...x, remote: entry.sha }))) };
+  // A partly run one did not show what it left out, so it is not a run that can end a failure.
+  return { read: runs.filter((entry) => !entry.partial).map((entry) => entry.sha), failures: runs.flatMap((entry) => (entry.failures || []).map((x) => ({ ...x, remote: entry.sha }))) };
 }
 
 const COMMANDS = {
