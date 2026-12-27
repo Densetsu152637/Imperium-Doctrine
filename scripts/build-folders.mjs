@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { judge, leaseText, processText, readStorage, sharedFolders, sharedWith } from './build-folders/checks.mjs';
-import { ended, isOwn, keyOf, readRecords, record, recordsDir, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
+import { forgetNames } from './hooks/lib/build-note.mjs';
+import { ended, isOwn, keyOf, readRecords, record, recordsDir, removed, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
 import { runCommand } from './retire.mjs';
 import { listWorktrees } from './retire/inspect.mjs';
@@ -37,7 +38,8 @@ function removeTree(dir) {
 /**
  * Move the folder aside, then delete it. Windows refuses the move while any file or current folder inside is in use, and
  * after the move no new build can write into what is being deleted. The record names the new place before the move, so a
- * run that ends at any point is taken up by the next one.
+ * run that ends at any point is taken up by the next one. When the folder stays or goes back, that place does not exist,
+ * and the record reads as before (settled in build-record.mjs).
  */
 function remove(rec, bytes, env, ctx) {
   const log = (event, extra) => fs.appendFileSync(path.join(recordsDir(env), 'deleted.jsonl'),
@@ -124,11 +126,12 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     };
     const one = (rec) => {
       // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
-      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { if (rec.worktree && !fs.existsSync(rec.worktree)) drop(rec); return { status: 'gone' }; }
+      if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { if (removed(rec)) drop(rec); return { status: 'gone' }; }
       const verdict = judge(rec, readRecords(env), ctx);
       if (verdict.reason) return { status: 'kept', reason: verdict.reason };
       return v.delete ? remove(rec, verdict.bytes, env, ctx) : { status: 'would delete', bytes: verdict.bytes };
     };
+    if (v.delete) forgetNames(env); // so that the list does not keep the names of deleted records
     all.filter((r) => ended(r) || (r.unknown && !r.worktree && !all.some((f) => !f.unknown && f.at <= r.at))).forEach(drop);
     for (const found of all.filter((r) => !r.unknown && asked(r))) {
       if (seen.has(found.key)) continue;
@@ -137,7 +140,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
       let result;
       try {
         // A deletion that ended early goes on where it left off.
-        if (rec.aside && fs.lstatSync(rec.aside, { throwIfNoEntry: false })) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), was: rec.key, partial: true };
+        if (rec.aside) rec = { ...rec, dir: rec.aside, key: keyOf(rec.aside), was: rec.key, partial: true };
         result = one(rec);
       } catch (e) {
         result = { status: 'kept', reason: `it could not be checked (${e.code ?? e.message})` };

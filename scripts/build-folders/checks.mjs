@@ -6,14 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataDir } from '../hooks/lib/data-dir.mjs';
-import { ended, isOwn, keyOf, near, plain, within } from '../hooks/lib/build-record.mjs';
+import { ended, isOwn, keyOf, near, placeOf, plain, removed, within } from '../hooks/lib/build-record.mjs';
 import { programPath, withoutGitLocation } from '../lib/helpers.mjs';
 import { shownMerged } from '../retire/inspect.mjs';
+import { builtElsewhere, cargoFiles, isMarker } from './layout.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MARKER = 'CACHEDIR.TAG';
-/** Cargo writes this file only into a target folder that it makes itself, never into one that is already there. */
-const CARGO_MARKER = /^Signature: 8a477f597d28d172789f06886806bc55\r?\n# This file is a cache directory tag created by cargo\./;
 const CACHE_VARIABLES = [
   'CARGO_HOME', 'RUSTUP_HOME', 'SCCACHE_DIR', 'CCACHE_DIR', 'CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR',
   'CARGO_BUILD_BUILD_DIR', 'GOCACHE',
@@ -30,20 +29,26 @@ const configured = (dir, cargo = path.join(dir, '.cargo')) => ['config.toml', 'c
   .map((m) => keyOf(path.resolve(dir, m[1])));
 const upwards = (dir) => (path.dirname(dir) === dir ? [dir] : [dir, ...upwards(path.dirname(dir))]);
 
+/** A build root permits deletion, so its line holds paths and nothing else; more on a shared cache line only protects more. */
+const LABEL = {
+  'shared cache': /^\s*(?:(?:[-*+]|\d+[.)])\s+)?shared cache:\s*`/i,
+  'build root': /^\s*(?:(?:[-*+]|\d+[.)])\s+)?build root:\s*`[^`]+`(?:\s*,\s*`[^`]+`)*\s*$/i,
+};
+
 /** The `Shared cache:` and `Build root:` lines of storage.md. `stop`: why nothing may be deleted on this reading. */
 export function readStorage(file = path.join(ROOT, 'local-paths', 'storage.md')) {
   const lists = { 'shared cache': [], 'build root': [] };
   if (!fs.existsSync(file)) return { lists, state: `not read: ${file} does not exist`, stop: `${file} does not exist, so neither the build root nor the shared caches are known; give --storage <file>` };
   const unread = [];
   for (const line of text(file).split(/\r?\n/).filter((l) => /shared cache|build root/i.test(l))) {
-    const m = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(shared cache|build root):\s*`/i.exec(line);
+    const label = Object.keys(LABEL).find((name) => LABEL[name].test(line));
     const paths = [...line.matchAll(/`([^`]+)`/g)].map((p) => p[1]);
-    if (m && paths.length && paths.every((p) => path.isAbsolute(p))) lists[m[1].toLowerCase()].push(...paths);
+    if (label && paths.length && paths.every((p) => path.isAbsolute(p))) lists[label].push(...paths);
     else unread.push(line.trim());
   }
   const meant = unread.find((l) => /(?:shared cache|build root)s?\W*:/i.test(l));
   const state = `read: ${lists['shared cache'].length} shared caches, ${lists['build root'].length} build roots${unread.map((l) => `; not understood: ${l}`).join('')}`;
-  return { lists, state, stop: meant && `${file} has a line that cannot be read as a label and absolute paths in backticks: ${meant}` };
+  return { lists, state, stop: meant && `${file} has a line that cannot be read as a label and absolute paths in backticks, for a build root with nothing else on the line: ${meant}` };
 }
 
 /** What storage.md and the environment say: folders several checkouts use, and the build root. */
@@ -73,7 +78,7 @@ export function sharedWith(rec, records, ctx) {
 
 /** The other work trees that are there: of this repository, and every one a record names. */
 function otherTrees(rec, records, ctx) {
-  const known = [...ctx.worktrees.map((w) => w.path), ...records.map((r) => r.worktree)].filter((p) => p && fs.existsSync(p));
+  const known = [...ctx.worktrees.map((w) => w.path), ...records.map(placeOf)].filter((p) => p && fs.existsSync(p));
   const own = rec.worktree && keyOf(rec.worktree);
   return [...new Map(known.map((p) => [keyOf(p), p])).values()].filter((p) => keyOf(p) !== own);
 }
@@ -137,41 +142,15 @@ function placeReason(rec, ctx) {
   return tree ? `inside another work tree (${tree}), whose own builds may use it` : null;
 }
 
-const CARGO_FILES = new Set(['cachedir.tag', '.rustc_info.json', '.rustdoc_fingerprint.json', '.future-incompat-report.json', '.doctrine-owner']);
-const CARGO_FOLDERS = new Set(['debug', 'release', 'doc', 'package', 'tmp', 'build', 'cargo-timings', 'criterion', 'nextest']);
-const SOURCE = /^(?:cargo\.toml|cmakelists\.txt|package\.json|pyproject\.toml|go\.mod|makefile|readme.*|notes.*)$|\.(?:rs|c|cc|cpp|cxx|h|hpp|cs|go|py|js|mjs|jsx|ts|tsx|java|kt|swift|sh|ps1|sql|md|ipynb)$/i;
-/** Where Cargo itself puts sources: packages it unpacks, what build scripts write, and the pages of rustdoc. */
-const UNPACKED = /^package\/[^/]+-\d[^/]*\/|^(?:[^/]+\/){1,2}build\/(?:[^/]+\/){1,2}out\/|^(?:[^/]+\/)?doc\/(?:.*\.js$|static\.files\/)/;
-
-/** True when Cargo's own marker lies at the top of the folder. */
-function marked(dir) {
-  const file = path.join(dir, MARKER);
-  return Boolean(fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) && CARGO_MARKER.test(fs.readFileSync(file, 'utf8'));
-}
-
-/** The first entry at the top of the folder that Cargo did not make, or undefined. */
-function foreign(rec, entries) {
-  const list = (dir) => fs.readdirSync(dir, { withFileTypes: true });
-  const made = (dir) => list(dir).some((e) => ['.fingerprint', '.cargo-lock'].includes(e.name));
-  return entries.find((e) => {
-    const dir = path.join(rec.dir, e.name);
-    if (e.isSymbolicLink()) return false; // judged by where it leads
-    if (!e.isDirectory()) return !CARGO_FILES.has(e.name.toLowerCase());
-    if (['.rustc_info.json', 'CMakeCache.txt', MARKER].some((n) => fs.existsSync(path.join(dir, n)))) return true; // a build of its own
-    return !CARGO_FOLDERS.has(e.name) && !made(dir) && !list(dir).some((sub) => sub.isDirectory() && made(path.join(dir, sub.name)));
-  })?.name;
-}
-
-/** Walk without following a link: { bytes } or { reason }. */
+/** Walk without following a link: { bytes, depInfo } or { reason }. Every file must be one that Cargo writes. */
 export function scan(rec) {
   let bytes = 0;
+  const depInfo = [];
   const stack = [rec.dir];
   try {
-    const top = fs.readdirSync(rec.dir, { withFileTypes: true });
     // A deletion takes the marker last, so what an earlier run left either has it or is empty.
-    if (!marked(rec.dir) && !(rec.partial && !top.length)) return { reason: 'it has no marker (CACHEDIR.TAG) that shows Cargo made it' };
-    const name = !rec.partial && foreign(rec, top);
-    if (name) return { reason: `it holds something the build tool did not make (${name})` };
+    if (!isMarker(path.join(rec.dir, MARKER)) && !(rec.partial && !fs.readdirSync(rec.dir).length)) return { reason: 'it has no marker (CACHEDIR.TAG) that shows Cargo made it' };
+    const cargoFile = cargoFiles(rec.dir, rec.partial);
     while (stack.length) {
       const at = stack.pop();
       const entries = fs.readdirSync(at, { withFileTypes: true });
@@ -179,17 +158,21 @@ export function scan(rec) {
       if (has.has('.git') || (has.has('head') && has.has('objects') && has.has('refs'))) return { reason: `it holds a Git repository (${at})` };
       for (const e of entries) {
         const p = path.join(at, e.name);
-        if (SOURCE.test(e.name) && !e.isDirectory() && !UNPACKED.test(path.relative(rec.dir, p).replace(/\\/g, '/'))) return { reason: `it holds source (${p})` };
         if (e.isSymbolicLink()) {
           if (!within(keyOf(path.resolve(at, fs.readlinkSync(p))), rec.key)) return { reason: `a link leads out of it (${p})` };
         } else if (e.isDirectory()) stack.push(p);
-        else bytes += fs.lstatSync(p).size;
+        else {
+          const kind = cargoFile(path.relative(rec.dir, p).replace(/\\/g, '/'));
+          if (!kind) return { reason: `it holds something Cargo does not write (${p})` };
+          if (kind === 'dep-info') depInfo.push(p);
+          bytes += fs.lstatSync(p).size;
+        }
       }
     }
   } catch (e) {
     return { reason: `it could not be read completely (${e.code ?? e.message})` };
   }
-  return { bytes };
+  return { bytes, depInfo };
 }
 
 /** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding the last recorded one. */
@@ -204,7 +187,7 @@ function mergedPull(rec, ctx, head) {
 /** The branch must be merged now, and a worktree that still exists must be the one being retired, clean and unlocked. */
 function mergeReason(rec, ctx) {
   if (!rec.worktree || !rec.branch) return 'its worktree or branch is not known';
-  if (!rec.linked) return 'made from the main checkout, which is not retired';
+  if (!rec.admin) return 'made from the main checkout, which is not retired';
   if (!ctx.fresh) return 'the remote could not be asked now';
   const live = ctx.worktrees.find((w) => keyOf(w.path) === keyOf(rec.worktree));
   let head = null;
@@ -216,7 +199,7 @@ function mergeReason(rec, ctx) {
     if (!st.ok || st.out) return 'its worktree holds uncommitted work';
     head = live.head;
   } else {
-    if (fs.existsSync(rec.worktree)) return 'its worktree folder still exists';
+    if (!removed(rec)) return 'Git does not show that its worktree was removed: the folder is still there, was moved, or its drive is away';
     if (ctx.worktrees.some((w) => w.branch === rec.branch)) return 'its branch is checked out in another worktree';
     const tip = ctx.run('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${rec.branch}`], { cwd: ctx.repo });
     if (tip.ok) head = tip.out;
@@ -302,6 +285,6 @@ export function judge(rec, records, ctx) {
   if (reason) return { reason };
   const content = scan(rec);
   if (content.reason) return content;
-  const used = (rec.partial ? null : namedInFiles(rec, records, ctx)) ?? useReason(rec, ctx);
+  const used = (rec.partial ? null : builtElsewhere(rec, content.depInfo, ctx) ?? namedInFiles(rec, records, ctx)) ?? useReason(rec, ctx);
   return used ? { reason: used } : content;
 }

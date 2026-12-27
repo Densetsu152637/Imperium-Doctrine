@@ -17,7 +17,8 @@ const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'u
 const write = (file, text = 'x') => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const link = (target, at) => fs.symlinkSync(target, at, 'junction');
 const CARGO_TAG = 'Signature: 8a477f597d28d172789f06886806bc55\n# This file is a cache directory tag created by cargo.\n';
-const SIZE = CARGO_TAG.length + 5;
+/** A build script's unit: what it wrote lies in `out`, and Cargo writes `root-output` when it ended. */
+const UNIT = 'debug/build/ssl-0123456789abcdef';
 
 let count = 0;
 /** A repository with a remote and a worktree on branch `work`, one commit ahead; merged with a merge commit if asked. */
@@ -47,7 +48,9 @@ function setup({ merged = true } = {}) {
   s.note = (over = {}) => record({ dir: s.out, source: tree, session: 'A', ...over }, env);
   s.seen = () => confirm({ dir: s.out, source: tree, session: 'A' }, env);
   /** What the build writes, without the hook that runs after it. */
-  s.files = (dir = s.out) => { write(path.join(dir, 'CACHEDIR.TAG'), CARGO_TAG); write(path.join(dir, 'debug', 'app.bin'), '12345'); };
+  s.files = (dir = s.out) => { write(path.join(dir, 'CACHEDIR.TAG'), CARGO_TAG); write(path.join(dir, 'debug', 'app.exe'), '12345'); s.depInfo(tree, dir); };
+  /** Cargo names the sources of each program it built. */
+  s.depInfo = (from, dir = s.out, name = 'app') => write(path.join(dir, 'debug', `${name}.d`), `${[path.join(dir, 'debug', `${name}.exe`), path.join(from, 'src', 'main.rs')].map((p) => p.replaceAll(' ', '\\ ')).join(': ')}\n`);
   s.fill = (dir) => { s.files(dir); s.seen(); };
   s.hook = (event, command, { cwd = tree, tool = 'Bash', ...extra } = {}) => {
     const r = runHookScript(event === 'PreToolUse' ? 'git-guard' : 'output-trim', { hook_event_name: event, tool_name: tool, tool_input: { command, ...extra }, tool_response: { stdout: '', stderr: '' }, session_id: 'S', agent_id: 'a1', agent_type: 'doctrine:implementer', cwd }, env);
@@ -80,14 +83,15 @@ const built = (opts) => { const s = setup(opts); s.note(); s.fill(); return s; }
 
 test('a merged worktree: listed by default, deleted with the flag, logged with path and size', () => {
   const s = built();
+  const size = CARGO_TAG.length + 5 + fs.statSync(path.join(s.out, 'debug', 'app.d')).size;
   const dry = s.cli('--worktree', s.tree).folders[0];
-  assert.deepEqual([dry.status, dry.bytes], ['would delete', SIZE]);
+  assert.deepEqual([dry.status, dry.bytes], ['would delete', size]);
   assert.ok(fs.existsSync(s.out));
   const done = s.retire().folders[0];
   assert.equal(done.status, 'deleted', done.reason);
   assert.deepEqual(fs.readdirSync(path.dirname(s.out)), []);
   const last = s.log().at(-1);
-  assert.deepEqual([last.event, last.path, last.bytes, last.session], ['deleted', s.out, SIZE, 'A']);
+  assert.deepEqual([last.event, last.path, last.bytes, last.session], ['deleted', s.out, size, 'A']);
   assert.deepEqual(s.cli().folders, []);
 });
 
@@ -95,7 +99,7 @@ test('a live worktree that is not being retired keeps its folder', () => {
   const s = built();
   const [f] = s.cli('--delete').folders;
   assert.match(f.reason, /not being retired/);
-  assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.bin')));
+  assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.exe')));
 });
 
 test('a leftover of a removed worktree is deleted once its branch is merged', () => {
@@ -279,7 +283,7 @@ test('a command that names the folder while it is being judged keeps it', () => 
   };
   s.kept(/also named by another/);
   assert.deepEqual(fs.readdirSync(path.dirname(s.out)), ['build']);
-  assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.bin')));
+  assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.exe')));
 });
 
 test('without the list of shared caches, or with a line of it that cannot be read, nothing is deleted', () => {
@@ -320,7 +324,7 @@ test('the record of another session for its own worktree is not touched', () => 
   s.note({ dir: theirs, source: tree2, session: 'B' });
   s.fill(theirs);
   assert.deepEqual(s.retire().folders.map((f) => [f.path, f.status]), [[s.out, 'deleted']]);
-  assert.ok(fs.existsSync(path.join(theirs, 'debug', 'app.bin')));
+  assert.ok(fs.existsSync(path.join(theirs, 'debug', 'app.exe')));
 });
 
 test('shared caches are kept', () => {
@@ -352,7 +356,7 @@ test('the folder replaced by a junction to a source folder is kept', () => {
   fs.mkdirSync(path.dirname(s.out), { recursive: true });
   link(source, s.out);
   s.kept(/itself a link/);
-  assert.ok(fs.existsSync(path.join(source, 'debug', 'app.bin')));
+  assert.ok(fs.existsSync(path.join(source, 'debug', 'app.exe')));
 });
 
 test('a parent replaced by a junction makes the path another folder', () => {
@@ -362,7 +366,7 @@ test('a parent replaced by a junction makes the path another folder', () => {
   s.fill(path.join(source, 'build'));
   link(source, path.dirname(s.out));
   s.kept(/leads to another folder/);
-  assert.ok(fs.existsSync(path.join(source, 'build', 'debug', 'app.bin')));
+  assert.ok(fs.existsSync(path.join(source, 'build', 'debug', 'app.exe')));
 });
 
 test('a link that stays inside is removed as a link', () => {
@@ -440,19 +444,169 @@ test("a folder without Cargo's own marker is only listed", () => {
   empty.kept(/no marker/);
 });
 
-test('a build folder that also holds source, notes or another build is kept', () => {
-  const holds = (name, reason) => {
-    const s = built();
-    write(path.join(s.out, name));
-    s.kept(reason);
+test('a build folder that holds any file Cargo does not write is kept, wherever it lies', () => {
+  const s = built();
+  const holds = (name, text = 'x') => {
+    const file = path.join(s.out, name);
+    write(file, text);
+    s.kept(/holds something Cargo does not write/);
+    assert.equal(fs.readFileSync(file, 'utf8'), text);
+    fs.unlinkSync(file);
   };
-  for (const name of ['src/main.rs', 'Cargo.toml', 'my-notes.txt', 'results/run1.csv', 'other-1a2b3c4d/.rustc_info.json', 'bin/main.rs', 'debug/CACHEDIR.TAG', 'x/CMakeCache.txt']) {
-    holds(name, new RegExp(`did not make \\(${name.split('/')[0]}\\)`));
+  const cases = [
+    'src/main.rs', 'Cargo.toml', 'my-notes.txt', 'results/run1.csv', 'other-1a2b3c4d/.rustc_info.json', 'bin/main.rs', 'debug/CACHEDIR.TAG', 'x/CMakeCache.txt',
+    'tmp/Cargo.toml', 'tmp/src/main.rs', 'tmp/a/b/Cargo.toml', 'debug/tool/Cargo.toml', 'debug/one.py', 'debug/deps/a/b/c/lib.RS', 'package/mine/main.rs', 'doc/guide.md', 'release/NOTES', 'debug/a/out/x.c',
+    'debug/fix.patch', 'debug/shader.wgsl', 'debug/page.html', 'tmp/plan.toml', 'release/results.csv', 'release/data/app.sqlite',
+    'tmp/run.txt', 'debug/app.sqlite', 'debug/notes', 'debug/other.exe', 'debug/deps/results.csv', 'debug/examples/plan', 'debug/.fingerprint/app-0123456789abcdef/a.csv',
+    'debug/incremental/app-1x/s-a-b/notes.txt', 'debug/build/ssl-0123456789abcdef/notes', 'debug/build/mine/out/x.c', 'debug/build/ssl-0123456789abcdef/out/x.c',
+    'doc/page.html', 'doc/data.js', 'package/app-1.0.0/src/fix.rs', 'criterion/run/estimates.json', 'cargo-timings/notes.html',
+  ];
+  for (const name of cases) holds(name);
+  holds('debug/main.d', 'void main() { writeln("x"); }\n'); // the language, not dep-info
+  assert.equal(s.retire().folders[0].status, 'deleted', 'each file alone was the reason');
+  // Put beside a build script's output after the script had ended.
+  const late = built();
+  write(path.join(late.out, UNIT, 'root-output'));
+  fs.utimesSync(path.join(late.out, UNIT, 'root-output'), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  write(path.join(late.out, UNIT, 'out', 'mine.c'));
+  late.kept(/does not write \(.*mine\.c\)/);
+});
+
+test('everything Cargo writes itself, in both of its layouts, does not keep the folder', () => {
+  const s = built();
+  const [hash, page] = ['0123456789abcdef', '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="generator" content="rustdoc">'];
+  const rule = 'debug/deps/x: src/lib.rs\n\nsrc/lib.rs:\n';
+  const files = {
+    '.rustc_info.json': '{}', '.doctrine-owner': 'T-1', 'x86_64-pc-windows-msvc/CACHEDIR.TAG': CARGO_TAG, 'x86_64-pc-windows-msvc/dist/.cargo-lock': '',
+    [`x86_64-pc-windows-msvc/dist/.fingerprint/app-${hash}/dep-test-lib-app`]: 'x', [`debug/.fingerprint/app-${hash}/run-build-script-build-script-build.json`]: '{}', [`debug/.fingerprint/app-${hash}/invoked.timestamp`]: '',
+    [`debug/deps/libapp-${hash}.rlib`]: 'x', [`debug/deps/app-${hash}`]: 'x', [`debug/deps/app-${hash}.d`]: rule, [`debug/deps/app-${hash}.app.1a2b-cgu.0.rcgu.o`]: 'x',
+    'debug/deps/my_tool.d': rule, 'debug/my-tool.exe': 'x', 'debug/my_tool.pdb': 'x', [`debug/examples/show-${hash}.exe`]: 'x',
+    'debug/incremental/app-1x2y/s-abc-def-ghi/dep-graph.bin': 'x', 'debug/incremental/app-1x2y/s-abc-def-ghi/1z2y3x.o': 'x', 'debug/incremental/app-1x2y/s-abc-def.lock': '',
+    [`${UNIT}/out/ssl/CMakeLists.txt`]: 'x', [`${UNIT}/out/bind.rs`]: 'x', [`${UNIT}/root-output`]: 'x', [`${UNIT}/stderr`]: '',
+    [`debug/build/zip/${hash}/fingerprint/lib-zip`]: 'x', [`debug/build/zip/${hash}/out/libzip-${hash}.rlib`]: 'x', [`debug/build/zip/${hash}/out/zip-${hash}.d`]: rule,
+    [`debug/build/ring/${hash}/out/x.c`]: 'x', [`debug/build/ring/${hash}/run/root-output`]: 'x', [`debug/build/ring/${hash}/run/stdout`]: '',
+    'doc/src/app/lib.rs.html': page, 'doc/search-index.js': 'x', 'doc/static.files/SourceSerif4-LICENSE-a2cfd9d5.md': 'x', 'package/app-1.0.0.crate': 'x', 'cargo-timings/cargo-timing.html': 'x',
+  };
+  for (const [name, text] of Object.entries(files)) write(path.join(s.out, name), text);
+  fs.mkdirSync(path.join(s.out, 'tmp'));
+  const [f] = s.retire().folders;
+  assert.equal(f.status, 'deleted', f.reason);
+});
+
+test('a folder whose dep-info shows another work tree, or none, is kept without any record of that use', () => {
+  const s = built();
+  s.depInfo(s.second(), s.out, 'other');
+  s.kept(/built from sources outside its worktree \(.*tree2/);
+  const env = built(); // a library's dep-info has relative paths, but may name the package's folder
+  write(path.join(env.out, 'debug', 'deps', 'lib-0123456789abcdef.d'), `x.rlib: src/lib.rs\n\n# env-dep:CARGO_MANIFEST_DIR=${env.second().replaceAll('\\', '\\\\')}\n`);
+  env.kept(/built from sources outside its worktree \(.*tree2/);
+  const none = built();
+  write(path.join(none.out, 'debug', 'app.d'), 'debug/app.exe: src/main.rs\n');
+  none.kept(/shows from which worktree/);
+  const tools = built();
+  tools.env.CARGO_HOME = path.join(tools.at, 'cargo home');
+  tools.depInfo(path.join(tools.at, 'cargo home', 'registry'), tools.out, 'dep');
+  assert.equal(tools.retire().folders[0].status, 'deleted');
+});
+
+test('a refused deletion leaves the record as it was: later use from another worktree is seen', { skip: !WINDOWS && 'only Windows refuses the move' }, () => {
+  for (const use of ['inherited', 'cmake --build', 'program']) {
+    const s = built();
+    const tree2 = s.second();
+    const fd = fs.openSync(path.join(s.out, 'debug', 'app.exe'), 'r');
+    try { s.kept(/in use or locked/); } finally { fs.closeSync(fd); }
+    if (use === 'inherited') s.env.CARGO_TARGET_DIR = s.out;
+    s.hook('PreToolUse', { inherited: 'cargo build', 'cmake --build': `cmake --build "${s.out}"`, program: `"${path.join(s.out, 'debug', 'app.exe')}"` }[use], { cwd: tree2 });
+    delete s.env.CARGO_TARGET_DIR;
+    s.kept(/also named by another/);
   }
-  for (const name of ['tmp/Cargo.toml', 'tmp/src/main.rs', 'tmp/a/b/Cargo.toml', 'debug/tool/Cargo.toml', 'debug/one.py', 'debug/deps/a/b/c/lib.RS', 'package/mine/main.rs', 'doc/guide.md', 'release/NOTES', 'debug/a/out/x.c']) holds(name, /it holds source/);
-  const target = built();
-  for (const name of ['x86_64-pc-windows-msvc/dist/.fingerprint/a', 'x86_64-pc-windows-msvc/dist/build/ssl-1a/out/bind.rs', 'package/app-1.0.0/Cargo.toml', 'debug/build/ssl-1a/out/ssl/CMakeLists.txt', 'doc/src/app/lib.rs.html', 'doc/search.js', 'doc/static.files/LICENSE.md', 'tmp/run.txt']) write(path.join(target.out, name));
-  assert.equal(target.retire().folders[0].status, 'deleted');
+});
+
+test('a place aside counts only while it is there', () => {
+  const s = built();
+  const [rec] = readRecords(s.env);
+  saveRecord({ ...rec, aside: `${s.out}.deleting-1` }); // written, but the move never happened or was undone
+  s.hook('PreToolUse', `cmake --build "${s.out}"`, { cwd: s.second() });
+  s.kept(/also named by another/);
+});
+
+test('a command in another worktree that uses the folder by its path, or may get it from the environment, keeps it', () => {
+  const s = built();
+  const tree2 = s.second();
+  const x = s.out.replaceAll('\\', '/');
+  const forms = [
+    `cargo test && ${x}/debug/app.exe`, `${x}/debug/app.exe --version`, `cp a.csv ${x}/debug/`, '../out/build/debug/app.exe', 'cd ../out && ./build/debug/app.exe', 'cd ../out/build/debug && ./app.exe',
+    '"$W/out/build/debug/app.exe"', `npm test -- --app=${x}/debug/app.exe`,
+  ].map((c) => [c, {}]);
+  forms.push(['./app.exe', { cwd: path.join(s.out, 'debug') }], ['npm run tauri build', { env: true }], ['./build.sh', { env: true }]);
+  const clean = () => fs.readdirSync(recordsDir(s.env)).filter((n) => n.endsWith('.json'));
+  const before = clean();
+  for (const [command, { cwd = tree2, env }] of forms) {
+    if (env) s.env.CARGO_TARGET_DIR = s.out;
+    s.hook('PreToolUse', command, { cwd });
+    delete s.env.CARGO_TARGET_DIR;
+    const [f] = s.retire().folders;
+    assert.equal(f.status, 'kept', command);
+    assert.match(f.reason, /also named by another/, command);
+    for (const n of clean()) if (!before.includes(n)) fs.unlinkSync(path.join(recordsDir(s.env), n));
+  }
+  for (const command of ['git status', `ls ${x}`, 'npm run build', 'cat ../out/other/a']) s.hook('PreToolUse', command, { cwd: tree2 });
+  assert.equal(s.retire().folders[0].status, 'deleted');
+});
+
+test('the list of names only saves reading: without it, or with half a line, a use is still seen', () => {
+  for (const text of [null, '["', '\n["x.json",null,null]\n[1']) {
+    const s = built();
+    const list = path.join(recordsDir(s.env), 'names.list');
+    if (text === null) fs.unlinkSync(list); else fs.writeFileSync(list, text);
+    s.hook('PreToolUse', `"${path.join(s.out, 'debug', 'app.exe')}"`, { cwd: s.second() });
+    s.kept(/also named by another/);
+  }
+});
+
+test('a worktree that was moved, or whose repository cannot be read, is not gone', () => {
+  const unknown = () => {
+    const s = built();
+    const tree2 = s.second();
+    s.hook('PreToolUse', 'cargo build --target-dir "$Q"', { cwd: tree2 });
+    return [s, tree2];
+  };
+  const [s, tree2] = unknown();
+  git(s.main, 'worktree', 'move', tree2, path.join(s.at, 'tree3'));
+  s.kept(/could not be read from its command/);
+  s.kept(/could not be read from its command/); // the first run did not drop the record
+  git(s.main, 'worktree', 'remove', path.join(s.at, 'tree3'));
+  assert.equal(s.retire().folders[0].status, 'deleted');
+  const [away] = unknown();
+  const [rec] = readRecords(away.env).filter((r) => r.unknown);
+  saveRecord({ ...rec, worktree: path.join(away.at, 'no', 'tree'), repo: path.join(away.at, 'no', 'repo'), admin: path.join(away.at, 'no', 'repo', 'worktrees', 'tree') });
+  away.kept(/could not be read from its command/);
+  const own = built();
+  git(own.main, 'worktree', 'move', own.tree, path.join(own.at, 'moved'));
+  git(path.join(own.at, 'moved'), 'switch', '--detach');
+  own.kept(/Git does not show that its worktree was removed/);
+});
+
+test('a moved worktree is still searched for files that name the folder', () => {
+  const s = built();
+  const other = setup();
+  record({ dir: path.join(other.at, 'out', 'own'), source: other.tree, session: 'B' }, s.env);
+  write(path.join(other.tree, 'build.sh'), `T=${s.out.replaceAll('\\', '/')}\n`);
+  git(other.main, 'worktree', 'move', other.tree, path.join(other.at, 'moved'));
+  s.kept(/a file in another worktree names it \(.*moved/);
+});
+
+test('a build root line permits only what stands there alone', () => {
+  const s = built();
+  const other = path.join(s.at, 'else');
+  for (const line of [`Build root: \`${other}\` (never clean \`${path.dirname(s.out)}\`)`, `Build root: \`${path.dirname(s.out)}\` until May`, `Build root: not \`${path.dirname(s.out)}\``]) {
+    write(path.join(s.at, 'storage.md'), `${line}\n`);
+    assert.equal(s.retire().code, 2, line);
+    assert.ok(fs.existsSync(s.out));
+    assert.equal(s.cli('--worktree', s.tree).folders[0].status, 'kept', line);
+  }
+  s.storage(`${other}\`, \`${path.dirname(s.out)}`);
+  assert.equal(s.retire().folders[0].status, 'deleted');
 });
 
 test('only the folder the command itself made is deleted', () => {
@@ -533,7 +687,7 @@ test('a process that works in the folder or names it keeps it', async (t) => {
     t.after(() => child.kill());
     await new Promise((resolve) => child.stdout.once('data', resolve));
     s.kept(/in use or locked|process uses it/);
-    assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.bin')), label);
+    assert.ok(fs.existsSync(path.join(s.out, 'debug', 'app.exe')), label);
     const ended = new Promise((resolve) => child.once('exit', resolve));
     child.kill();
     await ended;
@@ -542,7 +696,7 @@ test('a process that works in the folder or names it keeps it', async (t) => {
 
 test('an open file keeps the whole folder', () => {
   const s = built();
-  const fd = fs.openSync(path.join(s.out, 'debug', 'app.bin'), 'r');
+  const fd = fs.openSync(path.join(s.out, 'debug', 'app.exe'), 'r');
   try {
     // This process leaves itself out of the list, so on Windows only the refused move shows the open file.
     if (WINDOWS) s.kept(/in use or locked/);
@@ -554,10 +708,11 @@ test('an open file keeps the whole folder', () => {
 
 test('long paths, read-only files and another letter case are handled', () => {
   const s = built();
-  const deep = path.join(s.out, 'debug', ...Array.from({ length: 12 }, (_, i) => `${i}`.padEnd(30, 'n')));
+  const deep = path.join(s.out, UNIT, 'out', ...Array.from({ length: 12 }, (_, i) => `${i}`.padEnd(30, 'n')));
   write(path.join(deep, 'file.o'));
+  write(path.join(s.out, UNIT, 'root-output'));
   assert.ok(deep.length > 300);
-  fs.chmodSync(path.join(s.out, 'debug', 'app.bin'), 0o444);
+  fs.chmodSync(path.join(s.out, 'debug', 'app.exe'), 0o444);
   const r = s.cli('--worktree', WINDOWS ? s.tree.toUpperCase() : s.tree, '--delete');
   assert.equal(r.folders[0].status, 'deleted', r.out);
   assert.ok(!fs.existsSync(s.out));
@@ -585,7 +740,8 @@ test('one folder that cannot be judged is kept and does not hide what was delete
 
 test('a run killed in the middle of a deletion is finished by the next one', async () => {
   const s = built();
-  for (let d = 0; d < 40; d += 1) for (let f = 0; f < 100; f += 1) write(path.join(s.out, 'debug', `${d}`, `${f}`));
+  for (let d = 0; d < 40; d += 1) for (let f = 0; f < 100; f += 1) write(path.join(s.out, UNIT, 'out', `${d}`, `${f}`));
+  write(path.join(s.out, UNIT, 'root-output'));
   const script = path.resolve(import.meta.dirname, '..', '..', 'scripts', 'build-folders.mjs');
   const child = spawn(process.execPath, [script, '--checkout', s.main, '--integration', 'main', '--hardware-root', s.locks, '--storage', path.join(s.at, 'storage.md'), '--worktree', s.tree, '--delete'], { env: s.env, stdio: 'ignore' });
   const ended = new Promise((resolve) => child.once('exit', resolve));

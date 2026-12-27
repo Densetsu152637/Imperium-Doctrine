@@ -130,7 +130,7 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/verify.mjs',
 ];
 // DCT-OWNER/folders: the build folder clean-up uses the retire checks and ships beside them on every host.
-const BUILD_FOLDER_PATHS = ['scripts/build-folders.mjs', 'scripts/build-folders/README.md', 'scripts/build-folders/checks.mjs', 'scripts/hooks/lib/build-note.mjs', 'scripts/hooks/lib/build-record.mjs'];
+const BUILD_FOLDER_PATHS = ['scripts/build-folders.mjs', 'scripts/build-folders/README.md', 'scripts/build-folders/checks.mjs', 'scripts/build-folders/layout.mjs', 'scripts/hooks/lib/build-note.mjs', 'scripts/hooks/lib/build-record.mjs'];
 // DOCTRINE/plan-claims: the on-demand claim rules ship everywhere, the guard with Claude Code.
 const PLAN_CLAIM_PATHS = ['guides/plan-claim.md'];
 const PLAN_VIEW_PATHS = [

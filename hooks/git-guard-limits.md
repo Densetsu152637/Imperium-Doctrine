@@ -64,4 +64,4 @@ The analysis is quote-aware, split on `&& || ; | & newline $( ) ` and backticks 
 
 ## Build folder record
 
-In Claude Code, an allowed command that names a Cargo or CMake build folder (`CARGO_TARGET_DIR`, `--target-dir`, `cmake -B`), works in one, or runs Cargo while the environment names one, also gets a silent record for [build-folders](../scripts/build-folders/README.md); `output-trim.mjs` completes it after the command, also after a failed one. A folder named through a shell variable set elsewhere or a nested shell is never deleted automatically, and keeps older ones while that worktree exists.
+In Claude Code, an allowed command that names a Cargo or CMake build folder (`CARGO_TARGET_DIR`, `--target-dir`, `cmake -B`), uses a recorded one, or may build while the environment names one, also gets a silent record for [build-folders](../scripts/build-folders/README.md); `output-trim.mjs` completes it after the command, also after a failed one. A folder named through a shell variable set elsewhere or a nested shell is never deleted automatically, and keeps older ones until Git shows that worktree is gone.

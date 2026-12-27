@@ -6,11 +6,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { realPath } from '../../lib/real-path.mjs';
-import { dataDir } from './data-dir.mjs';
+import { VARIABLE, listName, plain, recordedFolders, recordsDir, within } from './build-note.mjs';
 import { parseCommands } from './shell-parse.mjs';
 
+export { plain, recordsDir, within };
+
 const WINDOWS = process.platform === 'win32';
-const VARIABLE = /^CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR$/i;
 const MOVES = new Set(['cd', 'chdir', 'pushd', 'push-location', 'set-location', 'sl']);
 /** Text that may name a build folder. Where it stands in a form this file cannot read, the folder counts as unknown. */
 const MENTION = /CARGO_(?:BUILD_)?(?:TARGET|BUILD)_DIR|(?:--|build\.|["'\s]|^)target-dir|build\.build-dir|\bcmake\b[\s\S]*(?:-B|--build|--preset)/i;
@@ -30,11 +31,6 @@ export function keyOf(p) {
   return process.platform === 'linux' ? full : full.toLowerCase();
 }
 
-/** True when key `inner` is `outer` or lies inside it. */
-export const within = (inner, outer) => inner === outer || inner.startsWith(outer.endsWith('/') ? outer : `${outer}/`);
-
-export const recordsDir = (env = process.env) => path.join(dataDir(env), 'build-folders');
-
 /** The commit of a branch from the ref files, or null. */
 function headOf(common, branch) {
   const loose = path.join(common, 'refs', 'heads', branch);
@@ -44,7 +40,10 @@ function headOf(common, branch) {
   return lines.find((l) => l.endsWith(` refs/heads/${branch}`))?.split(' ')[0] ?? null;
 }
 
-/** The work tree holding `dir`, read from its files without starting git: { root, branch, head, repo, linked }, or null. */
+/**
+ * The work tree holding `dir`, read from its files without starting git: { root, branch, head, repo, admin }, or null.
+ * `admin` is the folder Git keeps for a linked work tree, null for the main checkout; it stays when the tree is moved.
+ */
 export function treeOf(dir) {
   for (let at = path.resolve(dir); ; at = path.dirname(at)) {
     const dot = path.join(at, '.git');
@@ -55,7 +54,7 @@ export function treeOf(dir) {
       const branch = /^ref: refs\/heads\/(.+)$/m.exec(fs.readFileSync(path.join(git, 'HEAD'), 'utf8'))?.[1].trim() ?? null;
       const common = path.join(git, 'commondir');
       const repo = fs.existsSync(common) ? path.resolve(git, fs.readFileSync(common, 'utf8').trim()) : git;
-      return { root: realPath(at), branch, head: branch && headOf(repo, branch), repo: realPath(repo), linked };
+      return { root: realPath(at), branch, head: branch && headOf(repo, branch), repo: realPath(repo), admin: linked ? realPath(git) : null };
     }
     if (path.dirname(at) === at) return null;
   }
@@ -64,19 +63,14 @@ export function treeOf(dir) {
 /** True when one of two keys is the other or lies inside it. */
 export const near = (a, b) => within(a, b) || within(b, a);
 
-/** Text with one spelling of paths, to look for a key in it. */
-export const plain = (t) => {
-  const one = t.replace(/[\\/]+/g, '/').replace(/(^|[\s"'`=:(])\/([a-z])\//gim, '$1$2:/');
-  return process.platform === 'linux' ? one : one.toLowerCase();
-};
-
 /** True when the text names the recorded folder or something in it. */
-function mentions(text, rec) {
-  return [rec.key, plain(rec.dir)].some((key) => {
-    for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + 1)) if (!/[\w.-]/.test(text[i + key.length] ?? ' ')) return true;
-    return false;
-  });
-}
+const mentions = (text, folder) => folder.spellings.some((key) => {
+  for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + 1)) if (!/[\w.-]/.test(text[i + key.length] ?? ' ')) return true;
+  return false;
+});
+
+/** True when a path in a command is the folder or lies in it. A path that cannot be read counts when the folder's name is a part of it. */
+const touches = (p, folder) => (p.key ? within(p.key, folder.key) : p.parts.length > 1 && folder.names.some((n) => p.parts.includes(n)));
 
 const expand = (word, variables, bash) => word.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a, b) => variables.get(bash ? a ?? b : (a ?? b).toLowerCase()) ?? all);
 
@@ -138,9 +132,10 @@ function generated(words, tool, at) {
 }
 
 /**
- * What a command line does with build folders: { found, at, quiet }. `found` lists [{ dir, source, used }]: the folder,
+ * What a command line does with build folders: { found, at, quiet, paths }. `found` lists [{ dir, source, used }]: the folder,
  * the folder whose sources the build reads, and whether it only builds what is there. `dir` is null when only running
  * the command would tell it; every form this function does not know ends there. `quiet`: it only prints or searches.
+ * `paths`: where each other command runs, and each of its words read as a path: [{ word, dir, source }].
  */
 export function readCommand(command, { cwd, shell = 'bash' } = {}) {
   const bash = shell !== 'powershell';
@@ -149,6 +144,7 @@ export function readCommand(command, { cwd, shell = 'bash' } = {}) {
   const add = (dir, source, used) => found.push({ dir, source, ...(used && { used }) });
   let at = cwd;
   let quiet = true;
+  const paths = [];
   const visited = [cwd];
   // A folder change inside a subshell, or a change back, is not followed: the source is then not known.
   const unclear = /[({]\s*(?:cd|chdir|pushd|push-location|set-location|sl)\b|\b(?:popd|pop-location)\b/i.test(command);
@@ -171,6 +167,8 @@ export function readCommand(command, { cwd, shell = 'bash' } = {}) {
     for (const value of assigned) add(value === null ? null : resolveWord(value, here, variables, bash), here);
     if (!words.length || (!runs && only(words, tool))) continue;
     quiet = false;
+    if (at) paths.push({ word: '.', dir: at, source: here });
+    for (const word of words.flatMap((w) => [w, w.slice(w.indexOf('=') + 1)])) paths.push({ word, dir: resolveWord(word, here, variables, bash), source: here });
 
     const cargo = tool === 'cargo' || tool === 'cross';
     const after = (...names) => { const i = words.findIndex((w) => names.includes(w)); return i < 0 ? undefined : words[i + 1] ?? ''; };
@@ -197,7 +195,7 @@ export function readCommand(command, { cwd, shell = 'bash' } = {}) {
     }
     if (unread) add(null, here);
   }
-  return { found, at: unclear ? null : at, quiet };
+  return { found, at: unclear ? null : at, quiet, paths };
 }
 
 const statOf = (dir) => fs.lstatSync(dir, { throwIfNoEntry: false, bigint: true });
@@ -217,12 +215,15 @@ export function isOwn(rec, dir = rec.dir) {
 
 const fileFor = (env, ...owner) =>
   path.join(recordsDir(env), `${crypto.createHash('sha256').update(owner.join('\n')).digest('hex').slice(0, 32)}.json`);
-const load = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null);
+/** `aside` says where a deletion moved the folder. It holds only while that folder is there: a refused or undone move leaves none. */
+const settled = (rec) => (rec?.aside && !statOf(rec.aside) ? { ...rec, aside: undefined } : rec);
+const load = (file) => (fs.existsSync(file) ? settled(JSON.parse(fs.readFileSync(file, 'utf8'))) : null);
 
 /** Write a record whole or not at all: a process that ends half way leaves no unreadable record. */
 export function saveRecord({ file, ...rec }) {
   const part = `${file}.${process.pid}.tmp`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  listName(file, rec);
   fs.writeFileSync(part, JSON.stringify(rec));
   fs.renameSync(part, file);
   return { ...rec, file };
@@ -239,13 +240,13 @@ export function record({ dir, source, session, agent }, env = process.env, now =
   if (tree && within(key, keyOf(tree.root))) return null;
   const file = fileFor(env, key, tree?.root ?? session);
   const old = load(file);
-  if (old?.aside && statOf(old.aside)) return { ...old, file }; // its deletion is not finished
+  if (old?.aside) return { ...old, file }; // its deletion is not finished
   const there = statOf(dir) !== undefined;
   const latest = { last: now, branch: tree?.branch ?? null, head: tree?.head ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
   if (!old || !there) {
     return saveRecord({
       v: 1, dir: path.resolve(dir), key, created: !there, session: session || null, worktree: tree?.root ?? null,
-      repo: tree?.repo ?? null, linked: tree?.linked ?? false, at: now, ...latest, file,
+      repo: tree?.repo ?? null, admin: tree?.admin ?? null, at: now, ...latest, file,
     });
   }
   const own = isOwn(old);
@@ -264,14 +265,28 @@ export function confirm({ dir, source, session, background }, env = process.env,
   return saveRecord({ ...old, branch: tree?.branch ?? null, head: tree?.head ?? null, ...(st ? { id: identity(st) } : { started: now }), file });
 }
 
+/**
+ * True when Git shows that the recorded work tree was removed: its repository is there and no longer keeps the folder it
+ * had for it. A missing path alone shows nothing: the work tree may have moved, or its drive may be away.
+ */
+export const removed = (rec) => Boolean(rec.worktree && rec.admin && !fs.existsSync(rec.worktree) && fs.existsSync(path.join(rec.repo, 'HEAD')) && !fs.existsSync(rec.admin));
+
+/** Where the recorded work tree is now, or null. */
+export function placeOf(rec) {
+  if (!rec.worktree || fs.existsSync(rec.worktree)) return rec.worktree;
+  const pointer = rec.admin && path.join(rec.admin, 'gitdir');
+  const at = pointer && fs.existsSync(pointer) ? path.dirname(path.resolve(rec.admin, fs.readFileSync(pointer, 'utf8').trim())) : null;
+  return at && fs.existsSync(at) ? at : null;
+}
+
 /** A build into an unknown folder keeps the older ones until its work tree is gone: no time shows that it stopped using one. */
-export const ended = (rec) => Boolean(rec.unknown && rec.worktree && !fs.existsSync(rec.worktree));
+export const ended = (rec) => Boolean(rec.unknown && removed(rec));
 
 /** A build into a folder nobody can name: any older folder may be the one, in every repository when its own is not known. */
 function recordUnknown(source, session, env, now = Date.now()) {
   let tree = null;
   try { tree = source ? treeOf(source) : null; } catch { /* a work tree that cannot be read is not known */ }
-  saveRecord({ v: 1, unknown: true, worktree: tree?.root ?? null, repo: tree?.repo ?? null, session: session || null, at: now, file: fileFor(env, '?', tree?.root ?? session) });
+  saveRecord({ v: 1, unknown: true, worktree: tree?.root ?? null, repo: tree?.repo ?? null, admin: tree?.admin ?? null, session: session || null, at: now, file: fileFor(env, '?', tree?.root ?? session) });
 }
 
 /** Every record, each with its file. A record that cannot be read throws: it may name a folder others use. */
@@ -284,7 +299,7 @@ export function readRecords(env = process.env) {
     if (rec?.v !== 1 || !(rec.unknown ? typeof rec.at === 'number' : typeof rec.dir === 'string' && typeof rec.key === 'string')) {
       throw new Error(`${file} is not a readable build folder record, so nothing can be judged; look at it, then remove that one file`);
     }
-    return { ...rec, file };
+    return { ...settled(rec), file };
   });
 }
 
@@ -294,7 +309,7 @@ export function recordCommand(input, env = process.env) {
   const cwd = input.cwd || process.cwd();
   const after = /^PostToolUse/.test(input.hook_event_name);
   const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
-  const { found, at, quiet } = readCommand(input.tool_input.command, { cwd, shell });
+  const { found, at, quiet, paths } = readCommand(input.tool_input.command, { cwd, shell });
   const who = { session: input.session_id, agent: input.agent_id };
   const each = (list, fn) => { for (const f of list) try { fn(f); } catch { /* no record, no deletion */ } };
   const named = found.filter((f) => f.dir && !f.used);
@@ -302,8 +317,8 @@ export function recordCommand(input, env = process.env) {
   each(named, (f) => record({ ...f, ...who }, env));
   each(new Set(found.filter((f) => !f.dir).map((f) => f.source)), (source) => recordUnknown(source, input.session_id, env));
   if (quiet) return undefined;
-  // A folder the session's environment names goes to every Cargo build that names none itself.
-  if (/\bcargo\b/i.test(input.tool_input.command)) for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
+  // A folder the session's environment names goes to every Cargo build that names none itself, whatever starts it.
+  for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
 
   // Whatever the form of the command: a recorded folder that it uses, or whose path stands in its text, is used here too.
   const text = plain(input.tool_input.command);
@@ -311,8 +326,10 @@ export function recordCommand(input, env = process.env) {
   const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir) }));
   const sources = found.length ? [...new Set(found.map((f) => f.source))] : [at];
   const tree = (source) => (source && !treeOf(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
-  return each(readRecords(env).filter((r) => !r.unknown && !r.aside && !keys.some((k) => near(k, r.key))), (r) => {
-    const by = used.filter((f) => near(f.key, r.key)).map((f) => f.source);
-    each(by.length ? by : mentions(text, r) ? sources : [], (source) => record({ dir: r.dir, source: tree(source), ...who }, env));
+  const words = paths.map((p) => ({ ...p, key: p.dir && keyOf(p.dir), parts: plain(p.word).split('/') }));
+  return each(recordedFolders(env).filter((r) => !keys.some((k) => near(k, r.key))), (r) => {
+    const by = [...used.filter((f) => near(f.key, r.key)), ...words.filter((p) => touches(p, r))].map((f) => f.source);
+    const rec = by.length || mentions(text, r) ? load(r.file) : null;
+    if (rec && !rec.aside) each(new Set(by.length ? by : sources), (source) => record({ dir: rec.dir, source: tree(source), ...who }, env));
   });
 }
