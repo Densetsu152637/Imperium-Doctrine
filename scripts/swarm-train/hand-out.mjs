@@ -36,20 +36,24 @@ const plan = (options, args) => {
  * passed by a claim that another run made meanwhile. Each run counts after its own marker lies there, so the last one sees all.
  */
 function claimForest(state, id, runner, options, over) {
+  const path = join(state, 'claim', `${slug(id)}.json`);
+  const mine = existsSync(path) && readJson(path)?.holder === runner;
   if (claim(state, 'claim', id, runner) !== runner) return { taken: true };
   if (over()) { release(state, 'claim', id); return { full: true }; }
   if (!options['plan-tool']) return { claimed: { id } };
   // This run had it before an interruption: the plan still names us, and asking again would answer `running`.
-  const path = join(state, 'claim', `${slug(id)}.json`);
-  const before = readJson(path);
+  const before = readJson(path) || { id, holder: runner, at: new Date().toISOString() };
   if (before.handed) return { claimed: before.handed };
-  const handed = (claimed) => { writeJson(path, { ...before, handed: claimed }); return { claimed }; };
+  // The plan has given the forest by now: a marker that cannot be completed loses the note, not the forest.
+  const handed = (claimed) => { try { writeJson(path, { ...before, handed: claimed }); } catch { /* asked again, the plan names us */ } return { claimed }; };
   const r = plan(options, ['next', '--only', id, '--checkout', options.checkout, '--into', options.into, '--holder', `swarm-${runner}`]);
   const row = r.data?.claimed?.find((entry) => entry.id === id);
   if (row) return handed({ id, branch: row.branch, worktree: row.worktree });
   const why = r.data?.waiting?.find((entry) => entry.id === id);
   // No tool offers a forest above an unmerged parent yet: the marker decides.
   if (['dependency', 'not-contained'].includes(why?.code)) return handed({ id });
+  // The plan names this run already: an earlier call got the forest and could not write it down.
+  if (why?.code === 'running' && (why.holder ? why.holder === `swarm-${runner}` : mine)) return handed({ id, ...(why.branch ? { branch: why.branch } : {}), ...(why.worktree ? { worktree: why.worktree } : {}) });
   release(state, 'claim', id);
   // Without its answer somebody else may hold the forest in the plan, so an old or failing tool stops the run.
   if (!why) throw new Error(`the plan tool did not hand out ${id}${r.status === 2 ? ' (it has no `next`: leave planTool out)' : ''}: ${r.out.trim().slice(0, 300)}`);

@@ -125,14 +125,27 @@ export function stateFolder(options) {
   return join(resolve(checkout, gitIn(checkout)('rev-parse', '--git-common-dir').trim()), 'doctrine-swarm', slug(options.run));
 }
 
+// Windows refuses to replace, remove or open a file while another process has it open or replaces it, which lasts moments.
+const BUSY = ['EPERM', 'EACCES', 'EBUSY'];
+const patient = (act, ms = 5000) => {
+  const until = Date.now() + ms;
+  for (;;) {
+    try { return act(); } catch (error) {
+      if (!BUSY.includes(error.code) || Date.now() >= until) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5 + Math.random() * 30);
+    }
+  }
+};
+
 export function writeJson(path, value) {
-  writeFileSync(`${path}.${process.pid}.tmp`, `${JSON.stringify(value)}\n`);
-  renameSync(`${path}.${process.pid}.tmp`, path);
+  const fresh = `${path}.${process.pid}.tmp`;
+  patient(() => writeFileSync(fresh, `${JSON.stringify(value)}\n`));
+  try { patient(() => renameSync(fresh, path)); } catch (error) { rmSync(fresh, { force: true }); throw error; }
 }
 
 export function readJson(path) {
   // Windows PowerShell writes a redirected file with a byte order mark.
-  try { return JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; }
+  try { return JSON.parse(patient(() => readFileSync(path, 'utf8'), 1000).replace(/^\uFEFF/, '')); } catch { return null; }
 }
 
 /** Every readable marker of a kind, by file name; the names of damaged ones go to `damaged`. */
@@ -162,7 +175,7 @@ export function leftOpen(marker) {
 /** Append one event. A short line in append mode is written whole, also with several writers. */
 export function logEvent(state, event) {
   mkdirSync(state, { recursive: true });
-  appendFileSync(join(state, 'events.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`);
+  patient(() => appendFileSync(join(state, 'events.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`));
 }
 
 export function readEvents(state) {
@@ -177,7 +190,7 @@ export function claim(state, kind, name, holder, more = {}) {
   mkdirSync(join(state, kind), { recursive: true });
   const path = join(state, kind, `${slug(name)}.json`);
   try {
-    writeFileSync(path, `${JSON.stringify({ id: name, holder, at: new Date().toISOString(), ...more })}\n`, { flag: 'wx' });
+    patient(() => writeFileSync(path, `${JSON.stringify({ id: name, holder, at: new Date().toISOString(), ...more })}\n`, { flag: 'wx' }));
     return holder;
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
@@ -195,7 +208,7 @@ export function chainOf(state) {
   return links;
 }
 
-export const release = (state, kind, name) => rmSync(join(state, kind, `${slug(name)}.json`), { force: true });
+export const release = (state, kind, name) => patient(() => rmSync(join(state, kind, `${slug(name)}.json`), { force: true }));
 
 /** Seconds since a file changed, or null: tells a stuck run from a slow one. */
 export const ageOf = (path) => (existsSync(path) ? Math.round((Date.now() - statSync(path).mtimeMs) / 1000) : null);

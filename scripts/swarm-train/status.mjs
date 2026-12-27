@@ -263,7 +263,9 @@ function openIn(state, last, joins, { repo, name, history }) {
   const train = resume.trains[name.toLowerCase()];
   const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed').map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
-  return [findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
+  // A repair on the branch of a forest that this train holds would be missing from the next one, which counts the forest as done.
+  const late = [...joinedForests(state, joins)].filter((id) => resume.forests[id] && !resume.forests[id].merged);
+  return [late.length && `the joined state lacks the newest commit of ${late.join(', ')}`, findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
     train.unread.length && `repairs nobody read: ${train.unread.join(', ')}`, unheard.length && `remote failures no join heard of: ${unheard.join(', ')}`,
     owesReading(state, joins, last, { sha: (id) => resume.forests[id]?.sha, holds: history.holds }) && 'a forest without a finished critic or reading of its repair, or security code without an audit',
     owesSeam(state, joins, { name, forests: resume.forests, holds: history.holds }) && 'no seam review read all of it'].filter(Boolean);

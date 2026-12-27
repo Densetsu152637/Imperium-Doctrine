@@ -15,7 +15,7 @@ import { demandOf, hooksOf, planNodes } from '../../scripts/swarm-train/plan-nod
 import { BLOCKS } from '../../scripts/swarm-train/plan-kinds.mjs';
 import { admit, closeReview, contentOf, keepRemarks, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
 import { report } from '../../scripts/swarm-train/report.mjs';
-import { planPath } from '../../scripts/swarm-train/state.mjs';
+import { claim, planPath, readJson, writeJson } from '../../scripts/swarm-train/state.mjs';
 import { ASK_LIMIT, askedPaths, askPath } from '../../scripts/swarm-train/ask-path.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'swarm-train-'));
@@ -1295,4 +1295,71 @@ test('the files of a repair reach to the end of what joins, not only to the mark
   commit('other-repair');
   git('checkout', '-q', start);
   assert.deepEqual(fixes().map((x) => x.sha), [late, first]);
+});
+
+test('a marker that another process has open is written as soon as it is free', async () => {
+  const path = join(base, 'busy.json');
+  writeJson(path, { id: 'x', n: 1 });
+  const holder = execFile(process.execPath, ['-e', `const fs = require('fs'); fs.openSync(${JSON.stringify(path)}, 'r'); process.stdout.write('open'); setTimeout(() => {}, 700)`]);
+  await new Promise((done) => holder.stdout.once('data', done));
+  writeJson(path, { id: 'x', n: 2 });
+  assert.equal(readJson(path).n, 2);
+});
+
+test('four runs that claim side by side share the forests, and each keeps its own when it asks again', async () => {
+  const own = join(base, 'four');
+  const book = join(base, 'four-plan');
+  mkdirSync(book);
+  const planner = join(base, 'four-plan.mjs');
+  // It remembers who has a forest, and says only that it is running.
+  writeFileSync(planner, `import { writeFileSync } from 'node:fs';
+const of = (name) => process.argv[process.argv.indexOf(name) + 1];
+const id = of('--only');
+let row;
+try { writeFileSync(${JSON.stringify(book)} + '/' + id, of('--holder'), { flag: 'wx' }); row = { claimed: [{ id, branch: 'node/' + id, worktree: '/none/' + id }] }; } catch { row = { waiting: [{ id, code: 'running' }] }; }
+console.log(JSON.stringify(row));`);
+  const ids = Array.from({ length: 12 }, (_, i) => `f${i}`);
+  const go = (runner) => new Promise((done, fail) => { execFile(process.execPath, [tool, 'take', '--state', own, '--runner', String(runner), '--want', ids.join(','), '--count', '12', '--max-worktrees', '40',
+    '--plan-tool', planner, '--plan', 'p', '--checkout', repo, '--into', base], { encoding: 'utf8' }, (error, out) => (error ? fail(error) : done(JSON.parse(out)))); });
+  const round = async () => (await Promise.all([1, 2, 3, 4].map(go))).map((x) => { assert.equal(x.low, ''); return x.claimed.map((entry) => entry.id).sort(); });
+  const first = await round();
+  assert.deepEqual(first.flat().sort(), [...ids].sort(), 'each forest once, none lost');
+  assert.deepEqual(await round(), first);
+  // The note of what the plan gave is missing: the run still has its forest; a stranger's stays with him.
+  const [mine] = first.flat();
+  const runner = first.findIndex((list) => list.includes(mine)) + 1;
+  const path = join(own, 'claim', `${mine}.json`);
+  const { handed, ...bare } = readJson(path);
+  writeJson(path, bare);
+  assert.ok(handed && (await go(runner)).claimed.some((entry) => entry.id === mine));
+  writeFileSync(join(book, 'other'), 'somebody');
+  const asked = take(own, { runner: 1, want: 'other', count: 1, 'plan-tool': planner, plan: 'p', checkout: repo, into: base });
+  assert.deepEqual([asked.claimed, asked.taken], [[], ['other']]);
+  assert.equal(claim(own, 'claim', 'other', '2'), '2', 'and its marker is free again');
+});
+
+test('a following train refuses one whose forest was repaired and read but not joined again', () => {
+  const own = join(base, 'repair-unjoined');
+  const start = git('rev-parse', '--abbrev-ref', 'HEAD');
+  git('checkout', '-qb', 'node/lr', 'swarm/x');
+  const built = commit('lr-1');
+  const repair = commit('lr-2');
+  git('checkout', '-q', start);
+  mark({ state: own, kind: 'built', id: 'lr', sha: built, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'review', id: 'lr', sha: built, file: reply('lrc', { findings: [finding], coveredAll: true }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: built, file: reply('lrj', { status: 'done', merged: ['lr'], ran: ['unit'], failures: [] }) });
+  mark({ state: own, kind: 'fixed', id: `critic-lr-${built.slice(0, 7)}-1`, sha: repair, security: 'no' });
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-between-areas-1', sha: repair, file: reply('lrs', { findings: [], coveredAll: true }) });
+  assert.throws(() => earlierTrain(own, { repo }), /the joined state lacks the newest commit of lr/);
+  mark({ state: own, kind: 'join', id: 'alpha-2', sha: repair, file: reply('lrk', { status: 'done', merged: ['lr'], ran: ['unit'], failures: [] }) });
+  assert.doesNotThrow(() => earlierTrain(own, { repo }));
+});
+
+test('a findings verdict that only calls the earlier blocks repaired adds no defect without a description', () => {
+  const own = join(base, 'only-repaired');
+  judge(own, closeReview(own, savePlan('only-repaired', [planNode('a')])), { a: [block('no-item')] });
+  const { batch, parts } = closeReview(own, savePlan('only-repaired', [planNode('a', { title: 'other' })]));
+  const say = (answers) => recordReview(own, reply('or', { records: [{ batch, kind: 'part', part: 1, fixes: [], verdicts: [{ ...parts[0].nodes[0], verdict: 'findings', findings: [], answers }] }] }));
+  const told = say([{ id: 'a B1', state: 'repaired', reason: 'item 2' }]);
+  assert.deepEqual([told.blocks, told.passed], [[], 1]);
 });

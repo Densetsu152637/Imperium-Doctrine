@@ -285,7 +285,8 @@ export function recordReview(state, file) {
     const path = join(state, 'planned', `${slug(v.id)}.json`);
     const old = readJson(path);
     const told = sorted(v.findings || [], { seen: old?.seen, now: old?.parts, earlier: Boolean(old?.before?.length) });
-    const standing = (v.answers || []).some((x) => !['repaired', 'refuted'].includes(x?.state) && (old?.before || []).some((block) => sameId(x?.id, block.id, old.before)));
+    // A verdict without a new finding speaks of the earlier blocks it answers, whatever it says of them.
+    const standing = (v.answers || []).some((x) => (old?.before || []).some((block) => sameId(x?.id, block.id, old.before)));
     if (v.verdict === 'findings' && !v.findings?.length && !standing) told.found.push('a defect without a description');
     const blocks = told.found.filter(isBlock);
     const present = old?.id === v.id && old.revision === v.demand;
