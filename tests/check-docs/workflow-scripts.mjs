@@ -362,8 +362,14 @@ test('implement-node leaves optional close work with root without dispatching an
 });
 
 test('implement-node and swarm-roadmap set an explicit minimum model on every agent', async () => {
-  const run = async (name, args) => {
-    const counter = { agents: 0, calls: [] };
+  // A train accepts a build only on the forest's own branch; the plain stub reply names another.
+  const onBranch = (prompt, opts) => {
+    if (!opts.schema) return 'text';
+    const branch = opts.agentType === 'doctrine:implementer' && prompt.match(/--branch (\S+)/)?.[1];
+    return branch ? { ...fake(opts.schema), branch } : fake(opts.schema);
+  };
+  const run = async (name, args, agent) => {
+    const counter = { agents: 0, calls: [], agent };
     await dryRun(name, args, counter);
     return counter.calls;
   };
@@ -377,7 +383,7 @@ test('implement-node and swarm-roadmap set an explicit minimum model on every ag
   const verifiers = high.filter((c) => /^verify:/.test(c.opts.label));
   assert.ok(critics.length && critics.every((c) => c.opts.model === 'opus'));
   assert.equal(verifiers.length, 0);
-  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 });
+  const roadmap = await run('swarm-roadmap', { nodes: NODES, model: 'sonnet', criticModel: 'opus', tier: 2 }, onBranch);
   assert.ok(roadmap.every((c) => c.opts.model), 'every agent has a model');
   assert.ok(roadmap.some((c) => c.opts.model === 'sonnet') && roadmap.some((c) => c.opts.model === 'opus'));
 });

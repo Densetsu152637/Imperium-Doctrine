@@ -2,7 +2,7 @@
 
 Hooks in `hooks.json` run as dependency-free Node scripts. See [declaration inspection](../skills/environment-configuration/SKILL.md#inspect-hook-declarations).
 
-**These guards are best-effort.** The Bash and PowerShell guard matches command text; it cannot see aliases, scripts that run `git` internally, `cd` before a command, environment tricks, or commands built at run time. It lowers the chance of a mistake and gives a clear reason when a rule is hit. It is not a security boundary. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) (it denies what it cannot check) fails open: on any error, unreadable input or unknown scope it exits 0 with no output, so a hook bug blocks no work.
+**These guards are best-effort**, not a security boundary. The shell guard reads command text and cannot see aliases, scripts that run `git`, an earlier `cd`, environment tricks or commands built at run time. Every script except the git guard ([it fails closed](git-guard-limits.md)) and the [enabled worker policy](../skills/pursue/policy.md) fails open: on an error, unreadable input or unknown scope it exits 0 without output. If either cannot start, crashes or times out, Claude Code 2.1.295+ blocks the call; older versions run it. During a pack update a command is refused once: retry it. If that repeats, the owner [repairs the pack](guard-failure.md) in a terminal.
 
 A subagent is recognised by a non-empty `agent_id` in the hook input. The main session (root) has none, so leaf-only rules never apply to it.
 
@@ -37,15 +37,13 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `pre-compact.mjs` | PreCompact `manual\|auto` | none: prints compaction instructions, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims oversized command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
-| `context-hint.mjs` | PreToolUse reads | none: large-read hint; may deny a blind `Read` ([context output](../guides/context-output.md)) | all |
+| `context-hint.mjs` | PreToolUse reads | none: large-read hint, never a refusal ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
 | `request-queue.mjs`, [`plan-review.mjs`](plan-review.md) | Stop | [request queue](request-queue.md): no owner request without a state | main session |
 | `writer-cap.mjs` | SubagentStart, PermissionDenied, PostToolUse | [writer cap](owner-overrides.md) slots | worker dispatches |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
-Allowed on purpose: see [limits](git-guard-limits.md#allowed-on-purpose).
-
-Quoting, separators, script blocks, heredocs and wrappers: see [git guard command text handling](git-guard-limits.md#command-text-handling).
+Limits: [allowed on purpose](git-guard-limits.md#allowed-on-purpose), [command text handling](git-guard-limits.md#command-text-handling).
 
 ## Result gate and lessons
 
@@ -73,15 +71,15 @@ Quoting, separators, script blocks, heredocs and wrappers: see [git guard comman
 
 ## Leaf start
 
-`subagent-start.mjs` runs on SubagentStart for agent types matching `^doctrine:` (the plugin agents, `doctrine:<profile>`; the script checks the same pattern again). It returns `hookSpecificOutput.additionalContext`: the inbox path, leaf workflow and available [Leaf controls](../hosts/claude-code.md#leaf) from `workflowDir` or the installed plugin. Older checkouts supply the entrance alone. The agent's own body is its profile, so no bootstrap reads are needed. The part stays under 9,500 characters (`MAX_CHARS`); an oversized entrance becomes a pointer to the file, an unreadable one an instruction to read it. Other subagents get nothing. The host injects the context again only when the subagent's context no longer holds the earlier copy (after auto-compaction).
+`subagent-start.mjs` runs on SubagentStart for agent types matching `^doctrine:` (the plugin agents, `doctrine:<profile>`; the script checks the same pattern again). It returns `hookSpecificOutput.additionalContext`: the inbox path, the result form to copy, compacted leaf workflow and available [Leaf controls](../hosts/claude-code.md#leaf) from `workflowDir` or the installed plugin. Older checkouts supply the entrance alone. The agent's own body is its profile, so no bootstrap reads are needed. The part stays under 9,500 characters (`MAX_CHARS`); an oversized entrance becomes a pointer to the file, an unreadable one an instruction to read it. Other subagents get nothing. The host injects the context again only when the subagent's context no longer holds the earlier copy (after auto-compaction).
 
 ## Skill guard
 
-`skill-guard.mjs` enforces DG6 for the Skill tool: a doctrine skill whose `SKILL.md` role-gate line (the first `Role:` line after the frontmatter) says `Role: root` is root-only, whole, for every subagent, the critic included. It reads the skill name from `tool_input.skill` (the field the host sends; `command` and `name` are read as fallbacks), matches `doctrine:<name>` and a bare `<name>` against the plugin's `skills/*/SKILL.md` (by directory and frontmatter name), and never matches another plugin's `<plugin>:<name>`. Shared text leaves and critics need lives in `Role: shared` files (`skills/recovery/stalls.md`, `skills/review-gates/critic-rounds.md`), which they read as files. It fails open, never closed: on a missing skill name or an unreadable or empty skills index it allows the call and appends `{ts, hook, session_id, agent_id, reason}` to `${CLAUDE_PLUGIN_DATA}/hook-errors.jsonl`. Not guarded: typing `/skillname` (the host bypasses PreToolUse for it, root only in practice) and `Read` of root-role files (allowed as review data).
+`skill-guard.mjs` enforces DG6 for the Skill tool: a doctrine skill whose `SKILL.md` role-gate line (the first `Role:` line after the frontmatter) says `Role: root` is root-only, whole, for every subagent, the critic included. It reads the skill name from `tool_input.skill` (the field the host sends; `command` and `name` are read as fallbacks), matches `doctrine:<name>` and a bare `<name>` against the plugin's `skills/*/SKILL.md` (by directory and frontmatter name), and never matches another plugin's `<plugin>:<name>`. Shared text leaves and critics need lives in `Role: shared` files (`skills/recovery/stalls.md`, `skills/review-gates/critic-rounds.md`), which they read as files. It fails open, never closed: on a missing skill name or an unreadable or empty skills index it allows the call and appends `{ts, hook, session_id, agent_id, reason}` to `${CLAUDE_PLUGIN_DATA}/hook-errors.jsonl`. Repeats raise `count` and `last_ts`. Not guarded: typing `/skillname` (the host bypasses PreToolUse for it, root only in practice) and `Read` of root-role files (allowed as review data).
 
 ## Context flush and output trim
 
-`/doctrine:flush` writes a per-session context ledger; `pre-compact.mjs` feeds it to `/compact` as focus instructions; `output-trim.mjs` trims oversized Bash and PowerShell output. Details, the option `trimChars` and the failure behavior are in [context flush and output trim](context-flush.md).
+`/doctrine:flush` writes a per-session context ledger; `pre-compact.mjs` feeds it to `/compact` as focus instructions; `output-trim.mjs` trims oversized Bash and PowerShell output. Details: [context flush and output trim](context-flush.md).
 
 Eligible large text results can also be indexed in the local session scope. The Codex and Claude Code host coverage, limits, lookup commands, opt-out settings, and evidence caveats are documented in [Large tool output and evidence lookup](../guides/context-output.md).
 

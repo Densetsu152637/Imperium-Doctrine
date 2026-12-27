@@ -1,4 +1,5 @@
 // Entry point so `node --test tests/xhost` runs every cross-host suite (DCT-XHOST): Node resolves the directory to this file.
+import '../sandbox-home.mjs'; // first: no test writes into the real home
 import('./claude-surface/surface.test.mjs');
 import('./registry/registry.test.mjs');
 import('./neutralisation/neutralisation.test.mjs');

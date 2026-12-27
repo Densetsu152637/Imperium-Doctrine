@@ -1,5 +1,6 @@
 // P2 replays: a queued question is surfaced once, again only on a blocked event naming it, and the owner's answer is
 // appended to the ledger verbatim with its date.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

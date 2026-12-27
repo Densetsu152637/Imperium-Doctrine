@@ -1,4 +1,5 @@
 // One short check per copied command; their behaviour is tested in Imperium-Tools.
+import '../sandbox-home.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

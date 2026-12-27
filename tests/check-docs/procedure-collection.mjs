@@ -11,6 +11,7 @@ function fixture(t) {
   const suite = join(root, 'tests', 'check-docs');
   mkdirSync(suite, { recursive: true });
   copyFileSync(join(import.meta.dirname, 'index.js'), join(suite, 'index.js'));
+  copyFileSync(join(import.meta.dirname, '..', 'sandbox-home.mjs'), join(suite, '..', 'sandbox-home.mjs'));
   // Stub the existing suites to exercise the actual entry without recursively running this test.
   for (const name of readdirSync(import.meta.dirname).filter((name) => name.endsWith('.mjs'))) {
     writeFileSync(join(suite, name), '');

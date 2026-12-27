@@ -75,6 +75,12 @@ test('seeded Git decisions retain the Claude wire format and host-specific denia
   }
 });
 
+test('the Claude field onFailure stays out of the hooks generated for other hosts', () => {
+  for (const host of loadRegistry().hosts.filter(({ id }) => id !== 'claude-code')) {
+    for (const [, manifest] of hookFiles(host)) assert.doesNotMatch(manifest, /onFailure/, host.id);
+  }
+});
+
 test('context hooks register only eligible Codex tools and leave Antigravity unchanged', () => {
   const { hosts } = loadRegistry();
   const codex = hosts.find(host => host.id === 'codex');

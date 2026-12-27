@@ -2,6 +2,7 @@
 // Checks: one TOML agent per Doctrine agent with the documented keys, tiers inherit unless the override file maps them,
 // a bad override is rejected, the manifest and skill stubs are present, the Codex package carries its own adapter doc and
 // no Claude-only or Antigravity files, and the package installs cleanly.
+import '../../sandbox-home.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

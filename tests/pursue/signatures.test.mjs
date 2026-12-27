@@ -1,5 +1,6 @@
 // P3 replays: exact-match CI failure signatures are classified with their owning fix and expire with that PR; any
 // mismatch or hook error leaves the failure for the model.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
