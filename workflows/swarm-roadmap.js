@@ -744,7 +744,9 @@ const absorb = (repo, r) => {
   // The test names the defect: its message may change from run to run (a time, a path), its attempts must not start again.
   // A run of a state from before the repair says nothing about the repair.
   const old = (x) => known.some((entry) => entry.key === x.test && x.remote && entry.status === 'fixed' && entry.joinedIn > joinOf(train, x.remote))
-  const failures = [...r.failures.filter((x) => !old(x)).map((x) => ({ ...x, key: x.test })),
+  // One finding for one test; what fails here says more than what failed remotely.
+  const told = r.failures.filter((x) => !old(x)).sort((x, y) => Boolean(y.remote) - Boolean(x.remote))
+  const failures = [...new Map(told.map((x) => [x.test, { ...x, key: x.test }])).values(),
     ...(r.compiles ? [] : [{ key: 'compile', test: trains[repo].branch, signature: 'no build', cause: 'the train does not compile' }])]
   const red = new Set(failures.map((x) => x.key))
   // A red test is over only when its suite ran again.

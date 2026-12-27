@@ -764,7 +764,7 @@ test('a remote failure is repaired once: neither its old report nor a run from b
   const nodes = [...many(7), ...many(8).map((n, i) => node(`x${n.id}`, { deps: [i < 7 ? n.id : 'n1'] }))];
   const failure = (sha) => ({ test: 'T', signature: 's', cause: 'only on linux', remote: sha });
   // Join 2 hears of the run of h1. Join 3 holds the repair and hears of the run of h2, which was older than the repair.
-  const news = { 2: { failures: [failure('h1')], remoteRead: ['h1'] }, 3: { failures: [failure('h2')], remoteRead: ['h2'] } };
+  const news = { 2: { failures: [failure('h1'), failure('h1')], remoteRead: ['h1'] }, 3: { failures: [failure('h2')], remoteRead: ['h2'] } };
   let n = 0;
   const { result, calls, labels } = await run({ nodes, tier: 3, remoteChecks: true }, { ticks: (key) => (/^build:xn/.test(key) ? 30 + 12 * Number(key.slice(8)) : 1),
     agents: (prompt, { label }) => (mergeLabel(label) ? joined(prompt, `h${++n}`, news[n] || {}) : undefined) });
