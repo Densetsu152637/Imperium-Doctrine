@@ -25,6 +25,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | | | `leaf-pr`: `gh pr merge`, `gh pr ready`, non-draft `gh pr create` | subagents only |
 | | | `intake`: `git commit` and `git push` before root intake, see [Intake gate](intake-gate.md) | root only |
 | `intake-gate.mjs` | PreToolUse `Edit\|Write\|NotebookEdit` (`--mode pre`), PostToolUse `Read\|Grep` (`--mode post`) | `intake`: root edits and writes denied until it reads `workflows/root-delegation.md`, see [Intake gate](intake-gate.md) | root only |
+| `intake-gate.mjs`, `owner-edit-gate.mjs` (Codex) | PreToolUse `Edit\|Write\|NotebookEdit`, `apply_patch` | `protected-path`: paths in the repository's `.doctrine/protected-paths`; shell writes are not caught, see [Protected paths](protected-paths.md) | implementer subagents only |
 | `leaf-guard.mjs` | PreToolUse `Agent\|Task` | `leaf-spawn`: subagents do not spawn agents | subagents only |
 | `answer-guard.mjs` | PreToolUse `mcp__imperium__respond_permission\|mcp__imperium__answer_questions` | `root-answers`, see [Answer guard](answer-guard.md) | subagents only |
 | `result-gate.mjs` | PreToolUse `SubagentHandback`, `SubagentStop` | `result-gate`: a workflow leaf hands back a pointer line to a valid result file in the [report inbox](report-inbox.md), or an inline report ending with a valid `doctrine-result/1` block after at most 1,200 characters of prose | workflow leaves only |
