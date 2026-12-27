@@ -15,14 +15,19 @@ Parallel workers and task admission. See [host adapters](../../guides/host-adapt
 - Local agent permissions: root vets each permission request from a local agent it started and answers it itself. It allows only what the brief's envelope covers (the paths and commands the brief assigns), denies everything else, and escalates to the user anything consequential: external effects, irreversible steps, secrets, or a change to a security boundary. Read-only briefs allow reads only. The mechanical fixer below can commit its scoped work. A pre-approved envelope passed at session start, where the harness supports one, only settles requests root would have allowed; it never widens the envelope, and the harness's safety floor and deny rules still apply.
 - Local agent limits: an agent has no step cap; root watches it for repetition (the same calls and results) and steers or stops it, instead of restarting a capped agent with smaller pieces. Before starting one, check the free VRAM or memory against the model's need (the owner may be using the GPU); if short, queue the work and do not start. Treat a small local model's report as leads, and verify every locator, quoted line and claimed result before use.
 
+## Local implementer lane
+
+In the Aedile implementer lane a local model implements and a hosted critic or validator accepts. Today a local model may implement only a [mechanical fix](#local-mechanical-fixer). Feature work, refactors, design decisions and Frontier-trigger work stay hosted. The lane trial (`scripts/aedile-trial.mjs`, procedure beside it) is the falsifier: unless its five merged-PR cases reach a first-try pass rate of 40% or more, the lane stays at the mechanical fixer. No result exists yet, and only a change to this text by the owner widens the lane.
+
 ## Local mechanical fixer
 
 Until the local implementer trial is measured, the editing lane is limited to mechanical fixes. A local leaf may apply a fully specified, accepted fix of about ten changed lines or fewer when it owns the fix and its paths are clear under [worktree admission](../worktrees/SKILL.md#parallel-work-and-worktrees):
 
 - Give it the file and line, relevant excerpt, verbatim minimal fix, named check and an owned worktree. Apply the same ownership and explicit owner controls as for hosted writers.
-- Require an approved model with an eligible safety status, a host-supported scoped permission envelope for that leaf and a profile that receives Doctrine instructions. A model flagged by AUTO-NOABLIT is ineligible. If eligibility or support is unknown, use the hosted implementer.
+- Require an approved model with an eligible safety status, a host-supported scoped permission envelope for that leaf and a profile that receives Doctrine instructions. A model flagged by AUTO-NOABLIT is ineligible as an implementer lane model, with no override here: one the model listing flags, or with `abliterated`, `abliteration`, `uncensored`, `heretic`, `refusal-removed`, `no-refusal` or `unfiltered` in its name, metadata or card. If eligibility or support is unknown, use the hosted implementer.
+- Under Imperium, start the leaf with the Imperium MCP `start_session` in the environment the user designates for local agents, hold its [leases](#local-agents) for the whole run and vet its [permission requests](#local-agents).
 - The fixer applies the exact change, runs the named check, commits locally and returns the result. Send scope changes and additional findings back to root. Frontier-trigger work stays hosted.
-- Accept only with green tests and a hosted critic or validator reviewing the actual diff. Root handles integration and publication. A failed local attempt falls back once to the hosted tier.
+- Accept only with green tests and a hosted critic or validator reviewing the actual diff. Root handles integration and publication. A failed or unavailable local attempt falls back once to the hosted tier; never retry it locally.
 
 ## Staging and reuse
 
