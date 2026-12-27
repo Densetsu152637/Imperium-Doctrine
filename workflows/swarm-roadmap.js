@@ -1103,8 +1103,8 @@ const finish = async () => {
       const [, read] = await Promise.all([joins(), twice(delta)])
       const touched = items.map((x) => x.forest).filter((id) => F.has(id))
       flagged(read, touched.length ? touched : merged(repo).map((f) => f.id))
-      if (read?.coveredAll) await verify(note(read.findings, 'delta', repo, '', key), `verify:${train.repo}:delta${round + 1}`)
-      else train.seam = 'not run'
+      if (!read?.coveredAll) train.seam = 'not run'
+      if (read) await verify(note(read.findings, 'delta', repo, '', key), `verify:${train.repo}:delta${round + 1}`)
     }))
   }
 }
@@ -1163,8 +1163,17 @@ const builtOf = (repo) => [...F.values()].filter((f) => f.repo === repo && f.sta
 const complete = (repo) => green(trains[repo]) && !trains[repo].repairs.length && trains[repo].seam !== 'not run' && audited(repo) && builtOf(repo).every((f) => f.merged && (f.review !== 'unread' || f.reread))
 const used = Object.keys(trains).filter((repo) => builtOf(repo).length)
 const done = used.length > 0 && used.every(complete) && !openItems().length
+// What an unconverged run lacks, when no stopping rule already says it.
+const lacks = () => [...used.flatMap((repo) => {
+  const train = trains[repo]
+  const unread = builtOf(repo).filter((f) => f.merged && f.review === 'unread' && !f.reread).map((f) => f.id)
+  const out = builtOf(repo).filter((f) => !f.merged).map((f) => f.id)
+  return [train.dead, !train.dead && !green(train) && 'its joined head is not green', out.length && `not joined: ${out.join(', ')}`, train.seam === 'not run' && 'a seam or delta review did not read everything', !audited(repo) && 'no audit covers the head', unread.length && `no critic read all of ${unread.join(', ')}`]
+    .filter(Boolean).map((why) => `${train.repo}: ${why}`)
+}), ...(openItems().length ? [`open: ${openItems().map((x) => x.id).join(', ')}`] : []), ...(used.length ? [] : ['no forest was built'])].join('; ')
+const why = paused || (!lead || (done && !stopped) ? '' : stopped || lacks())
 return {
-  mode, status: paused ? 'paused' : !lead ? 'handed over' : done && !stopped ? 'finished' : 'unconverged', ...(paused || stopped ? { why: paused || stopped } : {}), start, size, waves,
+  mode, status: paused ? 'paused' : !lead ? 'handed over' : done && !stopped ? 'finished' : 'unconverged', ...(why ? { why } : {}), start, size, waves,
   ...(runner.of > 1 ? { runner } : {}),
   forests: rows, counts, review: reviewed([...F.values()].filter((f) => f.held).map((f) => f.n)), delivered, failed: rows.filter((row) => ['failed', 'abandoned'].includes(row.state)).map((row) => row.id), blocked,
   skippedByCap: following, next: following,

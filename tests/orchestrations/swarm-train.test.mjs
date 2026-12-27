@@ -769,6 +769,17 @@ test('security code that a seam or delta reviewer sees in an ordinary forest get
   assert.ok(delta.labels.some((label) => label.startsWith('audit:')), delta.labels.join());
 });
 
+test('a delta critic that could not read everything still tells what it found, and the result says what is missing', async () => {
+  const { result } = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
+    : label.startsWith('seam') ? { findings: [fault({ forest: 'a' })], coveredAll: true } : label === 'delta:alpha:1' ? { findings: [fault({ severity: 'critical', scenario: 'the repair removes the permission check' })], coveredAll: false } : undefined),
+  child: (input, built) => (input.id.startsWith('repair-final-2') || input.id.startsWith('repair-final-3') ? { ...built, status: 'failed' } : undefined) });
+  assert.equal(result.status, 'unconverged');
+  assert.deepEqual(result.open.map((x) => x.scenario), ['the repair removes the permission check']);
+  const quiet = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { agents: (prompt, { label }) => (label.startsWith('verify') ? real(prompt)
+    : label.startsWith('seam') ? { findings: [fault({ forest: 'a' })], coveredAll: true } : label.startsWith('delta') ? { findings: [], coveredAll: false } : undefined) });
+  assert.deepEqual([quiet.result.status, quiet.result.why], ['unconverged', 'alpha: a seam or delta review did not read everything']);
+});
+
 test('a serious finding nobody can settle stays open and is described', async () => {
   const unsure = (prompt) => ({ verdicts: real(prompt).verdicts.map((entry) => ({ ...entry, verdict: 'unsure' })) });
   const { result } = await run({ nodes: [node('a'), node('b', { deps: ['a'] })] }, { child: (input, built) => (input.id.startsWith('repair') ? { ...built, acceptance: input.acceptance.map((check) => ({ check, pass: false })) } : undefined),
