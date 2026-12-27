@@ -49,20 +49,7 @@ Doctrine's own CI (`.github/workflows/docs.yml`) is ready for the train: it runs
 
 ## build-folders
 
-`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; with `--delete`, which only the retirement step gives, it removes those for which all of this holds:
-
-- The recorded command itself made it. `git-guard.mjs` records before a command that names the folder whether it was there, and `output-trim.mjs` records after the command which folder it made; a refused command, or a folder made by hand, moved there or later made again, does not count. `--record` makes and records a folder in one step.
-- One worktree on one branch used it. Another one is seen when a hooked Cargo, CMake or make command there named the folder, one inside or around it, or has its path anywhere in the text, or when its Cargo configuration (also in a parent folder) names it. A folder named in a form the hook cannot read (a variable set elsewhere, a nested shell, a CMake preset) keeps every older folder of that repository until that worktree is gone, at most 14 days; when the worktree is not known either, every older folder of all repositories for 14 days.
-- The worktree is named with `--worktree`, unlocked, clean and still on that branch, or it is already gone.
-- The branch is merged into the base now: after a fetch, Git shows its head came in through a merge, or `gh` reports a merged pull request into the base with that head. When the branch is gone, that pull request must hold the commit the last build started from.
-- No running process and no hardware lease names it, no session that built there holds a lease, and nothing holds it open: it is renamed first, which Windows refuses while a file or current folder inside is in use.
-- It is no shared cache: tool caches in the environment, a `target-dir` in Cargo's own configuration, and each ``Shared cache: `<path>` `` line of `local-paths/storage.md` . Without that file, or with such a line that cannot be read, `--delete` stops: pass `--storage <file>`, or `--storage none` when there is no such list. When the file names a build root, only a folder inside the root qualifies, never the root.
-- It lies outside every Git work tree, holds no repository, has a file that Cargo, CMake or `--record` writes (or is empty), and no link in it leads out. Links are removed, never followed. Its top holds only folders Cargo or CMake make, with no source or other build there or, in loose folders such as `tmp`, one level down, and no project file such as `Cargo.toml` lies anywhere in it, except where the tools unpack sources.
-- It is not a link, a drive root, or a folder that is or holds the home folder, a worktree or Doctrine's own data.
-
-Everything else is printed with its reason and left. Each deletion is written to `build-folders/deleted.jsonl` in the plugin data folder with path and size, and the next run finishes one that was cut off. Pass `--hardware-root <dir>` when Hardware Lock uses another `lockRoot`; `leases` in the output says when no lock folder was found. Fast-forward merges without a pull request are not recognised as merged.
-
-Limits of the sharing check: use from a host or tool without these hooks, from inside a script, or by `make`, `ninja` or `ctest` in a folder only a shell could resolve is not seen. There only the process, lease and rename checks protect the folder, so give each worktree its own. A folder that two overlapping commands first made is kept.
+`node scripts/build-folders.mjs --checkout <any checkout> [--worktree <path being retired>] [--delete]` lists the build folders agents made outside their worktrees; `--delete`, which only the retirement step gives, removes those that meet every condition in [build-folders](build-folders/README.md).
 
 ## tools-sync
 

@@ -53,4 +53,4 @@ A merge-on-green watcher (a script that waits for green CI and a converged revie
 
 ## Mechanics (Claude lane)
 
-The retire step, the backstop sweep and the merge train's `--retire` option are scripted: see [retire](../../scripts/README.md#retire). The conditions for deleting a build folder outside its worktree: [build-folders](../../scripts/README.md#build-folders).
+The retire step, the backstop sweep and the merge train's `--retire` option are scripted: see [retire](../../scripts/README.md#retire). The conditions for deleting a build folder outside its worktree: [build-folders](../../scripts/build-folders/README.md).

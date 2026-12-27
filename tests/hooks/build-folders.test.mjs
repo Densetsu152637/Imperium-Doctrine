@@ -255,7 +255,9 @@ test('a file in another worktree that names the folder keeps it, tracked, new or
     assert.equal(s.retire().folders[0].status, 'deleted', name);
   }
   const broken = built();
-  fs.writeFileSync(path.join(broken.second(), '.git'), 'gitdir: nowhere');
+  const dot = path.join(broken.second(), '.git');
+  fs.unlinkSync(dot); // a hidden file: Windows refuses to write over it
+  fs.writeFileSync(dot, 'gitdir: nowhere');
   broken.kept(/could not be searched/);
 });
 

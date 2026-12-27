@@ -132,6 +132,7 @@ const TOOLS_COPY_PATHS = [
   'scripts/lib/real-path.mjs',
   // DCT-OWNER/folders
   'scripts/build-folders.mjs',
+  'scripts/build-folders/README.md',
   'scripts/build-folders/checks.mjs',
   'scripts/hooks/lib/build-note.mjs',
   'scripts/hooks/lib/build-record.mjs',
@@ -240,7 +241,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 187, codex: 173, antigravity: 172, generic: 169 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 188, codex: 174, antigravity: 173, generic: 170 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
