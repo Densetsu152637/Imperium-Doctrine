@@ -1,6 +1,44 @@
----
-section: Changed
----
+# Changelog 0.24
+
+Earlier releases appear in [CHANGELOG-0.23.md](CHANGELOG-0.23.md).
+
+### 0.24.0
+
+For users, in short:
+
+#### 1. A plan is built as a train
+
+A forest is a group of plan nodes that one agent builds together. When you ask for a swarm on a plan, `swarm-roadmap` now builds its forests as a train: each one starts as soon as the forests it depends on are built, a critic reads each one while others are still being built, one merger joins them and runs the tests on your computer, and defects are repaired in batches. At the end the main session publishes one pull request per repository instead of one per forest. A small plan, or one with a single forest that can start, still becomes an ordinary single run.
+
+#### 2. "Zerg it" for large plans
+
+A swarm builds at most 6 or 12 forests at once, by its tier. A zerg has no such limit: it runs as wide as the plan, the computer and the usage allowance permit, and starts remote CI once, at the end. It needs at least 24 forests that can start and your own word for it, such as "zerg it". It is never chosen for you.
+
+#### 3. How to start one
+
+Give the session your plan and say "swarm this plan" or "zerg it". The session first has the plan reviewed, then shows a measured start line with the number of forests and the width, and then starts. The steps and one complete call are in [skills/swarm/launch.md](skills/swarm/launch.md), the rules in [skills/swarm/train.md](skills/swarm/train.md). An interrupted train goes on from what it finished.
+
+#### 4. The plan is reviewed before anything is built
+
+Critics read every node first. A **block** is a defect that would make the work fail, such as two forests that create the same type, or a promise that no check covers. It holds back its own forest and what depends on it, until the plan is corrected or a critic takes the block back. Everything else is a **remark**: it stops nothing and goes to the builder, who has to answer it. Only you can waive a review, in your own words and for one node.
+
+#### Known limits
+
+- No complete train has run on a real project yet. The proof so far is tests with scripted agents and temporary Git repositories.
+- The time and the cost of a train are not measured. A zerg can use a large part of a usage allowance in a short time.
+- Several runs side by side were tested on one computer only, without real builders.
+- The hand-out through a plan tool needs its `next` and `requeue` commands and was tested with a stand-in.
+- With 105 forests and 300 repairs, `status` took about 6 seconds. Removing 105 finished worktrees takes several `clean` calls, because one call removes for about 10 seconds.
+- The old way of one draft pull request per forest is gone, with the arguments `stack`, `handoffOnly`, `assignments` and `replyFormat`. A record of such a run is refused with instructions.
+
+#### Added
+
+- Plan review flow (inert until the pinned plan tool has `review`): `plan-check` gate mode takes the `review close` output and runs one critic per part.
+- A Claude Code Stop reminder names your plan nodes that wait for review, once per set; the result gate names, once, an implementer's unrecorded open points.
+- Rules for plan review once per batch, at its end, and for `--waive` on the owner's order.
+
+#### Changed
+
 - **Every roadmap swarm is a pipelined train, and "zerg it" removes its width limit.** `swarm-roadmap` now builds every forest a plan can serve: a child starts as soon as its parents are built, a rolling critic reads each forest without blocking anybody, one merger joins and tests locally beside the builders, and findings are repaired in batches. Root publishes one pull request per repository instead of one per forest. A swarm is bounded by its tier and may run remote CI at each join; a zerg (from 24 forests, on the owner's word only) runs as wide as the plan allows, over several runs side by side, with one remote run at the end. Every forest ends in a named state, and an interrupted run resumes from markers (`scripts/swarm-train.mjs`). The old path, one draft pull request and critic gate per forest, is removed with its arguments `stack`, `handoffOnly`, `assignments` and `replyFormat`; a record of an old run is refused with instructions. The rules a train suspends are in `skills/swarm/train.md`.
 - **The plan review and a train lose less.** A critic sees every open node that names the same file or folder, `record` lists what a critic called a block but did not prove, an unanswered hand-out no longer skips the final reviews, two runs never pass the worktree limit together, and an audit covers generated files and commits after the last repair marker.
 - **A roadmap swarm builds nothing that was not reviewed for defects first.** `swarm-roadmap` starts a forest only when each of its nodes has a critic's verdict for its present content without an open defect; a claim such as `result: passed` starts nothing. A defect holds back its own forest and what depends on it, and the corrected forest joins the running train. `swarm-train.mjs plan-review` divides the plan among critics and keeps the verdicts, `admit` lets a corrected forest in, and a waiver needs the owner's words and a reason. Forest states and the marks for critic, tests and security use the words of the plan tool.
@@ -10,3 +48,9 @@ section: Changed
 - **A swarm train closes the gaps its second review found.** What a builder of a run beside the lead left open reaches the lead. A suite may stay unproven only when the project says this computer cannot run it, and its forests are then `skipped`, not green. An audit that does not cover its area is not repeated without end. A joined state with an open hole or an unaudited security repair is not offered for a push. A plan defect stays until the plan or a critic answers it. A repaired red test stays open until its suite ran again, also over a resume, and a lead joins what is built before it pauses for a silent run. `swarm-train.mjs` now carries the plan review, a resume and a following train in script copies, so nobody types them, and each remote failure is repaired once.
 - **A swarm train refuses what it would have ignored, and carries plans of any size.** An unknown setting is refused with the known names, and `builds.rule` gives every builder, repairer and merger one more limit. Git, not the repairer, says whether a repair changed a file of a security forest. A copy too large for one script file is launched in checked part files, with the matching `implement-node` beside it. A child that cannot start pauses the run and costs no forest an attempt. A shared file is a collision only when the finding names what collides. `crates/x/` and `./crates/x` are one path, unreadable paths are named, a review batch without an answer is sent again, and `measure` says when the run is a single one that opens a pull request.
 - **A swarm train closes the gaps its third review found.** A following train starts only from a finished one, not from one that is merely green. A builder cannot record a forest without answering its checks. Where the project names no checks, a reader confirms that a suite cannot run here, and no train with an unproven suite is called green. A remote failure that returns after its repair, or that a join without a test run heard of, stays open. An error in the final phase no longer loses the account. A plan of one repository may leave the repository name out, and a misspelt name is refused. Lock files belong to no forest.
+- This repository's CI no longer runs on a pull request into a `release/**` branch; the release train's pull request into `main` runs every job on every system.
+
+#### Fixed
+
+- **A swarm train of more than 100 forests resumes in seconds, and a third train knows the first.** `swarm-train.mjs status`, `contained`, `clean` and `launch --after` asked Git one question for each pair of commits, which passed the time limit of a command from about 50 forests on. They now read the history of a repository once and answer from it; the answers are the same. A shallow or damaged clone is named as `gap`, and a checkout that does not know the joined state is refused. A following train keeps the chain of all trains it stands on, checks each of them again, and refuses a broken link by its name.
+- **Several runs that claim work at the same moment no longer lose a forest on Windows.** A marker that another process has open is written again for a bounded time, and a run keeps a forest that the plan tool already names as its own. A following train refuses one whose forest was repaired after its last join.
