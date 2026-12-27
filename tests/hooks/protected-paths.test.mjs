@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { decisionOf, makeTmp, reasonOf, rmTmp, runHookScript } from './helpers.mjs';
 import { handle as codexEdit } from '../../scripts/hooks/owner-edit-gate.mjs';
-import { globRegExp } from '../../scripts/hooks/lib/protected-paths.mjs';
+import { globRegExp, protectedDenial } from '../../scripts/hooks/lib/protected-paths.mjs';
 
 const tmp = fs.realpathSync.native(makeTmp('doctrine-protected-'));
 after(() => rmTmp(tmp));
@@ -137,6 +137,18 @@ describe('protected paths', () => {
     assert.equal(patch('*** Update File: src/lib.rs'), null);
     assert.equal(patch('*** Delete File: ci/gate.sh', { agent_id: 'a', agent_type: 'doctrine-tester' }), null);
     assert.equal(patch('nothing readable')?.hookSpecificOutput.permissionDecision, 'deny');
+  });
+
+  test('a path the file system gives no real path for is matched as named', (t) => {
+    // Some RAM disks and volume drivers have no final-path lookup: lstat reads a file that realpath refuses.
+    t.mock.method(fs.realpathSync, 'native', () => { throw Object.assign(new Error('EISDIR'), { code: 'EISDIR' }); });
+    const edit = (file) => protectedDenial({
+      hook_event_name: 'PreToolUse', tool_name: 'Edit', cwd: guarded, tool_input: { file_path: file }, ...implementer,
+    });
+    fs.writeFileSync(path.join(plain, 'src', 'here.rs'), '');
+    assert.equal(edit(path.join(plain, 'src', 'here.rs')), null, 'no list');
+    const denied = edit(path.join(guarded, 'ci', 'gate.sh'));
+    assert.match(JSON.stringify(denied), /ci\/gate\.sh is protected by/);
   });
 
   test('globs: ** crosses folders, * and ? do not', () => {

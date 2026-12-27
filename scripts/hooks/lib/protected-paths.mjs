@@ -48,7 +48,9 @@ function physical(file, depth = 0) {
       exists = fs.existsSync(current);
     } else {
       // The native real path gives the stored case, and expands short names and substituted drives.
-      current = stat ? fs.realpathSync.native(next) : next;
+      // Some volumes have no such lookup: the name stays as given, which still matches (only short names are lost).
+      current = next;
+      if (stat) try { current = fs.realpathSync.native(next); } catch { /* keep the name */ }
       exists = Boolean(stat);
     }
   }
