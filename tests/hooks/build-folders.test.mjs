@@ -538,7 +538,7 @@ test('a command in another worktree that uses the folder by its path, or may get
     `cargo test && ${x}/debug/app.exe`, `${x}/debug/app.exe --version`, `cp a.csv ${x}/debug/`, '../out/build/debug/app.exe', 'cd ../out && ./build/debug/app.exe', 'cd ../out/build/debug && ./app.exe',
     '"$W/out/build/debug/app.exe"', `npm test -- --app=${x}/debug/app.exe`,
   ].map((c) => [c, {}]);
-  forms.push(['./app.exe', { cwd: path.join(s.out, 'debug') }], ['npm run tauri build', { env: true }], ['./build.sh', { env: true }]);
+  forms.push(['./app.exe', { cwd: path.join(s.out, 'debug') }], ['npm run tauri build', { env: true }], ['./compile.sh', { env: true }], ['npm start', { env: true }]);
   const clean = () => fs.readdirSync(recordsDir(s.env)).filter((n) => n.endsWith('.json'));
   const before = clean();
   for (const [command, { cwd = tree2, env }] of forms) {
