@@ -2,6 +2,7 @@
 // classification, the retire sweep being a dry run, bounded lists, the memory index count, recorded processes, and
 // the read-only guarantee (no ref, file or worktree changes). Remote-tracking refs are made with update-ref, so
 // nothing is pushed and no remote is configured.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

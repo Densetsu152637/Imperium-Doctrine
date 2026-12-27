@@ -107,7 +107,8 @@
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pursue-policy.mjs"
           ],
-          "timeout": 10
+          "timeout": 10,
+          "onFailure": "block"
         }
       ]
     },
@@ -121,7 +122,8 @@
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/git-guard.mjs"
           ],
-          "timeout": 15
+          "timeout": 15,
+          "onFailure": "block"
         }
       ]
     },
@@ -685,7 +687,7 @@
     },
     "implementation-planning": {
       "name": "implementation-planning",
-      "description": "Root only. Plan pickup at intake, dependency-graph plan documents, node table, consolidation and completion."
+      "description": "Root only. Plan pickup at intake, plans kept as data with forests, consolidation and completion."
     },
     "media-analysis": {
       "name": "media-analysis",

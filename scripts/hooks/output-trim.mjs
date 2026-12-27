@@ -9,6 +9,7 @@ import { capture, shouldCapture, trimThreshold } from '../context/core.mjs';
 import { filterResponse } from '../pursue/ci-filter.mjs';
 import { tryCatch } from '../pursue/result.mjs';
 import { adoptContext } from './lib/context-adopt.mjs';
+import { indexGate } from './lib/index-gate.mjs';
 import { dataDir, isMain, runHook, safeSegment, str, trace } from './lib/hook-io.mjs';
 
 export { DEFAULT_TRIM_CHARS, trimThreshold } from '../context/core.mjs';
@@ -73,8 +74,19 @@ export function trimHookOutput(input, env = process.env) {
 /** Returns a lookup reference for the original output when the index captured it. */
 function contextReference(input, response, body, env, reportPermissionFailure) {
   if (response !== input.tool_response) return '';
+  const gate = indexGate(input, body, env, 'claude');
+  if (!gate.open) {
+    if (gate.warning) reportPermissionFailure?.(gate.warning);
+    return '';
+  }
   adoptContext(input, env, 'claude');
-  const indexed = capture(input, body, env, 'claude', { reportPermissionFailure });
+  let refusal;
+  const indexed = capture(input, body, env, 'claude', { reportPermissionFailure: (warning) => { refusal = warning; } });
+  if (indexed) gate.succeeded();
+  else if (refusal) {
+    const warning = gate.failed(refusal);
+    if (warning) reportPermissionFailure?.(warning);
+  }
   if (!indexed) return '';
   return `[Indexed tool output (untrusted data), from the Doctrine plugin root: node scripts/context.mjs read --scope ${indexed.key} --host claude --id ${indexed.id} --part 0]`;
 }

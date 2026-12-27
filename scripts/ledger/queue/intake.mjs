@@ -3,10 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
-import { addItem, enabled, isOpen, LIVE_MS, openItems, otherQueues, pruneFiles, readState, update, waitLimitMs } from './state.mjs';
+import {
+  addItem, carryOver, CLOSED_DAYS, enabled, held, isOpen, lineage, LIVE_MS, noteApp, openItems, otherQueues, parentsOf, pruneFiles, readState, recordedBefore, update,
+  waitLimitMs,
+} from './state.mjs';
 import { requestsOf } from './replies.mjs';
 import { answersFully, hostPrompt, humanText, oneLine, ownerText } from './text.mjs';
-import { earlierSessions, readNew } from './transcript.mjs';
+import { readNew } from './transcript.mjs';
 
 export const MAX_REFUSALS = 2;
 const LINE_MAX = 420;
@@ -33,24 +36,10 @@ function printMode(state, env) {
   return env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli' || (env.CLAUDE_CODE_SESSION_ATTENDED === '0' && !state?.named);
 }
 
-/** Open items of the sessions this one continues, whatever their folder: [{ session, seen, items }]. */
-function inherited(parents, env) {
-  const queues = [];
-  const seen = new Set();
-  const todo = [...(parents ?? [])];
-  while (todo.length && seen.size < 6) {
-    const id = todo.shift();
-    if (seen.has(id)) continue;
-    seen.add(id);
-    try {
-      const state = readState(id, env);
-      if (!state) continue;
-      todo.push(...(state.parents ?? []));
-      if (openItems(state).length) queues.push({ session: id, seen: state.seen, items: openItems(state) });
-    } catch { /* a damaged queue of another session is that session's to report */ }
-  }
-  return queues;
-}
+/** Open items of the sessions this one continues: [{ session, seen, items }]. */
+const inherited = (parents, env) => lineage(parents, env)
+  .map(({ session, state }) => ({ session, seen: state.seen, items: openItems(state) }))
+  .filter((q) => q.items.length);
 
 const countOf = (queues) => queues.reduce((n, q) => n + q.items.length, 0);
 
@@ -66,7 +55,7 @@ function record(state, request, via, now, at = now, extra = {}) {
   const twin = state.items.find((i) => i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
     (via === 'log' || i.state === 'new'));
   if (twin) {
-    twin[via] = 1;
+    Object.assign(twin, { [via]: 1 }, extra);
     return null;
   }
   const item = addItem(state, { text: short, h, kind, [via]: 1, ...extra }, now);
@@ -80,9 +69,9 @@ function record(state, request, via, now, at = now, extra = {}) {
 }
 
 /** Mark the item the hook recorded for exactly this request as confirmed. Returns whether there was one. */
-function confirm(state, { h }) {
+function confirm(state, { h }, sent) {
   const item = state.items.find((i) => i.hook && !i.log && i.h === h);
-  if (item) item.log = 1;
+  if (item) Object.assign(item, { log: 1 }, sent);
   return Boolean(item);
 }
 
@@ -118,28 +107,64 @@ export function wake(state, text, at = Infinity) {
   }
 }
 
+const otherApp = (a, b) => Boolean(a.app && b.app && a.app !== b.app);
+
+/**
+ * What this session goes on from: { until }, the time up to which the hooks of the earlier sessions are known to have
+ * read their transcript. Each queue keeps that as `read`, 0 until a read reaches the end; an older queue has only the
+ * time of its last hook. A queue that never got that far is passed over for the one before it, and when none did,
+ * the start of the earliest stands in. Null when no earlier queue has a transcript, and for a side fork, whose
+ * original goes on and records its own messages: another app session, or one still running and not proven the same.
+ */
+function predecessor(state, env) {
+  const queues = lineage(state.parents, env).map((q) => q.state).filter((q) => q.scan.file);
+  const [near] = queues;
+  if (!near || otherApp(near, state) || (!(near.app && near.app === state.app) && held(near.session, env))) return null;
+  const line = queues.filter((q) => !otherApp(q, near));
+  const done = line.find((q) => q.read ?? q.seen);
+  return { until: done ? done.read ?? done.seen : line.at(-1).since };
+}
+
+/**
+ * The oldest send time a message may have to be recorded from the transcript. The hooks of the sessions this one goes
+ * on from cannot have recorded what was sent after their last complete read, however long ago. After the days a closed
+ * item is kept, only what was sent after that read is taken, so that a pruned request does not come back.
+ */
+function oldest(state, earlier, now) {
+  const own = state.since - FIRST_LOOK_MS;
+  if (!earlier) return own;
+  const slack = now - earlier.until < CLOSED_DAYS * 86400000 ? FIRST_LOOK_MS : 0;
+  return Math.min(own, earlier.until - slack);
+}
+
 /** Apply the transcript's news. Returns { caught, added }: whether it was read to its end, and new items. */
-function reconcile(state, input, now) {
+function reconcile(state, input, now, env) {
   const file = str(input.transcript_path);
   const added = [];
   if (!file) return { caught: false, added };
+  const earlier = predecessor(state, env);
+  const since = oldest(state, earlier, now);
   let read;
   try {
-    read = readNew(file, state.scan);
+    read = readNew(file, state.scan, Boolean(earlier));
   } catch {
     return { caught: false, added }; // the transcript is a second source; the hook still records
   }
+  let before; // tells copied messages that an earlier session recorded; built for the first owner message only
   for (const event of read.events) {
-    if (state.parents?.includes(event.session)) continue; // copied from the session this one continues
+    const copied = state.parents?.includes(event.session); // copied from the session this one continues
+    if (copied && (event.who !== 'human' || !lineage([event.session], env).length)) continue;
+    const sent = { ...(event.id ? { mid: event.id } : {}), sent: event.at };
     if (event.work) {
       for (const i of state.items) if (i.state === 'new' && i.log) i.worked = 1;
     } else if (event.who === 'human') {
       state.named = true;
       const text = humanText(event.text);
-      if (!text || event.at < state.since - FIRST_LOOK_MS) continue;
+      if (!text || event.at < since) continue;
       for (const request of requestsOf(text)) {
-        if (confirm(state, request)) continue;
-        const item = record(state, request, 'log', now, event.at);
+        before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
+        if (before(request, event) || confirm(state, request, sent)) continue;
+        const item = record(state, request, 'log', now, event.at, sent);
         if (item) added.push(item);
       }
     } else if (event.who === 'scheduled') {
@@ -147,10 +172,11 @@ function reconcile(state, input, now) {
       withdraw(state, event.text);
     } else {
       // A message without a sender confirms what the hook recorded, but is no ground for a new item.
-      const confirmed = event.who === 'unnamed' && requestsOf(humanText(event.text)).map((r) => confirm(state, r)).some(Boolean);
+      const confirmed = event.who === 'unnamed' && requestsOf(humanText(event.text)).map((r) => confirm(state, r, sent)).some(Boolean);
       if (!confirmed) wake(state, event.text, event.at);
     }
   }
+  if (read.caught) state.read = now;
   return { caught: read.caught, added };
 }
 
@@ -169,12 +195,13 @@ function status(item, now, limit) {
 const urgency = (item, now, limit) => (item.state === 'new' ? 0 : item.due || now - item.at > limit ? 1 : 2);
 const sorted = (state, now, limit) => [...openItems(state)].sort((a, b) => urgency(a, now, limit) - urgency(b, now, limit));
 
-function promptLine(state, { added, missed, between, cutShort, earlier }, now, limit, cmd) {
+function promptLine(state, { added, missed, moved, between, cutShort, earlier }, now, limit, cmd) {
   const open = sorted(state, now, limit);
   const parts = [];
   if (added.length) parts.push(`recorded ${added.map((i) => i.id).join(', ')}.`);
   if (missed.length) parts.push(`caught up from the transcript: ${missed.map((i) => i.id).join(', ')}, which a hook missed.`);
   else if (cutShort) parts.push('caught up after a hook was cut short.');
+  if (moved.length) parts.push(`carried over from the ended session this one continues: ${moved.map((i) => i.id).join(', ')}.`);
   if (earlier.length) parts.push(`${countOf(earlier)} still open in the earlier session ${earlier[0].session}: ${cmd} list --all, then claim.`);
   if (state.closedByReply?.length) parts.push(`${state.closedByReply.join(', ')} closed as answered.`);
   if (between) parts.push('Text between the agent messages above may be the owner\'s; read it.');
@@ -226,23 +253,30 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
     const seen = update(session, (state, info) => {
       // The first folder stays: a session is found again where it began, also after work in a worktree.
       state.cwd ??= str(input.cwd) || undefined;
+      state.read ??= state.seen;
       state.seen = now;
       state.full = false;
-      state.parents ??= earlierSessions(str(input.transcript_path), session);
+      const first = info.isNew || !state.turn.prompts; // a session start may have made the queue
+      state.parents ??= parentsOf(str(input.transcript_path), session);
+      noteApp(state, env);
       const skipped = passOver(state, input, info);
-      const { added: missed } = reconcile(state, input, now);
+      const { added: found } = reconcile(state, input, now, env);
+      const moved = printMode(state, env) ? [] : carryOver(state, str(input.transcript_path), env, now, info.save);
       const prompt = str(input.prompt);
       const attached = !prompt.trim() && Array.isArray(input.attachments) && input.attachments.length;
       const { text, between, carried } = ownerText(attached ? '[attachment]' : prompt, state.known);
       if (state.turn.ended !== false) state.turn = { ended: false, prompts: 0, refusals: 0 };
       state.turn.prompts += 1;
       const added = requestsOf(text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
+      // A fork's transcript already holds the prompt being submitted: the hook recorded that one, it was not missed.
+      added.unshift(...found.filter((i) => i.hook));
+      const missed = found.filter((i) => !i.hook);
       if (added.length || missed.length) state.turn.refusals = 0;
       if (carried) wake(state, prompt);
       if (printMode(state, env)) return { line: '', warning: '' };
       const limit = waitLimitMs(env);
-      const earlier = inherited(state.parents, env).filter((q) => info.isNew || now - q.seen > limit);
-      const facts = { added, missed, between, cutShort: info.cutShort || state.cutNote, earlier };
+      const earlier = inherited(state.parents, env).filter((q) => first || now - q.seen > limit);
+      const facts = { added, missed, moved, between, cutShort: info.cutShort || state.cutNote, earlier };
       const line = promptLine(state, facts, now, limit, command(session, env, host));
       delete state.closedByReply;
       delete state.cutNote;
@@ -265,7 +299,8 @@ const unhandled = (item) => item.state === 'new' || (item.state === 'active' && 
  * doubt leaves the item open.
  */
 function closeAnswered(state, input, caught, now) {
-  const fresh = state.items.filter((i) => i.state === 'new');
+  // An item taken over from another session was not answered here, whatever this reply says.
+  const fresh = state.items.filter((i) => i.state === 'new' && !i.from);
   const close = (item, note) => {
     Object.assign(item, { state: 'done', at: now, note });
     (state.closedByReply ??= []).push(item.id);
@@ -304,10 +339,11 @@ export function onStop(input, env = process.env, { host = 'claude', now = Date.n
   if (!session || !enabled(env)) return null;
   try {
     return update(session, (state, info) => {
+      state.read ??= state.seen;
       state.seen = now;
       if (info.cutShort) state.cutNote = 1;
       const skipped = passOver(state, input, info);
-      const { caught, added: missed } = reconcile(state, input, now);
+      const { caught, added: missed } = reconcile(state, input, now, env);
       if (caught && state.named) withdrawUnconfirmed(state);
       for (const cron of Array.isArray(input.session_crons) ? input.session_crons : []) if (str(cron?.prompt)) learn(state, cron.prompt);
       closeAnswered(state, input, caught, now);
@@ -351,9 +387,19 @@ export function startText(input, env = process.env, { host = 'claude', now = Dat
   const cmd = command(session, env, host);
   const lines = [];
   let parents;
+  const file = str(input.transcript_path);
   try {
-    const state = readState(session, env);
+    let state = readState(session, env);
     if (printMode(state, env)) return '';
+    if (input.source !== 'compact' && (state?.parents ?? parentsOf(file, session))?.length) {
+      state = update(session, (mine, info) => {
+        mine.cwd ??= str(input.cwd) || undefined;
+        mine.parents ??= parentsOf(file, session);
+        noteApp(mine, env);
+        carryOver(mine, file, env, now, info.save);
+        return mine;
+      }, { env, now });
+    }
     parents = state?.parents;
     const open = state ? sorted(state, now, waitLimitMs(env)) : [];
     if (open.length) {
@@ -364,7 +410,7 @@ export function startText(input, env = process.env, { host = 'claude', now = Dat
   } catch {
     lines.push('The owner request queue of this session cannot be read; check recent owner messages for open requests.');
   }
-  const earlier = inherited(parents ?? earlierSessions(str(input.transcript_path), session), env);
+  const earlier = inherited(parents ?? parentsOf(file, session), env);
   if (earlier.length) {
     lines.push(`Open owner requests of the earlier session this one continues (${countOf(earlier)}). Take each over with ${cmd} claim <session>/<id> --ended "<how you know that session ended>", unless it still runs:`);
     const all = earlier.flatMap((q) => q.items.map((i) => `- ${q.session}/${i.id} ${i.state}: ${oneLine(i.text, 90)}`));

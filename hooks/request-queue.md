@@ -51,7 +51,7 @@ The position in the transcript is saved with the items. If a hook did not run, o
 
 ## Continued sessions
 
-A fork has a new session id and starts with a copy of the old records. The hook reads the old id from them and lists the open items of that session at the start and first prompt, whatever its folder, and again at later prompts once that session has been quiet for `queueWaitHours`. They are not taken over silently, because both sessions may be live: root uses `claim`.
+A fork or resume has a new session id and starts with a copy of the old records, under the old id or under the new one. The hook learns the old id from those records, or from the host's `derived-from` record. A copied message that the earlier session recorded is not recorded again: the host's message id tells, or for older queues the send time and the text. The open items of the earlier session move over with their state only when both ran as the same app session (`CLAUDE_CODE_HOST_SESSION_ID`, which the desktop app keeps across a restart and changes for a side fork) and Claude Code's register of running sessions (`sessions/<pid>.json` in its configuration folder) lists this session and no live process for that one. The copies are saved before the source marks them moved, and taken back when it cannot be written. A carried item never closes by itself. Otherwise (side fork, no app session id as in a terminal, or a queue written by an older version) they are only listed, at the start and first prompt, whatever their folder, and again at later prompts once that session has been quiet for `queueWaitHours`, and root uses `claim`.
 
 ## States and commands
 
@@ -93,7 +93,7 @@ Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that ask
 - The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
 - An interrupted turn, an API error or a closed host ends without a Stop event, so nothing is forced until a later turn ends normally.
 - Items of a continued session are named, not enforced, until root claims them.
-- Before the first saved position, only the last five minutes of a transcript are searched for missed messages.
+- Before the first saved position, only the last five minutes of a transcript are searched for missed messages. A session that goes on from another searches from the last complete transcript read of the earlier ones (up to 32 MiB of transcript), except a side fork: another app session, or an original that still runs and is not the same app session. A process that still lingers after a restart without an app session id counts as such an original.
 - The first run of a new scheduled prompt is named as an item until the turn ends.
 - An event that is reported before root writes `wait` does not wake the item; the time limit does.
 - An owner message batched with agent text is withdrawn if the host has not yet written it to the transcript at the stop, and recorded again by the next hook.

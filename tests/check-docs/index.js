@@ -1,4 +1,5 @@
 // Entry point so `node --test tests/check-docs` works: Node resolves the directory to this file.
+require('../sandbox-home.mjs'); // first: no test writes into the real home
 const { lstatSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { test } = require('node:test');

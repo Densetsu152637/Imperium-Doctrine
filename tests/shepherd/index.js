@@ -1,5 +1,6 @@
 // Entry point for `node --test tests/hooks`. Node 22+ treats a directory argument as a module path, so this
 // file loads every *.test.mjs in this directory (the tests register themselves with node:test).
+require('../sandbox-home.mjs'); // first: no test writes into the real home
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');

@@ -1,7 +1,7 @@
 // The `queue` commands of scripts/ledger.mjs: root records where each owner request stands.
 import { str } from '../../hooks/lib/hook-io.mjs';
 import { parseQueueArgs } from './argv.mjs';
-import { addItem, enabled, isOpen, LIVE_MS, openItems, otherQueues, readState, update } from './state.mjs';
+import { addItem, enabled, isOpen, LIVE_MS, moveOver, openItems, otherQueues, readState, update } from './state.mjs';
 import { oneLine } from './text.mjs';
 
 const TEXT_MAX = 300;
@@ -94,15 +94,13 @@ function claim(ref, flags, session, env, now) {
   if (!other) return err(`no queue for session ${from}`);
   const live = liveError(from, flags, env, now);
   if (live) return live;
-  const taken = update(from, (state) => {
-    const item = state.items.find((i) => i.id === id && isOpen(i));
-    if (item) set(item, { state: 'moved', note: oneLine(`to session ${session}${flags.ended ? `: ${flags.ended}` : ''}`, TEXT_MAX) }, now);
-    return item ? { text: item.text, created: item.created } : null;
-  }, { env, now, waitMs: 3000 });
-  if (!taken) return err(`no open item ${id} in session ${from}`);
-  return update(session, (state) => {
-    const item = addItem(state, { text: taken.text, from: ref, kind: 'request', hook: 1, log: 1 }, now);
-    return item ? ok(`claimed ${ref} as ${item.id}`) : err('the queue is full; close finished items first');
+  const item = other.items.find((i) => i.id === id && isOpen(i));
+  if (!item) return err(`no open item ${id} in session ${from}`);
+  const note = oneLine(`to session ${session}${flags.ended ? `: ${flags.ended}` : ''}`, TEXT_MAX);
+  const pick = ({ text, h, mid, sent }) => ({ text, h, mid, sent, kind: 'request' });
+  return update(session, (state, info) => {
+    const [copy] = moveOver(state, from, [item], { pick, note, save: info.save, env, now, waitMs: 3000 });
+    return copy ? ok(`claimed ${ref} as ${copy.id}`) : err(`${ref} was not claimed: it closed meanwhile, or this queue is full`);
   }, { env, now, waitMs: 3000 });
 }
 

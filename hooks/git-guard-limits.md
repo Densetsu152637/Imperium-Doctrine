@@ -4,6 +4,8 @@ Role: shared. Lane: claude. Details for the fail-closed behaviour and the comman
 
 The git guard analyses command text by unwrapping shells and wrappers. It cannot analyse every command, and a command it did not analyse must not pass as if it had been checked, so for a Bash or PowerShell command it received it fails closed. Both denials carry the prefix `DOCTRINE-DENY:` and apply to everyone, root and subagents.
 
+If its process cannot start, crashes or times out, Claude Code 2.1.295 and later block the command; older versions run it unchecked. During a pack update a command is refused once: retry it. If that repeats, the owner [repairs the pack](guard-failure.md#repairing-a-broken-pack) in their own terminal.
+
 - **`analysis-limit`**: the command is past a limit. The reason names which one:
   - autocorrect: `git -c help.autocorrect=...`, for everyone (git would run a subcommand it guesses);
   - inline alias: `git -c alias.<name>=...` (or `--config-env`) followed by `<name>`, for root too (a subagent may not set `alias.*` at all);
@@ -23,9 +25,7 @@ Also fail open for leaf pushes: a repository with no `refs/remotes/<remote>/HEAD
 
 ## Hook event input
 
-Stdin is capped at 8 MiB. The total read deadline is 10 seconds, or 1 second for hooks that require input. Only the portable Git guard checks for a complete JSON object after 3 seconds of idle input. If incomplete, it keeps reading within the total deadline. On EOF it handles complete events immediately. Other hooks read as before.
-
-Portable overflow, interruption and total timeout discard the event and return a denial identifying the input failure. Empty or malformed JSON at EOF gets a generic portable denial. The native Claude Git guard leaves unreadable or malformed input to the host.
+See [guard process failure](guard-failure.md#hook-event-input).
 
 ## Portable wrapper lifecycle
 
