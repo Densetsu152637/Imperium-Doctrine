@@ -1,5 +1,6 @@
 // The record of a run for people: per forest and critic start, end and findings, how many findings were real, the red
-// causes of every join and the number of remote runs. Built from the markers alone; written beside them.
+// causes of every join and the number of remote runs. Built from the markers alone; written beside them. States and marks
+// use the words of the plan tool; a mark made on an older commit counts as none.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readEvents, readKind, slug, writeJson } from './state.mjs';
@@ -20,26 +21,53 @@ export function report(state) {
   };
   const reviews = readKind(state, 'review');
   const built = readKind(state, 'built');
+  const joined = readKind(state, 'join').sort((x, y) => (x.at < y.at ? -1 : 1));
+  const last = joined.at(-1);
+  const audits = readKind(state, 'finding').filter((entry) => entry.area);
+  const planned = readKind(state, 'planned');
+  const stateOf = (id, mark) => {
+    const ended = events.filter((event) => event.kind === 'ended' && event.id === id).at(-1);
+    return joined.some((entry) => entry.merged?.includes(id)) ? 'merged' : mark ? 'built' : ended?.state || 'building';
+  };
+  const marksOf = (id, mark, review, counted) => {
+    const open = counted.findings - counted.real - counted.refuted + (review?.findings || []).filter((_, i) => verdicts.get(slug(`critic-${slug(id)}-${i + 1}`)) === 'real' && !fixed.has(slug(`critic-${slug(id)}-${i + 1}`))).length;
+    const reading = !review && events.some((event) => event.kind === 'reading' && event.id === id);
+    const merged = joined.some((entry) => entry.merged?.includes(id));
+    const names = (x) => !x.forests?.length || x.forests.includes(id);
+    const secure = mark?.security === 'yes' || review?.securityTouched;
+    return {
+      critic: reading ? 'running' : !review || review.sha !== mark?.sha || review.coveredAll === false || review.moreFindings ? 'none' : open ? 'open findings' : 'clean',
+      tests: !merged ? 'none' : last.compiles === false || (last.failures || []).some(names) ? 'red' : 'green',
+      security: mark && !secure ? 'not needed' : audits.length && merged && audits.every((entry) => entry.sha === last.sha && entry.coveredAll !== false && !count(entry, entry.id).undecided) ? 'clean' : 'open',
+    };
+  };
   const ids = [...new Set([...readKind(state, 'started').map((entry) => entry.id), ...built.map((entry) => entry.id)])];
   const forests = ids.filter((id) => !/^repair-/.test(id)).map((id) => {
     const review = reviews.find((entry) => entry.id === id);
-    return { id, start: at('started', id), end: at('built', id, 'last'), runner: built.find((entry) => entry.id === id)?.runner || null,
-      critic: { start: at('reading', id), end: at('review', id, 'last'), ...count(review, `critic-${slug(id)}`) } };
+    const mark = built.find((entry) => entry.id === id);
+    const counted = count(review, `critic-${slug(id)}`);
+    return { id, state: stateOf(id, mark), marks: marksOf(id, mark, review, counted), start: at('started', id), end: at('built', id, 'last'), runner: mark?.runner || null,
+      critic: { start: at('reading', id), end: at('review', id, 'last'), ...counted } };
   });
+  for (const id of new Set(planned.filter((entry) => entry.verdict === 'findings').map((entry) => entry.forest))) {
+    if (!forests.some((f) => f.id === id)) forests.push({ id, state: 'blocked', because: planned.filter((entry) => entry.forest === id && entry.verdict === 'findings').map((entry) => `${entry.id}: ${entry.findings.join('; ')}`).join('; '), marks: { critic: 'none', tests: 'none', security: 'open' }, start: null, end: null, runner: null, critic: { start: null, end: null, findings: 0, real: 0, refuted: 0, undecided: 0 } });
+  }
   const late = readKind(state, 'finding').map((entry) => ({ id: entry.id, end: entry.at, ...count(entry, entry.id) }));
-  const joins = readKind(state, 'join').sort((x, y) => (x.at < y.at ? -1 : 1)).map((entry) => {
+  const joins = joined.map((entry) => {
     const causes = {};
     for (const x of entry.failures || []) causes[x.cause] = (causes[x.cause] || 0) + 1;
     return { id: entry.id, end: entry.at, head: entry.sha, merged: entry.merged || [], compiles: entry.compiles !== false, ran: entry.ran || [], failures: (entry.failures || []).length, causes };
   });
-  const value = { forests, late, joins, remoteRuns: readKind(state, 'remote').length };
+  const planReview = { passed: planned.filter((entry) => entry.verdict === 'pass').length, waived: planned.filter((entry) => entry.verdict === 'waived').map(({ id, words, reason }) => ({ node: id, words, reason })) };
+  const value = { forests, planReview, late, joins, remoteRuns: readKind(state, 'remote').length };
   writeJson(join(state, 'report.json'), value);
   const sum = (key) => [...forests.map((f) => f.critic), ...late].reduce((total, x) => total + x[key], 0);
   const cell = (text) => String(text ?? '').replace(/\|/g, '/');
   const lines = ['# Swarm train record', '',
     `${forests.length} forests, ${joins.length} joins, ${value.remoteRuns} remote runs. Findings: ${sum('findings')}, real ${sum('real')}, refuted ${sum('refuted')}, undecided ${sum('undecided')}.`, '',
-    '| Forest | Start | Built | Critic start | Critic end | Findings | Real |', '|---|---|---|---|---|---|---|',
-    ...forests.map((f) => `| ${[f.id, f.start, f.end, f.critic.start, f.critic.end, f.critic.findings, f.critic.real].map(cell).join(' | ')} |`), '',
+    ...planReview.waived.map((w) => `- ${w.node} was built without a plan review. The owner: "${w.words}". Reason: ${w.reason}`), '',
+    '| Forest | State | Critic | Tests | Security | Start | Built | Critic start | Critic end | Findings | Real |', '|---|---|---|---|---|---|---|---|---|---|---|',
+    ...forests.map((f) => `| ${[f.id, f.because ? `${f.state}: ${f.because}` : f.state, f.marks.critic, f.marks.tests, f.marks.security, f.start, f.end, f.critic.start, f.critic.end, f.critic.findings, f.critic.real].map(cell).join(' | ')} |`), '',
     '| Join | End | Merged | Compiles | Red tests by cause |', '|---|---|---|---|---|',
     ...joins.map((j) => `| ${[j.id, j.end, j.merged.length, j.compiles ? 'yes' : 'no', Object.entries(j.causes).map(([cause, n]) => `${cause}: ${n}`).join('; ') || 'none'].map(cell).join(' | ')} |`), ''];
   writeFileSync(join(state, 'report.md'), lines.join('\n'));

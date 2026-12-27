@@ -184,7 +184,9 @@ test('a record that matches no listed pull request is reported', async () => {
 });
 
 const node = (id, repo, over = {}) => ({ id, title: id, repo, status: 'pending', deps: [], gated: false, gate: '', acceptance: ['a'], brief: 'b', security: false, ...over });
-async function roadmap(args) {
+async function roadmap(given) {
+  const { contentOf } = await import('../../scripts/swarm-train/plan-review.mjs');
+  const args = { ...given, planReview: { nodes: given.nodes.map((n) => ({ id: n.id, revision: contentOf(n), verdict: 'pass' })) } };
   const inputs = [];
   const source = fs.readFileSync(path.join(ROOT, 'workflows', 'swarm-roadmap.js'), 'utf8').replace(/^export const meta/m, 'const meta');
   const hooks = { agent: async () => null, pipeline: async () => [], parallel: async () => [], phase: () => {}, log: () => {},

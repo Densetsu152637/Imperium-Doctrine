@@ -2,7 +2,7 @@
 // State of a swarm train run (skill swarm, train.md): markers that agents write, what they prove against Git after an
 // interruption, and what several runs of one train share. Every command takes --state <dir>, or --state-of <checkout>
 // with --run <name> for doctrine-swarm/<name> in the Git common folder.
-//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a]
+//   mark <kind> <id> --sha <sha> [--file <json>] [--mode m] [--branch b] [--worktree w] [--repo-name r] [--area a] [--security yes|no]
 //   status --repo <checkout> --train <branch> [--name <repository>]    prints the `resume` argument of swarm-roadmap
 //   take --want a,b --count n --since n [--wait s] [--ended a=state] [--min-free GB] [--max-worktrees n]
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
@@ -10,12 +10,17 @@
 //   release --runner <n>          give back the claims of a run that is gone
 //   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
 //   show <kind> [<id>] | notices --for a,b | progress "<text>" | next-join --after <n> [--wait s] | report | dir
-//   nodes <plan folder>           the `nodes` argument from a plan folder (needs no state)
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+//   nodes <plan> [--state <dir>]  the `nodes` and `planReview` arguments from a plan folder, or a JSON file with nodes
+//   launch <plan> --script <swarm-roadmap.js> --out <file>     a copy of the script that carries both, for a large plan
+//   plan-review close <plan> [--only a,b] [--max n]   the nodes without a passed review, as plan-check's `close` argument
+//   plan-review record <file>     store the verdicts of a plan-check result
+//   plan-review waive <plan> <node> --words <the owner's words> --reason <why>     root only
+//   admit <plan> --forests a,b    let corrected and newly reviewed forests join the running train
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clean, releaseTargets, take, takeTarget } from './swarm-train/hand-out.mjs';
-import { planNodes } from './swarm-train/plan-nodes.mjs';
+import { admit, closeReview, launchScript, loadPlan, recordReview, reviewsOf, waiveReview } from './swarm-train/plan-review.mjs';
 import { report } from './swarm-train/report.mjs';
 import { ageOf, gitIn, logEvent, readJson, readKind, release, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
 
@@ -30,7 +35,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   const reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const by = String(runner || 1);
   mkdirSync(join(state, kind), { recursive: true });
-  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more['security-pending'] ? { securityPending: true } : {}) };
+  const extra = { ...(branch ? { branch } : {}), ...(worktree ? { worktree: resolve(worktree) } : {}), ...(more['repo-name'] ? { repo: more['repo-name'] } : {}), ...(more.area ? { area: more.area } : {}), ...(more.security ? { security: more.security } : {}), ...(more['security-pending'] ? { securityPending: true } : {}) };
   writeJson(join(state, kind, `${slug(id)}.json`), { ...reply, ...extra, id, sha, at: new Date().toISOString(), runner: by });
   logEvent(state, { kind, id, sha, runner: by, ...(branch ? { branch } : {}), ...(worktree ? { worktree } : {}) });
   if (kind === 'built') releaseTargets(state, id);
@@ -168,6 +173,14 @@ const COMMANDS = {
     appendFileSync(join(state, 'progress.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), text })}\n`);
   },
   'next-join': (state, _, options) => nextJoin(state, options),
+  'plan-review': (state, [action, ...rest], options) => {
+    if (action === 'close') return closeReview(state, rest[0], options);
+    if (action === 'record') return recordReview(state, rest[0]);
+    if (action === 'waive') return void waiveReview(state, rest[0], rest[1], options);
+    throw new Error('plan-review close <plan> | record <file> | waive <plan> <node>');
+  },
+  launch: (state, [source], options) => launchScript(state, source, options),
+  admit: (state, [source], options) => admit(state, source, options),
   report: (state) => report(state),
   dir: (state) => { mkdirSync(join(state, 'logs'), { recursive: true }); return state; },
 };
@@ -184,7 +197,11 @@ function main(argv) {
       options[key] = key === 'dir' ? [...options.dir || [], value] : value;
     }
   }
-  if (command === 'nodes' && words[0] && existsSync(words[0])) return planNodes(words[0]);
+  if (command === 'nodes') {
+    const plan = loadPlan(words[0]);
+    const nodes = reviewsOf(options.state || options['state-of'] ? stateFolder(options) : '', plan);
+    return { nodes: plan.nodes, unflagged: plan.unflagged, planReview: { nodes } };
+  }
   if (!Object.hasOwn(COMMANDS, command)) throw new Error(`usage: swarm-train.mjs <${[...Object.keys(COMMANDS), 'nodes'].join('|')}> ...; see the head of this file`);
   return COMMANDS[command](stateFolder(options), words, options);
 }

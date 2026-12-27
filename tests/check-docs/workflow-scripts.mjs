@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
 import { agentCalls, parseLiteral, phaseUses, workflowProblems } from '../../scripts/check-docs/workflow-scripts.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -155,7 +156,9 @@ function fake(schema, path = 'v', i = 0) {
 }
 
 /** Run workflows/<name>.js with stub hooks; returns { agents, result }. */
-async function dryRun(name, args, counter = { agents: 0 }, { respond = null, calls = [] } = {}) {
+async function dryRun(name, given, counter = { agents: 0 }, { respond = null, calls = [] } = {}) {
+  // A roadmap swarm builds only what a plan review passed.
+  const args = name === 'swarm-roadmap' && given.nodes ? { planReview: { nodes: given.nodes.map((n) => ({ id: n.id, revision: contentOf(n), verdict: 'pass' })) }, ...given } : given;
   const src = readFileSync(join(root, 'workflows', `${name}.js`), 'utf8').replace(/^export const meta = \{/, 'const meta = {');
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const hooks = {

@@ -6,6 +6,7 @@ import { existsSync, statfsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { listWorktrees, samePath } from '../retire/inspect.mjs';
 import { retireWorktree } from '../retire/retire.mjs';
+import { admitted } from './plan-review.mjs';
 import { claim, logEvent, readEvents, readJson, readKind, release, slug, writeJson } from './state.mjs';
 
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -66,7 +67,7 @@ export function take(state, options) {
   }
   const until = Date.now() + Number(options.wait || 0) * 1000;
   for (;;) {
-    const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], low: '', cursor: Number(options.since || 0) };
+    const result = { claimed: [], taken: [], built: [], reviews: [], ended: [], fixed: [], admitted: [], low: '', cursor: Number(options.since || 0) };
     if (options['min-free'] && freeGB(state) < Number(options['min-free'])) result.low = `less than ${options['min-free']} GB free (${freeGB(state)} GB)`;
     const kept = readKind(state, 'started').filter((entry) => entry.worktree && existsSync(entry.worktree)).length;
     const room = options['max-worktrees'] ? Number(options['max-worktrees']) - kept : Infinity;
@@ -78,20 +79,21 @@ export function take(state, options) {
       try { answer = claimForest(state, id, runner, options); } catch (error) { result.low = error.message; }
       if (answer.claimed) result.claimed.push(answer.claimed);
       else if (answer.taken) result.taken.push(id);
-      else if (answer.waiting) result.ended.push({ id, state: 'waiting', because: answer.waiting });
+      else if (answer.waiting) result.ended.push({ id, state: 'blocked', because: answer.waiting });
     }
     const events = readEvents(state);
     for (const event of events.slice(result.cursor).filter((entry) => entry.runner !== runner)) {
       if (event.kind === 'built') result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '' });
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);
-        if (marker) result.reviews.push({ id: marker.id, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });
+        if (marker) result.reviews.push({ id: marker.id, sha: marker.sha, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });
       }
+      if (event.kind === 'admitted' && !result.admitted.some((entry) => entry.id === event.id)) result.admitted.push(...admitted(state, event));
       if (event.kind === 'fixed') result.fixed.push(event.id);
       if (event.kind === 'ended') result.ended.push({ id: event.id, state: event.state, because: `run ${event.runner}` });
     }
     result.cursor = events.length;
-    const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed'].some((key) => result[key].length);
+    const news = ['claimed', 'taken', 'built', 'reviews', 'ended', 'fixed', 'admitted'].some((key) => result[key].length);
     if (news || Date.now() >= until) return result;
     pause(Math.min(5000, Math.max(50, until - Date.now())));
   }

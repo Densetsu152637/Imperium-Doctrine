@@ -69,7 +69,7 @@ test('tier 1 roadmap spends at most three agents and reports a ready node left b
   const { fixture } = loadOrchestration(root, 'swarm-roadmap');
   const cases = [
     { args: {}, directLabels: ['plan'], allowance: 2 },
-    { args: { nodes: fixture.agents.plan.nodes }, directLabels: [], allowance: 3 },
+    { args: fixture.agents.plan, directLabels: [], allowance: 3 },
   ];
   for (const { args, directLabels, allowance } of cases) {
     const { contract, run } = await runCase('swarm-roadmap', 1, { args });
@@ -80,7 +80,7 @@ test('tier 1 roadmap spends at most three agents and reports a ready node left b
     assert.deepEqual(run.result.size, { ready: 2, servable: 3, width: 1, runs: 1 });
     assert.deepEqual(run.result.skippedByCap, ['EX/2', 'EX/4']);
     assert.deepEqual(run.result.blocked.map(({ id }) => id), ['EX/3']);
-    assert.deepEqual(run.result.forests.map(({ id, state }) => [id, state]), [['EX/1', 'built'], ['EX/2', 'not started'], ['EX/3', 'waiting'], ['EX/4', 'not started']]);
+    assert.deepEqual(run.result.forests.map(({ id, state }) => [id, state]), [['EX/1', 'built'], ['EX/2', 'waiting'], ['EX/3', 'blocked'], ['EX/4', 'ready']]);
 
     await observeChildren(root, contract, run, 1);
     assert.deepEqual(traceProblems(contract, { 1: run }), []);

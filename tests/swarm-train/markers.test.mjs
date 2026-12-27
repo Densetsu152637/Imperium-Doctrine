@@ -9,7 +9,8 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mark, nextJoin, status } from '../../scripts/swarm-train.mjs';
 import { clean, releaseTargets, take, takeTarget } from '../../scripts/swarm-train/hand-out.mjs';
-import { planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
+import { demandOf, planNodes } from '../../scripts/swarm-train/plan-nodes.mjs';
+import { admit, closeReview, contentOf, loadPlan, recordReview, reviewsOf, waiveReview } from '../../scripts/swarm-train/plan-review.mjs';
 import { report } from '../../scripts/swarm-train/report.mjs';
 
 const base = mkdtempSync(join(tmpdir(), 'swarm-train-'));
@@ -216,4 +217,76 @@ test('the record names times, findings and how many were real, red causes per jo
   assert.deepEqual(value.joins[0].causes, { 'one cause': 2 });
   assert.equal(value.remoteRuns, 1);
   assert.match(readFileSync(value.text, 'utf8'), /1 forests, 1 joins, 1 remote runs\. Findings: 3, real 1/);
+});
+
+test('the record uses the words of the plan tool, and a review of an older commit counts as none', () => {
+  const own = join(base, 'words');
+  for (const [id, sha] of [['a', a], ['b', b]]) mark({ state: own, kind: 'built', id, sha, security: id === 'b' ? 'yes' : 'no' });
+  mark({ state: own, kind: 'started', id: 'c', sha: a });
+  mark({ state: own, kind: 'review', id: 'a', sha: a, file: reply('wa', { findings: [], coveredAll: true }) });
+  mark({ state: own, kind: 'review', id: 'b', sha: a, file: reply('wb', { findings: [], coveredAll: true }) });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: head, file: reply('wj', { merged: ['a'], ran: ['unit'], failures: [] }) });
+  const rows = report(own).forests.map(({ id, state: word, marks }) => [id, word, marks.critic, marks.tests, marks.security]);
+  assert.deepEqual(rows.sort(), [['a', 'merged', 'clean', 'green', 'not needed'], ['b', 'built', 'none', 'none', 'open'], ['c', 'building', 'none', 'none', 'open']]);
+});
+
+const planNode = (id, extra = {}) => ({ id, title: id, repo: 'o/r', status: 'pending', deps: [], gated: false, gate: '', acceptance: [`${id} works`], brief: id, paths: [`${id}.js`], security: false, ...extra });
+const savePlan = (name, nodes) => reply(name, { nodes });
+
+test('plan review: parts, a verdict for the present content only, a defect, a correction and the admission', () => {
+  const own = join(base, 'review');
+  const nodes = [planNode('a1', { forest: 'A' }), planNode('a2', { forest: 'A', deps: ['a1'] }), planNode('b', { deps: ['a2'] }), planNode('c'), planNode('d', { gated: true })];
+  const plan = savePlan('plan-1', nodes);
+  const closed = closeReview(own, plan, { max: 2 });
+  assert.deepEqual(closed.parts.map((part) => part.nodes.map((n) => n.id)), [['a1', 'a2'], ['b', 'c']], 'a forest is never cut, a gated node waits');
+  assert.deepEqual(closed.parts[0].neighbours.map((n) => n.id), ['b']);
+  assert.deepEqual(closed.cross.nodes.map((n) => n.id), ['a2', 'b'], 'the cross critic judges the edges');
+  assert.match(readFileSync(/file (.*?)\. Read/.exec(closed.parts[0].brief)[1], 'utf8'), /half of what the title.*a2 works/s);
+  const verdicts = (part, bad) => part.nodes.map((n) => ({ id: n.id, demand: n.demand, verdict: n.id === bad ? 'findings' : 'pass', findings: n.id === bad ? ['no check for the other half'] : [] }));
+  const records = (more = {}) => [...closed.parts.map((part) => ({ batch: closed.batch, kind: 'part', part: part.part, verdicts: verdicts(part, 'c'), fixes: ['add-check c "other half"'], ...more })), { batch: closed.batch, kind: 'cross', part: 0, verdicts: verdicts(closed.cross), fixes: [] }];
+  assert.deepEqual(recordReview(own, reply('part-only', { records: records().slice(0, 1) })).passed, ['a1'], 'a2 still needs the cross reading');
+  assert.throws(() => recordReview(own, reply('agent-waives', { records: [{ batch: closed.batch, kind: 'part', part: 1, verdicts: [{ ...verdicts(closed.parts[0])[0], verdict: 'waived' }] }] })), /never waived/);
+  const told = recordReview(own, reply('all', { result: { records: records() } }));
+  assert.deepEqual(told.passed.sort(), ['a1', 'a2', 'b']);
+  assert.deepEqual(told.defects, [{ forest: 'c', node: 'c', findings: ['no check for the other half'], fixes: ['add-check c "other half"'] }]);
+  assert.deepEqual(recordReview(own, reply('old', { records: records({ batch: 'older' }) })).stale, ['a1', 'a2', 'b', 'c'], 'an older batch proves nothing');
+
+  // Root corrects c; only c goes to a critic again, and only then may it join.
+  const mended = savePlan('plan-2', nodes.map((n) => (n.id === 'c' ? { ...n, acceptance: ['c works', 'the other half'] } : n)));
+  assert.match(admit(own, mended, { forests: 'c,b' }).refused[0].why, /present content of c/);
+  const again = closeReview(own, mended);
+  assert.deepEqual([again.parts.length, again.parts[0].nodes.map((n) => [n.id, n.round]), again.cross], [1, [['c', 2]], null]);
+  recordReview(own, reply('again', { records: [{ batch: again.batch, kind: 'part', part: 1, verdicts: verdicts(again.parts[0]), fixes: [] }] }));
+  assert.deepEqual(admit(own, mended, { forests: 'c' }).admitted, ['c']);
+  const news = take(own, { runner: 1, since: 0 }).admitted.find((entry) => entry.id === 'c');
+  assert.deepEqual([news.nodes[0].acceptance.length, news.reviews[0].revision], [2, contentOf(news.nodes[0])]);
+  savePlan('plan-2', nodes);
+  assert.ok(!take(own, { runner: 1, since: 0 }).admitted.some((entry) => entry.id === 'c'), 'a plan changed since is not admitted');
+});
+
+test('a waiver holds for one node as it is, and only with words and a reason', () => {
+  const own = join(base, 'waive');
+  const plan = savePlan('plan-3', [planNode('a')]);
+  assert.throws(() => waiveReview(own, plan, 'a', { words: 'do it' }), /--reason/);
+  waiveReview(own, plan, 'a', { words: 'build a as it is', reason: 'a trial' });
+  const [entry] = reviewsOf(own, loadPlan(plan));
+  assert.deepEqual([entry.verdict, entry.words, entry.reason], ['waived', 'build a as it is', 'a trial']);
+  assert.equal(closeReview(own, plan).batch, null);
+  assert.equal(closeReview(own, savePlan('plan-3', [planNode('a', { title: 'other' })])).parts.length, 1);
+});
+
+test('review records of the plan are read from there, each for the demand it speaks of', () => {
+  const folder = join(base, 'kept');
+  mkdirSync(join(folder, 'nodes'), { recursive: true });
+  const stored = (id, extra = {}) => ({ id, title: ` ${id}  works `, kind: 'pr', status: 'pending', repos: ['o/r'], depends: ['y', 'x'], paths: [], security: false, acceptance: [{ text: 'works', done: false }], notes: '', ...extra });
+  const nodes = ['a', 'b', 'c', 'd', 'e'].map((id) => stored(id));
+  for (const n of nodes) writeFileSync(join(folder, 'nodes', `${n.id}.json`), JSON.stringify(n));
+  // A value computed by the plan tool itself.
+  assert.equal(demandOf(nodes[0]), '38aac5cd6de21e24');
+  const record = (n, extra) => ({ demand: demandOf(n), needs: [], verdict: 'pass', by: 'root', ...extra });
+  writeFileSync(join(folder, 'plan.json'), JSON.stringify({ schema: 3, reviews: { a: record(nodes[0]), b: record(nodes[1], { demand: '0'.repeat(16) }), c: record(nodes[2], { needs: ['cross'], verdict: 'waiting' }), d: record(nodes[3], { verdict: 'waived', note: 'the owner: go' }) } }));
+  const plan = loadPlan(folder);
+  assert.deepEqual(plan.records.map((entry) => [entry.id, entry.verdict, entry.revision === contentOf(plan.nodes.find((n) => n.id === entry.id))]), [['a', 'pass', true], ['b', 'pass', false], ['d', 'waived', true]]);
+  assert.equal(plan.records[2].words, 'the owner: go');
+  assert.throws(() => closeReview(join(base, 'kept-state'), folder), /keeps its reviews itself/);
 });

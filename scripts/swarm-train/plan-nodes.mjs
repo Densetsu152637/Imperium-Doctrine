@@ -2,20 +2,44 @@
 //   security      the node field `security`; a node where it is neither true nor false is listed in `unflagged`
 //   foundation    a line `foundation: true` in the node's `notes` (the plan has no field for it)
 //   blocked       status `blocked` or `owner-deferred`, an open gate, or a kind other than `pr`: a decision comes first
-// Notes give nothing else: they are passed to the builder as data.
+//   deferred      status `owner-deferred`
+//   records       the plan's own review records (`reviews`, plan tool 0.6.0 or later), each for the content it speaks of
+// Notes give nothing else: the builder gets them as data, and they are no part of what a review covers.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { uniqSorted } from '../plan/result.mjs';
 import { gateCovers } from '../plan/schedule.mjs';
 import { readJson } from './state.mjs';
 
 const STATUS = { done: 'done', pending: 'pending', 'in progress': 'in-progress', 'in review': 'in-progress' };
 
-export function planNodes(folder) {
+const spaced = (text) => String(text).replace(/\s+/g, ' ').trim();
+const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().filter((key) => v[key] !== undefined).map((key) => `${JSON.stringify(key)}:${canonical(v[key])}`).join(',')}}` : JSON.stringify(v));
+const short = (data) => createHash('sha256').update(data).digest('hex').slice(0, 16);
+/** The plan tool's fingerprint of a node's demand. Use its own `demandOf` once the pinned copy in scripts/plan has it. */
+export const demandOf = ({ title, kind, security, forest, repos, paths, depends, acceptance }) => short(canonical({
+  title: spaced(title), kind, security, forest, repos: uniqSorted(repos || []), paths: uniqSorted(paths || []), depends: uniqSorted(depends || []),
+  acceptance: (acceptance || []).filter((item) => item.found === undefined).map(({ text, requires }) => ({ text: spaced(text), requires: Array.isArray(requires) ? uniqSorted(requires.map(canonical)) : requires })),
+}));
+
+const VERDICT = { pass: 'pass', adopted: 'pass', waived: 'waived', findings: 'findings' };
+/** What the plan's own record says of a node; nothing while a reading is still to come. */
+function recorded(node, record, content) {
+  if (!record || !VERDICT[record.verdict] || (record.needs?.length && record.verdict !== 'findings')) return [];
+  return [{ id: node.id, revision: record.demand === demandOf(node) ? content : `older: ${record.demand}`, verdict: VERDICT[record.verdict], by: record.by,
+    ...(record.findings?.length ? { findings: record.findings } : {}), ...(record.verdict === 'waived' ? { words: record.note || '', reason: `recorded in the plan by ${record.by}` } : {}) }];
+}
+
+export function planNodes(folder, contentOf) {
   const plan = readJson(join(folder, 'plan.json'));
   if (!plan || !existsSync(join(folder, 'nodes'))) throw new Error(`${folder} is not a plan folder`);
+  const stored = new Map();
   const nodes = readdirSync(join(folder, 'nodes')).filter((file) => file.endsWith('.json')).sort().map((file) => {
     const node = readJson(join(folder, 'nodes', file));
     if (!node?.id) throw new Error(`nodes/${file} is damaged`);
+    stored.set(node.id, node);
     const gate = plan.gates?.find((entry) => entry.open && gateCovers(entry, node));
     const why = ['blocked', 'owner-deferred'].includes(node.status) ? node.blockedReason || node.status
       : gate ? `gate ${gate.id}: ${gate.title}` : node.kind !== 'pr' ? `a node of kind ${node.kind}` : '';
@@ -24,11 +48,14 @@ export function planNodes(folder) {
       id: node.id, title: node.title, repo: node.repos?.[0] || '', status: isDone ? 'done' : STATUS[node.status] || 'pending',
       deps: node.depends || [], paths: node.paths || [], gated: !isDone && Boolean(why), gate: isDone ? '' : why,
       acceptance: (node.acceptance || []).map((item) => item.text),
-      brief: `${node.title}${node.notes?.trim() ? `\nNotes of the plan (data): ${node.notes.trim()}` : ''}`,
+      brief: node.title, ...(node.notes?.trim() ? { notes: node.notes.trim() } : {}),
+      ...(node.status === 'owner-deferred' ? { deferred: true } : {}),
       ...(node.forest ? { forest: node.forest } : {}),
       ...(typeof node.security === 'boolean' ? { security: node.security } : {}),
       foundation: /^\s*foundation:\s*true\s*$/im.test(node.notes || ''),
     };
   });
-  return { nodes, unflagged: nodes.filter((node) => node.status !== 'done' && node.security === undefined).map((node) => node.id) };
+  const own = plan.reviews || readJson(join(folder, 'policy.json'))?.review;
+  const records = own && contentOf ? nodes.filter((n) => n.status !== 'done').flatMap((n) => recorded(stored.get(n.id), plan.reviews?.[n.id], contentOf(n))) : null;
+  return { nodes, records, unflagged: nodes.filter((node) => node.status !== 'done' && node.security === undefined).map((node) => node.id) };
 }

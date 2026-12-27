@@ -83,7 +83,31 @@
           "brief": "Already merged.",
           "security": false
         }
-      ]
+      ],
+      "planReview": {
+        "nodes": [
+          {
+            "id": "EX/1",
+            "revision": "f526c175b198dd6f",
+            "verdict": "pass"
+          },
+          {
+            "id": "EX/2",
+            "revision": "1dd50593af83233e",
+            "verdict": "pass"
+          },
+          {
+            "id": "EX/3",
+            "revision": "c71ab6842be97dde",
+            "verdict": "pass"
+          },
+          {
+            "id": "EX/4",
+            "revision": "329a57ca6ce3a6eb",
+            "verdict": "pass"
+          }
+        ]
+      }
     },
     "critic:EX/1": {
       "findings": [],

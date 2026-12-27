@@ -21,6 +21,24 @@ A forest is servable when it is ready, or all its open parents are servable. The
 - **Threshold 24.** A tier 3 swarm with 12 builders at about 65 minutes each fills a join about every half hour, as long as one remote run takes. Two full rounds of it are 24 forests; from there on a remote run per join would queue and hold the work up. Below 24 a zerg word gets a swarm of the highest tier, and root says so in one line: "zerg: 9 forests, below 24, so a swarm of the highest tier".
 - A swarm word at 24 or more builds 23 forests in dependency order. Root starts the ones in `next` as the following train, one after the other, until none is left.
 
+## Plan review before the build
+
+**Nothing is built before every forest and every node of the run was reviewed for defects.** This holds in every size: single, swarm and zerg.
+
+- **What counts.** A node needs a verdict of a critic for its present content. The workflow compares the content itself. A node changed after its review, or a caller that only says "passed", counts as not reviewed. Notes are no part of the content.
+- **A defect holds back only its own forest and what depends on it.** The rest starts. When no forest may start, the workflow starts no agent and says what is missing.
+
+1. Which nodes: for a swarm the forests it will build, for a zerg all of them. `measure: true` lists what is missing in `review.held`.
+2. `swarm-train.mjs plan-review close <plan> --state <dir> [--only <forests>]` divides them: one critic for up to 20 nodes, a forest never cut, and one critic for the edges between the parts. A small swarm gets one critic. Each checks that the requirement is complete, that every item can be answered yes or no, dependencies, paths against the code, contradictions, missing groundwork, security marks and forest size.
+3. Run `doctrine:plan-check` with `mode: "gate"` and `close:` that output. All critics work side by side. Save the result to a file and run `plan-review record <file>`. It lists each defect by forest with the proposed correction.
+4. `swarm-train.mjs nodes <plan> --state <dir>` prints `nodes` and `planReview` for the start.
+
+**A defect found.** Start the run with the rest. Correct the plan, repeat steps 2 and 3 for the changed nodes, then `swarm-train.mjs admit <plan> --forests <ids>`. The forest joins the running train with its new content. A forest that was split, or that now needs one the run does not have, waits for the next train.
+
+**A plan tool that keeps review records** (`reviews` in the plan, 0.6.0 or later) is the source instead: use its `review close` and `review record`, with the questions of step 2 in its `--request` file. `nodes` reads the records from the plan.
+
+**Waived** needs the owner's own words and a reason, for one node as it is now: `plan-review waive <plan> <node> --words "<words>" --reason "<why>"`. Only root records it, never on its own judgement and never as a default. The final account shows each one. No agent may waive.
+
 ## Pipeline
 
 - A forest starts as soon as its parents are **built**. It does not wait for their merge, tests, critics or repairs. A slow forest holds back only its own descendants.
@@ -45,8 +63,8 @@ After the last built forest a run needs at most the join under way, one join of 
 
 1. Get the nodes: `node <Doctrine>/scripts/swarm-train.mjs nodes <plan folder>`. It reads `security` from the node field of plan schema 3, `foundation` from a line `foundation: true` in the node's notes, and lists nodes without a security value in `unflagged`. Notes give nothing else. Nodes that are blocked, deferred or behind an open gate wait for a decision, with their descendants. They are not failures: when the decision is made, start again with `resume`.
 2. Run `swarm-roadmap` with `measure: true`. State its `start` line with the machine's load and lock status ([machine load](SKILL.md#machine-load)), for example: `zerg: 61 forests in 4 waves (20, 25, 10, 6), up to 25 builders at once; ...`.
-3. A zerg first runs `plan-check` (mode `gate`) over the whole batch. Fix the plan, then pass `planReview: { revision, result: passed or waived, open }`.
-4. Start it with `nodes`, `repos`, `stateTool` (absolute path of `scripts/swarm-train.mjs`), and `zerg: true` for a zerg word. Everything else has a default. The state folder is `doctrine-swarm/<run>` in the Git common folder.
+3. Have the plan reviewed as [above](#plan-review-before-the-build).
+4. Start it with `nodes`, `planReview`, `repos`, `stateTool` (absolute path of `scripts/swarm-train.mjs`), and `zerg: true` for a zerg word. Everything else has a default. For a plan too long to write into the call, `swarm-train.mjs launch <plan> --state <dir> --script <swarm-roadmap.js> --out <file>` writes a copy of the script that carries both; start that file with the other arguments. The state folder is `doctrine-swarm/<run>` in the Git common folder.
 5. The train branch is `swarm/<run>`. Never name it `train/...`: that starts CI on push. Give `trains.<repo>.checks` when the suites of CI are not the right ones to run here.
 
 **Real limits.** Free disk space, leases for builds and tests, the usage allowance and files that many forests write. When one binds, the run says which. More than 12 forests on one path are refused: plan a foundation forest that splits it.
@@ -59,7 +77,9 @@ After the last built forest a run needs at most the join under way, one join of 
 
 ## Result, record and resume
 
-- Every open forest ends as `built`, `failed`, `skipped` (with the parent), `given up`, `waiting` (for a decision) or `not started` (with the reason), with counts. The run is `finished`, `paused` or `unconverged`. Never call a train finished when the result does not.
+- Every open forest ends in one state, with the reason and counts: `waiting`, `ready`, `building` (elsewhere), `built`, `merged` (into the train), `blocked` (a decision, or a defect of the plan), `deferred`, `failed`, `skipped` (because of its parent) or `abandoned` (two attempts). `done` is the plan's word for work in the base.
+- Each has three marks. `critic`: none, running, open findings, clean. `tests`: none, red, green, skipped (with who and why; never counts as green). `security`: not needed, open, clean. A mark made on an older commit counts as none.
+- The run is `finished`, `paused` or `unconverged`. Never call a train finished when the result does not.
 - `swarm-train.mjs report` writes `report.md` and `report.json` in the state folder: start, end and findings per forest and critic, how many were real, red tests by cause per join, and the number of remote runs.
 - `swarm-train.mjs status --state <dir> --repo <checkout> --train <branch> --name <repo>` checks every marker against Git and prints `resume`. Start a new run with it; finished forests start no agent. `progressAgeSeconds` tells a stuck test run from a slow one. Never use `resumeFromRunId` for a train: the order of its calls depends on time.
 - **A record or argument of the swarm before trains** is refused, with its open pull requests listed. Finish those by the ordinary rules, mark them in the plan, then start the rest as a new train.
@@ -92,7 +112,7 @@ The workflow never pushes, publishes or merges to a protected branch. Root does,
 
 ## A version that is not released
 
-To try this from a branch while an older Doctrine is loaded, start the script by its path and pass `implementNode: { scriptPath: <branch>/workflows/implement-node.js }` and `stateTool: <branch>/scripts/swarm-train.mjs`. The registered `implement-node` of an older version does not know `buildOnly`. The older skills stay loaded in that session, so root reads this file from the branch.
+To try this from a branch while an older Doctrine is loaded, start the script by its path and pass `implementNode: { scriptPath: <branch>/workflows/implement-node.js }` and `stateTool: <branch>/scripts/swarm-train.mjs`. The registered `implement-node` of an older version does not know `buildOnly`, and an older `plan-check` does not know `close`; start that one by its path too. The older skills stay loaded in that session, so root reads this file from the branch.
 
 ## Hosts without a workflow runner
 

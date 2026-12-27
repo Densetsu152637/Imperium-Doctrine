@@ -57,7 +57,9 @@
             "brief": { "type": "string" },
             "security": { "type": "boolean", "description": "true when the node touches a security boundary; every node needs true or false" },
             "foundation": { "type": "boolean", "description": "a shared base; also assumed from five direct dependants on" },
-            "forest": { "type": "string", "description": "nodes naming one forest are one unit" }
+            "forest": { "type": "string", "description": "nodes naming one forest are one unit" },
+            "notes": { "type": "string", "description": "passed to the builder as data; no part of the plan review" },
+            "deferred": { "type": "boolean", "description": "the gate is a postponement" }
           },
           "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance", "brief", "security"]
         },
@@ -67,7 +69,10 @@
       "zerg": { "type": "boolean", "description": "the owner said a zerg word; takes effect from 24 servable forests" },
       "tier": { "type": "integer", "description": "intensity 1 to 3, default 2" },
       "measure": { "type": "boolean", "description": "return size, waves, runs needed and the start line without building" },
-      "planReview": { "type": "object", "description": "result of plan-check, required for a zerg" },
+      "planReview": {
+        "type": "object",
+        "description": "{ nodes: [{ id, revision, verdict, findings, fixes, words, reason }] }, the reviewed nodes with the content each verdict was given for, as swarm-train.mjs nodes prints it; a forest with a node that has none does not start"
+      },
       "runner": {
         "type": "object",
         "description": "{ number, of } for several runs of one zerg side by side; number 1 leads"
@@ -139,14 +144,26 @@
             "id": { "type": "string" },
             "state": {
               "type": "string",
-              "enum": ["built", "failed", "skipped", "given up", "waiting", "not started", "elsewhere"]
+              "enum": ["waiting", "ready", "building", "built", "merged", "blocked", "deferred", "failed", "skipped", "abandoned"]
             },
-            "because": { "type": "string" }
+            "because": { "type": "string" },
+            "marks": {
+              "type": "object",
+              "properties": {
+                "critic": { "type": "string", "enum": ["none", "running", "open findings", "clean"] },
+                "tests": { "type": "string", "enum": ["none", "red", "green", "skipped"] },
+                "testsWhy": { "type": "string", "description": "who skipped the tests and why" },
+                "security": { "type": "string", "enum": ["not needed", "open", "clean"] }
+              },
+              "required": ["critic", "tests", "security"]
+            }
           },
-          "required": ["id", "state", "because"]
+          "required": ["id", "state", "because", "marks"]
         }
       },
       "counts": { "type": "object" },
+      "review": { "type": "object", "description": "{ passed, held: [{ forest, nodes: [{ id, why, findings, fixes }] }], waived: [{ node, words, reason }] } of the plan review" },
+      "nodes": { "type": "array", "description": "the nodes the explorer read, for the plan review; only with measure or a refusal" },
       "trains": { "type": "array" },
       "open": { "type": "array" },
       "disputed": { "type": "array" },

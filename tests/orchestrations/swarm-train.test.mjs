@@ -1,7 +1,7 @@
 // The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { after, test } from 'node:test';
 import { loadOrchestration } from '../../scripts/orchestrations/contracts.mjs';
 import { take } from '../../scripts/swarm-train/hand-out.mjs';
 import { mark } from '../../scripts/swarm-train.mjs';
+import { contentOf, launchScript } from '../../scripts/swarm-train/plan-review.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const { source } = loadOrchestration(root, 'swarm-roadmap');
@@ -18,14 +19,17 @@ const script = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'l
 const node = (id, extra = {}) => ({ id, title: id, repo: 'alpha', root: '/work/alpha', status: 'pending', deps: [], gated: false,
   gate: '', acceptance: [`${id} works`], brief: `Build ${id}.`, paths: [`${id}/a.js`], security: false, ...extra });
 const many = (count, extra = () => ({})) => Array.from({ length: count }, (_, i) => node(`n${i + 1}`, extra(i + 1)));
-const zergArgs = { zerg: true, planReview: { revision: 'r1', result: 'passed' } };
+const zergArgs = { zerg: true };
+const passed = (nodes) => ({ nodes: nodes.map((n) => ({ id: n.id, revision: contentOf(n), verdict: 'pass' })) });
 const fault = (extra = {}) => ({ severity: 'high', where: 'a.js:1', scenario: 'empty input crashes', fix: 'guard', test: 'empty', ...extra });
 const clean = { findings: [], coveredAll: true };
 const unitsOf = (prompt) => JSON.parse(prompt.match(/Merge these in order: (\[.*?\])\. Both/)[1]);
 const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], ...more });
 
 // `ticks` gives a label or child id a duration, so completion order is scripted rather than the call order.
-async function run(args, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {} } = {}) {
+// Every node of a case has a passed plan review unless the case brings its own.
+async function run(given, { agents = () => undefined, child = () => undefined, ticks = () => 1, onBuilt = () => {} } = {}) {
+  const args = given.nodes ? { planReview: passed(given.nodes), ...given } : given;
   const calls = [];
   const events = [];
   const logs = [];
@@ -78,7 +82,7 @@ test('without special arguments a roadmap swarm is a train: one join, no push, n
   assert.equal(result.trains[0].branch, 'swarm/roadmap');
   assert.equal(result.remoteRuns, 0);
   assert.ok(calls.filter((call) => call.input).every((call) => call.input.buildOnly), 'every builder only builds');
-  assert.deepEqual(result.counts, { built: 3, failed: 0, skipped: 0, givenUp: 0, waiting: 0, notStarted: 0, elsewhere: 0, total: 3 });
+  assert.deepEqual(result.counts, { waiting: 0, ready: 0, building: 0, built: 0, merged: 3, blocked: 0, deferred: 0, failed: 0, skipped: 0, abandoned: 0, total: 3 });
 });
 
 test('one forest or tier 1 is one implement-node run with its own critic', async () => {
@@ -129,12 +133,12 @@ test('the threshold: a zerg word below 24 gets the highest tier, above it a zerg
   assert.equal(small.result.mode, 'swarm');
   assert.match(small.logs.join('\n'), /zerg: 23 forests, below 24, so a swarm of the highest tier/);
   assert.equal(small.calls.find((call) => call.input).input.tier, 3);
-  assert.equal(state(small.result).gated, 'waiting');
+  assert.equal(state(small.result).gated, 'blocked');
   assert.equal((await run({ ...zergArgs, nodes: many(24) })).result.mode, 'zerg');
   const unasked = await run({ nodes: many(30) });
   assert.equal(unasked.result.mode, 'swarm');
   assert.equal(unasked.result.next.length, 7, 'the rest is the following train');
-  assert.equal(unasked.result.counts.built, 23);
+  assert.equal(unasked.result.counts.merged, 23);
 });
 
 test('measure returns size, waves and start line without an agent', async () => {
@@ -158,7 +162,7 @@ test('a zerg builds wave 2 while wave 1 is red, repairs beside it, and a later j
   assert.ok(at('start build:repair-1') < events.findLastIndex((event) => event.startsWith('start build:n')), 'the repair runs beside later forests');
   assert.equal(result.status, 'finished');
   assert.equal(result.trains[0].joins[0].red.length, 1);
-  assert.equal(result.counts.built, 60);
+  assert.equal(result.counts.merged, 60);
 });
 
 test('a serious finding in a foundation is repaired before more descendants start, one elsewhere is not', async () => {
@@ -221,8 +225,8 @@ test('runs side by side never take the same forest, and the lead alone joins and
   assert.ok(built.every((list) => list.length > 5), `shares ${built.map((list) => list.length)}`);
   assert.deepEqual(all.map(({ labels }) => merges(labels).length > 0), [true, false, false], 'one merger');
   assert.equal(all[0].result.status, 'finished');
-  assert.equal(all[0].result.counts.built, 60);
-  assert.ok(all[0].result.forests.every((row) => row.merged));
+  assert.equal(all[0].result.counts.merged, 60);
+  assert.ok(all[0].result.forests.every((row) => row.state === 'merged'));
 });
 
 test('a lead that hears nothing more of another run pauses and names what is missing', async () => {
@@ -237,7 +241,7 @@ test('a lead that hears nothing more of another run pauses and names what is mis
   });
   assert.equal(result.status, 'paused');
   assert.equal(result.forests.find((row) => row.id === 'n5').because, 'another run took it and reported no end');
-  assert.equal(result.counts.built, 23);
+  assert.equal(result.counts.merged, 23);
 });
 
 test('low disk space starts no builder; joins go on and the run pauses with the reason', async () => {
@@ -249,7 +253,7 @@ test('low disk space starts no builder; joins go on and the run pauses with the 
   assert.equal(result.status, 'paused');
   assert.equal(result.why, low);
   assert.equal(labels.filter((label) => label.startsWith('build:')).length, 2);
-  assert.ok(result.forests.filter((row) => row.state === 'built').every((row) => row.merged));
+  assert.deepEqual([result.counts.merged, result.counts.built, result.counts.ready], [2, 0, 2]);
   const planned = { path: '/t/plan.mjs', plan: '/p', into: '/w' };
   const two = await run({ nodes: [node('a'), node('b', { repo: 'beta', root: '/work/beta' })], planTool: planned });
   assert.match(two.result.error, /one repository/);
@@ -268,29 +272,29 @@ test('builders share build folders one at a time or build nothing', async () => 
 test('nodes that wait for a decision wait with their descendants; the rest finishes', async () => {
   const nodes = [node('a'), node('b'), node('gate', { gated: true, gate: 'unsafe code' }), node('under', { deps: ['gate'] }), node('deeper', { deps: ['under', 'a'] })];
   const { result } = await run({ nodes });
-  assert.deepEqual(state(result), { a: 'built', b: 'built', gate: 'waiting', under: 'waiting', deeper: 'waiting' });
+  assert.deepEqual(state(result), { a: 'merged', b: 'merged', gate: 'blocked', under: 'waiting', deeper: 'waiting' });
   assert.equal(result.status, 'finished');
-  assert.equal(result.counts.waiting, 3);
+  assert.deepEqual([result.counts.blocked, result.counts.waiting], [1, 2]);
   assert.deepEqual(result.blocked, [{ id: 'gate', reason: 'gated: unsafe code' }]);
   // Later the decision is made: the built forests start no agent again.
   const resume = { mode: 'swarm', trains: { alpha: { head: 'h1' } }, forests: { a: { sha: 'c-a', merged: true, reviewed: true }, b: { sha: 'c-b', merged: true, reviewed: true } } };
   const next = await run({ nodes: nodes.map((n) => ({ ...n, gated: false })), resume });
   assert.deepEqual(next.labels.filter((label) => label.startsWith('build:')), ['build:gate', 'build:under', 'build:deeper']);
-  assert.equal(next.result.counts.built, 5);
+  assert.equal(next.result.counts.merged, 5);
 });
 
-test('a failed parent: one retry, then given up, every descendant skipped because of its parent', async () => {
+test('a failed parent: one retry, then abandoned, every descendant skipped because of its parent', async () => {
   const nodes = [node('a'), node('b', { deps: ['a'] }), node('c', { deps: ['b'] }), node('d')];
   const { result, labels } = await run({ nodes }, { child: (input) => (input.id === 'a' ? null : undefined) });
   assert.equal(labels.filter((label) => label === 'build:a').length, 2);
-  assert.deepEqual(state(result), { a: 'given up', b: 'skipped', c: 'skipped', d: 'built' });
+  assert.deepEqual(state(result), { a: 'abandoned', b: 'skipped', c: 'skipped', d: 'merged' });
   assert.equal(result.forests.find((row) => row.id === 'c').because, 'b');
   assert.equal(result.counts.total, 4);
 });
 
 test('a blocked builder fails without a retry; a report for another node is not trusted', async () => {
   const { result, labels } = await run({ nodes: many(3) }, { child: (input, built) => (input.id === 'n1' ? { id: 'n1', status: 'failed', why: 'blocked' } : input.id === 'n2' ? { ...built, id: 'other' } : undefined) });
-  assert.deepEqual(state(result), { n1: 'failed', n2: 'failed', n3: 'built' });
+  assert.deepEqual(state(result), { n1: 'failed', n2: 'failed', n3: 'merged' });
   assert.equal(labels.filter((label) => label.startsWith('build:')).length, 3);
 });
 
@@ -301,7 +305,7 @@ test('a forest counts as built only when a commit names every node, and its memb
   assert.deepEqual(input.forest.map(({ id }) => id), ['a1', 'a2']);
   assert.deepEqual(input.acceptance, ['a1: a1 works', 'a2: a2 works']);
   const unnamed = await run({ nodes }, { child: (given, built) => (given.id === 'F' ? { ...built, commits: ['feat: a1', 'feat: a22'] } : undefined) });
-  assert.equal(state(unnamed.result).F, 'given up');
+  assert.equal(state(unnamed.result).F, 'abandoned');
   assert.match(unnamed.result.forests.find((row) => row.id === 'F').because, /no commit names a2/);
   assert.match(unnamed.calls.filter((call) => call.label === 'build:F')[1].prompt, /no commit names a2\. Finish what is missing/, 'the retry knows what is missing');
 });
@@ -362,7 +366,7 @@ test('a finding without a scenario is dropped; a dead or partial critic is unrea
   assert.match(calls.find((call) => call.label === 'seam:alpha:all').prompt, /Read these unread diffs in full: \["c-n1","c-n3"\]/);
   assert.equal(result.status, 'finished');
   const lost = await run({ nodes: many(2) }, { agents: (_, { label }) => (label === 'critic:n1' ? { findings: [], coveredAll: false } : label.startsWith('seam') ? null : undefined) });
-  assert.equal(lost.result.forests[0].review, 'unread');
+  assert.equal(lost.result.forests[0].marks.critic, 'none');
   assert.equal(lost.result.status, 'unconverged');
 });
 
@@ -386,7 +390,7 @@ test('a red cause that stays red holds nobody, is retried at the end at most 3 r
   const { result, labels } = await run({ ...zergArgs, nodes }, {
     agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, `h${++heads}`, { failures: [{ test: 'T1', signature: 'boom', cause: 'c', forests: ['n1'] }] }) : undefined),
   });
-  assert.equal(result.counts.built, 30, 'also the descendant of n1');
+  assert.equal(result.counts.merged, 30, 'also the descendant of n1');
   assert.equal(result.trains[0].green, false);
   assert.equal(result.status, 'unconverged');
   assert.ok(labels.filter((label) => label.startsWith('build:repair-final')).length <= 3);
@@ -457,8 +461,102 @@ test('final rounds stop when a round does not lower the open items', async () =>
 test('the agent limit pauses the run and names what did not start', async () => {
   const { result } = await run({ nodes: many(20), agentLimit: 5 });
   assert.equal(result.status, 'paused');
-  assert.ok(result.counts.notStarted > 0);
+  assert.ok(result.counts.ready > 0);
   assert.equal(result.counts.total, 20);
+});
+
+test('a claim that the plan review passed builds nothing, in every size', async () => {
+  for (const planReview of [undefined, { result: 'passed', revision: 'r1' }, { nodes: [] }, { result: 'waived' }]) {
+    for (const args of [{ zerg: true, nodes: many(30) }, { nodes: many(3) }, { nodes: many(1) }]) {
+      const { result, calls } = await run({ ...args, planReview });
+      assert.equal(calls.length, 0);
+      assert.match(result.error, /nothing may be built; a claim that it passed does not count/);
+      assert.equal(result.review.held[0].nodes[0].why, 'no plan review');
+    }
+  }
+});
+
+test('an unreviewed forest, a node changed after its review and a defect hold only themselves and what depends on them', async () => {
+  const nodes = [...many(59), node('bad'), node('under', { deps: ['bad'] }), node('m1', { forest: 'F' }), node('m2', { forest: 'F' }), node('fresh')];
+  const planReview = passed(nodes.filter((n) => n.id !== 'fresh'));
+  planReview.nodes = planReview.nodes.map((entry) => (entry.id === 'bad' ? { ...entry, verdict: 'findings', findings: ['only one direction is checked'], fixes: ['add-check bad "the other direction"'] } : entry));
+  const changed = nodes.map((n) => (n.id === 'm2' ? { ...n, acceptance: ['m2 works', 'm2 works twice'] } : n));
+  const { result, labels, logs } = await run({ ...zergArgs, nodes: changed, planReview });
+  assert.equal(result.counts.merged, 59, 'the other forests are built');
+  assert.equal(labels.filter((label) => label.startsWith('build:')).length, 59);
+  const rows = Object.fromEntries(result.forests.map((row) => [row.id, row]));
+  assert.deepEqual([rows.bad.state, rows.bad.because], ['blocked', 'bad: plan defect: only one direction is checked']);
+  assert.deepEqual([rows.F.state, rows.F.because], ['blocked', 'm2: changed after its plan review']);
+  assert.deepEqual([rows.fresh.state, rows.fresh.because], ['blocked', 'fresh: no plan review']);
+  assert.deepEqual([rows.under.state, rows.under.because], ['waiting', 'waits for bad']);
+  assert.deepEqual(result.review.held.find((entry) => entry.forest === 'bad').nodes[0].fixes, ['add-check bad "the other direction"'], 'the correction is listed');
+  assert.match(logs.join('\n'), /held by the plan review: bad .*fresh/s);
+  assert.equal(result.review.passed, 61);
+});
+
+test('a waiver needs the words of the owner and a reason, and is shown in the account', async () => {
+  const nodes = many(3);
+  const waive = (more) => ({ nodes: passed(nodes).nodes.map((entry) => (entry.id === 'n1' ? { id: 'n1', revision: entry.revision, verdict: 'waived', ...more } : entry)) });
+  const bare = await run({ nodes, planReview: waive({ words: 'skip it' }) });
+  assert.match(bare.result.forests[0].because, /waived without the words of the owner and a reason/);
+  const { result } = await run({ nodes, planReview: waive({ words: 'build n1 as it is', reason: 'a trial' }) });
+  assert.equal(result.counts.merged, 3);
+  assert.deepEqual(result.review.waived, [{ node: 'n1', words: 'build n1 as it is', reason: 'a trial' }]);
+});
+
+test('a corrected forest whose nodes were reviewed again joins the running train with its new content', async () => {
+  const nodes = [...many(3), node('bad'), node('under', { deps: ['bad'] })];
+  const planReview = { nodes: passed(nodes).nodes.map((entry) => (entry.id === 'bad' ? { ...entry, verdict: 'findings', findings: ['half'] } : entry)) };
+  const better = node('bad', { root: undefined, acceptance: ['bad works', 'both ways'], deps: ['n1'] });
+  const news = (admitted) => ({ claimed: [], taken: [], cursor: 1, admitted });
+  let asked = 0;
+  const { result, calls, at } = await run({ nodes, planReview }, {
+    ticks: (key) => (key === 'build:n3' ? 40 : 1),
+    agents: (_, { label }) => (label.startsWith('hand:') ? news(++asked === 2 ? [{ id: 'bad', nodes: [better], reviews: passed([better]).nodes }] : []) : undefined),
+  });
+  assert.deepEqual(calls.find((call) => call.label === 'build:bad').input.acceptance, ['bad works', 'both ways']);
+  assert.ok(at('start build:bad') < at('end build:n3'), 'it joins while the train runs');
+  assert.ok(at('start build:under') > at('end build:bad'));
+  assert.deepEqual([result.status, result.counts.merged, result.review.held.length], ['finished', 5, 0]);
+
+  // Not every correction can join: other content than was reviewed, or a parent this run does not have.
+  const lost = { ...better, deps: ['elsewhere'] };
+  for (const [entry, because] of [[{ id: 'bad', nodes: [better], reviews: passed([node('bad')]).nodes }, /changed after its plan review/], [{ id: 'bad', nodes: [lost], reviews: passed([lost]).nodes }, /needs elsewhere, which this run does not have/]]) {
+    const still = await run({ nodes, planReview }, { agents: (_, { label }) => (label.startsWith('hand:') ? news([entry]) : undefined) });
+    assert.match(still.result.forests.find((row) => row.id === 'bad').because, because);
+    assert.equal(still.result.counts.merged, 3);
+  }
+});
+
+test('states and marks use the words of the plan tool; a mark on an older commit counts as none', async () => {
+  const nodes = [node('a'), node('b', { security: true }), node('later', { gated: true, gate: 'postponed', deferred: true }), node('own', { status: 'in-progress' })];
+  const { result } = await run({ nodes });
+  assert.deepEqual(state(result), { a: 'merged', b: 'merged', later: 'deferred', own: 'building' });
+  assert.deepEqual(result.forests.map((row) => row.marks), [
+    { critic: 'clean', tests: 'green', security: 'not needed' }, { critic: 'clean', tests: 'green', security: 'clean' },
+    { critic: 'none', tests: 'none', security: 'not needed' }, { critic: 'none', tests: 'none', security: 'not needed' }]);
+  // The repair makes a new commit, and nobody reads it.
+  const older = await run({ nodes: many(2) }, {
+    child: (input, built) => (/^Repair/.test(input.brief) ? { ...built, commit: 'c-new' } : undefined),
+    agents: (_, { label }) => (label === 'critic:n1' ? { findings: [fault()], coveredAll: true } : label.startsWith('seam') ? null : undefined),
+  });
+  assert.equal(older.result.forests[0].marks.critic, 'none');
+  const red = await run({ nodes: many(2) }, { child: (input, built) => (input.id.startsWith('repair') ? { ...built, status: 'failed' } : undefined),
+    agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h1', { failures: [{ test: 'T', signature: 's', cause: 'c', forests: ['n2'] }] }) : undefined) });
+  assert.deepEqual(red.result.forests.map((row) => row.marks.tests), ['green', 'red']);
+});
+
+test('the workflow and the script take the same fingerprint of a node, and a copy of the script carries a large plan', async () => {
+  const body = source.match(/\/\/ swarm-train:content:begin.*\n([\s\S]*?)\/\/ swarm-train:content:end/)[1];
+  const inWorkflow = new Function(`${body}; return contentOf`)();
+  for (const n of [node('a'), node('ü', { forest: 'F', deps: ['b', 'a'], paths: ['b', 'a'] }), node('c', { paths: undefined })]) assert.equal(inWorkflow(n), contentOf(n));
+  assert.equal(contentOf(node('a', { deps: ['x', 'y'], notes: 'one' })), contentOf(node('a', { deps: ['y', 'x'], notes: 'two' })));
+  const folder = mkdtempSync(join(tmpdir(), 'swarm-launch-'));
+  after(() => rmSync(folder, { recursive: true, force: true }));
+  const nodes = many(2);
+  writeFileSync(join(folder, 'nodes.json'), JSON.stringify({ nodes }));
+  const { scriptPath } = launchScript(folder, join(folder, 'nodes.json'), { script: join(root, 'workflows/swarm-roadmap.js'), out: join(folder, 'copy.js') });
+  assert.match(readFileSync(scriptPath, 'utf8'), /^const given = \{"plan":.*"id":"n2"/m);
 });
 
 test('refusals happen before any agent starts', async () => {
@@ -470,7 +568,6 @@ test('refusals happen before any agent starts', async () => {
     [{ planTool: { path: '/p' }, nodes: many(3) }, /planTool needs/],
     [{ runner: { number: 3, of: 2 }, nodes: many(3) }, /runner/],
     [{ ...zergArgs, remoteChecks: true, nodes: many(24) }, /once, at the end/],
-    [{ zerg: true, nodes: many(24) }, /planReview/],
     [{ nodes: [node('a'), node('b', { security: undefined }), node('c', { security: undefined })] }, /security true or false: b, c/],
     [{ ...zergArgs, nodes: many(24, () => ({ paths: ['one.js'] })) }, /plan a foundation/],
   ];
