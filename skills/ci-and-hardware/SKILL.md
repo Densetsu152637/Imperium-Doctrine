@@ -23,10 +23,10 @@ Local builds, test suites and compiling linters (for example `cargo build`, `car
 
 ## Reuse for unchanged inputs
 
-- Reuse a result only when its key covers everything that can change it: the content of the inputs, the toolchain, the flags and the environment. A key that omits one serves a stale result as current, so a check can pass on code it never ran.
+- Reuse a result only when its key covers everything that can change it: the content of the inputs, the toolchain, the flags and the environment. A key that omits one serves a stale result as current, so a check can pass on code it never ran. A reused result never replaces a required run or its receipt.
 - Make generated interface files deterministic (no paths, times or source positions), so that what depends on them is not rebuilt.
 - Check that the cache really hits: read the hit rate after setting it up and after each toolchain change. A configured cache that nobody measures can miss in every job.
-- Never share a cache with jobs that run untrusted code ([cache trust boundaries](../github-actions/SKILL.md#author-workflow-files)).
+- Never share a cache with jobs that run untrusted code ([cache trust boundaries](../github-actions/SKILL.md#review-workflow-trust)).
 
 ## Scoped formatting
 
