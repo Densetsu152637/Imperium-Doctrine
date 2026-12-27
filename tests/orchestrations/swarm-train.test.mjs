@@ -473,6 +473,17 @@ test('security audits are bounded by area, read every marked diff, and cover the
   assert.equal(missing.result.trains[0].security, 'not run');
 });
 
+test('an auditor that never covers its area, or dies, is not started again and again while builders work', async () => {
+  const nodes = [...many(30, (i) => ({ security: true, paths: [`src/f${i}.js`] })), node('slow', { paths: ['src/slow.js'] })];
+  for (const reply of [{ findings: [], coveredAll: false }, null]) {
+    const { result, labels } = await run({ ...zergArgs, nodes }, { ticks: (key) => (key === 'build:slow' ? 400 : 1), agents: (_, { label }) => (label.startsWith('audit:') ? reply : undefined) });
+    const audits = labels.filter((label) => label.startsWith('audit:')).length;
+    assert.ok(audits >= 2 && audits <= 6, `${audits} audits`);
+    assert.equal(result.status, 'unconverged');
+    assert.equal(result.trains[0].security, 'not run');
+  }
+});
+
 test('an auditor reads the repair after its own finding, and unread files get another auditor', async () => {
   let first = true;
   const { result, calls } = await run({ nodes: many(2, () => ({ security: true })) }, {

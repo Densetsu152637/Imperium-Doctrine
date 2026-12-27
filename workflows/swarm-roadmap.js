@@ -431,7 +431,7 @@ for (const f of F.values()) {
   if (trains[f.repo]) continue
   const spec = one(a.trains, f.n.repo) || {}
   const old = resume.trains?.[f.repo] || {}
-  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
+  trains[f.repo] = { repo: f.n.repo, branch: `swarm/${run}`, base, checkout: checkoutFor(f.n) || '', ...spec, head: old.head || '', sound: '', untested: false, audits: { ...old.audits }, past: old.joins || 0, joins: [], calls: [...old.calls || []], unproven: [...old.unproven || []], suites: [...old.suites || []], tired: new Set(), repairs: [...old.repairs || []], unread: [...old.unread || []], waiting: false, denied: 0, hold: -1, stuck: 0, security: 'none', seam: 'none', dead: '' }
   // A joined head counts as tested only when its own run is proven; otherwise a join tests it again.
   const train = trains[f.repo]
   if (train.head && (!old.tested || (old.compiles !== false && untried(train, old).length))) train.untested = true
@@ -936,7 +936,8 @@ const fill = () => {
     for (const group of repairGroups()) if (pool.size < slots) repair(group)
     for (const repo of Object.keys(trains)) for (const area of auditAreas(repo)) {
       const waiting = [...F.values()].filter((f) => f.repo === repo && f.merged && secure(f) && !f.audited && areaOf(repo, f.id) === area).length
-      if (pool.size < slots && waiting >= 10 && !jobs('audit').some((job) => job.area === `${repo}/${area}`)) launch('audit', { area: `${repo}/${area}`, repo }, audit(repo, area), () => {})
+      // One attempt that did not cover its area leaves it to the end, where the rounds are bounded.
+      if (pool.size < slots && waiting >= 10 && !trains[repo].tired.has(area) && !jobs('audit').some((job) => job.area === `${repo}/${area}`)) launch('audit', { area: `${repo}/${area}`, repo }, audit(repo, area), () => {})
     }
   }
   if (HANDOUT && !jobs('hand').length) {
@@ -1005,6 +1006,7 @@ const audit = async (repo, area) => {
   const list = merged(repo).filter((f) => secure(f) && (area === 'changes' || areaOf(repo, f.id) === area))
   const whole = last ? list.filter((f) => !f.audited).map((f) => f.commit) : []
   let left = []
+  train.tired.add(area)
   for (let pass = 1; pass <= 3; pass++) {
     // A number of its own for every reading, so that no later finding is taken for an earlier, fixed one.
     const key = `audit-${slug(train.repo)}-${slug(area)}-${++reads}`
@@ -1015,6 +1017,7 @@ const audit = async (repo, area) => {
       for (const name of area === 'changes' ? auditAreas(repo) : [area]) train.audits[slug(name)] = head
       train.audits.last = head
       train.security = 'done'
+      train.tired.delete(area)
       for (const f of list) { f.audited = true; if (f.review === 'unread') f.reread = true }
       return
     }
