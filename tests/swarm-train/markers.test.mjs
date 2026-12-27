@@ -1,5 +1,6 @@
 // swarm-train.mjs in a temporary repository: valid, stale and damaged markers, merged as Git says it, claims, shared
 // build folders, the plan reader, worktree removal and the run record.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

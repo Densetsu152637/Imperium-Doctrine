@@ -1,5 +1,6 @@
 // The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
+import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
