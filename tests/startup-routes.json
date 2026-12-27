@@ -167,6 +167,14 @@
   {
     "file": "workflows/AGENTS.leaf.md",
     "kind": "prose",
+    "key": "at 128 tool calls, commit, return",
+    "routes": [
+      "templates/handover.md"
+    ]
+  },
+  {
+    "file": "workflows/AGENTS.leaf.md",
+    "kind": "prose",
     "key": "if inputs, authority or progress are",
     "routes": [
       "skills/recovery/stalls.md"

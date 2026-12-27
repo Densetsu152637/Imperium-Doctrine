@@ -133,6 +133,50 @@ test('forests share a file up to shareLimit; lone nodes do not share', async () 
   assert.equal((await roadmapUnits({ nodes: [forestNode('x'), forestNode('y')] })).inputs.length, 1);
 });
 
+// Runs swarm-roadmap over one forest whose child claims done with the given commit lines, one list per child run.
+async function roadmapForest(replies, args = {}) {
+  const { source } = loadOrchestration(root, 'swarm-roadmap');
+  const inputs = [];
+  const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
+    `return (async () => {${source.replace('export const meta', 'const meta')}})()`);
+  const nodes = [forestNode('a1', { forest: 'F' }), forestNode('a2', { forest: 'F' })];
+  const result = await run({ nodes, ...args }, null, null, null, () => {}, () => {}, {}, async (_, input) => {
+    inputs.push(input);
+    const reply = replies[inputs.length - 1];
+    return { id: input.id, status: 'converged', worktree: '/w/F', commit: 'c'.repeat(40), acceptance: input.forest.flatMap(({ id, acceptance }) => acceptance.map((check) => ({ check: `${id}: ${check}`, pass: true }))), ...reply };
+  });
+  return { inputs, result };
+}
+
+test('swarm-roadmap sends a successor with the missing ids and accepts the forest only when all are named', async () => {
+  const { inputs, result } = await roadmapForest([{ commits: ['x a1: one'] }, { commits: ['y a2: two'] }]);
+  assert.equal(inputs.length, 2);
+  assert.deepEqual(inputs[1].forest.map(({ id }) => id), ['a2']);
+  assert.equal(inputs[1].worktree, '/w/F');
+  assert.match(inputs[1].brief, /No commit names a2:/);
+  const [done] = result.delivered;
+  assert.equal(done.status, 'converged');
+  assert.deepEqual(done.commits, ['x a1: one', 'y a2: two']);
+  assert.deepEqual(done.acceptance.map(({ check }) => check), ['a1: a1 works', 'a2: a2 works']);
+  assert.deepEqual(result.failed, []);
+});
+
+test('swarm-roadmap does not accept a forest that stays unnamed', async () => {
+  const some = { commits: ['x a1: one'] };
+  const { inputs, result } = await roadmapForest([some, some, some, some]);
+  assert.equal(inputs.length, 4);
+  assert.equal(result.delivered[0].status, 'unconverged');
+  assert.deepEqual(result.delivered[0].handoff.missing, ['a2']);
+  const tight = await roadmapForest([some], { tier: 1 });
+  assert.equal(tight.inputs.length, 1);
+  assert.deepEqual(tight.result.delivered[0].handoff.missing, ['a2']);
+});
+
+test('swarm-roadmap sends no successor when the child did not claim the forest done', async () => {
+  const { inputs } = await roadmapForest([{ status: 'unconverged', handoff: { action: 'recover-implementer' } }]);
+  assert.equal(inputs.length, 1);
+});
+
 test('implement-node starts one implementer for a whole forest', async () => {
   const { source } = loadOrchestration(root, 'implement-node');
   const run = new Function('args', 'agent', 'parallel', 'pipeline', 'phase', 'log', 'budget', 'workflow',
