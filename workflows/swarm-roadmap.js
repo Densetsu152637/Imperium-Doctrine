@@ -528,6 +528,13 @@ const BUILDS = a.builds?.mode === 'none' || a.noBuilds
 const buildRule = (id) => (typeof BUILDS === 'function' ? BUILDS(id) : BUILDS)
 
 const unmetChecks = (f, checks) => { for (const { id, check } of checks) note([{ severity: 'medium', where: f.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, ...(f.needs ? { needs: f.needs } : {}) }], 'acceptance', f.repo, f.id, `acceptance-${slug(id)}`) }
+// What needs a run goes to the join by name; any other check answered false is a finding at once. The same rule holds for a
+// forest of this run and for one that a run beside it built.
+const leaveOpen = (f, needsProof, unmet) => {
+  const checks = [...needsProof || [], ...unmet || []].map((check, i) => ({ id: `${f.id}#${i + 1}`, check }))
+  if (needsProof?.length || a.noBuilds || a.builds?.mode === 'none') f.prove = checks
+  else unmetChecks(f, checks)
+}
 const noteRefused = (f, refused) => { for (const row of refused) note([{ severity: 'medium', where: row.path, scenario: `${f.id} needs a change in ${row.path}, which it did not get (${row.why}): ${row.reason}`, fix: 'make this change there', test: 'the acceptance check that needs it', needs: row.owner ? [row.owner] : [] }], 'path', f.repo, f.id, row.id) }
 const build = (f) => {
   const n = f.n
@@ -556,11 +563,7 @@ const build = (f) => {
     if (ok) {
       Object.assign(f, { state: 'built', commit: r.commit, review: 'queued' })
       noteRefused(f, heardAsk(f, r.askedPaths))
-      // What needs a run goes to the join by name; any other check answered false is a finding at once.
-      const unmet = (r.acceptance || []).filter((item) => item.pass === false).map((item) => item.check)
-      const checks = [...r.needsProof || [], ...unmet].map((check, i) => ({ id: `${f.id}#${i + 1}`, check }))
-      if (r.needsProof?.length || a.noBuilds || a.builds?.mode === 'none') f.prove = checks
-      else unmetChecks(f, checks)
+      leaveOpen(f, r.needsProof, (r.acceptance || []).filter((item) => item.pass === false).map((item) => item.check))
       return
     }
     const why = missing.length && r?.status === 'built' ? `no commit names ${missing.join(', ')}` : r?.why || r?.status || e?.message || 'no receipt'
@@ -836,7 +839,7 @@ const joinDue = (repo) => {
 const HAND = { type: 'object', properties: {
   claimed: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' } }, required: ['id'] } },
   taken: { type: 'array', items: { type: 'string' } }, cursor: { type: 'integer' }, low: { type: 'string' },
-  built: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' }, askedPaths: { type: 'array', items: { type: 'object' } } }, required: ['id', 'sha'] } },
+  built: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, branch: { type: 'string' }, worktree: { type: 'string' }, askedPaths: { type: 'array', items: { type: 'object' } }, unmet: { type: 'array', items: { type: 'string' } }, needsProof: { type: 'array', items: { type: 'string' } } }, required: ['id', 'sha', 'unmet', 'needsProof'] } },
   reviews: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, sha: { type: 'string' }, ...REVIEW.properties }, required: ['id', 'findings', 'coveredAll'] } },
   ended: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, state: { type: 'string' }, because: { type: 'string' } }, required: ['id', 'state'] } },
   fixed: { type: 'array', items: { type: 'string' } }, released: { type: 'array', items: { type: 'string' } },
@@ -902,12 +905,18 @@ const hand = (wait = HAND_WAIT) => {
     for (const b of r.built || []) {
       const f = F.get(b.id)
       if (f && ['pending', 'elsewhere'].includes(f.state)) {
-        Object.assign(f, { state: 'built', commit: b.sha, branch: b.branch || f.branch, worktree: b.worktree || '', review: 'elsewhere' })
+        Object.assign(f, { state: 'built', commit: b.sha, branch: b.branch || f.branch, worktree: b.worktree || '', review: 'elsewhere', foreign: true })
         noteRefused(f, heardAsk(f, b.askedPaths))
+        leaveOpen(f, b.needsProof, b.unmet)
       }
     }
     for (const x of r.reviews || []) { const f = F.get(x.id); if (f && f.review === 'elsewhere') heard(f, x, x.sha || f.commit) }
-    for (const x of r.ended || []) { const f = F.get(x.id); if (f && ['pending', 'elsewhere'].includes(f.state)) { Object.assign(f, { state: [...ENDED, ...DECISION].includes(x.state) ? x.state : 'failed', because: x.because || 'in another run' }); spread(f, DECISION.includes(x.state) ? 'waiting' : 'skipped') } }
+    for (const x of r.ended || []) {
+      const f = F.get(x.id)
+      // Its marker said built, and its run then refused the build: what it lacks is not lost with the word.
+      if (f?.state === 'built' && f.foreign) note([{ severity: 'high', where: f.branch, scenario: `${x.because || 'another run'} ended ${f.id} as ${x.state} after its builder had recorded it as built: the forest is not complete`, fix: 'compare the branch with the brief and acceptance checks of every node, and finish it', test: 'the acceptance checks of the forest' }], 'ended', f.repo, f.id, `ended-${slug(f.id)}`)
+      if (f && ['pending', 'elsewhere'].includes(f.state)) { Object.assign(f, { state: [...ENDED, ...DECISION].includes(x.state) ? x.state : 'failed', because: x.because || 'in another run' }); spread(f, DECISION.includes(x.state) ? 'waiting' : 'skipped') }
+    }
     for (const x of r.admitted || []) admit(x)
     for (const id of r.fixed || []) for (const x of findings) if (slug(x.id) === slug(id) && x.status === 'open') x.status = 'fixed'
     lowDisk = r.low || ''

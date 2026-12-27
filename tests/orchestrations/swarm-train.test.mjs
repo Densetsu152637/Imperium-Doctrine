@@ -1,7 +1,7 @@
 // The swarm-roadmap engine with canned agents: sizes and threshold, pipelining, several runs side by side, named end
 // states, resume, repairs beside later waves, security review, disk limits and the refusals.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,7 +218,14 @@ const sideBySide = (folder, nodes, of, hooks = {}) => Promise.all(Array.from({ l
     if (label.startsWith('critic:')) return () => { mark({ state: folder, kind: 'review', id: label.slice(7), sha: 'abcdef1', runner: i + 1 }); return reply ?? clean; };
     return reply;
   },
-  onBuilt: (input, value) => { if (value?.status === 'built' && !input.id.startsWith('repair')) mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1 }); },
+  // The builder writes its marker before its run judges the reply.
+  onBuilt: (input, value) => {
+    if (value?.status !== 'built' || input.id.startsWith('repair')) return;
+    const file = join(folder, `reply-${input.id}.json`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, JSON.stringify({ acceptance: value.acceptance, needsProof: value.needsProof }));
+    mark({ state: folder, kind: 'built', id: input.id, sha: 'abcdef1', branch: input.branch, runner: i + 1, file });
+  },
 })));
 
 test('runs side by side never take the same forest, and the lead alone joins and accounts for all', async () => {
@@ -232,6 +239,35 @@ test('runs side by side never take the same forest, and the lead alone joins and
   assert.equal(all[0].result.status, 'finished');
   assert.equal(all[0].result.counts.merged, 60);
   assert.ok(all[0].result.forests.every((row) => row.state === 'merged'));
+});
+
+test('what a builder of a run beside the lead left open reaches the lead: unproven checks its join, unmet ones a repair', async () => {
+  const nodes = many(30);
+  const built = (all) => all[1].labels.filter((label) => /^build:n\d+$/.test(label)).map((label) => label.slice(6));
+  const said = (all) => all[0].calls.filter((call) => merges([call.label]).length).flatMap((call) => openChecks(call.prompt).map(({ id }) => id));
+  const unproven = await sideBySide(join(shared, 'unproven'), nodes, 2, { child: (input, reply) => (input.id.startsWith('n') ? { ...reply, needsProof: ['compile'] } : undefined) });
+  assert.ok(built(unproven).length > 5);
+  for (const id of built(unproven)) assert.ok(said(unproven).includes(`${id}#1`), `${id} is proven by the join of the lead`);
+  assert.equal(unproven[0].result.status, 'finished');
+  const failing = (input, reply) => ({ ...reply, acceptance: input.acceptance.map((check) => ({ check, pass: false })) });
+  const unmet = await sideBySide(join(shared, 'unmet'), nodes, 2, { child: failing });
+  assert.equal(unmet[0].result.status, 'unconverged');
+  const open = [...unmet[0].result.open, ...unmet[0].result.disputed].map((x) => x.scenario);
+  for (const id of built(unmet)) assert.ok(open.includes(`acceptance check not met: ${id} works`), id);
+});
+
+test('a forest that its run gave up after the marker said built is not joined as if it were complete', async () => {
+  const nodes = [node('F', { forest: 'F1' }), node('G', { forest: 'F1' }), ...many(29)];
+  const folder = join(shared, 'given-up');
+  // The other run has F1: its marker says built, then that run finds no commit for one node and ends it.
+  take(folder, { runner: 2, want: 'F1', count: 1 });
+  mark({ state: folder, kind: 'built', id: 'F1', sha: 'abcdef1', branch: 'node/f1', runner: 2 });
+  mark({ state: folder, kind: 'review', id: 'F1', sha: 'abcdef1', runner: 2 });
+  let asked = 0;
+  const { calls, result } = await run({ ...zergArgs, nodes, stateDir: folder, runner: { number: 1, of: 2 } }, {
+    agents: (prompt, { label }) => (label.startsWith('hand:') ? () => { const news = take(folder, { ...optionsOf(prompt), wait: 0 }); return { ...news, reviews: [], ended: ++asked === 1 ? [{ id: 'F1', state: 'abandoned', because: 'run 2' }] : [] }; } : undefined) });
+  assert.ok(calls.some((call) => call.input && /ended F1 as abandoned after its builder had recorded it as built/.test(call.prompt)), 'somebody has to complete it');
+  assert.equal(result.counts.total, 30);
 });
 
 test('a lead that hears nothing more of another run pauses and names what is missing', async () => {

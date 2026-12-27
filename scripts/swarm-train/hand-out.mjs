@@ -84,7 +84,12 @@ export function take(state, options) {
     }
     const events = readEvents(state);
     for (const event of events.slice(result.cursor).filter((entry) => entry.runner !== runner)) {
-      if (event.kind === 'built') result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }) });
+      if (event.kind === 'built') {
+        // The lead knows of this forest only what is told here, so what its builder left open comes with it.
+        const marker = readJson(join(state, 'built', `${slug(event.id)}.json`));
+        result.built.push({ id: event.id, sha: event.sha, branch: event.branch || `node/${slug(event.id)}`, worktree: event.worktree || '', askedPaths: askedPaths(state, { for: event.id }),
+          unmet: (marker?.acceptance || []).filter((item) => item?.pass === false).map((item) => String(item.check)), needsProof: (marker?.needsProof || []).map(String) });
+      }
       if (event.kind === 'review') {
         const marker = readKind(state, 'review').find((entry) => entry.id === event.id);
         if (marker) result.reviews.push({ id: marker.id, sha: marker.sha, findings: marker.findings || [], coveredAll: marker.coveredAll !== false, moreFindings: Boolean(marker.moreFindings), securityTouched: Boolean(marker.securityTouched) });

@@ -3,7 +3,7 @@
 // when a finished run of suites says so.
 import { join } from 'node:path';
 import { askedPaths } from './ask-path.mjs';
-import { ageOf, gitIn, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { ageOf, gitIn, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -83,6 +83,12 @@ export function status({ state, repo, train, name = '' }) {
     else for (const { id, check } of left) findings.push({ id: `acceptance-${slug(id)}`, severity: 'medium', where: forest.branch, scenario: `acceptance check not met: ${check}`, fix: 'meet it', test: check, forest: mark.id, repo: name, status: 'open', source: 'acceptance', ...needs });
     // A file it asked for and did not get is one open point, for a repair once the join holds the forest.
     for (const row of refused) findings.push({ ...refusedFile(row), repo: name, status: 'open', source: 'path' });
+  }
+  // A run may refuse what its builder recorded as built, for example when no commit names a node. Its last word counts.
+  const words = new Map(readEvents(state).filter((event) => ['built', 'ended', 'released'].includes(event.kind)).map((event) => [event.id, event]));
+  for (const id of Object.keys(forests)) {
+    const word = words.get(id);
+    if (word?.kind === 'ended' && !done.has(`ended-${slug(id)}-1`)) findings.push({ id: `ended-${slug(id)}-1`, severity: 'high', where: forests[id].branch, scenario: `run ${word.runner} ended ${id} as ${word.state} after its builder had recorded it as built: the forest is not complete`, fix: 'compare the branch with the brief and acceptance checks of every node, and finish it', test: 'the acceptance checks of the forest', forest: id, repo: name, status: 'open', source: 'ended' });
   }
   const audits = {};
   const readings = read('finding').filter((marker) => known('finding', marker, train, ...repairBranches));

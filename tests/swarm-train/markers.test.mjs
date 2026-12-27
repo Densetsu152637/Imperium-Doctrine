@@ -73,6 +73,18 @@ test('status proves markers against Git and prints the resume argument', () => {
   assert.ok(found.progressAgeSeconds >= 0);
 });
 
+test('a forest its run ended after the built marker comes back with an open finding, not as complete', () => {
+  const own = join(base, 'ended');
+  mark({ state: own, kind: 'built', id: 'a', sha: a, runner: 2, file: reply('eb', { acceptance: [{ check: 'a works', pass: false }], needsProof: ['compile'] }) });
+  const [news] = take(own, { runner: 1, since: 0 }).built;
+  assert.deepEqual([news.unmet, news.needsProof], [['a works'], ['compile']], 'the lead hears what the builder left open');
+  take(own, { runner: 2, ended: 'a=abandoned' });
+  const ids = () => status({ state: own, repo, train: 'swarm/x', name: 'alpha' }).resume.findings.map((x) => x.id);
+  assert.ok(ids().includes('ended-a-1'));
+  mark({ state: own, kind: 'fixed', id: 'ended-a-1', sha: head });
+  assert.ok(!ids().includes('ended-a-1'));
+});
+
 test('a joined state that no test run recorded does not count as merged', () => {
   const early = join(base, 'early');
   mark({ state: early, kind: 'built', id: 'a', sha: a });
