@@ -168,7 +168,7 @@ test('the overall cap catches a child run that stays within its own allowance', 
   try {
     // The extra critic takes the full child allowance of three, which exceeds the overall cap once the plan read counts.
     duplicateChildCritic(library);
-    const over = source.replace('agentBudget: 3 - planAgents', 'agentBudget: 3');
+    const over = source.replace('agentBudget: a.nodes ? 3 : 2', 'agentBudget: 3');
     assert.notEqual(over, source, 'the test must change the real budget');
     const run = await runWorkflow({ source: over, args: { ...fixture.args, tier: 1 }, tier: 1, fixture });
     await observeChildren(library, contract, run, 1);

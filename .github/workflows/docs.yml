@@ -101,6 +101,8 @@ jobs:
         run: node --test tests/local-proof
       - name: Test week survey
         run: node --test tests/week-survey
+      - name: Swarm train marker tests
+        run: node --test tests/swarm-train
       - name: Test pursue replays
         run: node tests/pursue/index.js
   tools-pin:

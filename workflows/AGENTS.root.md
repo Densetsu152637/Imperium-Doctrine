@@ -20,7 +20,7 @@ Root must use independent judgment in every voice. Challenge a weak premise with
 | Implementation intake: look for a plan in the project's plans location (established, else `docs/plans/`) | `doctrine:implementation-planning` (Pickup) if one is found | Plan document |
 | Substantial vague implementation, explicit multi-component planning, or work a plan document covers | `doctrine:implementation-planning` | [template](../templates/staged-plan.md) |
 | Delegating, assigning, redirecting or accepting subagent work (not merely naming a role) | `doctrine:dispatch` and the supporting files its table names | |
-| Owner says swarm, cook, ultracode, go wide, fan out or like slang for a task | `doctrine:swarm` | |
+| Owner says swarm, zerg, cook, ultracode, go wide, fan out or slang for a task | `doctrine:swarm` | |
 | Red CI, gate or node delivery: `triage-ci`, `review-changes`, `implement-node` | `doctrine:git-publication` | |
 | Choosing a model or effort | `doctrine:dispatch` [model and effort](../skills/dispatch/model-and-effort.md): Capability ceilings; Model and effort selection | [host adapter](../guides/host-adapters.md#model-and-effort) |
 | A research assignment's model or effort | `doctrine:research` ([dispatch](../skills/research/dispatch.md)) | [model and effort selection](../skills/dispatch/model-and-effort.md#model-and-effort-selection) |

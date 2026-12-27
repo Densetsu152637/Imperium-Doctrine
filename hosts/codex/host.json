@@ -62,6 +62,8 @@
       "scripts/retire",
       "scripts/retire.mjs",
       "scripts/usage-report.mjs",
+      "scripts/swarm-train",
+      "scripts/swarm-train.mjs",
       "scripts/week-survey",
       "scripts/week-survey.mjs",
       "scripts/hooks/doctrine-check.mjs",

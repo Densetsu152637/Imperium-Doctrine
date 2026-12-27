@@ -39,7 +39,7 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
 | `context-hint.mjs` | PreToolUse reads | none: large-read, `/tmp` and marker hints, never a refusal ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |
-| `request-queue.mjs` | Stop | [request queue](request-queue.md): no owner request without a state | main session |
+| `request-queue.mjs`, [`plan-review.mjs`](plan-review.md) | Stop | [request queue](request-queue.md): no owner request without a state | main session |
 | `writer-cap.mjs` | SubagentStart, PermissionDenied, PostToolUse | [writer cap](owner-overrides.md) slots | worker dispatches |
 | `pursue-ci.mjs` | PostToolUse `Bash\|PowerShell` | none: classifies fetched CI logs by [signature](pursue.md) | root |
 
@@ -48,15 +48,15 @@ Limits: [allowed on purpose](git-guard-limits.md#allowed-on-purpose), [command t
 ## Result gate and lessons
 
 - Workflow leaves are the Doctrine plugin agents (hook input `agent_type` `doctrine:<profile>`) and the subagents whose first prompt starts with `Role: leaf;` (read from `agent_transcript_path`, else `<transcript dir>/<session_id>/subagents/agent-<agent_id>.jsonl`). Other subagents are not gated.
-- The schema is `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json` (override: `DOCTRINE_RESULT_SCHEMA`); without it only the presence of a `doctrine-result/1` block is checked.
-- Pointer hand-backs and result files: see [Claude Code results](../hosts/claude-code.md#results).
+- The schema is `${CLAUDE_PLUGIN_ROOT}/templates/subagent-result.schema.json` (override: `DOCTRINE_RESULT_SCHEMA`); without it only a `doctrine-result/1` block's presence is checked.
+- Pointer hand-backs and result files: [Claude Code results](../hosts/claude-code.md#results).
 - Prose cap: text outside the block (fences excluded, trimmed) holds at most 1,200 characters in an inline report (`PROSE_CAP_CHARS` in `scripts/hooks/lib/result-block.mjs`), 6,000 in a result file; over it fails like an invalid block, even without the schema. On the fallback path a valid block's lessons are captured even when only the cap failed.
 - Primary path, inline report: an invalid one is denied once per agent with the error list, then allowed; a valid one is saved to the inbox and denied once with the pointer to resend. Fallback path: `SubagentStop` blocks at most once (and never when `stop_hook_active` is true) when no handback was recorded. Misses go to `${CLAUDE_PLUGIN_DATA}/gate-misses.jsonl`, per-agent counters to `${CLAUDE_PLUGIN_DATA}/state/`.
 - Lessons go to `${CLAUDE_PLUGIN_DATA}/lesson-candidates.jsonl`, one line per lesson: `{ts, session_id, agent_id, task_id, cwd, trigger, lesson, evidence}`, deduplicated by `agent_id` + `task_id`.
 
 ## Session start loader
 
-`hooks.json` runs `session-start.mjs` once per part in this priority order: `persona`, `ledger`, `workflow`, `instructions`, `skills`. Each output stays under 9,500 characters, within the host's 10,000-character cap. An oversized part becomes a file pointer. The combined output fits the precautionary `TOTAL_BUDGET` of 21,700 characters, with later parts shrinking first. No combined host cap is known. All five parts run for the main session. Subagents (`agent_id` present) get none.
+`hooks.json` runs `session-start.mjs` once per part in priority order: `persona`, `ledger`, `workflow`, `instructions`, `skills`. Each output stays under 9,500 characters, within the host's 10,000-character cap. An oversized part becomes a file pointer. The combined output fits `TOTAL_BUDGET`, 21,700 characters, with later parts shrinking first. No combined host cap is known. All five parts run for the main session. Subagents (`agent_id` present) get none.
 
 - **workflow:** injects a directive and full `workflows/AGENTS.root.md`. Before work, it names the intake owners in the owner index, including `root-delegation.md`. On compact, resume and fork it says context resumed, summaries are pointers and to follow `doctrine:recovery`. It applies in every working and added directory and says intake comes before a host-demanded first call. It deletes the [intake marker](intake-gate.md) on compact, clear and resume. Relative links resolve from the folder containing each source file, including `workflows/AGENTS.root.md`. Each full output names the install path at most once.
 - **instructions:** pointer-only because the host loads `CLAUDE.md`; resume skips duplicate entries. Startup is silent when the user's file reaches the workflow through up to five `@` imports. Otherwise it points to workflow `CLAUDE.md` and `AGENTS.md`. Clear, compact, resume and fork add a note under 600 characters that context changed and the user's file and imports govern. If that file is absent or does not reach the workflow, the note includes both pointers. Imports from a different checkout do not count.

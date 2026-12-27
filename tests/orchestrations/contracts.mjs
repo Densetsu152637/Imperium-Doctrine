@@ -280,10 +280,11 @@ test('swarm-roadmap: the contract requires the same node fields as the script sc
   const dir = join(root, 'orchestrations', 'swarm-roadmap');
   const contract = readJson(join(dir, 'contract.json'));
   const source = readFileSync(join(root, contract.source), 'utf8');
-  const at = source.indexOf('const NODES = ');
-  assert.ok(at >= 0, 'the script declares NODES');
-  const nodesSchema = parseLiteral(source, at + 'const NODES = '.length).value;
-  const scriptRequired = nodesSchema.properties.nodes.items.required;
+  // The plan read and the hand-out share one NODE schema since abf11f3.
+  assert.match(source, /^const NODES = \{ type: 'object', properties: \{ nodes: \{ type: 'array', items: NODE \}/m, 'the plan read returns nodes of the NODE schema');
+  const at = source.indexOf('const NODE = ');
+  assert.ok(at >= 0, 'the script declares NODE');
+  const scriptRequired = parseLiteral(source, at + 'const NODE = '.length).value.required;
   const contractRequired = contract.args.properties.nodes.items.required;
   assert.deepEqual(contractRequired.filter((field) => !scriptRequired.includes(field)), [], 'the contract requires a field the script does not');
   assert.deepEqual(scriptRequired.filter((field) => !contractRequired.includes(field)), ['gate'], 'only gate may differ');

@@ -299,3 +299,31 @@ test('a blocked hand-over goes back to root without a fresh implementer or a cri
   assert.equal(result.handoff.action, 'recover-implementer');
   assert.deepEqual(result.handoff.handover, blocked);
 });
+
+const buildOnly = async (reply) => runWorkflow({
+  // The fixture's run is CPU-bound, which has its own text.
+
+  source, args: { ...fixture.args, noBuilds: false, buildOnly: true, effort: 'medium', acceptance: ['ok'], tier: 2 }, tier: 2, dispatch: reply,
+});
+
+test('build-only starts no critic, publishes nothing and returns built', async () => {
+  const run = await buildOnly((prompt) => {
+    assert.match(prompt, /Run no full suites/);
+    assert.doesNotMatch(prompt, /merge-evidence run/);
+    assert.doesNotMatch(prompt, /open a draft PR against/);
+    return { ...writer, acceptance: [passed] };
+  });
+  assert.equal(run.error, null);
+  assert.deepEqual(run.trace.map(({ label }) => label), [writerLabel]);
+  assert.equal(run.result.status, 'built');
+  assert.equal(run.result.pr, null);
+  assert.equal(run.result.pushed, false);
+});
+
+test('build-only hands over to a fresh implementer and reports a writer that never finishes as failed', async () => {
+  const run = await buildOnly((_, { label }) => ({ ...writer, handover: { open: [label], next: 'go on' } }));
+  assert.equal(run.error, null);
+  assert.equal(run.trace.length, 4);
+  assert.equal(run.result.status, 'failed');
+  assert.equal(run.result.why, 'unfinished');
+});

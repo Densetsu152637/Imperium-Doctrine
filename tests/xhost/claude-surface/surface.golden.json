@@ -143,7 +143,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "SubagentHandback",
+      "matcher": "SubagentHandback|StructuredOutput",
       "commands": [
         {
           "type": "command",
@@ -362,6 +362,14 @@
           "command": "node",
           "args": [
             "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/request-queue.mjs"
+          ],
+          "timeout": 10
+        },
+        {
+          "type": "command",
+          "command": "node",
+          "args": [
+            "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/plan-review.mjs"
           ],
           "timeout": 10
         }
@@ -719,7 +727,7 @@
     },
     "swarm": {
       "name": "swarm",
-      "description": "Root only. Use when the owner says swarm, cook, ultracode, go wide, fan out or similar slang: run an efficient workflow swarm."
+      "description": "Root only. Use when the owner says swarm, zerg, cook, ultracode, go wide, fan out or slang: run an efficient workflow swarm."
     },
     "user-journeys": {
       "name": "user-journeys",
