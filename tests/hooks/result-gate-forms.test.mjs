@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REPO_ROOT, makeTmp, reasonOf, reportWith, rmTmp, validResult } from './helpers.mjs';
 import { POINTER_FORM, resultShortForm, validateResultText } from '../../scripts/hooks/lib/result-block.mjs';
-import { inboxDir } from '../../scripts/hooks/lib/report-inbox.mjs';
+import { FILE_NAME_RULE, OPEN_MAX_CHARS, POINTER_MAX_CHARS, inboxDir } from '../../scripts/hooks/lib/report-inbox.mjs';
 import { handle as resultGate } from '../../scripts/hooks/result-gate.mjs';
 import { buildStartPart } from '../../scripts/hooks/subagent-start.mjs';
 
@@ -54,6 +54,23 @@ describe('result-gate forms', () => {
     const file = put(a, 'N3.r1.md', validResult({ verdicts: [{ goal: 'g', pass: false, evidence: 'e' }] }));
     const line = assertSendable(a, handBack(a, `RESULT N3 | ready for review | 1/1 pass | ${file}`));
     assert.match(line, /0\/1 pass .* \| open: g \(false\)$/);
+  });
+
+  test('a line over a length cap is answered with a corrected line that passes', () => {
+    const value = validResult({ verdicts: [{ goal: 'long goal '.repeat(30), pass: false, evidence: 'e' }] });
+    for (const length of [OPEN_MAX_CHARS + 10, POINTER_MAX_CHARS + 100]) {
+      const a = agent();
+      const file = put(a, 'N3.r1.md', value);
+      const reason = handBack(a, `RESULT N3 | ready for review | 0/1 pass | ${file} | open: ${'x'.repeat(length)}`);
+      assert.match(reason, /\(cap \d+\)/);
+      assert.ok(assertSendable(a, reason).length <= POINTER_MAX_CHARS);
+    }
+  });
+
+  test('a refused line with no usable file states how the file name is written', () => {
+    const a = agent();
+    const reason = handBack(a, `RESULT N-1/build | ready for review | 1/1 pass | ${path.join(inboxDir(a.session_id, env), 'N-1-build.r1.md')}`);
+    assert.ok(reason.includes(FILE_NAME_RULE), reason);
   });
 
   const files = (a) => fs.readdirSync(inboxDir(a.session_id, env)).sort();
@@ -142,6 +159,7 @@ describe('result-gate forms', () => {
     const text = buildStartPart('doctrine:implementer', env, 's');
     assert.ok(text.includes(resultShortForm()));
     assert.ok(text.includes(POINTER_FORM));
+    assert.ok(text.includes(FILE_NAME_RULE));
     assert.deepEqual(validateResultText(`\`\`\`json\n${resultShortForm()}\n\`\`\``, env).errors, []);
   });
 });

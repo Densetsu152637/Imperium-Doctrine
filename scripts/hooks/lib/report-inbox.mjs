@@ -16,6 +16,12 @@ export const FILE_PROSE_CAP_CHARS = 6000;
 /** Largest result file read. */
 export const FILE_MAX_BYTES = 65536;
 
+/** How a task ID is written in a result file name, as the start text and the refusals state it. */
+export const FILE_NAME_RULE = 'in <task-id>, all but A-Za-z0-9._- become _';
+
+/** Longest first line read for a corrected line, so an over-long pointer can still be answered. */
+const CORRECTABLE_MAX_CHARS = 4000;
+
 const POINTER_RE = /^RESULT (\S(?:.*?\S)?) \| (ready for review|blocked) \| (\d+)\/(\d+) pass \| (\S(?:.*?\S)?)(?: \| open: (\S.*))?$/;
 const FENCE_RE = /^\s*`{3,}/m;
 const INVALID_RE = /^\s*INVALID\s+/;
@@ -88,14 +94,14 @@ export function isMarkedInvalid(message) {
 }
 
 /** Parse a pointer line: Result of { taskId, status, passed, total, file, open }. */
-export function parsePointer(message) {
+export function parsePointer(message, { max = POINTER_MAX_CHARS, openMax = OPEN_MAX_CHARS } = {}) {
   const text = str(message).trim();
   if (/[\r\n]/.test(text)) return err('the pointer must be a single line with nothing before or after it');
-  if (text.length > POINTER_MAX_CHARS) return err(`the pointer is ${text.length} characters (cap ${POINTER_MAX_CHARS})`);
+  if (text.length > max) return err(`the pointer is ${text.length} characters (cap ${max})`);
   const m = POINTER_RE.exec(text);
   if (!m) return err('the line does not match "RESULT <task_id> | <status> | <passed>/<total> pass | <file>[ | open: <excerpt>]"');
   const [, taskId, status, passed, total, file, open] = m;
-  if (open && open.length > OPEN_MAX_CHARS) return err(`the open excerpt is ${open.length} characters (cap ${OPEN_MAX_CHARS})`);
+  if (open && open.length > openMax) return err(`the open excerpt is ${open.length} characters (cap ${openMax})`);
   return ok({ taskId, status, passed: Number(passed), total: Number(total), file, open: open ?? null });
 }
 
@@ -218,10 +224,12 @@ function hasLaterRound(dir, stem, round) {
  * The sentence giving the corrected line for a wrong pointer, or ''. It is offered only when the message's first line
  * parses as a pointer, names a result file directly in the inbox that is named for and holds the line's own task, no
  * later round of that task exists, and the file is not more favourable than the line claimed (a line that says blocked
- * or not all pass never gets a passing line). Writes nothing. The line is checked again when sent.
+ * or not all pass never gets a passing line). A line over the length caps is read all the same, as the offered line
+ * cuts its excerpt. Writes nothing. The line is checked again when sent.
  */
 export function correction(input, message, env = process.env) {
-  const parsed = parsePointer(str(message).replace(INVALID_RE, '').trim().split(/\r?\n/)[0]);
+  const first = str(message).replace(INVALID_RE, '').trim().split(/\r?\n/)[0];
+  const parsed = parsePointer(first, { max: CORRECTABLE_MAX_CHARS, openMax: Infinity });
   if (!parsed.ok) return '';
   const claim = parsed.value;
   const dir = inboxDir(input.session_id, env);
@@ -245,7 +253,7 @@ export function pointerReason(error, dir, fix = '') {
   return (
     `Your pointer hand-back failed: ${error}. ` +
     `Write your full report (prose, then the doctrine-result/1 block as the last fenced json block) to ${slashed(dir)}/<task-id>.r<N>.md ` +
-    `(N the round, from 1), then hand back exactly one line: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, ` +
+    `(N the round, from 1; ${FILE_NAME_RULE}), then hand back exactly one line: RESULT <task_id> | <status> | <passed>/<total> pass | <file>, ` +
     `adding " | open: <first false or null goal>" only when a verdict is false or null or the status is blocked.` +
     fix + resultExample()
   );

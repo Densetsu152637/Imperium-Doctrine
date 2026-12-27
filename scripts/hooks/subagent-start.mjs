@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import { POINTER_FORM, resultShortForm } from './lib/result-block.mjs';
 import { isMain, runHook, str } from './lib/hook-io.mjs';
-import { inboxDir, slashed } from './lib/report-inbox.mjs';
+import { FILE_NAME_RULE, inboxDir, slashed } from './lib/report-inbox.mjs';
 import { PLUGIN_AGENT_TYPE } from './lib/result-block.mjs';
 import { section } from '../check-docs/markdown.mjs';
 import { workflowRoot } from './lib/workflow-loader.mjs';
@@ -30,12 +30,12 @@ export function claudeLeafControls(root) {
 /** The inbox sentence for a session, or '' when the session id is unknown. */
 export function inboxLine(sessionId, env = process.env) {
   if (!str(sessionId)) return '';
-  return ` Your report inbox: ${slashed(inboxDir(sessionId, env))}/ (result file <task-id>.r<N>.md).`;
+  return ` Your report inbox: ${slashed(inboxDir(sessionId, env))}/ (file <task-id>.r<N>.md; ${FILE_NAME_RULE}).`;
 }
 
 /** The block and line the result gate accepts, shown at the start so the leaf can copy them. */
 export function resultForm() {
-  return `Result file ends with this block; then hand back only \`${POINTER_FORM}\` (plus \` | open: <goal>\` if not all pass). A forced output schema replaces both.\n\`\`\`json\n${resultShortForm()}\n\`\`\``;
+  return `Hand back only \`${POINTER_FORM}\` (plus \` | open: <goal>\` unless all pass); a forced output schema replaces both. End the file with:\n\`\`\`json\n${resultShortForm()}\n\`\`\``;
 }
 
 /** The entrance without what the start text does not need: title, role line, anchors, outer table pipes, blank
@@ -51,7 +51,7 @@ export function compactEntrance(text) {
 }
 
 function head(agentType, dir, inbox) {
-  return `[Imperium Doctrine leaf entrance] You run as agent ${agentType}, a leaf. ${LEAF_FILE} follows; do not reread it; relative links resolve from ${dir}/workflows/.${inbox}\n${resultForm()}`;
+  return `[Imperium Doctrine leaf entrance] You run as agent ${agentType}, a leaf. ${LEAF_FILE} follows (do not reread); links resolve from ${dir}/workflows/.${inbox}\n${resultForm()}`;
 }
 
 /** The start part for a plugin agent, or null when the input is not one or the entrance cannot be read. */
