@@ -234,15 +234,19 @@ function splitTargetFindings(w, shell, analyze) {
 /** A PowerShell word as written, with its quoted text emptied; unchanged when quotes cannot be paired with certainty. */
 const withoutQuotedText = (raw) => (/@['"]|\$\(/.test(raw) ? raw : raw.replace(/`([^])|'[^']*'|"(?:[^"`]|`[^])*"/g, (m, c) => c ?? "''"));
 
-/** Whether an assignment in the statement is not fully read, so a command may follow words taken for an expression. */
+/**
+ * Whether a command may follow words taken for an expression: an assignment to a target the parser split whose value
+ * does not start as an expression (`$`, a bracket, a quote or a number, which run nothing).
+ */
 function hidesAssignment(raw) {
   let w = stripPsAssignment(raw.map(withoutQuotedText));
-  let v = w.length ? splitTargetValue(w) : null;
-  if (v?.entry) {
+  for (let k = 0; k <= MAX_UNWRAP_STEPS; k++) {
+    const v = w.length ? splitTargetValue(w) : null;
+    if (!v) return false;
     w = stripPsAssignment(v.value);
-    v = w.length ? splitTargetValue(w) : null;
+    if (!v.entry && w.length && !/^(?:['"$[]|-?\d)/.test(w[0])) return true;
   }
-  return !!v;
+  return true;
 }
 
 const unwrap = (words) => ({ words });

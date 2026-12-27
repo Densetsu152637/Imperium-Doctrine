@@ -201,6 +201,7 @@ describe('git guard: PowerShell expressions are not command names', () => {
     allowed('powershell', [
       '$r[$i + 1] = git status', '$r[$i + 1] = 5', '$x[$i % 2] += [Math]::Abs($y)', '$a[0], $b[$i + 1] = 1, 2',
       "$h['a=b'] = $r[0]", "@{ n = '[x]'; e = { $_.Items[0] } }", '$r[$i + 1] + $r[0]', 'tool.exe a=b [x]=y',
+      "(Get-Process -Id 1).PriorityClass = 'BelowNormal'; $r[0]", '$r[(1) + 1] = $x[0]', '(gi a).IsReadOnly = $false; [Math]::Abs(1)',
     ]);
   });
   test('a script Bash expands before PowerShell reads it is refused', () => {
