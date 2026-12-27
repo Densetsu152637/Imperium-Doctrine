@@ -119,7 +119,10 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
     const asked = (r) => (ctx.retiring.size ? r.worktree && ctx.retiring.has(keyOf(r.worktree)) : !r.repo || keyOf(r.repo) === repo);
     const seen = new Set();
     const folders = [];
-    const gone = (rec) => v.delete && rec.worktree && !fs.existsSync(rec.worktree) && fs.rmSync(rec.file, { force: true });
+    const gone = (rec) => {
+      if (!v.delete || !rec.worktree || fs.existsSync(rec.worktree)) return;
+      try { fs.rmSync(rec.file, { force: true }); } catch { /* locked: the next run drops it */ }
+    };
     const one = (rec) => {
       // Nothing builds there any more: a folder somebody makes under this name later is not the agent's.
       if (!fs.lstatSync(rec.dir, { throwIfNoEntry: false })) { gone(rec); return { status: 'gone' }; }
