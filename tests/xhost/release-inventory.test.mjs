@@ -196,6 +196,8 @@ const HANDOVER_FILES = ['scripts/hooks/lib/handover.mjs', 'templates/handover.md
 
 // DCT-AEDILE-IMPL: the lane trial and its procedure ship with the Claude scripts only.
 const AEDILE_TRIAL_FILES = ['scripts/aedile-trial.mjs', 'scripts/aedile-trial/README.md'];
+// DCT-PUSH-FACTS: the push watch ships with the Claude scripts only.
+const isPushWatch = (file) => file === 'scripts/push-watch.mjs' || file.startsWith('scripts/push-watch/');
 
 function selectedAdditionsByHost() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -224,7 +226,7 @@ function selectedAdditionsByHost() {
       ASSET_DESIGN_PATHS.includes(file) || file === ASSET_DESIGN_STUB || SCENE_GUIDES.includes(file) ||
       file === DURABLE_RECORDS_GUIDE || PERSONALITY_PATHS.includes(file) || file === ALIAS_PATH ||
       file.startsWith('scripts/ledger/queue/') || file === QUEUE_HOOK || file === 'hooks/request-queue.md' ||
-      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) ||
+      HANDOVER_FILES.includes(file) || AEDILE_TRIAL_FILES.includes(file) || isPushWatch(file) ||
       file === 'scripts/hooks/lib/index-gate.mjs' || SMALL_WARNING_PATHS.includes(file) || file === 'scripts/zero-tests.mjs' || /^scripts\/hooks\/lib\/(open-points|review-tool|transcript-calls)\.mjs$/.test(file) ||
       (['hooks/plan-review.md', 'scripts/hooks/plan-review.mjs'].includes(file) && host.id === 'claude-code'));
     return [host.id, added];
@@ -235,7 +237,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
   const additions = selectedAdditionsByHost();
   for (const host of Object.keys(HOST_COUNTS)) {
     const runnerPack = host === 'codex' || host === 'antigravity';
-    assert.equal(additions[host].length, { 'claude-code': 183, codex: 169, antigravity: 168, generic: 165 }[host], host);
+    assert.equal(additions[host].length, { 'claude-code': 196, codex: 169, antigravity: 168, generic: 165 }[host], host);
     assert.equal(additions[host].filter((file) => file.startsWith('scripts/ledger/queue/')).length, 7, host);
     assert.equal(additions[host].includes(QUEUE_HOOK), ['claude-code', 'codex'].includes(host), host);
     assert.equal(additions[host].includes('scripts/tools-sync/README.md'), host === 'claude-code', host);
@@ -254,6 +256,7 @@ test('the reviewed adjustment matches the actual added paths selected for every 
     assert.ok(additions[host].includes(HOST_HANDOFFS_GUIDE), host);
     assert.deepEqual(EVERYDAY_GUIDES.filter((file) => !additions[host].includes(file)), [], host);
     assert.equal(additions[host].includes(CONFLICT_RULE), host === 'claude-code', host);
+    assert.equal(additions[host].filter(isPushWatch).length, host === 'claude-code' ? 13 : 0, host);
     assert.deepEqual(AEDILE_TRIAL_FILES.filter((file) => additions[host].includes(file)),
       host === 'claude-code' ? AEDILE_TRIAL_FILES : [], host);
     assert.equal(additions[host].includes(CONNECTOR_GUIDE), host !== 'claude-code', host);

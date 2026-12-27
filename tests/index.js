@@ -8,3 +8,4 @@ import('./xhost/index.js');
 import('./tools-pin/index.js');
 import('./local-proof/index.js');
 import('./swarm-train/index.js');
+import('./push-watch/index.js');
