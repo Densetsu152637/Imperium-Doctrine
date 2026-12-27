@@ -12,9 +12,10 @@ import { privateWindowsDirectory } from '../../context/windows.mjs';
 import { tryCatch } from '../../lib/helpers.mjs';
 import { dataDir, safeSegment } from './hook-io.mjs';
 
-// A failure of the check itself says nothing lasting about the folder, so it is retried after this long.
+// Only these two statuses are always a finding about the folder. Any other can also come from a passing failure of the
+// check (its script exits with the stage code on any PowerShell error), so it is retried after RETRY_MS.
+const LASTING = new Set(['untrusted-ace', 'user-inheritance']);
 const RETRY_MS = 10 * 60 * 1000;
-const RETRIED = new Set(['timeout', 'spawn', 'unexpected-exit', 'check-failed', 'runtime-discovery']);
 // After a check this slow, a second one in the same hook could pass the host's 10-second limit.
 const SLOW_CHECK_MS = 3000;
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -37,7 +38,7 @@ const OTHER = ['the Windows permissions check did not run', 'Check that Windows 
 
 function warningFor(status) {
   const [why, action] = REASONS.get(status) ?? OTHER;
-  return `Doctrine skipped output indexing: ${why} (check: ${status}). Output is still trimmed. ${action}. To turn indexing off, set IMPERIUM_CONTEXT=off.`;
+  return `Doctrine skipped output indexing: ${why} (check: ${status}). Tool output is kept; only search and lookup indexing is off. ${action}. To turn indexing off, set IMPERIUM_CONTEXT=off.`;
 }
 
 function contains(parent, candidate) {
@@ -73,8 +74,8 @@ function stampOf(folder) {
   return meta ? `${meta.dev}:${meta.ino}:${meta.birthtimeNs}:${meta.ctimeNs}` : null;
 }
 
-function memoryFile(input, env) {
-  return path.join(dataDir(env), 'index-gate', `${safeSegment(input.session_id)}.json`);
+function memoryFile(input, env, host) {
+  return path.join(dataDir({ ...env, DOCTRINE_HOST: env.DOCTRINE_HOST || host }), 'index-gate', `${safeSegment(input.session_id)}.json`);
 }
 
 function recall(file) {
@@ -115,7 +116,7 @@ function record(state, status, stamp) {
 
 function stillRefused(entry, stamp) {
   if (!entry || entry.status === 'private' || entry.stamp !== stamp) return false;
-  return !RETRIED.has(entry.status) || Date.now() - entry.at < RETRY_MS;
+  return LASTING.has(entry.status) || Date.now() - entry.at < RETRY_MS;
 }
 
 const OPEN = { open: true, succeeded() {}, failed: (warning) => warning };
@@ -132,7 +133,7 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
     if (!shouldCapture(text, env) || !allowCapture(input, text, env)) return OPEN;
     const folder = indexFolder(input, env, host);
     if (!folder) return OPEN;
-    const state = { file: memoryFile(input, env), folder };
+    const state = { file: memoryFile(input, env, host), folder };
     const stamp = stampOf(folder);
     const entry = recall(state.file)[folder];
     if (stillRefused(entry, stamp)) return { open: false };
@@ -143,6 +144,8 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
       const warning = record(state, status, stamp);
       if (status !== 'private' || performance.now() - started > SLOW_CHECK_MS) return { open: false, warning };
     }
+    // The index's own check runs between here and `failed`.
+    const opened = performance.now();
     return {
       open: true,
       succeeded: () => {
@@ -151,7 +154,11 @@ export function indexGate(input, text, env = process.env, host = 'codex') {
       },
       failed: (warning) => {
         const before = stampOf(folder);
-        // A second check after a timeout could pass the host's time limit.
+        // A second check after a timeout or a slow one could pass the host's time limit. The reason then stays unknown,
+        // so the index's own warning is shown and the folder is checked again later.
+        if (warning !== TIMEOUT_WARNING && performance.now() - opened > SLOW_CHECK_MS) {
+          return record(state, 'unverified', before) && warning;
+        }
         const status = warning === TIMEOUT_WARNING ? 'timeout' : check(folder);
         const first = record(state, status, before);
         return status === 'private' ? warning : first;

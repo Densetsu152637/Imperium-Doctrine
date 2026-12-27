@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { indexGate } from '../../scripts/hooks/lib/index-gate.mjs';
 import { handle } from '../../scripts/hooks/output-trim.mjs';
 import { rmTmp } from './helpers.mjs';
 import { makeContextTmp } from './context-fixture.mjs';
@@ -38,10 +40,11 @@ function setup(context, outcome, { folder = true } = {}) {
 
 const stdoutOf = (feedback) => feedback.hookSpecificOutput.updatedToolOutput.stdout;
 
-test('a refused folder is checked and reported once per session, and output is still trimmed', WINDOWS_ONLY, (context) => {
+test('a refused folder is checked and reported once per session, and large output is still trimmed', WINDOWS_ONLY, (context) => {
   const { run, checks } = setup(context, () => ({ status: 16 }));
   const first = run();
   assert.match(first.systemMessage, /another account or group has access.*\(check: untrusted-ace\).*IMPERIUM_CONTEXT=off/);
+  assert.match(first.systemMessage, /Tool output is kept; only search and lookup indexing is off/);
   assert.doesNotMatch(first.systemMessage, /[\\]|S-1-5/);
   for (const feedback of [run(), run()]) {
     assert.equal(feedback.systemMessage, undefined);
@@ -104,6 +107,48 @@ test('a check too slow to repeat skips indexing for that command only', WINDOWS_
   assert.equal(checks(), 1);
   assert.match(stdoutOf(run()), /Indexed tool output/);
   assert.equal(checks(), 2);
+});
+
+test('a slow refusal by the index is not followed by a second check', WINDOWS_ONLY, (context) => {
+  let clock = 0;
+  context.mock.method(performance, 'now', () => clock);
+  let status = 16;
+  const { run, checks } = setup(context, () => { clock += 5500; return { status }; }, { folder: false });
+  assert.match(run().systemMessage, /could not verify private index permissions/);
+  assert.equal(checks(), 1);
+});
+
+test('a status a passing failure can produce is checked again after ten minutes', WINDOWS_ONLY, (context) => {
+  let now = Date.now();
+  context.mock.method(Date, 'now', () => now);
+  let status = 12;
+  const { run, checks } = setup(context, () => ({ status }));
+  assert.match(run().systemMessage, /descriptor/);
+  run();
+  assert.equal(checks(), 1);
+  now += 11 * 60 * 1000;
+  status = 10;
+  assert.match(stdoutOf(run()), /Indexed tool output/);
+});
+
+test('a lasting refusal is not checked again', WINDOWS_ONLY, (context) => {
+  let now = Date.now();
+  context.mock.method(Date, 'now', () => now);
+  const { run, checks } = setup(context, () => ({ status: 16 }));
+  run();
+  now += 24 * 60 * 60 * 1000;
+  run();
+  assert.equal(checks(), 1);
+});
+
+test('a Codex hook without a data folder remembers under the Doctrine home', WINDOWS_ONLY, (context) => {
+  const { dir } = setup(context, () => ({ status: 16 }));
+  context.mock.method(os, 'homedir', () => dir);
+  const input = { cwd: path.join(dir, 'checkout'), session_id: 'codex-gate', tool_use_id: 'toolu-1', tool_name: 'Bash' };
+  assert.equal(indexGate(input, TEXT, { CODEX_HOME: dir }, 'codex').open, true);
+  mkdirSync(path.join(dir, 'imperium-tools', 'context-index', 'codex'), { recursive: true });
+  assert.equal(indexGate(input, TEXT, { CODEX_HOME: dir }, 'codex').open, false);
+  assert.equal(existsSync(path.join(dir, '.doctrine', 'index-gate', 'codex-gate.json')), true);
 });
 
 test('nothing is checked or reported where the index would refuse without a check', WINDOWS_ONLY, (context) => {

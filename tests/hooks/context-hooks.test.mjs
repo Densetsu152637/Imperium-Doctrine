@@ -170,7 +170,7 @@ test('Codex leaves native output visible when the text indicates a command error
 });
 
 const PERMISSION_TIMEOUT = 'Doctrine skipped output indexing: the Windows permissions check timed out (check: timeout). '
-  + 'Output is still trimmed. It is retried after 10 minutes. To turn indexing off, set IMPERIUM_CONTEXT=off.';
+  + 'Tool output is kept; only search and lookup indexing is off. It is retried after 10 minutes. To turn indexing off, set IMPERIUM_CONTEXT=off.';
 const WINDOWS_ONLY = { skip: process.platform !== 'win32' };
 
 function mockPermissionProcess(context, outcome) {
