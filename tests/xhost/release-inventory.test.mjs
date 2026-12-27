@@ -203,7 +203,9 @@ function selectedAdditionsByHost() {
       .map((file) => [file, readFileSync(join(root, file))]));
     const generated = [...runnerFiles(host, root), ...skillStubs(host, skillContents)].map(([path]) => path);
     const files = [...new Set([...selected, ...generated])];
-    const added = files.filter((file) => file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
+    const added = files.filter((file) => file === 'scripts/hooks/lib/protected-paths.mjs' ||
+      (file === 'hooks/protected-paths.md' && host.id === 'claude-code') ||
+      file === 'scripts/pursue-checkin.mjs' || file === 'scripts/pursue-ledger.mjs' ||
       file === 'skills/pursue/check-in.md' || file === 'skills/pursue/pool-keeper.md' ||
       file === 'skills/pursue/ci-backlog.md' || file === 'scripts/pursue/ledger-seed.mjs' ||
       file.startsWith('scripts/pursue/check-in/') || file === 'workflows/security-assess.js' ||
