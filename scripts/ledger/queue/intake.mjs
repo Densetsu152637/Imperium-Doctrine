@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pluginRoot, safeSegment, str } from '../../hooks/lib/hook-io.mjs';
 import { addItem, enabled, isOpen, LIVE_MS, openItems, otherQueues, pruneFiles, readState, update, waitLimitMs } from './state.mjs';
-import { answersFully, digest, excerpt, hostPrompt, humanText, kindOf, oneLine, ownerText } from './text.mjs';
+import { requestsOf } from './replies.mjs';
+import { answersFully, hostPrompt, humanText, oneLine, ownerText } from './text.mjs';
 import { earlierSessions, readNew } from './transcript.mjs';
 
 export const MAX_REFUSALS = 2;
@@ -59,9 +60,8 @@ const start = (text) => text.replace(/\W+/g, ' ').trim().slice(0, 60).toLowerCas
 const same = (item, h, text) => item.h === h || (item.text.length > 20 && start(item.text) === start(text));
 
 /** Record a message seen by `via` ('hook' or 'log'); the same message seen by the other one is matched, not doubled. */
-function record(state, text, via, now, at = now, extra = {}) {
-  const h = digest(text);
-  const short = excerpt(text);
+function record(state, request, via, now, at = now, extra = {}) {
+  const { h, text: short, kind } = request;
   const other = via === 'hook' ? 'log' : 'hook';
   const twin = state.items.find((i) => i[other] && !i[via] && same(i, h, short) && Math.abs(at - i.created) < SAME_MESSAGE_MS &&
     (via === 'log' || i.state === 'new'));
@@ -69,7 +69,7 @@ function record(state, text, via, now, at = now, extra = {}) {
     twin[via] = 1;
     return null;
   }
-  const item = addItem(state, { text: short, h, kind: kindOf(text), [via]: 1, ...extra }, now);
+  const item = addItem(state, { text: short, h, kind, [via]: 1, ...extra }, now);
   if (!item) {
     state.full = true;
     return null;
@@ -79,10 +79,8 @@ function record(state, text, via, now, at = now, extra = {}) {
   return item;
 }
 
-/** Mark the item the hook recorded for exactly this text as confirmed. Returns whether there was one. */
-function confirm(state, text) {
-  if (!text) return false;
-  const h = digest(text);
+/** Mark the item the hook recorded for exactly this request as confirmed. Returns whether there was one. */
+function confirm(state, { h }) {
   const item = state.items.find((i) => i.hook && !i.log && i.h === h);
   if (item) item.log = 1;
   return Boolean(item);
@@ -95,11 +93,12 @@ function learn(state, text) {
   state.known.push(known);
 }
 
-/** A scheduled prompt the hook took for the owner's: drop the item if nobody has worked on it. */
+/** A scheduled prompt the hook took for the owner's: drop its items if nobody has worked on them. */
 function withdraw(state, text) {
-  const h = digest(text);
-  const i = state.items.findIndex((item) => item.hook && !item.log && item.state === 'new' && item.h === h);
-  if (i >= 0) state.items.splice(i, 1);
+  for (const { h } of requestsOf(text)) {
+    const i = state.items.findIndex((item) => item.hook && !item.log && item.state === 'new' && item.h === h);
+    if (i >= 0) state.items.splice(i, 1);
+  }
 }
 
 const COMMON = /^(?:agent|task|event|result|report|review|session|message|build|check)s?$/i;
@@ -138,15 +137,18 @@ function reconcile(state, input, now) {
       state.named = true;
       const text = humanText(event.text);
       if (!text || event.at < state.since - FIRST_LOOK_MS) continue;
-      if (confirm(state, ownerText(event.text).text)) continue;
-      const item = record(state, text, 'log', now, event.at);
-      if (item) added.push(item);
+      for (const request of requestsOf(text)) {
+        if (confirm(state, request)) continue;
+        const item = record(state, request, 'log', now, event.at);
+        if (item) added.push(item);
+      }
     } else if (event.who === 'scheduled') {
       learn(state, event.text);
       withdraw(state, event.text);
     } else {
       // A message without a sender confirms what the hook recorded, but is no ground for a new item.
-      if (event.who !== 'unnamed' || !confirm(state, humanText(event.text))) wake(state, event.text, event.at);
+      const confirmed = event.who === 'unnamed' && requestsOf(humanText(event.text)).map((r) => confirm(state, r)).some(Boolean);
+      if (!confirmed) wake(state, event.text, event.at);
     }
   }
   return { caught: read.caught, added };
@@ -234,8 +236,7 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
       const { text, between, carried } = ownerText(attached ? '[attachment]' : prompt, state.known);
       if (state.turn.ended !== false) state.turn = { ended: false, prompts: 0, refusals: 0 };
       state.turn.prompts += 1;
-      const item = text && record(state, text, 'hook', now, now, carried ? { carried: 1 } : {});
-      const added = item ? [item] : [];
+      const added = requestsOf(text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
       if (added.length || missed.length) state.turn.refusals = 0;
       if (carried) wake(state, prompt);
       if (printMode(state, env)) return { line: '', warning: '' };

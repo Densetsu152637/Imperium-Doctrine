@@ -540,3 +540,115 @@ describe('failure, privacy and limits', () => {
     assert.ok(times[2] < 100, `median ${times[2]} ms`);
   });
 });
+
+describe('inline replies', () => {
+  const EXAMPLE = `<!-- reply 3 -->
+> your batch review, starts next
+
+do it now
+
+<!-- reply -->
+> your batch review, after the Tools part
+
+in parallel
+
+<!-- reply -->
+> 3 measurement runs, 1 security review
+
+bind these to a repo thanks`;
+  const WANT = [
+    'do it now (re "your batch review, starts next")',
+    'in parallel (re "your batch review, after the Tools part")',
+    'bind these to a repo thanks (re "3 measurement runs, 1 security review")',
+  ];
+  const texts = (w) => w.items().map((i) => i.text);
+
+  test('one item per reply, named in the notice, shown by list, closed one by one', () => {
+    const w = world();
+    assert.match(w.prompt(EXAMPLE).line, /recorded q1, q2, q3\./);
+    assert.deepEqual(texts(w), WANT);
+    for (const want of WANT) assert.ok(must(w.cli('list')).includes(want));
+    must(w.cli('done', 'q2', 'seen'));
+    assert.deepEqual(states(w), ['q1 new', 'q2 done', 'q3 new']);
+  });
+
+  test('the transcript copy of the message doubles nothing and adds what the hook missed', () => {
+    const w = world();
+    w.prompt(EXAMPLE);
+    w.write(log.owner(EXAMPLE));
+    w.stop();
+    assert.deepEqual(texts(w), WANT);
+    const missed = world();
+    missed.write(log.owner(EXAMPLE));
+    missed.stop();
+    assert.deepEqual(texts(missed), WANT);
+  });
+
+  test('a request before the first reply is its own item; a greeting there is not', () => {
+    const one = '<!-- reply -->\n> old answer\n\nyes';
+    const w = world();
+    w.prompt(`Also update the readme.\n\n${one}`);
+    assert.deepEqual(texts(w), ['Also update the readme.', 'yes (re "old answer")']);
+    const greeting = world();
+    greeting.prompt(`Thanks!\n\n${one}`);
+    assert.deepEqual(texts(greeting), ['yes (re "old answer")']);
+  });
+
+  test('the limit cuts the quote, never the answer', () => {
+    const answer = `Rebuild the index ${'and check every page '.repeat(12)}end.`;
+    const w = world();
+    w.prompt(`<!-- reply -->\n> ${'a long quoted passage '.repeat(10)}\n\n${answer}`);
+    const [text] = texts(w);
+    assert.ok(text.startsWith(`${answer} (re "a long quoted passage`), text);
+    assert.ok(text.length - answer.length <= 40, text);
+  });
+
+  test('a quote without markers stays in the item', () => {
+    const w = world();
+    w.prompt('> the export drops my filter\n\nfix that');
+    assert.deepEqual(texts(w), ['fix that (re "the export drops my filter")']);
+  });
+
+  test('a quoted earlier message with its own answers is one item with the new question', () => {
+    const quote = EXAMPLE.split('\n').map((l) => `> ${l}`).join('\n');
+    const w = world();
+    w.prompt(`<!-- reply 1 -->\n${quote}\n  \n  did the hook queue these together?`);
+    assert.equal(w.items().length, 1);
+    assert.ok(texts(w)[0].startsWith('did the hook queue these together? (re "your batch review'), texts(w)[0]);
+    assert.equal(w.items()[0].kind, 'question');
+  });
+
+  test('an empty reply makes no item', () => {
+    const w = world();
+    w.prompt('<!-- reply 1 -->\n> first\n\n<!-- reply -->\n> second\n\ndo it');
+    assert.deepEqual(texts(w), ['do it (re "second")']);
+    const none = world();
+    none.prompt('<!-- reply -->\n> only a quote\n');
+    assert.deepEqual(texts(none), []);
+  });
+
+  test('markers in code blocks, pasted content and quotes do not split', () => {
+    for (const block of ['```\n<!-- reply -->\nx\n```', '~~~~md\n<!-- reply 2 -->\n~~~~', '<pasted_content id="1">\n<!-- reply -->\n</pasted_content id="1">', '> <!-- reply -->']) {
+      const w = world();
+      w.prompt(`Why does this render wrong? Fix it.\n${block}`);
+      assert.equal(w.items().length, 1, block);
+    }
+    const w = world();
+    w.prompt('<!-- reply -->\n> a\n\nuse this:\n```\n<!-- reply -->\n```\n\n<!-- reply -->\n> b\n\ngo');
+    assert.equal(w.items().length, 2);
+  });
+
+  test('an unclosed fence does not swallow the later replies', () => {
+    const w = world();
+    w.prompt('<!-- reply -->\n> a\n\n``` is broken\n\n<!-- reply -->\n> b\n\ngo');
+    assert.equal(w.items().length, 2);
+  });
+
+  test('a scheduled prompt with replies is withdrawn whole', () => {
+    const w = world();
+    w.prompt(EXAMPLE);
+    w.write(log.scheduled(EXAMPLE));
+    w.stop();
+    assert.deepEqual(texts(w), []);
+  });
+});

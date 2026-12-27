@@ -47,11 +47,11 @@ Shared owners: every entry in the [leaf index](AGENTS.leaf.md#leaf-index) (domai
 
 The host's hooks record each owner message as an item and name the open ones; you are the queue's single worker. `node scripts/ledger.mjs queue` has `take`, `wait`, `done`, `drop`, `split`, `add` and `list`. Without such a hook, `add` each request yourself.
 
-1. **Intake.** Read each message or batch to its end. `split` an item that holds several requests. An owner request inside or beside an automated prompt stays one; that prompt's limits ("one line if nothing changed") never apply to it. Other work that outlives the turn goes in the [work ledger](../skills/recovery/SKILL.md#context-recovery).
-2. **Order.** Owner requests, due and overdue ones first, then what blocks others, then the rest.
-3. **Loop.** `take` one item with its next step, act or dispatch, then record what it waits for. Dispatched is not done: `wait` on the agent, event or owner, and take the next step when it lands. When a message interrupts, first note the current item's next step.
+1. **Intake.** Read each message or batch to its end. `split` an item that holds several requests. An owner request inside or beside an automated prompt stays one; that prompt's limits ("one line if nothing changed") never apply to it. Other lasting work goes in the [work ledger](../skills/recovery/SKILL.md#context-recovery).
+2. **Order.** Owner requests, due and overdue ones first, then what blocks others.
+3. **Loop.** `take` one item with its next step, act or dispatch, record what it waits for. Dispatched is not done: `wait` on the agent, event or owner, and take the next step when it lands. When a message interrupts, first note the current item's next step.
 4. **End of turn.** A turn that leaves an owner request without a state is refused. Give each its true state, never one only to end the turn, and tell the owner what has not started and why.
-5. **Closing.** Close only with evidence or the owner's word. After compaction or resume, read `list` and the ledger board first; never claim a live session's items.
+5. **Closing.** Close only with evidence or the owner's word. After compaction or resume, read `list` and the ledger board first; never claim a live session's items. Close on a seen result, never as work starts.
 
 ## Goals
 
