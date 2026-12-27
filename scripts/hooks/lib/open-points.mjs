@@ -10,6 +10,9 @@ import { toolCalls } from './transcript-calls.mjs';
 const MAX_NAMED = 8;
 const CLAIM = /\bplan claim\b|\bclaim (?:renew|end)\b/i;
 const flat = (text) => text.replace(/\s+/g, ' ').trim();
+// Shell escaping adds, doubles or drops quotes, backslashes and backticks, so texts are compared without them.
+const bare = (text) => flat(text.replace(/[\\"'`]/g, ''));
+const LIFECYCLE = /plan\.mjs\b[\s\S]*?\bclaim\s+(end|release|renew|start)\b/;
 
 function entries(result) {
   const list = [
@@ -48,12 +51,19 @@ export function openPointNote(input, result, env) {
     const implementer = str(input.agent_type) === 'doctrine:implementer' || /Profile:\s*implementer/i.test(text);
     if (!implementer || !CLAIM.test(text)) return '';
     // A refused or failed command recorded nothing.
-    const recorded = toolCalls(file, { sidechain: true }).filter((c) => c.ok).map((c) => str(c.input?.command)).filter(isOpenPoint);
-    const missing = points.filter((p) => !recorded.some((c) => flat(c).includes(p)));
+    const done = toolCalls(file, { sidechain: true }).filter((c) => c.ok).map((c) => str(c.input?.command));
+    const recorded = done.filter(isOpenPoint).map(bare);
+    const missing = points.filter((p) => !recorded.some((c) => c.includes(bare(p))));
     if (!missing.length || !hasReview(env)) return '';
     const named = missing.slice(0, MAX_NAMED).map((p) => `"${p.slice(0, 120)}"`).join(', ');
     const more = missing.length > MAX_NAMED ? ` and ${missing.length - MAX_NAMED} more` : '';
-    return `Not recorded on your plan node: ${named}${more}. Record each with ${openCommand(env)} (guides/plan-claim.md), then hand back again.`;
+    // The tool refuses `update --open` once the claim is over, so then the only way out is the result itself.
+    const last = done.map((c) => LIFECYCLE.exec(c)?.[1]).filter(Boolean).at(-1);
+    const keep = 'keep each in `gaps` or hand-over `open` for root to record on the node';
+    const way = last === 'end' || last === 'release'
+      ? `Your claim has ended, so \`update --open\` is refused: ${keep}, then hand back again.`
+      : `Record each with ${openCommand(env)} (guides/plan-claim.md), then hand back again. If the claim has ended, do not retry: ${keep}.`;
+    return `Not recorded on your plan node: ${named}${more}. ${way}`;
   } catch {
     return '';
   }

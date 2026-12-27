@@ -189,6 +189,41 @@ describe('plan review reminder and open points', () => {
     ]) assert.match(reasonOf(handBack({ result: { gaps: ['the retry path'] }, ...over })()), /Not recorded on your plan node: "the retry path"/);
   });
 
+  for (const [name, gap, command] of [
+    ['escaped quotes', 'the "retry" path', 'node plan.mjs update --open "the \\"retry\\" path"'],
+    ['escaped backticks', 'the `retry` path', 'node plan.mjs update --open "the \\`retry\\` path"'],
+    ['PowerShell doubled quotes', 'the "retry" path', 'node plan.mjs update --open "the ""retry"" path"'],
+    ['PowerShell backtick escapes', 'the "retry" path', 'node plan.mjs update --open "the `"retry`" path"'],
+  ]) {
+    test(`a point recorded with ${name} is not named`, () => {
+      assert.doesNotMatch(reasonOf(handBack({ result: { gaps: [gap] }, commands: [command] })()), /Not recorded/);
+    });
+  }
+
+  for (const ending of ['claim end --pr o/r#1 --if-node 4', 'claim release']) {
+    test(`after ${ending.split(' ').slice(0, 2).join(' ')} the note gives the way out instead of the refused command`, () => {
+      const reason = reasonOf(handBack({ result: gapsResult, commands: [`node plan.mjs ${ending}`] })());
+      assert.match(reason, named);
+      assert.match(reason, /claim has ended.*keep each in `gaps` or hand-over `open`/);
+      assert.doesNotMatch(reason, /Record each with/);
+    });
+  }
+
+  test('a refused claim end leaves the command, with the way out beside it', () => {
+    const reason = reasonOf(handBack({ result: gapsResult, commands: ['node plan.mjs claim end --pr o/r#1'], failed: true })());
+    assert.match(reason, /Record each with .*update --open.*If the claim has ended, do not retry/);
+  });
+
+  test('the claim guide records open points before the claim ends', () => {
+    const guide = fs.readFileSync(path.join(REPO_ROOT, 'guides', 'plan-claim.md'), 'utf8');
+    assert.match(guide, /update --open "<point>"` before `claim end` or `claim release`/);
+  });
+
+  test('the Codex notes name review list only for a tool that has it', () => {
+    const notes = fs.readFileSync(path.join(REPO_ROOT, 'hosts', 'codex.md'), 'utf8');
+    assert.match(notes, /With a plan tool that has `review`, before ending a turn .*review list/);
+  });
+
   test('a recorded point, no claim in the brief, or a tool without the command is not named', () => {
     const gaps = { gaps: ['the retry path'] };
     for (const over of [
