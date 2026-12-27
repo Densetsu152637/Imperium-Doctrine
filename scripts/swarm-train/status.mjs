@@ -134,7 +134,7 @@ export function status({ state, repo, train, name = '' }) {
     if (x.remote) remote.set(x.test, { ...x, join: old?.join || entry, failedAt: [...old?.failedAt || [], x.remote] });
   }
   const runs = remoteRunsOf(state, name).filter((entry) => Array.isArray(entry.failures));
-  const over = (x) => runs.some((entry) => !entry.failures.some((other) => other.test === x.test) && x.failedAt.every((sha) => !sameCommit(sha, entry.sha) && inRef(sha, entry.sha)));
+  const over = (x) => runs.some((entry) => !entry.partial && !entry.failures.some((other) => other.test === x.test) && x.failedAt.every((sha) => !sameCommit(sha, entry.sha) && inRef(sha, entry.sha)));
   const failedAt = new Map();
   for (const x of [...redTests(joins), ...[...remote.values()].filter((entry) => !over(entry))]) {
     const { join: from, failedAt: shas = [], ...failure } = x;
@@ -195,9 +195,10 @@ export function status({ state, repo, train, name = '' }) {
 /**
  * Whether a joined state must stay on this machine: it holds a forest whose critic has not finished, security code or a
  * security repair without an audit of this very state, or a hole an auditor found that is neither fixed nor refuted. From
- * the markers as they are now, because a reader may find a security boundary after the join.
+ * the markers as they are now, because a reader may find a security boundary after the join. With `latest`, a forest that
+ * was repaired on its own branch also owes a reading of that repair: `latest.sha(id)` is its newest commit.
  */
-export function owesReading(state, joined, upTo) {
+export function owesReading(state, joined, upTo, latest) {
   const { secure, areaOf, covers, openAudits, loose } = securityOf(state, upTo.at);
   const covered = covers(upTo.sha);
   const reviews = readKind(state, 'review');
@@ -206,20 +207,35 @@ export function owesReading(state, joined, upTo) {
   const joins = joined.filter((entry) => numberOf(entry) <= numberOf(upTo));
   const ids = joinedForests(state, joins);
   // What no critic of its own read, the seam review of its area reads after the join, or its audit.
+  const scoped = (entry, id, seams) => (entry.area ? secure.has(id) && entry.area === areaOf(id)
+    : entry.id.startsWith('seam-') && seams.some((name) => name && new RegExp(`-${name}-\\d+$`).test(entry.id)));
   const readLate = (id) => {
     const since = (joins.find((entry) => entry.merged?.includes(id)) || upTo).at;
-    const area = areaOf(id);
-    return late.some((entry) => entry.at >= since && (entry.area ? secure.has(id) && entry.area === area
-      : entry.id.startsWith('seam-') && ['all', area].some((name) => name && new RegExp(`-${name}-\\d+$`).test(entry.id))));
+    return late.some((entry) => entry.at >= since && scoped(entry, id, ['all', areaOf(id)]));
+  };
+  // The repair is newer than what the critic read. The seam between areas reads whole repairs, so it counts here.
+  const unreadRepair = (id, mark, review) => {
+    const sha = latest?.sha(id);
+    if (!sha || sameCommit(sha, mark.sha)) return false;
+    const critic = review && review.coveredAll !== false && !review.moreFindings && latest.holds(sha, review.sha);
+    return !critic && !late.some((entry) => scoped(entry, id, ['all', 'between-areas', areaOf(id)]) && latest.holds(sha, entry.sha));
   };
   return openAudits.length > 0 || (loose(ids).length > 0 && !covered('loose-repairs')) || [...ids].filter((id) => !id.startsWith('repair/')).some((id) => {
     const mark = built.find((entry) => entry.id === id);
     const review = reviews.find((entry) => entry.id === id);
     if (!mark) return true;
     if ((!review || review.coveredAll === false || review.moreFindings || (!sameCommit(review.sha, mark.sha) && review.at < mark.at)) && !readLate(id)) return true;
-    return secure.has(id) && !covered(areaOf(id));
+    return unreadRepair(id, mark, review) || (secure.has(id) && !covered(areaOf(id)));
   });
 }
+
+/** Whether commit `sha` is part of commit `ref`. */
+const ancestorIn = (repo) => {
+  const git = gitIn(repo);
+  return (sha, ref) => {
+    try { git('merge-base', '--is-ancestor', sha, ref); return true; } catch { return false; }
+  };
+};
 
 /** What keeps an earlier train from being finished: nobody may build on it and publish the later train in its place. */
 function openIn(state, last, joins, { repo, name }) {
@@ -229,7 +245,7 @@ function openIn(state, last, joins, { repo, name }) {
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   return [findings.length && `open findings: ${findings.join(', ')}`, train.repairs.length && `repairs no join holds: ${train.repairs.map((entry) => entry.branch).join(', ')}`,
     train.unread.length && `repairs nobody read: ${train.unread.join(', ')}`, unheard.length && `remote failures no join heard of: ${unheard.join(', ')}`,
-    owesReading(state, joins, last) && 'a forest without a finished critic, or security code without an audit',
+    owesReading(state, joins, last, { sha: (id) => resume.forests[id]?.sha, holds: ancestorIn(repo) }) && 'a forest without a finished critic or reading of its repair, or security code without an audit',
     owesSeam(state, joins, { repo, name, forests: resume.forests }) && 'no seam review read all of it'].filter(Boolean);
 }
 
@@ -241,8 +257,8 @@ function owesSeam(state, joins, { repo, name, forests }) {
   const marks = new Map(readKind(state, 'built').map((entry) => [entry.id, entry]));
   const ids = [...joinedForests(state, joins)].filter((id) => marks.has(id) && forests[id]);
   if (ids.length < 2) return false;
-  const git = gitIn(repo);
-  const holds = (entry, id) => { try { git('merge-base', '--is-ancestor', forests[id].sha, entry.sha); return true; } catch { return false; } };
+  const ancestor = ancestorIn(repo);
+  const holds = (entry, id) => ancestor(forests[id].sha, entry.sha);
   const readings = readKind(state, 'finding').filter((entry) => entry.coveredAll !== false && slug(entry.id).startsWith(name ? `seam-${slug(name)}-` : 'seam-'));
   const unreadIn = (area, members) => !readings.some((entry) => new RegExp(`-${area}-\\d+$`).test(entry.id) && members.every((id) => holds(entry, id)));
   const listed = (text, id) => String(text || '').split(',').some((other) => other !== id && ids.includes(other));

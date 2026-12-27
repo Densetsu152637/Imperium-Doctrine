@@ -1015,6 +1015,21 @@ test('a forest whose critic died counts as read once the seam review of its area
   assert.doesNotThrow(() => earlierTrain(own, { repo }));
 });
 
+test('a repair on the branch of a forest is read before a following train builds on it', () => {
+  const own = join(base, 'read-repair');
+  git('checkout', '-qb', 'node/rr', 'swarm/x');
+  const built = commit('rr-1');
+  const repair = commit('rr-2');
+  git('checkout', '-q', 'swarm/x');
+  mark({ state: own, kind: 'built', id: 'rr', sha: built, security: 'no', area: 'src' });
+  mark({ state: own, kind: 'review', id: 'rr', sha: built, file: reply('rrc', { findings: [{ severity: 'high', where: 'rr-1', scenario: 's' }], coveredAll: true }) });
+  mark({ state: own, kind: 'fixed', id: `critic-rr-${built.slice(0, 7)}-1`, sha: repair, security: 'no' });
+  mark({ state: own, kind: 'join', id: 'alpha-1', sha: repair, file: reply('rrj', { status: 'done', merged: ['rr'], ran: ['unit'], failures: [] }) });
+  assert.throws(() => earlierTrain(own, { repo }), /without a finished critic or reading of its repair/);
+  mark({ state: own, kind: 'finding', id: 'seam-alpha-between-areas-1', sha: repair, file: reply('rrs', { findings: [], coveredAll: true }) });
+  assert.doesNotThrow(() => earlierTrain(own, { repo }));
+});
+
 test('a remote failure that comes back after its repair is open again, and a later run without it ends it', () => {
   const own = join(base, 'remote-again');
   const chain = ['ra-1', 'ra-2', 'ra-3'].map((file, i) => { if (!i) git('checkout', '-qb', 'swarm/ra', 'swarm/x'); return commit(file); });
@@ -1033,6 +1048,10 @@ test('a remote failure that comes back after its repair is open again, and a lat
   mark({ state: own, kind: 'fixed', id: 'alpha-1-t', sha: chain[2] });
   assert.deepEqual(open(), [['alpha-1-t', 'fixed', chain[1]]], 'a newer repair answers it');
   rmSync(join(own, 'fixed', 'alpha-1-t.json'));
+  mark({ state: own, kind: 'remote', id: 'alpha-4', sha: chain[2], partial: 'yes', file: reply('ra', { failures: [{ test: 'U', signature: 's', cause: 'c' }] }) });
+  const news = remoteNews(own, { join: 'alpha-4' });
+  assert.deepEqual([news.read.includes(chain[2]), news.failures.map((entry) => entry.test)], [false, ['U']], 'a partial run reports what failed and was not read');
+  assert.deepEqual(open(), [['alpha-1-t', 'open', chain[1]]], 'a partly run one ends nothing');
   failed(3, chain[2], []);
   assert.deepEqual(open(), [], 'a later run without the failure ends it');
 });
