@@ -12,7 +12,7 @@ Related plan nodes can now be grouped into a forest. A forest is one pull reques
 
 #### 2. At most 128 tool calls per agent, then a hand-over
 
-An agent stops at 128 tool calls. It commits its work and hands over what is done, what is open and what comes next. A fresh agent then continues in the same worktree. Before, the limit was 64. The reason, measured over 3,748 agents: the cost of a step rises slowly up to about 128 steps and steeply after that, and the 7 % of agents with 150 or more steps caused 48 % of the token cost.
+An agent stops at 128 tool calls. It commits its work and hands over what is done, what is open and what comes next. A fresh agent then continues in the same worktree. Until 0.20.0 the same implementer was reused whatever its context size. The reason, measured over 3,748 agents: the cost of a step rises slowly up to about 128 steps and steeply after that, and the 7 % of agents with 150 or more steps caused 48 % of the token cost.
 
 #### 3. Foundations first, and a check of the whole plan before large builds
 
