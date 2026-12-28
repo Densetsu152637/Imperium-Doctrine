@@ -863,13 +863,13 @@ test('a merger that names a suite in other words does not make the run pause or 
     ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['unit tests'], failures: [] }) : undefined) });
   assert.deepEqual([named.result.status, merges(named.labels).length, named.labels.filter((label) => label.startsWith('suites:')).length], ['finished', 1, 1]);
   assert.match(named.calls.find((call) => call.label.startsWith('suites:')).prompt, /rename-suite "alpha-1" --from/);
-  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /Name a suite by its id only.*"id":"S1"/s);
+  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /"id":"S1".*Name a suite by its id only/s);
   // Without a list the first join makes it, and a later spelling does not grow it.
   let n = 0;
   const free = await run({ nodes: [...many(7), node('late', { deps: ['n1'] })], tier: 3 }, { ticks: (key) => (key === 'build:late' ? 80 : 1), agents: (prompt, options) => pairs([{ from: 'cargo test workspace', to: 'cargo test --workspace' }])(prompt, options)
     ?? (mergeLabel(options.label) ? joined(prompt, `h${++n}`, { ran: [n === 1 ? 'cargo test --workspace' : 'cargo test workspace'] }) : undefined) });
   assert.deepEqual([free.result.status, merges(free.labels).length], ['finished', 2]);
-  assert.match(free.calls.filter((call) => mergeLabel(call.label))[1].prompt, /earlier joins named \["cargo test --workspace"\], so repeat those names/);
+  assert.match(free.calls.filter((call) => mergeLabel(call.label))[1].prompt, /"id":"S1","name":"cargo test --workspace"/);
   // Another suite is no other name for the owed one.
   const other = await run({ nodes: many(2), trains: { alpha: { checks: [{ name: 'unit' }] } } }, { agents: (prompt, options) => pairs([])(prompt, options) ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['fmt'] }) : undefined) });
   assert.deepEqual([other.result.status, other.result.why], ['paused', 'the join did not run unit']);
