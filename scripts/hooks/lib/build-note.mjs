@@ -72,18 +72,39 @@ export function recordedFolders(env = process.env) {
   });
 }
 
+/** Which command a run in a record belongs to; a host that gives a call no name has the agent. */
+export const callOf = ({ call, session, agent }) => call ?? `${session ?? ''}/${agent ?? ''}`;
+/** The list of the records a command that is running has opened: read after it, so that nothing is worked out twice. */
+export const openFile = (who, env) => path.join(recordsDir(env), `${callOf(who).replace(/[^\w-]/g, '_')}.open`);
+
+const OPEN_DAYS_MS = 7 * 86_400_000;
+/** Drop the lists of commands that never ended. Their runs stay open in the records, which keeps those folders. */
+export function forgetOpen(env) {
+  const dir = recordsDir(env);
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const file = path.join(dir, name);
+    if (name.endsWith('.open') && Date.now() - (fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > OPEN_DAYS_MS) fs.rmSync(file, { force: true });
+  }
+}
+
 /** Note the build folder a command names, before and after it runs, for scripts/build-folders.mjs. */
 export async function noteBuildFolder(input, env) {
   const command = input.tool_input?.command;
   if (!['Bash', 'PowerShell'].includes(input.tool_name) || typeof command !== 'string') return;
   try {
+    if (input.hook_event_name !== 'PreToolUse') {
+      const open = openFile({ call: input.tool_use_id, session: input.session_id, agent: input.agent_id }, env);
+      if (fs.existsSync(open)) (await import('./build-record.mjs')).endCommand(input, env, open);
+      return;
+    }
     // A folder in the environment goes to every build, whatever program starts it.
     let load = NAMES_BUILD_FOLDER.test(command) || Object.keys(env ?? {}).some((name) => VARIABLE.test(name));
-    if (!load) { // after the command too: that ends the run the first call wrote down
+    const folders = recordedFolders(env);
+    if (!load) {
       const [text, cwd] = [plain(command), plain(input.cwd ?? '')];
       // The last part of the path is enough here: the recorder then reads what the command means.
-      load = recordedFolders(env).some((f) => f.names.some((n) => text.includes(n)) || f.spellings.some((s) => within(cwd, s)));
+      load = folders.some((f) => f.names.some((n) => text.includes(n)) || f.spellings.some((s) => within(cwd, s)));
     }
-    if (load) (await import('./build-record.mjs')).recordCommand(input, env);
+    if (load) (await import('./build-record.mjs')).recordCommand(input, env, folders);
   } catch { /* never a reason to refuse the command: without a record the folder is only kept */ }
 }

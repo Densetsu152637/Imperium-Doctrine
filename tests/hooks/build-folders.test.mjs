@@ -463,7 +463,7 @@ test('a build folder that holds any file Cargo does not write is kept, wherever 
     'tmp/run.txt', 'debug/app.sqlite', 'debug/notes', 'debug/other.exe', 'debug/deps/results.csv', 'debug/examples/plan', 'debug/.fingerprint/app-0123456789abcdef/a.csv',
     'debug/incremental/app-1x/s-a-b/notes.txt', 'debug/build/ssl-0123456789abcdef/notes', 'debug/build/mine/out/x.c', 'debug/build/ssl-0123456789abcdef/out/x.c',
     // A time stamp or another number may look like Cargo's hash.
-    'results/run-2026122812000000', 'results/model-0123456789abcdef.a', 'notes/todo-0123456789abcdef', 'debug/app-2026122812000000', 'debug/deps/app-2026122812000000', 'debug/notes/todo-0123456789abcdef',
+    'results/run-2026122812000000', 'results/model-0123456789abcdef.a', 'notes/todo-0123456789abcdef', 'debug/app-2026122812000000', 'debug/deps/app-2026122812000000', 'debug/notes/todo-0123456789abcdef', 'runs/build/ssl-0123456789abcdef/output',
     'doc/page.html', 'doc/data.js', 'package/app-1.0.0/src/fix.rs', 'criterion/run/estimates.json', 'cargo-timings/notes.html',
   ];
   for (const name of cases) holds(name);
@@ -553,7 +553,18 @@ test('each command ends its own run, and one that never ended keeps the folder',
   use('PreToolUse', 'three', program);
   s.kept(/no known end/);
   use('PostToolUse', 'three', program);
+  const relative = 'cd sub && cargo build --target-dir ../../out/build';
+  s.hook('PreToolUse', relative, { id: 'four' });
+  s.hook('PostToolUse', relative, { id: 'four', cwd: path.join(s.tree, 'sub') }); // the shell stays where the command went
+  const lists = () => fs.readdirSync(recordsDir(s.env)).filter((n) => n.endsWith('.open'));
+  assert.deepEqual(lists(), []);
+  for (const [id, days] of [['old', 8], ['new', 0]]) {
+    const file = path.join(recordsDir(s.env), `${id}.open`);
+    write(file, '[]');
+    fs.utimesSync(file, new Date(), new Date(Date.now() - days * 86_400_000));
+  }
   assert.equal(s.retire().folders[0].status, 'deleted');
+  assert.deepEqual(lists(), ['new.open']);
 });
 
 test('a use recorded under another plugin installation is seen', () => {

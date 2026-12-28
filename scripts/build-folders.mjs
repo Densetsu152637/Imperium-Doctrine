@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { judge, leaseText, processText, readStorage, sharedFolders, sharedWith } from './build-folders/checks.mjs';
-import { forgetNames } from './hooks/lib/build-note.mjs';
+import { forgetNames, forgetOpen } from './hooks/lib/build-note.mjs';
 import { ended, isOwn, keyOf, readRecords, record, recordsDir, removed, saveRecord, treeOf } from './hooks/lib/build-record.mjs';
 import { isMain } from './lib/helpers.mjs';
 import { runCommand } from './retire.mjs';
@@ -132,6 +132,7 @@ export function main(argv, { env = process.env, run = runCommand, storage } = {}
       return v.delete ? remove(rec, verdict.bytes, env, ctx) : { status: 'would delete', bytes: verdict.bytes };
     };
     if (v.delete) forgetNames(env); // so that the list does not keep the names of deleted records
+    if (v.delete) forgetOpen(env);
     all.filter((r) => ended(r) || (r.unknown && !r.worktree && !all.some((f) => !f.unknown && f.at <= r.at))).forEach(drop);
     for (const found of all.filter((r) => !r.unknown && asked(r))) {
       if (seen.has(found.key)) continue;

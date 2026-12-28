@@ -3,11 +3,10 @@
 // scripts/build-folders.mjs deletes only the folder with that identity, so everything this file cannot read plainly
 // ends as "not known" and is kept. `runs` says when the recorded commands ran, so that a file written at any other time
 // shows a use nobody recorded.
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { realPath } from '../../lib/real-path.mjs';
-import { VARIABLE, listName, plain, recordedFolders, recordsDir, within } from './build-note.mjs';
+import { VARIABLE, callOf, listName, openFile, plain, recordedFolders, recordsDir, within } from './build-note.mjs';
 import { parseCommands } from './shell-parse.mjs';
 
 export { plain, recordsDir, within };
@@ -169,7 +168,7 @@ export function readCommand(command, { cwd, shell = 'bash' } = {}) {
     if (!words.length || (!runs && only(words, tool))) continue;
     quiet = false;
     if (at) paths.push({ word: '.', dir: at, source: here });
-    for (const word of words.flatMap((w) => [w, w.slice(w.indexOf('=') + 1)])) paths.push({ word, dir: resolveWord(word, here, variables, bash), source: here });
+    for (const word of new Set(words.flatMap((w) => [w, w.slice(w.indexOf('=') + 1)]))) paths.push({ word, dir: resolveWord(word, here, variables, bash), source: here });
 
     const cargo = tool === 'cargo' || tool === 'cross';
     const after = (...names) => { const i = words.findIndex((w) => names.includes(w)); return i < 0 ? undefined : words[i + 1] ?? ''; };
@@ -209,32 +208,40 @@ export function isOwn(rec, dir = rec.dir) {
   return Boolean(rec.created && rec.id && st) && rec.id === identity(st);
 }
 
-const fileFor = (env, ...owner) =>
-  path.join(recordsDir(env), `${crypto.createHash('sha256').update(owner.join('\n')).digest('hex').slice(0, 32)}.json`);
+/** 53 bits of cyrb53. Loading node:crypto for one file name costs each hook 6 ms, and nobody attacks these names. */
+function hash(text, seed) {
+  let [a, b] = [0xdeadbeef ^ seed, 0x41c6ce57 ^ seed];
+  for (let i = 0; i < text.length; i += 1) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16).padStart(14, '0');
+}
+const fileFor = (env, ...owner) => path.join(recordsDir(env), `${[1, 2].map((seed) => hash(owner.join('\n'), seed)).join('')}.json`);
 /** `aside` says where a deletion moved the folder. It holds only while that folder is there: a refused or undone move leaves none. */
 const settled = (rec) => (rec?.aside && !statOf(rec.aside) ? { ...rec, aside: undefined } : rec);
 const load = (file) => (fs.existsSync(file) ? settled(JSON.parse(fs.readFileSync(file, 'utf8'))) : null);
 
-/** Write a record whole or not at all: a process that ends half way leaves no unreadable record. */
-export function saveRecord({ file, ...rec }) {
+/** Write a record whole or not at all: a process that ends half way leaves no unreadable record. `known`: only its folder's old record changes. */
+export function saveRecord({ file, ...rec }, known = false) {
   const part = `${file}.${process.pid}.tmp`;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  listName(file, rec);
+  if (!known) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    listName(file, rec);
+  }
   fs.writeFileSync(part, JSON.stringify(rec));
   fs.renameSync(part, file);
   return { ...rec, file };
 }
-
-/** Which command a run belongs to; hosts that give a call no name have the agent. */
-const callOf = ({ call, session, agent }) => call ?? `${session ?? ''}/${agent ?? ''}`;
 
 /**
  * Write down that `source`'s work tree is about to be built into `dir`: one record per folder and work tree (or session,
  * when the work tree is not known). Output inside its own work tree goes with that tree and needs none. Returns the
  * record, or null.
  */
-export function record({ dir, source, session, agent, call }, env = process.env, now = Date.now()) {
-  const tree = source ? treeOf(source) : null;
+export function record({ dir, source, session, agent, call, tree = source ? treeOf(source) : null }, env = process.env, now = Date.now()) {
   const key = keyOf(dir);
   if (tree && within(key, keyOf(tree.root))) return null;
   const file = fileFor(env, key, tree?.root ?? session);
@@ -251,16 +258,16 @@ export function record({ dir, source, session, agent, call }, env = process.env,
     });
   }
   const own = isOwn(old);
-  return saveRecord({ ...old, ...latest, runs, created: own, id: own ? identity(statOf(dir)) : undefined, branches: old.branches || old.branch !== latest.branch || undefined, file });
+  return saveRecord({ ...old, ...latest, runs, created: own, id: own ? identity(statOf(dir)) : undefined, branches: old.branches || old.branch !== latest.branch || undefined, file }, true);
 }
 
 /**
  * After the command ran: its run ends, and the folder that is there now, and was not before, is the one it made. Nothing
  * tells when a command in the background ends, so its run stays open. `used`: the command did not name the folder to build in.
  */
-export function confirm({ dir, source, session, agent, call, background, used }, env = process.env, now = Date.now()) {
+export function confirm({ dir, source, session, agent, call, background, used, file }, env = process.env, now = Date.now()) {
   const tree = source ? treeOf(source) : null;
-  const file = fileFor(env, keyOf(dir), tree?.root ?? session);
+  file ??= fileFor(env, keyOf(dir), tree?.root ?? session);
   const old = load(file);
   if (!old || old.aside || background) return old;
   const by = callOf({ call, session, agent });
@@ -269,7 +276,7 @@ export function confirm({ dir, source, session, agent, call, background, used },
   const st = statOf(dir);
   // Moved here, or put here before: not made by the command. A folder of the record that the command replaced counts again.
   const made = !used && old.created && st && old.id !== identity(st) && Number(st.birthtimeMs) >= (old.id ? old.last ?? Infinity : old.at) - 1000;
-  return saveRecord({ ...old, runs, ...(made && { branch: tree?.branch ?? null, head: tree?.head ?? null, id: identity(st) }), file });
+  return saveRecord({ ...old, runs, ...(made && { branch: tree?.branch ?? null, head: tree?.head ?? null, id: identity(st) }), file }, true);
 }
 
 /**
@@ -310,33 +317,56 @@ export function readRecords(env = process.env) {
   });
 }
 
-/** Hook side, before and after a shell command. A failure only means the folder is never deleted. */
-export function recordCommand(input, env = process.env) {
+/** Hook side, after a shell command: end the runs that recordCommand opened for it. */
+export function endCommand(input, env, open) {
+  const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
+  const opened = JSON.parse(fs.readFileSync(open, 'utf8'));
+  for (const f of opened) try { confirm({ ...f, session: input.session_id, agent: input.agent_id, call: input.tool_use_id, background }, env); } catch { /* the run stays open */ }
+  fs.rmSync(open, { force: true });
+}
+
+/** Hook side, before a shell command. A failure only means the folder is never deleted. */
+export function recordCommand(input, env = process.env, folders = recordedFolders(env)) {
   const shell = input.tool_name === 'PowerShell' ? 'powershell' : 'bash';
   const cwd = input.cwd || process.cwd();
-  const after = /^PostToolUse/.test(input.hook_event_name);
-  const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
   const { found, at, quiet, paths } = readCommand(input.tool_input.command, { cwd, shell });
   const who = { session: input.session_id, agent: input.agent_id, call: input.tool_use_id };
-  const note = (f) => (after ? confirm({ ...f, ...who, background }, env) : record({ ...f, ...who }, env));
+  const trees = new Map(); // read once for each source; a source without a tree gives null
+  const treeAt = (source) => {
+    if (source && !trees.has(source)) trees.set(source, treeOf(source));
+    return source ? trees.get(source) : null;
+  };
+  const opened = [];
+  const note = ({ dir, source, used }) => {
+    const rec = record({ dir, source, ...who, tree: treeAt(source) }, env);
+    if (rec) opened.push({ file: rec.file, dir, source, used });
+  };
   const each = (list, fn) => { for (const f of list) try { fn(f); } catch { /* no record, no deletion */ } };
   const named = found.filter((f) => f.dir && !f.used);
   each(named, note);
-  if (!after) each(new Set(found.filter((f) => !f.dir).map((f) => f.source)), (source) => recordUnknown(source, input.session_id, env));
-  if (quiet) return undefined;
+  each(new Set(found.filter((f) => !f.dir).map((f) => f.source)), (source) => recordUnknown(source, input.session_id, env));
+  if (!quiet) noteUses({ command: input.tool_input.command, cwd, at, found, paths, named, folders, env }, note, treeAt, each);
+  if (opened.length) fs.writeFileSync(openFile(who, env), JSON.stringify(opened));
+}
+
+/** Whatever the form of the command: a recorded folder that it uses, or whose path stands in its text, is used here too. */
+function noteUses({ command, cwd, at, found, paths, named, folders, env }, note, treeAt, each) {
   // A folder the session's environment names goes to every Cargo build that names none itself, whatever starts it.
   for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
-
-  // Whatever the form of the command: a recorded folder that it uses, or whose path stands in its text, is used here too.
-  const text = plain(input.tool_input.command);
+  const text = plain(command);
   const keys = named.map((f) => keyOf(f.dir));
   const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir) }));
   const sources = found.length ? [...new Set(found.map((f) => f.source))] : [at];
-  const tree = (source) => (source && !treeOf(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
+  const tree = (source) => (source && !treeAt(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
   const words = paths.map((p) => ({ ...p, key: p.dir && keyOf(p.dir), parts: plain(p.word).split('/') }));
-  return each(recordedFolders(env).filter((r) => !keys.some((k) => near(k, r.key))), (r) => {
+  const noted = new Set(); // several worktrees may have a record of one folder
+  each(folders.filter((r) => !keys.some((k) => near(k, r.key))), (r) => {
     const by = [...used.filter((f) => near(f.key, r.key)), ...words.filter((p) => touches(p, r))].map((f) => f.source);
     const rec = by.length || mentions(text, r) ? load(r.file) : null;
-    if (rec && !rec.aside) each(new Set(by.length ? by : sources), (source) => note({ dir: rec.dir, source: tree(source), used: true }));
+    if (rec && !rec.aside) each(new Set((by.length ? by : sources).map(tree)), (source) => {
+      const one = `${rec.key}\n${source}`;
+      if (!noted.has(one)) note({ dir: rec.dir, source, used: true });
+      noted.add(one);
+    });
   });
 }
