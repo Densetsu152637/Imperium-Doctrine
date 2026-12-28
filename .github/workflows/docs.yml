@@ -134,7 +134,8 @@ jobs:
     # DCT-XHOST: the Claude-surface snapshot and the host registry. The build and verify steps are the generated.lock sync check.
     needs: scope
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    # Windows runs these suites several times slower; 10 minutes stopped fitting with 0.25.0.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

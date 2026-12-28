@@ -80,15 +80,44 @@ function largeReadHint(input) {
   };
 }
 
-function shellLooksUnbounded(tool, input) {
+// Whole files this small print a few lines, so reading them needs no advice.
+const SMALL_READ_BYTES = 16 * 1024;
+const READERS = { Bash: /(?:^|[|;&][ \t]*)(?:cat|tac)[ \t]+([^|;&\n]*)/gim, PowerShell: /(?:^|[|;][ \t]*)(?:Get-Content|gc|type)[ \t]+([^|;\n]*)/gim };
+
+function smallFiles(operands, cwd) {
+  if (!cwd || !path.isAbsolute(cwd)) return false;
+  let total = 0;
+  try {
+    for (const operand of operands) {
+      const stat = fs.statSync(path.resolve(cwd, operand.replace(/^(["'])(.*)\1$/, '$2')));
+      if (!stat.isFile()) return false;
+      total += stat.size;
+    }
+  } catch {
+    return false;
+  }
+  return total <= SMALL_READ_BYTES;
+}
+
+/** Whether a file reader in the command prints files that may be large: a pattern, or unknown large or several files. */
+function readsMuch(tool, command, cwd) {
+  return [...command.matchAll(READERS[tool])].some(([, rest]) => {
+    // Output sent to a file, and text typed in with a here-document, do not reach the conversation.
+    if (/(?:^|\s)(?:1?>>?(?!&)|<<)/.test(rest)) return false;
+    const operands = rest.replace(/(?:\d*>>?|<)&?[ \t]*\S+/g, ' ').match(/"[^"]*"|'[^']*'|\S+/g)?.filter((part) => !part.startsWith('-')) ?? [];
+    if (operands.some((part) => part.includes('*'))) return true;
+    if (!operands.length || smallFiles(operands, cwd)) return false;
+    return operands.length > 1 || /\.(?:log|jsonl|csv|tsv|xml|ndjson|trace|dump|lock)["']?$/i.test(operands[0]);
+  });
+}
+
+function shellLooksUnbounded(tool, input, cwd) {
   const command = [input?.command, input?.script, input?.code].find((value) => typeof value === 'string');
   if (!command || command.length < 20 || PAGINATION.test(command) || BOUNDED_STDOUT_PIPE.test(command) || RETRIEVAL_OR_REDUCER.test(command)) return false;
   if (tool === 'Bash') {
-    return /(?:^|[|;&]\s*)(?:cat|tac)\s+(?:--\s+)?(?:[^|;&\s]*\*[^|;&\s]*|[^|;&\s]+\.(?:log|jsonl|csv|tsv|xml|ndjson|trace|dump|lock)|\S+\s+\S+)/im.test(command)
-      || /(?:^|[|;&]\s*)find\s+\S+\s+-type\s+f(?:\s|$)/m.test(command);
+    return readsMuch(tool, command, cwd) || /(?:^|[|;&]\s*)find\s+\S+\s+-type\s+f(?:\s|$)/m.test(command);
   }
-  return /(?:^|[|;]\s*)(?:Get-Content|gc|type)\s+(?:[^|;\s]*\*[^|;\s]*|[^|;\s]+\.(?:log|jsonl|csv|tsv|xml|ndjson|trace|dump|lock)|\S+\s+\S+)/i.test(command)
-      && !/(?:-TotalCount|-First|-Tail|-Head)\b/i.test(command)
+  return readsMuch(tool, command, cwd) && !/(?:-TotalCount|-First|-Tail|-Head)\b/i.test(command)
     || /(?:^|[|;]\s*)Get-ChildItem\b[^|;]*-Recurse\b/i.test(command)
       && !/(?:-Depth|-First)\b/i.test(command);
 }
@@ -131,7 +160,7 @@ function sizeHint(input, env, host) {
   if (host === 'claude' && tool === 'Read') return largeReadHint(input);
   if (tool !== 'Bash' && tool !== 'PowerShell' && !MCP_TOOLS.has(tool)) return null;
   if (tool === 'Bash' || tool === 'PowerShell'
-    ? !shellLooksUnbounded(tool, input.tool_input)
+    ? !shellLooksUnbounded(tool, input.tool_input, str(input.cwd))
     : !mcpLooksUnbounded(tool, input)) return null;
   return advice(hintText(host === 'claude' ? 'claude' : 'codex', env));
 }

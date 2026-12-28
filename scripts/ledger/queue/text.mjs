@@ -172,6 +172,10 @@ const ASKS_FOR_WORK = /\b(?:can|could|would|will) (?:you|u|we)\b|\b(?:please|pls
 const ASKS = /^(?:and |but |so )?(?:what|why|how|when|where|who|which|is|are|was|were|do|does|did|has|have)\b/i;
 const DEFERS = /\?|\b(?:I|we)(?:'|\u2019)(?:ll|m going)\b|\b(?:will|going to|later|next|once|afterwards?|soon|shortly|pending|still|not yet|in progress|queued?|haven(?:'|\u2019)t|have not|can(?:'|\u2019)t|cannot|couldn(?:'|\u2019)t|unable|unsure|not sure|don(?:'|\u2019)t know|need to)\b/i;
 
+// Wider than ASKS_FOR_WORK: a point of a list often names what is wrong, or starts with a verb of its own.
+const MORE_ASKS = /\?|\b(?:rename|move|show|hide|let|allow|keep|use|give|put|turn|enable|disable|open|close|save|sort|load|improve|replace|support|clean|split|document|rewrite|bring|drop|reduce|increase)\b|\b(?:should|must|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
+export const asksForWork = (text) => ASKS_FOR_WORK.test(text) || MORE_ASKS.test(text);
+
 /** What a message is, for the automatic closing rule: 'courtesy', 'question' or 'request'. Doubt gives 'request'. */
 export function kindOf(text) {
   if (text.length <= COURTESY_CAP && COURTESY.test(text) && !/^you\b/i.test(text)) return 'courtesy';

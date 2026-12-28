@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { makeTmp, rmTmp } from '../hooks/helpers.mjs';
+import { onPrompt, onStop } from '../../scripts/ledger/queue/intake.mjs';
+import { requestsOf } from '../../scripts/ledger/queue/replies.mjs';
+import { MAX_PARTS } from '../../scripts/ledger/queue/split.mjs';
+import { readState } from '../../scripts/ledger/queue/state.mjs';
+import { log, taskNote } from './queue-fixtures.mjs';
+
+const tmps = [];
+after(() => tmps.forEach(rmTmp));
+
+/** One attended session with its own data folder and transcript. */
+function world() {
+  const data = makeTmp('doctrine-queue-split-');
+  tmps.push(data);
+  const env = { CLAUDE_PLUGIN_DATA: data, CLAUDE_CODE_SESSION_ID: 's1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CODE_SESSION_ATTENDED: '1' };
+  const transcript = path.join(data, 's1.jsonl');
+  fs.writeFileSync(transcript, '');
+  const common = { session_id: 's1', transcript_path: transcript, cwd: 'C:/work' };
+  return {
+    write: (...records) => fs.appendFileSync(transcript, records.map((r) => `${JSON.stringify(r)}\n`).join('')),
+    prompt: (prompt) => onPrompt({ ...common, hook_event_name: 'UserPromptSubmit', prompt }, env),
+    stop: () => onStop({ ...common, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'No change.' }, env),
+    items: () => readState('s1', env)?.items ?? [],
+  };
+}
+
+const MESSAGE = `Please also check why the start page loads slowly.
+settings window:
+* the save button is cut off on small screens
+* rename "Profile" to "Account"
+   * for example in the title
+   * and in the menu
+* the theme switch does not remember
+  my choice after a restart,
+  only after a reload
+
+export page:
+* add a CSV option
+* the progress bar is missing
+
+Thanks. Then ship a new version, please.`;
+
+const PARTS = [
+  'Please also check why the start page loads slowly.',
+  'settings window: the save button is cut off on small screens',
+  'settings window: rename "Profile" to "Account" - for example in the title - and in the menu',
+  'settings window: the theme switch does not remember my choice after a restart, only after a reload',
+  'export page: add a CSV option',
+  'export page: the progress bar is missing',
+  'Thanks. Then ship a new version, please.',
+];
+
+const partsOf = (text) => requestsOf(text)[0].parts ?? null;
+const open = (w) => w.items().filter((i) => i.state !== 'split');
+
+describe('a message that lists several requests', () => {
+  test('is one item per request, with its heading and its details', () => {
+    const w = world();
+    const { line } = w.prompt(MESSAGE);
+    assert.deepEqual(open(w).map((i) => i.text), PARTS);
+    assert.deepEqual(w.items().map((i) => i.state), ['split', ...PARTS.map(() => 'new')]);
+    assert.equal(w.items()[0].note, 'into q2-q8');
+    assert.match(w.items()[0].text, /^Please also check why/);
+    assert.match(line, /recorded q2-q8 \(a list, one item per request\)\./);
+    assert.ok(line.length < 700, String(line.length));
+  });
+  test('is split once, whether the hook or the transcript sees it first', () => {
+    const hooked = world();
+    hooked.prompt(MESSAGE);
+    hooked.write(log.owner(MESSAGE));
+    hooked.stop();
+    assert.equal(hooked.items().length, 8);
+    const missed = world();
+    missed.prompt(taskNote());
+    missed.write(log.owner(MESSAGE));
+    const { reason } = missed.stop();
+    assert.match(reason, /Caught up from the transcript: q2-q8, which/);
+    assert.equal(missed.items().length, 8);
+  });
+  test('numbers and other bullets count, with or without a heading', () => {
+    assert.deepEqual(partsOf('1. Fix the login form\n2) Add a logout button'), ['Fix the login form', 'Add a logout button']);
+    assert.deepEqual(partsOf('## Menu\n- fix the order\n\u2022 add icons'), ['Menu: fix the order', 'Menu: add icons']);
+    assert.deepEqual(partsOf('Please fix these:\n- the icon is wrong\n- the tooltip is missing'), ['the icon is wrong', 'the tooltip is missing']);
+  });
+  test('a scheduled prompt with a list is withdrawn whole', () => {
+    const w = world();
+    const cron = 'Check the board:\n- check open pull requests\n- check failed runs';
+    w.prompt(cron);
+    w.write(log.scheduled(cron));
+    assert.equal(w.stop(), null);
+    assert.deepEqual(w.items(), []);
+  });
+  test('the limit names what is over it', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `- fix problem number ${i + 1}`).join('\n');
+    const parts = partsOf(many);
+    assert.equal(parts.length, MAX_PARTS);
+    assert.match(parts.at(-1), /^11 more requests over the limit of 30, read the message: fix problem number 30 \| /);
+    const long = partsOf(`- fix a\n- fix b\n\n${'word '.repeat(8000)}\n- fix c`);
+    assert.match(long.at(-1), /past 32 KB/);
+  });
+});
+
+describe('what stays one item', () => {
+  const list = '- fix the icon\n- add a tooltip';
+  const one = {
+    'a single point': 'Please look at this:\n- fix the icon',
+    'steps of one task': 'Release the app, do this:\n1. run the tests\n2. tag the version\n3. upload the build',
+    'steps said by their words': '- open the settings\n- then turn the sync off\n- finally restart it',
+    'answers to numbered questions': '1. yes\n2. no, keep it\n3. the second one',
+    'numbered facts': '1. we use postgres\n2. the deadline is friday',
+    options: 'Which should we use:\n- add a cache\n- add an index',
+    'another option lead-in': 'We could:\n- add a cache\n- add an index',
+    examples: 'Make names shorter, for example:\n- change "Preferences" to "Settings"\n- change "Sign out" to "Exit"',
+    'somebody else\'s words': 'The tester said:\n- fix the icon\n- add a tooltip',
+    'a code fence': `Why does this print?\n\`\`\`\n${list}\n\`\`\``,
+    'a stray code fence': `Look:\n\`\`\`\n${list}`,
+    'pasted text': `Why is this in the file?\n<pasted_content id="1">\n${list}\n</pasted_content id="1">`,
+    'quoted text': `Why did you write this?\n> - fix the icon\n> - add a tooltip`,
+    'indented output': `What does this mean?\n\n    - fix the icon\n    - add a tooltip`,
+    'a command': `/doctrine:pursue ship it\n${list}`,
+  };
+  for (const [name, text] of Object.entries(one)) {
+    test(name, () => assert.equal(partsOf(text), null));
+  }
+  test('lists in messages of other sessions, plugins, tools and tasks are not items', () => {
+    for (const text of [
+      `The hardware-lock plugin sent a message:\n${list}`,
+      `<task-notification>\n${list}\n</task-notification>`,
+      `Another Claude session sent a message:\n<cross-session-message from="local_1">\n${list}\n</cross-session-message>`,
+      `<local-command-stdout>\n${list}\n</local-command-stdout>`,
+    ]) {
+      const w = world();
+      w.prompt(text);
+      assert.deepEqual(w.items(), [], text);
+    }
+  });
+});

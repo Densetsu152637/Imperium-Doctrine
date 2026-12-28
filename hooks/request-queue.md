@@ -26,6 +26,15 @@ Host commands such as `/compact` and `/model` make no item; a skill command with
 
 ## One item per request
 
+A message that lists requests is split by the hook itself (`scripts/ledger/queue/split.mjs`), from the hook text and from the transcript alike:
+
+- Each top-level point of a bulleted or numbered list is one item. Its text begins with the heading it stands under; nested points and continuation lines stay with it.
+- Text before or after the list that asks for something is an item of its own.
+- The original message is kept, closed as split (`into q2-q8`). `queue list --all` shows it.
+- It stays one item when in doubt: fewer than two points; a lead-in that speaks of steps, options, answers, examples, reasons or somebody else's words, or that is a question; points that begin with "then" or "finally"; mostly short answers; numbered points without a heading of which fewer than half ask for something; a command with arguments; an unpaired code fence.
+- Lists in pasted content, code blocks, indented output, quotes and messages of agents, plugins, tools or other sessions are never split.
+- At most 30 items come from one message; the last one then names what is over the limit. Past 32 KB of text one item says that the rest was not split. Item texts are cut at 300 characters, shown by `...`. A queue without room for all of them keeps the message whole.
+
 Inline replies arrive as one prompt, each part headed by a `<!-- reply N -->` line with the quoted passage above the owner's answer. Each reply with an answer is one item; an empty reply makes none. Text before the first marker is an item of its own unless it is only a greeting or thanks. Text after an answer belongs to that reply, since nothing marks where a reply ends. Markers inside a code block or pasted content, and quoted markers, do not split; if the code fences of a message do not all pair up, the reply markers win. A short praise below a quote ("great") approves something and stays open; only thanks closes by itself, and not below a question. A quoted earlier message stays quote, whatever it holds.
 
 An item with a quote, with or without markers, reads `<answer> (re "<start of the quote>")`. The quote is shortened to 30 to 60 characters to keep the item near 160; the answer is kept up to 2048 characters.
@@ -93,7 +102,7 @@ Claude Code 2.1.353, 2026-12-27. Before print mode was exempt, a prompt that ask
 ## Known limits
 
 - The queue knows that an item has a state, not that the state is true. Root can park or close a request wrongly; the evidence text is the only trace.
-- One message with several requests is one item until root splits it, unless the owner answered with inline replies.
+- Several requests in running text, and lists inside an inline reply, are one item until root splits it. The split reads English words to tell requests from answers and steps.
 - The commands are ordinary shell commands. A permission mode that asks before each one asks for these too, and an unattended session there cannot record a state: it is held twice and then shown to the owner. An allow rule for `node <plugin root>/scripts/ledger.mjs queue` avoids that.
 - An interrupted turn, an API error or a closed host ends without a Stop event, so nothing is forced until a later turn ends normally.
 - Items of a continued session are named, not enforced, until root claims them.
