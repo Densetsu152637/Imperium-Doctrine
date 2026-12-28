@@ -306,4 +306,21 @@ describe('what reaches the reader', () => {
     assert.match(text, /Fix the export dialog: fixed in the last change/);
     assert.doesNotMatch(text, /great|courtesy/);
   });
+
+  test('work finished in the same millisecond as the message is listed, here and in the full list', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const w = world();
+    w.say('Fix the export dialog');
+    w.queue('done', 'q1', 'fixed at once');
+    w.ledger('add', 'f1', 'repo=app', 'title=Finished at once', 'state=running');
+    w.ledger('close', 'f1', 'done', 'seen');
+    const told = w.say('status');
+    const full = run(told.match(/run: node "[^"]+" (.+)\n/)[1].split(' '), { env: w.env });
+    assert.ok(full.ok, full.error);
+    for (const text of [told, full.value]) {
+      assert.match(text, /Done since your last message \([^)]*\): 2\n/);
+      assert.match(text, /Fix the export dialog: fixed at once/);
+      assert.match(text, /Finished at once/);
+    }
+  });
 });

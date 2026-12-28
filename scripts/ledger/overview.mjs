@@ -58,7 +58,7 @@ function queueRows(session, env, now, add, from) {
     const old = now - i.at > waitLimitMs(env);
     if (!isOpen(i)) {
       // A thank-you is closed by itself: no finished work to report.
-      if (i.kind !== 'courtesy' && (i.state === 'done' || i.state === 'dropped') && i.at > since.at) {
+      if (i.kind !== 'courtesy' && (i.state === 'done' || i.state === 'dropped') && i.at >= since.at) {
         add('done', line(i.text, i.state === 'done' ? i.note || 'finished' : `dropped: ${i.note ?? 'on your word'}`, 'nothing needed', i.at, now));
       }
     } else if (i.state === 'new') add('new', line(i.text, 'recorded, no work noted yet', 'I take it up', i.created, now));
@@ -93,7 +93,7 @@ function ledgerRows(env, now, since, add) {
     const state = LEDGER_STATE[i.state] ?? i.state;
     if (!ledgerOpen(i)) {
       const outcome = i.outcome ? `: ${oneLine(i.outcome)}` : '';
-      if (Date.parse(i.closedAt) > since.at) add('done', line(what, `${state}${pr}${outcome}`, 'nothing needed', i.closedAt, now, WHOLE));
+      if (Date.parse(i.closedAt) >= since.at) add('done', line(what, `${state}${pr}${outcome}`, 'nothing needed', i.closedAt, now, WHOLE));
     } else if (i.owner === 'user') add('owner', line(what, `${state}${pr}`, i.next || 'tell me how to go on', i.updatedAt, now, WHOLE));
     else if (i.state === 'blocked' || i.blockers.length) {
       // The ledger keeps a blocker after it closes; say so, or the row contradicts the finished list.
