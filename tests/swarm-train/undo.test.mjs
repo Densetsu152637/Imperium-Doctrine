@@ -88,6 +88,28 @@ test('a join takes a change out and puts it back, also after commits of other fo
   assert.equal(join_(), null);
 });
 
+test('a commit made while a change is taken out is named, and no join is recorded before it is taken back', () => {
+  const f = forest();
+  const undo = f.record(f.good());
+  const args = ['--repo-name', 'alpha'];
+  const reply = join(base, 'join-2.json');
+  writeFileSync(reply, JSON.stringify({ status: 'done', compiles: true, merged: [], ran: ['unit'], failures: [] }));
+  const joinAt = (sha) => f.tool('mark', 'join', 'alpha-1', '--sha', sha, '--file', reply, ...args);
+  assert.equal(f.tool('undo-on', undo.id, '--checkout', f.repo, ...args).applied, true);
+  assert.equal(f.git('diff', '--cached', '--name-only'), '', 'a plain commit takes nothing along');
+  f.git('commit', '-qam', 'compile repair');
+  const bad = f.git('rev-parse', 'HEAD');
+  const said = f.tool('undo-off', ...args);
+  assert.match(said, /moved from \w+ while a change was taken out.*compile repair.*git revert --no-edit/s);
+  assert.ok(said.includes(bad.slice(0, 7)));
+  assert.match(f.tool('undo-off', ...args), /moved from/, 'asking twice changes nothing');
+  assert.match(String(joinAt(bad)), /an undo is still applied/);
+  f.git('revert', '--no-edit', `${f.sha}..HEAD`);
+  assert.deepEqual(f.tool('undo-off', ...args), { clean: true });
+  assert.match(f.read('src/auth.js'), /denied/);
+  assert.equal(joinAt(f.git('rev-parse', 'HEAD')), null);
+});
+
 test('undos go together all or none, and never over changes that are not committed', () => {
   const f = forest();
   const good = f.record(f.good());

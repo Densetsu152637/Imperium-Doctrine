@@ -154,9 +154,9 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     if (own) forests[own.id].tests.push(...rows);
   }
   const exempt = readKind(state, 'exempt');
-  const short = reports.some((report) => report.compiles) ? lackingOf(namedStates(named, reports, exempt)) : [];
-  // What has an undo no join used yet needs a join, not a repair.
   const undos = undosOf(state);
+  const short = reports.some((report) => report.compiles) ? lackingOf(namedStates(named, reports, exempt, undos)) : [];
+  // What has an undo no join used yet needs a join, not a repair.
   for (const [x, news] of short.map((x) => [x, x.weak ? undoFor(x, undos, reports) : {}])) if (!news.pending) findings.push({ ...namedFinding(x, news.why), forest: Object.keys(forests).find((id) => x.id === `${id}/${x.name}`) || '', repo: name, status: 'open', source: 'test' });
   // A marker without the key is older than this rule.
   for (const mark of marks) if (Array.isArray(mark.tests) && !forests[mark.id].tests.length && !mark.noTests) findings.push({ id: `test-${slug(mark.id)}`, severity: 'medium', where: forests[mark.id].branch, scenario: `${mark.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves', forest: mark.id, repo: name, status: 'open', source: 'test' });
@@ -307,7 +307,7 @@ function openIn(state, last, joins, { repo, name, history, nodes }) {
   // What only hosted CI or a person can show, by the item of the plan, holds no later train back.
   const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(unnumbered(check)) === slug(unnumbered(x.test)));
   const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed' && !outside(x)).map((x) => x.id);
-  const lacking = lackingOf(namedStates(train.named, train.reports, train.exempt)).map((x) => x.id);
+  const lacking = lackingOf(namedStates(train.named, train.reports, train.exempt, train.undos)).map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   // A repair on the branch of a forest that this train holds would be missing from the next one, which counts the forest as done.
   const late = [...joinedForests(state, joins)].filter((id) => resume.forests[id] && !resume.forests[id].merged);

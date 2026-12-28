@@ -222,6 +222,10 @@ test('clean never touches a worktree whose work is under way, also when the trai
   const states = (result) => Object.fromEntries(result.map((x) => [x.id, x.status]));
   assert.deepEqual(states(clean(own, { repo, train: 'swarm/x', head })), { new: 'retained', 'repair-1': 'retained' });
   assert.deepEqual([builder, repairer].map((path) => existsSync(path)), [true, true]);
+  // A repair that only recorded an undo stands on that commit too; its run says that it is over.
+  const lone = place('busy-lone', 'repair/busy-2', head);
+  start('repair-2', 'repair/busy-2', lone, head);
+  assert.deepEqual(states(clean(own, { repo, train: 'swarm/x', head, ended: 'repair-7,repair-2' })), { new: 'retained', 'repair-1': 'retained', 'repair-2': 'retired' });
   // Built and repaired, but joined only later.
   const made = inside(builder, 'new');
   mark({ state: own, kind: 'built', id: 'new', sha: made });
@@ -1487,7 +1491,7 @@ test('named tests are owed until a join that compiled ran them, and come back wi
   assert.deepEqual(now().forests.a.tests, [{ id: 'a/t_a', name: 't_a', item: 'a works', at: a, guard: true }]);
   assert.deepEqual(now().findings.map((x) => x.id), ['test-b'], 'none and no reason');
   const said = (name, more) => mark({ state: own, kind: 'join', id: `alpha-${name}`, sha: head, file: reply(`named-${name}`, { status: 'done', merged: ['a'], compiles: true, ran: ['unit'], failures: [], ...more }) });
-  const owed = () => lackingOf(namedStates(now().trains.alpha.named, now().trains.alpha.reports)).map((x) => x.id);
+  const owed = () => lackingOf(namedStates(now().trains.alpha.named, now().trains.alpha.reports, [], now().trains.alpha.undos)).map((x) => x.id);
   said(1, { compiles: false, tests: [{ id: 'a/t_a', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
   assert.deepEqual(owed(), ['a/t_a'], 'a head that does not compile ran nothing');
   said(2, { tests: [{ id: 'a/t_a', result: 'not run' }] });
@@ -1496,7 +1500,13 @@ test('named tests are owed until a join that compiled ran them, and come back wi
   assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a'], ['test-a-t-a', 'test-b']], 'it has to fail without the change');
   mark({ state: own, kind: 'fixed', id: 'test-a-t-a', sha: head, security: 'no', file: reply('named-fixed', { tests: [{ name: 't_a2', item: 'a works', replaces: 'a/t_a' }] }) });
   assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2'], 'the old one is owed too until its successor passed');
+  // A record of a version without undos is the word of its merger alone: the test is owed again.
   said(4, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed' }] });
+  assert.deepEqual(owed(), ['a/t_a', 'fix/t_a2']);
+  mkdirSync(join(own, 'undo'), { recursive: true });
+  writeFileSync(join(own, 'undo', 'r-1.json'), JSON.stringify({ id: 'r-1', unit: 'repair-1', sha: head, tests: ['t_a2'], files: ['a'], run: 'r', at: '2026' }));
+  assert.deepEqual([owed(), now().findings.map((x) => x.id)], [['a/t_a', 'fix/t_a2'], ['test-a-t-a', 'test-b']], 'what has an undo waits for a join, not for a repair');
+  said(5, { tests: [{ id: 'fix/t_a2', result: 'passed', suite: 'unit', withoutChange: 'failed', undo: 'r-1' }] });
   assert.deepEqual(owed(), []);
 });
 

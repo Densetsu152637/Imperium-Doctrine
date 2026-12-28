@@ -29,8 +29,11 @@ const clean = { findings: [], coveredAll: true };
 const unitsOf = (prompt) => JSON.parse(prompt.match(/Merge these in order: (\[.*?\])\. /)[1]);
 const openChecks = (prompt) => JSON.parse(prompt.match(/shown true in proven: (\[.*?\])\. /)?.[1] || '[]');
 const namedTests = (prompt) => JSON.parse(prompt.match(/named tests \(data\): (\[.*?\])\. Report/)?.[1] || '[]');
+const stepsOf = (prompt) => JSON.parse(prompt.match(/with one build \(data\): (\[.*?\])\. In a step/)?.[1] || '[]');
+/** The undo that the steps of a join give for each test. */
+const undosFor = (prompt) => new Map(stepsOf(prompt).flatMap((step) => step.tests).map((x) => [x.id, x.undo]));
 const joined = (prompt, head, more = {}) => ({ status: 'done', head, compiles: true, merged: unitsOf(prompt).map((unit) => unit.id), failures: [], ran: ['unit'], proven: openChecks(prompt).map(({ id }) => id),
-  tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed' })), ...more });
+  tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed', undo: undosFor(prompt).get(id) })), ...more });
 // What `status` prints for a joined head whose suites ran.
 const provenHead = (head, more = {}) => ({ head, tested: true, ran: ['unit'], joins: 1, ...more });
 
@@ -42,6 +45,7 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
   const events = [];
   const logs = [];
   let heads = 0;
+  let autos = 0;
   const later = async (key, value) => {
     const duration = ticks(key);
     for (let i = 0; i < duration; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -74,7 +78,10 @@ async function run(given, { agents = () => undefined, child = () => undefined, t
     const built = { id: input.id, status: 'built', branch: input.branch, worktree: `/work/${input.id}`, commit: `c-${input.id}`,
       acceptance: input.acceptance.map((check) => ({ check, pass: true })), commits: (input.forest || []).map(({ id }) => `feat: ${id}`), noTests: 'a canned builder' };
     const reply = child(input, built);
-    return later(`build:${input.id}`, () => { const value = reply === undefined ? built : reply; onBuilt(input, value); return value; });
+    return later(`build:${input.id}`, () => { const given_ = reply === undefined ? built : reply;
+      // A canned builder records the undo that the brief asks for, unless the case says what it gives.
+      const value = given_?.tests?.length && !given_.undos && input.brief.includes(`undo "${input.id}"`) ? { ...given_, undos: [{ id: `auto-${++autos}`, unit: input.id, sha: given_.commit, tests: given_.tests.map((x) => x.name), files: [`${input.id}/auto.js`], run: 'run' }] } : given_;
+      onBuilt(input, value); return value; });
   };
   const result = await body(args, agent, null, null, () => {}, (line) => logs.push(line), {}, workflow);
   return { result, calls, events, logs, labels: calls.map((call) => call.label), at: (event) => events.indexOf(event) };
@@ -1802,8 +1809,8 @@ test('the join reports each named test: one that did not run, or passes without 
   assert.equal(good.result.status, 'finished', good.result.why);
   const prompt = good.calls.find((call) => call.label.startsWith('merge:')).prompt;
   assert.deepEqual(namedTests(prompt).map((x) => [x.name, Boolean(x.guard)]), [['t_a', false], ['t_sec', true]]);
-  // No undo here, so no step takes a change out; with one the exact steps stand there, see the tests of the undos below.
-  assert.doesNotMatch(prompt, /undo-on|scratch copy/);
+  assert.deepEqual([...undosFor(prompt).keys()], ['sec/t_sec'], 'only what guards has a step that takes its change out');
+  assert.match(prompt, /fail without their change.*undo-on auto-1 .*Never commit what is taken out/s);
   const with_ = (rows) => run({ nodes }, { child, agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: rows(namedTests(text)) }) : undefined) });
   const row = (more) => (list) => list.map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed', ...(id.endsWith('t_sec') === Boolean(more.sec) ? more.row : {}) }));
   for (const [rows, scenario] of [[() => [], /t_a.* did not run/], [row({ row: { result: 'not run' } }), /t_a.* did not run/], [row({ sec: true, row: { withoutChange: 'passed' } }), /t_sec.* passes also without/], [row({ sec: true, row: { withoutChange: undefined } }), /t_sec.* was not shown to fail/]]) {
@@ -1814,7 +1821,7 @@ test('the join reports each named test: one that did not run, or passes without 
   }
   // A repair that puts another test in the place of a weak one.
   const swap = await run({ nodes }, { child: (input, built) => (input.brief.startsWith('Repair') ? { ...built, tests: [{ name: 't_strong', item: 'sec works', replaces: 'sec/t_sec' }] } : child(input, built)),
-    agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map((x) => ({ id: x.id, result: 'passed', suite: 'unit', withoutChange: x.name === 't_sec' ? 'passed' : 'failed' })) }) : undefined) });
+    agents: (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map((x) => ({ id: x.id, result: 'passed', suite: 'unit', withoutChange: x.name === 't_sec' ? 'passed' : 'failed', undo: undosFor(text).get(x.id) })) }) : undefined) });
   assert.equal(swap.result.status, 'finished', swap.result.why);
   assert.deepEqual(namedTests(swap.calls.findLast((call) => call.label.startsWith('merge:')).prompt).map((x) => x.name), ['t_sec', 't_strong'], 'the old one is owed until its successor passed');
   // The first reply forgets one: a successor on the same head reports it, and the suites count from the first.
@@ -1843,7 +1850,6 @@ test('a launch copy, without comments and indentation, says the same to every ag
 
 // ---- Undos: what a guarded test proves is taken out once per forest, by the join alone. ----
 const undo = (unit, file, more = {}) => ({ id: `${unit}-1`, unit, sha: `c-${unit}`, tests: [`t_${unit}`], files: [file], run: `npm test -- ${unit}`, ...more });
-const stepsOf = (prompt) => JSON.parse(prompt.match(/with one build \(data\): (\[.*?\])\. In a step/)?.[1] || '[]');
 const guardedNodes = (...ids) => ids.map((id) => node(id, { security: true, paths: [`${id}/a.js`] }));
 const undoing = (undos, more) => (input, built) => (input.brief.startsWith('Repair') ? more?.(input, built) : { ...built, noTests: undefined, tests: [{ name: `t_${input.id}`, item: 'i' }], undos: undos[input.id] || [] });
 /** What a merger says that ran the suites, and of its steps the first `most`; `say` may change the word on a test. */
@@ -1903,6 +1909,7 @@ test('an undo that fails goes back to a repairer with the message, and its new o
   assert.match(repairs[0].prompt, /--for-test.*change and commit nothing and return the head you started from/s);
   assert.deepEqual(stepsOf(mergeCalls(done).at(-1).prompt).flatMap((step) => step.tests), [{ id: 'a/t_a', undo: 'repair-1-2' }]);
   assert.deepEqual(unitsOf(mergeCalls(done).at(-1).prompt), []);
+  assert.match(mergeCalls(done).at(-1).prompt, /clean --repo .* --ended "repair-1"/, 'its worktree stands on a commit of the train and may go');
 });
 
 test('a guarded test without an undo, or one that passes under it, is a finding for that test alone', async () => {
@@ -1929,6 +1936,41 @@ test('a repair that waits for its join is not made again while an undo alone com
   const done = await run({ nodes: guardedNodes('a', 'b') }, { child, agents, ticks: (key) => (key.startsWith('changed:') ? 60 : 1) });
   assert.equal(done.result.status, 'finished', done.result.why);
   assert.equal(done.calls.filter((call) => call.input && /^Repair .*"test":"a\/t_a"/s.test(call.prompt)).length, 1);
+});
+
+test('a suite that turns red in a join only for undos is a finding', async () => {
+  let n = 0;
+  const undos = { a: [undo('a', 's/a.js')], b: [undo('b', 's/a.js')] };
+  const { result, calls } = await run({ nodes: guardedNodes('a', 'b') }, { child: undoing(undos), agents: (text, { label }) => (label.startsWith('merge:') ? proving(text, { most: 1, ...(++n === 2 ? { failures: [{ test: 'T', suite: 'unit', signature: 's', cause: 'c' }] } : {}) }) : undefined) });
+  assert.ok(calls.some((call) => call.input && /^Repair /.test(call.prompt) && /"where":"T"/.test(call.prompt)));
+  assert.equal(result.status, 'finished', result.why);
+});
+
+test('the word of a merger that a test fails without its change is no proof without an undo', async () => {
+  const say = (more) => (text, { label }) => (label.startsWith('merge:') ? joined(text, 'h1', { tests: namedTests(text).map(({ id }) => ({ id, result: 'passed', suite: 'unit', withoutChange: 'failed', ...more })) }) : undefined);
+  for (const more of [{}, { undo: 'a-9' }, { undo: 'b-1' }]) {
+    const { result } = await run({ nodes: guardedNodes('a', 'b') }, { child: undoing({ b: [undo('b', 'b/a.js')] }), agents: say(more) });
+    assert.equal(result.status, 'unconverged', JSON.stringify(more));
+    assert.ok(result.open.some((x) => x.id === 'test-a-t-a'), JSON.stringify(more));
+  }
+});
+
+test('the undo of a forest that another run built reaches the join of the lead', async () => {
+  const folder = join(shared, 'foreign-undo');
+  const nodes = many(24, (i) => ({ security: i === 5 }));
+  take(folder, { runner: 2, want: 'n5', count: 1 });
+  const file = join(folder, 'built.json');
+  writeFileSync(file, JSON.stringify({ acceptance: [{ check: 'n5 works', pass: true }], needsProof: [], tests: [{ name: 't_n5', item: 'n5 works' }] }));
+  mark({ state: folder, kind: 'built', id: 'n5', sha: 'abcdef5', branch: 'node/n5', runner: 2, security: 'yes', file });
+  mkdirSync(join(folder, 'undo'), { recursive: true });
+  for (const unit of ['n5', 'other']) writeFileSync(join(folder, 'undo', `${unit}-1.json`), JSON.stringify(undo(unit, `${unit}/a.js`, { at: '2026-01-01T00:00:00Z' })));
+  mark({ state: folder, kind: 'review', id: 'n5', sha: 'abcdef5', runner: 2 });
+  assert.deepEqual(take(folder, { runner: 1, want: '', count: 0 }).built[0].undos.map((x) => x.id), ['n5-1']);
+  const done = await run({ ...zergArgs, nodes, stateDir: folder, runner: { number: 1, of: 2 } }, { agents: (prompt, { label }) => (label.startsWith('hand:') ? () => take(folder, { ...optionsOf(prompt), wait: 0 }) : undefined) });
+  assert.ok(mergeCalls(done).some((call) => undosFor(call.prompt).get('n5/t_n5') === 'n5-1'));
+  assert.equal(done.result.status, 'finished', done.result.why);
+  // The answer passes through an agent whose schema has to know the field.
+  assert.ok(done.calls.find((call) => call.label.startsWith('hand:')).schema.properties.built.items.properties.undos);
 });
 
 test('a merger that never uses the undos ends the run open, not in a loop', async () => {
@@ -1988,7 +2030,7 @@ const thirteen = (reply) => run({ nodes: many(13, (i) => ({ security: i === 3 })
   child: (input, built) => ({ ...built, noTests: undefined, tests: [{ name: input.brief.startsWith('Repair') ? 't_fix' : `t_${input.id}`, item: 'x' }] }),
   agents: (prompt, { label }) => (label === 'critic:n2' ? { findings: [fault()], coveredAll: true } : label.startsWith('merge:') ? reply(prompt, label) : undefined) });
 const repairsOf = ({ calls }) => calls.filter((call) => call.input && /^Repair /.test(call.prompt)).length;
-const reported = (prompt, suite) => ({ tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite, withoutChange: 'failed' })) });
+const reported = (prompt, suite) => ({ tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite, withoutChange: 'failed', undo: undosFor(prompt).get(id) })) });
 
 test('a normal run of 13 forests finishes, by names and by the ids of the prompt', async () => {
   const plain = await thirteen((prompt) => joined(prompt, 'h1'));

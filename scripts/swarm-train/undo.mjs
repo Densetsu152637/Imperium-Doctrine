@@ -69,6 +69,7 @@ const named = (state, keys) => String(keys || '').split(',').filter(Boolean).map
   return undo;
 });
 const changed = (checkout, files = []) => git(checkout, ['status', '--porcelain', '--untracked-files=no', ...(files.length ? ['--', ...files] : [])]).trim();
+const headOf = (checkout) => git(checkout, ['rev-parse', 'HEAD']).trim();
 const takenOut = (state, repo) => join(state, 'undone', `${slug(repo || 'train')}.json`);
 /** Whether the changes of a train are taken out right now: nothing of it may be recorded then. */
 export const isTakenOut = (state, repo) => readJson(takenOut(state, repo)) !== null;
@@ -81,7 +82,7 @@ export function undoOn(state, keys, { checkout, 'repo-name': repo }) {
   if (changed(checkout)) throw new Error(`${checkout} has changes: commit or remove them first`);
   // Written first, so that whoever comes after a merger that died here puts everything back.
   mkdirSync(join(state, 'undone'), { recursive: true });
-  writeJson(takenOut(state, repo), { id: slug(repo || 'train'), checkout, files: [...new Set(undos.flatMap((undo) => undo.files))] });
+  writeJson(takenOut(state, repo), { id: slug(repo || 'train'), checkout, head: headOf(checkout), files: [...new Set(undos.flatMap((undo) => undo.files))] });
   for (const undo of undos) {
     // Commits of other forests may have moved the lines; Git then merges with the files the undo was made on.
     try { git(checkout, ['apply', '--3way', patchOf(state, undo.id)]); } catch (error) {
@@ -89,6 +90,8 @@ export function undoOn(state, keys, { checkout, 'repo-name': repo }) {
       return { applied: false, undo: undo.id, message: said(error) };
     }
   }
+  // Out of the index, so that a plain commit does not take it along.
+  git(checkout, ['reset', '-q']);
   return { applied: true, undos: undos.map((undo) => undo.id) };
 }
 
@@ -96,7 +99,13 @@ export function undoOn(state, keys, { checkout, 'repo-name': repo }) {
 export function undoOff(state, { 'repo-name': repo }) {
   const record = readJson(takenOut(state, repo));
   if (!record) return { clean: true };
-  const { checkout, files } = record;
+  const { checkout, files, head } = record;
+  const now = headOf(checkout);
+  // A commit made meanwhile may hold the switched-off code; only a tree equal to the one before is known to be whole.
+  if (head && now !== head && git(checkout, ['rev-parse', 'HEAD^{tree}']) !== git(checkout, ['rev-parse', `${head}^{tree}`])) {
+    const made = git(checkout, ['log', '--format=%h %s', `${head}..${now}`]).trim().split('\n').slice(0, 5).join('; ');
+    throw new Error(`${checkout} moved from ${head} while a change was taken out, so these commits may lack guarded code: ${made || now}. No join is recorded until they are taken back: run git checkout HEAD -- ${files.map((file) => `"${file}"`).join(' ')}, then git revert --no-edit ${head}..HEAD (a merge commit with -m 1), then undo-off again; make what else they held anew afterwards`);
+  }
   git(checkout, ['checkout', 'HEAD', '--', ...files]);
   if (changed(checkout, files)) throw new Error(`${checkout} still differs in ${files.join(', ')}`);
   rmSync(takenOut(state, repo));

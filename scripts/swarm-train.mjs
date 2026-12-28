@@ -21,7 +21,7 @@
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
-//   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
+//   clean --repo <checkout> --train <branch> [--ended <repair>,...]     remove this run's worktrees whose forest is in the joined train
 //   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b] [--line <text>]
 //        a builder needs one file outside its paths: grants it at once, or names the owner; --line is the one line it needs in a
 //        Markdown file of the documentation, a changelog or a README
