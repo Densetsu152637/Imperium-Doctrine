@@ -30,6 +30,10 @@ Inline replies arrive as one prompt, each part headed by a `<!-- reply N -->` li
 
 An item with a quote, with or without markers, reads `<answer> (re "<start of the quote>")`. The quote is shortened to 30 to 60 characters to keep the item near 160; the answer is kept up to 2048 characters.
 
+## Status on request
+
+A status word typed alone (`status`, `status?`, `status please`, `overview`, `progress`, `where are we`) or `/doctrine:status` adds a short overview to the turn: done since the owner's last message, running, stuck, waiting for the owner and not started, each line with one next step and its age. It is read from this queue, the work ledger, the plan claim stores and the writer registry on this computer (`scripts/ledger/overview.mjs`, also `node scripts/ledger.mjs status`), without network. Pull requests show as the ledger last recorded them. Long sections and other sessions' requests are counted, and a source that cannot be read is named. The full-list and next-page commands carry the start of "done since" (`--since`), so that the message asking for the full list does not move it. A word the overview answers is no queue item; with pasted text or beside an agent message it is not answered and is recorded. The same word inside a sentence starts nothing, and nothing is shown unasked. It works with the queue switched off, without the requests. Background work that neither the queue, the ledger nor the writer registry records, such as a read-only helper, is left to root to add.
+
 ## End of a turn
 
 A turn is refused at most twice. Another owner message in the same turn starts the count again; a host message does not. After that the turn ends and the open items are shown to the owner as a system message. The hook reads the host's `stop_hook_active` flag and keeps its own count, so a host that sets the flag wrongly does not loop.

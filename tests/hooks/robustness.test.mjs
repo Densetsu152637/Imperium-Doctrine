@@ -54,7 +54,7 @@ describe('plugin wiring', () => {
   const hooks = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'hooks', 'hooks.json'), 'utf8')).hooks;
   test('hooks.json uses exec form with CLAUDE_PLUGIN_ROOT and every script exists', () => {
     const cmds = Object.values(hooks).flatMap((groups) => groups.flatMap((g) => g.hooks));
-    assert.equal(cmds.length, 27);
+    assert.equal(cmds.length, 29);
     for (const h of cmds) {
       assert.equal(h.type, 'command');
       assert.equal(h.command, 'node');
@@ -101,7 +101,9 @@ describe('plugin wiring', () => {
     ]);
     assert.deepEqual(pick('UserPromptSubmit'), [[null, 'prompt-reminder.mjs']]);
     assert.deepEqual(pick('Stop'), [[null, 'request-queue.mjs']]);
-    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs']]);
+    assert.deepEqual(pick('PermissionDenied'), [['Agent|Task|SendMessage|mcp__imperium__start_session|mcp__imperium__send_message', 'writer-cap.mjs'], ['Bash|PowerShell', 'output-trim.mjs']]);
+    assert.deepEqual(pick('PostToolUseFailure'), [['Bash|PowerShell', 'output-trim.mjs']]);
+    assert.equal(hooks.PostToolUseFailure[0].hooks[0].async, true);
     assert.equal(path.basename(hooks.SubagentStart[0].hooks[1].args[0]), 'writer-cap.mjs');
     assert.deepEqual(pick('PreCompact'), [['manual|auto', 'pre-compact.mjs']]);
     assert.deepEqual(pick('SubagentStop'), [[null, 'result-gate.mjs']]);
@@ -113,7 +115,7 @@ describe('plugin wiring', () => {
     const plugin = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'plugin.json'), 'utf8'));
     const market = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude-plugin', 'marketplace.json'), 'utf8'));
     assert.equal(plugin.name, 'doctrine');
-    assert.equal(plugin.version, '0.24.3');
+    assert.equal(plugin.version, '0.25.0');
     assert.equal(plugin.license, 'SEE LICENSE IN LICENSE');
     assert.equal(plugin.userConfig.personality.default, '');
     assert.equal(market.name, 'imperium-doctrine');

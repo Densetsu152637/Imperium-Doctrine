@@ -129,6 +129,8 @@ const TOOLS_COPY_PATHS = [
   'scripts/plan/usable.mjs',
   'scripts/plan/verify.mjs',
 ];
+// DCT-OWNER/folders: the build folder clean-up uses the retire checks and ships beside them on every host.
+const BUILD_FOLDER_PATHS = ['scripts/build-folders.mjs', 'scripts/build-folders/README.md', 'scripts/build-folders/checks.mjs', 'scripts/build-folders/layout.mjs', 'scripts/hooks/lib/build-note.mjs', 'scripts/hooks/lib/build-record.mjs'];
 // DOCTRINE/plan-claims: the on-demand claim rules ship everywhere, the guard with Claude Code.
 const PLAN_CLAIM_PATHS = ['guides/plan-claim.md'];
 const PLAN_VIEW_PATHS = [
@@ -197,6 +199,9 @@ const REQUEST_QUEUE_PATHS = [
   'scripts/ledger/queue/transcript.mjs',
 ];
 const REQUEST_QUEUE_HOOK = 'scripts/hooks/request-queue.mjs';
+// The owner's status overview ships with the ledger on every host, its slash command with Claude Code.
+const OVERVIEW_PATH = 'scripts/ledger/overview.mjs';
+const OVERVIEW_COMMAND = 'commands/status.md';
 const ALIAS_PATH = 'scripts/hooks/lib/personality-aliases.mjs';
 const REMOVED_PERSONALITY = 'personalities/sebastian_michaelis.md';
 // DCT-20: the everyday task procedures ship in every host package; the Claude package also carries the docs checker.
@@ -206,6 +211,12 @@ const CONFLICT_RULE = 'scripts/check-docs/conflicts.mjs';
 const HANDOVER_PATHS = ['scripts/hooks/lib/handover.mjs', 'templates/handover.md', 'templates/handover.schema.json'];
 // DCT-AEDILE-IMPL: the lane trial and its procedure ship with the Claude scripts.
 const AEDILE_TRIAL_PATHS = ['scripts/aedile-trial.mjs', 'scripts/aedile-trial/README.md'];
+// DCT-PUSH-FACTS: the push watch recognises Claude's processes only, so it ships with the Claude scripts only.
+const PUSH_WATCH_PATHS = [
+  'scripts/push-watch.mjs',
+  ...['README.md', 'config-entry.mjs', 'git-config.mjs', 'report.mjs', 'setup.mjs'].map((name) => `scripts/push-watch/${name}`),
+  ...['facts.mjs', 'grants.mjs', 'judge.mjs', 'launch.sh', 'log.mjs', 'remote.mjs', 'rules.mjs'].map((name) => `scripts/push-watch/hook/${name}`),
+];
 // PROTECTED-PATHS: the protected-path guard library ships in every host package; the Claude Code package also ships its hook note.
 const PROTECTED_PATHS = ['scripts/hooks/lib/protected-paths.mjs'];
 // The output hooks' memory of a refused index folder ships with the hooks on every host.
@@ -222,10 +233,10 @@ const SMALL_WARNING_PATHS = [
   'scripts/hooks/lib/version-notice.mjs',
 ];
 const REVIEWED_PATH_CHANGES = {
-  antigravity: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
-  'claude-code': { add: [...PROTECTED_PATHS, 'hooks/protected-paths.md', GUARD_FAILURE_PATH, ...PLAN_REVIEW_HOOK_PATHS, ...AEDILE_TRIAL_PATHS, 'scripts/merge-train/README.md', ...HANDOVER_PATHS, ...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', 'scripts/hooks/model-reason.mjs', 'hooks/request-queue.md', 'hooks/model-reason.md', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, 'scripts/tools-sync/README.md', CONFLICT_RULE, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...ASSET_DESIGN_PATHS, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
-  codex: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
-  generic: { add: [...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
+  antigravity: { add: [OVERVIEW_PATH, ...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...BUILD_FOLDER_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
+  'claude-code': { add: [OVERVIEW_PATH, OVERVIEW_COMMAND, ...PROTECTED_PATHS, 'hooks/protected-paths.md', GUARD_FAILURE_PATH, ...PLAN_REVIEW_HOOK_PATHS, ...AEDILE_TRIAL_PATHS, ...PUSH_WATCH_PATHS, 'scripts/merge-train/README.md', ...HANDOVER_PATHS, ...PURSUE_PATHS, ...PURSUE_P7_PATHS, ...PURSUE_TIMEOUT_PATHS, 'scripts/hooks/plan-guard.mjs', 'scripts/hooks/model-reason.mjs', 'hooks/request-queue.md', 'hooks/model-reason.md', ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...BUILD_FOLDER_PATHS, 'scripts/tools-sync/README.md', CONFLICT_RULE, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...ASSET_DESIGN_PATHS, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
+  codex: { add: [OVERVIEW_PATH, ...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...BUILD_FOLDER_PATHS, ...PLAN_CLAIM_PATHS, ...RUNNER_ASSET_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, REQUEST_QUEUE_HOOK, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
+  generic: { add: [OVERVIEW_PATH, ...PROTECTED_PATHS, ...HANDOVER_PATHS, ...PORTABLE_PURSUE_PATHS, ...WORKFLOW_PATHS, ...PLAN_VIEW_PATHS, ...TOOLS_COPY_PATHS, ...BUILD_FOLDER_PATHS, ...PLAN_CLAIM_PATHS, ...LOCAL_PROOF_PATHS, ...SWARM_TRAIN_PATHS, WEB_IMPLEMENTATION_GUIDE, ...PORTABLE_ASSET_DESIGN_PATHS, PORTABLE_CONNECTOR_GUIDE, DOCUMENT_PRODUCTION_GUIDE, HOST_HANDOFFS_GUIDE, ...EVERYDAY_GUIDES, ...SCENE_GUIDES, DURABLE_RECORDS_GUIDE, ...PERSONALITY_PATHS, ALIAS_PATH, ...REQUEST_QUEUE_PATHS, INDEX_GATE_PATH, ...PLAN_REVIEW_PATHS, ...SMALL_WARNING_PATHS], remove: [REMOVED_PERSONALITY] },
 };
 
 function difference(left, right) {

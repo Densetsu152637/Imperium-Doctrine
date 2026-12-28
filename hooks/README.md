@@ -31,11 +31,11 @@ Deny reasons start with `DOCTRINE-DENY:<rule>:`. Ask-level rules deny leaves and
 | `plan-guard.mjs` | Inside `git-guard.mjs` (also matched on `Monitor`) and `intake-gate.mjs --mode pre` (also matched on MCP file writers), Claude Code only; no process of its own | `plan-root`: the plan tool with `--as root` or `--branch-copy`; `plan-files`: a write inside a live plan; `plan-unreadable`: nothing readable to check, or the check failed. Inactive until a live plan exists ([plan tool](../guides/plan-tool.md#live-plan)) | subagents only |
 | `skill-guard.mjs` | PreToolUse `Skill` | `root-only-skill`: a doctrine skill whose `SKILL.md` role-gate line says `Role: root`, see [Skill guard](#skill-guard) | subagents only, critic included |
 | `subagent-start.mjs` | SubagentStart `^doctrine:` | none: injects the leaf entrance, see [Leaf start](#leaf-start) | Doctrine plugin agents |
-| `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none (silent): appends the block's `lessons` (read through a pointer's file) to the candidates file | subagents |
-| `prompt-reminder.mjs` | UserPromptSubmit | none: fills the [request queue](request-queue.md), restates the [intake](intake-gate.md) rule, names a newer install | main session |
+| `lesson-capture.mjs` | PostToolUse `SubagentHandback` | none: appends the block's `lessons` (via a pointer's file) to the candidates file | subagents |
+| `prompt-reminder.mjs` | UserPromptSubmit | none: [request queue](request-queue.md), [intake](intake-gate.md) rule, newer-install note, [status](request-queue.md#status-on-request) on ask | main session |
 | `session-start.mjs` | SessionStart `startup\|resume\|clear\|compact\|fork` | none: injects the personality (root only), the [work ledger](../scripts/README.md#ledger) summary, the root workflow, an instructions note and a skills index, see [Session start loader](#session-start-loader) | main session |
 | `pre-compact.mjs` | PreCompact `manual\|auto` | none: prints compaction instructions, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
-| `output-trim.mjs` | PostToolUse `Bash\|PowerShell` | none: trims oversized command output, see [Context flush and output trim](#context-flush-and-output-trim) | main session and subagents |
+| `output-trim.mjs` | PostToolUse(Failure),PermissionDenied `Bash\|PowerShell` | none: [build folder](git-guard-limits.md#build-folder-record), [trims](#context-flush-and-output-trim) | all |
 | `pursue-policy.mjs` | PreToolUse `Agent\|Task\|Workflow\|SendMessage` and Imperium start and send | [model reason](model-reason.md), [Pursue](../skills/pursue/policy.md), [writer cap](owner-overrides.md) | workers |
 | `context-hint.mjs` | PreToolUse reads | none: large-read, `/tmp` and marker hints, never a refusal ([context output](../guides/context-output.md)) | all |
 | `context-output.mjs` | PostToolUse filesystem MCP reads | none: excerpts large results | all |

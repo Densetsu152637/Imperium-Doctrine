@@ -8,7 +8,7 @@ import {
   waitLimitMs,
 } from './state.mjs';
 import { requestsOf } from './replies.mjs';
-import { answersFully, hostPrompt, humanText, oneLine, ownerText } from './text.mjs';
+import { answersFully, hostPrompt, humanText, isStatusAsk, oneLine, overviewAnswers, ownerText } from './text.mjs';
 import { readNew } from './transcript.mjs';
 
 export const MAX_REFUSALS = 2;
@@ -161,7 +161,14 @@ function reconcile(state, input, now, env) {
       state.named = true;
       const text = humanText(event.text);
       if (!text || event.at < since) continue;
+      // A status word alone is no new request. The whole text decides, before an excerpt drops what was pasted.
+      const asks = isStatusAsk(text);
       for (const request of requestsOf(text)) {
+        // It still confirms one the hook recorded beside an agent message, or the end of the turn withdraws that one.
+        if (asks) {
+          confirm(state, request, sent);
+          continue;
+        }
         before ??= recordedBefore(state.parents, env, same, SAME_MESSAGE_MS);
         if (before(request, event) || confirm(state, request, sent)) continue;
         const item = record(state, request, 'log', now, event.at, sent);
@@ -264,10 +271,12 @@ export function onPrompt(input, env = process.env, { host = 'claude', now = Date
       const moved = printMode(state, env) ? [] : carryOver(state, str(input.transcript_path), env, now, info.save);
       const prompt = str(input.prompt);
       const attached = !prompt.trim() && Array.isArray(input.attachments) && input.attachments.length;
-      const { text, between, carried } = ownerText(attached ? '[attachment]' : prompt, state.known);
+      const owner = ownerText(attached ? '[attachment]' : prompt, state.known);
+      const { text, between, carried } = owner;
       if (state.turn.ended !== false) state.turn = { ended: false, prompts: 0, refusals: 0 };
       state.turn.prompts += 1;
-      const added = requestsOf(text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
+      // Answered by the overview: no request, and no message the other items are waiting for.
+      const added = requestsOf(overviewAnswers(owner) ? '' : text).map((r) => record(state, r, 'hook', now, now, carried ? { carried: 1 } : {})).filter(Boolean);
       // A fork's transcript already holds the prompt being submitted: the hook recorded that one, it was not missed.
       added.unshift(...found.filter((i) => i.hook));
       const missed = found.filter((i) => !i.hook);
