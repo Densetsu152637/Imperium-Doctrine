@@ -2,6 +2,7 @@
 // finished while a named test lacks its pass, with the engine and `status` agreeing before every join.
 import '../sandbox-home.mjs';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { exemptTest, mark, renameSuite } from '../../scripts/swarm-train.mjs';
 import { addReply, lackingOf, namedRows, namedStates, reportOf } from '../../scripts/swarm-train/named-tests.mjs';
 import { contentOf } from '../../scripts/swarm-train/plan-review.mjs';
+import { report as report_ } from '../../scripts/swarm-train/report.mjs';
 import { status } from '../../scripts/swarm-train/status.mjs';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
@@ -341,6 +343,17 @@ test('a guarded test that rightly passes without the change is a question for ro
   assert.deepEqual(statusIn(w, state).findings.filter((x) => x.source === 'test'), []);
   const last = await drive(w, state, nodes, { play, resume: statusIn(w, state) });
   assert.equal(last.result.status, 'finished', last.result.why);
+  // Root sees every such record, also one it did not make.
+  const [shown] = last.result.exempt;
+  assert.deepEqual([last.result.exempt.length, shown.test, shown.commit, shown.reason], [1, 'sec/ok', at, 'characterisation test, need not fail without the change']);
+  assert.ok(Date.parse(shown.time) > 0);
+  assert.equal(result.exempt, undefined);
+  const written = report_(state);
+  assert.deepEqual(JSON.parse(readFileSync(written.json, 'utf8')).exempt, [shown]);
+  assert.match(readFileSync(written.text, 'utf8'), /\| sec\/ok \| characterisation test, need not fail without the change \| /);
+  const plan = put({ nodes: nodes.map((n) => ({ ...n, status: 'pending' })) });
+  const launch = (...more) => JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL('../../scripts/swarm-train.mjs', import.meta.url)), 'launch', plan, '--state', state, '--script', fileURLToPath(new URL('../../workflows/swarm-roadmap.js', import.meta.url)), '--out', join(state, 'launch.js'), ...more], { encoding: 'utf8' }));
+  assert.deepEqual(launch().exempt, [shown]);
 });
 
 test('a verifier cannot argue away that a named test did not run', async () => {
@@ -350,4 +363,16 @@ test('a verifier cannot argue away that a named test did not run', async () => {
     merge: (_, prompt) => ({ status: 'done', compiles: true, ran: ['unit'], failures: [], tests: askedIn(prompt).map((x) => row(x.id, 'not run')) }) }) });
   assert.equal(result.status, 'unconverged');
   assert.deepEqual(result.open.map((x) => x.standing), ['unrepaired', 'unrepaired']);
+});
+
+test('the marker of a join holds the names of its suites, whatever ids the merger was given', () => {
+  const w = world(7);
+  const head = w.make(w.at('origin/main'));
+  w.tips.set(TRAIN, head);
+  const state = join(base, 'ids');
+  mark({ state, kind: 'join', id: 'alpha-1', sha: head, 'repo-name': 'alpha', known: ['S1=unit tests', 'S2=a=b'], unrun: ['mac'], file: put({ status: 'done', merged: [], compiles: true, ran: ['S1', 'N1'], newSuites: [{ id: 'N1', name: 'e2e' }],
+    failures: [{ test: 'T', suite: 'S2', signature: 's', cause: 'c' }], unproven: ['S2'], tests: [row('a/t', 'passed', { suite: 'N1' }), row('a/u', 'passed', { suite: 'S7' })] }) });
+  const { ran, unproven, suites } = statusIn(w, state).trains.alpha;
+  assert.deepEqual([ran, unproven, [...suites].sort()], [['unit tests', 'e2e'], ['a=b', 'mac'], ['e2e', 'unit tests']]);
+  assert.deepEqual(statusIn(w, state).trains.alpha.reports[0].tests.map((x) => x.suite), ['e2e', 'S7'], 'an id nobody gave stays what it is');
 });

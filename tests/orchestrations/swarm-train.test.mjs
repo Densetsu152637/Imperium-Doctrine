@@ -863,7 +863,7 @@ test('a merger that names a suite in other words does not make the run pause or 
     ?? (mergeLabel(options.label) ? joined(prompt, 'h1', { ran: ['unit tests'], failures: [] }) : undefined) });
   assert.deepEqual([named.result.status, merges(named.labels).length, named.labels.filter((label) => label.startsWith('suites:')).length], ['finished', 1, 1]);
   assert.match(named.calls.find((call) => call.label.startsWith('suites:')).prompt, /rename-suite "alpha-1" --from/);
-  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /repeat the names of the checks letter by letter/);
+  assert.match(named.calls.find((call) => mergeLabel(call.label)).prompt, /Name a suite by its id only.*"id":"S1"/s);
   // Without a list the first join makes it, and a later spelling does not grow it.
   let n = 0;
   const free = await run({ nodes: [...many(7), node('late', { deps: ['n1'] })], tier: 3 }, { ticks: (key) => (key === 'build:late' ? 80 : 1), agents: (prompt, options) => pairs([{ from: 'cargo test workspace', to: 'cargo test --workspace' }])(prompt, options)
@@ -1850,4 +1850,49 @@ test('a resume owes the named tests that no join has run, and tests the head aga
   const { calls, result } = await run({ nodes: [node('a'), node('b')], resume });
   assert.deepEqual(namedTests(calls.find((call) => call.label.startsWith('merge:')).prompt).map((x) => x.id), ['a/t_a']);
   assert.equal(result.status, 'finished', result.why);
+});
+
+// A suite is named by the id the prompt gives it, never by words that have to match.
+const thirteen = (reply) => run({ nodes: many(13, (i) => ({ security: i === 3 })) }, {
+  child: (input, built) => ({ ...built, noTests: undefined, tests: [{ name: input.brief.startsWith('Repair') ? 't_fix' : `t_${input.id}`, item: 'x' }] }),
+  agents: (prompt, { label }) => (label === 'critic:n2' ? { findings: [fault()], coveredAll: true } : label.startsWith('merge:') ? reply(prompt, label) : undefined) });
+const repairsOf = ({ calls }) => calls.filter((call) => call.input && /^Repair /.test(call.prompt)).length;
+const reported = (prompt, suite) => ({ tests: namedTests(prompt).map(({ id }) => ({ id, result: 'passed', suite, withoutChange: 'failed' })) });
+
+test('a normal run of 13 forests finishes, by names and by the ids of the prompt', async () => {
+  const plain = await thirteen((prompt) => joined(prompt, 'h1'));
+  assert.deepEqual([plain.result.status, repairsOf(plain)], ['finished', 1], plain.result.why);
+  const child = (input, built) => ({ ...built, noTests: undefined, tests: [{ name: `t_${input.id}`, item: 'x' }] });
+  const checks = [{ name: 'unit tests', command: 'x' }, { name: 'mac', where: 'remote' }];
+  const { result, calls } = await run({ nodes: many(3), trains: { alpha: { checks } } }, { child, agents: (prompt, { label }) => (label.startsWith('merge:') ? joined(prompt, 'h1', { ran: ['S1'], unproven: ['S2'], ...reported(prompt, 'S1') }) : undefined) });
+  assert.equal(result.status, 'finished', result.why);
+  assert.deepEqual([result.trains[0].joins[0].ran, result.trains[0].unproven], [['unit tests'], ['mac']], 'the account has the names');
+  const merge = calls.find((call) => call.label.startsWith('merge:'));
+  assert.match(merge.prompt, /--known "S1=unit tests" --known "S2=mac"/);
+  const { ran, tests } = merge.schema.properties;
+  assert.deepEqual([ran.items.enum.slice(0, 3), tests.items.required], [['S1', 'S2', 'N1'], ['id', 'result', 'suite']]);
+  assert.ok(!tests.items.properties.suite.enum.includes('unit tests'));
+  // Without named checks the merger names each suite once, and later joins know it by its id.
+  let n = 0;
+  const free = await run({ nodes: many(8, (i) => (i > 6 ? { deps: ['n1'] } : {})) }, { ticks: (key) => (key === 'build:n7' ? 40 : 1), child, agents: (prompt, { label }) => (label.startsWith('merge:')
+    ? joined(prompt, `h${++n}`, n === 1 ? { ran: ['N1'], newSuites: [{ id: 'N1', name: 'e2e' }], ...reported(prompt, 'N1') } : { ran: ['S1'], ...reported(prompt, 'S1') }) : undefined) });
+  assert.equal(free.result.status, 'finished', free.result.why);
+  assert.ok(n > 1 && free.result.trains[0].joins.every((join) => join.ran.join() === 'e2e'), JSON.stringify(free.result.trains[0].joins));
+});
+
+test('a report whose suite does not fit is asked again once without another run of the suites; twice wrong is a question for root, never a repair', async () => {
+  for (const suite of ['tests/unit.js', undefined, 'S9']) {
+    let turn = 0;
+    const once = await thirteen((prompt) => joined(prompt, 'h1', ++turn === 1 ? reported(prompt, suite) : {}));
+    assert.deepEqual([once.result.status, repairsOf(once)], ['finished', 1], `${suite}: ${once.result.why}`);
+    const [first, second] = once.calls.filter((call) => call.label.startsWith('merge:'));
+    assert.deepEqual([second.label, namedTests(second.prompt).length], [`${first.label}:1`, namedTests(first.prompt).length]);
+    assert.match(second.prompt, /All suites ran on h1: do not run them again/);
+    assert.match(second.prompt, /"again":"the last report named no suite that ran"/);
+    const twice = await thirteen((prompt) => joined(prompt, 'h1', reported(prompt, suite)));
+    assert.deepEqual([twice.result.status, repairsOf(twice)], ['unconverged', 1], String(suite));
+    assert.ok(twice.result.open.length > 0 && twice.result.open.every((x) => x.standing === 'root'), JSON.stringify(twice.result.open.map((x) => [x.id, x.standing])));
+    assert.match(twice.result.questions[0].question, /names no suite that ran/);
+    assert.ok(merges(twice.labels).length <= 6, String(merges(twice.labels)));
+  }
 });
