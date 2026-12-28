@@ -54,7 +54,7 @@
             },
             "gated": { "type": "boolean", "description": "true when the node needs an owner decision, review or external event first" },
             "gate": { "type": "string", "description": "the gate text; read only when gated is true" },
-            "brief": { "type": "string" },
+            "brief": { "type": ["string", "null"], "description": "missing or null: builders get the title" },
             "security": { "type": "boolean", "description": "true when the node touches a security boundary; every servable node needs true or false, and a train with a gap is refused" },
             "foundation": { "type": "boolean", "description": "a shared base; also assumed from five direct dependants on" },
             "forest": { "type": "string", "description": "nodes naming one forest are one unit" },
@@ -63,7 +63,7 @@
             "noted": { "type": "boolean", "description": "the notes are in the state folder (written by swarm-train.mjs launch)" },
             "deferred": { "type": "boolean", "description": "the gate is a postponement" }
           },
-          "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance", "brief"]
+          "required": ["id", "title", "repo", "status", "deps", "gated", "acceptance"]
         },
         "description": "optional; when given, the plan read is skipped"
       },

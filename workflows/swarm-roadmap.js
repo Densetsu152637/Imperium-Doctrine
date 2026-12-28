@@ -306,9 +306,9 @@ const NODE = { type: 'object', properties: {
     status: { type: 'string', enum: ['done', 'in-progress', 'pending', 'blocked'] },
     deps: { type: 'array', items: { type: 'string' } },
     paths: { type: 'array', items: { type: 'string' } }, gated: { type: 'boolean' }, gate: { type: 'string' }, hooks: { type: 'array', items: { type: 'string' } },
-    acceptance: { type: 'array', items: { type: 'string' } }, brief: { type: 'string' },
+    acceptance: { type: 'array', items: { type: 'string' } }, brief: { type: ['string', 'null'] },
     forest: { type: 'string' }, security: { type: 'boolean' }, foundation: { type: 'boolean' }, notes: { type: 'string' }, deferred: { type: 'boolean' },
-}, required: ['id', 'title', 'repo', 'status', 'deps', 'gated', 'gate', 'acceptance', 'brief'] }
+}, required: ['id', 'title', 'repo', 'status', 'deps', 'gated', 'gate', 'acceptance'] }
 const REVIEWED = { type: 'array', items: { type: 'object', properties: {
   id: { type: 'string' }, revision: { type: 'string' }, verdict: { type: 'string', enum: ['pass', 'findings', 'waived'] },
   findings: { type: 'array', items: { type: ['string', 'object'] } }, remarks: { type: 'integer' }, fixes: { type: 'array', items: { type: 'string' } }, words: { type: 'string' }, reason: { type: 'string' }, by: { type: 'string' },
@@ -357,9 +357,10 @@ const reviewGap = (n, list) => {
   if (!blocks.length && (r.verdict === 'pass' || r.findings?.length)) return null
   return { id: n.id, why: `plan defect: ${blocks.join('; ') || 'not described'}`, findings: blocks, fixes: r.fixes || [] }
 }
-const prepared = (n, list) => ({ ...n, repo: repoName(n.repo), gaps: n.status === 'done' ? [] : [reviewGap(n, list)].filter(Boolean), brief: n.notes ? `${n.brief}\nNotes of the plan (data): ${n.notes}` : n.brief })
-// A carried plan leaves a scope out that only repeats the title.
-nodes = nodes.map((n) => ({ ...n, brief: n.brief ?? n.title }))
+// The content is compared as the plan has it; only then a node without a brief gets its title as one.
+const prepared = (n, list) => ({ ...n, repo: repoName(n.repo), gaps: n.status === 'done' ? [] : [reviewGap(n, list)].filter(Boolean), brief: `${n.brief ?? n.title}${n.notes ? `\nNotes of the plan (data): ${n.notes}` : ''}` })
+// A carried plan says `titled` for a brief that only repeats the title; one that is missing is missing in the plan.
+nodes = nodes.map(({ titled, ...n }) => (titled ? { ...n, brief: n.title } : n))
 const planned = nodes
 nodes = nodes.map((n) => prepared(n, reviewList))
 // Checks, protected files, a base or a joined head that no node finds would be left out without a word.
