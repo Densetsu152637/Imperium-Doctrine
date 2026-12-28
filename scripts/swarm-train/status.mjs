@@ -5,8 +5,9 @@ import { basename, join } from 'node:path';
 import { unansweredFinding, unansweredOf } from './plan-kinds.mjs';
 import { askedPaths } from './ask-path.mjs';
 import { joinedForests, securityOf } from './security.mjs';
-import { lackingOf, namedFinding, namedRows, namedStates, reportOf } from './named-tests.mjs';
-import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, outsideItems, readEvents, readJson, readKind, sameCommit, SHA, slug } from './state.mjs';
+import { lackingOf, namedFinding, namedRows, namedStates, reportOf, undoFor } from './named-tests.mjs';
+import { undosOf } from './undo.mjs';
+import { ageOf, ancestry, chainOf, changedIn, gitIn, leftOpen, MOST_FILES, outsideItems, readEvents, readJson, readKind, sameCommit, SHA, slug, unnumbered } from './state.mjs';
 
 export const numberOf = (entry) => Number(/-(\d+)$/.exec(entry.id)?.[1] || 0);
 export const joinsOf = (state, name, damaged) => readKind(state, 'join', damaged)
@@ -153,8 +154,10 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
     if (own) forests[own.id].tests.push(...rows);
   }
   const exempt = readKind(state, 'exempt');
-  const short = reports.some((report) => report.compiles) ? lackingOf(namedStates(named, reports, exempt)) : [];
-  for (const x of short) findings.push({ ...namedFinding(x), forest: Object.keys(forests).find((id) => x.id === `${id}/${x.name}`) || '', repo: name, status: 'open', source: 'test' });
+  const undos = undosOf(state);
+  const short = reports.some((report) => report.compiles) ? lackingOf(namedStates(named, reports, exempt, undos)) : [];
+  // What has an undo no join used yet needs a join, not a repair.
+  for (const [x, news] of short.map((x) => [x, x.weak ? undoFor(x, undos, reports) : {}])) if (!news.pending) findings.push({ ...namedFinding(x, news.why), forest: Object.keys(forests).find((id) => x.id === `${id}/${x.name}`) || '', repo: name, status: 'open', source: 'test' });
   // A marker without the key is older than this rule.
   for (const mark of marks) if (Array.isArray(mark.tests) && !forests[mark.id].tests.length && !mark.noTests) findings.push({ id: `test-${slug(mark.id)}`, severity: 'medium', where: forests[mark.id].branch, scenario: `${mark.id} names no new or changed test and gives no reason`, fix: 'write the tests of its acceptance items, or say why there are none', test: 'the tests themselves', forest: mark.id, repo: name, status: 'open', source: 'test' });
   const audits = {};
@@ -250,7 +253,7 @@ export function status({ state, repo, train, name = '', history = historyOf({ st
       // A repaired remote failure that no later run showed green still needs that run.
       ...(mode ? { mode } : {}), own, asked, forests, findings: findings.filter((x) => ['open', 'unproven'].includes(x.status) || (x.remote && x.status === 'fixed')).map((x) => (x.status === 'fixed' ? { ...x, seenGreen: false } : x)), repairs: repairBranches.length,
       reads: Math.max(0, ...readKind(state, 'finding').map(numberOf)),
-      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, named, reports, exempt, unread, fixes, touched, compiles: last ? last.compiles !== false : true,
+      trains: { [name.toLowerCase()]: { head, tested, ran, audits, joins: Math.max(0, ...joins.map(numberOf)), repairs, named, reports, exempt, ...(undos.length ? { undos } : {}), unread, fixes, touched, compiles: last ? last.compiles !== false : true,
         suites: unique([...saidOf(joins, 'suites'), ...saidOf(joins, 'ran')]), calls: saidOf(joins, 'calls'), cannot: saidOf(joins, 'cannot'), unproven: saidOf(joins, 'unproven').filter((entry) => !ran.includes(entry)) } },
     },
     damaged, stale, ...(history.gap ? { gap: history.gap } : {}),
@@ -302,9 +305,9 @@ function openIn(state, last, joins, { repo, name, history, nodes }) {
   const { resume } = status({ state, repo, train: last.sha, name, history });
   const train = resume.trains[name.toLowerCase()];
   // What only hosted CI or a person can show, by the item of the plan, holds no later train back.
-  const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(check) === slug(x.test));
+  const outside = (x) => x.source === 'acceptance' && outsideItems(nodes.filter((n) => (n.forest || n.id) === x.forest)).some(({ check }) => slug(unnumbered(check)) === slug(unnumbered(x.test)));
   const findings = resume.findings.filter((x) => x.severity !== 'low' && x.status !== 'fixed' && !outside(x)).map((x) => x.id);
-  const lacking = lackingOf(namedStates(train.named, train.reports, train.exempt)).map((x) => x.id);
+  const lacking = lackingOf(namedStates(train.named, train.reports, train.exempt, train.undos)).map((x) => x.id);
   const unheard = untakenRuns(state, name).filter((entry) => entry.failures?.length).map((entry) => entry.id);
   // A repair on the branch of a forest that this train holds would be missing from the next one, which counts the forest as done.
   const late = [...joinedForests(state, joins)].filter((id) => resume.forests[id] && !resume.forests[id].merged);

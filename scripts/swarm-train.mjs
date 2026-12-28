@@ -11,6 +11,9 @@
 //   changed --repo <checkout> --from <commit> --to <commit>     the files a repair changed, as Git says it; of very many only the count
 //   security-fixed --for a,b     Git showed that these repairs changed files of a security forest: their marks say so from now on
 //   exempt <test id> --sha <commit that named it> --reason <why>     root only: this test need not fail without its change
+//   undo <forest or repair> --checkout <worktree> --sha <commit> --base <commit> [--paths a,b] --patch <file> --for-test <name>... --run <command>
+//        keep the patch that switches off what these tests guard: it has to apply to the commit, to change only files of the
+//        forest, and no test. undo-on <undo,undo> --checkout <worktree> --repo-name <r> takes that out, undo-off --repo-name <r> puts it back
 //   remote-news --join <join id>     what the remote runs that no tested join has heard of yet reported
 //   cannot-run <join id> --suite <name>     a reader confirmed that this computer cannot run a suite the merger left out
 //   rename-suite <join id> --from <name> --to <owed name>     a merger named a suite that it ran in other words
@@ -18,7 +21,7 @@
 //        [--plan-tool <file> --plan <plan> --checkout <dir> --into <dir>]
 //   target take|release --holder <id> --dir <folder>...      one shared build folder per holder
 //   release --runner <n> [--plan-tool <file> --plan <plan>]    give back the claims of a run that is gone
-//   clean --repo <checkout> --train <branch>     remove this run's worktrees whose forest is in the joined train
+//   clean --repo <checkout> --train <branch> [--ended <repair>,...]     remove this run's worktrees whose forest is in the joined train
 //   ask <path> --forest <id> --reason <text> --checkout <worktree> [--plan <plan>] [--root-only a,b] [--generated a,b] [--line <text>]
 //        a builder needs one file outside its paths: grants it at once, or names the owner; --line is the one line it needs in a
 //        Markdown file of the documentation, a changelog or a README
@@ -51,6 +54,7 @@ import { addReply, exemptList, namedRows, reportOf, withNames } from './swarm-tr
 import { remarksOf } from './swarm-train/plan-kinds.mjs';
 import { report } from './swarm-train/report.mjs';
 import { ancestry, changedFiles, gitIn, logEvent, MOST_FILES, readJson, readKind, sameCommit, SHA, slug, stateFolder, writeJson } from './swarm-train/state.mjs';
+import { recordUndo, isTakenOut, undoOff, undoOn } from './swarm-train/undo.mjs';
 import { earlierTrain, historyOf, isTested, joinsOf, numberOf, owesReading, status, statusOfAll, untakenRuns } from './swarm-train/status.mjs';
 
 export { slug, status };
@@ -61,6 +65,7 @@ export function mark({ state, kind, id, sha, file, mode, branch, worktree, runne
   if (!isAbsolute(state)) throw new Error('the state folder must be absolute');
   if (!id) throw new Error('mark needs an id');
   if (!SHA.test(sha || '')) throw new Error('mark needs --sha, a commit id');
+  if (kind === 'join' && isTakenOut(state, more['repo-name'])) throw new Error('an undo is still applied: run undo-off, and see that no commit holds it, before you record the join');
   let reply = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const by = String(runner || 1);
   // The lead, and a resume, know the answers of a builder from here alone.
@@ -182,6 +187,9 @@ const COMMANDS = {
     return { ran: true, count: files.length, files: files.length > MOST_FILES ? [] : files };
   },
   exempt: (state, [id], options) => exemptTest(state, id, options),
+  undo: (state, [unit], options) => recordUndo(state, unit, options),
+  'undo-on': (state, [keys], options) => undoOn(state, keys, options),
+  'undo-off': (state, _, options) => undoOff(state, options),
   'security-fixed': (state, _, options) => {
     const wanted = String(options.for || '').split(',').map(slug);
     const found = readKind(state, 'fixed').filter((entry) => wanted.includes(slug(entry.id)));
@@ -243,7 +251,7 @@ function main(argv) {
     else {
       const key = rest[i].slice(2);
       const value = rest[++i];
-      options[key] = ['dir', 'unrun', 'known'].includes(key) ? [...options[key] || [], value] : value;
+      options[key] = ['dir', 'unrun', 'known', 'for-test'].includes(key) ? [...options[key] || [], value] : value;
     }
   }
   if (command === 'nodes') {

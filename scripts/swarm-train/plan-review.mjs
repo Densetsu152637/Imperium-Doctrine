@@ -144,8 +144,8 @@ function writeParts(out, given) {
 
 /** `const given` in a workflow script takes what is too large to write into its call; above the size of one file, parts do. */
 function carry(script, out, given, lighter) {
-  // The head and the comment lines of the script are for its readers; in a copy the plan needs the room.
-  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '').replace(/^ *\/\/ .*\n|^ *\/\*\*[\s\S]*?\*\/\n/gm, '');
+  // The head, the comment lines and the indentation of the script are for its readers (no text in it has a line that starts with a space); in a copy the plan needs the room.
+  const text = readFileSync(script, 'utf8').replace(/^\/\*\n \* Imperium Doctrine[\s\S]*?^ \*\/\n/m, '').replace(/^ *\/\/ .*\n|^ *\/\*\*[\s\S]*?\*\/\n/gm, '').replace(/^ +/gm, '');
   const slot = 'const given = {}\n';
   if (!text.includes(slot)) throw new Error(`${script} takes no carried arguments`);
   const copy = text.replace(slot, () => `const given = ${JSON.stringify(given)}\n`);
@@ -449,8 +449,9 @@ export function launchScript(state, source, { script, out, resume, earlier }) {
     // Security files stay guarded after their node is finished: a repair of this train may change them.
     if (n.status === 'done' || earlier?.held.includes(n.forest || n.id)) return { id: n.id, title: n.title, repo: n.repo, status: 'done', deps: [], gated: false, gate: '', acceptance: [], ...(n.security === true ? { security: true, paths: n.paths || [] } : {}) };
     if (notes) { mkdirSync(join(state, 'note'), { recursive: true }); writeJson(join(state, 'note', `${slug(n.id)}.json`), { id: n.id, text: notes }); }
-    const { brief, ...rest } = n;
-    return { ...rest, ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
+    // A node without a gate says so by having none.
+    const { brief, gated, gate, ...rest } = n;
+    return { ...rest, ...(gated || gate ? { gated, gate } : {}), ...(brief === n.title ? {} : { brief }), ...(notes ? { noted: true } : {}) };
   });
   const reviews = reviewsOf(state, plan).map(({ by, round, ...entry }) => entry);
   // A host starts only a child it may read, and the folder of this copy is one. The hash in the name binds both versions.

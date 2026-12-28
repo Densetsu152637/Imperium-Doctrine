@@ -30,6 +30,8 @@ export const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths:
 export const outsideOf = (item) => /^\s*(?:\[(manual|remote)\]|(manual|remote):)\s/i.exec(item)?.slice(1).find(Boolean).toLowerCase() || (/^\s*CI (?:gate )?(?:is )?green(?: \([^()]*\))?\.?\s*$/i.test(item) ? 'remote' : '');
 /** Those items of a forest, `check` in the words its builder answers. */
 export const outsideItems = (nodes) => nodes.flatMap((n) => n.acceptance.map((item) => ({ check: n.forest ? `${n.id}: ${item}` : item, kind: outsideOf(item) }))).filter((x) => x.kind);
+/** An answer without the number that some builders put before a check. */
+export const unnumbered = (text) => String(text).replace(/^\s*\d+[.)]\s+/, '');
 // swarm-train:outside:end
 // swarm-train:root-only:begin (the same text in workflows/swarm-roadmap.js)
 // Agent rules, CI, host and build settings, secrets and Git's own files steer or protect every forest. No plan path opens
