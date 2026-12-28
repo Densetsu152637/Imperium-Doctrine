@@ -140,7 +140,13 @@
       ],
       "failures": [],
       "ran": [
-        "unit"
+        "N1"
+      ],
+      "newSuites": [
+        {
+          "id": "N1",
+          "name": "unit"
+        }
       ]
     }
   },
