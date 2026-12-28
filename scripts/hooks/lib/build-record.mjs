@@ -26,9 +26,26 @@ const RUNNERS = new Set(['bash', 'cmd', 'dash', 'eval', 'fish', 'iex', 'invoke-e
 const base = (word) => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
 
 /** One spelling per folder, for comparing: forward slashes, and one letter case where the system ignores case. */
-export function keyOf(p, { known } = {}) { // an object, so that `map(keyOf)` works
-  const full = realPath(p, { known }).replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
+export const keyOf = (p) => spelled(realPath(p));
+function spelled(real) {
+  const full = real.replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
   return process.platform === 'linux' ? full : full.toLowerCase();
+}
+
+/** keyOf for the words of one command, which lie in few folders: a hook asks once for each folder. */
+function keysOnce() {
+  const known = new Map();
+  const real = (p) => {
+    if (known.has(p)) return known.get(p);
+    let is;
+    try { is = fs.realpathSync.native(p); } catch {
+      const parent = path.dirname(p);
+      is = parent === p ? p : path.join(real(parent), path.basename(p));
+    }
+    known.set(p, is);
+    return is;
+  };
+  return (p) => spelled(real(path.resolve(p)));
 }
 
 /** The commit of a branch from the ref files, or null. */
@@ -362,15 +379,15 @@ export function recordCommand(input, env = process.env, folders = recordedFolder
 function noteUses({ command, cwd, at, found, paths, named, folders, env }, note, treeAt, each) {
   // A folder the session's environment names goes to every Cargo build that names none itself, whatever starts it.
   for (const name of Object.keys(env)) if (VARIABLE.test(name) && path.isAbsolute(env[name])) found.push({ dir: env[name], source: at, used: true });
-  const known = new Map(); // most words lie in one folder
-  const keys = named.map((f) => keyOf(f.dir, { known }));
+  const keyAt = keysOnce();
+  const keys = named.map((f) => keyAt(f.dir));
   const others = folders.filter((r) => !keys.some((k) => near(k, r.key)));
   if (!others.length) return;
   const text = plain(command);
-  const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyOf(f.dir, { known }) }));
+  const used = found.filter((f) => f.dir && f.used).map((f) => ({ ...f, key: keyAt(f.dir) }));
   const sources = found.length ? [...new Set(found.map((f) => f.source))] : [at];
   const tree = (source) => (source && !treeAt(source) ? cwd : source); // `cd <build folder> && make` says nothing about the tree
-  const words = paths.map((p) => ({ ...p, key: p.dir && keyOf(p.dir, { known }), parts: plain(p.word).split('/') }));
+  const words = paths.map((p) => ({ ...p, key: p.dir && keyAt(p.dir), parts: plain(p.word).split('/') }));
   const noted = new Set(); // several worktrees may have a record of one folder
   each(others, (r) => {
     const by = [...used.filter((f) => near(f.key, r.key)), ...words.filter((p) => touches(p, r))].map((f) => f.source);

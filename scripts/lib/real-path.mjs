@@ -3,24 +3,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const resolved = (full, known) => {
+/** `p` with every link and short name resolved; where the end of it is missing, the part that exists is resolved. */
+export function realPath(p) {
+  const full = path.resolve(p);
   try {
     return fs.realpathSync.native(full);
   } catch {
     const parent = path.dirname(full);
-    return parent === full ? full : path.join(realPath(parent, { known }), path.basename(full));
+    return parent === full ? full : path.join(realPath(parent), path.basename(full));
   }
-};
-
-/**
- * `p` with every link and short name resolved; where the end of it is missing, the part that exists is resolved.
- * `known`: a Map that saves asking twice while one caller reads many paths at one moment.
- */
-export function realPath(p, { known } = {}) {
-  const full = path.resolve(p);
-  const real = known?.get(full) ?? resolved(full, known);
-  known?.set(full, real);
-  return real;
 }
 
 /**
