@@ -2,6 +2,15 @@
 
 Earlier releases appear in [CHANGELOG-0.23.md](CHANGELOG-0.23.md).
 
+### 0.24.2
+
+For users, in short: a swarm train no longer removes a worktree that is still in use, and no longer repeats repairs that were done.
+
+#### Fixed
+
+- **A join no longer removes the worktree of a builder or repairer that has just started.** `swarm-train.mjs clean` took a head that the train holds for finished work, and a new worktree stands on such a head. Now a forest has to be marked built, and a repair has to have marked an item fixed by a commit of its own, before its worktree goes.
+- **A finished repair is not done again.** The engine compared the answers of a repairer with the full wording of each check, and most repairers shorten or number it. Their work then counted as undone: a second repairer started, and the commits of the first were not joined until a resume. The id of the item decides now. In the same way a numbered answer of a builder no longer makes a repair of an item that only hosted CI or a person can show.
+
 ### 0.24.1
 
 For users, in short: a swarm train or zerg no longer spends repairs on what only hosted CI, another machine or a person can show, and says for each open entry who has to act.
