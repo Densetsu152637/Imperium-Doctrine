@@ -345,7 +345,7 @@ test('a junction to a source folder: the folder is kept, and so is the source', 
   write(path.join(source, 'precious.txt'), 'precious');
   link(source, path.join(s.out, 'debug', 'link'));
   s.kept(/link leads out/);
-  fs.rmdirSync(path.join(s.out, 'debug', 'link'), { recursive: false });
+  fs.unlinkSync(path.join(s.out, 'debug', 'link')); // a junction or a symbolic link: the link alone
   link(path.join(s.at, 'not-there'), path.join(s.out, 'debug', 'dangling'));
   s.kept(/link leads out/);
   assert.equal(fs.readFileSync(path.join(source, 'precious.txt'), 'utf8'), 'precious');
