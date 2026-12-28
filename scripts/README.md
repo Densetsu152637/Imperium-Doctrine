@@ -71,6 +71,10 @@ Root's worktree admission step and the leaf preflight check: see [fresh-base](fr
 
 Read-only end-of-week survey of branches, worktrees and storage: see [week-survey](week-survey/README.md).
 
+## push-watch
+
+The owner's setup command and report for a Git hook that logs what strict push rules would have decided and refuses nothing: see [push-watch](push-watch/README.md).
+
 ## agent-models
 
 `node scripts/agent-models.mjs --check` checks that each `agents/*.md` `model:` line matches its canonical `tier:` (economy or specialist, never frontier) through the Claude tier map in [host adapters](../hosts/claude-code.md#model-and-effort); `--write` regenerates the `model:` lines. CI runs the check through `node --test tests/check-docs`.

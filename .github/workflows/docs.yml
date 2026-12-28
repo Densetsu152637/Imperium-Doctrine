@@ -167,6 +167,9 @@ jobs:
           }
       - name: Test Claude hooks
         run: node --test tests/hooks
+      - name: Test the push watch
+        shell: bash
+        run: node --test tests/push-watch/*.test.mjs
       - name: Replay workflow fixtures offline
         run: node scripts/workflows/run.mjs --backend fake --all
       - name: Test the pinned tools copy
