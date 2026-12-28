@@ -66,7 +66,8 @@ export function sharedWith(rec, records, ctx) {
   const owner = (r) => r.worktree ?? r.session;
   const other = records.find((r) => !r.unknown && owner(r) !== owner(rec) && near(r.key, rec.key));
   if (other) return `also named by another worktree or session (${other.worktree ?? 'worktree not known'})`;
-  if (rec.branches) return 'its worktree used it on more than one branch';
+  if (rec.branches) return 'its worktree used it on more than one branch, or changed the branch in a command that used it';
+  if (rec.unclear) return 'Git does not show from which commits a command built into it';
   // The folder did not exist before its record, so only a later command can mean it.
   const unknown = records.find((r) => r.unknown && !ended(r) && (!r.worktree || r.worktree !== rec.worktree) && r.at >= rec.at);
   if (unknown) return `${unknown.worktree ?? 'a work tree that is not known'} built into a folder that could not be read from its command, maybe this one (${unknown.file})`;
@@ -191,12 +192,13 @@ export function scan(rec) {
   }
 }
 
-/** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding the last recorded one. */
+/** A merged pull request of the branch into the base: with this head, or, when the branch is gone, holding every commit the last build may have read. */
 function mergedPull(rec, ctx, head) {
   const r = ctx.run('gh', ['pr', 'list', '--state', 'merged', '--head', rec.branch, '--base', ctx.base, '--json', `headRefOid,isCrossRepository${head ? '' : ',commits'}`], { cwd: ctx.repo });
   if (!r.ok) return false;
+  const inBase = (oid) => ctx.run('git', ['merge-base', '--is-ancestor', oid, ctx.integration], { cwd: ctx.repo }).ok; // where a new branch began
   try {
-    return JSON.parse(r.out).some((p) => !p.isCrossRepository && (head ? p.headRefOid === head : Boolean(rec.head) && p.commits.some((c) => c.oid === rec.head)));
+    return JSON.parse(r.out).some((p) => !p.isCrossRepository && (head ? p.headRefOid === head : Boolean(rec.head) && [rec.head, ...(rec.heads ?? [])].every((oid) => p.commits.some((c) => c.oid === oid) || (oid !== rec.head && inBase(oid)))));
   } catch { return false; }
 }
 

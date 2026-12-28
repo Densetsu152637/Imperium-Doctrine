@@ -844,6 +844,133 @@ test('only the folder the command itself made is deleted', () => {
   later.kept(/no known end/);
 });
 
+/** One command line of the worktree: the hooks before and after it, and between them `act`, whose last step builds. */
+const chained = (s, command, act, extra) => {
+  s.hook('PreToolUse', command, extra);
+  act();
+  s.hook('PostToolUse', command, extra);
+};
+const commit = (s, name) => { write(path.join(s.tree, `${name}.txt`)); git(s.tree, 'add', '.'); git(s.tree, 'commit', '-m', name); return git(s.tree, 'rev-parse', 'HEAD'); };
+/** The worktree and its branch are gone; a merged pull request held these commits. */
+const gone = (s, ...merged) => {
+  git(s.main, 'worktree', 'remove', '--force', s.tree);
+  git(s.main, 'branch', '-D', 'work');
+  s.pulls = [{ headRefOid: merged.at(-1), commits: merged.map((oid) => ({ oid })) }];
+};
+/** Kept both while the worktree is retired and after it was removed. */
+const keptAlways = (s, reason) => {
+  s.kept(reason);
+  git(s.main, 'worktree', 'remove', '--force', s.tree);
+  s.kept(reason);
+};
+
+test('a command that switches the branch before it builds keeps the folder, also when it switches back', () => {
+  for (const back of [false, true]) for (const first of [false, true]) {
+    const s = first ? setup() : built();
+    chained(s, `git switch -c next && git commit -m n && cargo build --target-dir "${s.out}"${back ? ' && git switch work' : ''}`, () => {
+      git(s.tree, 'switch', '-c', 'next');
+      commit(s, 'next');
+      s.files();
+      if (back) git(s.tree, 'switch', 'work');
+    });
+    if (back) keptAlways(s, /more than one branch/);
+    else {
+      git(s.main, 'worktree', 'remove', s.tree);
+      s.kept(/more than one branch/);
+    }
+  }
+  // A branch change that leaves no line in the log of HEAD is seen too.
+  const quiet = built();
+  chained(quiet, `git symbolic-ref HEAD refs/heads/main; cargo build --target-dir "${quiet.out}"; git symbolic-ref HEAD refs/heads/work`, () => {
+    git(quiet.tree, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+    quiet.files();
+    git(quiet.tree, 'symbolic-ref', 'HEAD', 'refs/heads/work');
+  });
+  keptAlways(quiet, /more than one branch/);
+});
+
+test('a command that commits before it builds is judged by its own commits, not by the one before it', () => {
+  const run = (merged, act = (s) => { commit(s, 'later'); s.files(); }) => {
+    const s = built({ merged: false });
+    const one = git(s.tree, 'rev-parse', 'HEAD');
+    chained(s, `git commit -m later && cargo build --target-dir "${s.out}"`, () => act(s));
+    const end = git(s.tree, 'rev-parse', 'HEAD');
+    gone(s, ...merged(one, end));
+    return s;
+  };
+  run((one) => [one]).kept(/no merged pull request .* holds/);
+  assert.equal(run((one, end) => [one, end]).retire().folders[0].status, 'deleted');
+  // Built from a commit that the same command took back: the branch ends where it began, or before that.
+  run((one) => [one], (s) => { commit(s, 'later'); s.files(); git(s.tree, 'reset', '--hard', 'HEAD~1'); }).kept(/no merged pull request .* holds/);
+  run((one, end) => ['x', end], (s) => { s.files(); git(s.tree, 'reset', '--hard', 'HEAD~1'); }).kept(/no merged pull request .* holds/);
+});
+
+test('the first commit of a branch, made by the command that builds, needs no pull request that holds the base', () => {
+  const s = setup();
+  const base = git(s.main, 'rev-parse', 'main');
+  git(s.tree, 'reset', '--hard', base);
+  let end;
+  chained(s, `git commit -m later && cargo build --target-dir "${s.out}"`, () => { end = commit(s, 'later'); s.files(); });
+  gone(s, end);
+  const [f] = s.retire().folders;
+  assert.equal(f.status, 'deleted', f.reason);
+});
+
+test('a merged branch whose command committed and built still loses its folder', () => {
+  const s = built();
+  chained(s, `git commit -m later && cargo build --target-dir "${s.out}"`, () => { commit(s, 'later'); s.files(); });
+  s.kept(/not shown as merged/);
+  git(s.main, 'merge', '--no-ff', '-m', 'again', 'work');
+  git(s.main, 'push', 'origin', 'main');
+  const [f] = s.retire().folders;
+  assert.equal(f.status, 'deleted', f.reason);
+});
+
+test('a command that only uses the folder, was denied or overlaps a build does not hide the commit it was built from', () => {
+  const after = (act) => {
+    const s = built({ merged: false });
+    const one = git(s.tree, 'rev-parse', 'HEAD');
+    const name = `cargo build --target-dir "${s.out}"`;
+    act(s, name);
+    gone(s, one);
+    s.kept(/no merged pull request .* holds/);
+  };
+  const later = (s, name) => {
+    chained(s, name, () => { commit(s, 'later'); s.files(); }, { id: 'later' });
+    git(s.tree, 'reset', '--hard', 'HEAD~1');
+  };
+  after((s, name) => { later(s, name); chained(s, `"${path.join(s.out, 'debug', 'app.exe')}"`, () => {}, { id: 'use' }); });
+  after((s, name) => { later(s, name); s.hook('PreToolUse', name, { id: 'no' }); s.hook('PermissionDenied', name, { id: 'no' }); });
+  after((s, name) => {
+    s.hook('PreToolUse', name, { id: 'other' });
+    later(s, name);
+    s.hook('PostToolUse', name, { id: 'other' });
+  });
+});
+
+test('when Git does not show what a command did to the branch, the folder is kept', () => {
+  const log = (s) => path.join(git(s.tree, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD');
+  const cases = [
+    (s) => { fs.rmSync(log(s)); s.files(); },
+    (s) => { fs.truncateSync(log(s), 0); s.files(); },
+    (s) => { commit(s, 'later'); fs.writeFileSync(log(s), fs.readFileSync(log(s), 'utf8').replaceAll(/\b\w{40} /g, '')); s.files(); },
+    (s) => { git(s.main, 'update-ref', 'refs/heads/work', 'main'); s.files(); }, // from another worktree
+  ];
+  for (const act of cases) {
+    const s = built();
+    chained(s, `cargo build --target-dir "${s.out}"`, () => act(s));
+    git(s.main, 'worktree', 'remove', '--force', s.tree);
+    s.kept(/does not show from which commits/);
+  }
+  const none = setup();
+  fs.rmSync(log(none));
+  chained(none, `cargo build --target-dir "${none.out}"`, () => none.files());
+  none.kept(/does not show from which commits/);
+  const left = built(); // the command itself removed the worktree
+  chained(left, `cargo build --target-dir "${left.out}"; cd ../main; git worktree remove ../tree`, () => { left.files(); git(left.main, 'worktree', 'remove', left.tree); });
+  left.kept(/does not show from which commits/);
+});
+
 test('a folder moved into the named place was not made by the command; one it made again was', async () => {
   const s = setup();
   const theirs = path.join(s.at, 'theirs');

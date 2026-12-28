@@ -58,7 +58,7 @@ function headOf(common, branch) {
 }
 
 /**
- * The work tree holding `dir`, read from its files without starting git: { root, branch, head, repo, admin }, or null.
+ * The work tree holding `dir`, read from its files without starting git: { root, branch, head, repo, admin, git }, or null.
  * `admin` is the folder Git keeps for a linked work tree, null for the main checkout; it stays when the tree is moved.
  */
 export function treeOf(dir) {
@@ -71,10 +71,37 @@ export function treeOf(dir) {
       const branch = /^ref: refs\/heads\/(.+)$/m.exec(fs.readFileSync(path.join(git, 'HEAD'), 'utf8'))?.[1].trim() ?? null;
       const common = path.join(git, 'commondir');
       const repo = fs.existsSync(common) ? path.resolve(git, fs.readFileSync(common, 'utf8').trim()) : git;
-      return { root: realPath(at), branch, head: branch && headOf(repo, branch), repo: realPath(repo), admin: linked ? realPath(git) : null };
+      return { root: realPath(at), branch, head: branch && headOf(repo, branch), repo: realPath(repo), admin: linked ? realPath(git) : null, git };
     }
     if (path.dirname(at) === at) return null;
   }
+}
+
+const logOf = (git) => path.join(git, 'logs', 'HEAD');
+/** Where a work tree stands before a command: Git writes the file HEAD anew for every branch change, and a line into its log for every move. */
+function standing({ git, branch, head }) {
+  const st = fs.statSync(path.join(git, 'HEAD'), { bigint: true });
+  return { branch, head, mark: `${st.ino}:${st.mtimeNs}`, log: fs.statSync(logOf(git), { throwIfNoEntry: false })?.size ?? null };
+}
+
+/**
+ * What a command did to its work tree since `start`: { branches: true } when it changed the branch, also when it went
+ * back; { unclear: true } when Git's log does not lead from the commit before to the one now; else { head, heads }, with
+ * every commit the branch stood on meanwhile, as the build may have read any of them.
+ */
+function movesSince(start, tree) {
+  if (!start || !tree?.head) return { unclear: true };
+  const now = standing(tree);
+  if (now.branch !== start.branch || now.mark !== start.mark) return { branches: true };
+  if (start.log === null || now.log === null || now.log < start.log) return { unclear: true };
+  const lines = now.log > start.log ? fs.readFileSync(logOf(tree.git)).subarray(start.log).toString('utf8').split('\n').slice(0, -1) : [];
+  const heads = [start.head];
+  for (const line of lines) {
+    const [, from, to] = /^([0-9a-f]{40,64}) ([0-9a-f]{40,64}) /.exec(line) ?? [];
+    if (!to || from !== heads.at(-1)) return { unclear: true };
+    heads.push(to);
+  }
+  return heads.at(-1) === tree.head ? { head: tree.head, heads } : { unclear: true };
 }
 
 /** True when one of two keys is the other or lies inside it. */
@@ -265,9 +292,9 @@ export function record({ dir, source, session, agent, call, tree = source ? tree
   const old = load(file);
   if (old?.aside) return { ...old, file }; // its deletion is not finished
   const there = statOf(dir) !== undefined;
-  const latest = { last: now, branch: tree?.branch ?? null, head: tree?.head ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
-  // `to` is missing until the command ended; the runs of a folder that was removed say nothing about the next one.
-  const runs = [...((there ? old?.runs : old?.runs?.filter((r) => !r.to)) ?? []), { from: now, by: callOf({ call, session, agent }) }];
+  const latest = { last: now, branch: tree?.branch ?? null, users: [...new Set([...(old?.users ?? []), `${session ?? ''}/${agent ?? ''}`])] };
+  // `to` is missing until the command ended, and only then its commits count: a refused command built nothing; the runs of a folder that was removed say nothing about the next one.
+  const runs = [...((there ? old?.runs : old?.runs?.filter((r) => !r.to)) ?? []), { from: now, by: callOf({ call, session, agent }), start: tree && standing(tree) }];
   if (!old || !there) {
     return saveRecord({
       v: 1, dir: path.resolve(dir), key, created: !there, session: session || null, worktree: tree?.root ?? null,
@@ -279,22 +306,26 @@ export function record({ dir, source, session, agent, call, tree = source ? tree
 }
 
 /**
- * After the command ran: its run ends, and the folder that is there now, and was not before, is the one it made. Nothing
- * tells when a command in the background ends, so its run stays open. `used`: the command did not name the folder to build in.
+ * After the command ran: its run ends, and the folder that is there now, and was not before, is the one it made. The
+ * work tree is read again, as the command may have changed branch or commit before it built. Nothing tells when a command
+ * in the background ends, so its run stays open. `used`: the command did not name the folder to build in.
  */
-export function confirm({ dir, source, session, agent, call, background, used, file }, env = process.env, now = Date.now()) {
-  const readTree = () => (source ? treeOf(source) : null); // only when needed: a hook waits for it
-  file ??= fileFor(env, keyOf(dir), readTree()?.root ?? session);
+export function confirm({ dir, source, session, agent, call, background, used, file, tree = source && !background ? treeOf(source) : null }, env = process.env, now = Date.now()) {
+  file ??= fileFor(env, keyOf(dir), tree?.root ?? session);
   const old = load(file);
   if (!old || old.aside || background) return old;
   const by = callOf({ call, session, agent });
   const mine = (old.runs ?? []).findLastIndex((r) => !r.to && r.by === by);
-  const runs = (old.runs ?? []).map((r, i) => (i === mine ? { from: r.from, to: now } : r));
+  if (mine < 0) return old; // it was not written down here, so what it wrote shows as a use nobody recorded
+  const runs = old.runs.map((r, i) => (i === mine ? { from: r.from, to: now } : r));
   const st = statOf(dir);
   // Moved here, or put here before: not made by the command. A folder of the record that the command replaced counts again.
   const made = !used && old.created && st && old.id !== identity(st) && Number(st.birthtimeMs) >= (old.id ? old.last ?? Infinity : old.at) - 1000;
-  const tree = made ? readTree() : null;
-  return saveRecord({ ...old, runs, ...(made && { branch: tree?.branch ?? null, head: tree?.head ?? null, id: identity(st) }), file }, true);
+  const { from, start } = old.runs[mine];
+  const { heads, ...moves } = !old.worktree ? {} : movesSince(tree?.root === old.worktree ? start : null, tree);
+  // A build replaces what the ones before it left; a command that may not have built, or ran beside another, does not.
+  const adds = used || runs.some((r, i) => i !== mine && (!r.to || r.to >= from));
+  return saveRecord({ ...old, runs, ...moves, ...(heads && { heads: [...new Set([...(adds ? old.heads ?? [] : []), ...heads])] }), ...(made && { id: identity(st) }), file }, true);
 }
 
 /** The host refused the command, so it never ran: its run says nothing, and what lies there now is not its work. */
@@ -341,13 +372,23 @@ export function readRecords(env = process.env) {
   });
 }
 
+/** treeOf, read once for each source; a source without a tree gives null. */
+function treesOnce() {
+  const trees = new Map();
+  return (source) => {
+    if (source && !trees.has(source)) trees.set(source, treeOf(source));
+    return source ? trees.get(source) : null;
+  };
+}
+
 /** Hook side, after a shell command: end the runs that recordCommand opened for it, or drop them when it was denied. */
 export function endCommand(input, env, open) {
   const background = input.hook_event_name === 'PostToolUse' && Boolean(input.tool_input.run_in_background || input.tool_response?.backgroundTaskId);
   const opened = JSON.parse(fs.readFileSync(open, 'utf8'));
   const denied = input.hook_event_name === 'PermissionDenied';
   if (denied && !input.tool_use_id) return; // which command it was is not known
-  for (const f of opened) try { if (denied) dropRun(f, input.tool_use_id); else confirm({ ...f, session: input.session_id, agent: input.agent_id, call: input.tool_use_id, background }, env); } catch { /* the run stays open */ }
+  const treeAt = treesOnce();
+  for (const f of opened) try { if (denied) dropRun(f, input.tool_use_id); else confirm({ ...f, session: input.session_id, agent: input.agent_id, call: input.tool_use_id, background, tree: background ? null : treeAt(f.source) }, env); } catch { /* the run stays open */ }
   fs.rmSync(open, { force: true });
 }
 
@@ -357,11 +398,7 @@ export function recordCommand(input, env = process.env, folders = recordedFolder
   const cwd = input.cwd || process.cwd();
   const { found, at, quiet, paths } = readCommand(input.tool_input.command, { cwd, shell });
   const who = { session: input.session_id, agent: input.agent_id, call: input.tool_use_id };
-  const trees = new Map(); // read once for each source; a source without a tree gives null
-  const treeAt = (source) => {
-    if (source && !trees.has(source)) trees.set(source, treeOf(source));
-    return source ? trees.get(source) : null;
-  };
+  const treeAt = treesOnce();
   const opened = [];
   const note = ({ dir, source, used }) => {
     const rec = record({ dir, source, ...who, tree: treeAt(source) }, env);
