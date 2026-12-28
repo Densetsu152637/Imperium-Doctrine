@@ -82,7 +82,7 @@
       "trains": { "type": "object", "description": "optional branch, worktree, base, checks, areas, rootOnly and generated (files a tool writes, by default the known lock files) per repository; a repository no node uses is refused; every field has a default. A check is { name, command, platform, where }; only one with where remote, or a platform and no where, may stay unproven here" },
       "builds": {
         "type": "object",
-        "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees, rule }: how builders compile, and disk limits; rule is text of at most 2,000 characters for every builder, repairer and merger, which only adds limits. Unknown settings are refused"
+        "description": "{ mode: pool or none, targets, minFreeGB, maxWorktrees, rule }: build folders of the join, and disk limits; rule is text of at most 2,000 characters for every builder, repairer and merger, which only adds limits. Unknown settings are refused"
       },
       "planTool": {
         "type": "object",
@@ -169,10 +169,12 @@
       "nodes": { "type": "array", "description": "the nodes the explorer read, for the plan review; only with measure or a refusal" },
       "unreadablePaths": { "type": "array", "items": { "type": "object" }, "description": "only with measure: { node, paths } that no comparison can read; the node counts as one without paths, a finished security node guards the nearest folder" },
       "untold": { "type": "array", "items": { "type": "string" }, "description": "forests given up whose end the event log does not hold" },
-      "trains": { "type": "array", "description": "per repository: branch, base, head, green (never while a suite is unproven), tests (none, red, green, skipped), joins, unproven (suites not run here), needsRemoteRun (repairs of remote failures that no remote run has proven), security, seam" },
-      "open": { "type": "array" },
+      "trains": { "type": "array", "description": "per repository: branch, base, head, green (never while a suite is unproven), tests (none, red, green, skipped), joins (with baseMerged when a join took in the integration branch), unproven (suites not run here), needsRemoteRun (repairs of remote failures that no remote run has proven), security, seam" },
+      "open": { "type": "array", "description": "findings nobody closed, each with standing: unrepaired, repaired (no later run has shown it), root (only root can change it), remote or manual (an acceptance item that only hosted CI or a person can show; no repair, no bar to the end)" },
+      "questions": { "type": "array", "items": { "type": "object" }, "description": "{ id, forest, path, question }: what only root can change or decide; missing without one" },
+      "exempt": { "type": "array", "items": { "type": "object" }, "description": "{ test, commit, reason, time }: named tests recorded as need not fail without their change; missing without one" },
       "disputed": { "type": "array" },
-      "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, granted, owner, why" },
+      "askedPaths": { "type": "array", "items": { "type": "object" }, "description": "files outside the path lists that builders asked for: forest, path, reason, line, granted, owner, why" },
       "record": { "type": "string", "description": "command that writes the run record; root starts remote runs, so only the record counts them" },
       "next": {
         "type": "array",

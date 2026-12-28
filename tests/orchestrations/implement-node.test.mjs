@@ -308,13 +308,16 @@ const buildOnly = async (reply) => runWorkflow({
 
 test('build-only starts no critic, publishes nothing and returns built', async () => {
   const run = await buildOnly((prompt) => {
-    assert.match(prompt, /Run no full suites/);
+    assert.match(prompt, /never acquire a hardware lock, start no compile, build, test suite or benchmark, and never wait or sleep/);
+    assert.match(prompt, /Name every new or changed test in tests, .* or give the reason in noTests/);
+    assert.doesNotMatch(prompt, /\blease|local-proof\.mjs/);
     assert.doesNotMatch(prompt, /merge-evidence run/);
     assert.doesNotMatch(prompt, /open a draft PR against/);
-    return { ...writer, acceptance: [passed] };
+    return { ...writer, acceptance: [passed], tests: [{ name: 't', item: 'ok' }], noTests: 'none' };
   });
   assert.equal(run.error, null);
   assert.deepEqual(run.trace.map(({ label }) => label), [writerLabel]);
+  assert.deepEqual([run.result.tests, run.result.noTests], [[{ name: 't', item: 'ok' }], 'none']);
   assert.equal(run.result.status, 'built');
   assert.equal(run.result.pr, null);
   assert.equal(run.result.pushed, false);

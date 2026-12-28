@@ -21,6 +21,27 @@ export const planPath = (path) => {
 /** Paths the plan names and no comparison can use: a backslash, a wildcard, an absolute path, "..". */
 export const unreadablePaths = (nodes) => nodes.map((n) => ({ node: n.id, paths: (n.paths || []).filter((path) => !planPath(path)) })).filter((row) => row.paths.length);
 // swarm-train:paths:end
+// swarm-train:outside:begin (the same text in workflows/swarm-roadmap.js)
+/**
+ * Who alone can show an acceptance item true: 'manual' (a person), 'remote' (hosted CI or another machine), or '' for the
+ * run itself. The item of the plan says it, by "manual:", "remote:", "[manual]" or "[remote]" at its start, or because it
+ * is nothing but "CI green". No agent of the run can say it.
+ */
+export const outsideOf = (item) => /^\s*(?:\[(manual|remote)\]|(manual|remote):)\s/i.exec(item)?.slice(1).find(Boolean).toLowerCase() || (/^\s*CI (?:gate )?(?:is )?green(?: \([^()]*\))?\.?\s*$/i.test(item) ? 'remote' : '');
+/** Those items of a forest, `check` in the words its builder answers. */
+export const outsideItems = (nodes) => nodes.flatMap((n) => n.acceptance.map((item) => ({ check: n.forest ? `${n.id}: ${item}` : item, kind: outsideOf(item) }))).filter((x) => x.kind);
+// swarm-train:outside:end
+// swarm-train:root-only:begin (the same text in workflows/swarm-roadmap.js)
+// Agent rules, CI, host and build settings, secrets and Git's own files steer or protect every forest. No plan path opens
+// them by asking. train.md names the same kinds.
+export const ROOT_ONLY = [/^\.(git[^/]*|claude|codex|circleci|buildkite)(\/|$)/, /(^|\/)(agents|claude)(\.[^/]*)?\.md$/, /(^|\/)\.env[^/]*(\/|$)/,
+  /(^|\/)(jenkinsfile[^/]*|(azure|bitbucket)-pipelines\.ya?ml|\.travis\.yml|appveyor\.yml)$/, /(^|\/)(\.mcp\.json|\.npmrc|\.yarnrc[^/]*|\.pypirc|\.netrc|\.cargo\/[^/]+)$/,
+  /(^|\/)(id_(rsa|dsa|ecdsa|ed25519)[^/]*|[^/]+\.(pem|key|p12|pfx|jks|keystore|crt|cer))$/];
+// swarm-train:root-only:end
+// swarm-train:document:begin (the same text in workflows/swarm-roadmap.js)
+/** A Markdown file of the documentation, a changelog or a README, and none that may instruct an agent. */
+export const isDocument = (path) => /(^|\/)((readme|changelog)[^/]*|(docs?|documentation|changelog\.d)\/.+)\.md$/.test(planPath(path)) && !/(^|\/)\.|agent|claude|codex|gemini|copilot|cursor|skill|rule|hook|workflow|command|prompt|instruction|memory/.test(planPath(path));
+// swarm-train:document:end
 
 /** What a range changed by its names in Git; a moved file counts with its old and its new name. */
 export const changedFiles = (repo, from, to) => gitIn(repo)('diff', '--name-only', '--no-renames', '-z', `${from}...${to}`, '--').split('\0').filter(Boolean);

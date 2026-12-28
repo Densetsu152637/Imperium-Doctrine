@@ -4,7 +4,7 @@ Role: root. Lane: core. Load when: a swarm builds forests of a plan or roadmap, 
 
 **Swarm or zerg.** The only difference: a swarm has a bounded tier, so it can afford more remote CI. A zerg is so fast that remote CI cannot keep up, so it runs fewer remote checks. Fewer means fewer remote runs, never fewer tests: the same suites run locally at every join, and nothing is finished or published without the full local run and the final remote run.
 
-Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests (review, research, ideas, media) keep their own shape.
+Every swarm that builds forests runs by the workflow [`swarm-roadmap`](../../workflows/swarm-roadmap.js): two or more forests as a train that pushes nothing, a single one as one `implement-node` run that opens its draft pull request. Where an older sentence about swarms differs, this file wins. Swarms that build no forests keep their own shape.
 
 ## Sizes
 
@@ -50,11 +50,11 @@ A forest is servable when it is ready, or all its open parents are servable. The
 ## Pipeline
 
 - A forest starts as soon as its parents are **built**. It does not wait for their merge, tests, critics or repairs. A slow forest holds back only its own descendants.
-- It branches from its parents' branches, or from the last train that compiles when that holds them. A forest that does not compile is not built.
+- It branches from its parents' branches, or from the last train that compiles when that holds them. [Only the join builds](launch.md#who-builds-and-who-waits).
 - A rolling critic reads each built forest: its own diff, its acceptance items, at most 40 tool calls, no builds. A finding counts only with a concrete failing scenario.
-- One merger per repository joins built forests beside the builders, compiles and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
+- One merger per repository joins built forests beside the builders, repairs compile errors and runs every suite. A red test becomes a finding by cause. A join counts as tested only when every named suite ran on that head. A suite may stay unproven only when this computer cannot run it: a check with `where: "remote"`, or a `platform` and no `where`. Without named checks a reader of the CI configuration has to confirm that it cannot. It is then `skipped`, never green, also when the merger does not mention it. A unit the merger does not name is looked up in Git before it is called failed.
 - What a builder could not prove goes to the join by name. What the join does not show true is a finding.
-- Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer first shows a test that fails, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
+- Findings are repaired in batches beside later waves: an unjoined forest on its own branch, joined ones by area on a repair branch. The repairer writes a failing test, or disputes with evidence. The next join takes the repairs. A repair the train does not hold has fixed nothing.
 - A repair that changes an interface writes a notice. Builders of descendants read notices before each commit, and the join that takes such a descendant checks it again.
 - **The one case that waits:** an open critical or high finding, or a red test, in a foundation. No further descendant starts until it is repaired. A foundation is marked `foundation`, or has 5 or more direct dependants.
 - At the end come the last critics and repairs, the seam review, the security review and at most 3 repair rounds. It stops earlier when a round does not lower the open items, and pauses with its full account when an agent or child workflow ends with an error. A serious finding that two verifiers cannot settle goes to a repairer, and stays open until a test decides.
@@ -63,11 +63,11 @@ After the last built forest come at most the join under way, one join of the res
 
 ## A file outside the path list
 
-The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer comes at once, without root.
+The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. The answer comes at once.
 
 - **Granted** when no other forest of the plan lists or was granted the file. From then on it belongs to this forest for every builder, critic and join.
-- **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`), CI (`.github`, `Jenkinsfile`, `.circleci` and the like), host and build settings (`.mcp.json`, `.npmrc`, `.cargo/`), secrets, keys and certificates, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder finishes and hands in what works without the file.
-- The open point is a finding. Once the train holds this forest, and the owner if it still comes, one repair in the owner's area makes the change. A file of root's stays open for root: change it on a `repair/` branch, run `swarm-train.mjs mark fixed <id> --state <state> --sha <commit on that branch>`, and resume.
+- **Not granted** when another forest owns it, running, finished or still to come, or when only root may change it: agent rules (`AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`), CI (`.github`, `Jenkinsfile`, `.circleci` and the like), host and build settings (`.mcp.json`, `.npmrc`, `.cargo/`), secrets, keys and certificates, the plan, files with hook lines, and `trains.<repo>.rootOnly`. The answer names the owner. The builder hands in what works without it.
+- The open point is a finding. Once the train holds this forest, and the owner if it still comes, one repair in the owner's area makes the change, or the join for [one line](launch.md#open-entries). A file of root's stays open for root: change it on a `repair/` branch, run `swarm-train.mjs mark fixed <id> --state <state> --sha <commit on that branch>`, and resume.
 - **Files that a tool writes**, such as `Cargo.lock` or `package-lock.json`, belong to no forest. Any builder commits what its tool changed there. The join takes the manifests of both sides and lets the tool write the file again. `trains.<repo>.generated` replaces the known lock files. A new package itself stays under the project's own rule.
 - One existing or new file at a time, never a folder. After 5 grants a forest gets no more, and the run says that its path list is wrong.
 - `askedPaths` in the result and the [record](#result-and-record) list every request. For a single forest `swarm-train.mjs asked --state <state>` prints them, and root does what was refused. Root corrects the path lists of the plan by them.
@@ -82,7 +82,7 @@ The builder runs `swarm-train.mjs ask <path>`, as its brief says, and goes on. T
 
 ## Launch
 
-The steps, one complete call, limits, several runs side by side and resuming: [starting a swarm train](launch.md).
+Steps, call, limits, side runs, resuming, [open entries](launch.md#open-entries): [launch](launch.md).
 
 ## Result and record
 

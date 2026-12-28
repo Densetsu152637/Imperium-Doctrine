@@ -140,7 +140,13 @@
       ],
       "failures": [],
       "ran": [
-        "unit"
+        "N1"
+      ],
+      "newSuites": [
+        {
+          "id": "N1",
+          "name": "unit"
+        }
       ]
     }
   },
@@ -167,6 +173,7 @@
       "EX/1#build": {
         "id": "EX/1",
         "status": "built",
+        "noTests": "documentation only",
         "branch": "node/ex-1",
         "worktree": "/example/worktrees/ex-1",
         "commit": "eeeeeee",
@@ -184,6 +191,7 @@
       "EX/2#build": {
         "id": "EX/2",
         "status": "built",
+        "noTests": "documentation only",
         "branch": "node/ex-2",
         "worktree": "/example/worktrees/ex-2",
         "commit": "ddddddd",
@@ -201,6 +209,7 @@
       "EX/4#build": {
         "id": "EX/4",
         "status": "built",
+        "noTests": "documentation only",
         "branch": "node/ex-4",
         "worktree": "/example/worktrees/ex-4",
         "commit": "fffffff",
