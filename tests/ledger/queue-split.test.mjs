@@ -152,7 +152,7 @@ describe('nothing the owner wrote is lost', () => {
   });
   test('a long lead-in, a condition and a rule line', () => {
     const long = 'The export of the big projects takes forever on my laptop lately';
-    assert.deepEqual(partsOf(`${long}:\n${list}`), [long, ...two]);
+    assert.deepEqual(partsOf(`${long}:\n${list}`), two.map((t) => `${long}: ${t}`));
     assert.deepEqual(partsOf(`Fix these before the release:\n${list}`), two.map((t) => `Fix these before the release: ${t}`));
     assert.deepEqual(partsOf(`${list}\n\n---\n\nThanks!`), two);
   });
@@ -205,5 +205,49 @@ describe('nothing the owner wrote is lost', () => {
     for (let n = 0; n < 12; n++) w.prompt(`- fix a ${n}\n- fix b ${n}\n\n${`word${n} `.repeat(8000)}`);
     assert.ok(JSON.stringify(w.items()).length < 600 * 1024);
     assert.match(rows(w), /not kept, the queue file is full/);
+  });
+});
+
+describe('review findings', () => {
+  const icons = '- delete the old logs\n- rename the folder';
+  test('a list the owner forbids or calls finished is one item', () => {
+    for (const lead of [
+      'Do not do these. Leave them alone for now:', 'Do not do any of these:', 'Already done, no action needed:',
+      'Never touch these:', 'Please don\u2019t do the following:', 'Avoid these:', 'Under no circumstances:', 'Not to be done yet:',
+    ]) assert.equal(partsOf(`${lead}\n${icons}`), null, lead);
+  });
+  test('a fault report that says something does not work still splits', () => {
+    assert.equal(partsOf('These don\u2019t work, please fix them:\n- the save button\n- the search box')?.length, 2);
+  });
+  test('a long lead-in ending in a colon is the start of every point', () => {
+    const lead = 'I would like the following added to the editor window';
+    assert.deepEqual(partsOf(`${lead}:\n- dark mode\n- a search box`), [`${lead}: dark mode`, `${lead}: a search box`]);
+    const w = world();
+    const longer = `I would like the following added to the editor window ${'of the big project '.repeat(8)}today`;
+    w.prompt(`${longer}:\n- dark mode\n- a search box`);
+    assert.equal(open(w).length, 2);
+    for (const [n, item] of open(w).entries()) {
+      assert.match(item.text, /^I would like the following .*\.\.\.: (dark mode|a search box)$/);
+      assert.equal(item.rest, `${longer}: ${['dark mode', 'a search box'][n]}`);
+    }
+  });
+  test('a UI name or a passing clause does not stop the split', () => {
+    const two = '* add a reset button\n* fix the close button';
+    for (const heading of ['options menu:', 'examples page:', 'next steps panel:', 'Please fix these before Friday because of the demo:',
+      'the shows page:', 'output window:', 'the answer field:', 'reason picker:']) {
+      assert.equal(partsOf(`${heading}\n${two}`)?.length, 2, heading);
+    }
+    assert.equal(partsOf(`settings modal:\n* fix the layout\n* add a search box\n\nnext steps panel:\n${two}`)?.length, 4);
+  });
+  test('a vetoed list is one item and the others still split', () => {
+    assert.deepEqual(partsOf('settings modal:\n* fix the layout\n* add a search box\n\nOptions:\n* a cache\n* an index'),
+      ['settings modal: fix the layout', 'settings modal: add a search box', 'Options: - a cache - an index']);
+  });
+  test('a point that begins with no or OK is a fault, not an answer', () => {
+    assert.equal(partsOf('Fix these:\n- no dark mode in settings\n- OK button is cut off\n- save works\n- add search')?.length, 4);
+  });
+  test('numbered noun points under a heading split', () => {
+    assert.deepEqual(partsOf('settings modal:\n1. dark mode toggle\n2. bigger font\n3. reset button'),
+      ['settings modal: dark mode toggle', 'settings modal: bigger font', 'settings modal: reset button']);
   });
 });

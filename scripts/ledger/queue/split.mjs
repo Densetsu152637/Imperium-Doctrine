@@ -1,5 +1,5 @@
 // Splits one owner message that lists several requests into one text per request. In doubt it returns null and the
-// message stays one item. Splitting never drops the owner's words. The rules are in guides/hooks/request-queue.md, "One item per request".
+// message stays one item. Splitting never drops the owner's words. The rules are in hooks/request-queue.md, "One item per request".
 import { asksForWork, kindOf, oneLine, redactLong } from './text.mjs';
 
 export const MAX_PARTS = 30;
@@ -7,20 +7,32 @@ export const PART_MAX = 300;
 const SCAN_CAP = 32 * 1024;
 const LABEL_WORDS = 8;
 const REST_CAP = 64 * 1024;
+const HEADING_MAX = 100;
 
 const BULLET = /^([ \t]*)(?:[-*+\u2022\u25e6\u2023]|(\d{1,3})[.)])[ \t]+(\S.*)$/;
 const RULE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}>/;
 const FENCE = /^ {0,3}(?:`{3,}|~{3,})/;
-// A lead-in that says the list is one task, a set of choices, answers, examples or somebody else's words.
-const NOT_REQUESTS = /\b(?:do (?:this|that|it)|steps?|in (?:this|that) order|how to|as follows|options?|either|choose|pick|which|one of|alternatives?|answers?|for example|examples?|such as|because|reasons?|should (?:we|i)|we (?:could|can)|said|says|wrote|reported|replied|output|printed|shows?|reproduce|repro|reproduction|happens|happened)\b|\be\.g\./i;
+// A lead-in that says the list is one task, a set of choices, answers, examples or somebody else's words. A word that may
+// also name a thing ("options menu", "examples page") counts only in the phrasing that announces such a list.
+const NOT_REQUESTS = new RegExp([
+  String.raw`\b(?:do (?:this|that|it)|in (?:this|that) order|how to|as follows|for example|such as|should (?:we|i)|we (?:could|can)|said|says|wrote|replied)\b`,
+  String.raw`\b(?:steps?|options?|alternatives?|examples?|answers?|reasons?|output|printed|shows?|showed|reported|repro(?:duction)?)\s*(?::|$)`,
+  String.raw`\b(?:steps? to|to reproduce|what happen(?:s|ed)|(?:steps?|options?|alternatives?|reasons?) (?:are|is|why|would be|below)|(?:two|three|a few|couple of|your) options|my answers|to your questions)\b`,
+  String.raw`\b(?:(?:pick|choose) (?:one|between|from|either)|which (?:one|of these|of the|do you|would you)|either (?:one|of))\b`,
+  String.raw`\b(?:one of (?:these|those|the following)|pick|choose|because)\s*(?::|$)`,
+  String.raw`\be\.g\.`,
+].join('|'), 'i');
+// A lead-in that forbids the list or calls it finished. "These don't work" reports a fault and does not count.
+const FORBIDDEN = /\b(?:(?:do not|don['\u2019]?t|never|(?:must|should|shall|may)(?: not|n['\u2019]t)|not to)(?!\s+(?:work|load|open|show|save|appear|respond|render|fit|look|start|forget|hesitate)\b)|under no|avoid(?:ing)?|no action|no need to|already (?:done|fixed|handled)|leave\b[^.!?:]*\b(?:alone|as (?:it is|they are|is)))\b/i;
 // Words of a lead-in that announces the list: the numbered check below does not apply under one.
 const ANNOUNCES = /\b(?:these|those|this|the following|a (?:few|couple)|some|several|things|points|items|issues|list|changes|bugs|requests)\b/i;
 // A line made only of these words announces the list and asks for nothing more.
 const FILLER = new Set(('a address also an and are at bugs can changes could do few fix following for have here\'s here handle i implement is issues it ' +
   'items list look me my need next notes now of our please pls points requests several some the them there these things this those to todo todos want we you').split(' '));
 const LATER_STEP = /^(?:(?:and )?then\b|after (?:that|this)\b|afterwards\b|finally\b|lastly\b)/i;
-const ANSWER = /^(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|agreed|correct|both|neither|maybe|option \w+|the (?:first|second|third|former|latter))\b|[a-z][.)]?$)/i;
+// An answer word counts only as the whole point or before punctuation: "no dark mode" and "OK button" report faults.
+const ANSWER = /^(?:(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|agreed|correct|both|neither|maybe|option \w+|the (?:first|second|third|former|latter)(?: one)?)(?=$|\s*[,.;:!?)]|\s+[-\u2013\u2014]\s))|[a-z][.)]?$)/i;
 // A sentence about us or a thing states a fact or gives an answer, unless it says what is wrong or wanted.
 const STATEMENT = /^(?:we|i|it|they|the|this|that|he|she|there|our|my)\b/i;
 const WANTED = /\?|\b(?:should|must|need|want|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
@@ -104,6 +116,8 @@ function leadIn({ lead, tight }) {
   const own = [...before, ...sentences].join(' ');
   if (isBare(last)) return { heading: '', own };
   const label = bare(last);
+  // A lead-in ending in a colon is the start of every point, however long: a bare point would lose what was asked.
+  if (/:(?:\*\*|__)?$/.test(last)) return { heading: label, own };
   // Without a colon, only a short line of its own right above the list is a heading.
   const alone = tight && !/[.!?,;]$/.test(last) && (!before.length || /[.!?:]$/.test(before.at(-1))) && kindOf(last) !== 'courtesy';
   if (words(label) <= LABEL_WORDS && (looksLikeHeading(last) || alone)) return { heading: label, own };
@@ -115,14 +129,16 @@ function notRequests(list, heading) {
   const { lead, points } = list;
   const text = lead.join(' ');
   const announces = ANNOUNCES.test(lead.at(-1) ?? '');
-  if (NOT_REQUESTS.test(text) || (/\?:?$/.test(text) && !announces)) return true;
+  if (FORBIDDEN.test(text) || NOT_REQUESTS.test(text) || (/\?:?$/.test(text) && !announces)) return true;
   const heads = points.map((p) => p.text[0]);
   if (heads.some((h) => LATER_STEP.test(h))) return true;
   // Short points count as answers only in a bare numbered list; under a heading they are requests.
   const terse = points[0].numbered && !heading && !announces;
   const answers = heads.filter((h) => ANSWER.test(h) || (terse && words(h) <= 2 && !asksForWork(h)));
   if (answers.length * 2 >= heads.length) return true;
-  // Numbers also count steps, answers and facts, so most of them must ask for something.
+  // Numbers also count steps, answers and facts, so most of them must ask for something, unless they are short names
+  // of things under a heading.
+  if (heading && heads.every((h) => words(h) <= LABEL_WORDS && !STATEMENT.test(h))) return false;
   return points[0].numbered && !announces && heads.filter((h) => asksForWork(h) && (!STATEMENT.test(h) || WANTED.test(h))).length * 2 < heads.length;
 }
 
@@ -157,22 +173,31 @@ export function splitRequests(entries) {
   for (const segment of found) {
     if (segment.para) {
       const text = segment.para.join(' ');
-      if (worthKeeping(text)) parts.push(text);
+      if (worthKeeping(text)) parts.push({ full: text });
       continue;
     }
     const { heading, own } = leadIn(segment);
-    if (notRequests(segment, heading)) return null;
-    if (worthKeeping(own)) parts.push(own);
+    // A list that is not one of requests is one item with its lead-in; the other lists still split.
+    if (notRequests(segment, heading)) {
+      parts.push({ full: [...segment.lead, ...segment.points.map((p) => `- ${p.text.join(' ')}`)].join(' ') });
+      continue;
+    }
+    if (worthKeeping(own)) parts.push({ full: own });
     points += segment.points.length;
-    for (const point of segment.points) parts.push(`${heading ? `${heading}: ` : ''}${point.text.join(' ')}`);
+    const long = heading.length > HEADING_MAX;
+    const shown = long ? oneLine(heading, HEADING_MAX) : heading;
+    for (const point of segment.points) {
+      const body = point.text.join(' ');
+      parts.push(heading ? { full: `${heading}: ${body}`, short: `${shown}: ${body}`, long } : { full: body });
+    }
   }
   if (points < 2) return null;
-  const made = parts.map((part) => ({ text: oneLine(part, PART_MAX), rest: flat(part).length > PART_MAX ? capped(flat(part)) : null }));
+  const made = parts.map(({ full, short = full, long }) => ({ text: oneLine(short, PART_MAX), rest: long || flat(full).length > PART_MAX ? capped(flat(full)) : null }));
   const past = entries.slice(kept.length).filter((e) => !e.literal && !QUOTE.test(e.line)).map((e) => e.line).join('\n').trim();
   const cut = kept.length < entries.length ? [{ text: 'The message goes on past 32 KB and that rest is not split: read it in queue list for further requests', rest: past ? capped(past) : null }] : [];
   const room = MAX_PARTS - cut.length;
   if (made.length > room) {
-    const over = parts.slice(room - 1).map(flat);
+    const over = parts.slice(room - 1).map((p) => flat(p.full));
     const named = over.map((t) => oneLine(t, 40)).join(' | ');
     made.splice(room - 1, Infinity, { text: oneLine(`${over.length} more requests over the limit of ${MAX_PARTS}, full text in queue list: ${named}`, PART_MAX), rest: capped(over.join('\n')) });
   }
