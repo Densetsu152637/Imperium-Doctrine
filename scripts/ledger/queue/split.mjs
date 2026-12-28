@@ -24,7 +24,7 @@ const NOT_REQUESTS = new RegExp([
   String.raw`\be\.g\.`,
 ].join('|'), 'i');
 // A lead-in that forbids the list or calls it finished. "These don't work" reports a fault and does not count.
-const FORBIDDEN = /\b(?:(?:do not|don['\u2019]?t|never|(?:must|should|shall|may)(?: not|n['\u2019]t)|not to)(?!\s+(?:work|load|open|show|save|appear|respond|render|fit|look|start|forget|hesitate)\b)|under no|avoid(?:ing)?|no action|no need to|already (?:done|fixed|handled)|leave\b[^.!?:]*\b(?:alone|as (?:it is|they are|is)))\b/i;
+const FORBIDDEN = /\b(?:(?:do not|don['\u2019]?t|never|(?:must|should|shall|may)(?: not|n['\u2019]t)|not to)(?!\s+(?:work|load|open|show|save|appear|respond|render|fit|look|start(?!\s+(?:on|any|these|those|this|the)\b)|forget|hesitate)\b)|under no|avoid(?:ing)?|no action|no need to|already (?:done|fixed|handled)|leave\b[^.!?:]*\b(?:alone|as (?:it is|they are|is)))\b/i;
 // Words of a lead-in that announces the list: the numbered check below does not apply under one.
 const ANNOUNCES = /\b(?:these|those|this|the following|a (?:few|couple)|some|several|things|points|items|issues|list|changes|bugs|requests)\b/i;
 // A line made only of these words announces the list and asks for nothing more.
@@ -36,6 +36,12 @@ const ANSWER = /^(?:(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|agreed|correct|both|
 // A sentence about us or a thing states a fact or gives an answer, unless it says what is wrong or wanted.
 const STATEMENT = /^(?:we|i|it|they|the|this|that|he|she|there|our|my)\b/i;
 const WANTED = /\?|\b(?:should|must|need|want|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
+
+// A forbidding paragraph that introduces what follows may reach past one list: then nothing is split.
+const POINTS_AHEAD = /:(?:\*\*|__)?$|\b(?:these|the following)\b/im;
+const forbidsAhead = (lines) => FORBIDDEN.test(lines.join(' ')) && POINTS_AHEAD.test(lines.join('\n'));
+// Below a blank line, lower case or a sentence about a thing that says what is wanted goes on with the point above.
+const goesOn = (line) => /^\p{Ll}/u.test(line) || (STATEMENT.test(line) && (WANTED.test(line) || /[.!]$/.test(line)));
 
 const indentOf = (space) => space.replace(/\t/g, '    ').length;
 const words = (text) => text.split(/\s+/).filter(Boolean).length;
@@ -53,6 +59,12 @@ function segments(entries) {
   const nextIsBullet = (from) => {
     const next = lines.slice(from + 1).find((l) => l.skip || l.line.trim());
     return Boolean(next) && !next.skip && BULLET.test(next.line) && !RULE.test(next.line);
+  };
+  // Whether the list goes on after the paragraph that starts here.
+  const listResumes = (from) => {
+    let end = from;
+    while (lines[end + 1] && !lines[end + 1].skip && lines[end + 1].line.trim() && !BULLET.test(lines[end + 1].line)) end++;
+    return nextIsBullet(end);
   };
   for (let i = 0; i < lines.length; i++) {
     const { line, skip } = lines[i];
@@ -93,8 +105,11 @@ function segments(entries) {
     if (list) {
       const point = list.points.at(-1);
       const heading = looksLikeHeading(own) && nextIsBullet(i);
-      // An indented line belongs to its point; an unindented one only right after it and not as a new request.
-      if (!heading && (indent > point.indent || (!gap && list.open && (/^[a-z(]/.test(own) || !asksForWork(own))))) {
+      // An indented line belongs to its point; an unindented one right after it and not as a new request, or between
+      // two points when it reads as the rest of the first.
+      const rest = !gap ? /^[a-z(]/.test(own) || !asksForWork(own)
+        : goesOn(own) && !looksLikeHeading(own) && !forbidsAhead([own]) && listResumes(i);
+      if (!heading && (indent > point.indent || (list.open && rest))) {
         point.text.push(own);
         gap = false;
         continue;
@@ -118,8 +133,10 @@ function leadIn({ lead, tight }) {
   const label = bare(last);
   // A lead-in ending in a colon is the start of every point, however long: a bare point would lose what was asked.
   if (/:(?:\*\*|__)?$/.test(last)) return { heading: label, own };
-  // Without a colon, only a short line of its own right above the list is a heading.
-  const alone = tight && !/[.!?,;]$/.test(last) && (!before.length || /[.!?:]$/.test(before.at(-1))) && kindOf(last) !== 'courtesy';
+  // Without a colon, only a short line of its own above the list is a heading: right above it, or a whole paragraph
+  // that asks for nothing.
+  const apart = tight ? !before.length || /[.!?:]$/.test(before.at(-1)) : !before.length && !asksForWork(last);
+  const alone = apart && !/[.!?,;]$/.test(last) && kindOf(last) !== 'courtesy';
   if (words(label) <= LABEL_WORDS && (looksLikeHeading(last) || alone)) return { heading: label, own };
   return { heading: '', own: `${own} ${label}`.trim() };
 }
@@ -168,6 +185,7 @@ export function splitRequests(entries) {
   // A command keeps its arguments, and a code fence with no partner hides where the pasted text ends.
   if (!first || first.line.trim().startsWith('/') || kept.some((e) => !e.literal && FENCE.test(e.line))) return null;
   const found = segments(kept);
+  if (found.some((s) => forbidsAhead(s.para ?? s.lead))) return null;
   const parts = [];
   let points = 0;
   for (const segment of found) {

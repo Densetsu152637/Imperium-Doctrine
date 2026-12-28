@@ -250,4 +250,22 @@ describe('review findings', () => {
     assert.deepEqual(partsOf('settings modal:\n1. dark mode toggle\n2. bigger font\n3. reset button'),
       ['settings modal: dark mode toggle', 'settings modal: bigger font', 'settings modal: reset button']);
   });
+  test('a paragraph that forbids and introduces what follows keeps the whole message one item', () => {
+    for (const message of [
+      'Do not start these yet:\nbackend:\n- add the cache\n- drop the old table\n\nfrontend:\n- remove the sidebar',
+      'Do not do these:\n\nold stuff:\n- delete the old logs\n- rename the folder',
+      'Do not do any of the following.\n\nThey are risky.\n- delete the old logs\n- rename the folder',
+    ]) assert.equal(partsOf(message), null, message);
+  });
+  test('a short line of its own above a list is its heading across blank lines', () => {
+    assert.deepEqual(partsOf('Settings modal\n\n* fix the close button\n* add a search box\n\nSide bar\n\n* make it collapsible'),
+      ['Settings modal: fix the close button', 'Settings modal: add a search box', 'Side bar: make it collapsible']);
+  });
+  test('unindented text after a blank line inside a list stays with the point above', () => {
+    for (const text of ['it should write CSV and JSON', 'It should write CSV and JSON.', 'it should write CSV\nand JSON']) {
+      const flat = text.replace('\n', ' ');
+      assert.deepEqual(partsOf(`- add an export button\n\n${text}\n\n- add a search box`), [`add an export button ${flat}`, 'add a search box'], text);
+      assert.deepEqual(partsOf(`- add an export button\n\n${text}\n- add a search box`), [`add an export button ${flat}`, 'add a search box'], text);
+    }
+  });
 });
