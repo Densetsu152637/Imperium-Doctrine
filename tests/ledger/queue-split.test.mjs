@@ -275,6 +275,7 @@ describe('review findings', () => {
       'Hold off on these until Monday:\n- add the cache\n- remove the sidebar',
       `Not yet, please:\n\n${two}`,
       `Please leave these for later.\n\n${two}`,
+      `Here are notes\ndon't start them yet\n\n${two}`,
     ]) assert.equal(partsOf(message), null, message);
   });
   test('a forbidding word inside a sentence does not stop the split', () => {

@@ -38,7 +38,7 @@ const STATEMENT = /^(?:we|i|it|they|the|this|that|he|she|there|our|my)\b/i;
 const WANTED = /\?|\b(?:should|must|need|want|broken|wrong|missing|fails?|crash(?:es)?|cannot|can't|doesn't|does not|don't|isn't|is not|too (?:big|small|slow|long|wide|narrow))\b/i;
 
 // A sentence before a list that begins with an order not to do, or not yet to do, may reach past it: nothing is split.
-const HELD_BACK = new RegExp(String.raw`(?:^|[.!?;:\u2013\u2014]|\s-)[\s*_#]*(?:(?:please|for now|but|and|so)\b,?\s*)*` +
+const HELD_BACK = new RegExp(String.raw`(?:^|[.!?;:\n\u2013\u2014]|\s-)[\s*_#]*(?:(?:please|for now|but|and|so)\b,?\s*)*` +
   String.raw`(?:do not|don['\u2019]?t|never|no(?:\s+[^\s.!?;:]+){0,5}?\s+yet|not (?:yet|now)|hold off|wait (?:with|until)|postpone|` +
   String.raw`leave\b[^.!?;:]*?\b(?:alone|for later|for now)|skip|ignore|stop)\b`, 'i');
 // Below a blank line, lower case or a sentence about a thing that says what is wanted goes on with the point above.
@@ -187,7 +187,7 @@ export function splitRequests(entries) {
   if (!first || first.line.trim().startsWith('/') || kept.some((e) => !e.literal && FENCE.test(e.line))) return null;
   const found = segments(kept);
   const lastList = found.findLastIndex((s) => s.points);
-  if (found.slice(0, lastList + 1).some((s) => HELD_BACK.test((s.para ?? s.lead).join(' ')))) return null;
+  if (found.slice(0, lastList + 1).some((s) => HELD_BACK.test((s.para ?? s.lead).join('\n')))) return null;
   const parts = [];
   let points = 0;
   for (const segment of found) {
